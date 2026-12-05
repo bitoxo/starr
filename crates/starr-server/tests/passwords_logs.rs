@@ -11,8 +11,7 @@ mod common;
 use std::sync::Arc;
 
 use axum::http::{Method, StatusCode};
-use chrono::Utc;
-use common::services::env;
+use common::services::wall_clock_env;
 use common::{Req, get, post};
 use serde_json::json;
 use starr_adapter_kit::AuthScheme;
@@ -49,8 +48,7 @@ async fn member_passwords_never_reach_the_logs() {
         .finish();
     let _guard = tracing::subscriber::set_default(subscriber);
 
-    let mut env = env().await;
-    env.app.clock.advance(Utc::now() - env.app.clock.now());
+    let mut env = wall_clock_env().await;
     let fake = MediaServerFake::start(
         FakeFlavor::Jellyfin,
         AuthScheme::MediaBrowserToken,

@@ -12,7 +12,7 @@ use starr_adapter_kit::contract::media_server::{FakeFlavor, MediaServerFake, Rec
 
 use super::adoption::{ALEX, KEY, decide, instance, movies};
 use super::common::media::member;
-use super::common::services::{Env, env};
+use super::common::services::{Env, env, wall_clock_env};
 use super::common::{get, post};
 
 async fn fake() -> MediaServerFake {
@@ -53,17 +53,10 @@ async fn audit(env: &Env) -> Vec<String> {
     rows.into_iter().map(|(a,)| a).collect()
 }
 
-/// The worker compares approvals with the wall clock: start the app's
-/// manual clock there.
-fn sync_clock(env: &Env) {
-    env.app.clock.advance(Utc::now() - env.app.clock.now());
-}
-
 #[tokio::test]
 #[allow(clippy::too_many_lines)] // one go-live story
 async fn going_live_pausing_and_resuming_confirm_exactly_the_plan_shown() {
-    let mut env = env().await;
-    sync_clock(&env);
+    let mut env = wall_clock_env().await;
     // Going live needs TOTP for every active admin (M10 1).
     env.enable_totp().await;
     env.elevate().await;
@@ -177,8 +170,7 @@ async fn going_live_pausing_and_resuming_confirm_exactly_the_plan_shown() {
 
 #[tokio::test]
 async fn held_plans_and_failed_writes_need_the_admin() {
-    let mut env = env().await;
-    sync_clock(&env);
+    let mut env = wall_clock_env().await;
     // Going live needs TOTP for every active admin (M10 1).
     env.enable_totp().await;
     env.elevate().await;
@@ -249,8 +241,7 @@ async fn held_plans_and_failed_writes_need_the_admin() {
 /// the reason is gone (here: the new admin removed again).
 #[tokio::test]
 async fn automatic_pauses_show_their_reason_and_offer_resume_once_cleared() {
-    let mut env = env().await;
-    sync_clock(&env);
+    let mut env = wall_clock_env().await;
     env.enable_totp().await;
     env.elevate().await;
     let fake = fake().await;

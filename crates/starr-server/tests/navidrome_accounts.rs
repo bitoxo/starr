@@ -13,8 +13,7 @@ mod common;
 use std::sync::Arc;
 
 use axum::http::{Method, StatusCode};
-use chrono::Utc;
-use common::services::env;
+use common::services::wall_clock_env;
 use common::{Req, get, post};
 use serde_json::{Value, json};
 use starr_adapter_kit::contract::navidrome::{Derived, NavidromeFake};
@@ -51,8 +50,7 @@ async fn suspension_locks_navidrome_and_the_member_password_unlocks_it() {
         .finish();
     let _guard = tracing::subscriber::set_default(subscriber);
 
-    let mut env = env().await;
-    env.app.clock.advance(Utc::now() - env.app.clock.now());
+    let mut env = wall_clock_env().await;
     let fake = NavidromeFake::start(
         Derived::from_dir(&format!(
             "{}/../adapters/navidrome/fixtures/0.64.2/derived",
