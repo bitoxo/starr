@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 use wiremock::matchers::{header, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use super::{Req, TestApp, TestResponse, post, setup_admin, test_app};
+use super::{Req, TestApp, TestResponse, post, setup_admin, test_app, test_app_at};
 
 pub const API_KEY: &str = "radarr-api-key-0123456789abcdef";
 
@@ -53,7 +53,19 @@ pub struct Env {
 }
 
 pub async fn env() -> Env {
-    let app = test_app().await;
+    env_with(test_app().await).await
+}
+
+/// [`env`] with the app's manual clock starting at the wall clock, for
+/// tests where the worker (which reads the wall clock, e.g. when it
+/// compares approvals) and the web side must agree on "now". Starting
+/// there, rather than moving the clock later, keeps every session created
+/// in the test fresh whatever the date.
+pub async fn wall_clock_env() -> Env {
+    env_with(test_app_at(chrono::Utc::now()).await).await
+}
+
+async fn env_with(app: TestApp) -> Env {
     let admin = setup_admin(&app).await;
     let keys = KeyDir::new();
     let key = CredentialKey::init(&app.state.db, &keys.0.join("secret.key"))

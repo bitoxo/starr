@@ -49,26 +49,32 @@ pub fn t0() -> DateTime<Utc> {
 }
 
 pub async fn test_app_with(public_url: Option<&str>) -> TestApp {
-    build(HttpSettings {
-        public_url: public_url.map(|u| Url::parse(u).unwrap()),
-        ..HttpSettings::default()
-    })
+    build(
+        HttpSettings {
+            public_url: public_url.map(|u| Url::parse(u).unwrap()),
+            ..HttpSettings::default()
+        },
+        t0(),
+    )
     .await
 }
 
 pub async fn test_app_behind_proxy() -> TestApp {
-    build(HttpSettings {
-        public_url: Some(Url::parse(PUBLIC_URL).unwrap()),
-        additional_origins: vec![Url::parse(LAN_ORIGIN).unwrap()],
-        behind_proxy: true,
-        ..HttpSettings::default()
-    })
+    build(
+        HttpSettings {
+            public_url: Some(Url::parse(PUBLIC_URL).unwrap()),
+            additional_origins: vec![Url::parse(LAN_ORIGIN).unwrap()],
+            behind_proxy: true,
+            ..HttpSettings::default()
+        },
+        t0(),
+    )
     .await
 }
 
-async fn build(settings: HttpSettings) -> TestApp {
+async fn build(settings: HttpSettings, start: DateTime<Utc>) -> TestApp {
     let db = Database::open_in_memory().await.unwrap();
-    let clock = Clock::manual(t0());
+    let clock = Clock::manual(start);
     let state = AppState::new(db, settings).with_clock(clock.clone());
     let setup_token = state.issue_setup_token().await.unwrap().unwrap();
     TestApp {
@@ -80,7 +86,19 @@ async fn build(settings: HttpSettings) -> TestApp {
 }
 
 pub async fn test_app() -> TestApp {
-    test_app_with(Some(PUBLIC_URL)).await
+    test_app_at(t0()).await
+}
+
+/// [`test_app`] with its manual clock starting at `start` instead of [`t0`].
+pub async fn test_app_at(start: DateTime<Utc>) -> TestApp {
+    build(
+        HttpSettings {
+            public_url: Some(Url::parse(PUBLIC_URL).unwrap()),
+            ..HttpSettings::default()
+        },
+        start,
+    )
+    .await
 }
 
 #[derive(Debug)]

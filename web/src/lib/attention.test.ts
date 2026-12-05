@@ -90,7 +90,7 @@ describe('the admin bell (ADM-24)', () => {
       note(7, 'approval_pending', { requestId: 1, member: 'anna' }),
       note(6, 'approval_pending', { requestId: 3, member: 'ben', read: true }),
     ]
-    const entries = adminBellEntries(list, new Set(['approval:1', 'failed:5']))
+    const entries = adminBellEntries(list, new Set(['approval:1', 'failed:5']), NOW)
     expect(entries.map((e) => e.notification.id)).toEqual([9, 7, 6])
     expect(entries[0]).toMatchObject({ subject: 'failed:5', open: true, unread: 2 })
     expect(entries[0].link).toBe(inboxLink('failed:5'))
@@ -100,7 +100,7 @@ describe('the admin bell (ADM-24)', () => {
   })
 
   it('does not call anything done before the attention list is known', () => {
-    const [entry] = adminBellEntries([note(1, 'import_blocked', { acquisitionId: 4 })], null)
+    const [entry] = adminBellEntries([note(1, 'import_blocked', { acquisitionId: 4 })], null, NOW)
     expect(entry.open).toBeNull()
     expect(entry.link).toBe(inboxLink('stuck:4'))
   })
@@ -177,6 +177,7 @@ describe('the admin bell (ADM-24)', () => {
     const entries = adminBellEntries(
       [note(2, 'account_locked', hidden), note(1, 'account_locked', hidden)],
       new Set(),
+      NOW,
     )
     expect(entries).toHaveLength(2)
   })

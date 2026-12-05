@@ -12,7 +12,7 @@ use starr_adapter_kit::contract::media_server::{FakeFlavor, MediaServerFake, Rec
 
 use super::adoption::{ALEX, KEY, decide, instance, movies};
 use super::common::media::member;
-use super::common::services::{Env, env};
+use super::common::services::{Env, wall_clock_env};
 use super::common::{Req, get, post};
 
 async fn fake() -> MediaServerFake {
@@ -44,9 +44,9 @@ fn confirm(id: i64, fingerprint: &Value) -> Req {
     )
 }
 
-/// A live Jellyfin consume instance with alex linked (admin with TOTP).
+/// A live Jellyfin consume instance with alex linked (admin with TOTP), in
+/// a [`wall_clock_env`].
 async fn live_with_alex(env: &mut Env, fake: &MediaServerFake) -> (i64, i64) {
-    env.app.clock.advance(Utc::now() - env.app.clock.now());
     env.enable_totp().await;
     let alex = member(env, "alex", movies()).await;
     let id = instance(env, &fake.server.uri()).await;
@@ -81,7 +81,7 @@ async fn audit_details(env: &Env, action: &str) -> Vec<Value> {
 
 #[tokio::test]
 async fn turning_totp_off_while_live_pauses_writes_until_it_is_back() {
-    let mut env = env().await;
+    let mut env = wall_clock_env().await;
     let fake = fake().await;
     let (id, alex) = live_with_alex(&mut env, &fake).await;
     let res = env.disable_totp().await;
@@ -118,7 +118,7 @@ async fn turning_totp_off_while_live_pauses_writes_until_it_is_back() {
 
 #[tokio::test]
 async fn a_new_admin_without_totp_pauses_every_live_instance() {
-    let mut env = env().await;
+    let mut env = wall_clock_env().await;
     let fake = fake().await;
     let (id, _) = live_with_alex(&mut env, &fake).await;
     let res = env
@@ -135,7 +135,7 @@ async fn a_new_admin_without_totp_pauses_every_live_instance() {
 
 #[tokio::test]
 async fn deleting_a_member_with_accounts_needs_elevation_and_deletes_them_after_the_grace_period() {
-    let mut env = env().await;
+    let mut env = wall_clock_env().await;
     let fake = fake().await;
     let (id, alex) = live_with_alex(&mut env, &fake).await;
     // As if Starr had created alex's account: only those are deleted (D16,
@@ -209,7 +209,7 @@ async fn deleting_a_member_with_accounts_needs_elevation_and_deletes_them_after_
 
 #[tokio::test]
 async fn needs_you_lists_conflicts_and_libraries_the_service_no_longer_lists() {
-    let mut env = env().await;
+    let mut env = wall_clock_env().await;
     let fake = fake().await;
     let (id, _) = live_with_alex(&mut env, &fake).await;
     // Alex's account gained admin rights in the service.
@@ -270,10 +270,9 @@ async fn needs_you_lists_conflicts_and_libraries_the_service_no_longer_lists() {
 
 #[tokio::test]
 async fn a_switch_without_the_workers_key_is_refused_and_keeps_the_old_password() {
-    let mut env = env().await;
+    let mut env = wall_clock_env().await;
     let fake = fake().await;
     let alex = member(&env, "alex", movies()).await;
-    env.app.clock.advance(Utc::now() - env.app.clock.now());
     env.enable_totp().await;
     let id = instance(&env, &fake.server.uri()).await;
     env.elevate().await;

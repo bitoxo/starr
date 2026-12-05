@@ -89,7 +89,10 @@ describe('Hero "Bühne" (spec 0008 A4, A5)', () => {
     toast.mockReset()
     mockReducedMotion(false)
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
 
   it('is a labelled carousel of slides; only the current one is reachable', async () => {
     serve()
@@ -237,6 +240,8 @@ describe('Hero "Bühne" (spec 0008 A4, A5)', () => {
   })
 
   it('shows a download as a ring with its share, and when a request was made', async () => {
+    // Only the clock: a date of this year shows without its year.
+    vi.useFakeTimers({ now: new Date('2026-11-07T10:00:00Z'), toFake: ['Date'] })
     serve([
       highlight('1', 'Glass Harbor', {
         status: 'requested',

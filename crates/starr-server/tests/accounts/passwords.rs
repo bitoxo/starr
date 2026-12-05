@@ -6,14 +6,13 @@
 //! current password (M2, M10 3). No response, audit entry or stored row
 //! carries a password.
 use axum::http::StatusCode;
-use chrono::Utc;
 use serde_json::{Value, json};
 use starr_adapter_kit::AuthScheme;
 use starr_adapter_kit::contract::media_server::{FakeFlavor, MediaServerFake, Recorded};
 
 use super::adoption::{ALEX, KEY, decide, instance, movies};
 use super::common::media::member;
-use super::common::services::{Env, env};
+use super::common::services::{Env, env, wall_clock_env};
 use super::common::{get, post};
 
 const NEW_PASSWORD: &str = "Popcorn & \"Kino\" 🎬 nights";
@@ -54,9 +53,9 @@ async fn go_live(env: &mut Env, id: i64) {
     env.drain().await;
 }
 
-/// A live Jellyfin consume instance for movies (admin with TOTP).
+/// A live Jellyfin consume instance for movies (admin with TOTP), in a
+/// [`wall_clock_env`].
 async fn live(env: &mut Env, fake: &MediaServerFake) -> i64 {
-    env.app.clock.advance(Utc::now() - env.app.clock.now());
     env.enable_totp().await;
     let id = instance(env, &fake.server.uri()).await;
     go_live(env, id).await;
@@ -100,8 +99,7 @@ async fn handoffs(env: &Env) -> i64 {
 
 #[tokio::test]
 async fn going_live_resuming_and_approving_need_totp_for_every_admin() {
-    let mut env = env().await;
-    env.app.clock.advance(Utc::now() - env.app.clock.now());
+    let mut env = wall_clock_env().await;
     let fake = fake().await;
     let id = instance(&env, &fake.server.uri()).await;
     let shown = plan(&env, id).await;
@@ -147,7 +145,7 @@ async fn going_live_resuming_and_approving_need_totp_for_every_admin() {
 #[tokio::test]
 #[allow(clippy::too_many_lines)] // one member story
 async fn a_new_member_logs_in_everywhere_with_the_password_set_on_accepting() {
-    let mut env = env().await;
+    let mut env = wall_clock_env().await;
     let fake = fake().await;
     let id = live(&mut env, &fake).await;
     let res = env
@@ -240,10 +238,9 @@ async fn a_new_member_logs_in_everywhere_with_the_password_set_on_accepting() {
 
 #[tokio::test]
 async fn an_adopted_account_switches_only_when_the_member_asks_with_the_password() {
-    let mut env = env().await;
+    let mut env = wall_clock_env().await;
     let fake = fake().await;
     let alex = member(&env, "alex", movies()).await;
-    env.app.clock.advance(Utc::now() - env.app.clock.now());
     env.enable_totp().await;
     let id = instance(&env, &fake.server.uri()).await;
     env.elevate().await;
