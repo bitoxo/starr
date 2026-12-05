@@ -25,7 +25,7 @@ serde_json = "1"
 starr-core = { path = "../starr-core" }
 tokio = { version = "1", features = ["sync", "time"] }
 tracing = "0.1"
-url = "2.5.8"
+url = "2.5.9"
 wiremock = { version = "0.6.5", optional = true }
 
 [dev-dependencies]
