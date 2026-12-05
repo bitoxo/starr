@@ -192,21 +192,13 @@ async fn jellyfin_passes_the_library_contract() {
 }
 
 #[test]
-fn descriptor_declares_libraries_accounts_and_a_tested_range() {
+fn descriptor_declares_libraries_accounts_and_a_minimum_version() {
     use starr_core::adapters::{Capability, Version};
     assert_eq!(DESCRIPTOR.type_id, "jellyfin");
     assert_eq!(
         DESCRIPTOR.capabilities,
         &[Capability::Libraries, Capability::Accounts]
     );
-    assert!(
-        DESCRIPTOR
-            .tested_versions
-            .contains(&Version::new(12, 4, 0, 0))
-    );
-    assert!(
-        !DESCRIPTOR
-            .tested_versions
-            .contains(&Version::new(12, 5, 0, 0))
-    );
+    assert!(DESCRIPTOR.check_version(Version::new(12, 4, 0, 0)).is_ok());
+    assert!(DESCRIPTOR.check_version(Version::new(12, 5, 0, 0)).is_ok());
 }

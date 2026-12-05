@@ -69,14 +69,15 @@ async fn another_arr_app_at_the_url_is_not_accepted_as_whisparr() {
 }
 
 #[test]
-fn the_tested_range_is_v3_from_its_first_tag() {
+fn the_minimum_is_v3_from_its_first_tag() {
     assert_eq!(DESCRIPTOR.type_id, "whisparr");
-    let range = DESCRIPTOR.tested_versions;
-    for inside in ["3.1.0.2088", "3.1.0.2116", SUPPORTED, "3.9.0.0"] {
-        assert!(range.contains(&inside.parse().unwrap()), "{inside}");
+    for supported in ["3.1.0.2088", "3.1.0.2116", SUPPORTED, "3.9.0.0", "4.0.0.0"] {
+        let version = supported.parse().unwrap();
+        assert!(DESCRIPTOR.check_version(version).is_ok(), "{supported}");
     }
-    for outside in ["3.1.0.2087", "4.0.0.0", "2.2.0.231"] {
-        assert!(!range.contains(&outside.parse().unwrap()), "{outside}");
+    for older in ["3.1.0.2087", "2.2.0.231"] {
+        let version = older.parse().unwrap();
+        assert!(DESCRIPTOR.check_version(version).is_err(), "{older}");
     }
     // Whisparr holds private content: the client logs no path and no
     // words of the service (ADR 0014).
@@ -716,8 +717,8 @@ async fn failures_follow_the_taxonomy() {
 }
 
 #[tokio::test]
-async fn outside_the_tested_range_whisparr_is_read_only() {
-    for version in [UNSUPPORTED, "4.0.0.0"] {
+async fn below_the_minimum_version_whisparr_is_read_only() {
+    for version in [UNSUPPORTED, "3.1.0.2087"] {
         let fake = if version == UNSUPPORTED {
             fake_with(vec![scene_a()], UNSUPPORTED).await
         } else {

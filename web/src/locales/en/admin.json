@@ -166,7 +166,7 @@
       "capabilities": "Capabilities",
       "noCapabilities": "none yet",
       "created": "Added",
-      "tested": "Tested with versions {{min}} to below {{max}}"
+      "minVersion": "Requires version {{min}} or newer"
     },
     "delete": {
       "title": "Remove {{name}}?",
@@ -187,7 +187,7 @@
       "throttled": "The service asked Starr to slow down. The next check will try again.",
       "not_found": "Nothing answered at this URL. Check the URL base.",
       "rejected": "The service refused the request.",
-      "version_unsupported": "This version is outside the range Starr was tested with. Starr stays read-only.",
+      "version_unsupported": "This version is older than Starr supports. Starr stays read-only.",
       "unknown": "The service answered in an unexpected way. Is this the right service?",
       "credentials_unreadable": "Starr's secret key changed, so the stored API key can no longer be read. Re-enter the API key.",
       "adapter_unknown": "This Starr version does not support this service type.",

@@ -242,7 +242,7 @@ impl Source for Sonarr {
     async fn add(&self, request: &AddRequest) -> Result<AddOutcome, AdapterError> {
         let tvdb = tvdb_id(request.key)?;
         let wanted = season_scope(&request.scope)?;
-        // Writes only inside the tested version range (lesson 7).
+        // Writes only from the minimum version on (lesson 7).
         self.probe().await?;
         // Two adds of one series within milliseconds create it twice
         // (capabilities.md): one add per TVDB ID at a time.

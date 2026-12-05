@@ -184,16 +184,6 @@ fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Strin
     Option::<String>::deserialize(d).map(Some)
 }
 
-/// Versions an adapter was tested against.
-#[derive(Debug, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct TestedVersions {
-    /// Inclusive.
-    min: String,
-    /// Exclusive.
-    max_exclusive: String,
-}
-
 /// An adapter type this Starr build can connect.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -203,7 +193,9 @@ pub struct ServiceType {
     capabilities: Vec<&'static str>,
     /// Categories the adapter can serve (e.g. Radarr: movies).
     categories: Vec<CategoryDto>,
-    tested_versions: TestedVersions,
+    /// Oldest service version Starr writes to; newer versions are accepted,
+    /// older ones stay read-only.
+    min_version: String,
     /// Whether the type takes an API key or token (`MusicBrainz` takes none).
     needs_credential: bool,
     /// What the credential is: an API key or token, an account's username
@@ -224,10 +216,7 @@ impl From<&AdapterDescriptor> for ServiceType {
                 .iter()
                 .map(|c| CategoryDto::from(*c))
                 .collect(),
-            tested_versions: TestedVersions {
-                min: d.tested_versions.min.to_string(),
-                max_exclusive: d.tested_versions.max_exclusive.to_string(),
-            },
+            min_version: d.min_version.to_string(),
             needs_credential: adapters::needs_credential(d.type_id),
             credential: CredentialKind::of(d.type_id),
             default_base_url: adapters::default_base_url(d.type_id),

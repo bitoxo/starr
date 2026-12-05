@@ -49,7 +49,7 @@ pub struct SourceContract<A> {
     pub build: fn(ServiceClient) -> A,
     /// `system/status` of a supported version (writes allowed).
     pub status_supported: Fixture,
-    /// `system/status` of a version outside the tested range.
+    /// `system/status` of a version older than the minimum.
     pub status_unsupported: Fixture,
     /// Library collection path, e.g. `/api/v3/movie`.
     pub library_path: &'static str,

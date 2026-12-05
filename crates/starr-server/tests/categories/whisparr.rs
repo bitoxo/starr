@@ -173,7 +173,7 @@ async fn whisparr_becomes_the_adult_source_and_opens_scene_requests() {
     assert_eq!(writes_to(&server).await, Vec::<String>::new());
 }
 
-/// Whisparr v2 (Sonarr-based) or a future 4.x is outside the tested range:
+/// Whisparr v2 (Sonarr-based) is older than the minimum version:
 /// the probe says so and the instance stays read-only (spec 0007 Q2).
 #[tokio::test]
 async fn whisparr_v2_is_reported_as_unsupported() {

@@ -12,7 +12,7 @@
 //! - every write is read back inside the adapter method and deviations are
 //!   reported, not swallowed (lesson 9);
 //! - lists carry completeness (lesson 8);
-//! - outside the tested version range writes fail with
+//! - below the adapter's minimum version writes fail with
 //!   [`AdapterError::VersionUnsupported`] while reads keep working (lesson 7).
 
 use std::collections::BTreeSet;

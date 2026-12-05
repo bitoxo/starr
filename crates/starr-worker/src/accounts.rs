@@ -29,7 +29,7 @@ struct Read {
     accounts: Result<Listing<RemoteAccount>, AdapterError>,
 }
 
-/// Probe first (product and credential; a version outside the tested range
+/// Probe first (product and credential; a version below the minimum
 /// still allows reading, ADR 0009), then list libraries and accounts.
 async fn read<A: Accounts + Library>(adapter: &A) -> Result<Read, AdapterError> {
     match adapter.probe().await {

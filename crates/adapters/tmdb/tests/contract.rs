@@ -93,7 +93,7 @@ async fn probe_validates_the_token_and_reports_api_v3() {
         .await;
     let report = tmdb(&server).probe().await.unwrap();
     assert_eq!(report.version, Version::new(3, 0, 0, 0));
-    assert!(DESCRIPTOR.tested_versions.contains(&report.version));
+    assert!(DESCRIPTOR.check_version(report.version).is_ok());
     assert_eq!(tmdb(&server).descriptor().type_id, "tmdb");
 }
 

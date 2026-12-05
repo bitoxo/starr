@@ -18,7 +18,8 @@ use wiremock::matchers::{header, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const SUPPORTED: &str = "4.0.20.3014";
-const UNSUPPORTED: &str = "5.0.0.2907";
+const NEWER: &str = "5.0.0.2907";
+const UNSUPPORTED: &str = "4.0.2.1183";
 
 fn read(version: &str, file: &str) -> String {
     let path = format!("{}/fixtures/{version}/{file}", env!("CARGO_MANIFEST_DIR"));
@@ -196,7 +197,7 @@ async fn sonarr_passes_the_probe_contract() {
         auth: AUTH,
         probe_method: "GET",
         probe_path: "/api/v3/system/status",
-        supported: vec![status_fixture(SUPPORTED)],
+        supported: vec![status_fixture(SUPPORTED), status_fixture(NEWER)],
         unsupported: status_fixture(UNSUPPORTED),
         // Same `ApiKeyAuthenticationHandler` as Radarr: empty 401.
         unauthorized: RecordedResponse {
@@ -289,22 +290,18 @@ async fn movies_and_whole_item_scopes_are_refused_without_a_request() {
 }
 
 #[test]
-fn descriptor_declares_requests_and_a_tested_range() {
+fn descriptor_declares_requests_and_a_minimum_version() {
     assert_eq!(DESCRIPTOR.type_id, "sonarr");
-    assert!(
-        DESCRIPTOR
-            .tested_versions
-            .contains(&Version::new(4, 0, 4, 0))
-    );
+    assert!(DESCRIPTOR.check_version(Version::new(4, 0, 4, 0)).is_ok());
     // `addOptions.monitor: "skip"` does not exist before 4.0.4.
     assert!(
-        !DESCRIPTOR
-            .tested_versions
-            .contains(&Version::new(4, 0, 2, 1183))
+        DESCRIPTOR
+            .check_version(Version::new(4, 0, 2, 1183))
+            .is_err()
     );
     assert!(
-        !DESCRIPTOR
-            .tested_versions
-            .contains(&Version::new(5, 0, 0, 0))
+        DESCRIPTOR
+            .check_version(Version::new(5, 0, 0, 3041))
+            .is_ok()
     );
 }

@@ -20,7 +20,7 @@ use starr_core::accounts::{
 };
 use starr_core::adapters::{
     AdapterDescriptor, AdapterError, Budgets, Capability, IdentityRule, Listing, Probe,
-    ProbeReport, RateLimit, SecretClass, Version, VersionRange,
+    ProbeReport, RateLimit, SecretClass, Version,
 };
 use starr_core::library::{ItemLink, Library, MediaItem, MediaLibrary, encode_component};
 
@@ -39,10 +39,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     display_name: "Emby",
     capabilities: &[Capability::Libraries, Capability::Accounts],
     // Verified 4.10.0.40 (libraries, inventory) and 4.10.1.0 (accounts).
-    tested_versions: VersionRange {
-        min: Version::new(4, 10, 0, 0),
-        max_exclusive: Version::new(4, 11, 0, 0),
-    },
+    min_version: Version::new(4, 10, 0, 0),
     budgets: Budgets {
         // Emby documents no rate limit; item queries are database work on
         // small home servers.

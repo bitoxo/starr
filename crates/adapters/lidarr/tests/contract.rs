@@ -617,13 +617,20 @@ async fn another_arr_app_at_the_url_is_not_accepted_as_lidarr() {
 }
 
 #[test]
-fn descriptor_declares_requests_and_a_tested_range() {
+fn descriptor_declares_requests_and_a_minimum_version() {
     assert_eq!(DESCRIPTOR.type_id, "lidarr");
-    let range = DESCRIPTOR.tested_versions;
-    assert!(range.contains(&Version::new(3, 0, 0, 0)));
-    assert!(range.contains(&Version::new(3, 2, 0, 5144)));
-    assert!(!range.contains(&Version::new(2, 14, 5, 4836)));
-    assert!(!range.contains(&Version::new(4, 0, 0, 0)));
+    assert!(DESCRIPTOR.check_version(Version::new(3, 0, 0, 0)).is_ok());
+    assert!(
+        DESCRIPTOR
+            .check_version(Version::new(3, 2, 0, 5144))
+            .is_ok()
+    );
+    assert!(DESCRIPTOR.check_version(Version::new(4, 0, 0, 0)).is_ok());
+    assert!(
+        DESCRIPTOR
+            .check_version(Version::new(2, 14, 5, 4836))
+            .is_err()
+    );
 }
 
 // --- lists and lookup -------------------------------------------------------
@@ -1331,7 +1338,7 @@ async fn failures_follow_the_taxonomy() {
 }
 
 #[tokio::test]
-async fn outside_the_tested_range_reads_work_and_writes_do_not() {
+async fn below_the_minimum_version_reads_work_and_writes_do_not() {
     let fake = start_fake(true, UNSUPPORTED).await;
     let lidarr = adapter(&fake);
     let scope = albums(&[GHOST_STORIES]);

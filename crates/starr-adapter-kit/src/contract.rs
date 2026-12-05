@@ -53,9 +53,10 @@ pub struct ProbeContract<A> {
     /// (e.g. `GET`, `/api/v3/system/status`).
     pub probe_method: &'static str,
     pub probe_path: &'static str,
-    /// One recorded success per tested service version (non-empty).
+    /// One success fixture per service version the contract covers
+    /// (non-empty), each at least the descriptor's minimum.
     pub supported: Vec<Fixture>,
-    /// A recorded success from a version outside the tested range.
+    /// A success from a version older than the descriptor's minimum.
     pub unsupported: Fixture,
     /// What the service answers to a wrong credential.
     pub unauthorized: RecordedResponse,
@@ -137,21 +138,17 @@ pub async fn run_probe_contract<A: Probe>(contract: &ProbeContract<A>) {
     );
     for fixture in &contract.supported {
         assert!(
-            contract
-                .descriptor
-                .tested_versions
-                .contains(&fixture.version),
-            "fixture {} is outside the tested range; record one inside it",
-            fixture.version
+            fixture.version >= contract.descriptor.min_version,
+            "fixture {} is older than the minimum version {}",
+            fixture.version,
+            contract.descriptor.min_version
         );
     }
     assert!(
-        !contract
-            .descriptor
-            .tested_versions
-            .contains(&contract.unsupported.version),
-        "the unsupported fixture {} is inside the tested range",
-        contract.unsupported.version
+        contract.unsupported.version < contract.descriptor.min_version,
+        "the unsupported fixture {} is not older than the minimum version {}",
+        contract.unsupported.version,
+        contract.descriptor.min_version
     );
 
     ok_for_every_supported_version(contract).await;
@@ -293,7 +290,7 @@ async fn unsupported_version_is_reported<A: Probe>(c: &ProbeContract<A>) {
         result,
         Err(AdapterError::VersionUnsupported {
             found: c.unsupported.version,
-            tested: c.descriptor.tested_versions,
+            min: c.descriptor.min_version,
         })
     );
     server.verify().await;

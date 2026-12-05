@@ -90,7 +90,7 @@ pub enum CheckOutcome<'a> {
     Failed {
         /// Error taxonomy code.
         code: &'a str,
-        /// Version, if the service reported one (e.g. outside the tested range).
+        /// Version, if the service reported one (e.g. below the minimum).
         version: Option<&'a str>,
     },
 }
