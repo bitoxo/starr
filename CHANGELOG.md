@@ -2,7 +2,7 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
-## Unreleased
+## 0.4.4 — 2026-12-05 · Newer service versions
 
 ### Security
 - Email notifications (SMTP) use lettre 0.11.25, fixing six advisories (RUSTSEC-2026-0560 to 0565): a man-in-the-middle could forge the mail server's replies after STARTTLS, a bare CR or LF in a message could inject SMTP commands, an address with a quoted local part was delivered to a different address, and a malicious mail server could make mail sending panic or exhaust memory.
