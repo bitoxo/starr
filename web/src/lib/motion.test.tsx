@@ -1,7 +1,13 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { coverLift, prefersReducedMotion, scrollBehavior, useReducedMotion } from '@/lib/motion'
+import {
+  coverLift,
+  cssTime,
+  prefersReducedMotion,
+  scrollBehavior,
+  useReducedMotion,
+} from '@/lib/motion'
 import { mockReducedMotion } from '@/test/motion'
 
 function Probe() {
@@ -39,4 +45,24 @@ describe('cover lift (MEM-15)', () => {
       for (const c of moving) expect(c.startsWith('motion-safe:'), c).toBe(true)
     },
   )
+})
+
+describe('cssTime', () => {
+  it('reads a CSS time in milliseconds, in either unit', () => {
+    expect(cssTime('320ms', 0)).toBe(320)
+    // The production build's CSS minifier writes `--dur-3: 320ms` as `.32s`.
+    expect(cssTime('.32s', 0)).toBe(320)
+    expect(cssTime(' 1.2s ', 0)).toBe(1200)
+    expect(cssTime('7s', 0)).toBe(7000)
+    // CSS units are case-insensitive.
+    expect(cssTime('320MS', 0)).toBe(320)
+  })
+
+  it('falls back for anything that is no time', () => {
+    expect(cssTime('', 200)).toBe(200)
+    expect(cssTime('fast', 200)).toBe(200)
+    expect(cssTime('320', 200)).toBe(200)
+    // A negative duration would make `animate()` throw.
+    expect(cssTime('-1s', 200)).toBe(200)
+  })
 })

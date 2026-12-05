@@ -19,7 +19,7 @@ import { ProgressBar } from '@/components/RequestStatus'
 import { Skeleton } from '@/components/Skeleton'
 import { TitleFacts } from '@/components/TitleFacts'
 import { Button } from '@/components/ui/button'
-import { useReducedMotion } from '@/lib/motion'
+import { cssTime, useReducedMotion } from '@/lib/motion'
 import type { PreviewAnchor } from '@/lib/preview'
 import { cardState, STATES, stateLabel, type StateTone, type StateView } from '@/lib/states'
 import { sampleCoverTint } from '@/lib/tint'
@@ -49,10 +49,7 @@ const EXIT = 0.7
  */
 function motion() {
   const css = getComputedStyle(document.documentElement)
-  const ms = (name: string, fallback: number) => {
-    const value = Number.parseFloat(css.getPropertyValue(name))
-    return Number.isFinite(value) ? value : fallback
-  }
+  const ms = (name: string, fallback: number) => cssTime(css.getPropertyValue(name), fallback)
   const ease = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
   return {
     /** Small reveals: the backdrop, each text block (`--dur-2`). */

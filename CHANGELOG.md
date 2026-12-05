@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Fixed
+- The preview card that opens when hovering a cover now grows smoothly out of the cover instead of jumping open and shut; in Safari it also no longer stutters when its glow fades in.
+
 ## 0.4.4 — 2026-12-05 · Newer service versions
 
 ### Security

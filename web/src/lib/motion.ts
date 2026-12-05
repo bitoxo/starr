@@ -48,3 +48,14 @@ export function coverLift(trigger: 'group' | 'peer' = 'group'): string {
       : 'motion-safe:group-focus-visible:-translate-y-[3px] motion-safe:group-focus-visible:scale-[1.03]'
   return `motion-safe:transition-transform motion-safe:duration-(--dur-2) motion-safe:ease-out motion-safe:group-hover:-translate-y-[3px] motion-safe:group-hover:scale-[1.03] ${focus}`
 }
+
+/**
+ * A CSS `<time>` (`320ms`, `.32s`) in milliseconds, else `fallback`. For the `--dur-*` tokens
+ * read in script: the production build's CSS minifier rewrites `320ms` as `.32s`.
+ */
+export function cssTime(value: string, fallback: number): number {
+  const match = /^(\d*\.?\d+)(ms|s)$/i.exec(value.trim())
+  if (!match) return fallback
+  const amount = Number(match[1])
+  return match[2]?.toLowerCase() === 's' ? amount * 1000 : amount
+}
