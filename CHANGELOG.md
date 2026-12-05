@@ -4,6 +4,10 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ## Unreleased
 
+### Security
+- Email notifications (SMTP) use lettre 0.11.25, fixing six advisories (RUSTSEC-2026-0560 to 0565): a man-in-the-middle could forge the mail server's replies after STARTTLS, a bare CR or LF in a message could inject SMTP commands, an address with a quoted local part was delivered to a different address, and a malicious mail server could make mail sending panic or exhaust memory.
+- url 2.5.9 and cookie 0.18.3 fix two further advisories (RUSTSEC-2026-0592, RUSTSEC-2026-0594) that do not affect Starr in practice.
+
 ### Fixed
 - Starr no longer blocks writes for service versions newer than it was tested with (e.g. Radarr 7); only a minimum version is checked. Requests that failed for this reason can be retried; the service's warning clears with its next check. API: `testedVersions` on service types is replaced by `minVersion`.
 
