@@ -254,11 +254,17 @@
     opacity: 0.5;
     mask-image: radial-gradient(closest-side, #000 45%, transparent);
   }
+  /* The glow is the image blurred by 42 px, drawn at a quarter of its size (blur 10.5 px) and
+     scaled up 4×: the same picture, painted cheaper. At full size its first frame (when its
+     fade starts, mid-morph) took about 50 ms in WebKit on every opening; drawn small, mostly
+     a normal frame (measured on the demo data). */
   .preview-glow img {
-    width: 100%;
-    height: 100%;
+    width: 25%;
+    height: 25%;
     object-fit: cover;
-    filter: blur(42px) saturate(1.25);
+    filter: blur(10.5px) saturate(1.25);
+    transform: scale(4);
+    transform-origin: 0 0;
   }
 
   /* The dwell of the current hero slide as a 3 px bar; its end advances the carousel. */

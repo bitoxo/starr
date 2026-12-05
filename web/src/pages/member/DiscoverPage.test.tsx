@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { DiscoverCategory, TitlePage } from '@/api/discover'
 import {
@@ -724,6 +724,29 @@ describe('Discover', () => {
     expect(card.style.width).toBe('340px')
     expect(card.querySelector('[data-square]')).not.toBeNull()
     expect(within(card).getByText('The Weeknd')).toBeTruthy()
+  })
+
+  it('times the morph from the tokens as the build writes them (seconds)', async () => {
+    // The production CSS minifier writes `--dur-3: 320ms` as `.32s`: read as 0.32 ms, every
+    // part of the morph jumped to its end.
+    const root = document.documentElement.style
+    root.setProperty('--dur-2', '.2s')
+    root.setProperty('--dur-3', '.32s')
+    root.setProperty('--dur-4', '.48s')
+    onTestFinished(() => {
+      for (const p of ['--dur-2', '--dur-3', '--dur-4']) root.removeProperty(p)
+    })
+    const calls = recordAnimations()
+    serve([MOVIES])
+    renderWithProviders(<DiscoverPage />)
+    const cover = await screen.findByRole('button', { name: 'Parasite (2019)' })
+    vi.useFakeTimers()
+    fireEvent.pointerEnter(cover.closest('li') as HTMLElement, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(PREVIEW_DELAY))
+    const durations = calls.map((c) => c.options.duration)
+    expect(durations).toContain(320)
+    expect(durations).toContain(480)
+    expect(Math.min(...durations.map(Number))).toBeGreaterThanOrEqual(200)
   })
 
   it('only cross-fades the preview card under reduced motion (120 ms)', async () => {
