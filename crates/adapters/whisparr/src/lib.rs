@@ -19,7 +19,7 @@ use serde::Deserialize;
 use starr_adapter_kit::{AuthScheme, ClientOptions, ServiceClient};
 use starr_core::adapters::{
     AdapterDescriptor, AdapterError, Budgets, Capability, IdentityRule, Probe, ProbeReport,
-    RateLimit, SecretClass, Version, VersionRange,
+    RateLimit, SecretClass, Version,
 };
 
 /// Whisparr authenticates API calls with the `X-Api-Key` header (Starr
@@ -33,13 +33,10 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     type_id: "whisparr",
     display_name: "Whisparr",
     capabilities: &[Capability::Requests],
-    // v3 only (branch `eros`, Radarr-based); the open 3.x range with its
-    // accepted risk (spec 0007 Q2 B, ADR 0014). v2 is Sonarr-based and
+    // v3 (branch `eros`, Radarr-based) from its first tag; newer versions
+    // are accepted untested (accepted risk). v2 is Sonarr-based and
     // read-only here.
-    tested_versions: VersionRange {
-        min: Version::new(3, 1, 0, 2088),
-        max_exclusive: Version::new(4, 0, 0, 0),
-    },
+    min_version: Version::new(3, 1, 0, 2088),
     budgets: Budgets {
         // Whisparr documents no rate limit; polite, as for Radarr.
         rate_limit: RateLimit {

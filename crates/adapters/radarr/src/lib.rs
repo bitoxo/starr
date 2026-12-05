@@ -12,7 +12,7 @@ use serde::Deserialize;
 use starr_adapter_kit::{AuthScheme, ServiceClient};
 use starr_core::adapters::{
     AdapterDescriptor, AdapterError, Budgets, Capability, IdentityRule, Probe, ProbeReport,
-    RateLimit, SecretClass, Version, VersionRange,
+    RateLimit, SecretClass, Version,
 };
 
 /// Radarr authenticates API calls with the `X-Api-Key` header.
@@ -25,11 +25,9 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     type_id: "radarr",
     display_name: "Radarr",
     capabilities: &[Capability::Requests],
-    // v5 and v6 serve the same `/api/v3` surface; v7 is unreleased (develop).
-    tested_versions: VersionRange {
-        min: Version::new(5, 0, 0, 0),
-        max_exclusive: Version::new(7, 0, 0, 0),
-    },
+    // v5 and v6 serve the same `/api/v3` surface; newer versions are
+    // accepted untested.
+    min_version: Version::new(5, 0, 0, 0),
     budgets: Budgets {
         // Radarr documents no rate limit; this keeps Starr a polite client
         // on small home servers.

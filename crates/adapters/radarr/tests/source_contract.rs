@@ -42,7 +42,7 @@ fn contract(supported: &str) -> SourceContract<Radarr> {
         auth: AUTH,
         build: Radarr::new,
         status_supported: status(supported),
-        status_unsupported: status("7.0.0.10815"),
+        status_unsupported: status("4.7.5.7809"),
         library_path: "/api/v3/movie",
         key_field: "tmdbId",
         key: NaturalKey::TmdbMovie(603),
@@ -135,6 +135,12 @@ fn contract(supported: &str) -> SourceContract<Radarr> {
 #[tokio::test]
 async fn radarr_passes_the_source_contract_on_v6() {
     run_source_contract(&contract("6.4.4.10685")).await;
+}
+
+/// Newer than the versions Radarr was tested with: writes are allowed.
+#[tokio::test]
+async fn radarr_passes_the_source_contract_on_v7() {
+    run_source_contract(&contract("7.0.0.10815")).await;
 }
 
 #[tokio::test]

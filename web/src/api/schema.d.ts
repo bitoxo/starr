@@ -5376,9 +5376,13 @@ export interface components {
        */
       defaultBaseUrl?: string | null
       displayName: string
+      /**
+       * @description Oldest service version Starr writes to; newer versions are accepted,
+       *     older ones stay read-only.
+       */
+      minVersion: string
       /** @description Whether the type takes an API key or token (`MusicBrainz` takes none). */
       needsCredential: boolean
-      testedVersions: components['schemas']['TestedVersions']
       typeId: string
     }
     /** @description A service with the check job that was queued for it. */
@@ -5604,13 +5608,6 @@ export interface components {
        *     the result.
        */
       jobId: number
-    }
-    /** @description Versions an adapter was tested against. */
-    TestedVersions: {
-      /** @description Exclusive. */
-      maxExclusive: string
-      /** @description Inclusive. */
-      min: string
     }
     /** @description A title in a list or search result, with the member's view of it. */
     TitleCard: {

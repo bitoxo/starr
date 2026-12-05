@@ -101,26 +101,6 @@ impl FromStr for Version {
     }
 }
 
-/// Versions an adapter was tested against: `min` inclusive, `max` exclusive.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct VersionRange {
-    pub min: Version,
-    pub max_exclusive: Version,
-}
-
-impl VersionRange {
-    #[must_use]
-    pub fn contains(&self, version: &Version) -> bool {
-        &self.min <= version && version < &self.max_exclusive
-    }
-}
-
-impl fmt::Display for VersionRange {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, ">={}, <{}", self.min, self.max_exclusive)
-    }
-}
-
 /// At most `requests` calls per `per`, with bursts up to `requests`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RateLimit {
@@ -190,7 +170,9 @@ pub struct AdapterDescriptor {
     /// Declared capabilities. Phase 0 adapters may declare a capability they
     /// do not implement yet; Starr only calls traits the adapter implements.
     pub capabilities: &'static [Capability],
-    pub tested_versions: VersionRange,
+    /// Oldest service version the adapter supports. There is no upper
+    /// bound: newer releases are accepted.
+    pub min_version: Version,
     pub budgets: Budgets,
     pub identity: IdentityRule,
     /// Which key seals the instance's credential.
@@ -201,14 +183,14 @@ pub struct AdapterDescriptor {
 }
 
 impl AdapterDescriptor {
-    /// Accept only versions inside the tested range (lesson 7).
+    /// Accept the minimum version and anything newer (lesson 7).
     pub fn check_version(&self, found: Version) -> Result<(), AdapterError> {
-        if self.tested_versions.contains(&found) {
+        if found >= self.min_version {
             Ok(())
         } else {
             Err(AdapterError::VersionUnsupported {
                 found,
-                tested: self.tested_versions,
+                min: self.min_version,
             })
         }
     }
@@ -235,12 +217,9 @@ pub enum AdapterError {
     /// The service permanently refused the request.
     #[error("rejected by the service: {0}")]
     Rejected(String),
-    /// The service runs a version outside the adapter's tested range.
-    #[error("version {found} is outside the tested range {tested}")]
-    VersionUnsupported {
-        found: Version,
-        tested: VersionRange,
-    },
+    /// The service runs a version older than the adapter's minimum.
+    #[error("version {found} is older than the minimum supported {min}")]
+    VersionUnsupported { found: Version, min: Version },
     /// Anything else, e.g. a response that does not parse.
     #[error("unexpected response: {0}")]
     Unknown(String),
@@ -272,7 +251,7 @@ pub struct Listing<T> {
 }
 
 /// What a successful probe proved: reachable, credentials accepted, and
-/// this version (inside the tested range).
+/// this version (at least the adapter's minimum).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProbeReport {
     pub version: Version,
@@ -290,11 +269,6 @@ pub trait Probe: Send + Sync {
 mod tests {
     use super::*;
 
-    const RANGE: VersionRange = VersionRange {
-        min: Version::new(5, 0, 0, 0),
-        max_exclusive: Version::new(7, 0, 0, 0),
-    };
-
     #[test]
     fn versions_parse_and_compare() {
         let v: Version = "5.14.0.9383".parse().unwrap();
@@ -308,21 +282,12 @@ mod tests {
     }
 
     #[test]
-    fn range_is_min_inclusive_max_exclusive() {
-        assert!(RANGE.contains(&Version::new(5, 0, 0, 0)));
-        assert!(RANGE.contains(&Version::new(6, 99, 0, 0)));
-        assert!(!RANGE.contains(&Version::new(7, 0, 0, 0)));
-        assert!(!RANGE.contains(&Version::new(4, 7, 5, 7809)));
-        assert_eq!(RANGE.to_string(), ">=5.0.0.0, <7.0.0.0");
-    }
-
-    #[test]
-    fn descriptor_rejects_versions_outside_the_tested_range() {
+    fn descriptor_accepts_the_minimum_and_newer_and_rejects_older() {
         let descriptor = AdapterDescriptor {
             type_id: "x",
             display_name: "X",
             capabilities: &[],
-            tested_versions: RANGE,
+            min_version: Version::new(5, 0, 0, 0),
             budgets: Budgets {
                 rate_limit: RateLimit {
                     requests: 1,
@@ -335,11 +300,23 @@ mod tests {
             secret_class: SecretClass::ServiceCredential,
             lists: &[],
         };
+        assert!(descriptor.check_version(Version::new(5, 0, 0, 0)).is_ok());
         assert!(descriptor.check_version(Version::new(5, 1, 0, 0)).is_ok());
+        // No upper bound: far newer releases are accepted.
+        assert!(
+            descriptor
+                .check_version(Version::new(7, 0, 3, 10918))
+                .is_ok()
+        );
+        assert!(descriptor.check_version(Version::new(99, 0, 0, 0)).is_ok());
         let err = descriptor
-            .check_version(Version::new(4, 0, 0, 0))
+            .check_version(Version::new(4, 7, 5, 7809))
             .unwrap_err();
         assert_eq!(err.code(), "version_unsupported");
+        assert_eq!(
+            err.to_string(),
+            "version 4.7.5.7809 is older than the minimum supported 5.0.0.0"
+        );
     }
 
     #[test]

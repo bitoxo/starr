@@ -17,7 +17,7 @@ use serde::de::DeserializeOwned;
 use starr_adapter_kit::{AuthScheme, CachePolicy, ResponseCache, ServiceClient};
 use starr_core::adapters::{
     AdapterDescriptor, AdapterError, Budgets, Capability, IdentityRule, Probe, ProbeReport,
-    RateLimit, SecretClass, Version, VersionRange,
+    RateLimit, SecretClass, Version,
 };
 use starr_core::catalog::{
     Catalog, CatalogConfiguration, CatalogDetails, CatalogEntry, CatalogRef, Child, ImageSizes,
@@ -75,10 +75,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     type_id: "tmdb",
     display_name: "TMDB",
     capabilities: &[Capability::Metadata],
-    tested_versions: VersionRange {
-        min: API_VERSION,
-        max_exclusive: Version::new(4, 0, 0, 0),
-    },
+    min_version: API_VERSION,
     budgets: Budgets {
         // TMDB: ~40 requests per second per IP, 429 beyond.
         rate_limit: RateLimit {

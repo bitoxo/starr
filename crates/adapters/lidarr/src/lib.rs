@@ -13,7 +13,7 @@ use serde::Deserialize;
 use starr_adapter_kit::{AuthScheme, ServiceClient};
 use starr_core::adapters::{
     AdapterDescriptor, AdapterError, Budgets, Capability, IdentityRule, Probe, ProbeReport,
-    RateLimit, SecretClass, Version, VersionRange,
+    RateLimit, SecretClass, Version,
 };
 
 /// Lidarr authenticates API calls with the `X-Api-Key` header.
@@ -27,11 +27,8 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     display_name: "Lidarr",
     capabilities: &[Capability::Requests],
     // API v1 as read in the 3.x source (stable 3.1.6, pre-release 3.2.0);
-    // 2.x and a future 4.x are read-only until fixtures prove them.
-    tested_versions: VersionRange {
-        min: Version::new(3, 0, 0, 0),
-        max_exclusive: Version::new(4, 0, 0, 0),
-    },
+    // 2.x is read-only; newer versions are accepted untested.
+    min_version: Version::new(3, 0, 0, 0),
     budgets: Budgets {
         // Lidarr documents no rate limit; polite, as for Radarr and Sonarr.
         rate_limit: RateLimit {

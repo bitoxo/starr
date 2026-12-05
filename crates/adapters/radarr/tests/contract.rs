@@ -29,8 +29,12 @@ async fn radarr_passes_the_probe_contract() {
         auth: AUTH,
         probe_method: "GET",
         probe_path: "/api/v3/system/status",
-        supported: vec![fixture("5.28.0.10274"), fixture("6.4.4.10685")],
-        unsupported: fixture("7.0.0.10815"),
+        supported: vec![
+            fixture("5.28.0.10274"),
+            fixture("6.4.4.10685"),
+            fixture("7.0.0.10815"),
+        ],
+        unsupported: fixture("4.7.5.7809"),
         // Radarr answers a wrong or missing key with an empty 401.
         unauthorized: RecordedResponse {
             status: 401,
@@ -69,16 +73,17 @@ async fn another_arr_app_at_the_url_is_not_accepted_as_radarr() {
 }
 
 #[test]
-fn descriptor_declares_requests_and_a_tested_range() {
+fn descriptor_declares_requests_and_a_minimum_version() {
     assert_eq!(DESCRIPTOR.type_id, "radarr");
+    assert!(DESCRIPTOR.check_version(Version::new(5, 0, 0, 0)).is_ok());
     assert!(
         DESCRIPTOR
-            .tested_versions
-            .contains(&Version::new(5, 0, 0, 0))
+            .check_version(Version::new(7, 0, 3, 10918))
+            .is_ok()
     );
     assert!(
-        !DESCRIPTOR
-            .tested_versions
-            .contains(&Version::new(4, 7, 5, 7809))
+        DESCRIPTOR
+            .check_version(Version::new(4, 7, 5, 7809))
+            .is_err()
     );
 }

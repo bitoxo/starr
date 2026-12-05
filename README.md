@@ -193,19 +193,19 @@ Then use `image: starr:0.4.3`. Expect a few minutes and several GB of build cach
 <details>
 <summary><a id="supported-services"></a><b>Supported services and versions</b></summary>
 
-| Service | Role | Versions |
+| Service | Role | Minimum version |
 |---|---|---|
-| Radarr | movie requests | 5.x and 6.x |
-| Sonarr | series requests | 4.0.4 and later 4.x |
-| Lidarr | album requests | 3.x |
-| Whisparr | private category requests | v3, from 3.1.0.2088 |
-| Jellyfin | availability, "Open in", accounts | 10.11 and later, below 12.5 |
-| Emby | availability, "Open in", accounts | 4.10.x |
-| Navidrome | availability, "Open in", accounts | 0.58 to 0.64 |
+| Radarr | movie requests | 5.0 |
+| Sonarr | series requests | 4.0.4 |
+| Lidarr | album requests | 3.0 |
+| Whisparr | private category requests | 3.1.0.2088 (v3) |
+| Jellyfin | availability, "Open in", accounts | 10.11 |
+| Emby | availability, "Open in", accounts | 4.10 |
+| Navidrome | availability, "Open in", accounts | 0.58 |
 | TMDB, MusicBrainz, StashDB | catalogs | |
 | Email, Discord, webhooks | notifications | |
 
-Outside these ranges Starr keeps reading but stops writing to that service, and says so under Services. Several Jellyfin and Emby instances work side by side.
+Newer versions are accepted too, including releases Starr has not been tested with yet. Below the minimum Starr keeps reading but stops writing to that service, and says so under Services. Several Jellyfin and Emby instances work side by side.
 
 </details>
 

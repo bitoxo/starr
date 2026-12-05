@@ -32,7 +32,7 @@ use starr_adapter_kit::{
 };
 use starr_core::adapters::{
     AdapterDescriptor, AdapterError, Budgets, Capability, IdentityRule, Probe, ProbeReport,
-    RateLimit, SecretClass, Version, VersionRange,
+    RateLimit, SecretClass, Version,
 };
 use starr_core::catalog::{
     Catalog, CatalogConfiguration, CatalogDetails, CatalogEntry, CatalogRef, Child, ExternalId,
@@ -120,10 +120,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     capabilities: &[Capability::Metadata],
     // stash-box 0.10.x was current when the adapter was written; the
     // schema parts Starr reads have been stable across 0.x.
-    tested_versions: VersionRange {
-        min: Version::new(0, 10, 0, 0),
-        max_exclusive: Version::new(1, 0, 0, 0),
-    },
+    min_version: Version::new(0, 10, 0, 0),
     budgets: Budgets {
         rate_limit: RATE_LIMIT,
         login_limit: None,

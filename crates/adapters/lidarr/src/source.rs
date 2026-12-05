@@ -461,7 +461,7 @@ impl Source for Lidarr {
                     .to_owned(),
             )
         })?;
-        // Writes only inside the tested version range (lesson 7).
+        // Writes only from the minimum version on (lesson 7).
         self.probe().await?;
         // Two album adds of one new artist could create it twice: one add
         // per artist MBID at a time (spec 0006 Q5).

@@ -33,7 +33,7 @@ pub use accounts::ACCOUNT_RULES;
 
 use starr_core::adapters::{
     AdapterDescriptor, AdapterError, Budgets, Capability, IdentityRule, Listing, Probe,
-    ProbeReport, RateLimit, SecretClass, Version, VersionRange,
+    ProbeReport, RateLimit, SecretClass, Version,
 };
 use starr_core::library::{
     ItemKind, ItemLink, Library, LibraryContent, MediaItem, MediaLibrary, ProviderIds, UnitCounts,
@@ -57,10 +57,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     // Multi-library (`library_id`, `/api/library`) since 0.58.0; 0.64.x is
     // the newest line read (0.64.0 re-encoded internal IDs, which Starr
     // only caches).
-    tested_versions: VersionRange {
-        min: Version::new(0, 58, 0, 0),
-        max_exclusive: Version::new(0, 65, 0, 0),
-    },
+    min_version: Version::new(0, 58, 0, 0),
     budgets: Budgets {
         rate_limit: RateLimit {
             requests: 10,

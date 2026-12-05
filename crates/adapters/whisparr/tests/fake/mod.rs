@@ -31,7 +31,7 @@ pub use uuid::Uuid;
 pub use wiremock::matchers::{header, method, path, path_regex, query_param};
 pub use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
-/// The recorded Whisparr (inside the tested range).
+/// The recorded Whisparr (at least the minimum version).
 pub const SUPPORTED: &str = "3.6.5.1886";
 /// The tag the derived fixtures were read from.
 pub const DERIVED: &str = "3.1.0.2116";
@@ -479,7 +479,7 @@ pub async fn fake_with(scenes: Vec<Value>, version: &str) -> Fake {
     Fake { server, state }
 }
 
-/// Scene A in the library, Whisparr inside the tested range.
+/// Scene A in the library, Whisparr at least the minimum version.
 pub async fn whisparr() -> Fake {
     fake_with(vec![scene_a()], SUPPORTED).await
 }

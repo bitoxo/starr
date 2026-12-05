@@ -15,7 +15,7 @@ nothing describes real content.
 
 | File | Derived from |
 | --- | --- |
-| `2.2.0.231/system_status.json` | `SystemController.GetStatus`, `SystemResource.cs` with a v2 version (`v2-develop`, tag `v2.2.0-release.231`): outside the tested range |
+| `2.2.0.231/system_status.json` | `SystemController.GetStatus`, `SystemResource.cs` with a v2 version (`v2-develop`, tag `v2.2.0-release.231`): older than the minimum version |
 | `3.1.0.2116/lookup_scene_b.json` | `GET /api/v3/lookup/scene?term=stash:<uuid>` for a scene Whisparr does not have (`SearchController.SearchScene` → `SkyHookProxy.SearchForNewScene`): a list of `SearchResource {id, foreignId, movie}` without library fields |
 | `3.1.0.2116/movie_add_duplicate_400.json` | `MovieExistsValidator` on `foreignId` ("This item has already been added") → `ValidationException` → 400 with the failures (`WhisparrErrorPipeline`) |
 | `3.1.0.2116/movie_add_excluded_400.json` | `AddMovieService.SetPropertiesAndValidate`: an excluded studio without an exclusion tag configured throws a `ValidationException` naming the studio |

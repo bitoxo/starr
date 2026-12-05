@@ -12,7 +12,7 @@ use serde::Deserialize;
 use starr_adapter_kit::{AuthScheme, ServiceClient};
 use starr_core::adapters::{
     AdapterDescriptor, AdapterError, Budgets, Capability, IdentityRule, Probe, ProbeReport,
-    RateLimit, SecretClass, Version, VersionRange,
+    RateLimit, SecretClass, Version,
 };
 
 /// Sonarr authenticates API calls with the `X-Api-Key` header.
@@ -27,10 +27,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     capabilities: &[Capability::Requests],
     // v4 serves `/api/v3`. `addOptions.monitor: "skip"` (use the seasons'
     // monitored flags as sent) exists from 4.0.4; v5 is pre-release only.
-    tested_versions: VersionRange {
-        min: Version::new(4, 0, 4, 0),
-        max_exclusive: Version::new(5, 0, 0, 0),
-    },
+    min_version: Version::new(4, 0, 4, 0),
     budgets: Budgets {
         // Sonarr documents no rate limit; this keeps Starr a polite client
         // on small home servers.

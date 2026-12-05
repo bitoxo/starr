@@ -373,13 +373,13 @@ async fn service_types_list_radarr_and_sonarr() {
     assert_eq!(radarr["displayName"], "Radarr");
     assert_eq!(radarr["capabilities"], json!(["requests"]));
     assert_eq!(radarr["categories"], json!(["movies"]));
-    assert_eq!(radarr["testedVersions"]["min"], "5.0.0.0");
+    assert_eq!(radarr["minVersion"], "5.0.0.0");
     let sonarr = &res.body[1];
     assert_eq!(sonarr["typeId"], "sonarr");
     assert_eq!(sonarr["displayName"], "Sonarr");
     assert_eq!(sonarr["capabilities"], json!(["requests"]));
-    assert_eq!(sonarr["testedVersions"]["min"], "4.0.4.0");
-    assert_eq!(sonarr["testedVersions"]["maxExclusive"], "5.0.0.0");
+    assert_eq!(sonarr["minVersion"], "4.0.4.0");
+    assert!(sonarr.get("testedVersions").is_none());
     let types: Vec<_> = res.body.as_array().unwrap().iter().collect();
     for consume in ["jellyfin", "emby"] {
         let ty = types.iter().find(|t| t["typeId"] == consume).unwrap();

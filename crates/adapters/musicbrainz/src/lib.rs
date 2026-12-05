@@ -26,7 +26,7 @@ use serde::de::DeserializeOwned;
 use starr_adapter_kit::{AuthScheme, CachePolicy, ClientOptions, ResponseCache, ServiceClient};
 use starr_core::adapters::{
     AdapterDescriptor, AdapterError, Budgets, Capability, IdentityRule, Probe, ProbeReport,
-    RateLimit, SecretClass, Version, VersionRange,
+    RateLimit, SecretClass, Version,
 };
 use starr_core::catalog::{
     Catalog, CatalogConfiguration, CatalogDetails, CatalogEntry, CatalogRef, Child, ExternalId,
@@ -150,10 +150,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     type_id: "musicbrainz",
     display_name: "MusicBrainz",
     capabilities: &[Capability::Metadata],
-    tested_versions: VersionRange {
-        min: API_VERSION,
-        max_exclusive: Version::new(3, 0, 0, 0),
-    },
+    min_version: API_VERSION,
     budgets: Budgets {
         rate_limit: RATE_LIMIT,
         login_limit: None,

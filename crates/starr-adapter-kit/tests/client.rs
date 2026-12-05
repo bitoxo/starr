@@ -8,7 +8,6 @@ use secrecy::SecretString;
 use starr_adapter_kit::{AuthScheme, ClientOptions, Endpoint, ServiceClient};
 use starr_core::adapters::{
     AdapterDescriptor, AdapterError, Budgets, IdentityRule, RateLimit, SecretClass, Version,
-    VersionRange,
 };
 use url::Url;
 use wiremock::matchers::{header, method, path, query_param};
@@ -20,10 +19,7 @@ const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     type_id: "test",
     display_name: "Test",
     capabilities: &[],
-    tested_versions: VersionRange {
-        min: Version::new(1, 0, 0, 0),
-        max_exclusive: Version::new(2, 0, 0, 0),
-    },
+    min_version: Version::new(1, 0, 0, 0),
     budgets: Budgets {
         rate_limit: RateLimit {
             requests: 100,

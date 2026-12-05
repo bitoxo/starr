@@ -266,7 +266,7 @@ impl Source for Whisparr {
     async fn add(&self, request: &AddRequest) -> Result<AddOutcome, AdapterError> {
         let id = scene_id(request.key)?;
         scene_scope(&request.scope)?;
-        // Writes only inside the tested version range (lesson 7, Q2).
+        // Writes only from the minimum version on (lesson 7, Q2).
         self.probe().await?;
         let _serial = self.client.serialize(&serial_key(id)).await;
         if let Some(existing) = self.find(id).await? {

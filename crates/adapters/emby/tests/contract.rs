@@ -171,21 +171,14 @@ async fn emby_passes_the_library_contract() {
 }
 
 #[test]
-fn descriptor_declares_libraries_accounts_and_a_tested_range() {
+fn descriptor_declares_libraries_accounts_and_a_minimum_version() {
     use starr_core::adapters::{Capability, Version};
     assert_eq!(DESCRIPTOR.type_id, "emby");
     assert_eq!(
         DESCRIPTOR.capabilities,
         &[Capability::Libraries, Capability::Accounts]
     );
-    assert!(
-        DESCRIPTOR
-            .tested_versions
-            .contains(&Version::new(4, 10, 1, 0))
-    );
-    assert!(
-        !DESCRIPTOR
-            .tested_versions
-            .contains(&Version::new(4, 9, 1, 90))
-    );
+    assert!(DESCRIPTOR.check_version(Version::new(4, 10, 1, 0)).is_ok());
+    assert!(DESCRIPTOR.check_version(Version::new(4, 11, 0, 22)).is_ok());
+    assert!(DESCRIPTOR.check_version(Version::new(4, 9, 1, 90)).is_err());
 }

@@ -554,10 +554,7 @@ function ServiceFacts({
         {service.detectedVersion ?? '–'}
         {type && (
           <span className="block font-sans text-xs text-text-3">
-            {t('services.detail.tested', {
-              min: type.testedVersions.min,
-              max: type.testedVersions.maxExclusive,
-            })}
+            {t('services.detail.minVersion', { min: type.minVersion })}
           </span>
         )}
       </dd>

@@ -118,7 +118,7 @@ impl Source for Radarr {
     async fn add(&self, request: &AddRequest) -> Result<AddOutcome, AdapterError> {
         let tmdb = tmdb_id(request.key)?;
         movie_scope(&request.scope)?;
-        // Writes only inside the tested version range (lesson 7).
+        // Writes only from the minimum version on (lesson 7).
         self.probe().await?;
         let _serial = self.client.serialize(&request.key.to_string()).await;
         if let Some(existing) = self.find(tmdb).await? {

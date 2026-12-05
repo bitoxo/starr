@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Fixed
+- Starr no longer blocks writes for service versions newer than it was tested with (e.g. Radarr 7); only a minimum version is checked. Requests that failed for this reason can be retried; the service's warning clears with its next check. API: `testedVersions` on service types is replaced by `minVersion`.
+
 ## 0.4.3 — 2026-11-13 · Faster music pages
 
 ### Fixed
