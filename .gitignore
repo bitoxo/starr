@@ -29,7 +29,7 @@ CLAUDE.local.md
 .idea/
 .vscode/
 
-# Maintainer-local working files (kept in a private companion repo)
+# Maintainer-local working files
 /.claude/
 /CLAUDE.md
 /docs/specs/

@@ -170,8 +170,8 @@ status=$(req POST /invitations "$admin_jar" \
 expect 201 "$status" "create invitation"
 echo "invitation created"
 
-# A music source: older releases must still list every
-# category with it. The URL points nowhere; its check simply fails.
+# A music source: older releases must still list every category with it.
+# The URL points nowhere; its check simply fails.
 status=$(req POST /services "$admin_jar" \
   '{"adapterType": "lidarr", "name": "Rollback Lidarr", "baseUrl": "http://127.0.0.1:9", "apiKey": "rollback-lidarr-key-0123456789"}')
 expect 202 "$status" "create Lidarr"
@@ -183,8 +183,8 @@ status=$(req PUT /categories/music/source/settings "$admin_jar" '{}')
 expect 200 "$status" "save music source settings"
 echo "Lidarr set as the music source"
 
-# Navidrome as music's consume service: a login, not an
-# API key, and a type older releases do not know. Points nowhere as well.
+# Navidrome as music's consume service: a login, not an API key, and a type
+# older releases do not know. Points nowhere as well.
 status=$(req POST /services "$admin_jar" \
   '{"adapterType": "navidrome", "name": "Rollback Navidrome", "baseUrl": "http://127.0.0.1:9", "username": "starr", "password": "rollback-navidrome-pass"}')
 expect 202 "$status" "create Navidrome"
@@ -194,9 +194,8 @@ status=$(req POST /categories/music/roles "$admin_jar" \
 expect 201 "$status" "set Navidrome as music consume service"
 echo "Navidrome set as the music consume service"
 
-# Whisparr as the adult source: a source role in a
-# category older releases have no source for. Points nowhere as well; the
-# category stays off.
+# Whisparr as the adult source: a source role in a category older releases
+# have no source for. Points nowhere as well; the category stays off.
 status=$(req POST /services "$admin_jar" \
   '{"adapterType": "whisparr", "name": "Rollback Whisparr", "baseUrl": "http://127.0.0.1:9", "apiKey": "rollback-whisparr-key-0123456789"}')
 expect 202 "$status" "create Whisparr"
