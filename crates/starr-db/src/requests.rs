@@ -1,9 +1,9 @@
-//! Requests and acquisitions (domain model §6, spec 0003 slice 4).
+//! Requests and acquisitions.
 //!
 //! Requests are personal: every query that lists them either filters by
-//! the owner or returns the owner with each row (lesson 4). Acquisitions
-//! are shared: one per unit (movie or season) and source instance, linked
-//! from the approved items of every member who asked for that unit (D10).
+//! the owner or returns the owner with each row. Acquisitions are shared:
+//! one per unit (movie or season) and source instance, linked from the
+//! approved items of every member who asked for that unit.
 //!
 //! Decisions and states come from `starr_core::requests`; this module only
 //! applies them in transactions. A request's stored `state` is rewritten
@@ -11,9 +11,9 @@
 //! every change of it is recorded as a `request_event` in the same
 //! transaction.
 //!
-//! Removing requests (spec 0004) never deletes: items end as `cancelled`,
-//! `revoked` or `removed` and keep their link; a request is only hidden
-//! from its member's list. When the last open item of an acquisition ends,
+//! Removing requests never deletes: items end as `cancelled`, `revoked` or
+//! `removed` and keep their link; a request is only hidden from its
+//! member's list. When the last open item of an acquisition ends,
 //! [`release_acquisition`] applies the rule of
 //! [`AcquisitionState::when_unwanted`]: cancel it (nothing goes out), queue
 //! a stop for `requests.submit`, or leave it.
@@ -71,7 +71,7 @@ pub struct Actor<'a> {
 }
 
 /// The category's source at the time of approval, with the settings a new
-/// acquisition takes along (D9).
+/// acquisition takes along.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceTarget {
     pub category: Category,
@@ -91,7 +91,7 @@ pub struct Unit {
 }
 
 /// What a new request does to the member's follow of the series or
-/// artist (D8, spec 0006 slice 6).
+/// artist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RequestFollow {
     /// Nothing.
@@ -114,7 +114,7 @@ pub struct NewRequest<'a> {
     pub catalog_item_id: i64,
     pub follow: RequestFollow,
     pub units: &'a [Unit],
-    /// The member's request mode in the category (D6).
+    /// The member's request mode in the category.
     pub mode: RequestMode,
     pub source: &'a SourceTarget,
 }
@@ -129,7 +129,7 @@ pub struct Created {
 }
 
 /// A request named together with its owner, for admin actions on someone
-/// else's record (lesson 4).
+/// else's record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DecisionTarget {
     pub request_id: i64,
@@ -184,7 +184,7 @@ pub enum HideOutcome {
 }
 
 /// What Starr changed in the source when it submitted an acquisition: what
-/// a later stop may turn off again (spec 0004 R1).
+/// a later stop may turn off again.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SourceChange {
     /// Starr added the title.
@@ -198,7 +198,7 @@ pub struct SourceChange {
 pub enum WithdrawOutcome {
     /// No such request of this member.
     NotFound,
-    /// Nothing pending left to withdraw (D11: only until approved).
+    /// Nothing pending left to withdraw (only until approved).
     NotPending,
     Withdrawn(RequestState),
 }
@@ -311,7 +311,7 @@ pub struct RequestFilter {
     /// Leave out requests their member hid (the member's own list).
     pub without_hidden: bool,
     /// Leave out requests of this category (the adult category behind a
-    /// closed privacy gate, spec 0007): filtered in SQL, not afterwards.
+    /// closed privacy gate): filtered in SQL, not afterwards.
     pub without_category: Option<Category>,
     /// At most this many (default 500).
     pub limit: Option<u32>,
@@ -372,7 +372,7 @@ pub struct AcquisitionRecord {
     /// leaves it alone until they are resumed.
     pub held: bool,
     /// Still followed by sync although nobody wants it any more (its
-    /// download runs on, spec 0004 R1).
+    /// download runs on).
     pub unwanted: bool,
     /// A stop (unmonitor what Starr turned on) waits for `requests.submit`.
     pub stop_pending: bool,
@@ -573,7 +573,7 @@ pub enum SceneFile {
 }
 
 /// Available acquisition `id` left the library: cancelled, its approved
-/// items end as removed (spec 0004 R4). `false` if it was not available.
+/// items end as removed. `false` if it was not available.
 async fn remove_available(
     conn: &mut SqliteConnection,
     id: i64,
@@ -639,12 +639,11 @@ const RESTART: Actor<'static> = Actor {
 };
 
 /// Detail of the first event of a request `follows.check` created for a
-/// series follow (the seam for notifying the member, slice 8).
+/// series follow (the seam for notifying the member).
 pub const FOUND_BY_FOLLOW: &str = "new season of a followed series";
-/// The same for an artist follow (spec 0006 slice 6).
+/// The same for an artist follow.
 pub const FOUND_BY_ARTIST_FOLLOW: &str = "new album of a followed artist";
-/// The same for a performer or studio follow (spec 0007 slice 5); names
-/// neither.
+/// The same for a performer or studio follow; names neither.
 pub const FOUND_BY_PRIVATE_FOLLOW: &str = "new scene of a followed performer or studio";
 
 /// Error code of acquisitions failed because their source was removed.
@@ -780,8 +779,8 @@ async fn wanted(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError> {
 
 /// The last open item of acquisition `id` may have ended: if nobody wants
 /// it any more, cancel it, queue a stop or leave it
-/// ([`AcquisitionState::when_unwanted`], spec 0004 R1). Other members'
-/// items are untouched. Returns whether a stop waits for `requests.submit`.
+/// ([`AcquisitionState::when_unwanted`]). Other members' items are
+/// untouched. Returns whether a stop waits for `requests.submit`.
 pub(crate) async fn release_acquisition(
     conn: &mut SqliteConnection,
     id: i64,
@@ -898,7 +897,7 @@ async fn end_items(
         )
         .bind(next.as_str())
         .bind(ts(now))
-        // A withdrawal is the decision itself (D11).
+        // A withdrawal is the decision itself.
         .bind(action == DecisionAction::Withdraw)
         .bind(item_id)
         .execute(&mut *conn)
@@ -940,8 +939,8 @@ async fn open_items(
 }
 
 /// Whether `member`'s next request for `unit` waits for an admin: after a
-/// rejection (D10) or a revocation (spec 0004), unless the unit left the
-/// library since ([`rules::needs_approval`]).
+/// rejection or a revocation, unless the unit left the library since
+/// ([`rules::needs_approval`]).
 async fn needs_approval(
     conn: &mut SqliteConnection,
     member: i64,
@@ -1083,7 +1082,7 @@ async fn existing_acquisition(
 /// The existing acquisition of `unit` at `source` as a new request sees
 /// it: one nobody wants any more (revoked or cancelled, its download
 /// running on) counts as cancelled, so the new request's mode decides
-/// instead of attaching (spec 0004).
+/// instead of attaching.
 async fn admission_acquisition(
     conn: &mut SqliteConnection,
     unit: i64,
@@ -1104,7 +1103,7 @@ async fn admission_acquisition(
 /// The acquisition of `unit` at the source: created as pending, a failed or
 /// cancelled one started over (fresh attempts, current settings), as is one
 /// whose monitoring Starr stopped while its download ran on (it needs its
-/// monitoring back), any other one as it is (shared, D10).
+/// monitoring back), any other one as it is (shared).
 async fn ensure_acquisition(
     conn: &mut SqliteConnection,
     unit: i64,
@@ -1205,8 +1204,8 @@ async fn approve_item(
     Ok(state == AcquisitionState::Pending)
 }
 
-/// How long after an approval it can be undone (spec 0008 F-4), at most:
-/// the toast offers it for seconds, this leaves room for a slow click.
+/// How long after an approval it can be undone, at most: the toast
+/// offers it for seconds, this leaves room for a slow click.
 pub const UNDO_APPROVAL_WINDOW: chrono::TimeDelta = chrono::TimeDelta::minutes(5);
 
 /// The items of request `request_id` an admin approved since `now` minus
@@ -1605,10 +1604,10 @@ fn found_by(new: &NewRequest<'_>) -> Option<&'static str> {
 
 impl Database {
     /// Create a request with one item per unit, each admitted by the
-    /// member's mode and the unit's acquisition at the source (D6, D10).
-    /// Refused with [`DbError::RequestOpen`] if the member has an open
-    /// request for one of the units, and with [`DbError::AlreadyAvailable`]
-    /// if one is available through its acquisition.
+    /// member's mode and the unit's acquisition at the source. Refused with
+    /// [`DbError::RequestOpen`] if the member has an open request for one
+    /// of the units, and with [`DbError::AlreadyAvailable`] if one is
+    /// available through its acquisition.
     pub async fn create_request(
         &self,
         new: &NewRequest<'_>,
@@ -1653,8 +1652,7 @@ impl Database {
         .bind(new.catalog_item_id)
         .bind(new.source.category.as_str())
         .bind(new.follow != RequestFollow::No)
-        // The follow that created it: what its weekly cap counts (spec
-        // 0007 Q4).
+        // The follow that created it: what its weekly cap counts.
         .bind(match new.follow {
             RequestFollow::Found { follow_id, .. } => Some(follow_id),
             RequestFollow::No | RequestFollow::Start { .. } => None,
@@ -1729,7 +1727,7 @@ impl Database {
 
     /// Reject the pending items of `targets` with `reason` (all or
     /// nothing). The reason is shown to the member; rejected items stay
-    /// rejected (D10).
+    /// rejected.
     pub async fn reject_requests(
         &self,
         targets: &[DecisionTarget],
@@ -1768,17 +1766,17 @@ impl Database {
         Ok(true)
     }
 
-    /// Take fresh approvals of `targets` back (spec 0008 F-4; all or
-    /// nothing): their items wait for approval again, acquisitions nobody
-    /// else wants are released (a held one is cancelled, nothing went
-    /// out), and the member's "approved" notification is withdrawn unless
-    /// it was delivered somewhere already (an email that is on its way at
-    /// that moment still arrives: the delivery job sends outside this
-    /// transaction). Refused with
-    /// [`DbError::UndoTooLate`] once something went to the source, the
-    /// approval is older than [`UNDO_APPROVAL_WINDOW`] or there is none,
-    /// and with [`DbError::OwnerMismatch`] for the wrong owner. A
-    /// rejection is never undone (D11).
+    /// Take fresh approvals of `targets` back (all or nothing): their
+    /// items wait for approval again, acquisitions nobody else wants are
+    /// released (a held one is cancelled, nothing went out), and the
+    /// member's "approved" notification is withdrawn unless it was
+    /// delivered somewhere already (an email that is on its way at that
+    /// moment still arrives: the delivery job sends outside this
+    /// transaction). Refused with [`DbError::UndoTooLate`] once something
+    /// went to the source, the approval is older than
+    /// [`UNDO_APPROVAL_WINDOW`] or there is none, and with
+    /// [`DbError::OwnerMismatch`] for the wrong owner. A rejection is
+    /// never undone.
     pub async fn undo_approvals(
         &self,
         targets: &[DecisionTarget],
@@ -1941,8 +1939,9 @@ impl Database {
         Ok(outcome)
     }
 
-    /// Withdraw the pending items of the member's request `request_id`
-    /// (D11). Approved items stay: they share an acquisition already.
+    /// Withdraw the pending items of the member's request
+    /// `request_id`. Approved items stay: they share an acquisition
+    /// already.
     pub async fn withdraw_request(
         &self,
         member_id: i64,
@@ -1981,11 +1980,10 @@ impl Database {
     }
 
     /// Cancel what the member's request `request_id` still asks for and
-    /// has not started downloading (spec 0004 R2): pending items are
-    /// withdrawn, approved ones cancelled; items already downloading or
-    /// available stay. Each acquisition left without open items is
-    /// released ([`release_acquisition`]); other members' items are
-    /// untouched.
+    /// has not started downloading: pending items are withdrawn,
+    /// approved ones cancelled; items already downloading or available
+    /// stay. Each acquisition left without open items is released
+    /// ([`release_acquisition`]); other members' items are untouched.
     pub async fn cancel_request(
         &self,
         member_id: i64,
@@ -2025,12 +2023,11 @@ impl Database {
         Ok(CancelOutcome::Cancelled { state, stop })
     }
 
-    /// Revoke the open items of `targets` with `reason` (spec 0004 R3; all
-    /// or nothing): pending and approved items end as revoked, whatever
-    /// their acquisition's state; the member sees the reason and is
-    /// notified. Each acquisition left without open items is released.
-    /// Refused with [`DbError::OwnerMismatch`] if a target names the wrong
-    /// owner.
+    /// Revoke the open items of `targets` with `reason` (all or nothing):
+    /// pending and approved items end as revoked, whatever their
+    /// acquisition's state; the member sees the reason and is notified.
+    /// Each acquisition left without open items is released. Refused with
+    /// [`DbError::OwnerMismatch`] if a target names the wrong owner.
     pub async fn revoke_requests(
         &self,
         targets: &[DecisionTarget],
@@ -2604,7 +2601,7 @@ impl Database {
     /// Whether the stop of acquisition `id` is still due, checked right
     /// before the write: an approval may have taken it back, or its files
     /// arrived meanwhile (then the stop is dropped: files present means
-    /// nothing in the source, spec 0004 R1).
+    /// nothing in the source).
     pub async fn stop_pending(&self, id: i64, now: DateTime<Utc>) -> Result<bool, DbError> {
         let mut tx = self.begin_write().await?;
         let still = keep_stop_if_due(&mut tx, id, now).await?;
@@ -2769,9 +2766,9 @@ impl Database {
         .execute(&mut *tx)
         .await?;
         if res.rows_affected() == 0 {
-            // Cancelled while the write was on its way (spec 0004 R1): what
-            // Starr turned on must not be left behind unknown. It is
-            // searching now, so releasing it again queues the stop.
+            // Cancelled while the write was on its way: what Starr turned
+            // on must not be left behind unknown. It is searching now, so
+            // releasing it again queues the stop.
             let late = sqlx::query(
                 "UPDATE acquisition SET state = 'submitted', submitted_at = ?1, updated_at = ?1,
                      next_attempt_at = NULL, remote_id = coalesce(?2, remote_id),
@@ -2854,8 +2851,8 @@ impl Database {
     /// progress, message), unless the state change is not an allowed
     /// transition: then nothing is written. One nobody wants any more whose
     /// download went away without a file is cancelled instead of searching
-    /// again (spec 0004 R1; a pending stop goes out first). Returns the
-    /// state change, if any.
+    /// again (a pending stop goes out first). Returns the state change, if
+    /// any.
     pub async fn record_observed(
         &self,
         id: i64,
@@ -2978,10 +2975,10 @@ impl Database {
     /// consume services list the title only as gone (after two complete
     /// runs and the minimum time, the inventory's rule) and list it nowhere
     /// as present. `acquisitions.sync` asks the source for files before it
-    /// calls them removed ([`Self::record_removed`], spec 0004 R4). A
-    /// season counts as gone with its series. One the source still had
-    /// files for is looked at again only [`REMOVAL_RECHECK`] after that
-    /// check ([`Self::record_removal_kept`]).
+    /// calls them removed ([`Self::record_removed`]). A season counts as
+    /// gone with its series. One the source still had files for is looked
+    /// at again only [`REMOVAL_RECHECK`] after that check
+    /// ([`Self::record_removal_kept`]).
     pub async fn removal_candidates(&self, now: DateTime<Utc>) -> Result<Vec<SyncUnit>, DbError> {
         let rows: Vec<SyncRow> = sqlx::query_as(concat!(
             "SELECT * FROM (",
@@ -3043,8 +3040,8 @@ impl Database {
 
     /// Available acquisition `id` left the library (gone from the consume
     /// services, no file in the source): it is cancelled and the approved
-    /// items linked to it end as removed, silently (spec 0004 R4). The
-    /// unit can be requested again. `false` if it was not available.
+    /// items linked to it end as removed, silently. The unit can be
+    /// requested again. `false` if it was not available.
     pub async fn record_removed(
         &self,
         id: i64,
@@ -3058,9 +3055,9 @@ impl Database {
     }
 
     /// Available scenes whose file `acquisitions.sync` asks Whisparr about
-    /// again (spec 0007 Q5 A): adult availability comes from Whisparr's
-    /// files only, so "removed" (spec 0004 R4) is decided there. Each is
-    /// looked at again [`REMOVAL_RECHECK`] after its last check.
+    /// again: adult availability comes from Whisparr's files only, so
+    /// "removed" is decided there. Each is looked at again
+    /// [`REMOVAL_RECHECK`] after its last check.
     pub async fn scene_file_checks(&self, now: DateTime<Utc>) -> Result<Vec<SyncUnit>, DbError> {
         let rows: Vec<SyncRow> = sqlx::query_as(concat!(
             unit_select!(
@@ -3112,9 +3109,9 @@ impl Database {
     }
 
     /// What Whisparr showed of available scene `id` ([`Self::scene_file_checks`]):
-    /// its file (kept), no file for the first time (noted), or no file
-    /// again on a later check (removed: the approved items end as removed,
-    /// silently, and the scene can be requested again, spec 0004 R4).
+    /// its file (kept), no file for the first time (noted), or no file again on a
+    /// later check (removed: the approved items end as removed, silently, and the
+    /// scene can be requested again).
     pub async fn record_scene_file(
         &self,
         id: i64,
@@ -3161,8 +3158,8 @@ impl Database {
 
     /// Albums the music source has files for that no music consume service
     /// lists by their release group, arriving since `before` or earlier
-    /// (spec 0006 Q7: likely files without `MusicBrainz` tags, which Starr
-    /// never matches by name). Oldest first.
+    /// (likely files without `MusicBrainz` tags, which Starr never matches
+    /// by name). Oldest first.
     pub async fn unlisted_albums(
         &self,
         before: DateTime<Utc>,
@@ -3223,8 +3220,7 @@ impl Database {
     }
 
     /// What the consume services of `category` have of a title, by any of
-    /// its natural keys (inventory, spec 0003 slice 6). Gone rows do not
-    /// count.
+    /// its natural keys (inventory). Gone rows do not count.
     #[allow(clippy::similar_names)] // the three natural keys
     pub async fn title_presence(
         &self,
@@ -3240,8 +3236,8 @@ impl Database {
                 "music presence is read with album_presence".to_owned(),
             ));
         }
-        // Scenes are available when Whisparr has their file (spec 0007 Q5
-        // A): the adult libraries of the media servers are never asked.
+        // Scenes are available when Whisparr has their file: the adult
+        // libraries of the media servers are never asked.
         if matches!(
             kind,
             ItemKind::Scene | ItemKind::Performer | ItemKind::Studio
@@ -3296,8 +3292,8 @@ impl Database {
 
     /// What the consume services of the music category (Navidrome,
     /// Jellyfin/Emby music libraries) have of these albums, by release
-    /// group only (spec 0006 Q7 B: never by name). Without a music consume
-    /// service, availability comes from the source's files
+    /// group only (never by name). Without a music consume service,
+    /// availability comes from the source's files
     /// ([`TitlePresence::NoService`]). Gone rows do not count.
     pub async fn album_presence(
         &self,

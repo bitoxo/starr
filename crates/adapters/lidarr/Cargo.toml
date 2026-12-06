@@ -1,6 +1,6 @@
 [package]
 name = "starr-adapter-lidarr"
-description = "Lidarr adapter for Starr (ADR 0009)."
+description = "Lidarr adapter for Starr."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

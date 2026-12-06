@@ -1,4 +1,4 @@
-//! Authentication and request guards (ADR 0005).
+//! Authentication and request guards.
 //!
 //! Everything under `/api/` is **closed by default**: [`require_session`]
 //! wraps the whole application router (not individual routes), so even a
@@ -181,8 +181,8 @@ pub struct Session {
     pub elevated_until: Option<DateTime<Utc>>,
     /// Admin subjects: TOTP is on.
     pub totp_enabled: bool,
-    /// The private (adult) category is unlocked until then (spec 0007 Q7);
-    /// read through `api::privacy`, never on its own.
+    /// The private (adult) category is unlocked until then; read through
+    /// `api::privacy`, never on its own.
     pub private_unlocked_until: Option<DateTime<Utc>>,
 }
 

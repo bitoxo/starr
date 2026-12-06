@@ -1,9 +1,8 @@
-//! Account lifecycle and hardening (spec 0005 slice 6) through the API:
-//! an active admin without TOTP pauses every live instance (M10 1,
-//! maintainer decision 2026-11-03); deleting a member who owns service
-//! accounts needs elevation (M10 2) and deletes them when the grace period
-//! ends (D16); "needs you" lists conflicts and mapped libraries the service
-//! no longer lists; a switch without the worker's key changes nothing.
+//! Account lifecycle and hardening through the API: an active admin without
+//! TOTP pauses every live instance; deleting a member who owns service
+//! accounts needs elevation and deletes them when the grace period ends;
+//! "needs you" lists conflicts and mapped libraries the service no longer
+//! lists; a switch without the worker's key changes nothing.
 use axum::http::{Method, StatusCode};
 use chrono::Utc;
 use serde_json::{Value, json};
@@ -138,8 +137,8 @@ async fn deleting_a_member_with_accounts_needs_elevation_and_deletes_them_after_
     let mut env = wall_clock_env().await;
     let fake = fake().await;
     let (id, alex) = live_with_alex(&mut env, &fake).await;
-    // As if Starr had created alex's account: only those are deleted (D16,
-    // maintainer 2026-11-03; adopted ones are disabled and released).
+    // As if Starr had created alex's account: only those are deleted
+    // (adopted ones are disabled and released).
     sqlx::query(
         "UPDATE service_account SET origin = 'provisioned', decision = 'create',
              password = 'starr', password_generation_written = 0

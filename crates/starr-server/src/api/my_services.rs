@@ -1,4 +1,4 @@
-//! "My services" (spec 0005 slice 5, M9, ADR 0010), members only:
+//! "My services", members only:
 //! - `GET /api/v1/me/services`: the consume instances where the member has
 //!   or should have an account, in member words (ready · activate with
 //!   your password · uses your old password · being set up · suspended),
@@ -8,14 +8,14 @@
 //! - `POST /api/v1/me/services/activate`: the member enters their Starr
 //!   password so Starr can create or update the accounts that wait for it;
 //! - `POST /api/v1/me/services/{serviceId}/use-starr-password`: switch an
-//!   adopted account to the Starr password (M2), which signs out the
-//!   account's devices.
+//!   adopted account to the Starr password, which signs out the account's
+//!   devices.
 //!
 //! Both writes need the current Starr password, verified against the hash
-//! and throttled like a login (M10 3), so a stolen session cannot set a
-//! member's service passwords. The password goes to the worker only as a
-//! sealed handoff ([`offer_password`]); it is never logged, stored in plain
-//! text, audited or echoed.
+//! and throttled like a login, so a stolen session cannot set a member's
+//! service passwords. The password goes to the worker only as a sealed
+//! handoff ([`offer_password`]); it is never logged, stored in plain text,
+//! audited or echoed.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -51,10 +51,10 @@ pub(crate) enum Offer {
     Unavailable,
 }
 
-/// Offer the member's password at `generation` to the worker (ADR 0010):
-/// sealed to the worker's recipient, bound to the member and generation,
-/// valid for an hour, only when an account can use it. The plaintext stays
-/// in this process's memory.
+/// Offer the member's password at `generation` to the worker: sealed to
+/// the worker's recipient, bound to the member and generation, valid for
+/// an hour, only when an account can use it. The plaintext stays in this
+/// process's memory.
 pub(crate) async fn offer_password(
     state: &AppState,
     member_id: i64,
@@ -138,7 +138,7 @@ pub enum MyServiceStateDto {
     Suspended,
 }
 
-/// What a waiting service waits for, in member words (MEM-22).
+/// What a waiting service waits for, in member words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = MyServiceWaitingFor)]
@@ -155,8 +155,8 @@ pub enum WaitingForDto {
 }
 
 /// The member's state on one instance with what it waits for: "being set
-/// up" from [`member_view`] splits into Starr at work and an admin to act
-/// (MEM-22), so a taken name never reads as "a moment".
+/// up" from [`member_view`] splits into Starr at work and an admin to
+/// act, so a taken name never reads as "a moment".
 fn shown_state(
     view: MemberView,
     entry: Option<&PlanEntry>,
@@ -284,8 +284,8 @@ async fn my_services(state: &AppState, member_id: i64) -> Result<MyServices, Api
         let shown = match view {
             Some(view) => shown_state(view, entry, live, handoff),
             // Nobody decided yet although the member has a category there:
-            // listed so the member knows it is coming (MEM-22). The private
-            // category never counts, so no service hints at it.
+            // listed so the member knows it is coming. The private category
+            // never counts, so no service hints at it.
             None if entry.is_some_and(|e| matches!(e.state, PlanState::Undecided { .. }))
                 && member.status == MemberStatus::Active
                 && has_public_category(
@@ -330,7 +330,7 @@ async fn my_services(state: &AppState, member_id: i64) -> Result<MyServices, Api
     Ok(MyServices { services })
 }
 
-/// The member's consume services in member words (M9).
+/// The member's consume services in member words.
 #[utoipa::path(get, path = "/api/v1/me/services", tag = "me",
     responses(
         (status = 200, body = MyServices),
@@ -353,7 +353,7 @@ pub struct ConfirmPasswordRequest {
 }
 
 /// The member's password, checked against the hash and throttled like a
-/// login (M10 3).
+/// login.
 async fn checked_password(
     state: &AppState,
     client: &Client,
@@ -384,8 +384,8 @@ async fn offered(
 }
 
 /// Activate: hand the member's Starr password to Starr once, so it can
-/// create or update the accounts that wait for it (ADR 0010). Needs the
-/// current password; wrong ones count against the login throttle.
+/// create or update the accounts that wait for it. Needs the current
+/// password; wrong ones count against the login throttle.
 #[utoipa::path(post, path = "/api/v1/me/services/activate", tag = "me",
     request_body = ConfirmPasswordRequest,
     responses(
@@ -410,9 +410,9 @@ pub async fn activate(
     Ok(Json(my_services(&state, session.subject.id).await?))
 }
 
-/// "Use my Starr password here" (M2): switch an adopted account to the
-/// Starr password. Every device signed in to that account is signed out
-/// when Starr writes it. Needs the current password; wrong ones count
+/// "Use my Starr password here": switch an adopted account to the Starr
+/// password. Every device signed in to that account is signed out when
+/// Starr writes it. Needs the current password; wrong ones count
 /// against the login throttle.
 #[utoipa::path(post, path = "/api/v1/me/services/{serviceId}/use-starr-password", tag = "me",
     params(("serviceId" = i64, Path, description = "Service id")),

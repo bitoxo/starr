@@ -1,25 +1,24 @@
-//! `accounts.reconcile` (spec 0005 slices 3 and 4): gather the desired
-//! state (members, entitlements, the libraries each category maps) and what
-//! the last `accounts.scan` observed, run the pure planner
-//! (`starr_core::provisioning::plan`) per consume instance with accounts
-//! and store the plan for the admin pages. Then the safe-mode gate
-//! (`starr_core::provisioning::gate`, M8, D15) decides per instance: plan
-//! only (never switched live, or paused), never on an incomplete plan,
-//! held for an admin's approval (over the destructive cap, or no complete
-//! live run in the last hour), or executed ([`crate::account_writes`]).
-//! Planning reads the database only; only an executed plan opens an
-//! adapter, and it writes nothing but enable/disable and library lists.
-//! Creates and passwords need the member's password and run in
-//! `accounts.password` (ADR 0010); a live run queues it while handoffs
-//! wait, and tells members whose account waits for their password
-//! ("activate" notification).
+//! `accounts.reconcile`: gather the desired state (members, entitlements,
+//! the libraries each category maps) and what the last `accounts.scan`
+//! observed, run the pure planner (`starr_core::provisioning::plan`) per
+//! consume instance with accounts and store the plan for the admin pages.
+//! Then the safe-mode gate (`starr_core::provisioning::gate`) decides per
+//! instance: plan only (never switched live, or paused), never on an
+//! incomplete plan, held for an admin's approval (over the destructive cap,
+//! or no complete live run in the last hour), or executed
+//! ([`crate::account_writes`]). Planning reads the database only; only an
+//! executed plan opens an adapter, and it writes nothing but enable/disable
+//! and library lists. Creates and passwords need the member's password and
+//! run in `accounts.password`; a live run queues it while handoffs wait,
+//! and tells members whose account waits for their password ("activate"
+//! notification).
 //!
-//! Slice 6: members whose deletion order is due (also tombstones that
-//! still own accounts) are planned with their accounts deleted (D16);
-//! accounts of theirs that are gone from the service already are released.
-//! After a complete live run the accounts found in sync become the drift
-//! baseline (D13), and admins are told once about managed accounts that
-//! gained admin rights or were locked by the service (D2, D10).
+//! Members whose deletion order is due (also tombstones that still own
+//! accounts) are planned with their accounts deleted; accounts of theirs
+//! that are gone from the service already are released. After a complete
+//! live run the accounts found in sync become the drift baseline, and
+//! admins are told once about managed accounts that gained admin rights or
+//! were locked by the service.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -108,12 +107,12 @@ pub struct PlanMember {
     pub id: i64,
     pub username: String,
     pub status: MemberStatus,
-    /// The deletion order is due (D16).
+    /// The deletion order is due.
     pub deletion_due: bool,
 }
 
 /// Every member to plan: all that are not tombstones, and tombstones whose
-/// deletion order still has accounts to delete (D16).
+/// deletion order still has accounts to delete.
 pub async fn plan_members(db: &Database, now: DateTime<Utc>) -> Result<Vec<PlanMember>, DbError> {
     let due = db.due_deletions(now).await?;
     let mut out: Vec<PlanMember> = db
@@ -274,7 +273,7 @@ pub async fn replan(db: &Database, now: DateTime<Utc>) -> Result<Vec<Planned>, D
             })
             .collect();
         let links = links(db.service_accounts(*id).await?, &generations);
-        // How the service disables (Navidrome: no flag, D9).
+        // How the service disables (Navidrome: no flag).
         let disable = db
             .get_service(*id)
             .await?
@@ -534,14 +533,14 @@ async fn run_instance(
     Ok(match result {
         Ok(done) => {
             // Trouble with the service itself (down, throttled, key
-            // refused) or a pause during the run is no complete live run
-            // (M8 A); the approval stays for the rest.
+            // refused) or a pause during the run is no complete live run;
+            // the approval stays for the rest.
             if !done.service_trouble && !done.interrupted {
                 ctx.db
                     .record_live_run(p.service_id, &p.fingerprint, Utc::now())
                     .await?;
                 // Accounts with nothing to do are in sync: the baseline
-                // for drift from now on (D13).
+                // for drift from now on.
                 let in_sync: Vec<i64> = p
                     .plan
                     .entries
@@ -594,7 +593,7 @@ pub(crate) async fn reconcile(ctx: &JobContext, openers: Openers<'_>) -> Result<
 }
 
 /// Tell the admins once about managed accounts that gained administrator
-/// rights in the service (D2, D13) or were locked by it (D10).
+/// rights in the service or were locked by it.
 async fn notify_attention(
     db: &Database,
     planned: &[Planned],
@@ -637,7 +636,7 @@ async fn notify_attention(
 /// Members whose account waits for their password: with a handoff in
 /// flight, `accounts.password` takes it (queued when a live plan ran);
 /// without one, on an instance whose writes are live, the member is told
-/// once per instance and password generation ("activate", ADR 0010).
+/// once per instance and password generation ("activate").
 async fn after_live_run(
     db: &Database,
     planned: &[Planned],
@@ -691,7 +690,7 @@ async fn after_live_run(
 /// Who an automatic pause is recorded as (`writes_paused_by`).
 pub const AUTO_PAUSE_BY: &str = "starr";
 
-/// The usernames of active admins without TOTP (spec 0005 M10 1).
+/// The usernames of active admins without TOTP.
 pub async fn admins_without_totp(db: &Database) -> Result<Vec<String>, DbError> {
     Ok(db
         .list_admins()
@@ -702,13 +701,13 @@ pub async fn admins_without_totp(db: &Database) -> Result<Vec<String>, DbError> 
         .collect())
 }
 
-/// M10 1 (maintainer decision 2026-11-03): disabling TOTP stays allowed,
-/// but while an active admin has no TOTP, account writes pause on every
-/// live instance (resuming then needs TOTP again: the confirm gate). Called
-/// where an admin can lose TOTP or become active without it (TOTP off,
-/// admin created or reactivated, the recovery CLI), and before every
-/// account-writing job as a backstop. Each instance paused now is audited
-/// as `accounts.pause` with the reason, attributed to `actor`.
+/// Disabling TOTP stays allowed, but while an active admin has no TOTP,
+/// account writes pause on every live instance (resuming then needs TOTP
+/// again: the confirm gate). Called where an admin can lose TOTP or become
+/// active without it (TOTP off, admin created or reactivated, the recovery
+/// CLI), and before every account-writing job as a backstop. Each instance
+/// paused now is audited as `accounts.pause` with the reason, attributed to
+/// `actor`.
 pub async fn pause_for_totp_gap(
     db: &Database,
     actor: (ActorKind, Option<&str>),

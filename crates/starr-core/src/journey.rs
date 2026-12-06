@@ -1,16 +1,16 @@
-//! The status journey of one request item (maintainer, 2026-11-02): which
-//! steps a member or an admin sees behind a status chip, which of them are
-//! done, which one is current and what comes next. Pure rule; the server
-//! computes it once per item from the request's decision and history and
-//! the acquisition's live state, the web only renders it.
+//! The status journey of one request item: which steps a member or an
+//! admin sees behind a status chip, which of them are done, which one is
+//! current and what comes next. Pure rule; the server computes it once per
+//! item from the request's decision and history and the acquisition's live
+//! state, the web only renders it.
 //!
 //! At most about five points: searching, downloading and importing collapse
 //! into one "getting it" step unless one of them is current. Branches are
 //! notes on a step, not extra paths: a declined or withdrawn item ends after
 //! "requested", a failed one ends at the affected step. Items ended after
-//! approval (spec 0004) end after their last step: cancelled (muted),
-//! revoked (red, with the reason) or removed from the library (muted, "you
-//! can request it again").
+//! approval end after their last step: cancelled (muted), revoked (red, with
+//! the reason) or removed from the library (muted, "you can request it
+//! again").
 //!
 //! Members never see other members, admins' names, source names or raw
 //! source errors; [`Audience::Member`] leaves them out here, once.
@@ -53,11 +53,11 @@ pub enum Step {
     Arriving,
     Ready,
     /// The member cancelled after approval; for an acquisition on its own:
-    /// nobody wants it any more (spec 0004).
+    /// nobody wants it any more.
     Cancelled,
-    /// An admin revoked it, with a reason (spec 0004 R3).
+    /// An admin revoked it, with a reason.
     Revoked,
-    /// It left the library (spec 0004 R4).
+    /// It left the library.
     Removed,
 }
 
@@ -80,7 +80,7 @@ pub enum StepStatus {
 pub enum Note {
     /// The request was made by the member's follow of the series.
     ByFollow,
-    /// Members can withdraw until it is approved (D11).
+    /// Members can withdraw until it is approved.
     CanWithdraw,
     /// Failed or stuck: members are told the admin knows.
     AdminTold,
@@ -160,7 +160,7 @@ pub struct RequestFacts<'a> {
     /// admin did (request mode `auto`, attaching, withdrawing).
     pub decided_by: Option<&'a str>,
     pub reject_reason: Option<&'a str>,
-    /// When an approved item was cancelled, revoked or removed (spec 0004).
+    /// When an approved item was cancelled, revoked or removed.
     pub ended_at: Option<DateTime<Utc>>,
     /// Who ended it, from the request's history (shown to admins only).
     pub ended_by: Option<&'a str>,
@@ -341,9 +341,9 @@ fn request_steps(
     }
 }
 
-/// The end of an item cancelled, revoked or removed (spec 0004): the
-/// approval when there was one, for a removed item the time it was ready,
-/// and the ending itself.
+/// The end of an item cancelled, revoked or removed: the approval when
+/// there was one, for a removed item the time it was ready, and the
+/// ending itself.
 fn ended_steps(
     r: &RequestFacts<'_>,
     acquisition: Option<&AcquisitionFacts<'_>>,

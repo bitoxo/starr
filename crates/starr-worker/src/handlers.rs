@@ -26,8 +26,8 @@ const RUN_RETENTION: TimeDelta = TimeDelta::days(30);
 /// Notifications older than this are deleted by `system.housekeeping`.
 const NOTIFICATION_RETENTION: TimeDelta = TimeDelta::days(180);
 
-/// Notifications of the private category go earlier (spec 0007 Q13): what
-/// is only a message does not linger.
+/// Notifications of the private category go earlier: what is only a
+/// message does not linger.
 const PRIVATE_NOTIFICATION_RETENTION: TimeDelta = TimeDelta::days(90);
 
 /// Dispatches every [`JobKind`] to its handler. Holds the service
@@ -37,15 +37,15 @@ const PRIVATE_NOTIFICATION_RETENTION: TimeDelta = TimeDelta::days(90);
 pub struct SystemJobs {
     pub(crate) credentials: CredentialKey,
     pub(crate) clients: ClientPool,
-    /// Opens catalog tokens with the web key (ADR 0003 amendment 1);
-    /// shared with the HTTP side in single-process mode. `None` in a
-    /// split-mode worker without `web.key`.
+    /// Opens catalog tokens with the web key; shared with the HTTP
+    /// side in single-process mode. `None` in a split-mode worker
+    /// without `web.key`.
     pub(crate) catalog: Option<Arc<CatalogAccess>>,
     /// The image proxy's disk cache and its size limit, kept by
     /// housekeeping.
     image_cache: Option<(ImageCache, u64)>,
     /// Size limit of the adult image cache next to it
-    /// (`STARR_ADULT_IMAGE_CACHE_MB`, spec 0007 Q6).
+    /// (`STARR_ADULT_IMAGE_CACHE_MB`).
     adult_image_bytes: u64,
     /// `STARR_PUBLIC_URL`, for links in notifications.
     public_url: Option<Url>,
@@ -177,8 +177,8 @@ impl JobHandler for SystemJobs {
         }
     }
 
-    /// The active worker publishes its credential recipient (ADR 0003) and
-    /// re-seals catalog tokens still held under its key (amendment 1).
+    /// The active worker publishes its credential recipient and re-seals
+    /// catalog tokens still held under its key.
     async fn on_lease_acquired(&self, db: &Database) -> Result<(), DbError> {
         self.credentials.publish(db).await?;
         self.credentials.reseal_catalog_tokens(db).await?;
@@ -201,10 +201,10 @@ async fn has_account_instances(db: &Database) -> Result<bool, DbError> {
 
 /// Deletes old runs and notifications (the private category's after 90
 /// days), turns members whose deletion grace period ended into
-/// tombstones (domain model §1), and keeps the catalog response cache and
-/// the image caches in bounds: adult images not used for 30 days go, and
-/// while the adult category is off its images and cached catalog answers
-/// go entirely (spec 0007 Q13; switching it off purges at once too).
+/// tombstones, and keeps the catalog response cache and the image caches
+/// in bounds: adult images not used for 30 days go, and while the adult
+/// category is off its images and cached catalog answers go entirely
+/// (switching it off purges at once too).
 async fn housekeeping(
     ctx: &JobContext,
     images: Option<&(ImageCache, u64)>,
@@ -220,7 +220,7 @@ async fn housekeeping(
         .db
         .delete_notifications_before(now - NOTIFICATION_RETENTION)
         .await?;
-    // ADR 0010: a handoff lives at most an hour, also without a worker run.
+    // A handoff lives at most an hour, also without a worker run.
     let handoffs = ctx.db.delete_expired_password_handoffs(now).await?;
     for username in &tombstoned {
         let entry = AuditEntry {

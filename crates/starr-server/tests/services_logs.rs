@@ -1,4 +1,4 @@
-//! Lesson 6 for service credentials, in its own test binary: `tracing`
+//! No secrets in logs for service credentials, in its own test binary: `tracing`
 //! caches callsite interest process-wide, so a thread-local capture is only
 //! reliable when no other test runs in parallel.
 #![allow(clippy::unwrap_used)]
@@ -25,8 +25,8 @@ impl std::io::Write for Capture {
     }
 }
 
-/// Lesson 6: the API key appears in no log line, from the create request to
-/// a failing check whose response echoes it.
+/// The API key appears in no log line, from the create request to a failing
+/// check whose response echoes it.
 #[tokio::test]
 async fn service_credentials_never_reach_the_logs() {
     let capture = Capture(Arc::default());

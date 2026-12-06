@@ -1,17 +1,17 @@
-//! Sealed secrets (ADR 0003): values are encrypted with `age` (X25519) to a
-//! recipient (public key). Sealing needs only the recipient, opening needs the
-//! identity (private key) from the key file.
+//! Sealed secrets: values are encrypted with `age` (X25519) to a recipient
+//! (public key). Sealing needs only the recipient, opening needs the identity
+//! (private key) from the key file.
 //!
 //! Every key has a [`Purpose`]; a value sealed for one purpose can only be
 //! opened with a key of the same purpose, so the type system keeps service
-//! credentials and TOTP seeds apart (they use different keys, ADR 0003).
+//! credentials and TOTP seeds apart (they use different keys).
 //!
-//! Who may hold which half is decided by the crates that use this one:
-//! the web side gets a [`Sealer`] only; the [`SecretKey`] for
+//! Who may hold which half is decided by the crates that use this one: the
+//! web side gets a [`Sealer`] only; the [`SecretKey`] for
 //! [`ServiceCredentials`] is wrapped by `starr-worker` so only worker code
-//! can open credentials. Catalog read tokens ([`CatalogTokens`], ADR 0003
-//! amendment 1) are sealed to the web-held key, like TOTP seeds, and
-//! opened through the narrow [`CatalogTokenKey`].
+//! can open credentials. Catalog read tokens ([`CatalogTokens`]) are
+//! sealed to the web-held key, like TOTP seeds, and opened through the
+//! narrow [`CatalogTokenKey`].
 
 use std::fmt;
 use std::fs::OpenOptions;
@@ -43,7 +43,7 @@ pub enum ServiceCredentials {}
 pub enum TotpSecrets {}
 
 /// Read-only catalog tokens (TMDB, …). Sealed to the web-held key, so the
-/// web process can call the catalog (ADR 0003 amendment 1).
+/// web process can call the catalog.
 #[derive(Debug)]
 pub enum CatalogTokens {}
 
@@ -341,10 +341,10 @@ impl<P: Purpose> SecretKey<P> {
     }
 }
 
-/// The web process's key for TOTP seeds (ADR 0003: "sealed with a separate
-/// key held by the web process"). A narrow wrapper so the server crate can
-/// hold it without ever naming [`SecretKey`], which keeps the guard against
-/// it touching [`ServiceCredentials`] keys simple.
+/// The web process's key for TOTP seeds ("sealed with a separate key held
+/// by the web process"). A narrow wrapper so the server crate can hold it
+/// without ever naming [`SecretKey`], which keeps the guard against it
+/// touching [`ServiceCredentials`] keys simple.
 #[derive(Debug)]
 pub struct TotpKey(SecretKey<TotpSecrets>);
 

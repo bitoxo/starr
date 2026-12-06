@@ -95,11 +95,11 @@ pub struct AppState {
     totp_box: TotpSecretBox,
     /// The image proxy; `None` answers `503 images.unavailable`.
     pub(crate) images: Option<Arc<ImageProxy>>,
-    /// Opens catalog tokens (TMDB) with the web key, seals new ones (ADR
-    /// 0003 amendment 1). Shared with the in-process worker.
+    /// Opens catalog tokens (TMDB) with the web key, seals new ones.
+    /// Shared with the in-process worker.
     pub catalog: Arc<CatalogAccess>,
     /// The login posters last listed, so serving the login wall's images
-    /// does not rebuild the list per image (spec 0008 slice 11).
+    /// does not rebuild the list per image.
     pub(crate) login_art: Arc<api::LoginArtMemo>,
 }
 
@@ -204,9 +204,9 @@ impl AppState {
 
     /// The sealer for service credentials, from the recipient the worker
     /// published in `app_meta`; the web side never holds the key that opens
-    /// them (ADR 0003). Read on every call, not cached: a worker restarted
-    /// with a new key publishes a new recipient (split mode).
-    /// `503 services.secrets_unavailable` until a worker initialised the key.
+    /// them. Read on every call, not cached: a worker restarted with a new
+    /// key publishes a new recipient (split mode). `503
+    /// services.secrets_unavailable` until a worker initialised the key.
     pub(crate) async fn credential_sealer(&self) -> Result<CredentialSealer, ApiError> {
         let Some(recipient) = self
             .db
@@ -230,7 +230,7 @@ impl AppState {
         Ok(*key)
     }
 
-    /// Seals and opens TOTP secrets (web-held key, ADR 0003).
+    /// Seals and opens TOTP secrets (web-held key).
     pub(crate) fn totp_box(&self) -> &TotpSecretBox {
         &self.totp_box
     }
@@ -354,8 +354,8 @@ async fn no_store_api(
 const TOKEN_SEGMENT_MIN_CHARS: usize = 32;
 
 /// The request path with token-like segments (invitation and password links)
-/// replaced, so tokens never reach the logs (ADR 0006). The query string is
-/// left out entirely.
+/// replaced, so tokens never reach the logs. The query string is left out
+/// entirely.
 fn redact_tokens(path: &str) -> String {
     path.split('/')
         .map(|segment| {

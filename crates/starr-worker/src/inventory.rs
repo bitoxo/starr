@@ -2,15 +2,15 @@
 //! (Jellyfin, Emby: movies and series, and the music libraries' albums
 //! where the music category watches there; Navidrome: albums), plan
 //! present/absent per natural key with `starr_core::inventory::plan`, and
-//! store the result. Albums are keyed by their release-group MBID only
-//! (spec 0006 Q7 B); an album without one counts as unmatched.
+//! store the result. Albums are keyed by their release-group MBID only;
+//! an album without one counts as unmatched.
 //!
 //! Which instances: those at least one category watches in (`consume`
-//! role, spec 0003 slice 2). Without any, the scheduler does not even
-//! enqueue the job (`SystemJobs::has_work`). For services whose libraries
-//! no account scan lists (a consume service without accounts) the sync also
-//! stores the library listing the admin maps to categories; Jellyfin, Emby
-//! and Navidrome (since spec 0006 slice 7) get it from `accounts.scan`.
+//! role). Without any, the scheduler does not even enqueue the job
+//! (`SystemJobs::has_work`). For services whose libraries no account scan
+//! lists (a consume service without accounts) the sync also stores the
+//! library listing the admin maps to categories; Jellyfin, Emby and
+//! Navidrome get it from `accounts.scan`.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -35,8 +35,8 @@ struct Snapshot {
     items: Listing<Listed>,
 }
 
-/// One item and the library it was listed in (spec 0005 M4: inventory by
-/// library, so availability follows the category's libraries).
+/// One item and the library it was listed in (inventory by library, so
+/// availability follows the category's libraries).
 struct Listed {
     library_id: String,
     item: MediaItem,
@@ -332,7 +332,7 @@ fn libraries_of(
 }
 
 /// The key `item` is kept under, for kinds the inventory table holds:
-/// movies, series and albums (by release group only, ADR 0013).
+/// movies, series and albums (by release group only).
 fn stored_key(item: &MediaItem) -> Option<InventoryKey> {
     match item.kind {
         ItemKind::Movie | ItemKind::Series | ItemKind::Album => {

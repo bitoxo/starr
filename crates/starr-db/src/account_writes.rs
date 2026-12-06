@@ -1,8 +1,8 @@
-//! Account writes per consume instance (spec 0005 slice 4, M8, D15):
-//! whether an admin switched them live, paused them, the last complete live
-//! run (one-hour rule), an admin's approval of one plan, and what the last
-//! write per member reported. The decision whether a run executes is the
-//! pure `starr_core::provisioning::gate`; this module stores its inputs.
+//! Account writes per consume instance: whether an admin switched them
+//! live, paused them, the last complete live run (one-hour rule), an
+//! admin's approval of one plan, and what the last write per member
+//! reported. The decision whether a run executes is the pure
+//! `starr_core::provisioning::gate`; this module stores its inputs.
 
 use chrono::{DateTime, Utc};
 use starr_core::provisioning::{FRESH_FOR, WritesMode};

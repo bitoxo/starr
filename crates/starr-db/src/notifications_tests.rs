@@ -776,8 +776,8 @@ async fn a_blocked_import_notifies_admins_once_per_acquisition() {
     assert_eq!(f.kinds(Stream::Member(f.mia)).await, vec![]);
 }
 
-/// Spec 0007 Q13: the private category's notifications (member and admin
-/// stream, read or not) go after their own retention; others stay.
+/// The private category's notifications (member and admin stream, read
+/// or not) go after their own retention; others stay.
 #[tokio::test]
 async fn a_categorys_old_notifications_go_on_their_own() {
     let f = fixture().await;

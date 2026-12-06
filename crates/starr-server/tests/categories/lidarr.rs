@@ -1,9 +1,8 @@
-//! Lidarr as the music source (spec 0006 slice 3): the admin connects
-//! Lidarr, makes it the music source and picks quality profile, metadata
-//! profile and root folder from the lists the worker read; a profile that
-//! drops albums or EPs is flagged. Music requests open once the settings
-//! are complete (slice 4), and setting all of this up sends Lidarr nothing
-//! but reads.
+//! Lidarr as the music source: the admin connects Lidarr, makes it the
+//! music source and picks quality profile, metadata profile and root
+//! folder from the lists the worker read; a profile that drops albums or
+//! EPs is flagged. Music requests open once the settings are complete, and
+//! setting all of this up sends Lidarr nothing but reads.
 use super::common::services::{API_KEY, Env, env};
 use super::common::{Req, get, post};
 use axum::http::{Method, StatusCode};
@@ -132,7 +131,7 @@ async fn lidarr_becomes_the_music_source_with_a_metadata_profile() {
     assert_eq!(lists.body["rootFolders"][0]["path"], "/music");
     let profiles = &lists.body["metadataProfiles"];
     assert_eq!(profiles[0]["name"], "Standard");
-    // Lidarr's shipped "Standard" drops EPs: flagged like "None" (Q6).
+    // Lidarr's shipped "Standard" drops EPs: flagged like "None".
     assert_eq!(profiles[0]["admitsAlbumsAndEps"], false);
     assert_eq!(profiles[0]["primaryTypes"], json!(["Album"]));
     assert_eq!(profiles[1]["name"], "None");
@@ -153,7 +152,7 @@ async fn lidarr_becomes_the_music_source_with_a_metadata_profile() {
     assert_eq!(saved["metadataProfileId"], 1);
     assert_eq!(saved["rootFolderPath"], "/music");
     assert_eq!(saved["minimumAvailability"], Value::Null);
-    // Complete: members can request albums (spec 0006 slice 4).
+    // Complete: members can request albums.
     assert_eq!(res.body["requestsReady"], true);
 
     // Setting all of this up only read from Lidarr.

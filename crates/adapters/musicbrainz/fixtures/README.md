@@ -5,7 +5,7 @@ the official API documentation (`MusicBrainz` `/ws/2` JSON, `ListenBrainz`
 API docs); Starr's tests never call either service. See the header of
 `tests/contract.rs` for what is inferred.
 
-Additions of spec 0008 slice 2 (read in the API docs 2026-11-06):
+Later additions (read in the API docs 2026-11-06):
 
 | File | Added |
 | --- | --- |
@@ -15,7 +15,7 @@ Additions of spec 0008 slice 2 (read in the API docs 2026-11-06):
 | `ws2/search_release_group_genre_rock.json` | a genre lane's search answer (the release-group search shape); a third, made-up release group without listens (dropped by the ranking) |
 | `listenbrainz/popularity_release_group_rock.json` | `POST /1/popularity/release-group` for that lane, in the shape seen live 2026-11-07: one object per MBID with `total_listen_count`/`total_user_count`, `null` for the unknown one; counts made up |
 
-Genres are supplementary data under CC BY-NC-SA (spec 0008 Q17 B); the
+Genres are supplementary data under CC BY-NC-SA; the
 fixtures hold only a few genre names.
 
 Live check (read-only, 2026-11-07): a genre search returns only

@@ -1,15 +1,14 @@
-//! Requests and acquisitions (domain model §6, spec 0003 D6, D8, D10, D11,
-//! D15). Pure rules; storage lives in `starr-db`, submission and sync in
-//! `starr-worker`.
+//! Requests and acquisitions. Pure rules; storage lives in `starr-db`,
+//! submission and sync in `starr-worker`.
 //!
 //! A **request** is personal: one member asks for one title. Its sub-items
 //! are the units that can be acquired: the movie itself, or single seasons
-//! of a series (D8). Each item carries the admin's (or the request mode's)
+//! of a series. Each item carries the admin's (or the request mode's)
 //! [`Decision`]. An approved item is linked to the **acquisition** of its
-//! unit at the category's source, which is shared by every member asking
-//! for the same unit (D10). What a member sees, [`RequestState`], is derived
-//! from both through exactly one function per level (lesson 16):
-//! [`item_state`] for an item and [`request_state`] for the request.
+//! unit at the category's source, which is shared by every member asking for
+//! the same unit. What a member sees, [`RequestState`], is derived from both
+//! through exactly one function per level: [`item_state`] for an item and
+//! [`request_state`] for the request.
 
 use std::time::Duration;
 
@@ -46,24 +45,23 @@ macro_rules! names {
 /// What was decided about one request item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Decision {
-    /// Waiting for an admin (request mode `approval`, D6).
+    /// Waiting for an admin (request mode `approval`).
     PendingApproval,
     /// Approved by an admin, by request mode `auto`, or by attaching to a
-    /// running acquisition (D10).
+    /// running acquisition.
     Approved,
     /// Rejected by an admin, with a reason the member sees. Final: the item
     /// stays rejected even if the title becomes available another way.
     Rejected,
-    /// Withdrawn by the member before a decision (D11), or cancelled by
-    /// the member after approval while the download had not started
-    /// (spec 0004).
+    /// Withdrawn by the member before a decision, or cancelled by the
+    /// member after approval while the download had not started.
     Cancelled,
-    /// Revoked by an admin, with a reason the member sees (spec 0004 R3).
-    /// The next request for the unit always waits for approval.
+    /// Revoked by an admin, with a reason the member sees. The next
+    /// request for the unit always waits for approval.
     Revoked,
     /// The unit left the library after it was there: gone from the consume
-    /// services' inventory and without a file in the source (spec 0004
-    /// R4). The unit can be requested again.
+    /// services' inventory and without a file in the source. The unit can
+    /// be requested again.
     Removed,
 }
 
@@ -92,19 +90,17 @@ pub enum DecisionAction {
     Approve,
     /// Admin rejects (with a reason).
     Reject,
-    /// The member withdraws (D11: only until approved).
+    /// The member withdraws (only until approved).
     Withdraw,
     /// The member cancels an approved item whose download has not started
-    /// ([`member_end`], spec 0004 R2).
+    /// ([`member_end`]).
     Cancel,
-    /// An admin revokes a pending or approved item (spec 0004 R3).
+    /// An admin revokes a pending or approved item.
     Revoke,
-    /// The system ends an approved item whose unit left the library (spec
-    /// 0004 R4).
+    /// The system ends an approved item whose unit left the library.
     Remove,
     /// An admin takes a fresh approval back while nothing went to the
-    /// source for it (spec 0008 F-4): the item waits again. A rejection is
-    /// never undone (D11).
+    /// source for it: the item waits again. A rejection is never undone.
     UndoApprove,
 }
 
@@ -117,8 +113,8 @@ pub struct TransitionError {
 }
 
 /// The decision state machine: a pending item is decided once; an
-/// approved one can still be cancelled, revoked or removed (spec 0004);
-/// every other decision is final.
+/// approved one can still be cancelled, revoked or removed; every other
+/// decision is final.
 pub const fn decide(from: Decision, action: DecisionAction) -> Result<Decision, TransitionError> {
     match (from, action) {
         (Decision::PendingApproval, DecisionAction::Approve) => Ok(Decision::Approved),
@@ -134,11 +130,11 @@ pub const fn decide(from: Decision, action: DecisionAction) -> Result<Decision, 
     }
 }
 
-/// How the member ends an item of their own (spec 0004 R2): withdraw while
-/// it waits for approval, cancel once approved as long as the download has
-/// not started (the acquisition is pending, held, failed, or searching
-/// without queue entry and file; `None`: no acquisition yet). `None` when
-/// the member cannot end it (downloading, available, or ended already).
+/// How the member ends an item of their own: withdraw while it waits for
+/// approval, cancel once approved as long as the download has not started
+/// (the acquisition is pending, held, failed, or searching without queue
+/// entry and file; `None`: no acquisition yet). `None` when the member
+/// cannot end it (downloading, available, or ended already).
 #[must_use]
 pub const fn member_end(
     decision: Decision,
@@ -171,14 +167,14 @@ pub enum AcquisitionState {
     /// In the source's download queue, or downloaded and waiting to show
     /// up in a consume service.
     Downloading,
-    /// Season: some aired episodes are there (D15).
+    /// Season: some aired episodes are there.
     PartiallyAvailable,
-    /// Watchable: the movie, or every aired episode of the season (D15).
+    /// Watchable: the movie, or every aired episode of the season.
     Available,
     /// Submission failed for good; the reason is stored with it.
     Failed,
-    /// Nobody wants it any more (spec 0004 R1): nothing is sent for it and
-    /// sync no longer follows it. A new approval starts it over.
+    /// Nobody wants it any more: nothing is sent for it and sync no longer
+    /// follows it. A new approval starts it over.
     Cancelled,
 }
 
@@ -204,9 +200,9 @@ impl AcquisitionState {
     }
 
     /// Whether it is held: pending at a source instance whose writes an
-    /// admin paused (maintainer, 2026-11-02). `requests.submit` leaves it
-    /// alone until the writes are resumed; it is no state of its own, so
-    /// pausing and resuming never move an acquisition.
+    /// admin paused. `requests.submit` leaves it alone until the writes
+    /// are resumed; it is no state of its own, so pausing and resuming
+    /// never move an acquisition.
     #[must_use]
     pub const fn is_held(self, writes_paused: bool) -> bool {
         writes_paused && matches!(self, Self::Pending)
@@ -217,7 +213,7 @@ impl AcquisitionState {
     /// to available; a failed or cancelled one starts over as pending
     /// (retry, or a new approval). Any but an available one is cancelled
     /// when nobody wants it any more ([`Self::when_unwanted`]); an
-    /// available one only when its unit left the library (spec 0004 R4).
+    /// available one only when its unit left the library.
     #[must_use]
     pub const fn can_move_to(self, to: Self) -> bool {
         match self {
@@ -238,9 +234,9 @@ impl AcquisitionState {
     }
 
     /// What happens to the acquisition when the last open request item
-    /// linked to it ends (spec 0004 R1). `stage` is its stored download
-    /// stage, `starr_monitored` whether Starr itself added the title or
-    /// switched its monitoring on (unknown counts as not: D14).
+    /// linked to it ends. `stage` is its stored download stage,
+    /// `starr_monitored` whether Starr itself added the title or
+    /// switched its monitoring on (unknown counts as not).
     #[must_use]
     pub const fn when_unwanted(
         self,
@@ -282,8 +278,8 @@ pub enum Unwanted {
 }
 
 /// How far a downloading acquisition got once nothing is left to load
-/// (maintainer's acceptance test, 2026-11-02): "Downloading 100%" for a
-/// title the source imported long ago reads as stuck. Live state of
+/// (found in acceptance testing): "Downloading 100%" for a title the
+/// source imported long ago reads as stuck. Live state of
 /// `acquisitions.sync`, stored next to the progress. No state of its own:
 /// the acquisition stays [`AcquisitionState::Downloading`], so transitions,
 /// request states and notifications do not change.
@@ -325,9 +321,9 @@ pub enum RequestState {
     Rejected,
     Cancelled,
     Failed,
-    /// An admin revoked it (spec 0004 R3).
+    /// An admin revoked it.
     Revoked,
-    /// It left the library and can be requested again (spec 0004 R4).
+    /// It left the library and can be requested again.
     Removed,
 }
 
@@ -347,7 +343,7 @@ names!(RequestState {
 
 impl RequestState {
     /// Whether the member may hide a request in this state from their own
-    /// list (spec 0004 R2): nothing more happens to it.
+    /// list: nothing more happens to it.
     #[must_use]
     pub const fn can_hide(self) -> bool {
         matches!(
@@ -397,9 +393,8 @@ pub const fn item_state(decision: Decision, acquisition: Option<AcquisitionState
 /// items ended; then the most telling ending wins: revoked, rejected,
 /// removed, cancelled. Of the rest: available when all are; failed as soon
 /// as one failed (it needs an admin, and the admin filter for failed
-/// requests must find it, lesson 16); partially available as soon as
-/// anything is watchable; then waiting approvals and the least advanced
-/// progress.
+/// requests must find it); partially available as soon as anything is
+/// watchable; then waiting approvals and the least advanced progress.
 #[must_use]
 pub fn request_state(items: &[RequestState]) -> RequestState {
     let live: Vec<RequestState> = items.iter().copied().filter(|s| !s.ended()).collect();
@@ -452,7 +447,7 @@ pub fn request_stage(
         .flatten()
 }
 
-/// How a new request item enters the lifecycle (D6, D10).
+/// How a new request item enters the lifecycle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Admission {
     /// Waits for an admin.
@@ -484,7 +479,7 @@ impl Admission {
 /// counts as none: the new request decides by its mode and, once approved,
 /// starts the acquisition over. After a rejection or a revocation the
 /// member may ask again, but an admin decides again: neither attaching nor
-/// request mode `auto` approves it (D10, maintainer 2026-11-02; spec 0004).
+/// request mode `auto` approves it.
 #[must_use]
 pub const fn admit(
     mode: RequestMode,
@@ -508,11 +503,11 @@ pub const fn admit(
 }
 
 /// Whether a member's next request for a unit waits for an admin whatever
-/// their mode: they were rejected for it (D10) or an admin revoked their
-/// request for it (spec 0004), and the unit has not left the library since
-/// (after removal it is new for everyone). `last_refusal` is when the
-/// member's latest rejection or revocation for the unit happened,
-/// `last_removal` when the unit was last removed (anyone's item).
+/// their mode: they were rejected for it or an admin revoked their request
+/// for it, and the unit has not left the library since (after removal it
+/// is new for everyone). `last_refusal` is when the member's latest
+/// rejection or revocation for the unit happened, `last_removal` when the
+/// unit was last removed (anyone's item).
 #[must_use]
 pub fn needs_approval<T: PartialOrd>(last_refusal: Option<T>, last_removal: Option<T>) -> bool {
     match (last_refusal, last_removal) {
@@ -625,7 +620,7 @@ fn queue_message(queue: &[QueueEntry]) -> Option<String> {
         .find_map(|e| e.message.clone())
 }
 
-/// Availability of a unit (D15): from the consume services where the
+/// Availability of a unit: from the consume services where the
 /// category has any (the member watches there), else from the source's
 /// files. A season is available when every aired episode is there.
 const fn availability(o: &Observation<'_>) -> FileState {
@@ -687,8 +682,8 @@ pub fn observe(o: &Observation<'_>) -> Observed {
     }
 }
 
-/// What a member is shown for a title or season before requesting (user
-/// story 2): never who requested it (D10).
+/// What a member is shown for a title or season before requesting:
+/// never who requested it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Availability {
     /// Nobody asked for it and it is not there.
@@ -767,9 +762,9 @@ pub fn series_availability(seasons: &[Availability]) -> Availability {
 }
 
 /// The availability of an artist from its albums Starr knows (those
-/// someone requested, spec 0006 slice 4): partially available as soon as
-/// one has something (Starr never knows the whole discography to be
-/// there), requested when any is, else new.
+/// someone requested): partially available as soon as one has something
+/// (Starr never knows the whole discography to be there), requested when
+/// any is, else new.
 #[must_use]
 pub fn artist_availability(albums: &[Availability]) -> Availability {
     if albums.iter().any(|a| {
@@ -874,8 +869,8 @@ mod tests {
         }
     }
 
-    /// Spec 0008 F-4: only an approval goes back to waiting; a rejection
-    /// stays (0003 D11), and nothing else can be undone.
+    /// Only an approval goes back to waiting; a rejection stays, and
+    /// nothing else can be undone.
     #[test]
     fn only_an_approval_can_be_undone() {
         use Decision::{Approved, Cancelled, PendingApproval, Rejected, Removed, Revoked};
@@ -1024,7 +1019,7 @@ mod tests {
             item_state(Decision::PendingApproval, None),
             S::PendingApproval
         );
-        // A rejected item stays rejected even when the title arrives (D10).
+        // A rejected item stays rejected even when the title arrives.
         assert_eq!(
             item_state(Decision::Rejected, Some(A::Available)),
             S::Rejected
@@ -1142,7 +1137,7 @@ mod tests {
         );
         assert_eq!(Admission::Attached.decision(), Some(Decision::Approved));
         // After a rejection an admin decides again, whatever the mode or
-        // a running acquisition (D10); available stays available.
+        // a running acquisition; available stays available.
         for existing in [
             None,
             Some(A::Pending),
@@ -1229,7 +1224,7 @@ mod tests {
             ConsumePresence::Present { episodes: 1 },
         ));
         assert_eq!(movie.state, A::Available);
-        // D15: partially from the first episode, available with all aired.
+        // Partially from the first episode, available with all aired.
         let season = |episodes| {
             observe(&obs(
                 FileState::Partial,
@@ -1552,7 +1547,7 @@ mod tests {
             unit_availability(Some(A::Available), true, none, None),
             Available
         );
-        // Already in Jellyfin without any request (D14: existing library).
+        // Already in Jellyfin without any request (existing library).
         let present = |episodes| ConsumePresence::Present { episodes };
         assert_eq!(unit_availability(None, false, present(1), None), Available);
         assert_eq!(

@@ -1,5 +1,4 @@
-//! Generic contract test suite for [`Source`] adapters (ADR 0009, lessons
-//! 8–10, 12).
+//! Generic contract test suite for [`Source`] adapters.
 //!
 //! The adapter's fixtures are served by a small **stateful** fake of a
 //! Servarr-style library (collection at `library_path`, items at
@@ -187,7 +186,7 @@ impl Respond for Add {
                 .set_body_string(&self.duplicate.body);
         }
         body.insert("id".into(), json!(self.id));
-        // The reply echoes the request; what is stored may differ (lesson 9).
+        // The reply echoes the request; what is stored may differ.
         let reply = Value::Object(body.clone());
         if state.mangle {
             body.insert("qualityProfileId".into(), json!(MANGLED_PROFILE));

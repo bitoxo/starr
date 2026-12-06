@@ -1,6 +1,6 @@
-//! Invitations (ADR 0006): admins create and revoke links at
-//! `/api/v1/invitations`; invited people look at and accept them through the
-//! two public, rate-limited `/api/v1/invitations/{token}` endpoints.
+//! Invitations: admins create and revoke links at `/api/v1/invitations`;
+//! invited people look at and accept them through the two public,
+//! rate-limited `/api/v1/invitations/{token}` endpoints.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -66,7 +66,7 @@ pub struct InvitationDto {
     preset_email: Option<String>,
     /// One entry per category.
     preset_entitlements: Vec<EntitlementDto>,
-    /// Existing accounts the new member is linked to on acceptance (M3).
+    /// Existing accounts the new member is linked to on acceptance.
     preset_accounts: Vec<PresetAccountDto>,
 }
 
@@ -130,8 +130,8 @@ pub struct CreateInvitationRequest {
     #[serde(default)]
     entitlements: Vec<EntitlementDto>,
     /// The friend's existing accounts (at most one per service): accepting
-    /// links them to the new member, password deferred (spec 0005 M3).
-    /// Elsewhere the member gets new accounts.
+    /// links them to the new member, password deferred. Elsewhere the
+    /// member gets new accounts.
     #[serde(default)]
     accounts: Vec<PresetAccountDto>,
 }
@@ -207,7 +207,7 @@ pub async fn create_invitation(
     State(state): State<AppState>,
     Json(body): Json<CreateInvitationRequest>,
 ) -> Result<(StatusCode, Json<CreatedInvitation>), ApiError> {
-    // Naming existing accounts adopts them on acceptance (M10 2).
+    // Naming existing accounts adopts them on acceptance.
     if !body.accounts.is_empty() {
         common::require_elevation(&state, &admin)?;
     }
@@ -457,8 +457,8 @@ pub async fn accept_invitation(
         &invitation.preset_accounts,
     )
     .await;
-    // The new accounts are created with this password (ADR 0010): a password
-    // set at creation is generation 0.
+    // The new accounts are created with this password: a password set at
+    // creation is generation 0.
     super::my_services::offer_after_set(&state, member_id, 0, &password).await;
     drop(password);
     let subject = Subject {

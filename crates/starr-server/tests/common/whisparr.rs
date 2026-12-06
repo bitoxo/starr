@@ -1,10 +1,10 @@
 //! A stateful fake of the Whisparr v3 API surface Starr uses, for the scene
-//! request tests (spec 0007 slice 4). Responses follow the adapter's
-//! fixtures (`crates/adapters/whisparr/fixtures/3.1.0.2116`, derived from
-//! Whisparr's source, placeholders only). It records every write so tests
-//! can say exactly what Starr sent; a write Starr must never send
-//! (performers, studios, deletes, anything else) lands in `forbidden`.
-//! Nothing real is contacted.
+//! request tests. Responses follow the adapter's fixtures
+//! (`crates/adapters/whisparr/fixtures/3.1.0.2116`, derived from Whisparr's
+//! source, placeholders only). It records every write so tests can say
+//! exactly what Starr sent; a write Starr must never send (performers,
+//! studios, deletes, anything else) lands in `forbidden`. Nothing real is
+//! contacted.
 #![allow(dead_code, clippy::needless_pass_by_value)]
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

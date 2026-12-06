@@ -164,7 +164,7 @@ async fn runs_list_is_newest_first_filtered_and_paginated() {
     assert_eq!(ids(&failed), vec![b]);
     assert_eq!(failed["runs"][0]["error"], "boom");
 
-    // Outcome combines state and expectation (ADM-29), with the job filter.
+    // Outcome combines state and expectation, with the job filter.
     let (_, ok) = call(&db, "GET", "/api/v1/runs?outcome=succeeded").await;
     assert_eq!(ids(&ok), vec![a2, a1]);
     let (_, bad) = call(&db, "GET", "/api/v1/runs?outcome=failed&kind=system.noop").await;

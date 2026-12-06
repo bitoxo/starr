@@ -1,21 +1,19 @@
-//! Artists and albums for members (spec 0006 slices 2 and 4, user stories
-//! 3–5): the artist and album views with each album's status, and album
-//! requests.
+//! Artists and albums for members: the artist and album views with each album's
+//! status, and album requests.
 //!
 //! Details come from the music category's default catalog (`MusicBrainz`)
-//! in the web process (ADR 0003 amendment 1). Covers are release-group
-//! MBIDs for `/api/v1/images/caa/{size}/{ref}`; an artist shows its newest
-//! album's cover (spec 0006 Q8).
+//! in the web process. Covers are release-group MBIDs for
+//! `/api/v1/images/caa/{size}/{ref}`; an artist shows its newest album's
+//! cover.
 //!
 //! A music request is the artist's, with one item per album (release
-//! group, spec 0006 Q4 A): albums are stored under their artist when they
-//! are requested, and only then (an artist's discography is a catalog
-//! read, not data Starr keeps). Availability (spec 0006 Q7 B, slice 5):
-//! where the music category has consume services (Navidrome, the music
-//! libraries of Jellyfin/Emby), an album is there when one of them lists
-//! its release group, matched by MBID only; without any, when Lidarr has a
-//! file for every track of the release it monitors
-//! (`TitlePresence::NoService`).
+//! group): albums are stored under their artist when they are requested,
+//! and only then (an artist's discography is a catalog read, not data
+//! Starr keeps). Availability: where the music category has consume
+//! services (Navidrome, the music libraries of Jellyfin/Emby), an album is
+//! there when one of them lists its release group, matched by MBID only;
+//! without any, when Lidarr has a file for every track of the release it
+//! monitors (`TitlePresence::NoService`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -54,8 +52,7 @@ use crate::auth::{MemberSession, Session};
 const LANGUAGE: &str = "en-US";
 /// How long a recorded artist or album is kept before it counts as stale.
 const METADATA_TTL: chrono::TimeDelta = chrono::TimeDelta::days(30);
-/// Most albums one request takes (a discography loads at most 300, ADR
-/// 0013 amendment 1).
+/// Most albums one request takes (a discography loads at most 300).
 const MAX_ALBUMS: usize = 300;
 
 /// An album in an artist's discography.
@@ -73,14 +70,14 @@ pub struct DiscographyAlbum {
     /// Release-group MBID for `/api/v1/images/caa/{size}/{ref}`.
     cover: Option<String>,
     /// Shown without "Show all": the category's release types (album and
-    /// EP without secondary types by default, spec 0006 Q3).
+    /// EP without secondary types by default).
     in_default_view: bool,
     status: AvailabilityDto,
     /// The member has an open request for it.
     requested_by_me: bool,
 }
 
-/// An artist with their discography (story 3).
+/// An artist with their discography.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtistDetails {
@@ -107,7 +104,7 @@ pub struct ArtistDetails {
     attributions: Vec<Attribution>,
 }
 
-/// An album (story 4).
+/// An album.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AlbumDetails {
@@ -138,7 +135,7 @@ pub struct AlbumDetails {
     /// Available (or partly): where to listen to it (Navidrome, the music
     /// libraries of Jellyfin/Emby with a public URL).
     open_in: Vec<OpenInLink>,
-    /// The tracklist of the release the track count is of (spec 0008).
+    /// The tracklist of the release the track count is of.
     tracks: Vec<TrackDto>,
     /// Which release that is.
     tracklist_release: Option<TracklistReleaseDto>,
@@ -210,7 +207,7 @@ pub async fn artist_details(
             .filter_map(|u| Some((u.album?.hyphenated().to_string(), (u.status, u.mine))))
             .collect();
     // Albums nobody requested count as available where a music library
-    // has them (by release group, spec 0006 Q7 B).
+    // has them (by release group).
     let discography: Vec<uuid::Uuid> = details
         .children
         .iter()
@@ -345,12 +342,12 @@ pub async fn album_details(
 }
 
 /// What a member sees of album `title`: a unit of its artist, from its
-/// acquisition, anyone's open requests (never by whom, D10) and the music
-/// consume services (by release group, spec 0006 Q7 B). An album nobody
-/// requested is new unless a consume service has it (Starr does not read
-/// Lidarr from the web process; ADR 0003). `tracks` is the catalog's
-/// track count where the caller has it: fewer tracks in the library are
-/// "partially available", as when a request for it is checked.
+/// acquisition, anyone's open requests (never by whom) and the music
+/// consume services (by release group). An album nobody requested is new
+/// unless a consume service has it (Starr does not read Lidarr from the
+/// web process). `tracks` is the catalog's track count where the caller
+/// has it: fewer tracks in the library are "partially available", as when
+/// a request for it is checked.
 pub(crate) async fn album_status(
     state: &AppState,
     member_id: i64,
@@ -528,10 +525,10 @@ async fn record_albums(
     Ok((item, albums))
 }
 
-/// Request albums (spec 0006 slice 4): one request of the artist with one
-/// item per album, admitted per album by the member's mode, an earlier
-/// refusal and a shared acquisition like seasons (C2, D10). Albums that
-/// are available or already requested by the member are skipped.
+/// Request albums: one request of the artist with one item per album,
+/// admitted per album by the member's mode, an earlier refusal and a
+/// shared acquisition like seasons. Albums that are available or already
+/// requested by the member are skipped.
 pub(crate) async fn create_album_request(
     state: &AppState,
     session: &Session,

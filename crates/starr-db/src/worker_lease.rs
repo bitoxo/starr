@@ -1,8 +1,7 @@
-//! The worker lease (ADR 0003, split mode): exactly one worker process
-//! executes jobs. Whoever holds the single `worker_lease` row is the active
-//! worker; it renews the lease by heartbeat and deletes it on a clean
-//! shutdown. Every other worker waits and takes over once the lease is
-//! released or expired.
+//! The worker lease (split mode): exactly one worker process executes jobs.
+//! Whoever holds the single `worker_lease` row is the active worker; it
+//! renews the lease by heartbeat and deletes it on a clean shutdown. Every
+//! other worker waits and takes over once the lease is released or expired.
 //!
 //! Job leases already keep two workers from running the same job; this lease
 //! also keeps worker-wide side effects (publishing the credential recipient,

@@ -1,8 +1,7 @@
-//! `accounts.password` (spec 0005 slice 5, ADR 0010) against the stateful
-//! Jellyfin and Emby fakes seeded from the recorded fixtures: creates and
-//! password writes from handoffs, only through the safe-mode gate, with the
-//! exact requests asserted, and no password anywhere but in the request
-//! that carries it.
+//! `accounts.password` against the stateful Jellyfin and Emby fakes seeded
+//! from the recorded fixtures: creates and password writes from handoffs,
+//! only through the safe-mode gate, with the exact requests asserted, and
+//! no password anywhere but in the request that carries it.
 #![allow(clippy::unwrap_used)]
 
 use chrono::{TimeDelta, Utc};
@@ -256,7 +255,7 @@ async fn an_adopted_account_switches_only_when_the_member_asks() {
     assert_eq!(s.fake.writes().await.len(), before, "deferred stays");
     assert!(!s.db.has_password_handoff(friend, Utc::now()).await.unwrap());
 
-    // "Use my Starr password here" (M2).
+    // "Use my Starr password here".
     s.db.request_password_switch(friend, s.id).await.unwrap();
     s.handoff(friend, PASSWORD).await;
     s.reconcile().await;
@@ -295,7 +294,7 @@ async fn a_password_change_is_written_where_the_starr_password_is_used() {
     s.handoff(sam, "sam's first password").await;
     s.passwords().await;
     let before = s.fake.writes().await.len();
-    // Mia changes her password: only her account is due (lesson 4).
+    // Mia changes her password: only her account is due.
     let generation =
         s.db.change_member_password(mia, "h2", &[0; 32])
             .await
@@ -347,7 +346,7 @@ async fn no_password_is_written_for_a_suspended_member() {
     s.confirm().await;
     s.reconcile().await;
     s.handoff(mia, PASSWORD).await;
-    // Suspending drops the handoff (D9).
+    // Suspending drops the handoff.
     s.db.suspend_member(mia).await.unwrap();
     assert!(!s.db.has_password_handoff(mia, Utc::now()).await.unwrap());
     s.passwords().await;
@@ -417,8 +416,8 @@ async fn members_waiting_for_their_password_are_told_once() {
     let kinds = s.notification_kinds(mia).await;
     assert_eq!(kinds, vec!["account_activate".to_owned()]);
 }
-/// Retry safety (slice 6): a job retried after the password was written
-/// but before its handoff was deleted writes nothing again, and a write
+/// Retry safety: a job retried after the password was written but
+/// before its handoff was deleted writes nothing again, and a write
 /// interrupted before its result was recorded is never repeated, so the
 /// member's devices are not signed out twice.
 #[tokio::test]
@@ -477,8 +476,7 @@ async fn a_retried_password_job_never_writes_the_same_password_twice() {
 
 /// An account created while an admin changed the member's decision (it
 /// is no longer the member's when the create returns) is disabled at once
-/// and left unowned: never usable with the member's password (slice 5
-/// open point).
+/// and left unowned: never usable with the member's password.
 #[tokio::test]
 async fn an_account_no_longer_owned_when_its_create_returns_is_disabled() {
     let s = setup(FakeFlavor::Jellyfin, 0).await;

@@ -123,8 +123,8 @@ impl Env {
         while self.worker.tick(&CancellationToken::new()).await.unwrap() {}
     }
 
-    /// Re-authenticate the admin (`POST /auth/elevate`, M10 2): the new
-    /// session cookie replaces the old one for five minutes of elevation.
+    /// Re-authenticate the admin (`POST /auth/elevate`): the new session
+    /// cookie replaces the old one for five minutes of elevation.
     pub async fn elevate(&mut self) {
         let body = match self.recovery.pop() {
             Some(code) => json!({ "password": super::ADMIN_PASSWORD, "code": code }),
@@ -135,8 +135,8 @@ impl Env {
         self.admin = res.session_cookie().unwrap();
     }
 
-    /// Enroll and confirm TOTP for the admin (spec 0005 M10 1: going live
-    /// needs it). Later elevations use the recovery codes.
+    /// Enroll and confirm TOTP for the admin (going live needs it). Later
+    /// elevations use the recovery codes.
     pub async fn enable_totp(&mut self) {
         let res = self.send(post("/api/v1/auth/totp/enroll", json!({}))).await;
         assert_eq!(res.status, axum::http::StatusCode::OK, "{}", res.raw);

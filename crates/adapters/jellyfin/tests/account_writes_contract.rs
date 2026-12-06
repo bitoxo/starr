@@ -1,5 +1,5 @@
-//! Jellyfin against the account writes contract (spec 0005 slice 4), on a
-//! stateful fake seeded from the recorded 12.3.0 account fixtures.
+//! Jellyfin against the account writes contract, on a stateful fake
+//! seeded from the recorded 12.3.0 account fixtures.
 
 use starr_adapter_jellyfin::{AUTH, DESCRIPTOR, Jellyfin};
 use starr_adapter_kit::contract::account_writes::{WritesContract, run_writes_contract};

@@ -1,8 +1,8 @@
-//! Rendering notifications for channels outside Starr (lesson 30): the
-//! content arrives structured and is turned into text only here, with
-//! channel-correct escaping of every foreign value (titles, reasons,
-//! usernames), structure-aware truncation, and no titles of adult content.
-//! Links point at `STARR_PUBLIC_URL`; nothing is loaded from other hosts.
+//! Rendering notifications for channels outside Starr: the content arrives
+//! structured and is turned into text only here, with channel-correct
+//! escaping of every foreign value (titles, reasons, usernames),
+//! structure-aware truncation, and no titles of adult content. Links point
+//! at `STARR_PUBLIC_URL`; nothing is loaded from other hosts.
 
 use std::fmt::Write as _;
 
@@ -112,8 +112,7 @@ fn shown_reason(payload: &Payload) -> Option<String> {
 }
 
 /// Verb, followed unit and followed thing of a category: music is listened
-/// to (spec 0006 C10, research #14), and its follows are artists bringing
-/// albums (slice 6).
+/// to, and its follows are artists bringing albums.
 fn wording(category: &str) -> (&'static str, &'static str, &'static str) {
     if category == "music" {
         ("listen to", "album", "artist")
@@ -123,8 +122,7 @@ fn wording(category: &str) -> (&'static str, &'static str, &'static str) {
 }
 
 /// Headline and body of what a follow did: requested something new, or
-/// found more than the weekly cap allows (spec 0007 Q4). A private one
-/// names nothing (Q8).
+/// found more than the weekly cap allows. A private one names nothing.
 fn follow_text(
     kind: NotificationKind,
     title: &str,
@@ -162,8 +160,8 @@ fn follow_text(
 pub fn render(kind: NotificationKind, payload: &Payload, public_url: Option<&Url>) -> Rendered {
     let title = display_title(payload);
     let reason = shown_reason(payload);
-    // A private notification names nothing outside Starr (spec 0007 Q8):
-    // no title, year, seasons, reason or member; only kind and category.
+    // A private notification names nothing outside Starr: no title,
+    // year, seasons, reason or member; only kind and category.
     let private = payload.is_private();
     let shown: std::borrow::Cow<'_, Payload> = if private {
         std::borrow::Cow::Owned(payload.neutral())
@@ -377,8 +375,8 @@ pub fn discord(rendered: &Rendered) -> Value {
     })
 }
 
-/// What a webhook calls a private category (ADR 0014, maintainer
-/// 2026-11-06): the receiver learns that it is private, not which one.
+/// What a webhook calls a private category: the receiver learns that
+/// it is private, not which one.
 const PRIVATE_CATEGORY: &str = "private";
 
 /// A generic webhook body: the structured event plus the rendered text.
@@ -390,8 +388,8 @@ pub fn webhook(
     created_at: &str,
 ) -> Value {
     let mut data = payload.map_or(Value::Null, |p| {
-        // Private: only kind, category and ids (spec 0007 Q8), and the
-        // category named `private`.
+        // Private: only kind, category and ids, and the category named
+        // `private`.
         let shown = if p.is_private() {
             Payload {
                 category: PRIVATE_CATEGORY.to_owned(),
@@ -529,10 +527,10 @@ mod tests {
         assert!(rejected.body.contains("details are in Starr"));
     }
 
-    /// Spec 0007 acceptance: for every kind of an adult notification, the
-    /// email (subject, text, HTML), the Discord embed and the webhook JSON
-    /// carry no title, name, year, seasons, reason, member, image or
-    /// `StashDB` UUID; links never point at a title.
+    /// For every kind of an adult notification, the email (subject, text,
+    /// HTML), the Discord embed and the webhook JSON carry no title, name,
+    /// year, seasons, reason, member, image or `StashDB` UUID; links never
+    /// point at a title.
     #[test]
     fn adult_notifications_are_neutral_on_every_channel() {
         const UUID: &str = "7f3c1a52-0d4e-4b8a-9c61-2a5e8f9b0c11";
@@ -556,8 +554,7 @@ mod tests {
             UUID,
             "stashdb",
             "/images/",
-            // The category itself is `private` outside Starr (ADR 0014,
-            // maintainer 2026-11-06).
+            // The category itself is `private` outside Starr.
             "adult",
         ];
         for kind in NotificationKind::ALL {
@@ -597,7 +594,7 @@ mod tests {
         assert_eq!(ready.link.unwrap().path(), "/base/requests");
         let followed = render(NotificationKind::FollowRequested, &p, None);
         assert!(!followed.body.contains("series"), "{}", followed.body);
-        // The weekly cap (spec 0007 Q4) in the words of the spec.
+        // The weekly cap, worded as members see it.
         let capped = render(NotificationKind::FollowCapped, &p, Some(&public()));
         assert_eq!(
             capped.body,
@@ -607,7 +604,7 @@ mod tests {
         assert_eq!(capped.link.unwrap().path(), "/base/requests");
     }
 
-    /// Lesson 30: hostile titles stay text in every channel.
+    /// Hostile titles stay text in every channel.
     #[test]
     fn hostile_titles_are_escaped_and_truncated() {
         let hostile = "<b>Bold</b> `code` @everyone **x** \"q\" 🎬\nnext";

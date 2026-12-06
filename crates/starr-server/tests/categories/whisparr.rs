@@ -1,10 +1,8 @@
-//! Whisparr as the adult source (spec 0007 slice 3): the admin connects
-//! Whisparr v3, makes it the adult source and picks quality profile and
-//! root folder from the lists the worker read. Adult requests stay closed
-//! until slice 4, writes can be paused like every other source, and
-//! setting all of this up sends Whisparr nothing but reads. Fixtures are
-//! derived from Whisparr's source (placeholders only); no Whisparr is
-//! contacted.
+//! Whisparr as the adult source: the admin connects Whisparr v3, makes it the
+//! adult source and picks quality profile and root folder from the lists the
+//! worker read. Writes can be paused like every other source, and setting all
+//! of this up sends Whisparr nothing but reads. Fixtures are derived from
+//! Whisparr's source (placeholders only); no Whisparr is contacted.
 use super::common::services::{API_KEY, Env, env};
 use super::common::{Req, get, post};
 use axum::http::{Method, StatusCode};
@@ -96,7 +94,7 @@ async fn whisparr_becomes_the_adult_source_and_opens_scene_requests() {
     assert_eq!(service.body["lastError"], Value::Null, "{}", service.raw);
     assert_eq!(service.body["capabilities"], json!(["requests"]));
     // Like every source, Whisparr starts with writes going out; the admin
-    // can pause them as for Radarr (spec 0003 O5).
+    // can pause them as for Radarr.
     assert_eq!(service.body["writesPausedAt"], Value::Null);
     let paused = env
         .send(put(
@@ -164,8 +162,8 @@ async fn whisparr_becomes_the_adult_source_and_opens_scene_requests() {
     assert_eq!(saved["rootFolderPath"], "/data/private");
     assert_eq!(saved["minimumAvailability"], Value::Null);
     assert_eq!(saved["metadataProfileId"], Value::Null);
-    // Complete: scenes can be requested (spec 0007 slice 4) once the
-    // category is on with its operator statement and members unlock it.
+    // Complete: scenes can be requested once the category is on with
+    // its operator statement and members unlock it.
     assert_eq!(res.body["requestFlow"], true);
     assert_eq!(res.body["requestsReady"], true);
 
@@ -173,8 +171,8 @@ async fn whisparr_becomes_the_adult_source_and_opens_scene_requests() {
     assert_eq!(writes_to(&server).await, Vec::<String>::new());
 }
 
-/// Whisparr v2 (Sonarr-based) is older than the minimum version:
-/// the probe says so and the instance stays read-only (spec 0007 Q2).
+/// Whisparr v2 (Sonarr-based) is older than the minimum version: the
+/// probe says so and the instance stays read-only.
 #[tokio::test]
 async fn whisparr_v2_is_reported_as_unsupported() {
     let env = env().await;

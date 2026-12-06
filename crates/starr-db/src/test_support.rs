@@ -47,7 +47,7 @@ impl Drop for TempDir {
 }
 
 /// Run `sql` as a newer release would: with values this binary's CHECK
-/// constraints do not allow (ADR 0008 rollback, ADR 0012).
+/// constraints do not allow (rollback compatibility).
 pub async fn write_as_newer_release(db: &crate::Database, sql: &str) {
     let mut conn = db.pool().acquire().await.unwrap();
     sqlx::query("PRAGMA ignore_check_constraints = ON")
@@ -65,7 +65,7 @@ pub async fn write_as_newer_release(db: &crate::Database, sql: &str) {
 }
 
 /// Copy the key columns of raw-inserted catalog items into `catalog_key`
-/// (what the repository writes itself; ADR 0012).
+/// (what the repository writes itself).
 pub async fn keys_from_columns(db: &crate::Database) {
     db.copy_column_keys().await.unwrap();
 }

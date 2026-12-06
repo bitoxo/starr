@@ -1,8 +1,8 @@
-//! Status journeys in the request DTOs (maintainer, 2026-11-02): the steps
-//! behind every status chip, derived once per item by
-//! [`starr_core::journey::journey`] from the request, its history and the
-//! acquisition. Members get their own requests only and never anyone's
-//! name (the rule leaves names out for [`Audience::Member`]).
+//! Status journeys in the request DTOs: the steps behind every status
+//! chip, derived once per item by [`starr_core::journey::journey`] from
+//! the request, its history and the acquisition. Members get their own
+//! requests only and never anyone's name (the rule leaves names out for
+//! [`Audience::Member`]).
 
 use std::collections::BTreeMap;
 
@@ -257,7 +257,7 @@ impl MemberRequests {
                 open: true,
                 catalog_item_id,
                 // Title cards and detail views outside the private area
-                // never show a private request (spec 0007 Q11).
+                // never show a private request.
                 without_category: Some(starr_core::members::Category::Adult),
                 ..RequestFilter::default()
             })

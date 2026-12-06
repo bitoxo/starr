@@ -1,12 +1,11 @@
-//! The Cover Art Archive (spec 0006 Q8, ADR 0013): album covers by
-//! release-group MBID for Starr's image proxy, so the browser never
-//! contacts the archive. `GET /release-group/{mbid}/front-{size}` answers
-//! 307 to `archive.org`, which answers 302 to one of its storage hosts
-//! (each hop followed only to `archive.org` or `*.archive.org` over https,
-//! at most [`starr_adapter_kit::MAX_REDIRECTS`]), or 404 when no front
-//! image was chosen. Size and MBID are validated
-//! strictly before anything is requested (capabilities.md, Cover Art
-//! Archive).
+//! The Cover Art Archive: album covers by release-group MBID for Starr's
+//! image proxy, so the browser never contacts the archive. `GET
+//! /release-group/{mbid}/front-{size}` answers 307 to `archive.org`, which
+//! answers 302 to one of its storage hosts (each hop followed only to
+//! `archive.org` or `*.archive.org` over https, at most
+//! [`starr_adapter_kit::MAX_REDIRECTS`]), or 404 when no front image was
+//! chosen. Size and MBID are validated strictly before anything is
+//! requested (capabilities.md, Cover Art Archive).
 
 use std::time::Duration;
 

@@ -1,6 +1,6 @@
-//! An older binary on a newer schema (ADR 0008 rollback, ADR 0012): values
-//! a newer release wrote that this binary does not know leave their row
-//! out of lists instead of failing them. Request lists are covered in
+//! An older binary on a newer schema (rollback compatibility): values a newer
+//! release wrote that this binary does not know leave their row out of
+//! lists instead of failing them. Request lists are covered in
 //! `requests_tests.rs`.
 #![allow(clippy::unwrap_used)]
 
@@ -237,12 +237,12 @@ async fn unknown_deliveries_do_not_block_the_queue() {
     assert!(!db.has_due_deliveries(t0()).await.unwrap());
 }
 
-/// The rebuilt inventory with album rows (spec 0006 slice 5) under 0.3.0's
-/// own statements (copied from `v0.3.0:crates/starr-db/src/inventory.rs`):
-/// its read parses every row, album rows included (`seasons` stays `{}`;
-/// the track count is a column it never names), and its upsert can mark an
-/// album gone. This release then reads the row without a stale count.
-/// An inventory row as 0.3.0 selects it.
+/// The rebuilt inventory with album rows under 0.3.0's own statements
+/// (copied from `v0.3.0:crates/starr-db/src/inventory.rs`): its read
+/// parses every row, album rows included (`seasons` stays `{}`; the track
+/// count is a column it never names), and its upsert can mark an album
+/// gone. This release then reads the row without a stale count. An
+/// inventory row as 0.3.0 selects it.
 type OldRow = (
     String,
     String,

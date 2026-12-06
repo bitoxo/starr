@@ -1,6 +1,6 @@
 [package]
 name = "starr-adapter-whisparr"
-description = "Whisparr v3 adapter for Starr (ADR 0009, ADR 0014)."
+description = "Whisparr v3 adapter for Starr."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,10 +1,9 @@
-//! Artist follows end to end (spec 0006 slice 6): members follow an
-//! artist (from the artist page, or while requesting albums), and
-//! `follows.check` requests every album of the category's release types
-//! first released after the follow date in the member's name and mode
-//! (Q3 B, Q10 A). Two members on every rule (lesson 4). `MusicBrainz` and
-//! Lidarr are local fakes built from the recorded and hand-written
-//! fixtures; nothing real is contacted.
+//! Artist follows end to end: members follow an artist (from the artist
+//! page, or while requesting albums), and `follows.check` requests every
+//! album of the category's release types first released after the follow
+//! date in the member's name and mode. Two members on every rule.
+//! `MusicBrainz` and Lidarr are local fakes built from the recorded and
+//! hand-written fixtures; nothing real is contacted.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -23,7 +22,7 @@ const LIVE: &str = "1f0b6c3a-2e4d-4a5b-8c9d-0e1f2a3b4c5d";
 const SINGLE: &str = "d1e2f3a4-b5c6-4d7e-8f9a-0b1c2d3e4f5a";
 const COMPILATION: &str = "f0e1d2c3-b4a5-4f6e-8d7c-6b5a4f3e2d1c";
 
-/// Album and EP without secondary types (spec 0006 Q3 B, the default).
+/// Album and EP without secondary types (the default).
 fn default_types() -> Value {
     json!({
         "releaseTypes": ["album", "ep"],
@@ -305,8 +304,8 @@ async fn a_new_album_becomes_a_request_in_each_members_name_once() {
     s.announced().await;
 
     // A new album, a live album, a single and a compilation after the
-    // follow date: exactly the album, for each member (Q3 B); nothing
-    // from before the follow date, nothing without a date.
+    // follow date: exactly the album, for each member; nothing from
+    // before the follow date, nothing without a date.
     let report = s.check().await;
     assert_eq!(report["expectation"]["status"], "met", "{report}");
     assert_eq!(
@@ -317,7 +316,7 @@ async fn a_new_album_becomes_a_request_in_each_members_name_once() {
     assert_eq!(report["counters"]["albums_requested"], 2);
 
     // In each member's name with their request mode: Noah's is approved
-    // and goes to Lidarr; Mia's joins the running acquisition (D10).
+    // and goes to Lidarr; Mia's joins the running acquisition.
     let noah = s.requests(&s.noah).await;
     assert_eq!(noah.len(), 1, "{noah:?}");
     assert_eq!(album_ids(&noah[0]), [MOON_SHAPED_POOL]);
@@ -382,7 +381,7 @@ async fn a_new_album_becomes_a_request_in_each_members_name_once() {
     .unwrap();
     assert_eq!(stamps, 1);
 
-    // Checked today: not again until a day has passed (spread, Q14).
+    // Checked today: not again until a day has passed (spread).
     let report = s.check().await;
     assert_eq!(report["total"], 0, "{report}");
 
@@ -430,7 +429,7 @@ async fn a_withdrawn_album_is_not_asked_for_again() {
 
 #[tokio::test]
 async fn the_categorys_release_types_decide_what_counts() {
-    // The admin also wants singles (one per-category setting, Q3 B).
+    // The admin also wants singles (one per-category setting).
     let mut relevance = default_types();
     relevance["releaseTypes"] = json!(["album", "ep", "single"]);
     let s = setup_with(relevance).await;
@@ -521,10 +520,10 @@ async fn only_series_and_artists_of_an_entitled_member_can_be_followed() {
     assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
 }
 
-/// The cost of artist follows towards `MusicBrainz` per daily check (spec
-/// 0006 Q14): one discography page per 100 release groups (cached for a
-/// day, shared by every follower and the artist page) and the artist
-/// itself at most weekly (cached for seven days).
+/// The cost of artist follows towards `MusicBrainz` per daily check: one
+/// discography page per 100 release groups (cached for a day, shared by
+/// every follower and the artist page) and the artist itself at most
+/// weekly (cached for seven days).
 #[tokio::test]
 async fn a_daily_check_reads_the_discography_once_for_every_follower() {
     let s = setup().await;

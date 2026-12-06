@@ -118,7 +118,7 @@ impl Source for Radarr {
     async fn add(&self, request: &AddRequest) -> Result<AddOutcome, AdapterError> {
         let tmdb = tmdb_id(request.key)?;
         movie_scope(&request.scope)?;
-        // Writes only from the minimum version on (lesson 7).
+        // Writes only from the minimum version on.
         self.probe().await?;
         let _serial = self.client.serialize(&request.key.to_string()).await;
         if let Some(existing) = self.find(tmdb).await? {
@@ -138,8 +138,8 @@ impl Source for Radarr {
         body.insert("qualityProfileId".into(), json!(request.quality_profile_id));
         body.insert("rootFolderPath".into(), json!(request.root_folder_path));
         body.insert("monitored".into(), json!(true));
-        // The category's setting (D9); by default search once the movie
-        // is released, not on announcement.
+        // The category's setting; by default search once the movie is
+        // released, not on announcement.
         let minimum = request.minimum_availability.unwrap_or_default();
         body.insert("minimumAvailability".into(), json!(minimum.as_str()));
         body.insert(
@@ -159,7 +159,7 @@ impl Source for Radarr {
             }
             Err(err) => return Err(err),
         };
-        // The reply is not the result (lesson 9): read it back.
+        // The reply is not the result: read it back.
         let item = self.read(created.id).await?.into_item();
         let deviations = check_added(request, &item);
         Ok(AddOutcome::Added(WriteReport {

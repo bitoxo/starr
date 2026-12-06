@@ -1,39 +1,37 @@
-//! Follows (domain model §6, spec 0003 D8, spec 0006 Q3): a member's
-//! personal "new seasons of this series" or "new albums of this artist".
-//! Pure rules; storage lives in `starr-db`, the daily check
-//! (`follows.check`) in `starr-worker`.
+//! Follows: a member's personal "new seasons of this series" or "new
+//! albums of this artist". Pure rules; storage lives in `starr-db`, the
+//! daily check (`follows.check`) in `starr-worker`.
 //!
 //! A follow starts at a cutoff: the regular seasons that have aired when
 //! the member starts following are known, everything after them is new
-//! (maintainer, 2026-11-02: an announced season airing later is what one
-//! follows for). A season is new once the catalog lists it with an air
-//! date (D8), so an announced season without a date is not new yet.
-//! Specials never count.
+//! (an announced season airing later is what one follows for). A season
+//! is new once the catalog lists it with an air date, so an announced
+//! season without a date is not new yet. Specials never count.
 //!
-//! An artist follow starts at a date, the day following started (ADR 0012
-//! `known_through`): a release group is new when its first release is
-//! after it and its types are the category's (spec 0006 Q3 B: album and EP
-//! without secondary types by default). A partial date counts as the first
-//! day of its period (the catalog reads it so); a release group without a
-//! date is never new, and becomes new once it has one after the cutoff.
+//! An artist follow starts at a date, the day following started
+//! (`known_through`): a release group is new when its first release is after it
+//! and its types are the category's (album and EP without secondary types by
+//! default). A partial date counts as the first day of its period (the catalog
+//! reads it so); a release group without a date is never new, and becomes new
+//! once it has one after the cutoff.
 //!
-//! Performer and studio follows (spec 0007 Q4) start at a date the same
-//! way: a scene is new when its release date is after the follow date.
-//! They request at most a weekly cap of scenes per follow (an admin
-//! setting of the private category, default 10): counted over a rolling
-//! week of the requests the follow itself created, oldest scenes first;
-//! the rest stay new for a later run or the member's own request.
+//! Performer and studio follows start at a date the same way: a scene
+//! is new when its release date is after the follow date. They request
+//! at most a weekly cap of scenes per follow (an admin setting of the
+//! private category, default 10): counted over a rolling week of the
+//! requests the follow itself created, oldest scenes first; the rest
+//! stay new for a later run or the member's own request.
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 
 use crate::catalog::{CatalogEntry, Relevance, Season};
 
 /// The window the follow cap counts over: a rolling week of the follow's
-/// own automatic requests (spec 0007 Q4 addendum).
+/// own automatic requests.
 pub const CAP_WINDOW: TimeDelta = TimeDelta::days(7);
 
 /// Automatic requests per follow and week until the admin sets another
-/// number (spec 0007 Q4, admin story 12).
+/// number.
 pub const DEFAULT_CAP_PER_WEEK: u32 = 10;
 
 /// The weekly caps an admin may set.
@@ -94,10 +92,10 @@ pub fn new_scenes<'a>(
 
 /// How often each follow is checked. `follows.check` runs every hour and
 /// checks the follows whose last check is at least this long ago, so the
-/// catalog reads spread over the day by when each follow started (spec
-/// 0006 Q14, ADR 0013: no synchronized polling of `MusicBrainz`). A full
-/// day also outlasts the catalog's one-day discography cache, so every
-/// check reads what the catalog lists now.
+/// catalog reads spread over the day by when each follow started (no
+/// synchronized polling of `MusicBrainz`). A full day also outlasts the
+/// catalog's one-day discography cache, so every check reads what the
+/// catalog lists now.
 pub const CHECK_INTERVAL: TimeDelta = TimeDelta::hours(24);
 
 /// Whether `season` counts for follows: a regular season with an air date.
@@ -226,7 +224,7 @@ mod tests {
 
     #[test]
     fn an_announced_season_with_a_future_air_date_is_followed() {
-        // Maintainer, 2026-11-02: only aired seasons are known when the
+        // Only aired seasons are known when the
         // follow starts; season 3 airs later and gets asked for.
         let seasons = [
             season(1, Some((2025, 1, 17))),
@@ -274,8 +272,8 @@ mod tests {
 
     #[test]
     fn only_the_categorys_release_types_count() {
-        // Spec 0006 acceptance: a new album, a live album and a single
-        // after the follow date make exactly one request.
+        // A new album, a live album and a single after the follow date
+        // make exactly one request.
         let albums = [
             album("album", ReleaseType::Album, &[], Some((2026, 12, 1))),
             album(
@@ -324,8 +322,8 @@ mod tests {
 
     #[test]
     fn scenes_after_the_follow_date_are_new_oldest_first() {
-        // Spec 0007 Q4: released after the follow date; partial dates are
-        // their first day, undated scenes never count.
+        // Released after the follow date; partial dates are their first
+        // day, undated scenes never count.
         let scenes = [
             scene("late", Some((2026, 11, 20))),
             scene("before", Some((2026, 10, 1))),

@@ -1,5 +1,5 @@
 //! The credential never appears in logs or error details, even when the
-//! service echoes it back (lesson 6).
+//! service echoes it back.
 #![allow(clippy::unwrap_used)]
 
 use std::sync::{Arc, Mutex};
@@ -193,9 +193,8 @@ async fn webhook_urls_are_redacted_from_logs_errors_and_debug() {
             .is_err()
     );
 }
-/// A password sent to a service (spec 0005 slice 4, M10 4) never shows up
-/// in logs or error details, even when the service echoes the request body
-/// in its error reply.
+/// A password sent to a service never shows up in logs or error details,
+/// even when the service echoes the request body in its error reply.
 #[tokio::test]
 async fn echoed_passwords_never_reach_logs_or_errors() {
     const PASSWORD: &str = "member-pw-Ünïcødé-4711";
@@ -263,8 +262,8 @@ async fn echoed_passwords_never_reach_logs_or_errors() {
     );
 }
 
-/// Spec 0007: a client for private content (the adult catalog and source)
-/// logs neither the request path (it can carry a `StashDB` UUID) nor the
+/// A client for private content (the adult catalog and source) logs
+/// neither the request path (it can carry a `StashDB` UUID) nor the
 /// service's words, at any level.
 #[tokio::test]
 async fn private_content_clients_log_no_path_and_no_foreign_text() {

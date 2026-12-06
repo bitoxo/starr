@@ -1,6 +1,5 @@
-//! TMDB catalog adapter (ADR 0009, spec 0003 slice 1): [`Probe`] and
-//! [`Catalog`] over TMDB API v3, plus the image CDN client for Starr's
-//! image proxy ([`images`]).
+//! TMDB catalog adapter: [`Probe`] and [`Catalog`] over TMDB API v3,
+//! plus the image CDN client for Starr's image proxy ([`images`]).
 //!
 //! Facts used here and their evidence: `docs/concept/capabilities.md`,
 //! section "TMDB".
@@ -33,13 +32,13 @@ use wire::{DetailsWire, ItemWire, PageWire};
 
 /// TMDB takes the API Read Access Token as a bearer token. The v3 "API
 /// key" works only as a query parameter, which Starr never uses for
-/// credentials (lesson 6).
+/// credentials.
 pub const AUTH: AuthScheme = AuthScheme::Bearer;
 
 /// Whether `value` has the shape of TMDB's 32-hex v3 "API key" (also the
 /// shape of Radarr and Sonarr API keys). Starr never stores one as a TMDB
 /// credential: the API refuses it, and re-sealing refuses to move one to
-/// the web key (ADR 0003 amendment 1).
+/// the web key.
 #[must_use]
 pub fn is_hex_api_key(value: &str) -> bool {
     value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit())
@@ -65,7 +64,7 @@ pub const CACHE_POLICY: CachePolicy = CachePolicy {
 };
 
 /// Season episodes and the providers of a region change rarely: kept a
-/// day (spec 0008 slice 2).
+/// day.
 pub const DAILY_CACHE_POLICY: CachePolicy = CachePolicy {
     min_ttl: Duration::from_hours(24),
     max_ttl: Duration::from_hours(24),
@@ -87,7 +86,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     },
     identity: IdentityRule::SingleUser,
     secret_class: SecretClass::CatalogReadToken,
-    // Movies and series lists of spec 0003 D4; no music lists.
+    // Movies and series lists; no music lists.
     lists: &[
         ListKind::Trending,
         ListKind::Popular,
@@ -230,8 +229,8 @@ impl Tmdb {
     /// The first Trending page of `kind` as the cache holds it, without any
     /// request: `None` when nothing fresh is cached (or there is no cache).
     /// Relevance is applied as in [`Catalog::list`]; untranslated entries
-    /// stay as they are. For pages anyone may see (the login backdrop,
-    /// spec 0008 slice 11), which must never cost a catalog call.
+    /// stay as they are. For pages anyone may see (the login backdrop),
+    /// which must never cost a catalog call.
     pub async fn cached_trending(
         &self,
         kind: MediaKind,
@@ -294,7 +293,7 @@ impl Tmdb {
         Ok(seen)
     }
 
-    /// Fill untranslated entries from the same request in English (D5).
+    /// Fill untranslated entries from the same request in English.
     /// `kind` as for [`Tmdb::page`].
     async fn with_fallback(
         &self,
@@ -413,7 +412,7 @@ impl Catalog for Tmdb {
         if text.is_empty() || query.kinds.is_empty() || !params::page_in_range(query.page) {
             return Ok(Page::end());
         }
-        // One cursor over movies and series; people are dropped (D12).
+        // One cursor over movies and series; people are dropped.
         let path = "3/search/multi";
         let params = [
             ("query", text.to_owned()),
@@ -483,7 +482,7 @@ impl Catalog for Tmdb {
         })?;
         let path = format!("3/{kind}/{id}");
         let series = item.kind == MediaKind::Series;
-        // Cast and crew come with the same request (spec 0008 Q15 A).
+        // Cast and crew come with the same request.
         let (ratings, credits) = if series {
             ("content_ratings", "aggregate_credits")
         } else {

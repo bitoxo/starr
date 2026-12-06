@@ -1,6 +1,6 @@
-//! Inventory (domain model §5, spec 0003 slice 6): what each consume
-//! service has, by natural key. Decisions come from the pure planner in
-//! `starr_core::inventory`; this module only stores and loads rows.
+//! Inventory: what each consume service has, by natural key. Decisions
+//! come from the pure planner in `starr_core::inventory`; this module
+//! only stores and loads rows.
 
 use std::collections::BTreeMap;
 
@@ -213,8 +213,7 @@ pub struct TitleLink {
     pub adapter_type: String,
     pub service_name: String,
     /// The instance's public URL. Instances without one give no links: the
-    /// base URL is an internal address and never shown to members
-    /// (maintainer, 2026-11-02).
+    /// base URL is an internal address and never shown to members.
     pub web_url: String,
     pub server_id: Option<String>,
     pub remote_id: String,
@@ -305,9 +304,9 @@ impl Database {
 
     /// The libraries of `category` as "open in" targets: one per library a
     /// Jellyfin or Emby consume role of the category maps, on instances
-    /// with a public URL (spec 0007 Q5 A: scenes open the member's adult
-    /// library, not the item). `remote_id` is the library's id;
-    /// `service_name` names the instance and the library.
+    /// with a public URL (scenes open the member's adult library, not the
+    /// item). `remote_id` is the library's id; `service_name` names the
+    /// instance and the library.
     pub async fn category_library_links(
         &self,
         category: Category,
@@ -412,9 +411,9 @@ impl Database {
         Ok(out)
     }
 
-    /// "Open in" links of albums (spec 0006 slice 5): present album rows
-    /// with these release groups in the music consume instances that have
-    /// a public URL, one per album and instance, by release group.
+    /// "Open in" links of albums: present album rows with these release
+    /// groups in the music consume instances that have a public URL, one
+    /// per album and instance, by release group.
     pub async fn album_links(
         &self,
         release_groups: &[Uuid],
@@ -461,7 +460,7 @@ impl Database {
     }
 }
 
-/// The inventory key of an album (ADR 0013): `album:mbrg:<uuid>`.
+/// The inventory key of an album: `album:mbrg:<uuid>`.
 #[must_use]
 pub fn album_key(release_group: Uuid) -> String {
     format!("album:mbrg:{}", release_group.hyphenated())

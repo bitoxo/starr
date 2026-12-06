@@ -1,8 +1,8 @@
-//! Service accounts, adoption and the account plan (spec 0005 slice 3):
-//! admins decide per member and instance (link / create / none), equal
-//! names are only suggestions, invitations can name existing accounts, and
-//! the plan shows what Starr would do. Plan only: no request but `GET` ever
-//! reaches the service, and planning itself sends none at all.
+//! Service accounts, adoption and the account plan: admins decide per
+//! member and instance (link / create / none), equal names are only
+//! suggestions, invitations can name existing accounts, and the plan shows
+//! what Starr would do. Plan only: no request but `GET` ever reaches the
+//! service, and planning itself sends none at all.
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use wiremock::matchers::{any, header, method, path};
@@ -190,7 +190,7 @@ async fn linking_adopts_an_account_and_the_plan_shows_its_changes() {
     let id = instance(&env, &server.uri()).await;
     let requests_before = server.received_requests().await.unwrap().len();
 
-    // Adopting needs a fresh re-authentication (M10 2).
+    // Adopting needs a fresh re-authentication.
     let stale = env.admin.clone();
     env.app.clock.advance(chrono::TimeDelta::minutes(5));
     let res = env
@@ -421,8 +421,8 @@ async fn new_members_are_provisioned_and_names_taken_are_conflicts() {
     assert_eq!(cell["state"], "nameTaken");
     assert_eq!(cell["conflictAccount"]["remoteId"], RESTRICTED);
     assert_eq!(cell["steps"], json!([]));
-    // The Inbox resolves it in the row (spec 0008 ADM-08): it names the
-    // account to link instead.
+    // The Inbox resolves it in the row: it names the account to link
+    // instead.
     let res = env.send(get("/api/v1/admin/attention")).await;
     let conflict = res.body["items"]
         .as_array()

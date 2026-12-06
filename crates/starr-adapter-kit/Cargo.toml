@@ -1,6 +1,6 @@
 [package]
 name = "starr-adapter-kit"
-description = "HTTP plumbing for Starr adapters: per-instance client, rate limit, redaction, error mapping (ADR 0009)."
+description = "HTTP plumbing for Starr adapters: per-instance client, rate limit, redaction, error mapping."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,19 +1,16 @@
-//! Discover, search and title details for members (spec 0003 slice 5,
-//! user stories 1–3 and 5).
+//! Discover, search and title details for members.
 //!
 //! Only categories the member is entitled to appear, and only those that
 //! are switched on with a saved relevance on their default catalog can be
-//! browsed (D3). Lists use that relevance; search does not (D3, D12).
-//! Every title carries the member's view of its status: available,
-//! requested (by anyone, never by whom, D10) or new. Images are file
-//! names for Starr's proxy (O4), and "open in" links point at the consume
-//! services' public URLs (O3).
+//! browsed. Lists use that relevance; search does not. Every title
+//! carries the member's view of its status: available, requested (by
+//! anyone, never by whom) or new. Images are file names for Starr's
+//! proxy, and "open in" links point at the consume services' public URLs.
 //!
-//! Catalog calls run here with the web key (ADR 0003 amendment 1) through
-//! the cached catalog adapter of each category's default catalog: TMDB for
-//! movies and series, `MusicBrainz` for music (spec 0006 slice 2). Music has
-//! no request flow yet, so its titles always show as new; its details live
-//! in `music.rs`.
+//! Catalog calls run here with the web key through the cached catalog
+//! adapter of each category's default catalog: TMDB for movies and series,
+//! `MusicBrainz` for music. Music has no request flow yet, so its titles
+//! always show as new; its details live in `music.rs`.
 
 use std::collections::BTreeMap;
 
@@ -50,13 +47,13 @@ use super::title_facts::{
 use crate::AppState;
 use crate::auth::MemberSession;
 
-/// Language of titles and overviews (D5: English in v1; the adapter falls
+/// Language of titles and overviews (English in v1; the adapter falls
 /// back to English for empty fields).
 const LANGUAGE: &str = "en-US";
 /// Longest search text accepted.
 const SEARCH_MAX_CHARS: usize = 200;
 
-/// A browse list (D4).
+/// A browse list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = DiscoverList)]
@@ -71,7 +68,7 @@ pub enum ListKindDto {
 
 impl ListKindDto {
     /// The API name of `list`; `None` for the adult lane `new`, which has
-    /// no API before the adult catalog (spec 0007 slice 2).
+    /// no API before the adult catalog.
     const fn of(list: ListKind) -> Option<Self> {
         match list {
             ListKind::Trending => Some(Self::Trending),
@@ -102,7 +99,7 @@ pub(crate) const fn lane_kind(category: Category) -> Option<MediaKind> {
 pub struct DiscoverCategory {
     category: CategoryDto,
     kind: MediaKindDto,
-    /// Switched on with a saved relevance (D3); otherwise nothing can be
+    /// Switched on with a saved relevance; otherwise nothing can be
     /// browsed or searched here yet.
     discover_ready: bool,
     /// The category's source is set up, so requests can be made.
@@ -110,14 +107,14 @@ pub struct DiscoverCategory {
     /// The lists that can show something with this relevance, in display
     /// order ("On your services" needs providers).
     lists: Vec<ListKindDto>,
-    /// The provider switcher of the category page (spec 0008 Q13 B): the
-    /// relevance's providers first, then the region's next ones in its
-    /// display order, at most 12; empty without a provider region or for
+    /// The provider switcher of the category page: the relevance's
+    /// providers first, then the region's next ones in its display
+    /// order, at most 12; empty without a provider region or for
     /// catalogs without providers.
     providers: Vec<ProviderDto>,
     /// Genre tiles and the grid's genre filter: TMDB genres of the kind
     /// without the excluded ones; for music the fixed list of broad
-    /// `MusicBrainz` genres (F-8).
+    /// `MusicBrainz` genres.
     genres: Vec<DiscoverGenre>,
     /// Credits for what is shown here (`JustWatch` for providers,
     /// `MusicBrainz` for genres with their licence).
@@ -133,8 +130,8 @@ pub struct DiscoverGenre {
     name: String,
 }
 
-/// One title of the Discover hero (spec 0008 A4): a card with a backdrop
-/// and its rank in its category's Trending list.
+/// One title of the Discover hero (A4): a card with a backdrop and its
+/// rank in its category's Trending list.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Highlight {
@@ -209,7 +206,7 @@ pub struct SeasonDetails {
     stage: Option<DownloadStageDto>,
 }
 
-/// Everything the detail view shows (D13).
+/// Everything the detail view shows.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TitleDetails {
@@ -254,7 +251,7 @@ pub struct TitleDetails {
     /// one.
     runtime_minutes: Option<u32>,
     /// The age rating in the category's release region (else its provider
-    /// region; spec 0008 Q12 A).
+    /// region).
     certification: Option<CertificationDto>,
     tagline: Option<String>,
     /// Series: TMDB's status (`Returning Series`, `Ended`, `Canceled`, …).
@@ -263,7 +260,7 @@ pub struct TitleDetails {
     season_count: Option<u32>,
     next_episode: Option<NextEpisodeDto>,
     networks: Vec<String>,
-    /// Top 12 billed (spec 0008 Q15 A).
+    /// Top 12 billed.
     cast: Vec<CastDto>,
     /// Directors or creators, then writers.
     crew: Vec<CrewDto>,
@@ -285,7 +282,7 @@ pub struct SeasonEpisodes {
     episodes: Vec<EpisodeDto>,
 }
 
-/// How a "See all" grid is sorted (spec 0008 Q6 B).
+/// How a "See all" grid is sorted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = DiscoverSort)]
@@ -340,7 +337,7 @@ pub struct SearchParams {
 
 /// A category's default catalog when Discover is ready there: the
 /// instance, its saved relevance and its adapter's descriptor (which lists
-/// it serves, ADR 0013).
+/// it serves).
 pub(crate) struct BrowsableCatalog {
     pub(crate) instance_id: i64,
     pub(crate) relevance: Relevance,
@@ -357,7 +354,7 @@ struct MemberCategory {
 /// The categories with a catalog `member_id` is entitled to, in display
 /// order. Never the private category: global Discover and search do not
 /// touch its catalog at all, so its latency or errors cannot be observed
-/// outside its own area (spec 0007 Q11 A).
+/// outside its own area.
 async fn member_categories(
     state: &AppState,
     member_id: i64,
@@ -586,7 +583,7 @@ async fn page_data(
     (providers, genres, attributions)
 }
 
-/// Providers in the switcher (spec 0008 Q13 B).
+/// Providers in the switcher.
 const SWITCHER_PROVIDERS: usize = 12;
 
 /// The relevance's providers first (in their order), then the region's
@@ -611,7 +608,7 @@ fn switcher(
         .collect()
 }
 
-/// The member's categories and whether each can be browsed (story 1).
+/// The member's categories and whether each can be browsed.
 #[utoipa::path(get, path = "/api/v1/discover", tag = "discover",
     responses(
         (status = 200, body = Vec<DiscoverCategory>, description = "Empty when the member is entitled to nothing"),
@@ -644,12 +641,12 @@ pub async fn discover_categories(
     Ok(Json(out))
 }
 
-/// One page of a browse list of a category, filtered by its relevance
-/// (D3, D4). Endless scrolling follows `next`.
+/// One page of a browse list of a category, filtered by its
+/// relevance. Endless scrolling follows `next`.
 #[utoipa::path(get, path = "/api/v1/discover/{category}/{list}", tag = "discover",
     params(
         ("category" = String, Path, description = "Category (`movies`, `series`, `music`)"),
-        ("list" = String, Path, description = "A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`. Category page lists (spec 0008): `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air`"),
+        ("list" = String, Path, description = "A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`. Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air`"),
         ListParams,
     ),
     responses(
@@ -827,10 +824,10 @@ fn plan_list(
     })
 }
 
-/// The Discover hero (spec 0008 A4, Q2 A): up to ten titles with a
-/// backdrop from the Trending lists of the member's movie and series
-/// categories, interleaved by rank (or one category's top 10). Music is
-/// never in it (no backdrops); composed from the cached Trending lists.
+/// The Discover hero (A4): up to ten titles with a backdrop from the
+/// Trending lists of the member's movie and series categories,
+/// interleaved by rank (or one category's top 10). Music is never in it
+/// (no backdrops); composed from the cached Trending lists.
 #[utoipa::path(get, path = "/api/v1/discover/highlights", tag = "discover",
     params(HighlightsQuery),
     responses(
@@ -951,8 +948,8 @@ fn interleave<T>(ranked: &mut [(u32, usize, Category, T)]) {
 }
 
 /// Search the member's browsable categories: movies and series (TMDB),
-/// artists and albums (`MusicBrainz`, spec 0006 Q11); the relevance does
-/// not apply and people are left out (D3, D12).
+/// artists and albums (`MusicBrainz`); the relevance does not apply and
+/// people are left out.
 #[utoipa::path(get, path = "/api/v1/search", tag = "discover",
     params(SearchParams),
     responses(
@@ -1082,9 +1079,9 @@ async fn open_in(
 }
 
 /// Details of a movie or series with the member's status per season and
-/// where to watch it (D13, D15, O3). Side effect: opening a title records
-/// it in the shared catalog cache (when missing, expired or missing a
-/// season), so its seasons are known to the status lookup.
+/// where to watch it. Side effect: opening a title records it in the
+/// shared catalog cache (when missing, expired or missing a season), so
+/// its seasons are known to the status lookup.
 #[utoipa::path(get, path = "/api/v1/titles/{kind}/{id}", tag = "discover",
     params(
         ("kind" = MediaKindDto, Path, description = "`movie` or `series` (artists and albums: `/api/v1/artists/{id}`, `/api/v1/albums/{id}`)"),
@@ -1105,7 +1102,7 @@ pub async fn title_details(
 ) -> Result<Json<TitleDetails>, ApiError> {
     let kind: MediaKind = api_kind.into();
     // Artists and albums have their own views (`/artists`, `/albums`),
-    // scenes only the private area (spec 0007 Q11).
+    // scenes only the private area.
     if matches!(
         kind,
         MediaKind::Artist | MediaKind::Album | MediaKind::Scene
@@ -1205,7 +1202,7 @@ pub async fn title_details(
     }))
 }
 
-/// The offers of the relevance's provider region (Q12 A), credited to
+/// The offers of the relevance's provider region, credited to
 /// `JustWatch` when there are any.
 fn region_offers(
     offers: Vec<starr_core::catalog::WatchOffer>,
@@ -1227,8 +1224,8 @@ fn region_offers(
     (shown, credits)
 }
 
-/// The episodes of one season, read when its "Episodes" are opened (spec
-/// 0008 slice 2): one catalog request per season, cached a day.
+/// The episodes of one season, read when its "Episodes" are opened: one
+/// catalog request per season, cached a day.
 #[utoipa::path(get, path = "/api/v1/titles/series/{id}/seasons/{number}", tag = "discover",
     params(
         ("id" = String, Path, description = "The series' TMDB id, as in `TitleCard.id`"),
@@ -1420,7 +1417,7 @@ mod tests {
             )),
             "discover.unknown_list"
         );
-        // "Returning soon" was dropped (spec 0008, maintainer 2026-11-07).
+        // "Returning soon" was dropped.
         assert_eq!(
             code(plan(
                 MediaKind::Series,

@@ -1,15 +1,15 @@
-//! Disk cache of proxied images (spec 0003 O4) under
+//! Disk cache of proxied images under
 //! `<data_dir>/cache/images/<source>/<size>/<stem>.<ext>`. The web process
-//! reads and writes it; housekeeping in the worker keeps it under
-//! the configured limit (`STARR_IMAGE_CACHE_MB`) by deleting the least recently used files
-//! (modification time, refreshed on hits at most daily).
+//! reads and writes it; housekeeping in the worker keeps it under the
+//! configured limit (`STARR_IMAGE_CACHE_MB`) by deleting the least recently
+//! used files (modification time, refreshed on hits at most daily).
 //!
 //! The private category's images live in a tree of their own,
-//! `<data_dir>/cache/images/adult/` ([`ImageCache::adult`], spec 0007 Q6):
-//! the general cache never holds, counts or evicts them, and they have
-//! their own limit (`STARR_ADULT_IMAGE_CACHE_MB`), go 30 days after their
-//! last use ([`ADULT_UNUSED_FOR`]) and all at once when the category is
-//! switched off ([`ImageCache::purge`]).
+//! `<data_dir>/cache/images/adult/` ([`ImageCache::adult`]): the general
+//! cache never holds, counts or evicts them, and they have their own limit
+//! (`STARR_ADULT_IMAGE_CACHE_MB`), go 30 days after their last use
+//! ([`ADULT_UNUSED_FOR`]) and all at once when the category is switched
+//! off ([`ImageCache::purge`]).
 //!
 //! Blocking file IO: call from `spawn_blocking`.
 
@@ -21,9 +21,9 @@ use std::time::{Duration, SystemTime};
 /// Default size limit of the image cache (`STARR_IMAGE_CACHE_MB` = 1024).
 pub const IMAGE_CACHE_DEFAULT_BYTES: u64 = 1024 * 1024 * 1024;
 /// Default size limit of the adult image cache
-/// (`STARR_ADULT_IMAGE_CACHE_MB` = 256, spec 0007 Q6).
+/// (`STARR_ADULT_IMAGE_CACHE_MB` = 256).
 pub const ADULT_IMAGE_CACHE_DEFAULT_BYTES: u64 = 256 * 1024 * 1024;
-/// Adult images not served for this long are deleted (spec 0007 Q13).
+/// Adult images not served for this long are deleted.
 pub const ADULT_UNUSED_FOR: Duration = Duration::from_hours(30 * 24);
 /// Directory of the adult tree under the general cache root.
 const ADULT_DIR: &str = "adult";
@@ -104,7 +104,7 @@ pub struct EvictReport {
 pub struct ImageCache {
     root: PathBuf,
     /// The adult tree: its file names are `StashDB` image ids, so its log
-    /// lines never carry a path (spec 0007 "Server logs").
+    /// lines never carry a path.
     private: bool,
 }
 
@@ -401,7 +401,7 @@ fn collect(dir: &Path, depth: usize, out: &mut Vec<(PathBuf, u64, SystemTime)>) 
             Err(err) => return Err(err),
         };
         let (entry, meta) = meta;
-        // The adult tree is a cache of its own (spec 0007 Q6).
+        // The adult tree is a cache of its own.
         if depth == 0 && entry.file_name() == ADULT_DIR {
             continue;
         }
@@ -454,8 +454,8 @@ mod tests {
             .unwrap();
     }
 
-    /// L4: cached images (the adult tree among them) are private to Starr's
-    /// user, whatever the umask.
+    /// Cached images (the adult tree among them) are private to Starr's user,
+    /// whatever the umask.
     #[cfg(unix)]
     #[test]
     fn stored_images_and_their_directories_are_private_to_the_owner() {

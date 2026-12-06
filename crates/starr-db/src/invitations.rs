@@ -1,4 +1,4 @@
-//! Invitation links (ADR 0006). Only token hashes are stored.
+//! Invitation links. Only token hashes are stored.
 
 use chrono::{DateTime, Utc};
 use starr_core::members::Entitlement;
@@ -16,7 +16,7 @@ pub struct NewInvitation<'a> {
     pub preset_username: Option<&'a str>,
     pub preset_email: Option<&'a str>,
     pub preset_entitlements: &'a [Entitlement],
-    /// Existing accounts the new member is linked to on acceptance (M3).
+    /// Existing accounts the new member is linked to on acceptance.
     pub preset_accounts: &'a [PresetAccount],
 }
 

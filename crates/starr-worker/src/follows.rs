@@ -1,44 +1,42 @@
-//! `follows.check` (spec 0003 D8, slice 7; spec 0006 slice 6; domain
-//! model §6).
+//! `follows.check`.
 //!
 //! Every hour, for every active follow last checked a day ago or never
 //! (`follows::CHECK_INTERVAL`): read the series or artist from the
-//! category's default catalog and request what is new in the member's
-//! name with the member's request mode, exactly as the member would (D6;
-//! after an earlier rejection an admin decides again, D10). Each follow is
-//! thus checked daily, at its own time of day, so catalog reads spread
-//! over the day (spec 0006 Q14: no synchronized polling of `MusicBrainz`).
+//! category's default catalog and request what is new in the member's name
+//! with the member's request mode, exactly as the member would (after an
+//! earlier rejection an admin decides again). Each follow is thus checked
+//! daily, at its own time of day, so catalog reads spread over the day (no
+//! synchronized polling of `MusicBrainz`).
 //!
 //! - A series: the seasons it lists with an air date after the follow's
 //!   cutoff. Seasons that are available already or that the member has an
 //!   open request for are left out. The cutoff moves past every new season
 //!   handled, together with the request, so a season is acted on once.
-//! - An artist: the release groups of the category's release types (spec
-//!   0006 Q3 B; album and EP without secondary types by default) first
-//!   released after the follow date. Albums the member has asked for
-//!   before (whatever became of that) and albums available already are
-//!   left out; the date stays, so an album announced later with an earlier
-//!   date than another is still found. Albums are stored under the artist
-//!   when they are requested, as on the artist page.
-//! - A performer or studio (spec 0007 Q4, slice 5): the scenes it lists
-//!   released after the follow date, oldest first, without those the
-//!   member asked for before or that are available. Each is its own
-//!   request (as from the performer page), at most the private category's
-//!   weekly cap per follow (`follows::split_by_cap`, counted over the
-//!   follow's own requests of the last 7 days); the rest stay new for a
-//!   later run or the member's own request, show as "N more new scenes
-//!   this week" on the follow and notify `follow_capped` once a week. The
-//!   catalog reads go to the private category's `StashDB` only, and
-//!   nothing about the follow is logged or reported beyond its id.
+//! - An artist: the release groups of the category's release types (album
+//!   and EP without secondary types by default) first released after the
+//!   follow date. Albums the member has asked for before (whatever became
+//!   of that) and albums available already are left out; the date stays,
+//!   so an album announced later with an earlier date than another is
+//!   still found. Albums are stored under the artist when they are
+//!   requested, as on the artist page.
+//! - A performer or studio: the scenes it lists released after the follow
+//!   date, oldest first, without those the member asked for before or
+//!   that are available. Each is its own request (as from the performer
+//!   page), at most the private category's weekly cap per follow
+//!   (`follows::split_by_cap`, counted over the follow's own requests of
+//!   the last 7 days); the rest stay new for a later run or the member's
+//!   own request, show as "N more new scenes this week" on the follow and
+//!   notify `follow_capped` once a week. The catalog reads go to the
+//!   private category's `StashDB` only, and nothing about the follow is
+//!   logged or reported beyond its id.
 //!
-//! Each follow is its own unit (lesson 15): a member who lost the
-//! entitlement or was suspended is skipped and keeps the cutoff (their
-//! seasons and albums come once they may request again), a catalog failure
-//! fails only that follow and its next check tries again. Every follow
-//! looked at is noted as checked, whatever came of it. The report says
-//! "checked n follows, m new seasons, a new albums, s new scenes, k
-//! requests created, c scenes over the weekly cap"; a run without a report
-//! is a failure (ADR 0004).
+//! Each follow is its own unit: a member who lost the entitlement or was
+//! suspended is skipped and keeps the cutoff (their seasons and albums
+//! come once they may request again), a catalog failure fails only that
+//! follow and its next check tries again. Every follow looked at is noted
+//! as checked, whatever came of it. The report says "checked n follows, m
+//! new seasons, a new albums, s new scenes, k requests created, c scenes
+//! over the weekly cap"; a run without a report is a failure.
 //!
 //! Requests created here carry a `request_event` with trigger `system`,
 //! actor `follows.check` and the units as detail, and notify the member
@@ -73,7 +71,7 @@ const CHECK: Actor<'static> = Actor {
     name: JobKind::FollowsCheck.name(),
 };
 
-/// Language of recorded titles (D5: English in v1).
+/// Language of recorded titles (English in v1).
 const LANGUAGE: &str = "en-US";
 /// How long recorded catalog metadata is kept before it counts as stale
 /// (as when a member requests).
@@ -96,17 +94,17 @@ struct Ready {
     catalog_instance: i64,
     catalog_adapter: String,
     /// The catalog's relevance; for music, the release types a follow
-    /// asks for (spec 0006 Q3, default album and EP).
+    /// asks for (default album and EP).
     relevance: Relevance,
     /// Performer and studio follows: automatic requests per follow and
-    /// week (spec 0007 Q4), read anew every run.
+    /// week, read anew every run.
     cap: u32,
     source: SourceTarget,
 }
 
 async fn ready(db: &Database, category: Category) -> Result<Option<Ready>, DbError> {
     // The private category takes requests only with its operator
-    // statement (ADR 0014).
+    // statement.
     let enabled = db.list_categories().await?.into_iter().any(|c| {
         c.category == category
             && if is_private(category) {
@@ -124,9 +122,9 @@ async fn ready(db: &Database, category: Category) -> Result<Option<Ready>, DbErr
     ) else {
         return Ok(None);
     };
-    // The private catalog's key is used only while its last check passed:
-    // a key the check refused (spec 0007 Q14, write roles) stays unused, as
-    // in the private area.
+    // The private catalog's key is used only while its last check passed: a
+    // key the check refused (write roles) stays unused, as in the private
+    // area.
     if is_private(category)
         && !db
             .get_service(catalog.service_instance_id)
@@ -197,7 +195,7 @@ struct Tally {
 }
 
 /// How the run report names a follow: member and title, or a private one
-/// by its id only (spec 0007).
+/// by its id only.
 fn report_target(follow: &FollowRecord) -> String {
     if is_private(follow.category) {
         format!("[adult] follow #{}", follow.id)

@@ -1,11 +1,10 @@
-//! Album requests end to end (spec 0006 slice 4): members request albums
-//! of an artist, admins approve as for movies and series, the worker adds
-//! them to Lidarr (Q5 A) and follows their progress, and removal stops
-//! exactly the albums Starr turned on (0004, Q13 A). Two members on every
-//! rule (lesson 4). `MusicBrainz` and Lidarr are local fakes built from the
-//! recorded and hand-written fixtures; nothing real is contacted. Without a
-//! music consume service (as here) an album is available when Lidarr has every
-//! track of it.
+//! Album requests end to end: members request albums of an artist, admins
+//! approve as for movies and series, the worker adds them to Lidarr and
+//! follows their progress, and removal stops exactly the albums Starr turned
+//! on. Two members on every rule. `MusicBrainz` and Lidarr are local fakes
+//! built from the recorded and hand-written fixtures; nothing real is
+//! contacted. Without a music consume service (as here) an album is available
+//! when Lidarr has every track of it.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -380,7 +379,7 @@ async fn cancelling_stops_exactly_the_album_and_never_the_artist() {
     assert_eq!(s.writes().len(), 1);
     let mia = s.request(&s.m.mia, &[OK_COMPUTER]).await;
     assert_eq!(mia.status, StatusCode::CREATED, "{}", mia.raw);
-    // Attaching to a running acquisition counts as approved (D10).
+    // Attaching to a running acquisition counts as approved.
     assert_eq!(mia.body["request"]["state"], "submitted", "{}", mia.raw);
     let mia_id = mia.body["request"]["id"].as_i64().unwrap();
 
@@ -412,7 +411,7 @@ async fn cancelling_stops_exactly_the_album_and_never_the_artist() {
         assert_eq!(puts[0]["monitored"], false);
         assert_eq!(puts[0]["albumIds"].as_array().unwrap().len(), 1);
         assert_eq!(state.writes.len(), 2);
-        // The artist stays as added (Q13 A).
+        // The artist stays as added.
         let artist = state.artist.as_ref().unwrap();
         assert_eq!(artist["monitored"], true);
         assert_eq!(artist["monitorNewItems"], "none");

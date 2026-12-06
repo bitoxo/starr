@@ -132,10 +132,9 @@ pub fn default_base_url(type_id: &str) -> Option<&'static str> {
 /// How the client of an instance of `type_id` is built in a process that
 /// holds `percent` of the host's budget for it: `MusicBrainz` and `StashDB`
 /// split their per-host budget between web and worker in split mode and
-/// read 503 as "slow down" (spec 0006 Q14, spec 0007 Q1); `StashDB` and
-/// Whisparr hold private content (ADR 0014: no paths or service words in
-/// logs and errors); every other adapter keeps its descriptor's budget
-/// whole.
+/// read 503 as "slow down"; `StashDB` and Whisparr hold private content (no
+/// paths or service words in logs and errors); every other adapter keeps
+/// its descriptor's budget whole.
 pub(crate) fn client_options(descriptor: &AdapterDescriptor, percent: u32) -> ClientOptions {
     match descriptor.type_id {
         "musicbrainz" => starr_adapter_musicbrainz::client_options(percent),
@@ -161,7 +160,7 @@ pub fn serves(type_id: &str, category: Category) -> bool {
     categories(type_id).contains(&category)
 }
 
-/// What a category's source settings are picked from (D9, spec 0006 Q6).
+/// What a category's source settings are picked from.
 #[derive(Debug)]
 pub(crate) struct SourceLists {
     pub(crate) quality_profiles: Listing<QualityProfile>,
@@ -301,7 +300,7 @@ pub(crate) async fn probe(
 }
 
 /// Whether sources of adapter type `type_id` have metadata profiles to pick
-/// per category (Lidarr, spec 0006 Q6).
+/// per category (Lidarr).
 #[must_use]
 pub fn has_metadata_profiles(type_id: &str) -> bool {
     type_id == starr_adapter_lidarr::DESCRIPTOR.type_id
@@ -321,7 +320,7 @@ pub fn has_accounts(type_id: &str) -> bool {
 }
 
 /// The static account rules of adapter type `type_id`; `None` if it has no
-/// accounts (shown to members before a password switch, M2).
+/// accounts (shown to members before a password switch).
 #[must_use]
 pub fn account_rules(type_id: &str) -> Option<&'static starr_core::accounts::AccountRules> {
     match type_id {
@@ -398,7 +397,7 @@ impl AnyAccounts {
         }
     }
 
-    /// Only from a password handoff (`accounts.password`, ADR 0010).
+    /// Only from a password handoff (`accounts.password`).
     pub(crate) async fn set_password(
         &self,
         remote_id: &str,
@@ -411,7 +410,7 @@ impl AnyAccounts {
         }
     }
 
-    /// Only with the planner's [`DeletePlan`] of a due deletion (D16).
+    /// Only with the planner's [`DeletePlan`] of a due deletion.
     pub(crate) async fn delete_account(
         &self,
         remote_id: &str,
@@ -424,7 +423,7 @@ impl AnyAccounts {
         }
     }
 
-    /// Only from a password handoff (`accounts.password`, ADR 0010).
+    /// Only from a password handoff (`accounts.password`).
     pub(crate) async fn create_account(
         &self,
         new: &NewAccount<'_>,

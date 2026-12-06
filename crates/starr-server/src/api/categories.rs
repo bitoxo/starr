@@ -1,13 +1,11 @@
 //! Categories and their service roles: `/api/v1/categories` (admins).
 //!
 //! Per category: on/off, which instances serve as catalog, source and
-//! consume (domain model §3), the default catalog's relevance (D3) and the
-//! source's quality profile, root folder and minimum availability (D9).
-//! Every category can be switched on and get consume roles; catalog roles
-//! need a catalog adapter (movies, series, music), source roles a source
-//! adapter (every category; Lidarr since spec 0006 slice 3, Whisparr for
-//! adult since spec 0007 slice 3). Music requests open with spec 0006
-//! slice 4, adult requests with spec 0007 slice 4 (ADR 0012).
+//! consume, the default catalog's relevance and the source's quality
+//! profile, root folder and minimum availability. Every category can be
+//! switched on and get consume roles; catalog roles need a catalog adapter
+//! (movies, series, music), source roles a source adapter (every category:
+//! Radarr, Sonarr, Lidarr for music, Whisparr for adult).
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -146,7 +144,7 @@ pub struct ConsumerRoleDto {
     adapter_type: String,
     /// The instance's libraries that belong to the category. Empty: none
     /// mapped yet; availability then counts every library not mapped to
-    /// another category, and members get no library here (spec 0005 M4).
+    /// another category, and members get no library here.
     libraries: Vec<MappedLibraryDto>,
 }
 
@@ -171,11 +169,11 @@ pub struct CatalogRoleDto {
     adapter_type: String,
     /// The catalog Discover and search use.
     is_default: bool,
-    /// Absent until the admin saved one; Discover needs it (D3).
+    /// Absent until the admin saved one; Discover needs it.
     relevance: Option<RelevanceDto>,
     /// The private category's catalog only: automatic requests per
-    /// performer or studio follow and week (spec 0007 Q4; 10 until set).
-    /// Absent for other catalogs.
+    /// performer or studio follow and week (10 until set). Absent for
+    /// other catalogs.
     follow_cap_per_week: Option<u32>,
 }
 
@@ -207,27 +205,25 @@ pub struct CategorySettings {
     category: CategoryDto,
     enabled: bool,
     /// Catalog and source adapters exist for the category, so it can have
-    /// requests. Without (adult until spec 0007 slice 4; its source can be
-    /// set up before) it can still be switched on and get consume roles.
+    /// requests. Without, it can still be switched on and get consume roles.
     request_flow: bool,
     /// A source adapter exists for the category, so it can have a source
-    /// (every category; adult with Whisparr since spec 0007 slice 3).
+    /// (every category; adult with Whisparr).
     source_flow: bool,
     /// A catalog adapter exists for the category, so it can have catalogs
     /// and Discover (movies, series, music).
     catalog_flow: bool,
-    /// Switched on and the default catalog has a saved relevance (D3).
+    /// Switched on and the default catalog has a saved relevance.
     discover_ready: bool,
     /// The category has requests and a source with a quality profile and a
-    /// root folder (music: and a metadata profile): what a request needs
-    /// (D9). Until then requests are refused with
-    /// `requests.category_not_ready`.
+    /// root folder (music: and a metadata profile): what a request needs.
+    /// Until then requests are refused with `requests.category_not_ready`.
     requests_ready: bool,
     catalogs: Vec<CatalogRoleDto>,
     source: Option<SourceRoleDto>,
     consumers: Vec<ConsumerRoleDto>,
     /// Where a relevance starts from (series hide Talk, News, Soap and
-    /// Reality by default, D4).
+    /// Reality by default).
     default_relevance: RelevanceDto,
     /// Adult: the operator statement it was switched on with. Switched on
     /// without one (before this release, or toggled by an older one), the
@@ -240,11 +236,11 @@ pub struct CategorySettings {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateCategory {
     enabled: bool,
-    /// Adult only, required to switch it on (spec 0007 Q12): the admin
-    /// confirms that adult content is legal where this server runs, that
-    /// it is enabled only for adults who want it, and that they are
-    /// responsible for the content and sources they connect. Asked again
-    /// after every switch-off.
+    /// Adult only, required to switch it on: the admin confirms that
+    /// adult content is legal where this server runs, that it is enabled
+    /// only for adults who want it, and that they are responsible for
+    /// the content and sources they connect. Asked again after every
+    /// switch-off.
     #[serde(default)]
     operator_statement: bool,
 }
@@ -280,7 +276,7 @@ pub struct SwitchQuery {
 }
 
 /// What switching the source would do. Open requests finish at the old
-/// source (domain model §3).
+/// source.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceSwitchPreview {
@@ -298,7 +294,7 @@ fn default_relevance(category: Category) -> Relevance {
             excluded_genres: starr_adapter_tmdb::DEFAULT_SERIES_EXCLUDED_GENRES.to_vec(),
             ..Relevance::default()
         },
-        // Albums and EPs, no secondary types (spec 0006 Q3).
+        // Albums and EPs, no secondary types.
         Category::Music => Relevance::music_default(),
         Category::Movies | Category::Adult => Relevance::default(),
     }
@@ -373,8 +369,8 @@ async fn settings_of(state: &AppState, category: Category) -> Result<CategorySet
             }
         }
     }
-    // StashDB has no relevance to save (spec 0007 slice 2): its catalog is
-    // ready as soon as it is the default.
+    // StashDB has no relevance to save: its catalog is ready as soon as it
+    // is the default.
     let discover_ready = enabled
         && catalogs.iter().any(|c| {
             c.is_default
@@ -503,9 +499,9 @@ pub async fn update_category(
 ) -> Result<Json<CategorySettings>, ApiError> {
     let category = parse_category(&category)?;
     let now = state.clock.now();
-    // Adult only switches on together with the operator statement (spec
-    // 0007 Q12 A); switching off clears it, so the next switch-on asks
-    // again. Account provisioning is not touched by the statement.
+    // Adult only switches on together with the operator statement;
+    // switching off clears it, so the next switch-on asks again.
+    // Account provisioning is not touched by the statement.
     let statement = category == Category::Adult && body.enabled;
     if statement {
         if !body.operator_statement {
@@ -534,11 +530,11 @@ pub async fn update_category(
     audit(&state, &admin, "categories.update", category, &details).await?;
     super::service_accounts::accounts_changed(&state).await?;
     if category == Category::Adult && !body.enabled {
-        // Its cached catalog answers and images go at once (spec 0007 Q13).
-        // The switch stands either way: the housekeeping run enqueued here
-        // repeats the purge in the worker (unless one is running already;
-        // then the next hourly one does), and every hourly one does while
-        // the category stays off.
+        // Its cached catalog answers and images go at once. The switch
+        // stands either way: the housekeeping run enqueued here repeats the
+        // purge in the worker (unless one is running already; then the next
+        // hourly one does), and every hourly one does while the category
+        // stays off.
         if let Err(err) = super::privacy::purge_private_caches(&state).await {
             tracing::warn!(error = ?err, "purging the private caches failed");
         }
@@ -638,7 +634,7 @@ pub struct RemoveRoleQuery {
     confirm: bool,
 }
 
-/// What removing the source `role` of `category` does (spec 0008 ADM-02).
+/// What removing the source `role` of `category` does.
 async fn source_removal_effects(
     state: &AppState,
     category: Category,
@@ -670,9 +666,9 @@ async fn source_removal_effects(
 /// Remove a role. Removing the default catalog makes the oldest remaining
 /// catalog the default. Removing a source closes the category's requests
 /// and keeps its settings for that instance (they come back when it is the
-/// source again, spec 0008 ADM-02); when that has consequences, the first
-/// attempt answers 409 with the `effects` and changes nothing: send it
-/// again with `confirm=true`.
+/// source again); when that has consequences, the first attempt answers
+/// 409 with the `effects` and changes nothing: send it again with
+/// `confirm=true`.
 #[utoipa::path(delete, path = "/api/v1/categories/{category}/roles/{id}", tag = "categories",
     params(
         ("category" = String, Path, description = "Category"),
@@ -797,9 +793,9 @@ pub async fn preview_source_switch(
 }
 
 /// Set or switch the category's source. The old source's settings are kept
-/// for that instance and the new one gets those kept for it, if any (spec
-/// 0008 ADM-02); open acquisitions finish at the old instance with the
-/// settings they were approved with.
+/// for that instance and the new one gets those kept for it, if any; open
+/// acquisitions finish at the old instance with the settings they were
+/// approved with.
 #[utoipa::path(put, path = "/api/v1/categories/{category}/source", tag = "categories",
     params(("category" = String, Path, description = "Category")),
     request_body = SetSource,
@@ -923,8 +919,7 @@ pub async fn set_relevance(
 }
 
 /// Whether catalog role `role` has a weekly follow cap: the private
-/// category's default `StashDB` (spec 0007 Q4), the one `follows.check`
-/// reads.
+/// category's default `StashDB`, the one `follows.check` reads.
 fn offers_follow_cap(role: &ServiceRole) -> bool {
     role.kind == RoleKind::Catalog
         && role.is_default
@@ -933,8 +928,8 @@ fn offers_follow_cap(role: &ServiceRole) -> bool {
 }
 
 /// Set the weekly cap of automatic requests per performer or studio
-/// follow (spec 0007 Q4, admin story 12; default 10). It applies from the
-/// next `follows.check` run on; requests already made stay.
+/// follow (default 10). It applies from the next `follows.check` run on;
+/// requests already made stay.
 #[utoipa::path(put, path = "/api/v1/categories/{category}/roles/{id}/follow-cap", tag = "categories",
     params(
         ("category" = String, Path, description = "Category"),
@@ -1052,9 +1047,9 @@ pub async fn set_source_settings(
 }
 
 /// Profiles and folder must be in the lists last read from the source
-/// (lesson 32: read, not remembered); minimum availability is Radarr's,
-/// so movies only (default `released`); a metadata profile only for a
-/// source that has them (Lidarr).
+/// (read, not remembered); minimum availability is Radarr's, so movies
+/// only (default `released`); a metadata profile only for a source that
+/// has them (Lidarr).
 async fn validate_source_settings(
     state: &AppState,
     category: Category,
@@ -1107,8 +1102,8 @@ async fn validate_source_settings(
 
 /// Save which libraries of a consume instance belong to the category,
 /// validated against the instance's last library listing: each library
-/// belongs to at most one category per instance (spec 0005 M4). Writes
-/// nothing to the service.
+/// belongs to at most one category per instance. Writes nothing to the
+/// service.
 #[utoipa::path(put, path = "/api/v1/categories/{category}/roles/{id}/libraries", tag = "categories",
     params(
         ("category" = String, Path, description = "Category"),

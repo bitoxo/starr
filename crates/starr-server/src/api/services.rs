@@ -1,8 +1,8 @@
 //! Service instances: `/api/v1/services`, `/api/v1/service-types` (admins).
 //!
 //! The web side seals API keys with the public recipient only and never
-//! returns or opens them (ADR 0003). Checks run as `services.check` jobs in
-//! the worker; these handlers only enqueue them.
+//! returns or opens them. Checks run as `services.check` jobs in the
+//! worker; these handlers only enqueue them.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -421,10 +421,10 @@ fn credential_for(
     }
 }
 
-/// Check a `StashDB` key before it is stored (spec 0007 Q14, "checked on
-/// save"): it must be accepted and its account may only read. The web
-/// process may call the catalog: the key is a catalog read token (ADR 0003
-/// amendment 1). Nothing of the answer is logged but its error code.
+/// Check a `StashDB` key before it is stored ("checked on save"): it must
+/// be accepted and its account may only read. The web process may call the
+/// catalog: the key is a catalog read token. Nothing of the answer is
+/// logged but its error code.
 async fn check_stashdb_key(
     state: &AppState,
     base_url: &str,
@@ -445,8 +445,8 @@ async fn check_stashdb_key(
     }
 }
 
-/// One `StashDB` per Starr: its budget is per host (spec 0007 Q1), so a
-/// second instance would double the requests Starr sends there.
+/// One `StashDB` per Starr: its budget is per host, so a second
+/// instance would double the requests Starr sends there.
 async fn refuse_second_stashdb(state: &AppState, adapter_type: &str) -> Result<(), ApiError> {
     if adapter_type == starr_adapter_stashdb::DESCRIPTOR.type_id
         && state
@@ -461,9 +461,9 @@ async fn refuse_second_stashdb(state: &AppState, adapter_type: &str) -> Result<(
     Ok(())
 }
 
-/// Seal `api_key` with the key of the adapter's secret class (ADR 0003
-/// amendment 1): service credentials for the worker's recipient, catalog
-/// tokens for the web key.
+/// Seal `api_key` with the key of the adapter's secret class: service
+/// credentials for the worker's recipient, catalog tokens for the web
+/// key.
 async fn seal(
     state: &AppState,
     descriptor: &AdapterDescriptor,
@@ -645,7 +645,7 @@ pub async fn create_service(
         },
     )?;
     // MusicBrainz's budget is per source IP: a second instance would double
-    // the requests Starr sends (spec 0006 Q14).
+    // the requests Starr sends.
     if descriptor.type_id == starr_adapter_musicbrainz::DESCRIPTOR.type_id
         && state
             .db
@@ -700,8 +700,8 @@ pub async fn create_service(
 }
 
 /// What a new address of instance `id` does to the categories it is the
-/// source of (spec 0008 ADM-01): their settings stay and are checked
-/// against the lists read from there. `None` when it touches none.
+/// source of: their settings stay and are checked against the lists
+/// read from there. `None` when it touches none.
 async fn confirm_new_address(
     state: &AppState,
     id: i64,
@@ -738,17 +738,16 @@ async fn recheck_source_settings(state: &AppState, id: i64) -> Result<(), ApiErr
     Ok(())
 }
 
-/// Rename a service or change its URL, API key or public URL. A changed URL
-/// or key clears the last check result and queues a new check. Changing the
-/// URL or the credential needs a fresh elevation (`POST /api/v1/auth/elevate`);
-/// a URL on another origin (scheme, host or port) also needs the credential
-/// again in the same request, so a stored key never follows the address to
-/// another server. A new URL of
-/// a source keeps the settings its categories picked from it; the lists are
-/// read again from there, and what that server does not offer is cleared
-/// (spec 0008 ADM-01). Because that can close a category's requests, the
-/// first attempt answers 409 with the `effects` and changes nothing; send
-/// it again with `confirm`.
+/// Rename a service or change its URL, API key or public URL. A changed URL or
+/// key clears the last check result and queues a new check. Changing the URL or
+/// the credential needs a fresh elevation (`POST /api/v1/auth/elevate`); a URL
+/// on another origin (scheme, host or port) also needs the credential again in
+/// the same request, so a stored key never follows the address to another
+/// server. A new URL of a source keeps the settings its categories picked from
+/// it; the lists are read again from there, and what that server does not offer
+/// is cleared. Because that can close a category's requests, the first attempt
+/// answers 409 with the `effects` and changes nothing; send it again with
+/// `confirm`.
 #[utoipa::path(patch, path = "/api/v1/services/{id}", tag = "services",
     params(("id" = i64, Path, description = "Service id")),
     request_body = UpdateService,
@@ -993,7 +992,7 @@ pub struct HeldAcquisitions {
     /// The first five of them, in the order they will be sent.
     preview: Vec<HeldTitle>,
     /// Stops held there (stop monitoring what Starr turned on, because
-    /// nobody wants the title any more, spec 0004); 0 while writes go out.
+    /// nobody wants the title any more); 0 while writes go out.
     pub(crate) stop_total: u32,
     /// The first five of them, in the order they will be sent.
     stops: Vec<HeldTitle>,
@@ -1010,7 +1009,7 @@ pub struct HeldTitle {
     /// Music: the album's title.
     album: Option<String>,
     /// In the private category while the admin's session has not unlocked
-    /// it (spec 0007 Q9): title, year, season and album are left out.
+    /// it: title, year, season and album are left out.
     redacted: bool,
 }
 

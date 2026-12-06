@@ -1,8 +1,7 @@
-//! The private area's catalog (spec 0007 slice 2, ADR 0014): Discover
-//! lanes, search and the scene, performer and studio pages of the adult
-//! category, from its `StashDB` catalog. Separate from the global Discover
-//! and search (Q11 A): nothing here is reachable from them, and they never
-//! open this catalog.
+//! The private area's catalog: Discover lanes, search and the scene,
+//! performer and studio pages of the adult category, from its `StashDB`
+//! catalog. Separate from the global Discover and search: nothing here is
+//! reachable from them, and they never open this catalog.
 //!
 //! Every handler asks the privacy gate first. Closed (category off, no
 //! entitlement, session locked) means absent: 404 `private.not_found`
@@ -13,8 +12,7 @@
 //!
 //! Scenes carry the member's status (new, requested, available; never who
 //! else requested them) and, on the scene page, the journey of the
-//! member's request; requests themselves are in `private_requests` (spec
-//! 0007 slice 4).
+//! member's request; requests themselves are in `private_requests`.
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -216,9 +214,9 @@ pub struct PrivateSearch {
     performers: Vec<PrivateCard>,
     studios: Vec<PrivateCard>,
     next: Option<u32>,
-    /// How many of each kind the catalog found in all (spec 0008 PRIV-14,
-    /// the group headers); with a studio or performer filter, `scenes`
-    /// counts the narrowed scenes.
+    /// How many of each kind the catalog found in all (the group
+    /// headers); with a studio or performer filter, `scenes` counts the
+    /// narrowed scenes.
     counts: PrivateSearchCounts,
 }
 
@@ -231,7 +229,7 @@ pub struct PrivateSearchCounts {
     studios: u64,
 }
 
-/// A scene page (spec 0007 story 6).
+/// A scene page.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PrivateScene {
@@ -243,20 +241,20 @@ pub struct PrivateScene {
     studio: Option<PrivateRefDto>,
     performers: Vec<PrivateRefDto>,
     /// New, requested (by anyone, never by whom) or available for the
-    /// member: available when Whisparr has the file (spec 0007 Q5 A).
+    /// member: available when Whisparr has the file.
     status: AvailabilityDto,
     /// The member has an open request for it.
     requested_by_me: bool,
     /// The journey of the member's open request; absent without one.
     journey: Option<JourneyDto>,
     /// Available: the private category's libraries to open (not the scene
-    /// itself, spec 0007 Q5 A).
+    /// itself).
     open_in: Vec<OpenInLink>,
     /// It can be requested: the category's source is set up completely.
     requestable: bool,
-    /// The scene's description as plain text, at most 2,000 characters
-    /// (spec 0008 Q14): render as text, never as HTML or Markdown. Like
-    /// the title, it exists only behind the privacy gate.
+    /// The scene's description as plain text, at most 2,000 characters:
+    /// render as text, never as HTML or Markdown. Like the title, it
+    /// exists only behind the privacy gate.
     details: Option<String>,
     /// The studio's newest other scenes ("More from \<studio\>", the first
     /// page of the studio page, at most 12).
@@ -276,10 +274,10 @@ pub struct PrivateEntity {
     image: Option<String>,
     scenes: Vec<PrivateCard>,
     /// Its scenes can be requested (several at once); the performer or
-    /// studio itself never is (spec 0007 Q3 A).
+    /// studio itself never is.
     requestable: bool,
-    /// The member's follow of it (spec 0007 Q4), with the scenes beyond
-    /// the weekly cap; absent when not followed.
+    /// The member's follow of it, with the scenes beyond the weekly
+    /// cap; absent when not followed.
     follow: Option<PrivateFollow>,
 }
 
@@ -302,8 +300,7 @@ pub struct PrivateSearchRequest {
     #[serde(default)]
     page: Option<u32>,
     /// Narrow the scenes to one studio (`StashDB` UUID, from the search's
-    /// studio lane; spec 0008 Q7 C). Performers and studios are searched
-    /// as without it.
+    /// studio lane). Performers and studios are searched as without it.
     #[serde(default)]
     studio: Option<String>,
     /// Narrow the scenes to one performer instead.
@@ -344,9 +341,9 @@ pub(crate) async fn enter(state: &AppState, session: &Session) -> Result<(), Api
 
 /// The private category's catalog: its default catalog role, a `StashDB`
 /// whose last check succeeded. Every successful check proved the key's
-/// account can only read (spec 0007 Q14), so a key that was refused stays
-/// unused until a check passes again, also across checks that failed for
-/// other reasons. Call only behind the gate.
+/// account can only read, so a key that was refused stays unused until a
+/// check passes again, also across checks that failed for other reasons.
+/// Call only behind the gate.
 pub(crate) async fn private_catalog(state: &AppState) -> Result<Option<StashDb>, ApiError> {
     let Some(role) = state.db.default_catalog(Category::Adult).await? else {
         return Ok(None);
@@ -459,7 +456,7 @@ pub async fn private_lane(
 }
 
 /// Search the private area's catalog: scenes, performers and studios
-/// (Q11 A: the global search never does). A `POST` so the text never
+/// (the global search never does). A `POST` so the text never
 /// appears in a URL (browser history, reverse-proxy access logs).
 #[utoipa::path(post, path = "/api/v1/private/search", tag = "private",
     request_body = PrivateSearchRequest,

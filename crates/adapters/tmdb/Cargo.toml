@@ -1,6 +1,6 @@
 [package]
 name = "starr-adapter-tmdb"
-description = "TMDB catalog adapter for Starr (ADR 0009, spec 0003)."
+description = "TMDB catalog adapter for Starr."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

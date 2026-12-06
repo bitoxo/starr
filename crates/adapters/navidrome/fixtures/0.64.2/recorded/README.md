@@ -33,8 +33,7 @@ whether the answer renewed the token (`renewsTokenHeader`).
 `mbzReleaseGroupId` or `mbzAlbumArtistId` key (Navidrome omits empty ones)
 and the Subsonic `musicBrainzId` is empty on all of them: the library's
 files carry no MusicBrainz tags. The adapter reads the absent keys as "no
-MBID" (`tests/recorded.rs`); the consequence is an accepted limitation
-(spec 0006 Q7).
+MBID" (`tests/recorded.rs`); the consequence is an accepted limitation.
 
 ## Not recordable read-only
 

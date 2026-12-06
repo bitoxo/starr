@@ -1,5 +1,5 @@
-//! `MusicBrainz` adapter against `wiremock` fakes replaying `fixtures/`
-//! (lesson 10). The fixtures are hand-written from the shapes in the
+//! `MusicBrainz` adapter against `wiremock` fakes replaying
+//! `fixtures/`. The fixtures are hand-written from the shapes in the
 //! official documentation, **not recorded**: Starr's tests never call
 //! `MusicBrainz`, `ListenBrainz` or the Cover Art Archive.
 //!
@@ -12,7 +12,7 @@
 //! - `fixtures/listenbrainz/`: sitewide release-group statistics (204 when
 //!   not computed yet) and fresh releases. The docs show the release
 //!   objects without a wrapper; `payload.releases` is an assumption to
-//!   verify with the first recording (spec 0006 open verifications).
+//!   verify with the first recording.
 //! - The Cover Art Archive is faked inline (307 to the archive, 404 when no
 //!   front image was chosen).
 //!
@@ -198,7 +198,7 @@ fn descriptor_declares_one_request_per_second_and_the_music_lists() {
         ]
     );
     // 503 pauses everyone; the split shares never add up to more than the
-    // budget (spec 0006 Q14).
+    // budget.
     assert!(client_options(100).unavailable_is_throttle);
     assert_eq!(client_options(100).rate_limit, RATE_LIMIT);
     let rate = |l: RateLimit| f64::from(l.requests) / l.per.as_secs_f64();
@@ -329,7 +329,7 @@ async fn search_asks_only_for_the_requested_kinds_and_blank_text_sends_nothing()
 #[tokio::test]
 async fn album_details_count_the_tracks_of_the_earliest_official_release() {
     let (mb, lb) = (MockServer::start().await, MockServer::start().await);
-    // Two requests as before, with more `inc` (spec 0008 slice 2).
+    // Two requests as before, with more `inc`.
     ws(&format!("release-group/{OK_COMPUTER}"))
         .and(query_param("inc", "artist-credits+releases+genres"))
         .respond_with(json("ws2/release_group_ok_computer.json"))
@@ -715,7 +715,7 @@ async fn fresh_releases_follow_the_release_types_newest_first() {
 }
 
 /// Three uncached requests at the real budget take at least two seconds,
-/// also when sent at once (spec 0006 Q14: never above 1 req/s per host).
+/// also when sent at once (never above 1 req/s per host).
 #[tokio::test]
 async fn the_real_budget_allows_one_request_per_second() {
     let (mb, lb) = (MockServer::start().await, MockServer::start().await);
@@ -858,7 +858,7 @@ async fn genre_lanes_are_refreshed_in_the_background_and_read_from_the_cache_onl
         .mount(&mb)
         .await;
     // Then one ListenBrainz popularity lookup for the lane's release groups
-    // (maintainer 2026-11-07; shape as seen live, [V 11-07]).
+    // (shape as seen live, [V 11-07]).
     Mock::given(method("POST"))
         .and(path("/1/popularity/release-group"))
         .and(header("user-agent", USER_AGENT))
@@ -912,7 +912,7 @@ async fn genre_lanes_are_refreshed_in_the_background_and_read_from_the_cache_onl
         .await
         .unwrap();
     assert_eq!(listed, Page::end());
-    // Only the fixed genres (F-8) and one page; nothing is sent for others.
+    // Only the fixed genres and one page; nothing is sent for others.
     assert!(GENRES.iter().any(|(id, _)| *id == "hip hop"));
     assert_eq!(GENRES.len(), 12);
     assert!(web.cached_genre_lane("not a genre").await.is_none());

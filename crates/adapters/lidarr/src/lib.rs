@@ -1,6 +1,5 @@
-//! Lidarr adapter (ADR 0009): [`Probe`] and [`Source`](starr_core::source::Source)
-//! (artists keyed by `MusicBrainz` artist MBID, monitored per album, spec
-//! 0006).
+//! Lidarr adapter: [`Probe`] and [`Source`](starr_core::source::Source) (artists
+//! keyed by `MusicBrainz` artist MBID, monitored per album).
 //!
 //! Facts used here and their evidence: `docs/concept/capabilities.md`,
 //! section "Lidarr".

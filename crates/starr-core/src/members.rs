@@ -1,5 +1,5 @@
-//! Members, entitlements, invitations and password tokens (domain model §1–2,
-//! ADR 0006). Pure rules; storage lives in `starr-db`.
+//! Members, entitlements, invitations and password tokens. Pure rules;
+//! storage lives in `starr-db`.
 
 use chrono::TimeDelta;
 use serde::{Deserialize, Serialize};
@@ -13,7 +13,7 @@ pub const INVITATION_MAX_DAYS: u32 = 30;
 /// Maximum email length in characters (RFC 5321 path limit).
 pub const EMAIL_MAX_CHARS: usize = 254;
 
-/// Fixed categories (domain model §2). A new category is a code change.
+/// Fixed categories. A new category is a code change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Category {
@@ -111,7 +111,7 @@ pub fn complete_entitlements(given: &[Entitlement]) -> Vec<Entitlement> {
         .collect()
 }
 
-/// Member status (domain model §1).
+/// Member status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MemberStatus {

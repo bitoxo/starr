@@ -472,7 +472,7 @@ async fn without_a_published_key_creating_fails_with_503() {
     assert_eq!(res.code(), "services.secrets_unavailable");
 }
 
-/// ADR 0003: the web server code never touches the key that opens service
+/// The web server code never touches the key that opens service
 /// credentials. `CredentialKey::open` is crate-private to `starr-worker`
 /// (module visibility); this test keeps the server crate from reaching for
 /// the raw key type around it. Only `main.rs` may hand a `CredentialKey`

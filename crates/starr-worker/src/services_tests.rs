@@ -498,7 +498,7 @@ async fn source_lists_are_read_and_stored_and_failures_recorded() {
     assert_eq!(report.counter("settings_cleared"), Some(0));
 
     // Settings the server does not offer (another Radarr behind a changed
-    // address, spec 0008 ADM-01) are cleared; the others stay.
+    // address) are cleared; the others stay.
     let role = db
         .add_role(
             &starr_db::categories::NewRole {
@@ -632,9 +632,9 @@ fn whisparr_fixture(name: &str) -> String {
     .unwrap()
 }
 
-/// Spec 0007 slice 3: Whisparr's lists are read like Radarr's, nothing is
-/// written, and a failure is stored without Whisparr's words or the path
-/// (private content, ADR 0014).
+/// Whisparr's lists are read like Radarr's, nothing is written, and a
+/// failure is stored without Whisparr's words or the path (private
+/// content).
 #[tokio::test]
 async fn whisparr_lists_are_read_and_its_failures_quote_nothing() {
     let db = Database::open_in_memory().await.unwrap();

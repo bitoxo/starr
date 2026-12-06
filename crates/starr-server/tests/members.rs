@@ -1,6 +1,5 @@
 //! Members, entitlements, invitations, password links and member
-//! self-service (spec 0002 slice 5, ADR 0006). Personal data is always tested
-//! with two members (lesson 4).
+//! self-service. Personal data is always tested with two members.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -558,9 +557,8 @@ async fn password_links_expire_after_seven_days() {
     );
 }
 
-/// The set-password page checks its link on load (spec 0008 AUTH-03): the
-/// same answers as using it, without touching it, and nothing about whose
-/// link it is.
+/// The set-password page checks its link on load: the same answers as
+/// using it, without touching it, and nothing about whose link it is.
 #[tokio::test]
 async fn password_links_can_be_checked_before_use() {
     let app = test_app().await;
@@ -683,7 +681,7 @@ async fn invitation_creates_member_with_presets_and_logs_in() {
     let me = get("/api/v1/me").cookie(&cookie).send(&app).await;
     assert_eq!(me.body["entitlements"][2]["enabled"], true);
     // The member's own profile names the private category only once
-    // unlocked (spec 0007); the admin sees the preset.
+    // unlocked; the admin sees the preset.
     assert!(!me.raw.contains("adult"), "{}", me.raw);
     let members = get("/api/v1/members").cookie(&admin).send(&app).await;
     let mia = members

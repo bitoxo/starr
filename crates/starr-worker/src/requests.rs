@@ -1,30 +1,30 @@
-//! `requests.submit` and `acquisitions.sync` (spec 0003 slice 4).
+//! `requests.submit` and `acquisitions.sync`.
 //!
 //! Submission hands pending acquisitions to their source, one title at a
 //! time (the worker runs one job at a time, and the adapters serialize
 //! writes per natural key on top): a title that is not in the source is
 //! added with the acquisition's quality profile, root folder and minimum
-//! availability; a title that is there only gets more monitoring (D14:
-//! Starr never unmonitors, deletes or changes anything else). Every write
-//! is read back by the adapter; a season that the read-back does not show
-//! as monitored fails with that reason (lesson 9). Each title is its own
-//! unit: one failing title never stops the others (lesson 15).
+//! availability; a title that is there only gets more monitoring (Starr
+//! never unmonitors, deletes or changes anything else). Every write is
+//! read back by the adapter; a season that the read-back does not show as
+//! monitored fails with that reason. Each title is its own unit: one
+//! failing title never stops the others.
 //!
-//! Sync reads queue and file state per title and derives each unit's
-//! state with `starr_core::requests::observe`, using the inventory of the
-//! category's consume services where there are any (D15). A unit the
-//! source has but the consume services' inventory does not ("arriving")
-//! asks for an early `inventory.sync` instead of waiting for the hourly one
-//! (maintainer's acceptance test, 2026-11-02), at most every
+//! Sync reads queue and file state per title and derives each unit's state
+//! with `starr_core::requests::observe`, using the inventory of the
+//! category's consume services where there are any. A unit the source has
+//! but the consume services' inventory does not ("arriving") asks for an
+//! early `inventory.sync` instead of waiting for the hourly one
+//! (found in acceptance testing), at most every
 //! [`LIBRARY_REFRESH_INTERVAL`] and only during the first
 //! [`LIBRARY_REFRESH_WINDOW`] of arriving: Starr does not make the media
 //! server scan, so a title it never lists (library not covering the folder,
 //! no provider IDs, scans every 12 hours) falls back to the hourly schedule
 //! instead of a full library walk every few minutes forever.
 //!
-//! Removing requests (spec 0004): submission remembers what Starr changed
-//! in the source (added the title, switched a unit's monitoring on), and
-//! sends the stops queued when nobody wants a title any more: the source
+//! Removing requests: submission remembers what Starr changed in the
+//! source (added the title, switched a unit's monitoring on), and sends
+//! the stops queued when nobody wants a title any more: the source
 //! unmonitors exactly what Starr turned on, read back, held like every
 //! other write while writes are paused. Sync also looks at available
 //! titles the consume services list only as gone: without a file in the
@@ -154,9 +154,8 @@ const PRIVATE: &str = "[adult]";
 /// The report detail of a private unit in place of the source's words.
 const PRIVATE_DETAIL: &str = "details withheld (private category)";
 
-/// A title or a source's message as logs may show it (spec 0007, server
-/// logs): the text itself, or `[adult]` for the private category, at
-/// every level.
+/// A title or a source's message as logs may show it (server logs): the
+/// text itself, or `[adult]` for the private category, at every level.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct LogTitle<'a> {
     private: bool,
@@ -208,8 +207,8 @@ trait SourceUnit {
     }
 
     /// How reports name the unit: "Title", "Title S02", "Artist – Album";
-    /// a private unit only by its acquisition id (spec 0007: run reports
-    /// show ids, never titles).
+    /// a private unit only by its acquisition id (run reports show ids,
+    /// never titles).
     fn target(&self) -> String {
         if is_private(self.category()) {
             return format!("{PRIVATE} acquisition #{}", self.acquisition_id());
@@ -298,7 +297,7 @@ fn describe(deviation: &Deviation) -> String {
 #[derive(Default)]
 pub(crate) struct Tally {
     /// Units handed to the run; succeeded + failed + skipped must add up
-    /// to it (lesson 15).
+    /// to it.
     input: u64,
     ok: u64,
     failed: u64,
@@ -326,8 +325,8 @@ impl Tally {
 }
 
 /// Run one title's work; a database error fails only that title's units
-/// still unreported, not the whole run (lesson 15). `targets` are the
-/// title's units in the order the work reports them.
+/// still unreported, not the whole run. `targets` are the title's units
+/// in the order the work reports them.
 async fn per_title<F>(tally: &mut Tally, targets: Vec<String>, work: F) -> Result<(), JobError>
 where
     F: AsyncFnOnce(&mut Tally) -> Result<(), JobError>,
@@ -390,7 +389,7 @@ async fn write_title(
                 AddOutcome::Added(report) => Ok((report, None)),
                 // Added meanwhile (or by an earlier attempt of ours): only
                 // extend what is monitored. Whether that earlier add was
-                // ours is unknown, so it counts as not (D14).
+                // ours is unknown, so it counts as not.
                 AddOutcome::AlreadyExists(before) => Ok((
                     source.extend_monitoring(key, scope, true).await?,
                     Some(before),
@@ -423,8 +422,8 @@ fn source_change(before: Option<&LibraryItem>, unit: Option<UnitId>) -> SourceCh
     }
 }
 
-/// Report `targets` as held: the private category is switched off (spec
-/// 0007, "What switching off does").
+/// Report `targets` as held: the private category is switched off
+/// ("What switching off does").
 fn hold_private(tally: &mut Tally, targets: impl Iterator<Item = String>) {
     for target in targets {
         tally.push(
@@ -570,9 +569,9 @@ pub(crate) async fn submit_title(
     Ok(())
 }
 
-/// Whether every unit of `group` was cancelled meanwhile (spec 0004): then
-/// nothing is written and they are reported as skipped. If only some were,
-/// the write goes out and their late record queues a stop.
+/// Whether every unit of `group` was cancelled meanwhile: then nothing is
+/// written and they are reported as skipped. If only some were, the write
+/// goes out and their late record queues a stop.
 async fn all_cancelled(
     ctx: &JobContext,
     group: &[SubmitUnit],
@@ -594,9 +593,9 @@ async fn all_cancelled(
     Ok(true)
 }
 
-/// A scene Whisparr has with its file is there already (spec 0007, C5):
-/// its id there, so nothing is written, not even a search. `None` for
-/// anything else (not a scene, not in Whisparr, no file).
+/// A scene Whisparr has with its file is there already: its id there,
+/// so nothing is written, not even a search. `None` for anything else
+/// (not a scene, not in Whisparr, no file).
 async fn scene_with_file(
     ctx: &JobContext,
     source: &AnySource,
@@ -819,11 +818,10 @@ fn hold_stops(tally: &mut Tally, group: &[&StopUnit], source_name: &str) {
 }
 
 /// Send the stops of one title (all due stop units of one title at one
-/// instance, spec 0004 R1): the source unmonitors exactly these units, the
-/// movie, these seasons or these albums (never the artist, spec 0006 Q13
-/// A), and reads the result back. Paused writes hold
-/// them like every other write; a stop an approval took back meanwhile is
-/// dropped right before the write.
+/// instance): the source unmonitors exactly these units, the movie, these
+/// seasons or these albums (never the artist), and reads the result back.
+/// Paused writes hold them like every other write; a stop an approval took
+/// back meanwhile is dropped right before the write.
 pub(crate) async fn stop_title(
     ctx: &JobContext,
     openers: Openers<'_>,
@@ -952,8 +950,8 @@ pub(crate) async fn submit(ctx: &JobContext, openers: Openers<'_>) -> Result<Rep
     let mut seen: HashSet<(i64, DateTime<Utc>)> = HashSet::new();
     let mut stops_seen: HashSet<i64> = HashSet::new();
     // While the private category is off (or its operator statement is no
-    // longer valid), its writes are held like paused ones (spec 0007, "What
-    // switching off does").
+    // longer valid), its writes are held like paused ones ("What switching
+    // off does").
     let private_open = ctx
         .db
         .category_state(Category::Adult)
@@ -1134,8 +1132,8 @@ async fn sync_title(
         }
     };
     let presence = if first.keys().title_kind() == ItemKind::Artist {
-        // Albums: by release group in the music consume services (spec
-        // 0006 Q7 B), else Lidarr's files.
+        // Albums: by release group in the music consume services, else
+        // Lidarr's files.
         let albums: Vec<Uuid> = group.iter().filter_map(|u| u.release_group).collect();
         ctx.db.album_presence(first.category, &albums).await?
     } else {
@@ -1174,8 +1172,8 @@ async fn sync_title(
 }
 
 /// Look at the available units of one title that the consume services
-/// list only as gone (spec 0004 R4): those without a file in the source
-/// (or whose title left the source) end as removed; the others stay.
+/// list only as gone: those without a file in the source (or whose
+/// title left the source) end as removed; the others stay.
 async fn removal_title(
     ctx: &JobContext,
     openers: Openers<'_>,
@@ -1264,9 +1262,9 @@ async fn removal_title(
     Ok(())
 }
 
-/// Ask Whisparr about the files of the available scenes of one title
-/// (spec 0007 Q5 A, 0004 R4): a file keeps them, no file (or the scene no
-/// longer in Whisparr) on two checks removes them.
+/// Ask Whisparr about the files of the available scenes of one title: a
+/// file keeps them, no file (or the scene no longer in Whisparr) on two
+/// checks removes them.
 async fn scene_file_title(
     ctx: &JobContext,
     openers: Openers<'_>,

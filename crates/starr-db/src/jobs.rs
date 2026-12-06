@@ -1,9 +1,9 @@
-//! Job queue (ADR 0004): enqueue, atomic claim with a lease, heartbeat,
-//! complete / fail with exponential backoff, release on shutdown.
+//! Job queue: enqueue, atomic claim with a lease, heartbeat, complete /
+//! fail with exponential backoff, release on shutdown.
 //!
 //! A `job` row exists only while the job is pending or running. "Running"
 //! means "holds a valid lease"; an expired lease is claimable again, so a
-//! crashed worker never leaves a stuck job behind (lesson 14).
+//! crashed worker never leaves a stuck job behind.
 //!
 //! All functions take `now` explicitly so the queue is deterministic in tests.
 

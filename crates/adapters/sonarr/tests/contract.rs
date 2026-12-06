@@ -265,7 +265,7 @@ async fn movies_and_whole_item_scopes_are_refused_without_a_request() {
         )
         .await;
     assert!(matches!(none, Err(AdapterError::Rejected(_))), "{none:?}");
-    // Music keys and album units are not Sonarr's (ADR 0013).
+    // Music keys and album units are not Sonarr's.
     let artist = adapter
         .lookup(NaturalKey::MbArtist(uuid::Uuid::nil()))
         .await;

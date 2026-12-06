@@ -395,8 +395,8 @@ async fn navidrome_albums_and_libraries_are_read_with_one_login() {
         "the untagged and the missing album are not stored"
     );
     assert_eq!(rows[1].server_id, None);
-    // Navidrome has accounts (spec 0006 slice 7): `accounts.scan` keeps its
-    // library list for the admin's mapping, the sync leaves it alone.
+    // Navidrome has accounts: `accounts.scan` keeps its library list for
+    // the admin's mapping, the sync leaves it alone.
     assert_eq!(db.service_libraries(id).await.unwrap(), vec![]);
     // Only reads besides the one login (two runs share the token).
     let requests = server.received_requests().await.unwrap();

@@ -210,9 +210,9 @@ async fn follows_are_personal_and_one_per_member_and_series() {
     assert_eq!(renewed.created_at, later);
 }
 
-/// Undo of an unfollow (spec 0008 F8, PRIV-17): the ended follow comes back
-/// as it was (id, cutoff, start), only for its member, only shortly after
-/// it ended, and never beside a newer follow of the same title.
+/// Undo of an unfollow: the ended follow comes back as it was (id, cutoff,
+/// start), only for its member, only shortly after it ended, and never
+/// beside a newer follow of the same title.
 #[tokio::test]
 async fn an_ended_follow_comes_back_as_it_was_shortly_after() {
     let f = fixture().await;
@@ -508,7 +508,7 @@ async fn requested_albums_are_the_members_own_whatever_became_of_them() {
 }
 
 /// A follow of a kind a newer release might follow (here: a movie) is
-/// left out instead of failing the lists (ADR 0012).
+/// left out instead of failing the lists.
 #[tokio::test]
 async fn follows_of_unknown_kinds_are_left_out_of_lists() {
     let f = fixture().await;

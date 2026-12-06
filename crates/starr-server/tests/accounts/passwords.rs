@@ -1,10 +1,9 @@
-//! Member passwords and My services (spec 0005 slice 5, ADR 0010) through
-//! the API: going live needs TOTP for every active admin (M10 1); a new
-//! member's accounts are created with the password set on accepting the
-//! invitation; a password change reaches every account that uses the Starr
-//! password; adopted accounts switch only when the member asks with the
-//! current password (M2, M10 3). No response, audit entry or stored row
-//! carries a password.
+//! Member passwords and My services through the API: going live needs TOTP
+//! for every active admin; a new member's accounts are created with the
+//! password set on accepting the invitation; a password change reaches
+//! every account that uses the Starr password; adopted accounts switch
+//! only when the member asks with the current password. No response, audit
+//! entry or stored row carries a password.
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use starr_adapter_kit::AuthScheme;
@@ -295,7 +294,7 @@ async fn an_adopted_account_switches_only_when_the_member_asks_with_the_password
         .send(&env.app)
         .await;
     assert_eq!(res.code(), "services.already_starr_password");
-    // Too many wrong passwords: throttled like a login (M10 3).
+    // Too many wrong passwords: throttled like a login.
     let mut last = StatusCode::OK;
     for _ in 0..12 {
         let res = post(
@@ -350,9 +349,9 @@ async fn nothing_switches_where_starr_does_not_write() {
     assert_eq!(fake.writes().await, vec![]);
 }
 
-/// My services says what it waits for (spec 0008 slice 6, MEM-22): a
-/// service nobody decided on yet is listed (when the member has a category
-/// there), a taken name and switched-off writes wait for the admin.
+/// My services says what it waits for: a service nobody decided on yet is
+/// listed (when the member has a category there), a taken name and
+/// switched-off writes wait for the admin.
 #[tokio::test]
 async fn my_services_names_undecided_services_and_what_they_wait_for() {
     let mut env = env().await;
@@ -415,7 +414,7 @@ async fn invitations_naming_accounts_before_elevation_existed_do_not_adopt() {
         .next()
         .unwrap()
         .to_owned();
-    // As stored by slice 3, before naming accounts needed an elevation.
+    // As stored by older releases, before naming accounts needed an elevation.
     sqlx::query("UPDATE invitation SET preset_accounts = json_array(json_object('serviceId', ?, 'remoteId', ?))")
         .bind(id)
         .bind(ALEX)

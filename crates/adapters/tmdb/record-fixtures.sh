@@ -55,7 +55,7 @@ fetch discover_movie_top_rated '3/discover/movie?language=en-US&page=1&include_a
 fetch search_multi_inception '3/search/multi?query=inception&page=1&language=en-US&include_adult=false'
 fetch movie_27205 "3/movie/27205?language=en-US&$append_movie&include_video_language=en,null"
 fetch tv_1399 "3/tv/1399?language=en-US&$append_tv&include_video_language=en,null"
-# Spec 0008 slice 2: a season and "New episodes" of a category page.
+# A season and "New episodes" of a category page.
 fetch tv_1399_season_1 '3/tv/1399/season/1?language=en-US'
 fetch tv_on_the_air '3/tv/on_the_air?language=en-US&page=1'
 fetch movie_496243_de-DE "3/movie/496243?language=de-DE&$append_movie&include_video_language=de,en,null"

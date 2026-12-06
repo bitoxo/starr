@@ -121,7 +121,7 @@ pub struct EntitlementsRequest {
     entitlements: Vec<EntitlementDto>,
 }
 
-/// Irreversible: the request names the member it means (lesson 4).
+/// Irreversible: the request names the member it means.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DeleteMemberRequest {
@@ -405,10 +405,9 @@ pub async fn reset_password(
 /// once and the username is freed. Everyone else is retired: sessions end,
 /// their service accounts are disabled by the next reconcile, and after
 /// `STARR_MEMBER_DELETE_GRACE_DAYS` the accounts Starr manages are deleted
-/// in the services (never ignored, hands-off or administrator accounts,
-/// spec 0005 D16) and only a tombstone remains that keeps the username
-/// reserved. A member who owns service accounts can only be deleted after
-/// a fresh elevation (M10 2).
+/// in the services (never ignored, hands-off or administrator accounts)
+/// and only a tombstone remains that keeps the username reserved. A member
+/// who owns service accounts can only be deleted after a fresh elevation.
 #[utoipa::path(delete, path = "/api/v1/members/{id}", tag = "members",
     params(("id" = i64, Path)),
     request_body = DeleteMemberRequest,
@@ -432,7 +431,7 @@ pub async fn delete_member(
     if record.status == MemberStatus::Retired {
         return Err(ApiError::Conflict("member.already_retired"));
     }
-    // A deletion order deletes accounts in the services (D16, M10 2).
+    // A deletion order deletes accounts in the services.
     if state.db.member_owns_accounts(id).await? {
         common::require_elevation(&state, &admin)?;
     }

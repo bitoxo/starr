@@ -1,6 +1,6 @@
 //! Admin accounts: `/api/v1/admins` (admins only). An admin never suspends
 //! or removes themselves, the acting admin must be active, and one active
-//! admin always remains (domain model §1). Removal leaves a tombstone.
+//! admin always remains. Removal leaves a tombstone.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -146,7 +146,7 @@ async fn change_status(
     )
     .await?;
     if change == AdminStatusChange::Reactivate {
-        // Active again, possibly without TOTP (M10 1).
+        // Active again, possibly without TOTP.
         common::pause_writes_for_totp_gap(state, &session.subject, action).await?;
     }
     Ok(target)
@@ -174,9 +174,8 @@ pub async fn list_admins(
 
 /// Create an admin account (needs a fresh elevation). Returns a one-time
 /// set-password link (valid 7 days); the account cannot log in before it is
-/// used. The new admin has
-/// no TOTP yet, so account writes on live instances pause until they set it
-/// up (spec 0005 M10 1).
+/// used. The new admin has no TOTP yet, so account writes on live instances
+/// pause until they set it up.
 #[utoipa::path(post, path = "/api/v1/admins", tag = "admins",
     request_body = CreateAdminRequest,
     responses(
@@ -221,7 +220,7 @@ pub async fn create_admin_account(
         None,
     )
     .await?;
-    // A new admin has no TOTP yet: live account writes pause (M10 1).
+    // A new admin has no TOTP yet: live account writes pause.
     common::pause_writes_for_totp_gap(&state, &session.subject, "admin.created").await?;
     let admin = AdminDto::new(find(&state, id).await?, session.subject.id);
     Ok((
@@ -307,7 +306,7 @@ pub async fn remove_admin(
 }
 
 /// Where the signed-in admin is logged in, most recently used first
-/// (spec 0008 ADM-28; members use `/api/v1/me/sessions`).
+/// (members use `/api/v1/me/sessions`).
 #[utoipa::path(get, path = "/api/v1/admin/me/sessions", tag = "admins",
     responses((status = 200, body = Vec<SessionDto>)))]
 pub async fn list_own_sessions(

@@ -1,4 +1,4 @@
-//! Lesson 6 for account scans, in its own test binary (`tracing` caches
+//! No secrets in logs for account scans, in its own test binary (`tracing` caches
 //! callsite interest process-wide, so a thread-local capture is only
 //! reliable when no other test runs in parallel): neither the API key nor
 //! anything the service echoes of it reaches the logs, on success and on a

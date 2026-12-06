@@ -1,4 +1,4 @@
-//! TOTP for admins (ADR 0005): enroll, confirm, disable, status, and the
+//! TOTP for admins: enroll, confirm, disable, status, and the
 //! second-factor check shared by login, elevation and disabling.
 
 use axum::Json;
@@ -395,12 +395,11 @@ pub struct DisableTotpRequest {
     code: SecretString,
 }
 
-/// Turn TOTP off. Needs the password and a current code (or a recovery
-/// code). Recovery codes are deleted. Refused while `STARR_ADMIN_TOTP_REQUIRED`
-/// is set (then only `starr admin recover --reset-totp` turns it off).
-/// Account writes on every live instance pause automatically (audited as
-/// `accounts.pause`); resuming needs every active admin to have TOTP again
-/// (spec 0005 M10 1).
+/// Turn TOTP off. Needs the password and a current code (or a recovery code).
+/// Recovery codes are deleted. Refused while `STARR_ADMIN_TOTP_REQUIRED` is set
+/// (then only `starr admin recover --reset-totp` turns it off). Account writes
+/// on every live instance pause automatically (audited as `accounts.pause`);
+/// resuming needs every active admin to have TOTP again.
 #[utoipa::path(post, path = "/api/v1/auth/totp/disable", tag = "auth",
     request_body = DisableTotpRequest,
     responses(
@@ -440,7 +439,7 @@ pub async fn disable(
         Some(json!({ "ip": client.ip })),
     )
     .await?;
-    // Allowed, but live account writes pause until TOTP is back (M10 1).
+    // Allowed, but live account writes pause until TOTP is back.
     common::pause_writes_for_totp_gap(&state, admin, "auth.totp_disabled").await?;
     Ok(StatusCode::NO_CONTENT)
 }

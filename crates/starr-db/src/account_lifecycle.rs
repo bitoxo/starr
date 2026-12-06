@@ -1,8 +1,7 @@
-//! Account lifecycle, drift and hardening (spec 0005 slice 6): due
-//! deletion orders (D16), accounts deleted in or gone from the service,
-//! the drift baseline (D13), the rolling destructive cap (D15), the
-//! password attempt marker (retry safety, ADR 0010) and pausing every live
-//! instance when an active admin is without TOTP (M10 1).
+//! Account lifecycle, drift and hardening: due deletion orders, accounts
+//! deleted in or gone from the service, the drift baseline, the rolling
+//! destructive cap, the password attempt marker (retry safety) and pausing
+//! every live instance when an active admin is without TOTP.
 
 use chrono::{DateTime, TimeDelta, Utc};
 use starr_core::provisioning::{CAP_WINDOW, Origin};
@@ -37,10 +36,10 @@ pub struct ReleasedAccount {
 pub enum ReleaseReason {
     /// Gone from the service already.
     Gone,
-    /// An administrator or ignored account: never deleted (D16).
+    /// An administrator or ignored account: never deleted.
     HandsOff,
     /// Adopted (linked) and disabled now: only accounts Starr created are
-    /// deleted (D16, maintainer 2026-11-03).
+    /// deleted.
     Adopted,
 }
 
@@ -84,8 +83,8 @@ impl Database {
             .collect())
     }
 
-    /// The account `remote_id` of `member_id` was deleted in the service
-    /// (D16): Starr's record and the inventory row go, in one transaction.
+    /// The account `remote_id` of `member_id` was deleted in the service:
+    /// Starr's record and the inventory row go, in one transaction.
     /// `false` if Starr did not own it for that member (any more).
     pub async fn forget_deleted_account(
         &self,
@@ -120,12 +119,11 @@ impl Database {
 
     /// Release accounts of members whose deletion order is due that are
     /// gone from the service already (two complete listings without them,
-    /// D7, or purged from the inventory since), that Starr never deletes
-    /// (administrator or ignored, D16), or that were adopted and are
-    /// disabled now (only accounts Starr created are deleted, maintainer
-    /// 2026-11-03): nothing is left for Starr to do, the account stays in
-    /// the service as it is.
-    /// Returns what was released, for the audit.
+    /// or purged from the inventory since), that Starr never deletes
+    /// (administrator or ignored), or that were adopted and are disabled
+    /// now (only accounts Starr created are deleted): nothing is left for
+    /// Starr to do, the account stays in the service as it is. Returns
+    /// what was released, for the audit.
     pub async fn release_gone_accounts_of_due_deletions(
         &self,
         now: DateTime<Utc>,
@@ -198,7 +196,7 @@ impl Database {
     }
 
     /// Record what Starr left the member's account as after its own write
-    /// (drift baseline, D13): `libraries` `None` = every library.
+    /// (drift baseline): `libraries` `None` = every library.
     pub async fn record_expected(
         &self,
         instance_id: i64,
@@ -334,10 +332,10 @@ impl Database {
         Ok(())
     }
 
-    /// Pause the account writes of every live instance at once (M10 1: an
-    /// active admin has no TOTP, maintainer decision 2026-11-03), by
-    /// `by`. Pending approvals are dropped. Returns the instances paused
-    /// now (id, name); already paused ones stay as they are.
+    /// Pause the account writes of every live instance at once (an active
+    /// admin has no TOTP), by `by`. Pending approvals are dropped.
+    /// Returns the instances paused now (id, name); already paused ones
+    /// stay as they are.
     pub async fn pause_all_live_account_writes(
         &self,
         by: &str,
@@ -465,8 +463,8 @@ mod tests {
         .unwrap();
     }
 
-    /// Lesson 4: two members, only the one whose grace period is over is
-    /// due; a tombstone stays due while it owns an account.
+    /// Two members, only the one whose grace period is over is due; a
+    /// tombstone stays due while it owns an account.
     #[tokio::test]
     async fn deletions_are_due_after_the_grace_period_also_as_tombstones() {
         let db = Database::open_in_memory().await.unwrap();
@@ -545,8 +543,8 @@ mod tests {
     }
 
     /// Adopted accounts of a due deletion are released once disabled (only
-    /// accounts Starr created are deleted, maintainer 2026-11-03); while
-    /// still enabled they stay owned so the planner disables them first.
+    /// accounts Starr created are deleted); while still enabled they stay
+    /// owned so the planner disables them first.
     #[tokio::test]
     async fn adopted_accounts_are_released_once_disabled_when_the_deletion_is_due() {
         let db = Database::open_in_memory().await.unwrap();

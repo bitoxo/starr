@@ -1,6 +1,6 @@
-//! Notifications (spec 0003 O1, O2): personal streams exercised by two
-//! members (lesson 4), the admin stream, email preferences, and channels
-//! whose secrets the web side seals but never returns.
+//! Notifications: personal streams exercised by two members, the admin
+//! stream, email preferences, and channels whose secrets the web side
+//! seals but never returns.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -112,8 +112,8 @@ async fn streams_are_personal_and_the_admin_stream_is_separate() {
     assert_eq!(read.body["unread"], 0);
 }
 
-/// The admin bell shows how a request turned out, not just "done" (spec
-/// 0008 slice 12): approval notifications carry the request's state now.
+/// The admin bell shows how a request turned out, not just "done":
+/// approval notifications carry the request's state now.
 #[tokio::test]
 async fn admin_approval_notifications_carry_the_requests_state_now() {
     let s = setup().await;

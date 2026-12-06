@@ -1,10 +1,10 @@
-//! `accounts.scan` (spec 0005 D7, slices 1 and 2): read the libraries and
-//! accounts of every consume instance whose adapter implements [`Accounts`]
-//! (Jellyfin, Emby, Navidrome) into the library list (what the admin maps to
-//! categories) and the foreign account inventory. Reads only: the adapters
-//! have no write method yet, and the scan calls nothing but `probe`,
-//! `libraries` and `accounts`. A failed library listing is recorded and
-//! does not stop the account listing.
+//! `accounts.scan`: read the libraries and accounts of every consume
+//! instance whose adapter implements [`Accounts`] (Jellyfin, Emby,
+//! Navidrome) into the library list (what the admin maps to categories) and
+//! the foreign account inventory. Reads only: the adapters have no write
+//! method yet, and the scan calls nothing but `probe`, `libraries` and
+//! `accounts`. A failed library listing is recorded and does not stop the
+//! account listing.
 //!
 //! "Gone" needs two complete listings in a row
 //! (`starr_core::accounts::presence`); a failed or incomplete listing never
@@ -30,7 +30,7 @@ struct Read {
 }
 
 /// Probe first (product and credential; a version below the minimum
-/// still allows reading, ADR 0009), then list libraries and accounts.
+/// still allows reading), then list libraries and accounts.
 async fn read<A: Accounts + Library>(adapter: &A) -> Result<Read, AdapterError> {
     match adapter.probe().await {
         Ok(_) | Err(AdapterError::VersionUnsupported { .. }) => {}

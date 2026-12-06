@@ -1,12 +1,12 @@
-//! Performer and studio follows end to end (spec 0007 slice 5, Q4): an
-//! entitled member follows a performer or a studio in the private area,
-//! `follows.check` requests the scenes released after the follow date in
-//! the member's name and mode, oldest first and at most the weekly cap per
-//! follow; the rest show on the follow and notify `follow_capped` once a
-//! week. Two members on every rule (Ada asks for approval, Dora is
-//! automatic, Eve asks for approval and follows the studio), Ben without
-//! the entitlement. `StashDB` and Whisparr are local fakes with
-//! placeholders only; nothing real is contacted.
+//! Performer and studio follows end to end: an entitled member follows a
+//! performer or a studio in the private area, `follows.check` requests the
+//! scenes released after the follow date in the member's name and mode,
+//! oldest first and at most the weekly cap per follow; the rest show on
+//! the follow and notify `follow_capped` once a week. Two members on every
+//! rule (Ada asks for approval, Dora is automatic, Eve asks for approval
+//! and follows the studio), Ben without the entitlement. `StashDB` and
+//! Whisparr are local fakes with placeholders only; nothing real is
+//! contacted.
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
 mod common;
@@ -167,8 +167,8 @@ async fn follows(whisparr_knows: &[(&str, &str)]) -> Follows {
 #[tokio::test]
 async fn a_followed_performers_new_scene_is_requested_once_in_the_members_mode() {
     let f = follows(&[(NEW, "Scene New")]).await;
-    // Spec 0007 acceptance: one new scene, and scenes from before or on
-    // the follow day, or without a date.
+    // One new scene, and scenes from before or on the follow day, or
+    // without a date.
     mount_entity_scenes(
         &f.p.stashdb,
         &[
@@ -201,7 +201,7 @@ async fn a_followed_performers_new_scene_is_requested_once_in_the_members_mode()
     assert_eq!(res.body["name"], "Performer P");
     assert_eq!(res.body["knownThrough"], "2026-11-01");
     assert_eq!(res.body["cappedScenes"], Value::Null);
-    // The weekly cap in numbers (spec 0008 PRIV-09): nothing used yet.
+    // The weekly cap in numbers: nothing used yet.
     assert_eq!(res.body["weeklyCap"], 10);
     assert_eq!(res.body["remainingThisWeek"], 10);
     let again = f.follow(&f.dora, "performer", PERFORMER_P).await;
@@ -296,7 +296,7 @@ fn cap_scene(n: usize) -> String {
 #[tokio::test]
 async fn the_weekly_cap_requests_the_oldest_and_leaves_the_rest_to_the_member() {
     let f = follows(&[]).await;
-    // Spec 0007 acceptance "Cap": 14 new scenes in a week, cap 10.
+    // 14 new scenes in a week, cap 10.
     let ids: Vec<String> = (1..=14).map(cap_scene).collect();
     let titles: Vec<String> = (1..=14).map(|n| format!("Scene {n:02}")).collect();
     let dates: Vec<String> = (1..=14).map(day).collect();
@@ -362,7 +362,7 @@ async fn the_weekly_cap_requests_the_oldest_and_leaves_the_rest_to_the_member() 
         f.notifications(&f.dora, "follow_capped").await,
         Vec::<Value>::new()
     );
-    // Locked, it is neither listed nor counted (spec 0008 Q24 A).
+    // Locked, it is neither listed nor counted.
     f.p.set_unlocked(&f.p.ada.cookie, false).await;
     let locked = f.as_member(&f.p.ada, get("/api/v1/notifications")).await;
     assert_clean("ada (locked): notifications", &locked);
@@ -417,9 +417,9 @@ fn delete(path: &str) -> Req {
     Req::new(Method::DELETE, path, None)
 }
 
-/// Undo of an unfollow (spec 0008 F8, PRIV-17): the follow comes back with
-/// its original cutoff and start, only through the gate, only the
-/// member's own private follow, and audited by id and category only.
+/// Undo of an unfollow: the follow comes back with its original cutoff and
+/// start, only through the gate, only the member's own private follow, and
+/// audited by id and category only.
 #[tokio::test]
 async fn an_unfollow_can_be_undone_with_the_original_cutoff() {
     let f = follows(&[]).await;
@@ -617,8 +617,8 @@ async fn a_follow_that_cannot_be_checked_requests_nothing_and_loses_its_hint() {
     let f = follows(&[]).await;
     mount_entity_scenes(&f.p.stashdb, &[(NEW, "Scene New", Some("2026-11-05"))]).await;
 
-    // The catalog key was refused by its last check (spec 0007 Q14): the
-    // worker does not use it either.
+    // The catalog key was refused by its last check: the worker does not
+    // use it either.
     sqlx::query("UPDATE service_instance SET last_error = 'refused' WHERE id = ?")
         .bind(f.p.stashdb_id)
         .execute(f.p.pool())

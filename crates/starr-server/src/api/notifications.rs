@@ -1,12 +1,12 @@
-//! Notifications (spec 0003 O1, O2): the member's own stream and email
-//! preferences under `/api/v1/notifications` and `/api/v1/me/...`; the
-//! admin stream and the channels under `/api/v1/admin/...`.
+//! Notifications: the member's own stream and email preferences under
+//! `/api/v1/notifications` and `/api/v1/me/...`; the admin stream and
+//! the channels under `/api/v1/admin/...`.
 //!
 //! Streams are personal: member endpoints only ever touch the session's
 //! own stream, admin endpoints only the admin stream (admins never read a
 //! member's stream). Channel secrets (SMTP password, webhook URL) are
-//! sealed for the worker on entry and never returned or opened here (ADR
-//! 0003 amendment 1); a test only queues `notifications.deliver`.
+//! sealed for the worker on entry and never returned or opened here; a
+//! test only queues `notifications.deliver`.
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -114,14 +114,14 @@ pub struct NotificationDto {
     /// Admin stream only: who asked.
     member: Option<String>,
     /// Admin stream, about the private category while the session has not
-    /// unlocked it (spec 0007 Q9): title, year, seasons, reason and member
-    /// are left out; show the neutral line ("A request in a private
-    /// category was approved"). Members never get these: their private
-    /// notifications are left out until they unlock (spec 0008 Q24 A).
+    /// unlocked it: title, year, seasons, reason and member are left out;
+    /// show the neutral line ("A request in a private category was
+    /// approved"). Members never get these: their private notifications
+    /// are left out until they unlock.
     redacted: bool,
     /// Admin stream, `approval_pending`: the request's state now, so the
-    /// bell can say how it turned out (spec 0008 slice 12). Absent when the
-    /// request no longer exists and on member streams.
+    /// bell can say how it turned out. Absent when the request no longer
+    /// exists and on member streams.
     request_state: Option<RequestStateDto>,
 }
 
@@ -130,10 +130,10 @@ pub struct NotificationDto {
 enum PrivateShown {
     /// The gate is open: as they are.
     Open,
-    /// Neutral lines (Q9: a locked admin), counted like the others.
+    /// Neutral lines (a locked admin), counted like the others.
     Neutral,
-    /// Not at all: a member who has not unlocked (spec 0008 Q24 A), has no
-    /// entitlement, or the category is off.
+    /// Not at all: a member who has not unlocked, has no entitlement, or
+    /// the category is off.
     Absent,
 }
 
@@ -227,7 +227,7 @@ pub(crate) async fn enqueue_due(state: &AppState) -> Result<(), ApiError> {
 }
 
 /// The category a page leaves out entirely: not listed, not counted and
-/// not marked read by "mark all" (spec 0008 Q24 A).
+/// not marked read by "mark all".
 const fn left_out(shown: PrivateShown) -> Option<Category> {
     match shown {
         PrivateShown::Open | PrivateShown::Neutral => None,
@@ -241,10 +241,10 @@ async fn private_shown(state: &AppState, session: &Session) -> Result<PrivateSho
         return Ok(PrivateShown::Open);
     }
     Ok(match session.subject.kind {
-        // Admins see neutral rows until they unlock (Q9 B).
+        // Admins see neutral rows until they unlock.
         SubjectKind::Admin => PrivateShown::Neutral,
-        // Members: neither listed nor counted until they unlock (spec 0008
-        // Q24 A), so the badge and the list always agree.
+        // Members: neither listed nor counted until they unlock, so the
+        // badge and the list always agree.
         SubjectKind::Member => PrivateShown::Absent,
     })
 }
@@ -321,7 +321,7 @@ async fn mark(
     })
 }
 
-/// The logged-in member's notifications, newest first (user story 6).
+/// The logged-in member's notifications, newest first.
 #[utoipa::path(get, path = "/api/v1/notifications", tag = "notifications",
     params(PageQuery),
     responses(
@@ -379,8 +379,8 @@ pub async fn mark_my_notifications_read(
 pub struct NotificationPreferences {
     /// The member kinds that apply to this member now, in display order:
     /// only kinds of the categories the member may see and, for the
-    /// private category, only while the session has unlocked it (spec 0008
-    /// F2, PRV-01). The page lists exactly these.
+    /// private category, only while the session has unlocked it. The page
+    /// lists exactly these.
     kinds: Vec<NotificationKindDto>,
     /// Categories whose follows request in the member's name (`series`,
     /// `music`), for the wording of `follow_requested`. Never the private
@@ -408,10 +408,10 @@ struct Applicable {
     follows: Vec<Category>,
 }
 
-/// The member kinds that apply to `session` now (spec 0008 F2, PRV-01):
-/// follows only with a category that has them (series, music, or the
-/// private category while unlocked), the weekly cap only while the private
-/// category is open. Everything else applies to every member.
+/// The member kinds that apply to `session` now: follows only with a
+/// category that has them (series, music, or the private category while
+/// unlocked), the weekly cap only while the private category is open.
+/// Everything else applies to every member.
 async fn applicable(state: &AppState, session: &Session) -> Result<Applicable, ApiError> {
     let entitled = state.db.entitlements(session.subject.id).await?;
     let switched_on = state.db.list_categories().await?;
@@ -982,7 +982,7 @@ pub async fn update_channel(
             .is_none_or(|old| (old.host.as_str(), old.port) != (new.host.as_str(), new.port))
     {
         // The stored SMTP password was entered for the old server: like a
-        // service key (M1), it never follows the settings to another one.
+        // service key, it never follows the settings to another one.
         return Err(ApiError::Validation(
             "validation.credential_required_for_new_origin",
         ));

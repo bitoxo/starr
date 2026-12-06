@@ -1,8 +1,8 @@
-//! Notifications (spec 0003 O1, O2, D16; domain model §7). Pure rules:
-//! which request transitions notify whom, the kinds and channels, the
-//! structured payload, and when a failed delivery is retried. Storage lives
-//! in `starr-db`, rendering and sending in the worker's channel adapters
-//! (lesson 30: content is structured and rendered only in the channel).
+//! Notifications. Pure rules: which request transitions notify whom, the
+//! kinds and channels, the structured payload, and when a failed delivery
+//! is retried. Storage lives in `starr-db`, rendering and sending in the
+//! worker's channel adapters (content is structured and rendered only in
+//! the channel).
 //!
 //! Channels are not service adapters: they have no version, no probe and
 //! no catalog. They reuse the adapter error taxonomy ([`AdapterError`]),
@@ -45,7 +45,7 @@ pub enum NotificationKind {
     RequestApproved,
     /// An admin rejected it; the payload carries the reason.
     RequestRejected,
-    /// An admin revoked it (spec 0004 R3); the payload carries the reason.
+    /// An admin revoked it; the payload carries the reason.
     RequestRevoked,
     /// Something of it is watchable (a season, partly).
     RequestPartiallyAvailable,
@@ -57,15 +57,15 @@ pub enum NotificationKind {
     /// member's name.
     FollowRequested,
     /// `follows.check` found more new scenes for a performer or studio
-    /// follow than the weekly cap allows (spec 0007 Q4): the rest wait for
-    /// the member. Once per follow and week; the payload names the
-    /// followed performer or studio as `title`.
+    /// follow than the weekly cap allows: the rest wait for the member.
+    /// Once per follow and week; the payload names the followed performer
+    /// or studio as `title`.
     FollowCapped,
     /// Starr needs the member's password once to set up or update an
-    /// account in a service ("activate with your password", ADR 0010);
-    /// the payload names the service as `title`.
+    /// account in a service ("activate with your password"); the
+    /// payload names the service as `title`.
     AccountActivate,
-    /// Admin: a request waits for approval (D16).
+    /// Admin: a request waits for approval.
     ApprovalPending,
     /// Admin: an acquisition failed for good.
     AcquisitionFailed,
@@ -73,11 +73,11 @@ pub enum NotificationKind {
     /// (once per acquisition); the payload carries the source's message.
     ImportBlocked,
     /// Admin: an account Starr manages gained administrator rights in the
-    /// service (D2, D13); Starr keeps its hands off. The payload names the
-    /// service as `title` and the member.
+    /// service; Starr keeps its hands off. The payload names the service
+    /// as `title` and the member.
     AccountPrivileged,
     /// Admin: the service locked an account Starr manages after failed
-    /// logins (D10); Starr never lifts it. Payload as above.
+    /// logins; Starr never lifts it. Payload as above.
     AccountLocked,
 }
 
@@ -154,10 +154,10 @@ names!(ChannelKind {
 
 /// The notifications a change of a request's state causes: `before` is
 /// `None` when the request was just created. A request created waiting for
-/// approval notifies the admins (D16); a member hears about decisions and
+/// approval notifies the admins; a member hears about decisions and
 /// progress, never about what they did themselves (creating, withdrawing,
 /// cancelling, an automatic approval at creation), and not when a title
-/// left the library (spec 0004: it simply shows as requestable again).
+/// left the library (it simply shows as requestable again).
 #[must_use]
 pub fn for_transition(
     before: Option<RequestState>,
@@ -192,7 +192,7 @@ pub struct Payload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub year: Option<i64>,
     /// Category name (`movies`, `series`, …). Adult titles are not named
-    /// outside Starr (lesson 30).
+    /// outside Starr.
     pub category: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<i64>,
@@ -211,8 +211,8 @@ pub struct Payload {
 }
 
 impl Payload {
-    /// Whether the notification is about a private category (adult, spec
-    /// 0007 privacy model). Account notifications carry `account` as their
+    /// Whether the notification is about a private category (adult, behind
+    /// the privacy gate). Account notifications carry `account` as their
     /// category and are not private.
     #[must_use]
     pub fn is_private(&self) -> bool {
@@ -221,7 +221,7 @@ impl Payload {
 
     /// Whether channels outside Starr may show what the notification names:
     /// the title (movie, series, artist; for follows the followed name), its
-    /// year, seasons, the reason, the member and a deep link (Q8 A). Private
+    /// year, seasons, the reason, the member and a deep link. Private
     /// categories never: external renders stay neutral.
     #[must_use]
     pub fn title_shareable(&self) -> bool {

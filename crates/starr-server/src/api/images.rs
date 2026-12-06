@@ -1,19 +1,17 @@
-//! Image proxy: `/api/v1/images/{source}/{size}/{ref}` (spec 0003 O4,
-//! lesson 31; generalised by ADR 0013). Sources: `tmdb` (`ref` is the file
-//! name) and `caa`, the Cover Art Archive (`ref` is a release-group MBID,
-//! spec 0006 Q8). The browser never contacts TMDB, the archive or
-//! archive.org; Starr fetches each image once, keeps it on disk and serves
-//! it with long browser caching. Size and reference are validated strictly
-//! per source before anything touches the disk or the network: the TMDB
-//! CDN resolves `..`. An album without a cover is remembered for a day, so
-//! the archive is not asked on every view.
+//! Image proxy: `/api/v1/images/{source}/{size}/{ref}`.
+//! Sources: `tmdb` (`ref` is the file name) and `caa`, the Cover
+//! Art Archive (`ref` is a release-group MBID). The browser never contacts
+//! TMDB, the archive or archive.org; Starr fetches each image once, keeps
+//! it on disk and serves it with long browser caching. Size and reference
+//! are validated strictly per source before anything touches the disk or
+//! the network: the TMDB CDN resolves `..`. An album without a cover is
+//! remembered for a day, so the archive is not asked on every view.
 //!
-//! The private category's source `stashdb` (`ref` is a `StashDB` image
-//! id, spec 0007 Q6, ADR 0014) is different in every way: the privacy gate
-//! comes first (closed: 404 before any cache or upstream is touched), the
-//! files live in their own cache tree, and every answer is `private,
-//! no-store` without `ETag`. Neither its references nor errors with them
-//! are logged.
+//! The private category's source `stashdb` (`ref` is a `StashDB` image id)
+//! is different in every way: the privacy gate comes first (closed: 404
+//! before any cache or upstream is touched), the files live in their own
+//! cache tree, and every answer is `private, no-store` without `ETag`.
+//! Neither its references nor errors with them are logged.
 
 use std::sync::Arc;
 
@@ -36,14 +34,14 @@ use crate::auth::{AnySession, Session};
 const SOURCE: &str = "tmdb";
 /// Cache directory name of Cover Art Archive covers.
 const CAA: &str = "caa";
-/// How long "this album has no cover" is believed (ADR 0013).
+/// How long "this album has no cover" is believed.
 const MISSING_FOR: std::time::Duration = std::time::Duration::from_hours(24);
 /// Concurrent CDN fetches; TMDB's CDN allows ~20 connections per IP.
 const MAX_FETCHES: usize = 8;
 /// Proxied images never change under their name (TMDB names are content
 /// ids), but they are only served to logged-in accounts.
 const BROWSER_CACHE: &str = "private, max-age=31536000, immutable";
-/// Source name of adult images (`StashDB`, spec 0007 Q6).
+/// Source name of adult images (`StashDB`).
 const STASHDB: &str = "stashdb";
 /// Adult images are never stored by a browser or an intermediary.
 const ADULT_BROWSER_CACHE: &str = "private, no-store";
@@ -55,7 +53,7 @@ pub struct ImageProxy {
     cdn: ImageCdn,
     covers: CoverArchive,
     cache: ImageCache,
-    /// The adult image cache (its own tree, spec 0007 Q6).
+    /// The adult image cache (its own tree).
     adult: ImageCache,
     fetches: Semaphore,
     /// Cover fetches wait for the archive's slow budget; they get their own
@@ -196,7 +194,7 @@ fn not_modified_response(etag: &str) -> Response {
 }
 
 /// An image of a catalog, proxied and cached by Starr; each source has its
-/// own validator (ADR 0013). Prefers WebP when the browser accepts it.
+/// own validator. Prefers WebP when the browser accepts it.
 #[utoipa::path(get, path = "/api/v1/images/{source}/{size}/{ref}", tag = "images",
     params(
         ("source" = String, Path, description = "Image source: `tmdb`, `caa` (Cover Art Archive) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`)"),
@@ -229,12 +227,11 @@ pub async fn image(
     }
 }
 
-/// An image of the adult catalog (spec 0007 Q6 A). The privacy gate comes
-/// first: closed, the answer is 404 before any cache or upstream is
-/// touched, as for an image that does not exist. Then the adult cache, then
-/// `StashDB` (without the key, `StashDb::image`). Every answer (images and
-/// errors) is `private, no-store` without `ETag`, and it never answers
-/// 304.
+/// An image of the adult catalog. The privacy gate comes first: closed, the
+/// answer is 404 before any cache or upstream is touched, as for an image
+/// that does not exist. Then the adult cache, then `StashDB` (without the
+/// key, `StashDb::image`). Every answer (images and errors) is `private,
+/// no-store` without `ETag`, and it never answers 304.
 async fn adult_image(
     state: &AppState,
     session: &Session,
@@ -346,7 +343,7 @@ fn respond_private(body: Vec<u8>, format: ImageFormat) -> Response {
 }
 
 /// Keep `res` out of every cache (browser disk cache, reverse proxies):
-/// what adult responses carry (spec 0007 Q6 A).
+/// what adult responses carry.
 fn private_no_store(mut res: Response) -> Response {
     let headers = res.headers_mut();
     headers.insert(

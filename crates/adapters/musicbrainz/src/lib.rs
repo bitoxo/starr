@@ -1,15 +1,14 @@
-//! `MusicBrainz` catalog adapter (ADR 0013, spec 0006 slice 2): [`Probe`]
-//! and [`Catalog`] over `MusicBrainz` `/ws/2` (search, details,
-//! discography) and `ListenBrainz` (the Trending, Fresh releases and
-//! Popular lanes), plus the Cover Art Archive client for Starr's image
-//! proxy ([`covers`]).
+//! `MusicBrainz` catalog adapter: [`Probe`] and [`Catalog`] over
+//! `MusicBrainz` `/ws/2` (search, details, discography) and
+//! `ListenBrainz` (the Trending, Fresh releases and Popular lanes), plus
+//! the Cover Art Archive client for Starr's image proxy ([`covers`]).
 //!
-//! Both services want one request per second at most and a User-Agent with
-//! a contact; Starr sends [`starr_adapter_kit::USER_AGENT`] (the project
-//! URL, nothing about the operator, spec 0006 Q1) and keeps the budget per
-//! host and process ([`client_options`], Q14). `MusicBrainz` answers
-//! overload with 503, which pauses every caller ([`AdapterError::Throttled`]).
-//! Responses are cached long: `MusicBrainz` asks clients not to poll.
+//! Both services want one request per second at most and a User-Agent with a
+//! contact; Starr sends [`starr_adapter_kit::USER_AGENT`] (the project URL,
+//! nothing about the operator) and keeps the budget per host and process
+//! ([`client_options`]). `MusicBrainz` answers overload with 503, which pauses
+//! every caller ([`AdapterError::Throttled`]). Responses are cached long:
+//! `MusicBrainz` asks clients not to poll.
 //!
 //! Facts used here and their evidence: `docs/concept/capabilities.md`,
 //! sections "`MusicBrainz` and `ListenBrainz`" and "Cover Art Archive".
@@ -55,7 +54,7 @@ const API_VERSION: Version = Version::new(2, 0, 0, 0);
 /// it.
 const PROBE_ARTIST: &str = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
 
-/// Results per search or list page (`MusicBrainz` default and spec 0006).
+/// Results per search or list page (the `MusicBrainz` default).
 pub const PAGE_SIZE: u32 = 25;
 
 /// Pages a search or list offers at most.
@@ -85,12 +84,10 @@ pub const RATE_LIMIT: RateLimit = RateLimit {
     per: Duration::from_secs(1),
 };
 
-/// Cache lifetimes (spec 0006 "musicbrainz"): search 1 day (raised from the
-/// spec's 1 h by the maintainer, 2026-11-12: each search costs two requests
-/// of the 1 req/s budget, and results barely change in a day), album
-/// details 7 days, discography 1 day, `ListenBrainz` lists by
-/// their headers within 1 h to 1 day. `MusicBrainz` sends no useful
-/// lifetimes, so min = max.
+/// Cache lifetimes: search 1 day (raised from 1 h: each search costs two
+/// requests of the 1 req/s budget, and results barely change in a day), album
+/// details 7 days, discography 1 day, `ListenBrainz` lists by their headers
+/// within 1 h to 1 day. `MusicBrainz` sends no useful lifetimes, so min = max.
 pub const SEARCH_CACHE: CachePolicy = CachePolicy {
     min_ttl: Duration::from_hours(24),
     max_ttl: Duration::from_hours(24),
@@ -107,19 +104,17 @@ pub const LIST_CACHE: CachePolicy = CachePolicy {
     min_ttl: Duration::from_hours(1),
     max_ttl: Duration::from_hours(24),
 };
-/// Genre lanes: a day, refreshed twice a day by the worker (spec 0008
-/// slice 2), so a lane is replaced before it expires.
+/// Genre lanes: a day, refreshed twice a day by the worker, so a lane
+/// is replaced before it expires.
 pub const GENRE_LANE_CACHE: CachePolicy = CachePolicy {
     min_ttl: Duration::from_hours(24),
     max_ttl: Duration::from_hours(24),
 };
 
-/// `ListenBrainz`'s popularity lookup by release group (genre lanes,
-/// maintainer 2026-11-07).
+/// `ListenBrainz`'s popularity lookup by release group (genre lanes).
 const POPULARITY_PATH: &str = "1/popularity/release-group";
 
-/// `inc` of the album's release-group lookup (spec 0006 as amended by spec
-/// 0008 Q17 B).
+/// `inc` of the album's release-group lookup.
 pub const ALBUM_INC: &str = "artist-credits+releases+genres";
 /// `inc` of the counted release's lookup: track count, tracklist, label.
 pub const RELEASE_INC: &str = "media+recordings+artist-credits+labels";
@@ -128,9 +123,8 @@ pub const RELEASE_INC: &str = "media+recordings+artist-credits+labels";
 const GENRE_LANE_DAYS: u64 = 365;
 
 /// The genres of the music category page's tiles and lanes, in display
-/// order (spec 0008 F-8: a fixed list of broad `MusicBrainz` genres in
-/// code, no setting): the genre as `MusicBrainz` names it, and its display
-/// name.
+/// order (a fixed list of broad `MusicBrainz` genres in code, no setting):
+/// the genre as `MusicBrainz` names it, and its display name.
 pub const GENRES: [(&str, &str); 12] = [
     ("indie", "Indie"),
     ("electronic", "Electronic"),
@@ -158,7 +152,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     },
     identity: IdentityRule::SingleUser,
     // No credential at all; the catalog class lets the web process use it
-    // for search and Discover (ADR 0003 amendment 1).
+    // for search and Discover.
     secret_class: SecretClass::CatalogReadToken,
     lists: &[
         ListKind::Trending,
@@ -169,7 +163,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
 
 /// Client options for `MusicBrainz` and `ListenBrainz` in a process that
 /// holds `percent` of the host's budget (100 in single-process mode; web
-/// 70, worker 30 in split mode, spec 0006 Q14). 503 pauses every caller.
+/// 70, worker 30 in split mode). 503 pauses every caller.
 #[must_use]
 pub fn client_options(percent: u32) -> ClientOptions {
     ClientOptions {
@@ -186,7 +180,7 @@ pub fn listenbrainz_client(base: Url, percent: u32) -> Result<ServiceClient, Ada
 }
 
 /// The image reference of a release group's cover (`catalog_item`
-/// convention of ADR 0013: `<source>:<ref>`).
+/// convention: `<source>:<ref>`).
 #[must_use]
 pub fn cover_ref(release_group: Uuid) -> String {
     format!("caa:{}", mbid_text(release_group))
@@ -393,8 +387,8 @@ impl MusicBrainz {
     }
 
     /// An album: the release group with its genres, and the counted
-    /// release with its tracklist and label (spec 0008 slice 2: still two
-    /// requests, both cached 7 days).
+    /// release with its tracklist and label (still two requests, both
+    /// cached 7 days).
     async fn album(&self, id: Uuid) -> Result<CatalogDetails, AdapterError> {
         let mut rg: wire::ReleaseGroupWire = self
             .ws(
@@ -488,7 +482,7 @@ impl MusicBrainz {
         // Newest first; undated last.
         albums.sort_by_key(|a| std::cmp::Reverse(a.release_date));
         // MusicBrainz has no artist pictures: the newest released album of
-        // the followed types stands in (spec 0006 Q8).
+        // the followed types stands in.
         let today = self.today();
         let picture = Relevance::music_default();
         entry.poster = albums
@@ -508,11 +502,11 @@ impl MusicBrainz {
         Ok(found)
     }
 
-    /// The `MusicBrainz` search behind a genre lane (spec 0008 Q17 B):
-    /// albums tagged with the genre, first released within the last year,
-    /// by score. The window starts on the first of a month, so the request
-    /// (and its cache key) stays the same between the worker's refresh and
-    /// the web's reads for a whole month.
+    /// The `MusicBrainz` search behind a genre lane: albums tagged with
+    /// the genre, first released within the last year, by score. The
+    /// window starts on the first of a month, so the request (and its
+    /// cache key) stays the same between the worker's refresh and the
+    /// web's reads for a whole month.
     fn genre_lane_request(&self, genre: &str) -> (String, Vec<(&'static str, String)>) {
         genre_lane_request(genre, lane_window_start(self.today()))
     }
@@ -530,16 +524,14 @@ impl MusicBrainz {
     }
 
     /// Fetch a genre lane now and replace its cached page, for the worker's
-    /// `catalog.refresh-lists` (spec 0008 slice 2): it runs at the
-    /// worker's share of the budget, so members never wait for it. The
-    /// search's release groups are ranked by their `ListenBrainz` listens
-    /// (one popularity lookup per lane, maintainer 2026-11-07), most
-    /// listened first; those without listens are dropped. The ranked
-    /// answer is cached where the web process reads the lane. Any failure
-    /// (a 429 or 503, `ListenBrainz` down, an answer of another shape, a
-    /// lane where nothing has listens) leaves the lane cached before until
-    /// it expires.
-    /// `genre` must be one of [`GENRES`].
+    /// `catalog.refresh-lists`: it runs at the worker's share of the
+    /// budget, so members never wait for it. The search's release groups
+    /// are ranked by their `ListenBrainz` listens (one popularity lookup
+    /// per lane), most listened first; those without listens are dropped.
+    /// The ranked answer is cached where the web process reads the lane.
+    /// Any failure (a 429 or 503, `ListenBrainz` down, an answer of another
+    /// shape, a lane where nothing has listens) leaves the lane cached
+    /// before until it expires. `genre` must be one of [`GENRES`].
     pub async fn refresh_genre_lane(
         &self,
         genre: &str,
@@ -749,7 +741,7 @@ impl Probe for MusicBrainz {
 
 impl Catalog for MusicBrainz {
     /// `MusicBrainz` has no languages, regions, providers or genres to
-    /// configure: the empty value means "not offered" (ADR 0013).
+    /// configure: the empty value means "not offered".
     fn configuration(
         &self,
     ) -> impl std::future::Future<Output = Result<CatalogConfiguration, AdapterError>> + Send {
@@ -764,8 +756,8 @@ impl Catalog for MusicBrainz {
         std::future::ready(Ok(Vec::new()))
     }
 
-    /// Artists, then albums (spec 0006 Q11): one `MusicBrainz` search per
-    /// requested kind and page.
+    /// Artists, then albums: one `MusicBrainz` search per requested kind
+    /// and page.
     async fn search(&self, query: &SearchQuery<'_>) -> Result<Page<CatalogEntry>, AdapterError> {
         let text = query.text.trim();
         if text.is_empty() || !(1..=PAGE_CAP).contains(&query.page) {

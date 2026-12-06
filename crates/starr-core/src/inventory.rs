@@ -1,6 +1,6 @@
-//! Inventory planning (domain model §5, lesson 8): from what a service
-//! listed now and what Starr knew before, decide per natural key whether an
-//! item appeared, is still there, may be missing, or is gone.
+//! Inventory planning: from what a service listed now and what Starr knew
+//! before, decide per natural key whether an item appeared, is still there,
+//! may be missing, or is gone.
 //!
 //! "Gone" is a statement only with proof: the item was absent from at least
 //! [`AbsencePolicy::complete_runs`] **complete** listings in a row, and last
@@ -28,7 +28,7 @@ pub struct AbsencePolicy {
 }
 
 impl AbsencePolicy {
-    /// Lesson 8: two complete runs plus a minimum duration.
+    /// Two complete runs plus a minimum duration.
     pub const DEFAULT: Self = Self {
         complete_runs: 2,
         min_duration: TimeDelta::hours(6),

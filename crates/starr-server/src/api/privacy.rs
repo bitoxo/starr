@@ -1,14 +1,13 @@
-//! The privacy gate of the adult category (spec 0007 "Privacy and
-//! visibility model", ADR 0014). [`adult_open`] answers
+//! The privacy gate of the adult category. [`adult_open`] answers
 //! [`starr_core::categories::adult_visible`] for the session of a request;
 //! every handler that lists or serves something of a category asks it.
 //! Closed means absent: lists leave adult out, single resources answer
 //! 404, counts do not include it.
 //!
-//! The session unlock (Q7 B) lives on the session row: `PUT
-//! /api/v1/auth/private` opens or closes it; it closes by itself 30 minutes
-//! after the last adult activity and on logout. Admins count as entitled
-//! (Q9 B) and see neutral rows until they unlock.
+//! The session unlock lives on the session row: `PUT /api/v1/auth/private`
+//! opens or closes it; it closes by itself 30 minutes after the last adult
+//! activity and on logout. Admins count as entitled and see neutral rows
+//! until they unlock.
 
 use axum::Json;
 use axum::extract::State;
@@ -98,8 +97,8 @@ pub(crate) async fn touch(state: &AppState, session: &Session) -> Result<(), Api
     Ok(())
 }
 
-/// Delete the private category's cached catalog answers and images (spec
-/// 0007 Q13: when the category is switched off).
+/// Delete the private category's cached catalog answers and images (when
+/// the category is switched off).
 pub(crate) async fn purge_private_caches(state: &AppState) -> Result<(), ApiError> {
     state
         .db
@@ -143,11 +142,11 @@ pub struct SetPrivateUnlock {
     unlocked: bool,
 }
 
-/// Unlock the private category for this session, or lock it again (spec
-/// 0007 Q7). The unlock closes by itself 30 minutes after the last activity
-/// in the private area, and on logout. Accounts that may not see the
-/// private category get 404 when they unlock, as if it did not exist;
-/// locking always works.
+/// Unlock the private category for this session, or lock it again. The
+/// unlock closes by itself 30 minutes after the last activity in the
+/// private area, and on logout. Accounts that may not see the private
+/// category get 404 when they unlock, as if it did not exist; locking
+/// always works.
 #[utoipa::path(put, path = "/api/v1/auth/private", tag = "auth",
     request_body = SetPrivateUnlock,
     responses(
@@ -177,7 +176,7 @@ pub async fn set_private_unlock(
     Ok(Json(PrivateCategory::of(until, now)))
 }
 
-/// Leave out of `r` everything that names its title (Q9 B neutral rows):
+/// Leave out of `r` everything that names its title (a neutral row):
 /// title, year, poster, catalog ids, member names, reasons, albums, the
 /// source's messages and the library name. Ids, kind, category, states
 /// and times stay.
@@ -221,9 +220,9 @@ pub(crate) fn redact_acquisition(a: &mut AcquisitionRecord) {
     a.last_error = None;
 }
 
-/// Whether something of `category` is shown as a neutral row (Q9 B) to a
-/// session for which [`adult_open`] said `adult`: the attention list, the
-/// held titles of a paused source, admin rows.
+/// Whether something of `category` is shown as a neutral row to a session
+/// for which [`adult_open`] said `adult`: the attention list, the held
+/// titles of a paused source, admin rows.
 pub(crate) fn neutral(category: Category, adult: bool) -> bool {
     !category_visible(category, adult)
 }
@@ -237,7 +236,7 @@ pub(crate) fn redact_held(t: &mut starr_db::requests::HeldTitle) {
 }
 
 /// The audit `target` for a title of `category`: never a private title
-/// (the audit log keeps ids and the category only, spec 0007).
+/// (the audit log keeps ids and the category only).
 pub(crate) fn audit_title(category: Category, title: &str) -> Option<&str> {
     (!is_private(category)).then_some(title)
 }

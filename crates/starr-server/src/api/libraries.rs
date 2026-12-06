@@ -1,5 +1,5 @@
-//! Libraries per category (spec 0005 M4, slice 2), admins only and
-//! read-only towards the services:
+//! Libraries per category, admins only and read-only towards the
+//! services:
 //! - `/api/v1/services/{id}/libraries`: an instance's libraries as last
 //!   listed by `accounts.scan` (refresh: `POST /api/v1/jobs/accounts.scan/trigger`),
 //!   with the category each belongs to;
@@ -342,8 +342,7 @@ pub(crate) async fn unmapped_libraries(state: &AppState) -> Result<Vec<UnmappedL
 
 /// The libraries a member would get on each consume instance, derived from
 /// the member's entitlements, the switched-on categories and the library
-/// mapping (spec 0005 M4). Read-only: nothing is written to any service
-/// before slice 4.
+/// mapping. Read-only: nothing is written to any service.
 #[utoipa::path(get, path = "/api/v1/members/{id}/libraries", tag = "libraries",
     params(("id" = i64, Path, description = "Member id")),
     responses(

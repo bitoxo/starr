@@ -1,7 +1,6 @@
-//! Categories and service roles (domain model §2–3, spec 0003 slice 2):
-//! which categories are switched on, which service instance plays which
-//! role for a category, and each role's settings. Shared data: nothing here
-//! belongs to a member.
+//! Categories and service roles: which categories are switched on, which
+//! service instance plays which role for a category, and each role's
+//! settings. Shared data: nothing here belongs to a member.
 
 use chrono::{DateTime, Utc};
 use starr_core::adapters::Capability;
@@ -20,15 +19,15 @@ pub struct CategoryState {
     pub enabled: bool,
     pub updated_at: DateTime<Utc>,
     /// The operator statement made when the category was switched on
-    /// (adult, spec 0007 Q12); `None` when none was made, it was cleared by
-    /// switching off, or the category changed since (an older binary
-    /// toggled it after a rollback).
+    /// (adult); `None` when none was made, it was cleared by switching off,
+    /// or the category changed since (an older binary toggled it after a
+    /// rollback).
     pub statement: Option<OperatorStatement>,
 }
 
 impl CategoryState {
     /// Switched on with a valid operator statement: what the privacy gate
-    /// reads as "category enabled" (ADR 0014).
+    /// reads as "category enabled".
     #[must_use]
     pub const fn enabled_with_statement(&self) -> bool {
         self.enabled && self.statement.is_some()
@@ -60,9 +59,8 @@ pub struct ServiceRole {
     /// beside `settings` for older releases (see [`SourceSettings`]).
     pub metadata_profile_id: Option<i64>,
     /// Catalogs of the private category only: the weekly cap of a follow's
-    /// automatic requests (spec 0007 Q4), kept beside `settings` for older
-    /// releases (ADR 0013 amendment 2); `None` until set (the default
-    /// applies).
+    /// automatic requests, kept beside `settings` for older releases;
+    /// `None` until set (the default applies).
     pub follow_cap_per_week: Option<u32>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -104,8 +102,8 @@ pub struct NewRole<'a> {
     pub category: Category,
     pub kind: RoleKind,
     pub service_instance_id: i64,
-    /// Capabilities the instance's adapter declares (domain model §3:
-    /// roles only by capability).
+    /// Capabilities the instance's adapter declares (roles only by
+    /// capability).
     pub offered: &'a [Capability],
 }
 
@@ -186,7 +184,7 @@ type CategoryRow = (
 );
 
 /// A stored category; the statement counts only if made after (or with)
-/// the last switch (ADR 0014).
+/// the last switch.
 fn category_state(
     (name, enabled, updated_at, statement_at, statement_by): CategoryRow,
 ) -> Result<CategoryState, DbError> {
@@ -252,7 +250,7 @@ impl Database {
     }
 
     /// Switch a category on together with the operator statement of admin
-    /// `by` (spec 0007 Q12 A).
+    /// `by`.
     pub async fn enable_with_statement(
         &self,
         category: Category,
@@ -327,10 +325,10 @@ impl Database {
     }
 
     /// The category's source with complete settings, as a new acquisition
-    /// takes them along (D9); `None` while the category has no request flow
+    /// takes them along; `None` while the category has no request flow
     /// (adult until phase 4), no source, quality profile or root folder
-    /// (music: also no metadata profile). Every
-    /// "requestable" answer and every acquisition goes through here.
+    /// (music: also no metadata profile). Every "requestable" answer and
+    /// every acquisition goes through here.
     pub async fn source_target(&self, category: Category) -> Result<Option<SourceTarget>, DbError> {
         if !has_request_flow(category) {
             return Ok(None);
@@ -344,7 +342,7 @@ impl Database {
         else {
             return Ok(None);
         };
-        // Lidarr needs a metadata profile on every new artist (spec 0006 Q6).
+        // Lidarr needs a metadata profile on every new artist.
         if category == Category::Music && settings.metadata_profile_id.is_none() {
             return Ok(None);
         }
@@ -408,10 +406,9 @@ impl Database {
             .ok_or_else(|| DbError::InvalidData("role vanished after insert".to_owned()))
     }
 
-    /// Replace the source of `category` with `new` (domain model §3:
-    /// switching). The old source role goes, its settings are kept for that
-    /// instance and `new` gets the ones kept for it (spec 0008 ADM-02); open
-    /// requests finish at the old instance.
+    /// Replace the source of `category` with `new` (switching). The old
+    /// source role goes, its settings are kept for that instance and `new`
+    /// gets the ones kept for it; open requests finish at the old instance.
     pub async fn replace_source(
         &self,
         new: &NewRole<'_>,
@@ -452,9 +449,8 @@ impl Database {
     }
 
     /// Remove a role. If it was the default catalog, the oldest remaining
-    /// catalog of the category takes over (domain model §3); a source's
-    /// settings are kept for its instance (spec 0008 ADM-02). Returns the
-    /// removed role.
+    /// catalog of the category takes over; a source's settings are kept
+    /// for its instance. Returns the removed role.
     pub async fn remove_role(&self, id: i64) -> Result<Option<ServiceRole>, DbError> {
         let Some(role) = self.get_role(id).await? else {
             return Ok(None);
@@ -505,10 +501,10 @@ impl Database {
 
     /// Replace the library mapping of consume role `id` in one write
     /// transaction, checking again inside it that no other consume role of
-    /// the same instance maps any of these libraries (spec 0005 M4: one
-    /// category per library and instance), so two concurrent saves cannot
-    /// both take one library ([`DbError::LibraryTaken`]). `None` if there is
-    /// no such consume role.
+    /// the same instance maps any of these libraries (one category per
+    /// library and instance), so two concurrent saves cannot both take one
+    /// library ([`DbError::LibraryTaken`]). `None` if there is no such
+    /// consume role.
     pub async fn set_consume_libraries(
         &self,
         id: i64,
@@ -598,9 +594,9 @@ impl Database {
         self.get_role(id).await
     }
 
-    /// Set the weekly follow cap of catalog role `id` (spec 0007 Q4; the
-    /// caller checks the range, the schema refuses anything outside 1 to
-    /// 100). `None` if there is no such catalog role.
+    /// Set the weekly follow cap of catalog role `id` (the caller checks
+    /// the range, the schema refuses anything outside 1 to 100). `None`
+    /// if there is no such catalog role.
     pub async fn set_follow_cap(
         &self,
         id: i64,
@@ -624,7 +620,7 @@ impl Database {
 }
 
 /// Keep the settings of `category`'s source for its instance before the
-/// role goes (spec 0008 ADM-02); a source without settings keeps nothing.
+/// role goes; a source without settings keeps nothing.
 async fn keep_source_settings(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     category: Category,
@@ -810,8 +806,8 @@ mod tests {
 
     #[tokio::test]
     async fn source_settings_are_kept_per_instance_for_re_adding() {
-        // Spec 0008 ADM-02: removing or switching a source no longer loses
-        // what the admin picked for it.
+        // Removing or switching a source no longer loses what the admin
+        // picked for it.
         let db = Database::open_in_memory().await.unwrap();
         let radarr = instance(&db, "radarr", "Radarr").await;
         let other = instance(&db, "radarr", "Radarr 4K").await;
@@ -1110,7 +1106,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        // Without a metadata profile Lidarr cannot add an artist (Q6).
+        // Without a metadata profile Lidarr cannot add an artist.
         assert_eq!(db.source_target(Category::Music).await.unwrap(), None);
 
         let complete = SourceSettings {
@@ -1127,15 +1123,13 @@ mod tests {
         // The JSON keeps the shape releases before this one read.
         let json = stored.settings.as_deref().unwrap();
         assert!(!json.contains("metadata"), "{json}");
-        // Complete: music requests target Lidarr with the profile (spec
-        // 0006 slice 4).
+        // Complete: music requests target Lidarr with the profile.
         let target = db.source_target(Category::Music).await.unwrap().unwrap();
         assert_eq!(target.service_instance_id, lidarr);
         assert_eq!(target.metadata_profile_id, Some(3));
         assert_eq!(target.minimum_availability, None);
 
-        // A new address of the same instance keeps the settings (spec 0008
-        // ADM-01)...
+        // A new address of the same instance keeps the settings...
         db.update_service(
             lidarr,
             &crate::services::ServiceUpdate {
@@ -1236,8 +1230,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(stored.follow_cap_per_week, Some(25));
-        // The settings JSON keeps the shape older releases read (ADR 0013
-        // amendment 2).
+        // The settings JSON keeps the shape older releases read.
         assert_eq!(stored.settings, None);
         // Out of range is refused by the schema too.
         assert!(db.set_follow_cap(catalog.id, 0, t0()).await.is_err());

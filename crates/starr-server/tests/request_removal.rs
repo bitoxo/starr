@@ -1,6 +1,5 @@
-//! Removing requests (spec 0004): members cancel and hide their own,
-//! admins revoke in bulk with a reason. Two members against one title
-//! (lesson 4).
+//! Removing requests: members cancel and hide their own, admins
+//! revoke in bulk with a reason. Two members against one title.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -154,7 +153,7 @@ async fn admins_revoke_in_bulk_with_a_reason_the_member_reads() {
     assert_eq!(res.code(), "requests.reason_invalid");
     let res = s.admin(post(path, revoke(&[], "x"))).await;
     assert_eq!(res.code(), "requests.selection_invalid");
-    // Each request names its owner (lesson 4).
+    // Each request names its owner.
     let res = s
         .admin(post(path, revoke(&[(movie_id, s.mia.id)], "x")))
         .await;

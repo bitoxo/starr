@@ -1,6 +1,6 @@
 [package]
 name = "starr-adapter-stashdb"
-description = "StashDB (stash-box GraphQL) catalog adapter and image client for Starr's private category (ADR 0014, spec 0007)."
+description = "StashDB (stash-box GraphQL) catalog adapter and image client for Starr's private category."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

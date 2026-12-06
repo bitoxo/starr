@@ -1,4 +1,4 @@
-//! Generic contract test suite for [`Probe`] adapters (ADR 0009, lesson 10).
+//! Generic contract test suite for [`Probe`] adapters.
 //!
 //! Every adapter runs [`run_probe_contract`] from its tests with its own
 //! recorded fixtures (one success body per tested service version). The
@@ -201,7 +201,7 @@ async fn wrong_credential_is_credentials_invalid<A: Probe>(c: &ProbeContract<A>)
         .mount(&server)
         .await;
     // Anything without the right key gets the recorded rejection, once:
-    // a probe never retries or falls back to a login (lesson 11).
+    // a probe never retries or falls back to a login.
     Mock::given(method(c.probe_method))
         .respond_with(
             ResponseTemplate::new(c.unauthorized.status).set_body_string(&c.unauthorized.body),

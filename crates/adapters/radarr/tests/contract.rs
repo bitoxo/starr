@@ -1,5 +1,5 @@
 //! Radarr against the generic probe contract, replaying fixtures per
-//! Radarr version from `fixtures/<version>/` (lesson 10).
+//! Radarr version from `fixtures/<version>/`.
 #![allow(clippy::unwrap_used)]
 
 use secrecy::SecretString;

@@ -1,7 +1,7 @@
 //! TMDB adapter against responses recorded from the live API on 2026-11-01
-//! (`fixtures/v3/recorded/`, `record-fixtures.sh`; lesson 10). The
-//! synthetic fixtures in `contract.rs` cover scenarios live data does not
-//! show reliably (duplicates within a page, empty overviews, odd values).
+//! (`fixtures/v3/recorded/`, `record-fixtures.sh`). The synthetic fixtures
+//! in `contract.rs` cover scenarios live data does not show reliably
+//! (duplicates within a page, empty overviews, odd values).
 #![allow(clippy::unwrap_used)]
 
 use std::collections::HashSet;

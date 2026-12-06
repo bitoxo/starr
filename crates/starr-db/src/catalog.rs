@@ -1,15 +1,14 @@
-//! Catalog items and external references (domain model §5, spec 0003
-//! slice 2). Shared: no member owns a catalog item; requests (slice 4) point
-//! at them.
+//! Catalog items and external references. Shared: no member owns a catalog
+//! item; requests point at them.
 //!
-//! Identity follows lesson 7: an item has Starr's own id and natural keys
-//! (TMDB, TVDB, `IMDb`, `MusicBrainz`, `StashDB`, …) in `catalog_key`, one
-//! per scheme (ADR 0012). Remote ids a service uses (external references)
-//! are a cache that may go stale; the natural key is the fallback.
+//! Identity: an item has Starr's own id and natural keys (TMDB, TVDB, `IMDb`,
+//! `MusicBrainz`, `StashDB`, …) in `catalog_key`, one per scheme. Remote ids a
+//! service uses (external references) are a cache that may go stale; the
+//! natural key is the fallback.
 //!
-//! Expand/contract (ADR 0008): until the contract release the TMDB, TVDB
-//! and `IMDb` keys are also written to the old columns of `catalog_item`,
-//! but every read goes to `catalog_key`.
+//! Expand/contract: until the contract release the TMDB, TVDB and `IMDb`
+//! keys are also written to the old columns of `catalog_item`, but every
+//! read goes to `catalog_key`.
 
 use chrono::{DateTime, Datelike, TimeDelta, Utc};
 use serde_json::json;
@@ -21,8 +20,8 @@ use crate::{Database, DbError, ts};
 /// months). The schema refuses longer expiries.
 pub const METADATA_MAX_AGE: TimeDelta = TimeDelta::days(183);
 
-/// What a catalog item is (ADR 0012). Seasons and albums hang off a
-/// parent (series, artist); only seasons have a number.
+/// What a catalog item is. Seasons and albums hang off a parent
+/// (series, artist); only seasons have a number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ItemKind {
     Movie,
@@ -207,7 +206,7 @@ struct Key {
 
 /// The `catalog_key` scheme and value of `id` on an item of `kind`; `None`
 /// when the id does not name that kind (a TVDB id on a movie, an MBID on a
-/// series) or is malformed. TVDB ids are series ids (ADR 0012).
+/// series) or is malformed. TVDB ids are series ids.
 fn key_of(kind: ItemKind, id: &ExternalId) -> Option<Key> {
     let in_range = |v: u64| v > 0 && i64::try_from(v).is_ok();
     let (scheme, value) = match (kind, id) {
@@ -336,8 +335,8 @@ async fn drop_taken_keys(
         .fetch_optional(&mut *conn)
         .await?;
         if let Some((holder,)) = holder {
-            // A `StashDB` UUID names private content: never logged (spec
-            // 0007, server logs).
+            // A `StashDB` UUID names private content: never logged
+            // (server logs).
             let value = if key.scheme.starts_with("stashdb_") {
                 "[private]"
             } else {
@@ -476,7 +475,7 @@ impl Database {
         let kind = ItemKind::from(entry.item.kind);
         if kind == ItemKind::Album {
             // Albums are children of their artist (`parent_id` CHECK); they
-            // are stored with the music catalog (spec 0006 slice 2).
+            // are stored with the music catalog.
             return Err(DbError::InvalidData(
                 "an album is stored under its artist, not on its own".to_owned(),
             ));
@@ -556,11 +555,11 @@ impl Database {
     }
 
     /// Insert or update albums `entries` (release groups from the music
-    /// catalog) under artist `artist_id` (spec 0006 slice 4), matched by
-    /// release-group MBID. An album already stored keeps the artist it was
-    /// first stored under (an album credited to two artists is one item).
-    /// Refused with [`DbError::InvalidData`] for an entry that is no album
-    /// or has no release-group MBID. Returns the items in `entries` order.
+    /// catalog) under artist `artist_id`, matched by release-group MBID.
+    /// An album already stored keeps the artist it was first stored under
+    /// (an album credited to two artists is one item). Refused with
+    /// [`DbError::InvalidData`] for an entry that is no album or has no
+    /// release-group MBID. Returns the items in `entries` order.
     pub async fn upsert_albums(
         &self,
         artist_id: i64,
@@ -642,8 +641,8 @@ impl Database {
     /// Copy key columns that have no `catalog_key` row yet into
     /// `catalog_key`: items an older release created or changed after a
     /// rollback (it writes only the columns) get their keys back when this
-    /// release starts again (ADR 0012). A key another item holds stays with
-    /// that item. Idempotent; runs at startup until the contract release.
+    /// release starts again. A key another item holds stays with that item.
+    /// Idempotent; runs at startup until the contract release.
     pub async fn copy_column_keys(&self) -> Result<u64, DbError> {
         let res = sqlx::raw_sql(
             // A column value the older release changed replaces the key
@@ -792,9 +791,9 @@ impl Database {
     }
 
     /// The item a service reports as `remote_id`: by the cached remote id
-    /// first, else by its natural keys (lesson 7: remote ids are a cache,
-    /// the natural key is the fallback). A natural-key hit does not record
-    /// the remote id; the caller confirms it once the service agrees.
+    /// first, else by its natural keys (remote ids are a cache, the
+    /// natural key is the fallback). A natural-key hit does not record the
+    /// remote id; the caller confirms it once the service agrees.
     pub async fn find_item_for_service(
         &self,
         instance_id: i64,
@@ -1437,7 +1436,7 @@ mod tests {
     }
 
     /// Two members asking about the same title share one catalog item:
-    /// the tables carry no member reference at all (lesson 4: shared).
+    /// the tables carry no member reference at all (shared).
     #[tokio::test]
     async fn catalog_tables_are_shared_not_personal() {
         let db = Database::open_in_memory().await.unwrap();

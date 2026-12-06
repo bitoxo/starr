@@ -1,4 +1,4 @@
-//! HTTP plumbing every adapter uses (ADR 0009, lesson 11).
+//! HTTP plumbing every adapter uses.
 //!
 //! Adapters never build HTTP clients themselves (clippy `disallowed-methods`
 //! outside this crate). Starr hands each adapter a [`ServiceClient`]: one
@@ -43,8 +43,8 @@ pub use redact::Redactor;
 
 /// A random password nobody knows (64 hex characters): what Starr writes
 /// to leave an account unusable (Starr's younger twin, an unfinished
-/// create, D17) or to disable it on a service without a disable flag (D9).
-/// Never stored, never logged.
+/// create) or to disable it on a service without a disable flag. Never
+/// stored, never logged.
 #[must_use]
 pub fn random_password() -> SecretString {
     use std::fmt::Write as _;
@@ -73,8 +73,8 @@ pub const MAX_REDIRECTS: usize = 3;
 const UNAVAILABLE_THROTTLE: Duration = Duration::from_secs(2);
 
 /// The User-Agent of every request Starr sends: product token with Starr's
-/// version and the project URL as contact (spec 0006 Q1, ADR 0013). Nothing
-/// about the operator is in it.
+/// version and the project URL as contact. Nothing about the operator is in
+/// it.
 pub const USER_AGENT: &str = concat!(
     "Starr/",
     env!("CARGO_PKG_VERSION"),
@@ -194,7 +194,7 @@ impl Session {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClientOptions {
     /// The limiter's budget (e.g. the descriptor's budget times the
-    /// process's share in split mode, spec 0006 Q14).
+    /// process's share in split mode).
     pub rate_limit: RateLimit,
     /// The service answers overload with 503 instead of 429 (`MusicBrainz`):
     /// a 503 is [`AdapterError::Throttled`] and pauses every caller.
@@ -204,17 +204,17 @@ pub struct ClientOptions {
     /// slow budget (an interactive page should rather say "busy"). `None`:
     /// wait as long as it takes.
     pub max_wait: Option<Duration>,
-    /// The service holds private content (the adult catalog and source,
-    /// spec 0007): logs show neither request paths (they can carry a
-    /// title's key, e.g. a `StashDB` UUID) nor the service's own words, at
-    /// any level, and error details carry no body.
+    /// The service holds private content (the adult catalog and source):
+    /// logs show neither request paths (they can carry a title's key, e.g.
+    /// a `StashDB` UUID) nor the service's own words, at any level, and
+    /// error details carry no body.
     pub private_content: bool,
 }
 
 /// The part of `limit` a process gets when it holds `percent` of a budget
-/// that is shared by several processes on one host (split mode, spec 0006
-/// Q14): the same burst over a proportionally longer period, so the
-/// processes together never exceed `limit`.
+/// that is shared by several processes on one host (split mode): the same
+/// burst over a proportionally longer period, so the processes together
+/// never exceed `limit`.
 #[must_use]
 pub fn share_of(limit: RateLimit, percent: u32) -> RateLimit {
     let percent = percent.clamp(1, 100);
@@ -527,7 +527,7 @@ impl ServiceClient {
         redactor: Redactor,
         secret_base: bool,
     ) -> Result<Self, AdapterError> {
-        // The one place in Starr that constructs an HTTP client (ADR 0009).
+        // The one place in Starr that constructs an HTTP client.
         #[allow(clippy::disallowed_methods)]
         let http = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
@@ -926,7 +926,7 @@ impl ServiceClient {
     }
 
     /// `PUT` `body` as JSON to a path relative to the base URL. The reply
-    /// body is ignored: callers verify writes by reading back (lesson 9).
+    /// body is ignored: callers verify writes by reading back.
     pub async fn put_json<B: Serialize + ?Sized>(
         &self,
         path: &str,
@@ -971,9 +971,9 @@ impl ServiceClient {
 
     /// `POST` `body` as JSON to a path relative to the base URL, with query
     /// parameters. The reply body is ignored: callers verify writes by
-    /// reading back (lesson 9). With `sensitive` the body carries a secret
-    /// (a password): an error reply is neither logged nor quoted in the
-    /// error, since it might echo the body.
+    /// reading back. With `sensitive` the body carries a secret (a
+    /// password): an error reply is neither logged nor quoted in the error,
+    /// since it might echo the body.
     pub async fn post_json_no_reply<B: Serialize + ?Sized>(
         &self,
         path: &str,
@@ -999,7 +999,7 @@ impl ServiceClient {
     }
 
     /// `DELETE` a path relative to the base URL. The reply body is ignored:
-    /// callers verify by reading back (lesson 9).
+    /// callers verify by reading back.
     pub async fn delete(&self, path: &str) -> Result<(), AdapterError> {
         self.request(Method::DELETE, path, &[], None, None, MAX_JSON_BODY)
             .await?;
@@ -1009,10 +1009,10 @@ impl ServiceClient {
     /// Serialize operations on `key` within this process: one holder of
     /// the guard at a time. Scoped to this service instance (clones share
     /// it). Starr runs jobs in exactly one worker process (also in split
-    /// mode, ADR 0003), so this stops two jobs from racing on the same
-    /// remote object. Not covered: two Starr service rows pointing at the
-    /// same remote service, and a write still running on a client that was
-    /// just replaced after its URL or credential changed.
+    /// mode), so this stops two jobs from racing on the same remote
+    /// object. Not covered: two Starr service rows pointing at the same
+    /// remote service, and a write still running on a client that was just
+    /// replaced after its URL or credential changed.
     pub async fn serialize(&self, key: &str) -> SerialGuard {
         self.inner.serial.lock(key).await
     }
@@ -1231,8 +1231,8 @@ impl ServiceClient {
         // What the logs may show of this request (private content: neither
         // the path, which can carry a title's key, nor foreign text).
         let log_path = self.log_path(path);
-        // A 429 seen by anyone pauses everyone (lesson 11); fail fast and let
-        // the job layer decide when to come back.
+        // A 429 seen by anyone pauses everyone; fail fast and let the job
+        // layer decide when to come back.
         if let Some(remaining) = self.throttle_remaining() {
             return Err(AdapterError::Throttled {
                 retry_after: Some(remaining),

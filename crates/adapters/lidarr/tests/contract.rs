@@ -702,8 +702,8 @@ async fn lidarrs_default_metadata_profiles_both_trigger_the_q6_warning() {
             },
         ]
     );
-    // Spec 0006 Q6 A: Starr warns for a profile without Album, EP and
-    // Studio, so for both of Lidarr's defaults.
+    // Starr warns for a profile without Album, EP and Studio, so for
+    // both of Lidarr's defaults.
     assert!(profiles.items.iter().all(|p| !p.admits_albums_and_eps()));
     assert_eq!(lock(&fake.state).writes(), 0);
 }
@@ -1017,8 +1017,8 @@ async fn extend_monitors_known_albums_and_adds_missing_ones_under_the_artist() {
 }
 
 /// An album Lidarr monitors with every track on disk is already there
-/// (spec 0006 acceptance: zero Lidarr writes); one switched on that has
-/// all its files gets exactly the monitor write, no search.
+/// (zero Lidarr writes); one switched on that has all its files gets
+/// exactly the monitor write, no search.
 #[tokio::test]
 async fn complete_albums_get_no_search() {
     let fake = start_monitored_coldplay().await;
@@ -1107,7 +1107,7 @@ async fn stop_unmonitors_exactly_the_albums_and_never_the_artist() {
     let report = lidarr.stop_monitoring(coldplay(), &scope).await.unwrap();
     assert!(report.written);
     assert_eq!(report.deviations, vec![], "exact stop must not deviate");
-    assert!(report.item.monitored, "the artist stays monitored (Q13 A)");
+    assert!(report.item.monitored, "the artist stays monitored");
     {
         let state = lock(&fake.state);
         assert_eq!(state.monitor_puts.len(), 2);

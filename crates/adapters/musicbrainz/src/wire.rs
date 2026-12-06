@@ -1,7 +1,7 @@
 //! `MusicBrainz` `/ws/2` (JSON) and `ListenBrainz` response shapes and their
 //! mapping to the core catalog types. Only the fields Starr reads are
-//! declared; required ones are not optional, so a changed shape fails
-//! loudly as `Unknown` (lesson 10). Unknown fields are ignored.
+//! declared; required ones are not optional, so a changed shape fails loudly
+//! as `Unknown`. Unknown fields are ignored.
 
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -22,7 +22,7 @@ pub fn mbid_text(id: Uuid) -> String {
 }
 
 /// `MusicBrainz` dates may be partial: `2026` counts as 2026-01-01 and
-/// `2026-11` as 2026-11-01 (spec 0006 Q3); empty or malformed is `None`.
+/// `2026-11` as 2026-11-01; empty or malformed is `None`.
 pub fn partial_date(raw: Option<&str>) -> Option<NaiveDate> {
     let raw = raw?.trim();
     let mut parts = raw.split('-');
@@ -92,7 +92,7 @@ pub struct ArtistWire {
 }
 
 /// A genre with its vote count (`inc=genres`). Genres are tags:
-/// supplementary data under CC BY-NC-SA (spec 0008 Q17 B).
+/// supplementary data under CC BY-NC-SA.
 #[derive(Debug, Deserialize)]
 pub struct GenreWire {
     pub name: String,

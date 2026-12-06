@@ -1,10 +1,10 @@
-//! Starr background worker (ADR 0004): executes jobs from the queue in
-//! `starr-db`, records every execution as a run, and enqueues scheduled jobs.
+//! Starr background worker: executes jobs from the queue in `starr-db`,
+//! records every execution as a run, and enqueues scheduled jobs.
 //!
 //! The worker owns execution; the web process only enqueues and may wake the
-//! worker through the shared [`Notify`] (single-process mode, ADR 0003). In
-//! split mode the worker cannot be woken in memory; it checks the queue
-//! cheaply every [`WorkerConfig::due_check`] instead.
+//! worker through the shared [`Notify`] (single-process mode). In split mode
+//! the worker cannot be woken in memory; it checks the queue cheaply every
+//! [`WorkerConfig::due_check`] instead.
 //!
 //! Exactly one worker is active: a worker executes jobs only while it holds
 //! the database-backed worker lease (`starr_db::worker_lease`). Any further
@@ -78,7 +78,7 @@ pub trait JobHandler: Send + Sync {
     }
 
     /// Run one execution. Returning a report is the only way to succeed: a
-    /// run without a report counts as failed (lesson 28).
+    /// run without a report counts as failed.
     fn run(
         &self,
         kind: JobKind,

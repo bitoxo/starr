@@ -1,12 +1,12 @@
-//! Second factor for admins (ADR 0005): TOTP per RFC 6238 (SHA-1, 6 digits,
-//! 30-second steps, one step of clock skew either way, what every
-//! authenticator app understands) plus one-time recovery codes.
+//! Second factor for admins: TOTP per RFC 6238 (SHA-1, 6 digits, 30-second
+//! steps, one step of clock skew either way, what every authenticator app
+//! understands) plus one-time recovery codes.
 //!
 //! TOTP secrets are stored sealed by [`TotpSecretBox`]: `age` (via
 //! `starr-secrets`, purpose `TotpSecrets`) to the web process's own key
 //! (`<data_dir>/web.key`), separate from the worker's key for service
-//! credentials (ADR 0003). The sealed plaintext names the admin's row id, so
-//! a sealed secret copied to another row does not open.
+//! credentials. The sealed plaintext names the admin's row id, so a sealed
+//! secret copied to another row does not open.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;

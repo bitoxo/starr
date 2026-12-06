@@ -1,7 +1,7 @@
-//! The service credential key (ADR 0003). Only worker code can open
-//! service credentials: [`CredentialKey::open`] is `pub(crate)`, so other
-//! crates (the web server in particular) can hold and pass the key on to
-//! the worker but never decrypt with it. The web side seals with the
+//! The service credential key. Only worker code can open service
+//! credentials: [`CredentialKey::open`] is `pub(crate)`, so other crates
+//! (the web server in particular) can hold and pass the key on to the
+//! worker but never decrypt with it. The web side seals with the
 //! recipient stored in `app_meta` under [`RECIPIENT_META_KEY`].
 
 use std::path::Path;
@@ -111,12 +111,12 @@ impl CredentialKey {
         self.0.recipient()
     }
 
-    /// ADR 0003 amendment 1: catalog tokens (TMDB) entered before the
-    /// amendment are still sealed with this key. Re-seal each to the web
-    /// key's recipient (published by the web side in `app_meta`) and mark
-    /// those this key cannot open as unreadable. Does nothing until the web
-    /// side published its recipient (split mode, web not started yet); runs
-    /// again on the next lease acquisition and every housekeeping.
+    /// Catalog tokens (TMDB) entered before they moved to the web key are still
+    /// sealed with this key. Re-seal each to the web key's recipient (published
+    /// by the web side in `app_meta`) and mark those this key cannot open as
+    /// unreadable. Does nothing until the web side published its recipient
+    /// (split mode, web not started yet); runs again on the next lease
+    /// acquisition and every housekeeping.
     pub async fn reseal_catalog_tokens(&self, db: &Database) -> Result<ResealReport, DbError> {
         let mut report = ResealReport::default();
         let catalog_types: Vec<&str> = adapters::descriptors()
@@ -194,7 +194,7 @@ impl CredentialKey {
         Ok(report)
     }
 
-    /// Decrypt a stored credential. Crate-private on purpose (ADR 0003).
+    /// Decrypt a stored credential. Crate-private on purpose.
     pub(crate) fn open(&self, stored: &StoredCredential) -> Result<SecretString, SecretsError> {
         self.0.open_stored(&stored.recipient, &stored.ciphertext)
     }
@@ -206,9 +206,9 @@ impl CredentialKey {
     }
 
     /// Open a password handoff of member `member_id` at password
-    /// `generation` (ADR 0010). `None` if it was sealed for another key,
-    /// another member or another generation, or does not open: the bound
-    /// context makes a handoff useless anywhere else. Crate-private, like
+    /// `generation`. `None` if it was sealed for another key, another
+    /// member or another generation, or does not open: the bound context
+    /// makes a handoff useless anywhere else. Crate-private, like
     /// [`CredentialKey::open`].
     pub(crate) fn open_handoff(
         &self,
@@ -226,17 +226,17 @@ impl CredentialKey {
     }
 }
 
-/// The context a handoff is bound to (spec 0005 M10 4: "member id and
-/// password generation as associated data"). `age` has no associated data,
-/// so the context is the first line of the sealed plaintext and checked on
-/// opening; `age` authenticates the whole ciphertext.
+/// The context a handoff is bound to ("member id and password generation
+/// as associated data"). `age` has no associated data, so the context is
+/// the first line of the sealed plaintext and checked on opening; `age`
+/// authenticates the whole ciphertext.
 fn handoff_context(member_id: i64, generation: i64) -> String {
     format!("member:{member_id}:password:{generation}")
 }
 
 /// Seal member `member_id`'s password at `generation` to the worker's
-/// recipient as a password handoff (web side, ADR 0010): the stored
-/// recipient and ciphertext. The web side can seal but never open it.
+/// recipient as a password handoff (web side): the stored recipient
+/// and ciphertext. The web side can seal but never open it.
 pub fn seal_password_handoff(
     sealer: &CredentialSealer,
     member_id: i64,

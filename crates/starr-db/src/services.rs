@@ -1,5 +1,5 @@
-//! Service instances (spec 0002, ADR 0009). The credential is stored sealed;
-//! this module only moves bytes and never sees plaintext. The listing type
+//! Service instances. The credential is stored sealed; this module only
+//! moves bytes and never sees plaintext. The listing type
 //! [`ServiceInstance`] carries no credential at all; only
 //! [`Database::service_connection`] (used by the worker) returns it.
 
@@ -24,8 +24,8 @@ pub struct ServiceInstance {
     /// Error taxonomy code of the last check; `None` if it succeeded or
     /// none ran yet.
     pub last_error: Option<String>,
-    /// Sources: since when an admin paused writes to it (spec 0003,
-    /// maintainer 2026-11-02); `None` while writes go out.
+    /// Sources: since when an admin paused writes to it; `None`
+    /// while writes go out.
     pub writes_paused_at: Option<DateTime<Utc>>,
     /// Username of the admin who paused them.
     pub writes_paused_by: Option<String>,
@@ -34,8 +34,7 @@ pub struct ServiceInstance {
 }
 
 /// A sealed credential as stored: ciphertext, the recipient it was sealed
-/// for, and the class of key that recipient belongs to (ADR 0003
-/// amendment 1).
+/// for, and the class of key that recipient belongs to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredCredential {
     pub ciphertext: Vec<u8>,
@@ -249,10 +248,10 @@ impl Database {
     /// Apply `update`. A changed URL or credential invalidates the facts of
     /// the last check (they described another connection). A changed URL
     /// drops the source lists read from the old address; the settings picked
-    /// from them stay with the instance (spec 0008 ADM-01) until the lists
-    /// read from the new address show they are not offered there
-    /// ([`Database::store_source_lists`]). `None` if the
-    /// instance does not exist.
+    /// from them stay with the instance until the lists read from the new
+    /// address show they are not offered there
+    /// ([`Database::store_source_lists`]). `None` if the instance does not
+    /// exist.
     pub async fn update_service(
         &self,
         id: i64,
@@ -409,7 +408,7 @@ impl Database {
 
     /// Connections of every instance of `adapter_type` whose credential is
     /// of `class` (the worker re-seals TMDB instances still sealed with its
-    /// own key, ADR 0003 amendment 1).
+    /// own key).
     pub async fn service_connections_of(
         &self,
         adapter_type: &str,

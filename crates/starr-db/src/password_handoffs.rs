@@ -1,15 +1,14 @@
-//! Password handoffs (spec 0005 M1 B, ADR 0010): a member's password sealed
-//! by the web process to the worker's recipient (ADR 0003), so the worker
-//! can write it into the member's service accounts. This module only moves
-//! the sealed bytes; it never sees a plaintext. At most one per member (a
-//! newer one replaces it); deleted when the worker is done, at the latest
-//! when it expires (one hour).
+//! Password handoffs: a member's password sealed by the web process to the
+//! worker's recipient, so the worker can write it into the member's service
+//! accounts. This module only moves the sealed bytes; it never sees a
+//! plaintext. At most one per member (a newer one replaces it); deleted when
+//! the worker is done, at the latest when it expires (one hour).
 
 use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::{Database, DbError, parse_ts, ts};
 
-/// How long a handoff lives at most (ADR 0010).
+/// How long a handoff lives at most.
 pub const HANDOFF_LIFETIME: TimeDelta = TimeDelta::hours(1);
 
 /// One sealed handoff as stored.

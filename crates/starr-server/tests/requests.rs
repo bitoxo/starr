@@ -1,5 +1,5 @@
-//! Requests, approvals and acquisitions (spec 0003 slice 4). Every member
-//! endpoint is exercised by two members against the same title (lesson 4).
+//! Requests, approvals and acquisitions. Every member endpoint is
+//! exercised by two members against the same title.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -251,7 +251,7 @@ async fn invalid_requests_are_refused() {
         let res = send(json!({ "kind": "movie", "titleId": id })).await;
         assert_eq!(res.code(), "catalog.not_found", "{id}");
     }
-    // The old field is gone (ADR 0012).
+    // The old field is gone.
     let res = send(json!({ "kind": "movie", "tmdbId": MOVIE })).await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
 
@@ -356,7 +356,7 @@ async fn admin_overview_filters_and_acquisition_retry() {
     let all = s.admin(get("/api/v1/admin/requests")).await;
     assert_eq!(all.status, StatusCode::OK, "{}", all.raw);
     assert_eq!(all.body.as_array().unwrap().len(), 2);
-    // Every row names its owner (lesson 4).
+    // Every row names its owner.
     assert!(
         all.body
             .as_array()
@@ -507,9 +507,8 @@ async fn available_and_already_requested_seasons_are_skipped_not_refused() {
     assert_eq!(res.code(), "requests.already_requested");
 }
 
-/// D10 (maintainer 2026-11-02): asking again after a rejection waits for an
-/// admin, even when the title runs for someone else; that request stays
-/// untouched.
+/// Asking again after a rejection waits for an admin, even when the title
+/// runs for someone else; that request stays untouched.
 #[tokio::test]
 async fn asking_again_after_a_rejection_goes_back_to_needs_you() {
     let s = setup().await;
@@ -546,9 +545,9 @@ async fn asking_again_after_a_rejection_goes_back_to_needs_you() {
     assert!(!theirs.raw.contains("mia"), "{}", theirs.raw);
 }
 
-/// Spec 0003 (maintainer 2026-11-02): an admin pauses writes to a source;
-/// approvals go on, their acquisitions are held and nothing reaches the
-/// source until the writes are resumed.
+/// An admin pauses writes to a source; approvals go on, their
+/// acquisitions are held and nothing reaches the source until the writes
+/// are resumed.
 #[tokio::test]
 #[allow(clippy::used_underscore_binding)] // the fakes are kept alive there
 #[allow(clippy::too_many_lines)] // one pause-hold-resume story
@@ -697,9 +696,9 @@ fn pairs(expected: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Status journey (maintainer, 2026-11-02): every request item carries the
-/// steps behind its chip; members never see another member or an admin's
-/// name, admins see who decided.
+/// Status journey: every request item carries the steps behind its chip;
+/// members never see another member or an admin's name, admins see who
+/// decided.
 #[tokio::test]
 async fn journeys_show_the_way_without_other_members_names() {
     let s = setup().await;

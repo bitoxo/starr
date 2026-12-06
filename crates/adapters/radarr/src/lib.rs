@@ -1,5 +1,5 @@
-//! Radarr adapter (ADR 0009): [`Probe`] and [`Source`](starr_core::source::Source)
-//! (movies keyed by TMDB ID).
+//! Radarr adapter: [`Probe`] and [`Source`](starr_core::source::Source) (movies
+//! keyed by TMDB ID).
 //!
 //! Facts used here and their evidence: `docs/concept/capabilities.md`,
 //! section "Radarr 6, Sonarr 4, Whisparr v3".

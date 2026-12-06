@@ -1,6 +1,6 @@
 [package]
 name = "starr-adapter-navidrome"
-description = "Navidrome adapter for Starr (ADR 0009)."
+description = "Navidrome adapter for Starr."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

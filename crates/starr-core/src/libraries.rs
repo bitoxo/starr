@@ -1,8 +1,7 @@
-//! Libraries per category (spec 0005 M4, slice 2): which libraries of a
-//! consume instance belong to which category, and which libraries a member
-//! gets there. Pure rules; the mapping is stored in the consume role's
-//! settings (`starr-db`), the instance's library list comes from
-//! `accounts.scan`.
+//! Libraries per category: which libraries of a consume instance belong to
+//! which category, and which libraries a member gets there. Pure rules;
+//! the mapping is stored in the consume role's settings (`starr-db`), the
+//! instance's library list comes from `accounts.scan`.
 //!
 //! Rules:
 //! - a library belongs to at most one category per instance, so an adult
@@ -48,7 +47,7 @@ pub enum MappingError {
 }
 
 impl MappingError {
-    /// Validation code for the API (ADR 0007).
+    /// Validation code for the API.
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {

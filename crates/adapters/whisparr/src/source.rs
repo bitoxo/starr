@@ -4,7 +4,7 @@
 //! "Radarr 6, Sonarr 4, Whisparr v3" (source read at `v3.1.0.2088` and
 //! `v3.1.0.2116`). Paths are relative to `/api/v3`.
 //!
-//! The writes this adapter sends, and nothing else (spec 0007 Q16 A):
+//! The writes this adapter sends, and nothing else:
 //! - `POST /movie` for a scene Whisparr does not have: `foreignId` (the
 //!   `StashDB` UUID), `itemType: scene`, the title Whisparr's own lookup
 //!   gave, the category's quality profile and root folder, `monitored:
@@ -18,8 +18,8 @@
 //! download client. Every write checks the version first, runs serialized
 //! per scene and is read back through `GET /movie?stashId=`; a response
 //! that is not the shape read in source fails as `Unknown` instead of
-//! being guessed (spec 0007 Q2, accepted risk). Errors never name the
-//! scene: neither its title nor its UUID.
+//! being guessed (accepted risk). Errors never name the scene: neither
+//! its title nor its UUID.
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -266,17 +266,17 @@ impl Source for Whisparr {
     async fn add(&self, request: &AddRequest) -> Result<AddOutcome, AdapterError> {
         let id = scene_id(request.key)?;
         scene_scope(&request.scope)?;
-        // Writes only from the minimum version on (lesson 7, Q2).
+        // Writes only from the minimum version on.
         self.probe().await?;
         let _serial = self.client.serialize(&serial_key(id)).await;
         if let Some(existing) = self.find(id).await? {
             return Ok(AddOutcome::AlreadyExists(existing.scene.into_item(id)));
         }
         let title = self.lookup_title(id).await?;
-        // Built field by field (Q16 A), not Whisparr's lookup posted back:
-        // Whisparr reads its metadata from `foreignId` itself and applies
-        // only path, profile, monitoring, root folder, tags and add options
-        // from the body (`AddMovieService.AddSkyhookData`, `Movie.ApplyChanges`).
+        // Built field by field, not Whisparr's lookup posted back: Whisparr reads
+        // its metadata from `foreignId` itself and applies only path, profile,
+        // monitoring, root folder, tags and add options from the body
+        // (`AddMovieService.AddSkyhookData`, `Movie.ApplyChanges`).
         let body = json!({
             "foreignId": id.to_string(),
             "itemType": SCENE,
@@ -300,7 +300,7 @@ impl Source for Whisparr {
             }
             Err(err) => return Err(err),
         };
-        // The reply is not the result (lesson 9): read it back.
+        // The reply is not the result: read it back.
         let item = self.read_back(id).await?;
         if created.get("id").and_then(Value::as_i64) != Some(item.remote_id) {
             return Err(AdapterError::Unknown(
@@ -373,7 +373,7 @@ impl Source for Whisparr {
         }
         let before = found.scene.snapshot(id);
         // Only the scene: its performers and studio stay as they are, and
-        // so do its file and queue (spec 0007, request removal).
+        // so do its file and queue (request removal).
         self.set_monitored(found, false).await?;
         let after = self.read_back(id).await?;
         let deviations = check_stopped(&before, scope, &after);
@@ -391,9 +391,9 @@ impl Source for Whisparr {
             .client
             .get_json(&format!("api/v3/queue/details?movieId={}", found.scene.id))
             .await?;
-        // Starr's only evidence of a scene's availability (spec 0007 Q5 A):
-        // a library entry without it is not the shape Starr knows, never
-        // "no file" (that would remove available scenes, 0004 R4).
+        // Starr's only evidence of a scene's availability: a library entry
+        // without it is not the shape Starr knows, never "no file" (that
+        // would remove available scenes).
         let has_file = found.scene.has_file.ok_or_else(|| {
             AdapterError::Unknown(
                 "Whisparr's library entry does not say whether it has the file".to_owned(),
@@ -410,7 +410,7 @@ impl Source for Whisparr {
                         // Whisparr's queue messages quote release names
                         // (studio, scene): private content, so only a
                         // neutral hint that there is a message leaves the
-                        // adapter (ADR 0014).
+                        // adapter.
                         entry.message = entry.message.map(|_| QUEUE_MESSAGE.to_owned());
                         entry
                     })

@@ -46,7 +46,7 @@ pub async fn fake_tmdb() -> MockServer {
         ("/3/trending/movie/week", "trending_movie_week_page1.json"),
         ("/3/discover/tv", "discover_tv.json"),
         ("/3/search/multi", "search_multi.json"),
-        // Category page data (spec 0008 slice 2).
+        // Category page data.
         ("/3/watch/providers/movie", "watch_providers_movie_CH.json"),
         ("/3/watch/providers/tv", "watch_providers_movie_CH.json"),
         ("/3/tv/1399/season/1", "tv_1399_season_1.json"),

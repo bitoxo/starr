@@ -1,6 +1,6 @@
-//! Client behaviour added for the GraphQL catalog (`StashDB`, spec 0007
-//! slice 2): posted queries cached under a key the adapter chooses, and
-//! image fetches that never carry the instance's credential.
+//! Client behaviour added for the GraphQL catalog (`StashDB`): posted
+//! queries cached under a key the adapter chooses, and image fetches
+//! that never carry the instance's credential.
 #![allow(clippy::unwrap_used)]
 
 use std::collections::HashMap;

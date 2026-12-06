@@ -1,5 +1,5 @@
-//! The write half of `accounts.reconcile` (spec 0005 slice 4): execute the
-//! executable steps of a plan the safe-mode gate let through
+//! The write half of `accounts.reconcile`: execute the executable steps of
+//! a plan the safe-mode gate let through
 //! (`starr_core::provisioning::gate`), one member at a time. Every step
 //! - re-checks right before writing that Starr still owns the account and
 //!   it is not ignored (an admin may have changed that since the plan);
@@ -13,24 +13,24 @@
 //! Every step is idempotent (the adapter writes nothing when the account is
 //! already as wanted), so a retried job is safe.
 //!
-//! `accounts.password` (slice 5) runs a member's steps here too, with the
-//! member's password from a handoff ([`WithPassword`]): then the password
-//! step runs as well, in plan order (an account without a password is
-//! disabled and limited first), after re-checking that the member is still
-//! active (D9). It is audited as `account.password`, never with a value.
-//! Before the write, the generation it writes is marked on Starr's record;
-//! a retried job that finds the mark without a recorded result does not
-//! write the same password again (devices would be signed out twice).
+//! `accounts.password` runs a member's steps here too, with the member's
+//! password from a handoff ([`WithPassword`]): then the password step runs
+//! as well, in plan order (an account without a password is disabled and
+//! limited first), after re-checking that the member is still active. It
+//! is audited as `account.password`, never with a value. Before the write,
+//! the generation it writes is marked on Starr's record; a retried job
+//! that finds the mark without a recorded result does not write the same
+//! password again (devices would be signed out twice).
 //!
-//! Slice 6: a `Delete` step (due deletion order, D16) deletes the account
-//! with the planner's `DeletePlan`; Starr then forgets it (`account.delete`).
-//! Every executed destructive step is recorded for the rolling cap, and
-//! every read-back after Starr's own write becomes the drift baseline.
+//! A `Delete` step (due deletion order) deletes the account with the
+//! planner's `DeletePlan`; Starr then forgets it (`account.delete`). Every
+//! executed destructive step is recorded for the rolling cap, and every
+//! read-back after Starr's own write becomes the drift baseline.
 //!
-//! Spec 0006 slice 7: on a service without a disable flag (Navidrome) a
-//! `Disable` step writes a random password (the adapter's `set_enabled`)
-//! and Starr records the account as locked (`locked_by_starr`, D9); the
-//! member's next password written unlocks it.
+//! On a service without a disable flag (Navidrome) a `Disable` step
+//! writes a random password (the adapter's `set_enabled`) and Starr
+//! records the account as locked (`locked_by_starr`); the member's next
+//! password written unlocks it.
 
 use chrono::Utc;
 use secrecy::SecretString;
@@ -60,7 +60,7 @@ pub(crate) struct Executed {
     pub(crate) skipped: u32,
     /// A failure says the service itself is in trouble (unreachable,
     /// throttled, key refused): the run does not count as a complete live
-    /// run (M8 A).
+    /// run.
     pub(crate) service_trouble: bool,
     /// An admin paused the writes during the run; the rest waits.
     pub(crate) interrupted: bool,
@@ -354,7 +354,7 @@ fn step_details(instance: i64, remote_id: &str, step: &Step) -> serde_json::Valu
 /// Whether a password step may write now.
 enum PasswordCheck {
     Write,
-    /// The member is not active (D9).
+    /// The member is not active.
     Inactive,
     /// The account is not the member's any more.
     NotOwned,
@@ -466,9 +466,9 @@ async fn record_applied(
     }
 }
 
-/// No disable flag (D9): a `Disable` is a random password, and only
-/// Starr's record says the account is locked. Recorded before the write;
-/// whether the step is one.
+/// No disable flag: a `Disable` is a random password, and only Starr's
+/// record says the account is locked. Recorded before the write; whether
+/// the step is one.
 async fn record_scramble(
     db: &Database,
     adapter: &AnyAccounts,
@@ -544,7 +544,7 @@ pub(crate) async fn execute_entry(
         if let Some(generation) = writes_password {
             match password_check(db, &account, generation, now).await? {
                 PasswordCheck::Write => {}
-                // D9: never a password for a member who is not active
+                // Never a password for a member who is not active
                 // (checked right before the write).
                 PasswordCheck::Inactive | PasswordCheck::NotOwned => {
                     done.skipped += count(steps.len() - i);

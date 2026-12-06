@@ -55,15 +55,15 @@ impl From<CategoryDto> for Category {
     }
 }
 
-/// A consequence of an admin action beyond the record it changes (spec 0008
-/// F8): the confirmation dialog and the toast name these.
+/// A consequence of an admin action beyond the record it changes: the
+/// confirmation dialog and the toast name these.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Effect {
     /// A new address of the category's source: its quality profile, root
     /// folder and metadata profile stay, and the lists read from the new
     /// address decide; what that server does not offer is cleared and the
-    /// category's requests close until an admin picks again (ADM-01).
+    /// category's requests close until an admin picks again.
     SourceSettingsRechecked { category: CategoryDto },
     /// The category stops taking requests (it has no complete source any
     /// more).
@@ -71,7 +71,7 @@ pub enum Effect {
     /// Requests already sent to the source keep finishing there.
     OpenRequestsFinish { count: usize },
     /// The source's settings are kept and come back when the same instance
-    /// is the category's source again (ADM-02).
+    /// is the category's source again.
     SettingsKept { category: CategoryDto },
 }
 
@@ -237,7 +237,7 @@ pub async fn verify_password(
 }
 
 /// [`verify_password`], handing the password back when it is right (for a
-/// password handoff, ADR 0010).
+/// password handoff).
 pub async fn check_password(
     state: &AppState,
     client: &Client,
@@ -294,7 +294,7 @@ pub fn new_password(password: &SecretString) -> Result<(), ApiError> {
 }
 
 /// Hash a validated password on the hashing pool, handing the password
-/// back (for a password handoff, ADR 0010).
+/// back (for a password handoff).
 pub async fn hash_keeping(
     state: &AppState,
     password: SecretString,
@@ -320,10 +320,10 @@ pub async fn hash(state: &AppState, password: SecretString) -> Result<String, Ap
         })
 }
 
-/// M10 1 (maintainer decision 2026-11-03): after `admin` did something
-/// that can leave an active admin without TOTP (`trigger`: TOTP off, admin
-/// created or reactivated), account writes pause on every live instance
-/// while that is so; each pause is audited with the reason.
+/// After `admin` did something that can leave an active admin without TOTP
+/// (`trigger`: TOTP off, admin created or reactivated), account writes
+/// pause on every live instance while that is so; each pause is audited
+/// with the reason.
 pub async fn pause_writes_for_totp_gap(
     state: &AppState,
     admin: &Subject,
@@ -339,7 +339,7 @@ pub async fn pause_writes_for_totp_gap(
 }
 
 /// Actions that need the admin to have re-authenticated within the last
-/// five minutes (`POST /api/v1/auth/elevate`, spec 0005 M10 2).
+/// five minutes (`POST /api/v1/auth/elevate`).
 pub fn require_elevation(state: &AppState, session: &Session) -> Result<(), ApiError> {
     if session
         .elevated_until
@@ -446,7 +446,7 @@ pub async fn token_attempt_succeeded(state: &AppState, attempt: i64) -> Result<(
     Ok(())
 }
 
-/// Where an available title can be watched (O3).
+/// Where an available title can be watched.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenInLink {

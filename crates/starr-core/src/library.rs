@@ -1,14 +1,14 @@
-//! The `Library` capability (ADR 0009): read what a consume service (Jellyfin,
-//! Emby, Navidrome; later Audiobookshelf) has in its libraries, and build
-//! "open in" links to its web client.
+//! The `Library` capability: read what a consume service (Jellyfin, Emby,
+//! Navidrome; later Audiobookshelf) has in its libraries, and build "open in"
+//! links to its web client.
 //!
 //! Rules every implementation follows:
-//! - read only: nothing here writes to the service (spec 0003, O3);
+//! - read only: nothing here writes to the service;
 //! - items carry the service's provider IDs, which are the join to Starr's
-//!   catalog (natural keys, lesson 7); the service's own IDs are a cache;
-//! - every list carries completeness evidence (lesson 8): `complete` only
-//!   when the service reported a total and Starr received exactly that many
-//!   distinct items with the total unchanged across pages.
+//!   catalog (natural keys); the service's own IDs are a cache;
+//! - every list carries completeness evidence: `complete` only when the
+//!   service reported a total and Starr received exactly that many distinct
+//!   items with the total unchanged across pages.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -35,11 +35,10 @@ pub struct MediaLibrary {
     /// The service's ID of the library. Not durable: Jellyfin assigns a new
     /// one when a library is renamed (`capabilities.md`).
     pub id: String,
-    /// The ID account grants name the library by (spec 0005 M4): Emby's
-    /// library `Guid`, Jellyfin's `ItemId` (then equal to `id`). `None` when
-    /// the service did not report it: the library is still read for the
-    /// inventory, but cannot be mapped or granted. Item queries always take
-    /// `id`.
+    /// The ID account grants name the library by: Emby's library `Guid`,
+    /// Jellyfin's `ItemId` (then equal to `id`). `None` when the service did
+    /// not report it: the library is still read for the inventory, but
+    /// cannot be mapped or granted. Item queries always take `id`.
     pub grant_id: Option<String>,
     pub name: String,
     pub content: LibraryContent,
@@ -52,7 +51,7 @@ pub enum ItemKind {
     Series,
     Season,
     Episode,
-    /// A music album (spec 0006); keyed by its release-group MBID.
+    /// A music album; keyed by its release-group MBID.
     Album,
 }
 
@@ -148,8 +147,8 @@ pub struct SeasonPresence {
     pub episodes: u32,
 }
 
-/// What of an item is present, counted in its units (ADR 0013: the season
-/// counts generalised). On an incomplete listing the counts may be too low
+/// What of an item is present, counted in its units (the season counts
+/// generalised). On an incomplete listing the counts may be too low
 /// (positive evidence only).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnitCounts {

@@ -1,5 +1,4 @@
-//! Account writes with safe mode (spec 0005 slice 4, M8, D15, M10 2),
-//! admins only:
+//! Account writes with safe mode, admins only:
 //! - `POST /api/v1/services/{id}/account-plan/confirm`: confirm the stored
 //!   plan by its fingerprint: go live (plan only → live), resume paused
 //!   writes, or approve a plan held by the destructive cap or the one-hour
@@ -12,8 +11,7 @@
 //! Every instance starts plan only (also after the upgrade); nothing is
 //! written until an admin confirms a complete plan at most an hour old.
 //! Going live, resuming and approving are refused while an active admin
-//! has no TOTP (spec 0005 M10 1, pulled forward into slice 5 by the
-//! maintainer on 2026-11-03).
+//! has no TOTP.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -178,14 +176,14 @@ pub struct ConfirmPlanRequest {
 }
 
 /// Confirm an instance's stored plan, exactly as shown (its fingerprint):
-/// switch account writes live, resume paused writes, or approve a plan
-/// that waits (more destructive steps than the cap, or no complete live
-/// run in the last hour). The plan must be complete and at most an hour
-/// old. Needs a fresh elevation (`POST /api/v1/auth/elevate`) and every
-/// active admin to have TOTP on (M10 1: one phished admin password must not
-/// be able to take over every member's media account; the plan lists who
-/// lacks it as `adminsWithoutTotp`). Queues `accounts.reconcile`, which
-/// executes exactly this plan.
+/// switch account writes live, resume paused writes, or approve a plan that
+/// waits (more destructive steps than the cap, or no complete live run in
+/// the last hour). The plan must be complete and at most an hour old. Needs
+/// a fresh elevation (`POST /api/v1/auth/elevate`) and every active admin
+/// to have TOTP on (one phished admin password must not be able to take
+/// over every member's media account; the plan lists who lacks it as
+/// `adminsWithoutTotp`). Queues `accounts.reconcile`, which executes
+/// exactly this plan.
 #[utoipa::path(post, path = "/api/v1/services/{id}/account-plan/confirm", tag = "accounts",
     params(("id" = i64, Path, description = "Service id")),
     request_body = ConfirmPlanRequest,
@@ -345,14 +343,14 @@ pub struct AccountConflict {
     /// `missing`: last seen in a listing.
     pub(crate) since: Option<DateTime<Utc>>,
     /// `nameTaken`: the existing account with the wanted name, to link
-    /// the member to instead (spec 0008 ADM-08).
+    /// the member to instead.
     pub(crate) remote_id: Option<String>,
     /// `nameTaken`: its name in the service.
     pub(crate) remote_name: Option<String>,
 }
 
 /// A change made in the service since Starr's last write that the next
-/// live run undoes (D13).
+/// live run undoes.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountDeviation {
@@ -436,7 +434,7 @@ pub async fn attention(
 }
 
 /// What account provisioning needs from an admin (also the Inbox's account
-/// items, spec 0008 F9).
+/// items).
 pub(crate) async fn account_attention(state: &AppState) -> Result<AccountAttention, ApiError> {
     let now = state.clock.now();
     let usernames: std::collections::HashMap<i64, String> =

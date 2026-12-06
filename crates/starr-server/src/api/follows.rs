@@ -1,5 +1,4 @@
-//! Follows (spec 0003 D8, user story 4; slice 7; spec 0006 slice 6, user
-//! stories 3, 5 and 7).
+//! Follows.
 //!
 //! Members (`/api/v1/follows…`) follow a series or an artist without
 //! requesting anything (from the detail sheet), list their follows and
@@ -11,7 +10,7 @@
 //! into requests in the member's name; this side only records the follow
 //! and its cutoff: the seasons the catalog lists with an air date right
 //! now, or today's date for an artist (albums first released after it are
-//! new, spec 0006 Q3).
+//! new).
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -40,7 +39,7 @@ use crate::auth::{MemberSession, Session};
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateFollow {
-    /// `series` (new seasons, D8) or `artist` (new albums, spec 0006).
+    /// `series` (new seasons) or `artist` (new albums).
     kind: MediaKindDto,
     /// The title's id in the category's catalog (TMDB for series, the
     /// artist MBID for artists), as in `TitleCard.id`.
@@ -101,7 +100,7 @@ impl From<FollowRecord> for Follow {
     }
 }
 
-/// The logged-in member's follows, newest first (user story 4).
+/// The logged-in member's follows, newest first.
 #[utoipa::path(get, path = "/api/v1/follows", tag = "follows",
     responses(
         (status = 200, body = Vec<Follow>),
@@ -115,7 +114,7 @@ pub async fn list_follows(
 ) -> Result<Json<Vec<Follow>>, ApiError> {
     let follows = state.db.member_follows(session.subject.id).await?;
     // Private follows (performers, studios) are listed in the private area
-    // only, through its gate (spec 0007 story 7, slice 5).
+    // only, through its gate.
     Ok(Json(
         follows
             .into_iter()
@@ -125,13 +124,13 @@ pub async fn list_follows(
     ))
 }
 
-/// Follow a series or an artist without requesting anything. A series
-/// (D8): its seasons listed with an air date now are known; every later
-/// one is asked for in the member's name with their request mode once the
-/// catalog lists it with an air date. An artist (spec 0006 Q3): every
-/// album of the category's release types first released after today is
-/// asked for the same way. Following a title already followed returns
-/// that follow (200).
+/// Follow a series or an artist without requesting anything. A series:
+/// its seasons listed with an air date now are known; every later one is
+/// asked for in the member's name with their request mode once the
+/// catalog lists it with an air date. An artist: every album of the
+/// category's release types first released after today is asked for the
+/// same way. Following a title already followed returns that follow
+/// (200).
 #[utoipa::path(post, path = "/api/v1/follows", tag = "follows",
     request_body = CreateFollow,
     responses(
@@ -180,8 +179,8 @@ pub async fn create_follow(
 }
 
 /// Follow the series `title` for the session's member from the seasons that
-/// have aired today on (D8, maintainer 2026-11-02), or keep following it;
-/// audited when new. Returns the follow and whether it is new.
+/// have aired today on, or keep following it; audited when new. Returns the
+/// follow and whether it is new.
 pub(crate) async fn follow_series(
     state: &AppState,
     session: &Session,
@@ -193,8 +192,8 @@ pub(crate) async fn follow_series(
     follow_title(state, session, title, Category::Series, cutoff).await
 }
 
-/// Follow the artist `title` for the session's member from today on (spec
-/// 0006 Q3: albums first released after the follow date are new), or keep
+/// Follow the artist `title` for the session's member from today on
+/// (albums first released after the follow date are new), or keep
 /// following it with its date; audited when new.
 pub(crate) async fn follow_artist(
     state: &AppState,

@@ -1,7 +1,6 @@
-//! The privacy gate of the adult category (spec 0007 slice 1, ADR 0014):
-//! every leak point of the spec's table as a test, with adult rows seeded
-//! into the database, two members (Ada entitled, Ben not) and two admins
-//! (Root locked, Ops unlocked).
+//! The privacy gate of the adult category: every known leak point
+//! as a test, with adult rows seeded into the database, two members
+//! (Ada entitled, Ben not) and two admins (Root locked, Ops unlocked).
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -58,7 +57,7 @@ async fn nothing_adult_leaves_a_closed_gate() {
     );
     assert_eq!(p.set_unlocked(&p.ops, true).await.status, StatusCode::OK);
     // Her private requests are in the private area's own tab, never in the
-    // general list (spec 0007 story 7).
+    // general list.
     let mine = p.as_member(&p.ada, get("/api/v1/private/requests")).await;
     assert!(names_adult(&mine), "{}", mine.raw);
     let general = p.as_member(&p.ada, get("/api/v1/requests")).await;
@@ -68,7 +67,7 @@ async fn nothing_adult_leaves_a_closed_gate() {
     let admin = p.ops(get("/api/v1/admin/requests")).await;
     assert!(names_adult(&admin), "{}", admin.raw);
     // ...but never outside the private area: title cards, follows' series
-    // views and Discover stay clean (Q11).
+    // views and Discover stay clean.
     let discover = p.as_member(&p.ada, get("/api/v1/discover")).await;
     assert_clean("ada (unlocked): discover", &discover);
     // The private area itself shows the catalog.
@@ -87,8 +86,8 @@ async fn nothing_adult_leaves_a_closed_gate() {
 #[tokio::test]
 async fn members_behind_the_gate_get_no_private_notification_and_no_count() {
     let p = privacy().await;
-    // Ada (entitled, locked): neither listed nor counted (spec 0008 Q24 A),
-    // so the badge and the list agree.
+    // Ada (entitled, locked): neither listed nor counted, so the badge and
+    // the list agree.
     let page = p.as_member(&p.ada, get("/api/v1/notifications")).await;
     assert_clean("ada notifications", &page);
     assert_eq!(page.body["items"], json!([]), "{}", page.raw);
@@ -119,7 +118,7 @@ async fn members_behind_the_gate_get_no_private_notification_and_no_count() {
     assert_eq!(items[0]["read"], false);
     assert_eq!(items[0]["title"], "Scene A with Performer P");
     assert_eq!(page.body["unread"], 1);
-    // Her performer follow is in the private area's tab only (slice 5).
+    // Her performer follow is in the private area's tab only.
     let follows = p.as_member(&p.ada, get("/api/v1/follows")).await;
     assert_eq!(follows.body, json!([]), "{}", follows.raw);
     let follows = p.as_member(&p.ada, get("/api/v1/private/follows")).await;
@@ -266,8 +265,8 @@ fn offered(res: &common::TestResponse) -> Vec<String> {
 
 #[tokio::test]
 async fn notification_preferences_offer_only_kinds_of_the_members_categories_and_gate() {
-    // PRV-01 (spec 0008 F2): the server filters, so the profile cannot name
-    // the private category's kinds to a member who may not see them.
+    // The server filters, so the profile cannot name the private category's
+    // kinds to a member who may not see them.
     let p = privacy().await;
     let path = "/api/v1/me/notification-preferences";
     let set = |kinds: Value| put(path, json!({ "email": kinds }));
@@ -518,7 +517,7 @@ async fn adult_images_answer_not_found_without_cache_or_upstream_and_are_never_s
         }
     };
     assert!(cached(&p).await > 0);
-    // General caches next to them stay (spec 0007 Q13 purges only adult).
+    // General caches next to them stay (the purge takes only adult).
     let poster = seed_general_caches(&p).await;
     assert_eq!(p.switch_adult(false).await.status, StatusCode::OK);
     assert_eq!(p.images.files(), vec![poster]);
@@ -771,7 +770,7 @@ async fn audit_and_run_reports_keep_ids_only_for_adult() {
         named_by_id |= report.contains(&format!("acquisition #{}", p.acquisition));
         follow_by_id |= report.contains(&format!("follow #{}", p.ada_follow));
         assert!(!report.contains("ada:"), "the member is named: {report}");
-        // Run history shows ids only, for an unlocked admin too (ADR 0014).
+        // Run history shows ids only, for an unlocked admin too.
         let res = p.ops(get(&format!("/api/v1/runs/{id}"))).await;
         for text in [report, res.raw.as_str()] {
             for marker in MARKERS {
@@ -790,12 +789,12 @@ async fn audit_and_run_reports_keep_ids_only_for_adult() {
     let list = p.ops(get("/api/v1/runs")).await;
     assert_clean("ops (unlocked): runs", &list);
 }
-/// Scene requests (spec 0007 slice 4): made through the private area, they
-/// never show outside the gate. Ben (not entitled), Ada locked and Root
-/// locked sweep every documented `GET` and find neither the scene's title
-/// nor its `StashDB` UUID; the private routes answer 404 while closed (also
-/// to `POST`), actions on the hidden scene request answer 404, and the
-/// general routes never take a scene.
+/// Scene requests: made through the private area, they never show outside
+/// the gate. Ben (not entitled), Ada locked and Root locked sweep every
+/// documented `GET` and find neither the scene's title nor its `StashDB`
+/// UUID; the private routes answer 404 while closed (also to `POST`),
+/// actions on the hidden scene request answer 404, and the general routes
+/// never take a scene.
 #[tokio::test]
 async fn scene_requests_stay_behind_the_gate() {
     let p = privacy().await;
@@ -882,12 +881,12 @@ async fn scene_requests_stay_behind_the_gate() {
     let res = p.as_member(&p.ada, get("/api/v1/private/requests")).await;
     assert_eq!(res.code(), "private.not_found", "{}", res.raw);
 }
-/// Spec 0008 slice 2: a scene's description is treated like its title. It
-/// reaches only an entitled member through the open gate (closed: the
-/// scene answers not found and the sweep finds it nowhere), is stored only
-/// in the `adult:` catalog cache (never in `catalog_item`, notifications,
-/// jobs, runs or the audit log, also after the scene is requested), and is
-/// purged with that cache when the category is switched off.
+/// A scene's description is treated like its title. It reaches only an
+/// entitled member through the open gate (closed: the scene answers not
+/// found and the sweep finds it nowhere), is stored only in the `adult:`
+/// catalog cache (never in `catalog_item`, notifications, jobs, runs or
+/// the audit log, also after the scene is requested), and is purged with
+/// that cache when the category is switched off.
 #[tokio::test]
 async fn scene_descriptions_stay_behind_the_gate_and_in_the_adult_cache() {
     const DETAILS: &str = "Details D";
@@ -988,9 +987,9 @@ async fn scene_descriptions_stay_behind_the_gate_and_in_the_adult_cache() {
     assert_eq!(left, 0);
 }
 
-/// Spec 0008 F9, PRIV-08: the Inbox lists and counts private items as
-/// neutral rows for a locked admin (the count is the same before and
-/// after unlocking); unlocked, the same rows name the title.
+/// The Inbox lists and counts private items as neutral rows for a
+/// locked admin (the count is the same before and after unlocking);
+/// unlocked, the same rows name the title.
 #[tokio::test]
 async fn the_inbox_counts_private_items_as_neutral_rows_until_unlocked() {
     let p = privacy().await;

@@ -1,4 +1,4 @@
-//! Accounts, sessions and login attempts (ADR 0005).
+//! Accounts, sessions and login attempts.
 //!
 //! Callers pass `now` explicitly so lifetimes and throttling are testable with
 //! an injected clock. Timestamps are stored as fixed-width UTC text.
@@ -55,7 +55,7 @@ pub struct SessionRecord {
     pub origin_admin_id: Option<i64>,
     /// Admin subjects: TOTP is on.
     pub totp_enabled: bool,
-    /// The private (adult) category is unlocked until then (spec 0007 Q7).
+    /// The private (adult) category is unlocked until then.
     pub private_unlocked_until: Option<DateTime<Utc>>,
 }
 

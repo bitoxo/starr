@@ -1,6 +1,6 @@
-//! The admin attention model (spec 0008 F9): one list, one count, for the
-//! Inbox, its badge, the title and the bell; approvals undone while nothing
-//! went to the source (F-4).
+//! The admin attention model: one list, one count, for the Inbox, its
+//! badge, the title and the bell; approvals undone while nothing went to
+//! the source.
 #![allow(clippy::unwrap_used)]
 
 mod common;

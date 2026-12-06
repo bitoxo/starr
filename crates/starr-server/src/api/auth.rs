@@ -1,5 +1,5 @@
 //! Login (one or two steps), logout, the current account, and the admin's
-//! member view: linked member, switch and re-authentication (ADR 0005).
+//! member view: linked member, switch and re-authentication.
 
 use axum::Json;
 use axum::extract::State;
@@ -82,13 +82,13 @@ pub struct MeResponse {
     linked_member: Option<LinkedMemberDto>,
     /// Member view of an admin: who switching back returns to.
     switched_from: Option<SwitchedFromDto>,
-    /// The private category (spec 0007 Q7): present only for accounts
-    /// that may unlock it (the category is on, and a member has the
+    /// The private category: present only for accounts that may
+    /// unlock it (the category is on, and a member has the
     /// entitlement, or an admin). Absent for everybody else.
     private_category: Option<PrivateCategory>,
     /// Admins: until when actions that need a fresh re-authentication run
-    /// without asking again (spec 0005 M10 2); absent when not elevated.
-    /// The UI asks before opening such an action's dialog (spec 0008 ADM-34).
+    /// without asking again; absent when not elevated. The UI asks before
+    /// opening such an action's dialog.
     elevated_until: Option<DateTime<Utc>>,
 }
 
@@ -608,16 +608,16 @@ pub struct ElevateRequest {
 pub struct ElevateResponse {
     /// Elevated until then: from a member view, `POST /api/v1/auth/switch`
     /// back to admin works; in an admin session, the actions that need a
-    /// fresh re-authentication do (spec 0005 M10 2).
+    /// fresh re-authentication do.
     elevated_until: DateTime<Utc>,
 }
 
 /// Re-authenticate as the admin (password, plus TOTP when on), rotating the
 /// session token, for five minutes. From a member view this allows
 /// switching back to the admin account; in an admin session it allows the
-/// actions that need a fresh re-authentication (spec 0005 M10 2: adopting
-/// an existing service account, switching account writes live, resuming
-/// them, approving a held plan).
+/// actions that need a fresh re-authentication (adopting an existing
+/// service account, switching account writes live, resuming them, approving
+/// a held plan).
 #[utoipa::path(post, path = "/api/v1/auth/elevate", tag = "auth",
     request_body = ElevateRequest,
     responses(
