@@ -359,8 +359,8 @@ export function DataTable<T>({
                               'max-md:before:type-data max-md:before:text-xs max-md:before:text-text-3 max-md:before:content-[attr(data-label)]',
                             i === 0 && 'max-md:text-base max-md:font-medium',
                             // Actions span the card's width on phones.
-                            // (The selection checkbox keeps its size; its hit area grows by itself.)
-                            'max-md:[&_a]:min-h-11 max-md:[&_button:not([role=checkbox])]:min-h-11',
+                            // (The selection checkbox and switches keep their size; their hit area grows by itself.)
+                            'max-md:[&_a]:min-h-11 max-md:[&_button:not([role=checkbox]):not([role=switch])]:min-h-11',
                             column.className,
                           )}
                         >

@@ -165,13 +165,11 @@
       "dropped": "The change was discarded before its check finished; nothing was applied."
     },
     "detail": {
-      "mode": "Mode",
-      "modeProbe": "Probe only",
-      "modeLive": "Live",
       "capabilities": "Capabilities",
       "noCapabilities": "none yet",
       "created": "Added",
-      "minVersion": "Requires version {{min}} or newer"
+      "minVersion": "Requires version {{min}} or newer",
+      "writes": "Writes"
     },
     "delete": {
       "title": "Remove {{name}}?",
@@ -221,28 +219,6 @@
       "requests": "requests",
       "accounts": "accounts",
       "libraries": "libraries"
-    },
-    "writes": {
-      "inAccounts": "Account writes: see Accounts",
-      "readOnly": "Read only",
-      "heldCount_one": "{{count}} approved title waits here",
-      "heldCount_other": "{{count}} approved titles wait here",
-      "label": "Writes to {{name}}",
-      "on": "On",
-      "paused": "Paused",
-      "chip": "Writes paused",
-      "pausedBy": "Paused by {{name}} {{when}}",
-      "pausedToast": "Writes to {{name}} paused. Approved requests wait.",
-      "resumedToast": "Writes to {{name}} resumed. Held requests go out now.",
-      "confirmTitle": "Resume writes to {{name}}?",
-      "confirmDescription_one": "{{count}} approved title will go to {{name}} now:",
-      "confirmDescription_other": "{{count}} approved titles will go to {{name}} now:",
-      "confirmMore": "+ {{count}} more",
-      "confirmStopsOnly": "Held stops will go to {{name}} now:",
-      "confirmStops": "Starr only turns off monitoring it switched on in {{name}}.",
-      "stopLine": "Stop monitoring",
-      "confirmResume": "Resume and send",
-      "confirmCancel": "Cancel"
     },
     "confirmAddress": {
       "lead": "{{name}} is the source of categories with settings picked from it. With the new URL:",
@@ -572,8 +548,7 @@
         "source": "No suitable source connected. Add Radarr (movies), Sonarr (series), Lidarr (music) or Whisparr v3 (NSFW) under Services.",
         "consume": "No Jellyfin or Emby connected. Add one under Services to show members where to watch."
       },
-      "noPublicUrl": "No public URL: members get no \"Open in\" link here. Set one under Services.",
-      "writesPaused": "Writes paused: Starr sends nothing to this source, approved requests wait. Resume under Services."
+      "noPublicUrl": "No public URL: members get no \"Open in\" link here. Set one under Services."
     },
     "followCap": {
       "title": "Follows",
@@ -1299,13 +1274,6 @@
       "chooseFor": "Link {{name}}"
     },
     "writes": {
-      "title": "Account writes",
-      "mode": {
-        "planOnly": "Plan only",
-        "live": "Live",
-        "paused": "Paused"
-      },
-      "heldChip": "Waits for you",
       "totp": {
         "title": "Two-factor authentication first",
         "you": "Going live, resuming and approving need two-factor authentication for every active admin. Set it up for your account first.",
@@ -1321,12 +1289,10 @@
         "overCap_other": "Waits for you: {{count}} steps disable accounts or take libraries away, more than {{cap}} per run.",
         "overCapRecent_one": "Waits for you: {{count}} more step that disables, deletes or takes libraries away, after {{recent}} in the last hour; more than {{cap}} within an hour.",
         "overCapRecent_other": "Waits for you: {{count}} more steps that disable, delete or take libraries away, after {{recent}} in the last hour; more than {{cap}} within an hour.",
-        "execute": "Live: the next run applies the plan below in {{name}}.",
-        "inSync": "Live: {{name}} matches the plan."
+        "execute": "On: the next run applies the plan below in {{name}}.",
+        "inSync": "On: {{name}} matches the plan."
       },
-      "liveBy": "Live since {{when}} ({{name}})",
-      "pausedBy": "Paused by {{name}} {{when}}",
-      "pausedAuto": "Paused automatically {{when}}: an active admin had no two-factor authentication",
+      "liveBy": "On since {{when}} ({{name}})",
       "lastRun": "Last live run {{when}}",
       "pause": "Pause writes",
       "action": {
@@ -1536,8 +1502,6 @@
     "writes": {
       "sourceTitle": "{{service}} writes paused",
       "accountsTitle": "{{service}} account writes paused",
-      "pausedBy": "Paused by {{name}} {{when}}.",
-      "pausedAuto": "Paused automatically {{when}}: an admin without two-step verification was added or turned it off.",
       "heldIntro_one": "{{count}} approved request waits until you resume:",
       "heldIntro_other": "{{count}} approved requests wait until you resume:",
       "stopsIntro_one": "{{count}} stop (turn off monitoring) waits as well.",
@@ -1575,5 +1539,39 @@
     "openGone": "Nothing waits for this any more.",
     "itemsCount_one": "{{count}} item",
     "itemsCount_other": "{{count}} items"
+  },
+  "writes": {
+    "title": "Writes",
+    "state": {
+      "planOnly": "Plan only",
+      "live": "On",
+      "paused": "Paused"
+    },
+    "waiting": "Waits for you ({{count}})",
+    "reason": {
+      "held_one": "{{count}} approved title or stop waits until you resume",
+      "held_other": "{{count}} approved titles or stops wait until you resume",
+      "planHeld": "A plan waits for your approval",
+      "planHeldAndFailed": "A plan waits for your approval, and account writes failed",
+      "writeFailed_one": "{{count}} account write failed",
+      "writeFailed_other": "{{count}} account writes failed"
+    },
+    "readOnly": "Read only",
+    "label": "Writes to {{name}}",
+    "pausedBy": "Paused by {{name}} {{when}}",
+    "pausedAuto": "Paused automatically {{when}}: an admin without two-step verification was added or turned it off",
+    "openPlan": "Open plan",
+    "openPlanFor": "Open the plan for {{name}}",
+    "pausedToast": "Writes to {{name}} paused. Approved requests wait.",
+    "resumedToast": "Writes to {{name}} resumed. Held requests go out now.",
+    "confirmTitle": "Resume writes to {{name}}?",
+    "confirmDescription_one": "{{count}} approved title will go to {{name}} now:",
+    "confirmDescription_other": "{{count}} approved titles will go to {{name}} now:",
+    "confirmMore": "+ {{count}} more",
+    "confirmStopsOnly": "Held stops will go to {{name}} now:",
+    "confirmStops": "Starr only turns off monitoring it switched on in {{name}}.",
+    "stopLine": "Stop monitoring",
+    "confirmResume": "Resume and send",
+    "confirmCancel": "Cancel"
   }
 }

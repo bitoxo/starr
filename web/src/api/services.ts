@@ -155,8 +155,3 @@ export function useFetchHeld() {
   const client = useQueryClient()
   return (id: number) => client.fetchQuery({ ...heldQuery(id), staleTime: 0 })
 }
-
-/** What waits at a paused source, for the count beside its writes switch. */
-export function useHeld(id: number, enabled: boolean) {
-  return useQuery({ ...heldQuery(id), enabled })
-}

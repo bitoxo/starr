@@ -187,6 +187,7 @@ export function usePauseAccountWrites(serviceId: number) {
     onSuccess: (plan) => {
       client.setQueryData(planKey(serviceId), plan)
       void client.invalidateQueries({ queryKey: attentionKey })
+      void client.invalidateQueries({ queryKey: ['services'] })
     },
   })
 }

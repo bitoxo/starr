@@ -134,10 +134,40 @@ function attention(items: AttentionItem[]): AdminAttention {
 const INCEPTION = request(1, 7, 'Inception', [])
 const THRONES = request(2, 8, 'Game of Thrones', [1, 2])
 
+/** The services of the paused items, with their writes as the server derives them. */
+const SERVICES = [
+  {
+    id: 4,
+    name: 'Lidarr',
+    adapterType: 'lidarr',
+    writes: {
+      kind: 'source',
+      state: 'paused',
+      pausedAt: '2026-11-04T10:00:00Z',
+      pausedBy: 'root',
+      automatic: false,
+      waiting: { count: 2, reason: 'held' },
+    },
+  },
+  {
+    id: 6,
+    name: 'Jellyfin',
+    adapterType: 'jellyfin',
+    writes: {
+      kind: 'accounts',
+      state: 'paused',
+      pausedAt: '2026-11-07T08:00:00Z',
+      pausedBy: null,
+      automatic: true,
+    },
+  },
+]
+
 function serve(items: AttentionItem[]) {
   let current = attention(items)
   api.GET.mockImplementation((path: string) => {
     if (path === '/api/v1/admin/attention') return Promise.resolve(ok(current))
+    if (path === '/api/v1/services') return Promise.resolve(ok(SERVICES))
     if (path === '/api/v1/categories') return Promise.resolve(ok([]))
     return Promise.resolve(ok([]))
   })
@@ -370,6 +400,9 @@ describe('Inbox', () => {
     const paused = await screen.findByRole('region', { name: /^Paused/ })
     expect(within(paused).getByText('Lidarr writes paused')).toBeTruthy()
     expect(within(paused).getByText('Mira Okafor – Sundial')).toBeTruthy()
+    // The same writes state as on every admin page.
+    expect(await within(paused).findByText('Waits for you (2)')).toBeTruthy()
+    expect(within(paused).getByText(/Paused by root/)).toBeTruthy()
     fireEvent.click(within(paused).getByRole('button', { name: 'Resume Lidarr writes' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Mira Okafor – Sundial')).toBeTruthy()
@@ -380,6 +413,24 @@ describe('Inbox', () => {
         body: { paused: false },
       }),
     )
+  })
+
+  it('still lists a paused source when the services cannot be read', async () => {
+    serve([HELD])
+    const served = api.GET.getMockImplementation() as (path: string) => Promise<unknown>
+    api.GET.mockImplementation((path: string) =>
+      path === '/api/v1/services'
+        ? Promise.resolve({
+            data: undefined,
+            error: { code: 'internal' },
+            response: new Response(null, { status: 500 }),
+          })
+        : served(path),
+    )
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const paused = await screen.findByRole('region', { name: /^Paused/ })
+    expect(within(paused).getByText('Lidarr writes paused')).toBeTruthy()
+    expect(within(paused).getByRole('button', { name: 'Resume Lidarr writes' })).toBeTruthy()
   })
 
   it('says why account writes paused by themselves and when they may resume', async () => {
@@ -405,7 +456,7 @@ describe('Inbox', () => {
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
     const paused = await screen.findByRole('region', { name: /^Paused/ })
     expect(within(paused).getByText('Jellyfin account writes paused')).toBeTruthy()
-    expect(within(paused).getByText(/Paused automatically/)).toBeTruthy()
+    expect(await within(paused).findByText(/Paused automatically/)).toBeTruthy()
     expect(within(paused).getByText(/until lea turns on two-step/)).toBeTruthy()
     expect(within(paused).queryByRole('button', { name: /Resume/ })).toBeNull()
   })

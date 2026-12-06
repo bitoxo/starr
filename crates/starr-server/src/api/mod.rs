@@ -37,6 +37,7 @@ mod setup;
 mod system;
 mod title_facts;
 mod totp;
+mod writes;
 
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;

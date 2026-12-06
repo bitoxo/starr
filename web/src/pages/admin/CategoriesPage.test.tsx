@@ -311,4 +311,48 @@ describe('CategoriesPage', () => {
     expect(screen.getByRole('heading', { name: 'Source' })).toBeTruthy()
     expect(screen.queryByText(/Requests come with phase/)).toBeNull()
   })
+
+  it('shows the writes of the source and of servers with accounts in one control', async () => {
+    const base = api.GET.getMockImplementation()
+    const adult = {
+      ...category('adult', false),
+      source: { id: 9, serviceId: 5, serviceName: 'Whisparr', adapterType: 'whisparr' },
+    }
+    api.GET.mockImplementation((path: string, init: unknown) => {
+      if (path === '/api/v1/categories') return Promise.resolve(ok([adult]))
+      if (path === '/api/v1/services') {
+        return Promise.resolve(
+          ok([
+            {
+              id: 5,
+              name: 'Whisparr',
+              adapterType: 'whisparr',
+              writes: {
+                kind: 'source',
+                state: 'paused',
+                pausedAt: '2026-12-06T09:00:00Z',
+                pausedBy: 'root',
+                automatic: false,
+              },
+            },
+            {
+              id: 2,
+              name: 'Emby',
+              adapterType: 'emby',
+              publicUrl: 'https://emby.example',
+              writes: { kind: 'accounts', state: 'live', automatic: false },
+            },
+          ]),
+        )
+      }
+      return base?.(path, init)
+    })
+    renderCategories('adult')
+    // Paused and resumed right here, no detour to Services.
+    const toggle = await screen.findByRole('switch', { name: 'Writes to Whisparr' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText('Paused')).toBeTruthy()
+    expect(screen.getByText('On')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Open the plan for Emby' })).toBeTruthy()
+  })
 })
