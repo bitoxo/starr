@@ -564,16 +564,27 @@ async fn paused_writes_hold_approved_requests_until_resumed() {
 
     let res = s.admin(put(&writes_path, json!({ "paused": true }))).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
-    assert!(res.body["writesPausedAt"].is_string());
-    assert_eq!(res.body["writesPausedBy"], common::ADMIN_USER);
+    assert_eq!(res.body["writes"]["kind"], "source");
+    assert_eq!(res.body["writes"]["state"], "paused");
+    assert!(res.body["writes"]["pausedAt"].is_string());
+    assert_eq!(res.body["writes"]["pausedBy"], common::ADMIN_USER);
+    assert_eq!(res.body["writes"]["automatic"], false);
+    assert_eq!(
+        res.body["writes"]["waiting"],
+        Value::Null,
+        "nothing held yet"
+    );
     let service = s
         .admin(get(&format!("/api/v1/services/{}", s.radarr)))
         .await;
-    assert!(service.body["writesPausedAt"].is_string());
+    assert_eq!(service.body["writes"]["state"], "paused");
     // Pausing again changes nothing and is not logged twice.
     let again = s.admin(put(&writes_path, json!({ "paused": true }))).await;
     assert_eq!(again.status, StatusCode::OK, "{}", again.raw);
-    assert_eq!(again.body["writesPausedAt"], res.body["writesPausedAt"]);
+    assert_eq!(
+        again.body["writes"]["pausedAt"],
+        res.body["writes"]["pausedAt"]
+    );
 
     // Approval still works; the acquisition is held.
     let noah = s.request_movie(&s.noah).await;
@@ -607,6 +618,26 @@ async fn paused_writes_hold_approved_requests_until_resumed() {
     assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.raw);
     let res = s.admin(get("/api/v1/services/999/held")).await;
     assert_eq!(res.code(), "services.not_found");
+    // The service says what waits there, with the same count as the Inbox.
+    let service = s
+        .admin(get(&format!("/api/v1/services/{}", s.radarr)))
+        .await;
+    assert_eq!(
+        service.body["writes"]["waiting"],
+        json!({ "count": 1, "reason": "held" }),
+        "{}",
+        service.raw
+    );
+    let attention = s.admin(get("/api/v1/admin/attention")).await;
+    let item = attention.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == format!("held:{}", s.radarr))
+        .unwrap_or_else(|| panic!("{}", attention.raw));
+    let inbox = item["writes"]["held"]["total"].as_u64().unwrap()
+        + item["writes"]["held"]["stopTotal"].as_u64().unwrap();
+    assert_eq!(service.body["writes"]["waiting"]["count"], inbox);
 
     // A held acquisition is not failed: the retry does not bypass the pause.
     let id = acquisitions.body[0]["id"].as_i64().unwrap();
@@ -632,6 +663,19 @@ async fn paused_writes_hold_approved_requests_until_resumed() {
         .await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
     assert_eq!(res.code(), "sources.not_a_source");
+    // Read-only services have no writes.
+    let res = s.admin(get(&format!("/api/v1/services/{}", tmdb.0))).await;
+    assert_eq!(
+        res.body["writes"],
+        json!({
+            "kind": "none",
+            "state": null,
+            "waiting": null,
+            "pausedAt": null,
+            "pausedBy": null,
+            "automatic": false,
+        })
+    );
     let res = s
         .admin(put(
             "/api/v1/services/999/writes-paused",
@@ -643,8 +687,10 @@ async fn paused_writes_hold_approved_requests_until_resumed() {
     // Resuming sends the held acquisition out.
     let res = s.admin(put(&writes_path, json!({ "paused": false }))).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
-    assert_eq!(res.body["writesPausedAt"], Value::Null);
-    assert_eq!(res.body["writesPausedBy"], Value::Null);
+    assert_eq!(res.body["writes"]["state"], "live");
+    assert_eq!(res.body["writes"]["pausedAt"], Value::Null);
+    assert_eq!(res.body["writes"]["pausedBy"], Value::Null);
+    assert_eq!(res.body["writes"]["waiting"], Value::Null);
     assert_eq!(s.submit_jobs().await, 1, "resume enqueues requests.submit");
     let acquisitions = s.admin(get("/api/v1/admin/acquisitions")).await;
     assert_eq!(acquisitions.body[0]["held"], false);

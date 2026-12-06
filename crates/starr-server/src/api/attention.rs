@@ -14,14 +14,12 @@ use axum::Json;
 use axum::extract::State;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use starr_core::adapters::Capability;
 use starr_core::categories::has_request_flow;
 use starr_core::members::Category;
 use starr_core::provisioning::WritesMode;
 use starr_core::requests::AcquisitionState;
 use starr_db::members::MemberFilter;
 use starr_db::requests::RequestFilter;
-use starr_worker::adapters;
 use utoipa::ToSchema;
 
 use super::account_writes::{
@@ -36,6 +34,7 @@ use super::requests::{
     AcquisitionDto, AdminRequest, UnlistedAlbumDto, admin_requests, source_target, unlisted_albums,
 };
 use super::services::{HeldAcquisitions, held_acquisitions};
+use super::writes::WritesKind;
 use crate::AppState;
 use crate::auth::{AdminSession, Session};
 
@@ -508,11 +507,9 @@ async fn paused_writes(
         let Some(paused_at) = service.writes_paused_at else {
             continue;
         };
-        let automatic =
-            service.writes_paused_by.as_deref() == Some(starr_worker::provisioning::AUTO_PAUSE_BY);
-        let paused_by = service.writes_paused_by.clone().filter(|_| !automatic);
-        let is_source = adapters::descriptor(&service.adapter_type)
-            .is_some_and(|d| d.capabilities.contains(&Capability::Requests));
+        let (paused_by, automatic) =
+            super::writes::paused_by_admin(service.writes_paused_by.as_deref());
+        let is_source = super::writes::kind_of(&service.adapter_type) == WritesKind::Source;
         let (kind, writes) = if is_source {
             let held = held_acquisitions(state, service.id, adult).await?;
             let kind = if held.total > 0 || held.stop_total > 0 {

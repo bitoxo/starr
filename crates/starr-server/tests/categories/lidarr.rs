@@ -73,7 +73,7 @@ async fn lidarr_becomes_the_music_source_with_a_metadata_profile() {
     assert_eq!(service.body["capabilities"], json!(["requests"]));
     // Like every source, Lidarr starts with writes going out; the admin
     // can pause them as for Radarr and Sonarr.
-    assert_eq!(service.body["writesPausedAt"], Value::Null);
+    assert_eq!(service.body["writes"]["state"], "live");
     let paused = env
         .send(put(
             &format!("/api/v1/services/{id}/writes-paused"),
@@ -81,7 +81,7 @@ async fn lidarr_becomes_the_music_source_with_a_metadata_profile() {
         ))
         .await;
     assert_eq!(paused.status, StatusCode::OK, "{}", paused.raw);
-    assert!(paused.body["writesPausedAt"].is_string(), "{}", paused.raw);
+    assert_eq!(paused.body["writes"]["state"], "paused", "{}", paused.raw);
 
     let categories = env.send(get("/api/v1/categories")).await;
     let music = categories

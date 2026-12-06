@@ -50,6 +50,8 @@ import { Label } from '@/components/ui/label'
 import { required } from '@/lib/validation'
 import { cn } from '@/lib/utils'
 
+import { WritesControl } from './WritesControl'
+
 const baseUrl = z
   .string()
   .trim()
@@ -561,10 +563,10 @@ function ServiceFacts({
           : t('services.detail.noCapabilities')}
       </dd>
       <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
-        {t('services.detail.mode')}
+        {t('services.detail.writes')}
       </dt>
       <dd className="text-text">
-        {service.mode === 'probe' ? t('services.detail.modeProbe') : t('services.detail.modeLive')}
+        <WritesControl service={service} action={false} />
       </dd>
       <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
         {t('services.columns.lastCheck')}

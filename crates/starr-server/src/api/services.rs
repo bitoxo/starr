@@ -12,7 +12,7 @@ use chrono::{DateTime, Utc};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use starr_core::adapters::{AdapterDescriptor, Capability, SecretClass};
+use starr_core::adapters::{AdapterDescriptor, SecretClass};
 use starr_core::categories::{RoleKind, SourceSettings};
 use starr_core::jobs::{JobKind, Trigger};
 use starr_db::audit::{ActorKind, AuditEntry};
@@ -26,6 +26,7 @@ use utoipa::ToSchema;
 
 use super::common::{self, CategoryDto, ConfirmRequired, Effect};
 use super::error::{ApiError, ErrorBody};
+use super::writes::{AccountsWaiting, ServiceWrites, writes_of};
 use crate::AppState;
 use crate::auth::AdminSession;
 
@@ -33,14 +34,6 @@ const NAME_MAX_CHARS: usize = 64;
 // TMDB read access tokens are JWTs of a few hundred characters.
 const API_KEY_MAX_CHARS: usize = 1024;
 const BASE_URL_MAX_CHARS: usize = 2048;
-
-/// Whether Starr only checks the connection (`probe`) or acts on the service.
-#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum ServiceMode {
-    Probe,
-    Live,
-}
 
 /// A connected service. The API key is never returned.
 #[derive(Debug, Serialize, ToSchema)]
@@ -54,7 +47,6 @@ pub struct Service {
     /// Address members reach the service's web client at, for "open in"
     /// links (Jellyfin, Emby); absent: links use `baseUrl`.
     public_url: Option<String>,
-    mode: ServiceMode,
     /// Version reported by the service at the last check that reached it.
     detected_version: Option<String>,
     /// Capabilities offered, from the last successful check.
@@ -66,12 +58,12 @@ pub struct Service {
     /// `unknown`, `credentials_unreadable`, `adapter_unknown`); absent when
     /// it succeeded.
     last_error: Option<String>,
-    /// Sources: since when writes are paused. While paused, Starr adds,
-    /// monitors and searches nothing there; approved requests wait (held)
-    /// until the writes are resumed. Absent while writes go out.
-    writes_paused_at: Option<DateTime<Utc>>,
-    /// Username of the admin who paused the writes.
-    writes_paused_by: Option<String>,
+    /// What Starr writes there, whether that is on, and what waits for an
+    /// admin. Sources: while paused, Starr adds, monitors and searches
+    /// nothing there; approved requests wait (held) until the writes are
+    /// resumed. Media servers: account writes, plan only until an admin
+    /// goes live.
+    writes: ServiceWrites,
     /// A changed URL or credential that is not in use yet: it is checked
     /// first and applied only if the check passes. Absent when none waits.
     candidate: Option<ServiceCandidate>,
@@ -106,36 +98,31 @@ impl From<CandidateState> for ServiceCandidate {
     }
 }
 
-impl TryFrom<ServiceInstance> for Service {
-    type Error = ApiError;
-
-    fn try_from(s: ServiceInstance) -> Result<Self, ApiError> {
-        let mode = match s.mode.as_str() {
-            "probe" => ServiceMode::Probe,
-            "live" => ServiceMode::Live,
-            other => {
-                tracing::error!(mode = other, service = s.id, "unknown service mode");
-                return Err(ApiError::Internal);
-            }
-        };
-        Ok(Self {
+impl Service {
+    fn new(s: ServiceInstance, writes: ServiceWrites) -> Self {
+        Self {
             id: s.id,
             adapter_type: s.adapter_type,
             name: s.name,
             base_url: s.base_url,
             public_url: s.public_url,
-            mode,
             detected_version: s.detected_version,
             capabilities: s.capabilities,
             last_check_at: s.last_check_at,
             last_error: s.last_error,
-            writes_paused_at: s.writes_paused_at,
-            writes_paused_by: s.writes_paused_by,
+            writes,
             candidate: s.candidate.map(ServiceCandidate::from),
             created_at: s.created_at,
             updated_at: s.updated_at,
-        })
+        }
     }
+}
+
+/// One service as the API shows it, with its writes.
+async fn dto(state: &AppState, s: ServiceInstance) -> Result<Service, ApiError> {
+    let accounts = AccountsWaiting::load(state, std::slice::from_ref(&s)).await?;
+    let writes = writes_of(state, &s, &accounts).await?;
+    Ok(Service::new(s, writes))
 }
 
 /// A service with the check job that was queued for it.
@@ -630,12 +617,13 @@ pub async fn list_services(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<Service>>, ApiError> {
     let services = state.db.list_services().await?;
-    Ok(Json(
-        services
-            .into_iter()
-            .map(Service::try_from)
-            .collect::<Result<_, _>>()?,
-    ))
+    let accounts = AccountsWaiting::load(&state, &services).await?;
+    let mut out = Vec::with_capacity(services.len());
+    for s in services {
+        let writes = writes_of(&state, &s, &accounts).await?;
+        out.push(Service::new(s, writes));
+    }
+    Ok(Json(out))
 }
 
 /// One service instance.
@@ -653,7 +641,7 @@ pub async fn get_service(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<Service>, ApiError> {
-    Ok(Json(load(&state, id).await?.try_into()?))
+    Ok(Json(dto(&state, load(&state, id).await?).await?))
 }
 
 /// Connect a service: stores it with the API key sealed and queues a check.
@@ -735,7 +723,7 @@ pub async fn create_service(
     Ok((
         StatusCode::ACCEPTED,
         Json(ServiceWithCheck {
-            service: created.try_into()?,
+            service: dto(&state, created).await?,
             job_id: Some(job_id),
         }),
     ))
@@ -892,7 +880,7 @@ pub async fn update_service(
         None
     };
     Ok(Ok(Json(ServiceWithCheck {
-        service: updated.try_into()?,
+        service: dto(&state, updated).await?,
         job_id,
     })))
 }
@@ -935,7 +923,7 @@ pub async fn discard_candidate(
         )
         .await?;
     }
-    Ok(Json(load(&state, id).await?.try_into()?))
+    Ok(Json(dto(&state, load(&state, id).await?).await?))
 }
 
 /// Remove a service from Starr. The service itself is not touched.
@@ -1028,9 +1016,7 @@ pub async fn set_writes_paused(
     Json(body): Json<SetWritesPaused>,
 ) -> Result<Json<Service>, ApiError> {
     let current = load(&state, id).await?;
-    let is_source = adapters::descriptor(&current.adapter_type)
-        .is_some_and(|d| d.capabilities.contains(&Capability::Requests));
-    if !is_source {
+    if super::writes::kind_of(&current.adapter_type) != super::writes::WritesKind::Source {
         return Err(ApiError::Validation("sources.not_a_source"));
     }
     let paused_by = body.paused.then_some(admin.0.subject.username.as_str());
@@ -1053,7 +1039,7 @@ pub async fn set_writes_paused(
             super::requests::enqueue_submit(&state).await?;
         }
     }
-    Ok(Json(updated.try_into()?))
+    Ok(Json(dto(&state, updated).await?))
 }
 
 /// How many held titles the resume confirmation names.

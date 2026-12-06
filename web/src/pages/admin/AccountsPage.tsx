@@ -123,7 +123,7 @@ export default function AccountsPage() {
       {withAccounts.length > 0 && !selected && <AccountMatrixView />}
       {selected && (
         <>
-          <AccountPlanPanel serviceId={selected.id} serviceName={selected.name} />
+          <AccountPlanPanel service={selected} />
           <h2 className="type-display mb-3 text-lg font-semibold text-text">
             {t('accounts.inventoryTitle', { name: selected.name })}
           </h2>

@@ -22,7 +22,6 @@ pub struct ServiceInstance {
     pub base_url: String,
     /// Address members reach the web client at, for links; `None`: `base_url`.
     pub public_url: Option<String>,
-    pub mode: String,
     pub detected_version: Option<String>,
     pub capabilities: Vec<String>,
     pub last_check_at: Option<DateTime<Utc>>,
@@ -189,7 +188,6 @@ struct Row {
     name: String,
     base_url: String,
     public_url: Option<String>,
-    mode: String,
     detected_version: Option<String>,
     capabilities: Option<String>,
     last_check_at: Option<DateTime<Utc>>,
@@ -207,7 +205,7 @@ struct Row {
 /// The columns read into [`Row`], as a literal for `concat!`.
 macro_rules! columns {
     () => {
-        "id, adapter_type, name, base_url, public_url, mode, detected_version, capabilities, \
+        "id, adapter_type, name, base_url, public_url, detected_version, capabilities, \
          last_check_at, last_error, writes_paused_at, writes_paused_by, pending_at, \
          pending_base_url, pending_credential_sealed IS NOT NULL AS pending_credential, \
          pending_error, created_at, updated_at"
@@ -230,7 +228,6 @@ impl TryFrom<Row> for ServiceInstance {
             name: row.name,
             base_url: row.base_url,
             public_url: row.public_url,
-            mode: row.mode,
             detected_version: row.detected_version,
             capabilities,
             last_check_at: row.last_check_at,
@@ -818,7 +815,6 @@ mod tests {
     async fn create_list_get_delete() {
         let db = Database::open_in_memory().await.unwrap();
         let created = radarr(&db, "Movies").await;
-        assert_eq!(created.mode, "probe");
         assert_eq!(created.detected_version, None);
         assert_eq!(created.capabilities, Vec::<String>::new());
         assert_eq!(db.list_services().await.unwrap(), vec![created.clone()]);

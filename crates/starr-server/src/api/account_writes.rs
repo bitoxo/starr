@@ -467,19 +467,7 @@ pub(crate) async fn account_attention(state: &AppState) -> Result<AccountAttenti
             conflicts.extend(conflict_of(at, entry, &accounts));
             deviations.extend(deviation_of(at, entry));
         }
-        let recent = state.db.recent_destructive_writes(id, now).await?;
-        let dto = writes_dto(&writes, Some((&plan, &stored.fingerprint)), recent, now);
-        if let (NextDto::Held, Some(reason)) = (dto.next, dto.hold_reason) {
-            held.push(HeldPlan {
-                service_id: id,
-                service_name: name,
-                reason,
-                destructive: plan.executable_steps().1,
-                cap: DESTRUCTIVE_CAP,
-                recent,
-                computed_at: stored.computed_at,
-            });
-        }
+        held.extend(held_plan_of(state, (id, name), &writes, &stored, &plan, now).await?);
     }
     let failures = state
         .db
@@ -517,6 +505,52 @@ pub(crate) async fn account_attention(state: &AppState) -> Result<AccountAttenti
         deviations,
         stale_libraries,
     })
+}
+
+/// The stored `plan` of instance (id, name) if it waits for an admin's
+/// approval (the Inbox's held plans and the service's writes).
+async fn held_plan_of(
+    state: &AppState,
+    (id, name): (i64, String),
+    writes: &AccountWrites,
+    stored: &starr_db::service_accounts::StoredPlan,
+    plan: &Plan,
+    now: DateTime<Utc>,
+) -> Result<Option<HeldPlan>, ApiError> {
+    let recent = state.db.recent_destructive_writes(id, now).await?;
+    let dto = writes_dto(writes, Some((plan, &stored.fingerprint)), recent, now);
+    let (NextDto::Held, Some(reason)) = (dto.next, dto.hold_reason) else {
+        return Ok(None);
+    };
+    Ok(Some(HeldPlan {
+        service_id: id,
+        service_name: name,
+        reason,
+        destructive: plan.executable_steps().1,
+        cap: DESTRUCTIVE_CAP,
+        recent,
+        computed_at: stored.computed_at,
+    }))
+}
+
+/// Whether the stored plan of account instance `id` waits for an admin's
+/// approval: the same decision as the Inbox's held plans, for one instance.
+pub(crate) async fn plan_held(state: &AppState, id: i64) -> Result<bool, ApiError> {
+    let Some(writes) = state.db.account_writes(id).await? else {
+        return Ok(false);
+    };
+    let Some(stored) = state.db.account_plan(id).await? else {
+        return Ok(false);
+    };
+    let Ok(plan) = serde_json::from_str::<Plan>(&stored.plan) else {
+        return Ok(false);
+    };
+    let now = state.clock.now();
+    Ok(
+        held_plan_of(state, (id, String::new()), &writes, &stored, &plan, now)
+            .await?
+            .is_some(),
+    )
 }
 
 /// The conflict of one plan entry on instance (id, name) for `username`.

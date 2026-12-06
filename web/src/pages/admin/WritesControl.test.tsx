@@ -1,0 +1,154 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { Service } from '@/api/services'
+import type { ServiceWrites } from '@/lib/writes'
+import { ok, renderWithProviders } from '@/test/render'
+
+import { WritesControl } from './WritesControl'
+
+const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn() }))
+vi.mock('@/api/client', () => ({ api }))
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
+
+const NONE: ServiceWrites = {
+  kind: 'none',
+  state: null,
+  waiting: null,
+  pausedAt: null,
+  pausedBy: null,
+  automatic: false,
+}
+
+function service(id: number, name: string, writes: Partial<ServiceWrites>) {
+  return { id, name, writes: { ...NONE, ...writes } } as Pick<Service, 'id' | 'name' | 'writes'>
+}
+
+const radarrOn = service(1, 'Radarr', { kind: 'source', state: 'live' })
+const radarrPaused = service(1, 'Radarr', {
+  kind: 'source',
+  state: 'paused',
+  pausedAt: '2026-12-06T09:00:00Z',
+  pausedBy: 'root',
+  waiting: { count: 3, reason: 'held' },
+})
+
+describe('WritesControl', () => {
+  beforeEach(() => {
+    api.GET.mockReset()
+    api.PUT.mockReset()
+    toast.mockReset()
+    toast.error.mockReset()
+  })
+
+  it('says read only for services Starr never writes to', () => {
+    renderWithProviders(<WritesControl service={service(5, 'TMDB', {})} />)
+    expect(screen.getByText('Read only')).toBeTruthy()
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
+  it('shows a source that is on with a switch to pause it', async () => {
+    api.PUT.mockResolvedValue(ok(radarrPaused))
+    renderWithProviders(<WritesControl service={radarrOn} />)
+    expect(screen.getByText('On')).toBeTruthy()
+    const toggle = screen.getByRole('switch', { name: 'Writes to Radarr' })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/services/{id}/writes-paused', {
+        params: { path: { id: 1 } },
+        body: { paused: true },
+      }),
+    )
+  })
+
+  it('shows a paused source, who paused it and what waits, leading to the Inbox', () => {
+    renderWithProviders(<WritesControl service={radarrPaused} />)
+    expect(screen.getByText('Paused')).toBeTruthy()
+    expect(screen.getByText(/Paused by root/)).toBeTruthy()
+    const waits = screen.getByRole('link', { name: /Waits for you \(3\)/ })
+    expect(waits.getAttribute('href')).toBe('/admin/inbox?open=held%3A1')
+    expect(
+      screen.getByRole('switch', { name: 'Writes to Radarr' }).getAttribute('aria-checked'),
+    ).toBe('false')
+  })
+
+  it('shows account writes as plan only, on or paused, with the way to the plan', () => {
+    const { unmount } = renderWithProviders(
+      <WritesControl service={service(7, 'Jellyfin', { kind: 'accounts', state: 'planOnly' })} />,
+    )
+    expect(screen.getByText('Plan only')).toBeTruthy()
+    // Account writes are confirmed with the plan in view, never switched here.
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(
+      screen.getByRole('link', { name: 'Open the plan for Jellyfin' }).getAttribute('href'),
+    ).toBe('/admin/media/accounts?service=7')
+    unmount()
+    renderWithProviders(
+      <WritesControl
+        service={service(7, 'Jellyfin', {
+          kind: 'accounts',
+          state: 'live',
+          waiting: { count: 2, reason: 'planHeld' },
+        })}
+      />,
+    )
+    expect(screen.getByText('On')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Waits for you \(2\)/ }).getAttribute('href')).toBe(
+      '/admin/inbox?open=plan%3A7',
+    )
+  })
+
+  it('names an automatic pause without an admin', () => {
+    renderWithProviders(
+      <WritesControl
+        service={service(7, 'Jellyfin', {
+          kind: 'accounts',
+          state: 'paused',
+          pausedAt: '2026-12-06T09:00:00Z',
+          automatic: true,
+        })}
+      />,
+    )
+    expect(screen.getByText('Paused')).toBeTruthy()
+    expect(screen.getByText(/Paused automatically/)).toBeTruthy()
+  })
+
+  it('shows only the state where the page brings its own action', () => {
+    renderWithProviders(<WritesControl service={radarrPaused} action={false} waitingLink={false} />)
+    expect(screen.getByText('Paused')).toBeTruthy()
+    expect(screen.getByText('Waits for you (3)')).toBeTruthy()
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('says so when pausing fails and keeps the writes on', async () => {
+    api.PUT.mockResolvedValue({
+      data: undefined,
+      error: { code: 'internal' },
+      response: new Response(null, { status: 500 }),
+    })
+    renderWithProviders(<WritesControl service={radarrOn} />)
+    fireEvent.click(screen.getByRole('switch', { name: 'Writes to Radarr' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('names failed writes beside a held plan', () => {
+    renderWithProviders(
+      <WritesControl
+        service={service(7, 'Jellyfin', {
+          kind: 'accounts',
+          state: 'live',
+          waiting: { count: 3, reason: 'planHeld' },
+        })}
+      />,
+    )
+    expect(
+      screen.getByRole('link', {
+        name: 'Waits for you (3): A plan waits for your approval, and account writes failed',
+      }),
+    ).toBeTruthy()
+  })
+})

@@ -25,7 +25,10 @@ async fn adding_radarr_checks_it_in_the_background_and_shows_the_result() {
     let id = service["id"].as_i64().unwrap();
     let job_id = res.body["jobId"].as_i64().unwrap();
     assert_eq!(service["baseUrl"], radarr.uri(), "trailing slash removed");
-    assert_eq!(service["mode"], "probe");
+    // No probe/live mode any more: one writes model for every service.
+    assert!(service.get("mode").is_none(), "{service}");
+    assert_eq!(service["writes"]["kind"], "source");
+    assert_eq!(service["writes"]["state"], "live");
     assert_eq!(service["lastCheckAt"], Value::Null);
 
     // Stored sealed, not in plaintext.

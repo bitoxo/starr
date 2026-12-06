@@ -9,22 +9,16 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { useJobRun } from '@/api/runs'
 import { useApiErrorMessage } from '@/api/errors'
 import {
-  type HeldAcquisitions,
-  type HeldTitle,
   type Service,
   useCheckService,
   useDiscardCandidate,
-  useFetchHeld,
-  useHeld,
   useServiceTypes,
   useServices,
-  useSetWritesPaused,
 } from '@/api/services'
 import { PageHeader } from '@/components/AppShell'
 import { type Column, DataTable } from '@/components/DataTable'
@@ -32,16 +26,6 @@ import { EmptyState } from '@/components/EmptyState'
 import { ServiceStatusChip } from '@/components/ServiceStatusChip'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import { focusElement } from '@/lib/returnFocus'
@@ -50,6 +34,7 @@ import { useUrlSort } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
 import { DeleteServiceDialog, ServiceFormDialog } from './ServiceDialogs'
+import { WritesControl } from './WritesControl'
 
 export default function ServicesPage() {
   const { t } = useTranslation(['admin', 'common'])
@@ -72,8 +57,6 @@ export default function ServicesPage() {
 
   const type = (id: string) => types.data?.find((ty) => ty.typeId === id)
   const typeName = (id: string) => type(id)?.displayName ?? id
-  const has = (id: string, capability: string) =>
-    type(id)?.capabilities.includes(capability) ?? false
   const addButton = (
     <Button variant="primary" onClick={() => setDialog({ open: true })}>
       <PlusIcon aria-hidden />
@@ -165,20 +148,7 @@ export default function ServicesPage() {
       id: 'writes',
       header: t('services.columns.writes'),
       className: 'w-56 min-w-56',
-      cell: (service) =>
-        has(service.adapterType, 'requests') ? (
-          <WritesToggle service={service} />
-        ) : has(service.adapterType, 'accounts') ? (
-          // Account writes live with the plan they apply (interim).
-          <Link
-            to={`/admin/media/accounts?service=${service.id}`}
-            className="rounded-control text-sm text-text-2 underline decoration-line underline-offset-2 hover:text-text"
-          >
-            {t('services.writes.inAccounts')}
-          </Link>
-        ) : (
-          <span className="text-sm text-text-3">{t('services.writes.readOnly')}</span>
-        ),
+      cell: (service) => <WritesControl service={service} />,
     },
     {
       id: 'actions',
@@ -373,180 +343,6 @@ function IconAction({
         <TooltipContent>{label}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
-  )
-}
-
-/**
- * Writes to a source on or paused. While paused, approved requests wait as held; resuming sends
- * them out.
- */
-function WritesToggle({ service }: { service: Service }) {
-  const { t } = useTranslation('admin')
-  const errorMessage = useApiErrorMessage()
-  const setPaused = useSetWritesPaused()
-  const fetchHeld = useFetchHeld()
-  const [checking, setChecking] = useState(false)
-  // Held titles waiting for the admin's confirmation before resuming.
-  const [confirm, setConfirm] = useState<HeldAcquisitions | null>(null)
-  const paused = service.writesPausedAt != null
-  // How much waits there, right at the switch (interim until one writes model).
-  const held = useHeld(service.id, paused).data
-
-  const apply = async (on: boolean) => {
-    try {
-      await setPaused.mutateAsync({ id: service.id, paused: !on })
-      setConfirm(null)
-      toast(
-        t(on ? 'services.writes.resumedToast' : 'services.writes.pausedToast', {
-          name: service.name,
-        }),
-      )
-    } catch (err) {
-      toast.error(errorMessage(err))
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2 text-sm text-text-2">
-        <Switch
-          checked={!paused}
-          disabled={setPaused.isPending || checking}
-          aria-label={t('services.writes.label', { name: service.name })}
-          onCheckedChange={async (on) => {
-            if (!on) return apply(false)
-            // Only ask when resuming sends something out.
-            setChecking(true)
-            try {
-              const held = await fetchHeld(service.id)
-              if (held.total > 0 || held.stopTotal > 0) setConfirm(held)
-              else await apply(true)
-            } catch (err) {
-              toast.error(errorMessage(err))
-            } finally {
-              setChecking(false)
-            }
-          }}
-        />
-        <ResumeWritesDialog
-          name={service.name}
-          held={confirm}
-          pending={setPaused.isPending}
-          onConfirm={() => apply(true)}
-          onCancel={() => setConfirm(null)}
-        />
-        {paused ? (
-          <StatusChip tone="warn">{t('services.writes.chip')}</StatusChip>
-        ) : (
-          t('services.writes.on')
-        )}
-      </div>
-      {paused && held && held.total > 0 && (
-        <span className="text-xs text-warn">
-          {t('services.writes.heldCount', { count: held.total })}
-        </span>
-      )}
-      {paused && service.writesPausedAt && (
-        <span className="text-xs text-text-3" title={formatDateTime(service.writesPausedAt)}>
-          {t('services.writes.pausedBy', {
-            name: service.writesPausedBy ?? '–',
-            when: formatRelative(service.writesPausedAt),
-          })}
-        </span>
-      )}
-    </div>
-  )
-}
-
-/** "Severance S03", "The Matrix", "Radiohead – OK Computer": a held title as one line. */
-function heldLabel(title: HeldTitle): string {
-  if (title.album) return `${title.title} – ${title.album}`
-  return title.season != null
-    ? `${title.title} S${String(title.season).padStart(2, '0')}`
-    : title.title
-}
-
-/**
- * Confirms resuming writes when approved titles or stops are held (a stop turns off the monitoring
- * Starr switched on for a title nobody wants any more).
- */
-export function ResumeWritesDialog({
-  name,
-  held,
-  pending,
-  onConfirm,
-  onCancel,
-}: {
-  /** The source's name. */
-  name: string
-  held: HeldAcquisitions | null
-  pending: boolean
-  onConfirm: () => void
-  onCancel: () => void
-}) {
-  const { t } = useTranslation('admin')
-  const more = held ? held.total - held.preview.length : 0
-  const moreStops = held ? held.stopTotal - held.stops.length : 0
-  return (
-    <Dialog open={held !== null} onOpenChange={(open) => !open && !pending && onCancel()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('services.writes.confirmTitle', { name })}</DialogTitle>
-          <DialogDescription>
-            {held && held.total > 0
-              ? t('services.writes.confirmDescription', { count: held.total, name })
-              : t('services.writes.confirmStopsOnly', { name })}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          {held && held.total > 0 && (
-            <ul className="flex flex-col gap-1.5 rounded-card border border-line bg-night-0 px-4 py-3 text-base text-text">
-              {held.preview.map((title) => (
-                <li key={`${title.title}-${title.year}-${title.season}`} className="truncate">
-                  {heldLabel(title)}
-                </li>
-              ))}
-              {more > 0 && (
-                <li className="text-text-3">{t('services.writes.confirmMore', { count: more })}</li>
-              )}
-            </ul>
-          )}
-          {held && held.stopTotal > 0 && (
-            <div className="flex flex-col gap-2">
-              <p className="text-sm text-text-2">
-                {t('services.writes.confirmStops', { count: held.stopTotal, name })}
-              </p>
-              <ul className="flex flex-col gap-1.5 rounded-card border border-line bg-night-0 px-4 py-3 text-base text-text">
-                {held.stops.map((title) => (
-                  <li
-                    key={`stop-${title.title}-${title.year}-${title.season}`}
-                    className="flex items-baseline gap-2 truncate"
-                  >
-                    <span className="type-data shrink-0 text-xs text-text-3 uppercase">
-                      {t('services.writes.stopLine')}
-                    </span>
-                    <span className="truncate">{heldLabel(title)}</span>
-                  </li>
-                ))}
-                {moreStops > 0 && (
-                  <li className="text-text-3">
-                    {t('services.writes.confirmMore', { count: moreStops })}
-                  </li>
-                )}
-              </ul>
-            </div>
-          )}
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="ghost" disabled={pending} onClick={onCancel}>
-            {t('services.writes.confirmCancel')}
-          </Button>
-          <Button variant="primary" disabled={pending} onClick={onConfirm}>
-            {t('services.writes.confirmResume')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }
 

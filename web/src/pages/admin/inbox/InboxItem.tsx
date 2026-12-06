@@ -25,7 +25,7 @@ import {
   useRejectRequests,
   useRetryAcquisition,
 } from '@/api/requests'
-import { type HeldTitle, useSetWritesPaused } from '@/api/services'
+import { useServices, useSetWritesPaused } from '@/api/services'
 import { RequiredMark } from '@/components/FormField'
 import { PosterThumb } from '@/components/PosterThumb'
 import { StatusChip } from '@/components/StatusChip'
@@ -34,10 +34,11 @@ import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { formatRelative } from '@/lib/format'
 import { PRIVATE_TOAST_PREFIX } from '@/lib/privateGate'
 import { cn } from '@/lib/utils'
+import { heldLabel } from '@/lib/writes'
 
 import { ConfirmPlanDialog } from '../AccountWrites'
 import { requestLabel, useApprovalFeedback } from '../approvals'
-import { ResumeWritesDialog } from '../ServicesPage'
+import { ResumeWritesDialog, WritesControl } from '../WritesControl'
 import { Actions } from './Actions'
 import { KIND, useCategoryLabel, useItemTitle } from './items'
 import { LibraryActions } from './LibraryActions'
@@ -106,13 +107,6 @@ export function ItemThumb({ item, large = false }: { item: AttentionItem; large?
       <Icon className="size-4.5" strokeWidth={1.75} />
     </span>
   )
-}
-
-function heldLabel(title: HeldTitle): string {
-  if (title.album) return `${title.title} – ${title.album}`
-  return title.season != null
-    ? `${title.title} S${String(title.season).padStart(2, '0')}`
-    : title.title
 }
 
 function Technical({ children }: { children: ReactNode }) {
@@ -321,15 +315,21 @@ export function ItemBody({ item }: { item: AttentionItem }) {
 
 function WritesBody({ writes }: { writes: PausedWrites }) {
   const { t } = useTranslation('admin')
-  const when = writes.pausedAt ? formatRelative(writes.pausedAt) : ''
   const held = writes.held
+  // The same writes state as on every admin page; the row brings its own action.
+  const services = useServices()
+  const service = services.data?.find((s) => s.id === writes.serviceId)
+  // The Inbox polls; when the item changes (more held, paused by Starr), so did the service.
+  const changed = `${writes.pausedAt}:${writes.automatic}:${held?.total}:${held?.stopTotal}`
+  const { refetch } = services
+  useEffect(() => {
+    void refetch()
+  }, [changed, refetch])
   const more = held ? held.total - held.preview.length : 0
   return (
-    <div className="text-sm text-text-2">
+    <div className="flex flex-col gap-1.5 text-sm text-text-2">
+      {service && <WritesControl service={service} action={false} waitingLink={false} />}
       <p>
-        {writes.automatic
-          ? t('inbox.writes.pausedAuto', { when })
-          : t('inbox.writes.pausedBy', { name: writes.pausedBy ?? '–', when })}{' '}
         {writes.kind === 'source'
           ? held && held.total > 0
             ? t('inbox.writes.heldIntro', { count: held.total })
@@ -339,7 +339,7 @@ function WritesBody({ writes }: { writes: PausedWrites }) {
           : t('inbox.writes.accountsWait')}
       </p>
       {held && held.total > 0 && (
-        <ul className="mt-2 grid gap-1 text-text">
+        <ul className="grid gap-1 text-text">
           {held.preview.map((h, i) => (
             <li key={i} className="flex items-center gap-2 truncate">
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-text-3" />
@@ -350,18 +350,16 @@ function WritesBody({ writes }: { writes: PausedWrites }) {
         </ul>
       )}
       {held && held.total > 0 && held.stopTotal > 0 && (
-        <p className="mt-1">{t('inbox.writes.stopsIntro', { count: held.stopTotal })}</p>
+        <p>{t('inbox.writes.stopsIntro', { count: held.stopTotal })}</p>
       )}
       {writes.kind === 'accounts' &&
         (writes.canResume ? (
-          <p className="mt-2 flex items-center gap-1.5 text-text">
+          <p className="flex items-center gap-1.5 text-text">
             <CircleCheckIcon aria-hidden className="size-4 text-ok" />
             {t('inbox.writes.cleared')}
           </p>
         ) : (
-          <p className="mt-2">
-            {t('inbox.writes.waitsFor', { names: writes.adminsWithoutTotp.join(', ') })}
-          </p>
+          <p>{t('inbox.writes.waitsFor', { names: writes.adminsWithoutTotp.join(', ') })}</p>
         ))}
     </div>
   )

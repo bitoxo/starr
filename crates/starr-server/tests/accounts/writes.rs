@@ -36,6 +36,27 @@ async fn plan(env: &Env, id: i64) -> Value {
     res.body
 }
 
+/// The service's writes, as every admin page shows them.
+async fn service_writes(env: &Env, id: i64) -> Value {
+    let res = env.send(get(&format!("/api/v1/services/{id}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    res.body["writes"].clone()
+}
+
+/// Inbox items about the account writes of service `id`.
+async fn inbox_items(env: &Env, id: i64) -> usize {
+    let res = env.send(get("/api/v1/admin/attention")).await;
+    res.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| {
+            (i["kind"] == "account_plan_held" && i["plan"]["serviceId"] == id)
+                || (i["kind"] == "account_failed" && i["accountFailure"]["serviceId"] == id)
+        })
+        .count()
+}
+
 fn confirm(id: i64, fingerprint: &Value) -> super::common::Req {
     post(
         &format!("/api/v1/services/{id}/account-plan/confirm"),
@@ -77,6 +98,17 @@ async fn going_live_pausing_and_resuming_confirm_exactly_the_plan_shown() {
     assert_eq!(shown["writes"]["next"], "planOnly");
     assert_eq!(shown["writes"]["cap"], 5);
     assert_eq!(shown["counts"]["libraries"], 1);
+    assert_eq!(
+        service_writes(&env, id).await,
+        json!({
+            "kind": "accounts",
+            "state": "planOnly",
+            "waiting": null,
+            "pausedAt": null,
+            "pausedBy": null,
+            "automatic": false,
+        })
+    );
     env.send(post("/api/v1/jobs/accounts.reconcile/trigger", json!({})))
         .await;
     env.drain().await;
@@ -106,6 +138,7 @@ async fn going_live_pausing_and_resuming_confirm_exactly_the_plan_shown() {
     assert_eq!(res.body["writes"]["liveBy"], "root");
     assert_eq!(res.body["writes"]["approved"], true);
     assert_eq!(res.body["writes"]["next"], "execute");
+    assert_eq!(service_writes(&env, id).await["state"], "live");
     env.drain().await;
     let writes = fake.writes().await;
     assert_eq!(writes.len(), 1, "{writes:?}");
@@ -126,6 +159,11 @@ async fn going_live_pausing_and_resuming_confirm_exactly_the_plan_shown() {
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     assert_eq!(res.body["writes"]["mode"], "paused");
     assert_eq!(res.body["writes"]["pausedBy"], "root");
+    let writes = service_writes(&env, id).await;
+    assert_eq!(writes["state"], "paused");
+    assert_eq!(writes["pausedBy"], "root");
+    assert_eq!(writes["automatic"], false);
+    assert!(writes["pausedAt"].is_string());
     let res = env
         .send(post(
             &format!("/api/v1/members/{}/suspend", alex.id),
@@ -194,6 +232,13 @@ async fn held_plans_and_failed_writes_need_the_admin() {
     assert_eq!(failure["username"], "alex");
     assert_eq!(failure["code"], "transient");
     assert_eq!(failure["serviceId"], id);
+    let writes = service_writes(&env, id).await;
+    assert_eq!(writes["state"], "live");
+    assert_eq!(
+        writes["waiting"],
+        json!({ "count": 1, "reason": "writeFailed" })
+    );
+    assert_eq!(inbox_items(&env, id).await, 1);
 
     // The service is back, but the last complete live run was two hours
     // ago (the approval was used then): the next write waits.
@@ -212,6 +257,23 @@ async fn held_plans_and_failed_writes_need_the_admin() {
     let waiting = plan(&env, id).await;
     assert_eq!(waiting["writes"]["next"], "held");
     assert_eq!(waiting["writes"]["holdReason"], "noRecentRun");
+    // The held plan and the failed write wait, as in the Inbox.
+    let writes = service_writes(&env, id).await;
+    assert_eq!(
+        writes["waiting"],
+        json!({ "count": 2, "reason": "planHeld" })
+    );
+    assert_eq!(inbox_items(&env, id).await, 2);
+    // The list says the same as the single service.
+    let list = env.send(get("/api/v1/services")).await;
+    let listed = list
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == id)
+        .unwrap_or_else(|| panic!("{}", list.raw));
+    assert_eq!(listed["writes"], writes);
     env.send(post("/api/v1/jobs/accounts.reconcile/trigger", json!({})))
         .await;
     env.drain().await;
@@ -233,6 +295,7 @@ async fn held_plans_and_failed_writes_need_the_admin() {
             "staleLibraries": [],
         })
     );
+    assert_eq!(service_writes(&env, id).await["waiting"], Value::Null);
 }
 
 /// A new admin without two-step verification pauses live account writes by
@@ -276,6 +339,10 @@ async fn automatic_pauses_show_their_reason_and_offer_resume_once_cleared() {
     assert_eq!(paused["writes"]["pausedBy"], Value::Null);
     assert_eq!(paused["writes"]["adminsWithoutTotp"], json!(["lea"]));
     assert_eq!(paused["writes"]["canResume"], false);
+    let writes = service_writes(&env, id).await;
+    assert_eq!(writes["state"], "paused");
+    assert_eq!(writes["automatic"], true);
+    assert_eq!(writes["pausedBy"], Value::Null);
 
     // Lea removed again: the writes stay paused, but may be resumed now.
     let res = env

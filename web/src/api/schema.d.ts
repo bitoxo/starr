@@ -5340,7 +5340,6 @@ export interface components {
        *     it succeeded.
        */
       lastError?: string | null
-      mode: components['schemas']['ServiceMode']
       name: string
       /**
        * @description Address members reach the service's web client at, for "open in"
@@ -5350,14 +5349,13 @@ export interface components {
       /** Format: date-time */
       updatedAt: string
       /**
-       * Format: date-time
-       * @description Sources: since when writes are paused. While paused, Starr adds,
-       *     monitors and searches nothing there; approved requests wait (held)
-       *     until the writes are resumed. Absent while writes go out.
+       * @description What Starr writes there, whether that is on, and what waits for an
+       *     admin. Sources: while paused, Starr adds, monitors and searches
+       *     nothing there; approved requests wait (held) until the writes are
+       *     resumed. Media servers: account writes, plan only until an admin
+       *     goes live.
        */
-      writesPausedAt?: string | null
-      /** @description Username of the admin who paused the writes. */
-      writesPausedBy?: string | null
+      writes: components['schemas']['ServiceWrites']
     }
     /**
      * @description A changed URL or credential waiting for its check. The credential itself
@@ -5400,11 +5398,6 @@ export interface components {
       /** Format: int64 */
       serviceId: number
     }
-    /**
-     * @description Whether Starr only checks the connection (`probe`) or acts on the service.
-     * @enum {string}
-     */
-    ServiceMode: 'probe' | 'live'
     /** @description An adapter type this Starr build can connect. */
     ServiceType: {
       capabilities: string[]
@@ -5440,6 +5433,27 @@ export interface components {
        */
       jobId?: number | null
       service: components['schemas']['Service']
+    }
+    /** @description The writes of one service, in one shape for every kind. */
+    ServiceWrites: {
+      /**
+       * @description Starr paused them by itself: an active admin has no two-step
+       *     verification.
+       */
+      automatic: boolean
+      kind: components['schemas']['WritesKind']
+      /**
+       * Format: date-time
+       * @description Since when the writes are paused; absent unless `paused`.
+       */
+      pausedAt?: string | null
+      /**
+       * @description The admin who paused them; absent unless `paused`, and when Starr
+       *     paused them itself (`automatic`).
+       */
+      pausedBy?: string | null
+      state?: components['schemas']['WritesState'] | null
+      waiting?: components['schemas']['WritesWaiting'] | null
     }
     /** @description One login session of an account. */
     SessionDto: {
@@ -5976,6 +5990,11 @@ export interface components {
       username?: string | null
     }
     /**
+     * @description Why something waits for an admin.
+     * @enum {string}
+     */
+    WaitingReason: 'held' | 'planHeld' | 'writeFailed'
+    /**
      * @description Where to watch a title in the category's provider region (data from
      *     `JustWatch`, credited through the details' attributions).
      */
@@ -5987,6 +6006,25 @@ export interface components {
       logo?: string | null
       name: string
       region: string
+    }
+    /**
+     * @description What Starr writes to a service.
+     * @enum {string}
+     */
+    WritesKind: 'source' | 'accounts' | 'none'
+    /**
+     * @description Whether the writes go out.
+     * @enum {string}
+     */
+    WritesState: 'planOnly' | 'live' | 'paused'
+    /** @description What waits for an admin. */
+    WritesWaiting: {
+      /**
+       * Format: int32
+       * @description Always more than 0.
+       */
+      count: number
+      reason: components['schemas']['WaitingReason']
     }
   }
   responses: never

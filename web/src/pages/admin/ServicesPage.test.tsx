@@ -17,16 +17,22 @@ const SONARR: Service = {
   name: 'Sonarr',
   baseUrl: 'http://sonarr:8989',
   publicUrl: null,
-  mode: 'live',
   detectedVersion: '4.0.20',
   capabilities: ['requests'],
   lastCheckAt: '2026-11-02T10:00:00Z',
   lastError: null,
-  writesPausedAt: '2026-11-02T09:00:00Z',
-  writesPausedBy: 'root',
+  writes: {
+    kind: 'source',
+    state: 'paused',
+    pausedAt: '2026-11-02T09:00:00Z',
+    pausedBy: 'root',
+    automatic: false,
+  },
   createdAt: '2026-11-01T10:00:00Z',
   updatedAt: '2026-11-02T09:00:00Z',
 }
+
+const LIVE: Service['writes'] = { kind: 'source', state: 'live', automatic: false }
 
 const TYPES = [
   { typeId: 'sonarr', displayName: 'Sonarr', capabilities: ['requests'] },
@@ -48,7 +54,7 @@ describe('Services: resuming writes', () => {
     api.GET.mockReset()
     api.PUT.mockReset()
     toast.error.mockReset()
-    api.PUT.mockResolvedValue(ok({ ...SONARR, writesPausedAt: null, writesPausedBy: null }))
+    api.PUT.mockResolvedValue(ok({ ...SONARR, writes: LIVE }))
   })
 
   it('resumes at once when nothing is held', async () => {
@@ -154,8 +160,7 @@ describe('Services: resuming writes', () => {
 describe('Services: a change that was not applied', () => {
   const failed: Service = {
     ...SONARR,
-    writesPausedAt: null,
-    writesPausedBy: null,
+    writes: LIVE,
     candidate: {
       baseUrl: 'http://sonarr.lan:8989',
       credential: true,
@@ -209,5 +214,42 @@ describe('Services: a change that was not applied', () => {
     expect(await screen.findByText('Checking a change…')).toBeTruthy()
     expect(screen.queryByText('Change not applied')).toBeNull()
     expect(screen.getByRole('button', { name: 'Discard the change to Sonarr' })).toBeTruthy()
+  })
+})
+
+describe('Services: one writes model', () => {
+  it('shows every kind of service in the same words, without a probe mode', async () => {
+    const jellyfin: Service = {
+      ...SONARR,
+      id: 3,
+      adapterType: 'jellyfin',
+      name: 'Jellyfin',
+      capabilities: ['accounts'],
+      writes: { kind: 'accounts', state: 'planOnly', automatic: false },
+    }
+    const tmdb: Service = {
+      ...SONARR,
+      id: 4,
+      adapterType: 'tmdb',
+      name: 'TMDB',
+      capabilities: ['metadata'],
+      writes: { kind: 'none', automatic: false },
+    }
+    const sonarr: Service = {
+      ...SONARR,
+      writes: { ...SONARR.writes, waiting: { count: 7, reason: 'held' } },
+    }
+    api.GET.mockImplementation((path: string) => {
+      if (path === '/api/v1/services') return Promise.resolve(ok([sonarr, jellyfin, tmdb]))
+      if (path === '/api/v1/service-types') return Promise.resolve(ok(TYPES))
+      return Promise.resolve(ok([]))
+    })
+    renderWithProviders(<ServicesPage />)
+    expect(await screen.findByText('Paused')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Waits for you \(7\)/ })).toBeTruthy()
+    expect(screen.getByText('Plan only')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Open the plan for Jellyfin' })).toBeTruthy()
+    expect(screen.getByText('Read only')).toBeTruthy()
+    expect(screen.queryByText('Probe only')).toBeNull()
   })
 })

@@ -48,6 +48,7 @@ import {
   SourceSettingsForm,
 } from './CategoryForms'
 import { RoleLibraries } from './LibraryPicker'
+import { WritesControl } from './WritesControl'
 
 const SECTIONS = ['services', 'discover', 'source', 'follows'] as const
 type Section = (typeof SECTIONS)[number]
@@ -386,7 +387,8 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
   const pick = (kind: RoleKind, taken: number[]) =>
     candidates(services, types, category, kind, taken)
   const source = settings.source
-  const sourcePaused = services.some((s) => s.id === source?.serviceId && s.writesPausedAt != null)
+  const serviceOf = (id: number) => services.find((s) => s.id === id)
+  const sourceService = source ? serviceOf(source.serviceId) : undefined
 
   return (
     <div className="flex flex-col divide-y divide-line">
@@ -433,7 +435,6 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
               type={typeName(source.adapterType)}
               badge={
                 <>
-                  {sourcePaused && <StatusChip tone="warn">{t('services.writes.chip')}</StatusChip>}
                   {/* Nothing to switch to: disabled, with the reason. */}
                   <Button
                     variant="ghost"
@@ -451,14 +452,7 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
                   </Button>
                 </>
               }
-              note={
-                sourcePaused && (
-                  <p role="note" className="flex items-start gap-2 text-sm text-warn">
-                    <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
-                    {t('categories.roles.writesPaused')}
-                  </p>
-                )
-              }
+              note={sourceService && <WritesControl service={sourceService} />}
               onRemove={() =>
                 run(async () => {
                   try {
@@ -488,6 +482,7 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
             type={typeName(c.adapterType)}
             note={
               <div className="flex flex-col gap-2">
+                <ConsumerWrites service={serviceOf(c.serviceId)} />
                 <RoleLibraries category={category} consumer={c} />
                 {services.some((s) => s.id === c.serviceId && !s.publicUrl) && (
                   <p role="note" className="flex items-start gap-2 text-sm text-warn">
@@ -597,6 +592,12 @@ function RoleRow({ label, hint, children }: { label: string; hint: string; child
       <div className="flex flex-col gap-2">{children}</div>
     </div>
   )
+}
+
+/** Account writes of a media server the category watches in; nothing for one without accounts. */
+function ConsumerWrites({ service }: { service: Service | undefined }) {
+  if (service?.writes.kind !== 'accounts') return null
+  return <WritesControl service={service} />
 }
 
 function RoleItem({

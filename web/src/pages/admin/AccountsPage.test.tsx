@@ -13,7 +13,7 @@ const SERVICE = {
   name: 'Kino',
   adapterType: 'jellyfin',
   baseUrl: 'http://jf',
-  mode: 'live',
+  writes: { kind: 'accounts', state: 'planOnly', automatic: false },
   capabilities: ['accounts'],
   createdAt: '2026-11-01T12:00:00Z',
   updatedAt: '2026-11-01T12:00:00Z',

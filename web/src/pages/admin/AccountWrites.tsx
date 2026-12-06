@@ -6,9 +6,9 @@ import { toast } from 'sonner'
 
 import { type AccountPlan, useConfirmAccountPlan, usePauseAccountWrites } from '@/api/accounts'
 import { useApiErrorMessage } from '@/api/errors'
+import type { Service } from '@/api/services'
 import { useSession } from '@/auth/session'
 import { ElevationCancelled, useElevation } from '@/lib/elevation'
-import { StatusChip, type StatusTone } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -23,17 +23,12 @@ import { executableSteps } from '@/lib/accounts'
 import { formatDateTime, formatRelative } from '@/lib/format'
 
 import { StepList } from './AccountPlan'
+import { WritesControl } from './WritesControl'
 
 /** How many steps the confirmation names (counts, first five steps). */
 const PREVIEW = 5
 
 export type Confirming = 'goLive' | 'resume' | 'approve'
-
-const MODE_TONE: Record<AccountPlan['writes']['mode'], StatusTone> = {
-  planOnly: 'neutral',
-  live: 'ok',
-  paused: 'warn',
-}
 
 /**
  * Account writes of one media server: plan only until an admin goes live with the plan in view;
@@ -41,14 +36,9 @@ const MODE_TONE: Record<AccountPlan['writes']['mode'], StatusTone> = {
  * resuming and approving ask for the admin's password again and need two-factor authentication for
  * every active admin: until then the panel says who lacks it and leads the admin to set it up.
  */
-export function AccountWritesPanel({
-  plan,
-  serviceName,
-}: {
-  plan: AccountPlan
-  serviceName: string
-}) {
+export function AccountWritesPanel({ plan, service }: { plan: AccountPlan; service: Service }) {
   const { t } = useTranslation('admin')
+  const serviceName = service.name
   const errorMessage = useApiErrorMessage()
   const elevation = useElevation()
   const confirm = useConfirmAccountPlan(plan.serviceId)
@@ -95,15 +85,7 @@ export function AccountWritesPanel({
   return (
     <div className="flex flex-col gap-3 border-b border-line px-4 py-3 md:flex-row md:items-center md:justify-between">
       <div className="flex min-w-0 flex-col gap-1.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-semibold text-text">{t('accounts.writes.title')}</span>
-          <StatusChip tone={MODE_TONE[writes.mode]}>
-            {t(`accounts.writes.mode.${writes.mode}`)}
-          </StatusChip>
-          {writes.next === 'held' && (
-            <StatusChip tone="warn">{t('accounts.writes.heldChip')}</StatusChip>
-          )}
-        </div>
+        <WritesControl service={service} variant="full" action={false} />
         <p className="max-w-2xl text-sm text-text-2">
           <NextLine plan={plan} serviceName={serviceName} />
         </p>
@@ -214,25 +196,12 @@ function NextLine({ plan, serviceName }: { plan: AccountPlan; serviceName: strin
   }
 }
 
-/** Who switched the writes live or paused them, and the last live run. */
+/** Who switched the writes live, and the last live run (who paused them: `WritesControl`). */
 function WhoLine({ plan }: { plan: AccountPlan }) {
   const { t } = useTranslation('admin')
   const { writes } = plan
   const parts: { key: string; text: string; at: string }[] = []
-  if (writes.mode === 'paused' && writes.pausedAt) {
-    parts.push({
-      key: 'paused',
-      at: writes.pausedAt,
-      // `starr`: paused automatically while an admin had no TOTP.
-      text:
-        writes.pausedBy === 'starr'
-          ? t('accounts.writes.pausedAuto', { when: formatRelative(writes.pausedAt) })
-          : t('accounts.writes.pausedBy', {
-              name: writes.pausedBy ?? '–',
-              when: formatRelative(writes.pausedAt),
-            }),
-    })
-  } else if (writes.liveSince) {
+  if (writes.mode !== 'paused' && writes.liveSince) {
     parts.push({
       key: 'live',
       at: writes.liveSince,

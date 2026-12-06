@@ -10,6 +10,7 @@ import {
   type PlanStep,
   useAccountPlan,
 } from '@/api/accounts'
+import type { Service } from '@/api/services'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -175,14 +176,9 @@ function Counts({ plan }: { plan: Plan }) {
 }
 
 /** The stored plan of one media server: counts, then every member with something to show. */
-export function AccountPlanPanel({
-  serviceId,
-  serviceName,
-}: {
-  serviceId: number
-  serviceName: string
-}) {
+export function AccountPlanPanel({ service }: { service: Service }) {
   const { t } = useTranslation('admin')
+  const serviceId = service.id
   const plan = useAccountPlan(serviceId)
   if (plan.isPending) return null
   if (plan.isError || !plan.data) {
@@ -218,7 +214,7 @@ export function AccountPlanPanel({
         <p className="text-text-3">{t('accounts.plan.none')}</p>
       ) : (
         <div className="rounded-panel border border-line bg-night-1">
-          <AccountWritesPanel plan={data} serviceName={serviceName} />
+          <AccountWritesPanel plan={data} service={service} />
           <div className="border-b border-line px-4 py-3">
             <Counts plan={data} />
             {!data.complete && (
