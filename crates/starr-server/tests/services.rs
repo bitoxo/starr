@@ -96,7 +96,8 @@ async fn wrong_api_key_shows_credentials_invalid() {
         "credentials_invalid"
     );
 
-    // Fixing the key queues a new check and clears the old result.
+    // Fixing the key queues a check of the new key; the old one stays in
+    // use (with its result) until that check passes.
     elevate_in_place(&env.app, &env.admin).await;
     let res = env
         .send(patch(
@@ -106,8 +107,9 @@ async fn wrong_api_key_shows_credentials_invalid() {
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     assert!(res.body["jobId"].is_i64());
-    assert_eq!(res.body["service"]["lastError"], Value::Null);
-    assert_eq!(res.body["service"]["lastCheckAt"], Value::Null);
+    assert_eq!(res.body["service"]["lastError"], "credentials_invalid");
+    assert_eq!(res.body["service"]["candidate"]["credential"], true);
+    assert_eq!(res.body["service"]["candidate"]["baseUrl"], Value::Null);
     env.drain().await;
     let res = env.send(get(&format!("/api/v1/services/{id}"))).await;
     assert_eq!(res.body["lastError"], Value::Null);
@@ -150,7 +152,7 @@ async fn re_entering_the_key_after_a_lost_secret_key_clears_the_state() {
     ))
     .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
-    assert_eq!(res.body["service"]["lastError"], Value::Null);
+    assert_eq!(res.body["service"]["candidate"]["credential"], true);
     assert!(res.body["jobId"].is_i64());
     while worker
         .tick(&tokio_util::sync::CancellationToken::new())
@@ -269,7 +271,7 @@ async fn a_new_server_needs_the_key_again_and_an_elevation() {
     env.drain().await;
     assert!(elsewhere.received_requests().await.unwrap().is_empty());
 
-    // With the key it moves.
+    // With the key it moves, once the check against it passed.
     let res = env
         .send(patch(
             &url,
@@ -277,9 +279,12 @@ async fn a_new_server_needs_the_key_again_and_an_elevation() {
         ))
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
-    assert_eq!(res.body["service"]["baseUrl"], elsewhere.uri());
+    assert_eq!(res.body["service"]["baseUrl"], radarr.uri());
+    assert_eq!(res.body["service"]["candidate"]["baseUrl"], elsewhere.uri());
     env.drain().await;
     let service = env.send(get(&url)).await;
+    assert_eq!(service.body["baseUrl"], elsewhere.uri());
+    assert_eq!(service.body["candidate"], Value::Null);
     assert_eq!(service.body["lastError"], Value::Null, "{}", service.raw);
 
     // A path on the same origin keeps the stored key.
@@ -292,9 +297,111 @@ async fn a_new_server_needs_the_key_again_and_an_elevation() {
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     assert_eq!(
-        res.body["service"]["baseUrl"],
+        res.body["service"]["candidate"]["baseUrl"],
         format!("{same_origin}radarr")
     );
+}
+
+#[tokio::test]
+async fn a_change_that_fails_its_check_is_not_applied_and_can_be_discarded() {
+    let mut env = env().await;
+    let radarr = fake_radarr().await;
+    let res = env.create("Movies", &radarr.uri(), API_KEY).await;
+    let id = res.body["service"]["id"].as_i64().unwrap();
+    env.drain().await;
+    let url = format!("/api/v1/services/{id}");
+    let before = env.send(get(&url)).await;
+    env.elevate().await;
+
+    // A typo in the address (another path on the same server) with a new
+    // name: the name applies at once, the address waits for its check.
+    let typo = format!("{}/radar", radarr.uri());
+    let res = env
+        .send(patch(
+            &url,
+            json!({ "name": "Films", "baseUrl": typo, "apiKey": API_KEY }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert!(!res.raw.contains(API_KEY), "API key echoed: {}", res.raw);
+    let service = &res.body["service"];
+    assert_eq!(service["name"], "Films");
+    assert_eq!(service["baseUrl"], radarr.uri());
+    assert_eq!(service["lastCheckAt"], before.body["lastCheckAt"]);
+    assert_eq!(service["candidate"]["baseUrl"], typo);
+    assert_eq!(service["candidate"]["credential"], true);
+    assert_eq!(service["candidate"]["error"], Value::Null);
+    let job_id = res.body["jobId"].as_i64().unwrap();
+    // The pending key is stored sealed, never in plaintext.
+    let (sealed,): (Vec<u8>,) =
+        sqlx::query_as("SELECT pending_credential_sealed FROM service_instance WHERE id = ?")
+            .bind(id)
+            .fetch_one(env.app.state.db.pool())
+            .await
+            .unwrap();
+    assert!(
+        !sealed
+            .windows(API_KEY.len())
+            .any(|w| w == API_KEY.as_bytes())
+    );
+
+    env.drain().await;
+
+    // Not applied: the working connection stays, the change carries the error.
+    let res = env.send(get(&url)).await;
+    assert_eq!(res.body["baseUrl"], radarr.uri());
+    assert_eq!(res.body["lastError"], Value::Null);
+    assert_eq!(res.body["detectedVersion"], "6.4.4.10685");
+    assert_eq!(res.body["candidate"]["error"], "not_found", "{}", res.raw);
+    assert!(!res.raw.contains(API_KEY));
+    let runs = env.send(get(&format!("/api/v1/runs?jobId={job_id}"))).await;
+    assert_eq!(runs.body["runs"][0]["expectation"], "unmet");
+    let list = env.send(get("/api/v1/services")).await;
+    assert_eq!(list.body[0]["candidate"]["error"], "not_found");
+
+    // "Check now" checks the waiting change again as well.
+    let res = env.send(post(&format!("{url}/check"), json!({}))).await;
+    assert_eq!(res.status, StatusCode::ACCEPTED, "{}", res.raw);
+    let (queued,): (i64,) = sqlx::query_as("SELECT count(*) FROM job WHERE unique_key = ?")
+        .bind(format!("services.check:{id}:candidate"))
+        .fetch_one(env.app.state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(queued, 1);
+    env.drain().await;
+    let res = env.send(get(&url)).await;
+    assert_eq!(res.body["candidate"]["error"], "not_found");
+    assert_eq!(res.body["baseUrl"], radarr.uri());
+
+    // Discarding needs no elevation and keeps everything else.
+    let candidate_url = format!("{url}/candidate");
+    let res = env.send(delete(&candidate_url)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["candidate"], Value::Null);
+    assert_eq!(res.body["baseUrl"], radarr.uri());
+    assert_eq!(res.body["name"], "Films");
+    // A second discard is a no-op; an unknown service is 404.
+    let res = env.send(delete(&candidate_url)).await;
+    assert_eq!(res.status, StatusCode::OK);
+    let res = env.send(delete("/api/v1/services/999/candidate")).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    assert_eq!(res.code(), "services.not_found");
+
+    let audit = env.app.state.db.recent_audit(20).await.unwrap();
+    let discarded: Vec<_> = audit
+        .iter()
+        .filter(|e| e.action == "services.change_discarded")
+        .collect();
+    assert_eq!(discarded.len(), 1, "{audit:?}");
+    assert_eq!(discarded[0].target.as_deref(), Some("Films"));
+    let update = audit
+        .iter()
+        .find(|e| e.action == "services.update")
+        .unwrap();
+    let details = update.details.as_deref().unwrap();
+    assert!(details.contains("\"checkedFirst\":true"), "{details}");
+    assert!(!details.contains(API_KEY));
+    assert!(audit.iter().all(|e| e.action != "services.change_applied"));
 }
 
 #[tokio::test]

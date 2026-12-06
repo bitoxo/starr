@@ -802,8 +802,12 @@ async fn a_new_address_keeps_the_source_settings_unless_that_server_lacks_them()
         ))
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
-    assert_eq!(res.body["service"]["baseUrl"], moved.uri());
+    // Checked first: the new address applies (and its lists are read) once
+    // the check against it passed.
+    assert_eq!(res.body["service"]["baseUrl"], radarr.uri());
+    assert_eq!(res.body["service"]["candidate"]["baseUrl"], moved.uri());
     env.drain().await;
+    assert_eq!(env.send(get(&url)).await.body["baseUrl"], moved.uri());
     let after = movies(&env).await;
     assert_eq!(
         after["source"]["settings"]["qualityProfileId"], 4,

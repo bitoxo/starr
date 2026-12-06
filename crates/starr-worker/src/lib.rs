@@ -29,7 +29,7 @@ pub mod provisioning;
 mod requests;
 pub mod secrets;
 mod services;
-mod sources;
+pub mod sources;
 
 use std::future::Future;
 use std::sync::Arc;

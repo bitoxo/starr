@@ -635,6 +635,7 @@ mod tests {
                 base_url: None,
                 public_url: Some(Some("https://watch.example.com")),
                 credential: None,
+                candidate: None,
             },
             t0(),
         )
@@ -847,6 +848,7 @@ mod tests {
                 base_url: None,
                 public_url: Some(Some("https://watch.example.com")),
                 credential: None,
+                candidate: None,
             },
             t0(),
         )
@@ -1004,6 +1006,7 @@ mod tests {
                 base_url: None,
                 public_url: Some(Some("https://music.example.com")),
                 credential: None,
+                candidate: None,
             },
             t0(),
         )

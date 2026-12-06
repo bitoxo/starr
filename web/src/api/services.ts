@@ -12,7 +12,16 @@ export type UpdateServiceInput = components['schemas']['UpdateService']
 
 const SERVICES = ['services'] as const
 
-/** All service instances. Polls while an instance waits for its first check. */
+/** How long a change waiting for its check is polled for; a check takes seconds. */
+const CHANGE_POLL_MS = 2 * 60_000
+
+/** A change still waiting for its check, saved recently enough to be polled. */
+function checkingChange(service: Service): boolean {
+  const c = service.candidate
+  return c != null && c.error == null && Date.now() - Date.parse(c.since) < CHANGE_POLL_MS
+}
+
+/** All service instances. Polls while an instance waits for its first check or a change waits for its check. */
 export function useServices() {
   return useQuery({
     queryKey: SERVICES,
@@ -21,7 +30,7 @@ export function useServices() {
       return data
     },
     refetchInterval: (query) =>
-      query.state.data?.some((s) => s.lastCheckAt === null) ? 2_000 : false,
+      query.state.data?.some((s) => s.lastCheckAt === null || checkingChange(s)) ? 2_000 : false,
   })
 }
 
@@ -74,6 +83,25 @@ export function useDeleteService() {
       )
     },
     onSuccess: () => client.invalidateQueries({ queryKey: SERVICES }),
+  })
+}
+
+/** Drop a change that waits for (or failed) its check; the current settings stay. */
+export function useDiscardCandidate() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const data = await unwrap(
+        api.DELETE('/api/v1/services/{id}/candidate', {
+          params: { path: { id } },
+        }),
+      )
+      return data
+    },
+    onSuccess: (service) => {
+      client.setQueryData([...SERVICES, service.id], service)
+      return client.invalidateQueries({ queryKey: SERVICES })
+    },
   })
 }
 

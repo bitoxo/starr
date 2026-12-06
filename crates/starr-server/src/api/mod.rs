@@ -126,6 +126,7 @@ pub fn router() -> OpenApiRouter<AppState> {
             services::delete_service
         ))
         .routes(routes!(services::check_service))
+        .routes(routes!(services::discard_candidate))
         .routes(routes!(services::set_writes_paused))
         .routes(routes!(services::held))
         .routes(routes!(images::image))

@@ -6,7 +6,7 @@ import { fail, ok, renderWithProviders } from '@/test/render'
 
 import { DeleteServiceDialog, ServiceFormDialog } from './ServiceDialogs'
 
-const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() }))
+const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
 
 const TYPES = [
@@ -139,6 +139,130 @@ describe('Editing a source in use', () => {
     fireEvent.click(within(elevation).getByRole('button', { name: 'Confirm' }))
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+})
+
+describe('Changing the address of a working service', () => {
+  const radarr = {
+    id: 3,
+    adapterType: 'radarr',
+    name: 'Radarr',
+    baseUrl: 'http://radarr:7878',
+    publicUrl: null,
+    mode: 'probe',
+    detectedVersion: '6.4.4',
+    capabilities: ['requests'],
+    lastCheckAt: '2026-11-03T10:00:00Z',
+    lastError: null,
+    createdAt: '2026-11-03T10:00:00Z',
+    updatedAt: '2026-11-03T10:00:00Z',
+  } as unknown as Service
+  const types = [
+    {
+      typeId: 'radarr',
+      displayName: 'Radarr',
+      capabilities: ['requests'],
+      categories: ['movies'],
+      minVersion: '5.0.0.0',
+      needsCredential: true,
+      credential: 'api_key',
+      defaultBaseUrl: null,
+    },
+  ] satisfies ServiceType[]
+  const typo = 'http://radarr:7878/radar'
+  const waiting = {
+    ...radarr,
+    candidate: { baseUrl: typo, credential: false, error: null, since: '2026-12-06T10:00:00Z' },
+  }
+
+  /** The API after saving: the check job finished and the service reads as `after`. */
+  function serve(after: Service, outcome = after.candidate ? 'failed' : 'succeeded') {
+    api.GET.mockImplementation((path: string) => {
+      if (path === '/api/v1/service-types') return Promise.resolve(ok(types))
+      if (path === '/api/v1/runs')
+        return Promise.resolve(ok({ runs: [{ id: 41, state: 'succeeded', error: null }] }))
+      if (path === '/api/v1/runs/{id}')
+        return Promise.resolve(
+          ok({
+            id: 41,
+            state: 'succeeded',
+            report: { items: [{ outcome, detail: 'not applied: 404' }] },
+          }),
+        )
+      if (path === '/api/v1/services/{id}') return Promise.resolve(ok(after))
+      return Promise.resolve(ok([]))
+    })
+    api.PATCH.mockResolvedValue(ok({ service: waiting, jobId: 9 }))
+  }
+
+  async function saveTypo(onOpenChange = vi.fn()) {
+    renderWithProviders(
+      <ServiceFormDialog open onOpenChange={onOpenChange} service={radarr as never} />,
+    )
+    fireEvent.change(await screen.findByLabelText('URL'), { target: { value: typo } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    return onOpenChange
+  }
+
+  beforeEach(() => {
+    api.GET.mockReset()
+    api.PATCH.mockReset()
+    api.DELETE.mockReset()
+  })
+
+  it('says a failed change was not applied and discards it', async () => {
+    serve({ ...waiting, candidate: { ...waiting.candidate, error: 'not_found' } } as Service)
+    api.DELETE.mockResolvedValue(ok({ ...radarr }))
+    const onOpenChange = await saveTypo()
+    expect(
+      await screen.findByText('Not applied: Nothing answered at this URL. Check the URL base.'),
+    ).toBeTruthy()
+    expect(screen.getByText('The previous settings stay in use.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard change' }))
+    await waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith('/api/v1/services/{id}/candidate', {
+        params: { path: { id: 3 } },
+      }),
+    )
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+
+  it('goes back to the form with the change kept for editing', async () => {
+    serve({ ...waiting, candidate: { ...waiting.candidate, error: 'not_found' } } as Service)
+    await saveTypo()
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    const url = (await screen.findByLabelText('URL')) as HTMLInputElement
+    expect(url.value).toBe(typo)
+    expect(api.DELETE).not.toHaveBeenCalled()
+  })
+
+  it('reports a change that passed its check as applied', async () => {
+    serve({ ...radarr, baseUrl: typo, candidate: null } as Service)
+    await saveTypo()
+    expect(await screen.findByText('Change applied. Connected to Radarr 6.4.4.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Discard change' })).toBeNull()
+  })
+
+  it('does not claim a change dropped meanwhile was applied', async () => {
+    serve({ ...radarr, candidate: null } as Service, 'skipped')
+    await saveTypo()
+    expect(await screen.findByText(/discarded before its check finished/)).toBeTruthy()
+    expect(screen.queryByText(/Change applied/)).toBeNull()
+  })
+
+  it('edits on a change that waits for its check', async () => {
+    serve(radarr)
+    renderWithProviders(
+      <ServiceFormDialog
+        open
+        onOpenChange={vi.fn()}
+        service={{ ...waiting, candidate: { ...waiting.candidate, error: 'not_found' } } as never}
+      />,
+    )
+    const url = (await screen.findByLabelText('URL')) as HTMLInputElement
+    expect(url.value).toBe(typo)
   })
 })
 
