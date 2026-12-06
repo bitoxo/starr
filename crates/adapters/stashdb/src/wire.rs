@@ -1,9 +1,10 @@
 //! stash-box GraphQL documents and response shapes, and their mapping to
 //! the core catalog types. Only identifying and display fields are asked
 //! for (id, title, date, duration, studio, performers, images; no tags or
-//! fingerprints), plus a scene's `details` (its description) in
-//! `findScene` only. Required fields are not optional, so a changed shape
-//! fails as `Unknown`. Unknown fields are ignored.
+//! fingerprints), plus a scene's `details` (its description) and its
+//! performers' and studio's images in `findScene` only. Required fields
+//! are not optional, so a changed shape fails as `Unknown`. Unknown fields
+//! are ignored.
 //!
 //! Field names follow `graphql/schema` of stash-box (`types/scene.graphql`,
 //! `performer.graphql`, `studio.graphql`, `user.graphql`, `version.graphql`,
@@ -56,11 +57,14 @@ pub fn query_scenes() -> String {
     )
 }
 
-/// The scene page: the list fields plus `details`, which lists and search
-/// never ask for.
+/// The scene page: the list fields plus `details` and the performers' and
+/// studio's images, which lists and search never ask for (merged into
+/// the fragment's `studio` and `performers` selections).
 pub fn find_scene() -> String {
     format!(
-        "query FindScene($id: ID!) {{ findScene(id: $id) {{ ...SceneParts details }} }} {SCENE} {IMAGE}"
+        "query FindScene($id: ID!) {{ findScene(id: $id) {{ ...SceneParts details \
+         studio {{ images {{ ...ImageParts }} }} \
+         performers {{ performer {{ images {{ ...ImageParts }} }} }} }} }} {SCENE} {IMAGE}"
     )
 }
 
@@ -136,6 +140,11 @@ pub struct ImageWire {
 pub struct NamedWire {
     pub id: String,
     pub name: String,
+    /// `findScene` only. Optional because lists and search share this
+    /// shape without asking for it; missing on the scene page means no
+    /// image, not `Unknown`.
+    #[serde(default)]
+    pub images: Vec<ImageWire>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -287,6 +296,8 @@ fn named(kind: MediaKind, wire: NamedWire) -> Option<NamedRef> {
             id: uuid_text(id),
         },
         name: wire.name,
+        // As on the performer and studio pages.
+        image: first(&wire.images),
     })
 }
 
@@ -430,6 +441,23 @@ mod tests {
         assert!(find_scene().contains("details"));
         for document in [search_scenes(), query_scenes()] {
             assert!(!document.contains("details"), "{document}");
+        }
+    }
+
+    #[test]
+    fn only_the_scene_page_asks_for_portraits_and_logos() {
+        let scene = find_scene();
+        assert!(
+            scene.contains("performer { images { ...ImageParts } }"),
+            "{scene}"
+        );
+        assert!(
+            scene.contains("studio { images { ...ImageParts } }"),
+            "{scene}"
+        );
+        for document in [search_scenes(), query_scenes()] {
+            assert!(!document.contains("{ images"), "{document}");
+            assert!(!document.contains("name images"), "{document}");
         }
     }
 

@@ -8,20 +8,43 @@
       "details": "  Details D: a placeholder description of Scene A.\n\nSecond paragraph.\u0007  ",
       "studio": {
         "id": "57d10000-0000-4000-8000-0000000000aa",
-        "name": "Studio S"
+        "name": "Studio S",
+        "images": [
+          {
+            "id": "1a6e0000-0000-4000-8000-0000000000a5",
+            "url": "https://images.example.invalid/1a6e0000-0000-4000-8000-0000000000a5",
+            "width": -1,
+            "height": -1
+          }
+        ]
       },
       "performers": [
         {
           "performer": {
             "id": "9e7f0000-0000-4000-8000-0000000000aa",
-            "name": "Performer P"
+            "name": "Performer P",
+            "images": [
+              {
+                "id": "1a6e0000-0000-4000-8000-0000000000a1",
+                "url": "https://images.example.invalid/1a6e0000-0000-4000-8000-0000000000a1",
+                "width": 600,
+                "height": 900
+              },
+              {
+                "id": "1a6e0000-0000-4000-8000-0000000000a2",
+                "url": "https://images.example.invalid/1a6e0000-0000-4000-8000-0000000000a2",
+                "width": 600,
+                "height": 900
+              }
+            ]
           },
           "as": null
         },
         {
           "performer": {
             "id": "9e7f0000-0000-4000-8000-0000000000bb",
-            "name": "Performer Q"
+            "name": "Performer Q",
+            "images": []
           },
           "as": null
         }
@@ -43,6 +66,6 @@
     }
   },
   "extensions": {
-    "fixture": "Derived by hand from the stash-box GraphQL schema (graphql/schema/*.graphql), not recorded from any server. Placeholder data only."
+    "fixture": "Derived by hand from the stash-box GraphQL schema (graphql/schema/*.graphql), not recorded from any server; the performers' and studio's images follow the shape of the recorded performer and studio images. Placeholder data only."
   }
 }

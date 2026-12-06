@@ -13,8 +13,8 @@ use chrono::TimeDelta;
 use common::media::{Member, member, put};
 use common::services::{Env, env, patch};
 use common::stashdb::{
-    IMAGE, KEY, PERFORMER_P, SCENE_A, STUDIO_S, add_stashdb, connect_stashdb, fake_stashdb,
-    graphql_requests,
+    IMAGE, KEY, LOGO_S, PERFORMER_P, PORTRAIT_P, SCENE_A, STUDIO_S, add_stashdb, connect_stashdb,
+    fake_stashdb, graphql_requests,
 };
 use common::{Req, TestResponse, elevate_in_place, get, post};
 use serde_json::{Value, json};
@@ -197,6 +197,9 @@ async fn an_entitled_member_who_unlocked_browses_lanes_search_and_pages() {
     assert_eq!(first["performers"][0]["id"], PERFORMER_P);
     assert_eq!(first["performers"][0]["name"], "Performer P");
     assert_eq!(first["performers"][0]["kind"], "performer");
+    // Lanes never carry portraits or logos: only the scene page asks.
+    assert_eq!(first["performers"][0]["image"], Value::Null);
+    assert_eq!(first["studio"]["image"], Value::Null);
     assert_eq!(lane.body["next"], Value::Null);
     let trending = w.ada(get("/api/v1/private/discover/trending?page=1")).await;
     assert_eq!(trending.body["next"], 2, "{}", trending.raw);
@@ -243,6 +246,11 @@ async fn an_entitled_member_who_unlocked_browses_lanes_search_and_pages() {
     assert_eq!(scene.body["studio"]["id"], STUDIO_S);
     assert_eq!(scene.body["performers"][0]["id"], PERFORMER_P);
     assert_eq!(scene.body["performers"][0]["kind"], "performer");
+    // The scene page carries the portraits and the studio logo as image
+    // ids for the adult image source; a performer without one has none.
+    assert_eq!(scene.body["performers"][0]["image"], PORTRAIT_P);
+    assert_eq!(scene.body["performers"][1]["image"], Value::Null);
+    assert_eq!(scene.body["studio"]["image"], LOGO_S);
 
     for (path, name) in [
         (

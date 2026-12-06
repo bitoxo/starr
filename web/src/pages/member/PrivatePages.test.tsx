@@ -809,6 +809,46 @@ describe('private scene page', () => {
     expect(within(card).getByRole('heading', { level: 2, name: 'Request and status' })).toBeTruthy()
   })
 
+  it('shows performer portraits (round) and the studio logo from the scene, a monogram when one fails', async () => {
+    const PORTRAIT = '1a6e0000-0000-4000-8000-0000000000a1'
+    const LOGO = '1a6e0000-0000-4000-8000-0000000000a5'
+    const SECOND = '9e7f0000-0000-4000-8000-0000000000bb'
+    answer({
+      '/api/v1/private/scenes/{sceneId}': {
+        ...FULL,
+        studio: { kind: 'studio', id: STUDIO, name: 'Studio S', image: LOGO },
+        performers: [
+          { kind: 'performer', id: PERFORMER, name: 'Performer P', image: PORTRAIT },
+          { kind: 'performer', id: SECOND, name: 'Performer Q', image: null },
+        ],
+      },
+    })
+    const { container } = area(`/private/scenes/${SCENE_A}`)
+    await screen.findByRole('heading', { name: 'Scene A', level: 1 })
+    const portrait = container.querySelector<HTMLImageElement>(
+      `img[src="/api/v1/images/stashdb/300/${PORTRAIT}"]`,
+    )
+    expect(portrait).toBeTruthy()
+    expect(portrait?.getAttribute('alt')).toBe('')
+    expect(
+      container.querySelector(`img[src="/api/v1/images/stashdb/600/${LOGO}"].object-contain`),
+    ).toBeTruthy()
+    // Without a portrait: the monogram. Links keep the name as their accessible name.
+    const second = screen.getByRole('link', { name: 'Performer Q' })
+    expect(second.querySelector('img')).toBeNull()
+    expect(second.querySelector('.rounded-full.aspect-square')?.textContent).toBe('P')
+    // A portrait that fails to load falls back to the monogram.
+    fireEvent.error(portrait!)
+    const first = screen.getByRole('link', { name: 'Performer P' })
+    expect(first.querySelector('img')).toBeNull()
+    expect(first.querySelector('.rounded-full.aspect-square')?.textContent).toBe('P')
+    // The logo comes with the scene: the studio page is not asked for it.
+    expect(api.GET).not.toHaveBeenCalledWith(
+      '/api/v1/private/studios/{studioId}',
+      expect.anything(),
+    )
+  })
+
   it('has no empty side column on mobile when the studio has nothing else', async () => {
     viewport(false)
     answer({ '/api/v1/private/scenes/{sceneId}': { ...FULL, moreFromStudio: [CARD] } })
@@ -995,29 +1035,6 @@ describe('private scene page', () => {
     expect(document.activeElement).toBe(links[1])
     expect(screen.getByRole('link', { name: 'All scenes' }).getAttribute('href')).toBe(
       `/private/studios/${STUDIO}`,
-    )
-  })
-
-  it('shows the performers round and the studio as a logo tile from its page (A6)', async () => {
-    answer({
-      '/api/v1/private/scenes/{sceneId}': FULL,
-      '/api/v1/private/studios/{studioId}': {
-        kind: 'studio',
-        id: STUDIO,
-        name: 'Studio S',
-        image: IMAGE,
-        scenes: [],
-        requestable: false,
-      },
-    })
-    const { container } = area(`/private/scenes/${SCENE_A}`)
-    await screen.findByRole('heading', { name: 'Scene A' })
-    const performer = screen.getByRole('link', { name: 'Performer P' })
-    expect(performer.querySelector('.rounded-full.aspect-square')?.textContent).toBe('P')
-    await waitFor(() =>
-      expect(
-        container.querySelector(`img[src="/api/v1/images/stashdb/600/${IMAGE}"].object-contain`),
-      ).toBeTruthy(),
     )
   })
 

@@ -12,7 +12,9 @@ use common::privacy::{
     MARKERS, Privacy, assert_clean, documented_gets, names_adult, privacy, sweep,
 };
 use common::services::patch;
-use common::stashdb::{IMAGE, IMAGE_BYTES, SCENE_A, graphql_requests, image_requests};
+use common::stashdb::{
+    IMAGE, IMAGE_BYTES, LOGO_S, PORTRAIT_P, SCENE_A, graphql_requests, image_requests,
+};
 use common::{Req, get, login, post};
 use serde_json::{Value, json};
 use starr_worker::image_cache::{ImageCache, ImageFormat};
@@ -985,6 +987,121 @@ async fn scene_descriptions_stay_behind_the_gate_and_in_the_adult_cache() {
     .await
     .unwrap();
     assert_eq!(left, 0);
+}
+
+/// The scene page's performer portraits and studio logo (image ids) reach
+/// only an entitled member through the open gate: closed, the scene and
+/// the images answer not found without asking upstream, and the sweep
+/// finds the ids nowhere; open, only the scene page carries them (never
+/// lanes or search), the image route serves them `private, no-store`
+/// from the adult tree, and no table outside the adult catalog cache
+/// holds them, also after the scene is requested.
+#[tokio::test]
+async fn scene_portraits_stay_behind_the_gate() {
+    let p = privacy().await;
+    let scene = format!("/api/v1/private/scenes/{SCENE_A}");
+    let images = [PORTRAIT_P, LOGO_S].map(|id| format!("/api/v1/images/stashdb/300/{id}"));
+    let root = p.setup.env.admin.clone();
+    for (who, cookie) in [
+        ("ben", p.ben.cookie.as_str()),
+        ("ada (locked)", p.ada.cookie.as_str()),
+        ("root (locked)", root.as_str()),
+    ] {
+        // Not found for members; the member route refuses an admin.
+        let res = get(&scene).cookie(cookie).send(&p.setup.env.app).await;
+        assert!(res.status.is_client_error(), "{who}: {}", res.raw);
+        assert_clean(&format!("{who}: scene"), &res);
+        for image in &images {
+            let res = get(image).cookie(cookie).send(&p.setup.env.app).await;
+            assert_eq!(res.code(), "images.not_found", "{who}: {}", res.raw);
+        }
+        sweep(&p, who, cookie).await;
+    }
+    assert_eq!(image_requests(&p.stashdb).await, 0);
+    assert!(p.images.files().is_empty(), "{:?}", p.images.files());
+
+    // Open: the scene page names them; lanes and search do not.
+    p.set_unlocked(&p.ada.cookie, true).await;
+    let res = p.as_member(&p.ada, get(&scene)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["performers"][0]["image"], PORTRAIT_P);
+    assert_eq!(res.body["studio"]["image"], LOGO_S);
+    for res in [
+        p.as_member(&p.ada, get("/api/v1/private/discover/new"))
+            .await,
+        p.as_member(
+            &p.ada,
+            post("/api/v1/private/search", json!({ "query": "Scene" })),
+        )
+        .await,
+    ] {
+        for id in [PORTRAIT_P, LOGO_S] {
+            assert!(!res.raw.contains(id), "{}", res.raw);
+        }
+    }
+    for image in &images {
+        let res = p.as_member(&p.ada, get(image)).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert_eq!(res.headers[header::CACHE_CONTROL], "private, no-store");
+    }
+    let files = p.images.files();
+    assert_eq!(files.len(), 2, "{files:?}");
+    assert!(
+        files
+            .iter()
+            .all(|f| f.starts_with(p.images.0.join("adult")))
+    );
+    // Ben still gets nothing, also with Ada unlocked.
+    for image in &images {
+        let res = get(image)
+            .cookie(&p.ben.cookie)
+            .send(&p.setup.env.app)
+            .await;
+        assert_eq!(res.code(), "images.not_found", "{}", res.raw);
+    }
+    // Locked again, the cached files answer not found and nothing names them.
+    p.set_unlocked(&p.ada.cookie, false).await;
+    for image in &images {
+        let res = p.as_member(&p.ada, get(image)).await;
+        assert_eq!(res.code(), "images.not_found", "{}", res.raw);
+    }
+    sweep(&p, "ada (locked again)", &p.ada.cookie).await;
+    p.set_unlocked(&p.ada.cookie, true).await;
+
+    // Requested: the ids stay out of every table but the adult cache.
+    let (_whisparr, server) = common::whisparr::fake_whisparr(&[(SCENE_A, "Scene A")]).await;
+    common::whisparr::connect_whisparr(&p.setup.env, &server).await;
+    let res = p
+        .as_member(
+            &p.ada,
+            post("/api/v1/private/requests", json!({ "scenes": [SCENE_A] })),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    p.setup.env.drain().await;
+    for (table, sql) in [
+        (
+            "catalog_item",
+            "SELECT COALESCE(title, '') || COALESCE(metadata, '') FROM catalog_item",
+        ),
+        ("notification", "SELECT payload FROM notification"),
+        ("job", "SELECT payload FROM job"),
+        ("run", "SELECT COALESCE(report, '') FROM run"),
+        (
+            "audit_log",
+            "SELECT action || COALESCE(target, '') || COALESCE(details, '') FROM audit_log",
+        ),
+    ] {
+        let rows: Vec<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(sql.to_owned()))
+            .fetch_all(p.pool())
+            .await
+            .unwrap();
+        for (text,) in rows {
+            for id in [PORTRAIT_P, LOGO_S] {
+                assert!(!text.contains(id), "{table}: {text}");
+            }
+        }
+    }
 }
 
 /// The Inbox lists and counts private items as neutral rows for a

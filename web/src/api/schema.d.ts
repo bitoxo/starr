@@ -4870,6 +4870,11 @@ export interface components {
     /** @description A performer or studio a scene names. */
     PrivateRef: {
       id: string
+      /**
+       * @description Scene page only: the performer's portrait or the studio's logo, an
+       *     image id for `/api/v1/images/stashdb/{size}/{ref}`.
+       */
+      image?: string | null
       kind: components['schemas']['PrivateKind']
       name: string
     }

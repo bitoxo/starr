@@ -1,0 +1,58 @@
+{
+  "data": {
+    "findScene": {
+      "id": "5ce00002-0000-4000-8000-000000000002",
+      "title": "Scene D",
+      "release_date": "2025-03-15",
+      "duration": 1620,
+      "studio": {
+        "id": "57d10001-0000-4000-8000-000000000001",
+        "name": "Studio S",
+        "images": [
+          {
+            "id": "1a6e0008-0000-4000-8000-000000000008",
+            "width": -1,
+            "height": -1
+          }
+        ]
+      },
+      "performers": [
+        {
+          "performer": {
+            "id": "9e7f0002-0000-4000-8000-000000000002",
+            "name": "Performer Q",
+            "images": [
+              {
+                "id": "1a6e0005-0000-4000-8000-000000000005",
+                "width": 600,
+                "height": 900
+              },
+              {
+                "id": "1a6e0017-0000-4000-8000-000000000017",
+                "width": 600,
+                "height": 900
+              }
+            ]
+          }
+        },
+        {
+          "performer": {
+            "id": "9e7f0003-0000-4000-8000-000000000003",
+            "name": "Performer R",
+            "images": []
+          }
+        }
+      ],
+      "images": [
+        {
+          "id": "1a6e0002-0000-4000-8000-000000000002",
+          "width": 1920,
+          "height": 1080
+        }
+      ]
+    }
+  },
+  "extensions": {
+    "fixture": "Derived from the stash-box schema and the recorded performer and studio shapes (0.10.3/recorded/find_scene_d.json, find_performer.json, find_studio.json), not recorded. Placeholder data only."
+  }
+}

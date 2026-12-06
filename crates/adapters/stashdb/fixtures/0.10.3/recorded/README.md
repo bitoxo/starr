@@ -47,6 +47,14 @@ A `VOTE` or `EDIT` role, partial or missing release dates, portrait covers,
 invalid ids, other GraphQL errors and a CDN redirect are in `../../` and
 derived from the stash-box schema (each says so in `extensions.fixture`).
 
+A scene's performers' and studio's images (asked for by `findScene`
+only) are not recorded either: `../../find_scene_d_images.json` is
+Scene D with them, **derived from the schema and recorded performer
+shapes, not recorded**: Performer Q's first two images from
+`find_performer.json`, Studio S's logo from `find_studio.json` (width and
+height `-1`), Performer R without images. `../../find_scene.json` carries
+placeholder images of the same shape.
+
 A scene's `details` is not recorded either:
 `../../find_scene.json` carries a placeholder description ("Details D: …",
 with surrounding whitespace and a control character), derived from the
