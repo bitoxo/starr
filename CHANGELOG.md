@@ -6,6 +6,7 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ### Fixed
 - The preview card that opens when hovering a cover now grows smoothly out of the cover instead of jumping open and shut; in Safari it also no longer stutters when its glow fades in.
+- In Safari, opening and closing a title's details and changing the slide in the Discover and category heroes no longer stutter while the blurred colour behind them fades.
 
 ## 0.4.4 — 2026-12-05 · Newer service versions
 
