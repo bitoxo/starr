@@ -108,6 +108,15 @@ macro_rules! in_role_libraries {
     };
 }
 
+/// The categories this binary knows, as an SQL list (`category IN …`):
+/// rows of a category a newer release added are neither counted nor
+/// changed by an older binary.
+macro_rules! known_categories {
+    () => {
+        "('movies', 'series', 'music', 'adult')"
+    };
+}
+
 pub mod account_lifecycle;
 pub mod account_writes;
 pub mod admins;
@@ -251,6 +260,12 @@ pub(crate) fn readable<T>(
         }
     }
     Ok(out)
+}
+
+/// [`readable`] for one row: a row with a value this binary does not know
+/// is not found.
+pub(crate) fn readable_one<T>(row: Option<Result<T, DbError>>) -> Result<Option<T>, DbError> {
+    Ok(readable(row)?.pop())
 }
 
 /// Inverse of [`ts`].
@@ -522,6 +537,14 @@ mod tests {
     use crate::test_support::TempDir;
 
     const NEXT_VERSION: i64 = 99_990_101_000_000;
+
+    #[test]
+    fn known_categories_are_every_category() {
+        let listed = starr_core::members::Category::ALL
+            .map(|c| format!("'{}'", c.as_str()))
+            .join(", ");
+        assert_eq!(known_categories!(), format!("({listed})"));
+    }
 
     #[test]
     fn readable_skips_unknown_values_and_keeps_other_errors() {

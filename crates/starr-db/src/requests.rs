@@ -1789,11 +1789,13 @@ impl Database {
         let together: Vec<i64> = targets.iter().map(|t| t.request_id).collect();
         let mut tx = self.begin_write().await?;
         for target in targets {
-            let owner: Option<(i64,)> =
-                sqlx::query_as("SELECT member_id FROM request WHERE id = ?")
-                    .bind(target.request_id)
-                    .fetch_optional(&mut *tx)
-                    .await?;
+            let owner: Option<(i64,)> = sqlx::query_as(concat!(
+                "SELECT member_id FROM request WHERE id = ? AND category IN ",
+                known_categories!()
+            ))
+            .bind(target.request_id)
+            .fetch_optional(&mut *tx)
+            .await?;
             let Some((owner,)) = owner else {
                 return Err(DbError::UndoTooLate);
             };
@@ -1856,11 +1858,13 @@ impl Database {
         let mut outcome = DecisionOutcome::default();
         let mut tx = self.begin_write().await?;
         for target in targets {
-            let row: Option<(i64, String)> =
-                sqlx::query_as("SELECT member_id, category FROM request WHERE id = ?")
-                    .bind(target.request_id)
-                    .fetch_optional(&mut *tx)
-                    .await?;
+            let row: Option<(i64, String)> = sqlx::query_as(concat!(
+                "SELECT member_id, category FROM request WHERE id = ? AND category IN ",
+                known_categories!()
+            ))
+            .bind(target.request_id)
+            .fetch_optional(&mut *tx)
+            .await?;
             let Some((owner, raw_category)) = row else {
                 outcome.skipped.push(target.request_id);
                 continue;
@@ -1950,12 +1954,14 @@ impl Database {
         now: DateTime<Utc>,
     ) -> Result<WithdrawOutcome, DbError> {
         let mut tx = self.begin_write().await?;
-        let owned: Option<(i64,)> =
-            sqlx::query_as("SELECT 1 FROM request WHERE id = ? AND member_id = ?")
-                .bind(request_id)
-                .bind(member_id)
-                .fetch_optional(&mut *tx)
-                .await?;
+        let owned: Option<(i64,)> = sqlx::query_as(concat!(
+            "SELECT 1 FROM request WHERE id = ? AND member_id = ? AND category IN ",
+            known_categories!()
+        ))
+        .bind(request_id)
+        .bind(member_id)
+        .fetch_optional(&mut *tx)
+        .await?;
         if owned.is_none() {
             return Ok(WithdrawOutcome::NotFound);
         }
@@ -1992,12 +1998,14 @@ impl Database {
         now: DateTime<Utc>,
     ) -> Result<CancelOutcome, DbError> {
         let mut tx = self.begin_write().await?;
-        let owned: Option<(i64,)> =
-            sqlx::query_as("SELECT 1 FROM request WHERE id = ? AND member_id = ?")
-                .bind(request_id)
-                .bind(member_id)
-                .fetch_optional(&mut *tx)
-                .await?;
+        let owned: Option<(i64,)> = sqlx::query_as(concat!(
+            "SELECT 1 FROM request WHERE id = ? AND member_id = ? AND category IN ",
+            known_categories!()
+        ))
+        .bind(request_id)
+        .bind(member_id)
+        .fetch_optional(&mut *tx)
+        .await?;
         if owned.is_none() {
             return Ok(CancelOutcome::NotFound);
         }
@@ -2040,11 +2048,13 @@ impl Database {
         let mut outcome = RevokeOutcome::default();
         let mut tx = self.begin_write().await?;
         for target in targets {
-            let owner: Option<(i64,)> =
-                sqlx::query_as("SELECT member_id FROM request WHERE id = ?")
-                    .bind(target.request_id)
-                    .fetch_optional(&mut *tx)
-                    .await?;
+            let owner: Option<(i64,)> = sqlx::query_as(concat!(
+                "SELECT member_id FROM request WHERE id = ? AND category IN ",
+                known_categories!()
+            ))
+            .bind(target.request_id)
+            .fetch_optional(&mut *tx)
+            .await?;
             let Some((owner,)) = owner else {
                 outcome.skipped.push(target.request_id);
                 continue;
@@ -2089,12 +2099,14 @@ impl Database {
         now: DateTime<Utc>,
     ) -> Result<HideOutcome, DbError> {
         let mut tx = self.begin_write().await?;
-        let row: Option<(String,)> =
-            sqlx::query_as("SELECT state FROM request WHERE id = ? AND member_id = ?")
-                .bind(request_id)
-                .bind(member_id)
-                .fetch_optional(&mut *tx)
-                .await?;
+        let row: Option<(String,)> = sqlx::query_as(concat!(
+            "SELECT state FROM request WHERE id = ? AND member_id = ? AND category IN ",
+            known_categories!()
+        ))
+        .bind(request_id)
+        .bind(member_id)
+        .fetch_optional(&mut *tx)
+        .await?;
         let Some((raw,)) = row else {
             return Ok(HideOutcome::NotFound);
         };
@@ -2322,10 +2334,11 @@ impl Database {
         now: DateTime<Utc>,
     ) -> Result<RetryOutcome, DbError> {
         let mut tx = self.begin_write().await?;
-        let row: Option<(String, Option<i64>, i64, String)> = sqlx::query_as(
+        let row: Option<(String, Option<i64>, i64, String)> = sqlx::query_as(concat!(
             "SELECT state, service_instance_id, catalog_item_id, category FROM acquisition
-             WHERE id = ?",
-        )
+             WHERE id = ? AND category IN ",
+            known_categories!()
+        ))
         .bind(id)
         .fetch_optional(&mut *tx)
         .await?;
@@ -2463,7 +2476,8 @@ impl Database {
              JOIN catalog_item c ON c.id = a.catalog_item_id
              LEFT JOIN catalog_item p ON p.id = c.parent_id
              WHERE a.service_instance_id = ?1 AND {condition}
-               AND s.writes_paused_at IS NOT NULL"
+               AND s.writes_paused_at IS NOT NULL AND a.category IN {known}",
+            known = known_categories!()
         );
         let (total,): (i64,) =
             sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT count(*) {from}")))
@@ -2479,9 +2493,8 @@ impl Database {
         .bind(i64::from(limit))
         .fetch_all(self.pool())
         .await?;
-        let preview = rows
-            .into_iter()
-            .map(|(title, year, season_number, album, raw)| {
+        let preview = crate::readable(rows.into_iter().map(
+            |(title, year, season_number, album, raw)| {
                 Ok(HeldTitle {
                     title,
                     year,
@@ -2489,8 +2502,8 @@ impl Database {
                     album,
                     category: category(&raw)?,
                 })
-            })
-            .collect::<Result<_, DbError>>()?;
+            },
+        ))?;
         Ok((count(total), preview))
     }
 
@@ -2548,14 +2561,17 @@ impl Database {
         now: DateTime<Utc>,
         except: Option<Category>,
     ) -> Result<bool, DbError> {
-        let (due,): (bool,) = sqlx::query_as(
+        let (due,): (bool,) = sqlx::query_as(concat!(
             "SELECT EXISTS (SELECT 1 FROM acquisition a
                  JOIN service_instance s ON s.id = a.service_instance_id
                  WHERE (a.state = 'pending' OR a.stop_requested_at IS NOT NULL)
                    AND s.writes_paused_at IS NULL
                    AND (a.next_attempt_at IS NULL OR a.next_attempt_at <= ?1)
-                   AND (?2 IS NULL OR a.category <> ?2))",
-        )
+                   AND (?2 IS NULL OR a.category <> ?2)
+                   AND a.category IN ",
+            known_categories!(),
+            ")"
+        ))
         .bind(ts(now))
         .bind(except.map(Category::as_str))
         .fetch_one(self.pool())
@@ -2730,10 +2746,13 @@ impl Database {
 
     /// Whether `acquisitions.sync` has anything to follow.
     pub async fn has_synced_acquisitions(&self) -> Result<bool, DbError> {
-        let (any,): (bool,) = sqlx::query_as(
+        let (any,): (bool,) = sqlx::query_as(concat!(
             "SELECT EXISTS (SELECT 1 FROM acquisition
-                 WHERE state IN ('submitted', 'downloading', 'partially_available'))",
-        )
+                 WHERE state IN ('submitted', 'downloading', 'partially_available')
+                   AND category IN ",
+            known_categories!(),
+            ")"
+        ))
         .fetch_one(self.pool())
         .await?;
         Ok(any)
@@ -3095,13 +3114,16 @@ impl Database {
 
     /// Whether [`Self::scene_file_checks`] has any at `now`.
     pub async fn has_scene_file_checks(&self, now: DateTime<Utc>) -> Result<bool, DbError> {
-        let (any,): (bool,) = sqlx::query_as(
+        let (any,): (bool,) = sqlx::query_as(concat!(
             "SELECT EXISTS (SELECT 1 FROM acquisition a
                  JOIN catalog_item c ON c.id = a.catalog_item_id
                  WHERE a.state = 'available' AND c.kind = 'scene'
                    AND a.service_instance_id IS NOT NULL
-                   AND (a.synced_at IS NULL OR a.synced_at <= ?))",
-        )
+                   AND (a.synced_at IS NULL OR a.synced_at <= ?)
+                   AND a.category IN ",
+            known_categories!(),
+            ")"
+        ))
         .bind(ts(now - REMOVAL_RECHECK))
         .fetch_one(self.pool())
         .await?;

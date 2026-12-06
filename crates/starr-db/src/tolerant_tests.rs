@@ -351,3 +351,190 @@ async fn an_older_binary_reads_and_marks_album_rows_gone() {
     assert!(row.gone_since.is_some());
     assert_eq!(row.tracks, None, "the count of a gone row is not read");
 }
+
+/// A role in a category a newer release added is not found on its own, so
+/// it cannot be removed.
+#[tokio::test]
+async fn roles_of_unknown_categories_are_not_found() {
+    let db = Database::open_in_memory().await.unwrap();
+    let jellyfin = service(&db, "Jellyfin").await;
+    let at = ts(t0());
+    write_as_newer_release(
+        &db,
+        &format!(
+            "INSERT INTO category (name, enabled, updated_at) VALUES ('podcasts', 1, '{at}');
+             INSERT INTO service_role (id, category, kind, service_instance_id, created_at,
+                 updated_at)
+             VALUES (7, 'podcasts', 'consume', {jellyfin}, '{at}', '{at}');"
+        ),
+    )
+    .await;
+    assert_eq!(db.get_role(7).await.unwrap(), None);
+    assert_eq!(db.remove_role(7).await.unwrap(), None);
+    let (left,): (i64,) = sqlx::query_as("SELECT count(*) FROM service_role WHERE id = 7")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(left, 1, "nothing is deleted");
+}
+
+/// New lists of a source keep the settings of its role in a category a
+/// newer release added as they are, and store the rest.
+#[tokio::test]
+async fn source_lists_leave_roles_of_unknown_categories_alone() {
+    use starr_core::source::{QualityProfile, RootFolder};
+
+    let db = Database::open_in_memory().await.unwrap();
+    let sonarr = service(&db, "Sonarr").await;
+    let at = ts(t0());
+    let podcast_settings = r#"{"qualityProfileId":9,"rootFolderPath":"/old","feedFolder":"x"}"#;
+    write_as_newer_release(
+        &db,
+        &format!(
+            "INSERT INTO category (name, enabled, updated_at) VALUES ('podcasts', 1, '{at}');
+             INSERT INTO service_role (category, kind, service_instance_id, settings,
+                 created_at, updated_at)
+             VALUES ('series', 'source', {sonarr},
+                     '{{\"qualityProfileId\":9,\"rootFolderPath\":\"/old\"}}', '{at}', '{at}'),
+                    ('podcasts', 'source', {sonarr}, '{podcast_settings}', '{at}', '{at}');"
+        ),
+    )
+    .await;
+    let cleared = db
+        .store_source_lists(
+            sonarr,
+            &[QualityProfile {
+                id: 4,
+                name: "HD".into(),
+            }],
+            &[RootFolder {
+                id: 1,
+                path: "/tv".into(),
+                accessible: true,
+                free_space_bytes: None,
+            }],
+            &[],
+            t0(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cleared, vec![Category::Series]);
+    let (series,): (String,) =
+        sqlx::query_as("SELECT settings FROM service_role WHERE category = 'series'")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(
+        series, r#"{"qualityProfileId":null,"rootFolderPath":null,"minimumAvailability":null}"#,
+        "what the lists no longer offer is cleared"
+    );
+    let (stored,): (String,) =
+        sqlx::query_as("SELECT settings FROM service_role WHERE category = 'podcasts'")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(stored, podcast_settings);
+}
+
+/// An invitation a newer release made with a category this binary does not
+/// know still works: the unknown preset is left out.
+#[tokio::test]
+async fn invitations_leave_out_presets_of_unknown_categories() {
+    use starr_core::members::RequestMode;
+
+    use crate::auth::NewAdmin;
+
+    let db = Database::open_in_memory().await.unwrap();
+    let admin = db
+        .create_first_admin(
+            &NewAdmin {
+                username: "root",
+                display_name: "Root",
+                password_hash: "x",
+            },
+            t0(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let at = ts(t0());
+    let expires = ts(t0() + chrono::TimeDelta::days(7));
+    write_as_newer_release(
+        &db,
+        &format!(
+            "INSERT INTO invitation (token_hash, created_by, created_at, expires_at,
+                 preset_entitlements)
+             VALUES (x'0101', {admin}, '{at}', '{expires}',
+                 '[{{\"category\":\"podcasts\",\"enabled\":true,\"requestMode\":\"auto\"}},
+                   {{\"category\":\"series\",\"enabled\":true,\"requestMode\":\"auto\"}}]');"
+        ),
+    )
+    .await;
+    let series = Entitlement {
+        category: Category::Series,
+        enabled: true,
+        request_mode: RequestMode::Auto,
+    };
+    let listed = db.list_invitations().await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].preset_entitlements, vec![series]);
+    let found = db.find_invitation(&[1, 1]).await.unwrap().unwrap();
+    assert_eq!(found.preset_entitlements, vec![series]);
+    let one = db.get_invitation(found.id).await.unwrap().unwrap();
+    assert_eq!(one.preset_entitlements, vec![series]);
+    let accepted = db
+        .accept_invitation(
+            found.id,
+            &NewMember {
+                username: "mia",
+                email: "mia@example.com",
+                display_name: "Mia",
+                password_hash: Some("hash"),
+            },
+            &found.preset_entitlements,
+            t0(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        accepted,
+        crate::invitations::Acceptance::Created(_)
+    ));
+}
+
+/// Saving a member's entitlements keeps those of categories a newer
+/// release added.
+#[tokio::test]
+async fn saving_entitlements_keeps_unknown_categories() {
+    use starr_core::members::RequestMode;
+
+    let db = Database::open_in_memory().await.unwrap();
+    let mia = member(&db, "mia").await;
+    let at = ts(t0());
+    write_as_newer_release(
+        &db,
+        &format!(
+            "INSERT INTO entitlement (member_id, category, enabled, request_mode, updated_at)
+             VALUES ({mia}, 'podcasts', 1, 'auto', '{at}');"
+        ),
+    )
+    .await;
+    db.replace_entitlements(
+        mia,
+        &[Entitlement {
+            category: Category::Movies,
+            enabled: true,
+            request_mode: RequestMode::Auto,
+        }],
+        t0(),
+    )
+    .await
+    .unwrap();
+    let (kept,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM entitlement WHERE category = 'podcasts' AND enabled = 1",
+    )
+    .fetch_one(db.pool())
+    .await
+    .unwrap();
+    assert_eq!(kept, 1);
+}

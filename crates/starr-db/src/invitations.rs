@@ -1,7 +1,8 @@
 //! Invitation links. Only token hashes are stored.
 
 use chrono::{DateTime, Utc};
-use starr_core::members::Entitlement;
+use serde::Deserialize;
+use starr_core::members::{Category, Entitlement, RequestMode};
 
 use crate::members::{NewMember, insert_member};
 use crate::service_accounts::PresetAccount;
@@ -88,13 +89,38 @@ fn invitation_record(row: InvitationRow) -> Result<InvitationRecord, DbError> {
         revoked_at: opt_ts(revoked.as_deref())?,
         preset_username: username,
         preset_email: email,
-        preset_entitlements: serde_json::from_str(&presets)?,
+        preset_entitlements: preset_entitlements(&presets)?,
         preset_accounts: accounts
             .as_deref()
             .map(serde_json::from_str)
             .transpose()?
             .unwrap_or_default(),
     })
+}
+
+/// A preset entitlement as stored, before its values are known to be ones
+/// this binary knows.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredPreset {
+    category: String,
+    enabled: bool,
+    request_mode: String,
+}
+
+/// The stored presets, leaving out those with a category or request mode a
+/// newer release added (the invitation itself stays usable).
+fn preset_entitlements(json: &str) -> Result<Vec<Entitlement>, DbError> {
+    let stored: Vec<StoredPreset> = serde_json::from_str(json)?;
+    crate::readable(stored.into_iter().map(|p| {
+        Ok(Entitlement {
+            category: Category::parse(&p.category)
+                .ok_or_else(|| crate::unknown("invitation preset category", &p.category))?,
+            enabled: p.enabled,
+            request_mode: RequestMode::parse(&p.request_mode)
+                .ok_or_else(|| crate::unknown("invitation preset request mode", &p.request_mode))?,
+        })
+    }))
 }
 
 /// Result of accepting an invitation.

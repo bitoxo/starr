@@ -4,6 +4,9 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ## Unreleased
 
+### Fixed
+- After going back from a later version to this one, data in a category this version does not know (such as one the later version added) no longer breaks invitations, held titles or source lists, and saving a member's categories keeps it; this version leaves such data out of sight and untouched.
+
 ## 0.5.0 — 2026-12-06 · Checked before applied
 
 For admins: a changed service URL or API key is now checked before Starr switches to it, so a typo no longer takes a working service down; writes look and work the same on every admin page; and text renders at its intended size. Two API changes come with it: a service's new URL or credential waits as `candidate` until its check passes, and services carry `writes` instead of `mode`, `writesPausedAt` and `writesPausedBy`. Scripts that read those fields need updating.

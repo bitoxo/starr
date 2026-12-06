@@ -273,6 +273,15 @@ async fn clear_unlisted(
     .await?;
     let mut cleared = Vec::new();
     for (id, category, settings, metadata_profile_id) in roles {
+        // A category a newer release added: its settings stay as they are.
+        let Some(category) = Category::parse(&category) else {
+            tracing::warn!(
+                table = "service_role",
+                category = %category,
+                "source role with an unknown category left alone"
+            );
+            continue;
+        };
         let mut stored: SourceSettings = match settings {
             Some(json) => serde_json::from_str(&json)?,
             None => SourceSettings::default(),
@@ -291,8 +300,7 @@ async fn clear_unlisted(
         .bind(id)
         .execute(&mut **tx)
         .await?;
-        cleared
-            .push(Category::parse(&category).ok_or_else(|| crate::unknown("category", &category))?);
+        cleared.push(category);
     }
     Ok(cleared)
 }
