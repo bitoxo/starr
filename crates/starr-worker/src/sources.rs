@@ -1,7 +1,7 @@
 //! `sources.lists`: read the quality profiles, root folders and (Lidarr)
-//! metadata profiles of one source instance for the category settings
-//! (spec 0003 D9, spec 0006 Q6) and store them, or the error, in `source_lists`. Service credentials
-//! are opened here, in the worker (ADR 0003).
+//! metadata profiles of one source instance for the category settings and store
+//! them, or the error, in `source_lists`. Service credentials are opened here,
+//! in the worker.
 
 use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem};
 
@@ -48,8 +48,8 @@ pub(crate) async fn lists(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
             root_folders: folders,
             metadata_profiles: metadata,
         }) => {
-            // Settings the lists no longer offer are cleared (spec 0008
-            // ADM-01): the address now leads to another server.
+            // Settings the lists no longer offer are cleared: the
+            // address now leads to another server.
             let cleared = ctx
                 .db
                 .store_source_listing(

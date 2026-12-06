@@ -1,6 +1,6 @@
-//! Process modes (ADR 0003), run as the real binary: `starr web` never
-//! touches the secret key, `starr worker` never touches the web key and
-//! opens no port, and a bad secret key stops the worker.
+//! Process modes, run as the real binary: `starr web` never touches the
+//! secret key, `starr worker` never touches the web key and opens no
+//! port, and a bad secret key stops the worker.
 #![allow(clippy::unwrap_used)]
 
 use std::io::{BufRead, BufReader};

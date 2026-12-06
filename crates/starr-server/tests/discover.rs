@@ -1,6 +1,6 @@
-//! Discover, search and title details for members (spec 0003 slice 5).
-//! Personal data (what a member requested) is checked with two members
-//! against the same title (lesson 4); images only as proxy paths (O4).
+//! Discover, search and title details for members. Personal data (what
+//! a member requested) is checked with two members against the same
+//! title; images only as proxy paths.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -12,7 +12,7 @@ use common::{TestResponse, elevate_in_place, get, post};
 use serde_json::{Value, json};
 
 /// Save `relevance` on the default catalog of `category`, which makes
-/// Discover ready there (D3).
+/// Discover ready there.
 async fn make_ready_with(s: &Setup, category: &str, relevance: Value) {
     let categories = s.admin(get("/api/v1/categories")).await;
     let catalog = categories
@@ -39,7 +39,7 @@ async fn make_ready(s: &Setup, category: &str) {
     make_ready_with(s, category, json!({})).await;
 }
 
-/// Both categories ready; series hide Talk (genre 10767) as by default (D4).
+/// Both categories ready; series hide Talk (genre 10767) as by default.
 async fn ready() -> Setup {
     let s = setup().await;
     make_ready(&s, "movies").await;
@@ -259,7 +259,7 @@ async fn search_finds_movies_and_series_of_entitled_categories_only() {
             )
         })
         .collect();
-    // No people (D12).
+    // No people.
     assert_eq!(kinds, vec![("movie", MOVIE), ("series", MOVIE)]);
     assert_eq!(mia.body["next"], Value::Null);
     assert_eq!(mia.body["items"][0]["status"], "new");
@@ -294,7 +294,7 @@ async fn movie_details_have_trailer_rating_and_open_in_links() {
     assert_eq!(d["category"], "movies");
     assert!(d["overview"].as_str().unwrap().len() > 20);
     assert!(d["rating"].as_f64().unwrap() > 8.0);
-    // The first official YouTube trailer, as a plain link (D13).
+    // The first official YouTube trailer, as a plain link.
     assert_eq!(
         d["trailerUrl"],
         "https://www.youtube.com/watch?v=YoHD9XEInc0"
@@ -332,7 +332,7 @@ async fn movie_details_have_trailer_rating_and_open_in_links() {
     .await
     .unwrap();
 
-    // Available, but no link: the base URL is internal (maintainer, 2026-11-02).
+    // Available, but no link: the base URL is internal.
     let res = s.as_member(&s.mia, get(&path)).await;
     assert_eq!(res.body["status"], "available");
     assert_eq!(res.body["openIn"], json!([]));
@@ -367,7 +367,7 @@ async fn movie_details_have_trailer_rating_and_open_in_links() {
     assert_eq!(res.code(), "catalog.not_found", "{}", res.raw);
 }
 
-/// Maintainer's acceptance test: a movie Radarr has but Jellyfin does not
+/// Found in acceptance testing: a movie Radarr has but Jellyfin does not
 /// list yet shows as arriving in Jellyfin, not as "Downloading 100%".
 #[tokio::test]
 async fn a_movie_in_the_source_but_not_the_library_shows_as_arriving() {
@@ -580,8 +580,8 @@ async fn an_unreachable_catalog_is_reported_not_hidden() {
     }
 }
 
-/// Status journey (maintainer, 2026-11-02): cards and the detail view carry
-/// the journeys of the member's own open requests only.
+/// Status journey: cards and the detail view carry the journeys of the
+/// member's own open requests only.
 #[tokio::test]
 async fn title_journeys_are_the_members_own() {
     let s = ready().await;
@@ -626,9 +626,9 @@ async fn title_journeys_are_the_members_own() {
     assert_eq!(seasons, vec![1, 2]);
     assert!(!details.raw.contains("noah"), "{}", details.raw);
 }
-/// Spec 0008 slice 2: the category page data of a ready category — its
-/// provider switcher (relevance providers first, credited to `JustWatch`)
-/// and genres without the excluded ones.
+/// The category page data of a ready category — its provider switcher
+/// (relevance providers first, credited to `JustWatch`) and genres
+/// without the excluded ones.
 #[tokio::test]
 async fn categories_carry_providers_and_genres_for_their_pages() {
     let s = setup().await;
@@ -829,9 +829,9 @@ async fn see_all_lists_take_provider_genre_sort_and_hide_owned() {
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
 }
 
-/// The detail view's facts (spec 0008 slice 2): certification, release
-/// dates, runtime, cast and crew, providers of the category's regions,
-/// and the season's episodes from their own endpoint.
+/// The detail view's facts: certification, release dates, runtime,
+/// cast and crew, providers of the category's regions, and the
+/// season's episodes from their own endpoint.
 #[tokio::test]
 async fn details_carry_facts_cast_providers_and_episodes() {
     let s = setup().await;
@@ -952,9 +952,9 @@ async fn tmdb_requests(s: &Setup) -> usize {
     s._servers[0].received_requests().await.unwrap().len()
 }
 
-/// The login backdrop (spec 0008 slice 11): posters of the cached Trending
-/// lists of switched-on movie and series categories, for anyone; never a
-/// catalog call for a visitor, and its images only for those posters.
+/// The login backdrop: posters of the cached Trending lists of switched-on
+/// movie and series categories, for anyone; never a catalog call for a
+/// visitor, and its images only for those posters.
 #[tokio::test]
 async fn login_art_shows_cached_trending_posters_to_anyone() {
     let s = ready().await;

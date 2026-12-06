@@ -1,7 +1,7 @@
 //! [`Source`] for Lidarr: artists keyed by `MusicBrainz` artist MBID,
-//! monitored per album (release group, spec 0006 Q4 A).
+//! monitored per album (release group).
 //!
-//! What Starr writes, and nothing else (spec 0006 Q5 A, Q13 A, 0004 R1):
+//! What Starr writes, and nothing else:
 //! - `POST /album` with the album and its artist embedded: for an artist
 //!   not in Lidarr yet the artist gets the category's profiles and folder,
 //!   `monitored: true`, `monitorNewItems: "none"` and `addOptions.monitor:
@@ -371,7 +371,7 @@ impl Lidarr {
         // Search the requested albums that were there already, also when
         // nothing had to be written: a retry after a failed search must
         // not lose it. Albums with every track on disk are there already
-        // (no write at all for them, spec 0006 acceptance).
+        // (no write at all for them).
         if search && after.artist.monitored {
             let ids: Vec<i64> = wanted
                 .iter()
@@ -389,7 +389,7 @@ impl Lidarr {
 }
 
 /// The embedded artist of an add that creates it: Lidarr's metadata with
-/// the category's settings, monitoring only what Starr adds (Q5 A).
+/// the category's settings, monitoring only what Starr adds.
 /// `albumsToMonitor` names the requested albums: when Lidarr applies the
 /// artist's add options after its first scan, a non-empty list monitors
 /// exactly those instead of applying `monitor: "none"` to every album.
@@ -461,10 +461,10 @@ impl Source for Lidarr {
                     .to_owned(),
             )
         })?;
-        // Writes only from the minimum version on (lesson 7).
+        // Writes only from the minimum version on.
         self.probe().await?;
         // Two album adds of one new artist could create it twice: one add
-        // per artist MBID at a time (spec 0006 Q5).
+        // per artist MBID at a time.
         let _serial = self.client.serialize(&request.key.to_string()).await;
         if let Some(existing) = self.find(mbid).await? {
             return Ok(AddOutcome::AlreadyExists(existing.item(mbid)));
@@ -500,7 +500,7 @@ impl Source for Lidarr {
             let found = self.find_required(mbid).await?;
             self.monitor(mbid, found, &rest, request.search).await?;
         }
-        // The reply is not the result (lesson 9): read it back.
+        // The reply is not the result: read it back.
         let item = self.find_required(mbid).await?.item(mbid);
         let deviations = check_added(request, &item);
         Ok(AddOutcome::Added(WriteReport {
@@ -557,8 +557,8 @@ impl Source for Lidarr {
                 deviations: Vec::new(),
             });
         }
-        // Only these albums go off; the artist stays as it is (Q13 A), its
-        // other albums, files and the queue are untouched.
+        // Only these albums go off; the artist stays as it is, its other
+        // albums, files and the queue are untouched.
         self.set_monitored(ids, false).await?;
         let after = self.find_required(mbid).await?.item(mbid);
         let deviations = check_stopped(&before, scope, &after);

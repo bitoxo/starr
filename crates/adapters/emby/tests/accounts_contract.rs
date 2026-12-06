@@ -1,10 +1,10 @@
 //! Emby against the generic accounts contract (read half). Fixtures in
 //! `fixtures/4.10.1.0/accounts/` are **recorded** from a disposable
-//! `emby/embyserver:4.10.1.0` container (2026-11-02): users created and
-//! their policies written with an API key (the open check of spec 0005:
-//! an API key may read and write user policies in 4.10.1.0), one
-//! restricted to the Movies library (by its `Guid`), one disabled, one
-//! promoted to administrator, one locked out by ten failed logins.
+//! `emby/embyserver:4.10.1.0` container (2026-11-02): users created and their
+//! policies written with an API key (an API key may read and write user
+//! policies in 4.10.1.0), one restricted to the Movies library (by its `Guid`),
+//! one disabled, one promoted to administrator, one locked out by ten failed
+//! logins.
 #![allow(clippy::unwrap_used)]
 
 use starr_adapter_emby::{AUTH, DESCRIPTOR, Emby};

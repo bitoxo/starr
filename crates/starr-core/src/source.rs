@@ -1,19 +1,19 @@
-//! The `Source` capability (ADR 0009): services that acquire media for
-//! Starr, such as Radarr and Sonarr (later Lidarr, Whisparr).
+//! The `Source` capability: services that acquire media for Starr,
+//! such as Radarr and Sonarr (later Lidarr, Whisparr).
 //!
 //! Rules every implementation follows:
 //! - items are addressed by their natural key, never by a stored remote ID
-//!   alone (lesson 7);
+//!   alone;
 //! - Starr only ever **adds**: it adds items and extends monitoring, but never
 //!   deletes or changes the quality profile or folder of an item that is
-//!   already in the service (spec 0003, D14). The one exception is
-//!   [`Source::stop_monitoring`]: when nobody wants a title any more, Starr
-//!   turns off exactly the monitoring it switched on itself (spec 0004 R1);
+//!   already in the service. The one exception is [`Source::stop_monitoring`]:
+//!   when nobody wants a title any more, Starr turns off exactly the
+//!   monitoring it switched on itself;
 //! - every write is read back inside the adapter method and deviations are
-//!   reported, not swallowed (lesson 9);
-//! - lists carry completeness (lesson 8);
+//!   reported, not swallowed;
+//! - lists carry completeness;
 //! - below the adapter's minimum version writes fail with
-//!   [`AdapterError::VersionUnsupported`] while reads keep working (lesson 7).
+//!   [`AdapterError::VersionUnsupported`] while reads keep working.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -31,10 +31,10 @@ pub enum NaturalKey {
     TmdbMovie(u32),
     /// TVDB series ID (Sonarr).
     TvdbSeries(u32),
-    /// `MusicBrainz` artist MBID (Lidarr, spec 0006).
+    /// `MusicBrainz` artist MBID (Lidarr).
     MbArtist(Uuid),
-    /// `StashDB` scene UUID, Whisparr v3's `foreignId` (spec 0007 Q15).
-    /// Scenes have no units (read like a movie).
+    /// `StashDB` scene UUID, Whisparr v3's `foreignId`. Scenes have no
+    /// units (read like a movie).
     StashScene(Uuid),
 }
 
@@ -45,15 +45,15 @@ impl fmt::Display for NaturalKey {
             Self::TvdbSeries(id) => write!(f, "tvdb:{id}"),
             Self::MbArtist(id) => write!(f, "mbartist:{id}"),
             // Never printed with its UUID: a scene key names private content
-            // (spec 0007, server logs).
+            // (server logs).
             Self::StashScene(_) => f.write_str("stash:[private]"),
         }
     }
 }
 
 /// A child of a source item that is monitored, downloaded and counted on
-/// its own: a season of a series or an album (release group) of an artist
-/// (ADR 0013). A movie has none.
+/// its own: a season of a series or an album (release group) of an
+/// artist. A movie has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum UnitId {
     /// Season number; season 0 holds the specials.
@@ -96,8 +96,7 @@ pub struct QualityProfile {
 }
 
 /// A metadata profile offered by the source (Lidarr): which release types
-/// an artist keeps after a refresh (spec 0006 Q6). Radarr and Sonarr have
-/// none.
+/// an artist keeps after a refresh. Radarr and Sonarr have none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MetadataProfile {
     pub id: i64,
@@ -110,9 +109,9 @@ pub struct MetadataProfile {
 
 impl MetadataProfile {
     /// Whether the profile keeps plain albums and EPs, the release types
-    /// Starr requests and follows by default (spec 0006 Q3 B): primary
-    /// `Album` and `EP` and the secondary `Studio` (no secondary type).
-    /// Otherwise a refresh may drop a requested album again (Q6 A warns).
+    /// Starr requests and follows by default: primary `Album` and `EP`
+    /// and the secondary `Studio` (no secondary type). Otherwise a
+    /// refresh may drop a requested album again (Starr warns about such a profile).
     #[must_use]
     pub fn admits_albums_and_eps(&self) -> bool {
         let has = |list: &[String], name: &str| list.iter().any(|t| t.eq_ignore_ascii_case(name));
@@ -158,11 +157,11 @@ pub struct AddRequest {
     pub scope: MonitorScope,
     /// Ask the source to search for releases right away.
     pub search: bool,
-    /// Movies: when the source may grab a release (D9, per category);
-    /// `None` uses [`MinimumAvailability::default`]. Ignored for series.
+    /// Movies: when the source may grab a release (per category); `None`
+    /// uses [`MinimumAvailability::default`]. Ignored for series.
     pub minimum_availability: Option<MinimumAvailability>,
-    /// Music: the metadata profile a new artist gets (spec 0006 Q6);
-    /// required by Lidarr, ignored by Radarr and Sonarr.
+    /// Music: the metadata profile a new artist gets; required by
+    /// Lidarr, ignored by Radarr and Sonarr.
     pub metadata_profile_id: Option<i64>,
 }
 
@@ -176,7 +175,7 @@ pub struct UnitMonitoring {
 /// An item as it is in the source's library.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryItem {
-    /// The source's own ID; a cache, revalidated through `key` (lesson 7).
+    /// The source's own ID; a cache, revalidated through `key`.
     pub remote_id: i64,
     pub key: NaturalKey,
     pub title: String,
@@ -431,7 +430,7 @@ impl QueueEntry {
 }
 
 /// Files of one unit: a season counted from the source's episode list, an
-/// album from its track statistics (ADR 0013).
+/// album from its track statistics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnitProgress {
     pub unit: UnitId,
@@ -487,7 +486,7 @@ pub enum Files {
 impl Files {
     /// Overall state of the **monitored** regular units (what was asked
     /// for); specials are ignored, and an incomplete unit list can never
-    /// be [`FileState::Complete`] (lesson 8). Per-unit state is
+    /// be [`FileState::Complete`]. Per-unit state is
     /// [`UnitProgress::state`].
     #[must_use]
     pub fn state(&self) -> FileState {
@@ -526,19 +525,18 @@ pub struct Progress {
 
 /// A service that acquires media (Radarr, Sonarr, …).
 pub trait Source: Probe {
-    /// Quality profiles to choose from per category (D9).
+    /// Quality profiles to choose from per category.
     fn quality_profiles(
         &self,
     ) -> impl Future<Output = Result<Listing<QualityProfile>, AdapterError>> + Send;
 
-    /// Root folders to choose from per category (D9).
+    /// Root folders to choose from per category.
     fn root_folders(
         &self,
     ) -> impl Future<Output = Result<Listing<RootFolder>, AdapterError>> + Send;
 
-    /// Metadata profiles to choose from per category (spec 0006 Q6). Only
-    /// Lidarr has them; every other source answers with an empty, complete
-    /// listing (ADR 0013).
+    /// Metadata profiles to choose from per category. Only Lidarr has
+    /// them; every other source answers with an empty, complete listing.
     fn metadata_profiles(
         &self,
     ) -> impl Future<Output = Result<Listing<MetadataProfile>, AdapterError>> + Send {
@@ -550,7 +548,7 @@ pub trait Source: Probe {
         }
     }
 
-    /// Whether the item is in the library, and its state there (D14).
+    /// Whether the item is in the library, and its state there.
     fn lookup(&self, key: NaturalKey) -> impl Future<Output = Result<Lookup, AdapterError>> + Send;
 
     /// Add an item that is not in the library. Adds of the same key are
@@ -573,9 +571,9 @@ pub trait Source: Probe {
         search: bool,
     ) -> impl Future<Output = Result<WriteReport, AdapterError>> + Send;
 
-    /// Stop monitoring what Starr turned on and nobody wants any more (spec
-    /// 0004 R1): the item itself (a movie) or the given units of an item
-    /// (seasons of a series; the series stays monitored). The counterpart of
+    /// Stop monitoring what Starr turned on and nobody wants any more: the
+    /// item itself (a movie) or the given units of an item (seasons of a
+    /// series; the series stays monitored). The counterpart of
     /// [`Self::extend_monitoring`]: never deletes anything, never touches
     /// profile, folder, files, other units or the download queue, and
     /// searches nothing. The write is read back ([`check_stopped`]); with

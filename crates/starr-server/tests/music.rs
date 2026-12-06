@@ -1,9 +1,9 @@
-//! Music catalog (spec 0006 slice 2): `MusicBrainz` as a service without a
-//! credential, the music catalog role with its release-type relevance,
-//! Discover lanes from `ListenBrainz`, search over artists and albums, and the
-//! artist and album views (album requests: `music_requests.rs`).
-//! `MusicBrainz` and `ListenBrainz` are `wiremock` fakes serving the adapter's
-//! hand-written fixtures; nothing real is contacted.
+//! Music catalog: `MusicBrainz` as a service without a credential, the music
+//! catalog role with its release-type relevance, Discover lanes from
+//! `ListenBrainz`, search over artists and albums, and the artist and album
+//! views (album requests: `music_requests.rs`). `MusicBrainz` and
+//! `ListenBrainz` are `wiremock` fakes serving the adapter's hand-written
+//! fixtures; nothing real is contacted.
 #![allow(clippy::unwrap_used, clippy::type_complexity)]
 
 mod common;
@@ -124,7 +124,7 @@ async fn the_music_catalog_takes_release_types_and_no_source_yet() {
         res.body["catalogs"][0]["relevance"]["releaseTypes"],
         json!(["album", "ep"])
     );
-    // Music's source is Lidarr (slice 3), never Radarr.
+    // Music's source is Lidarr, never Radarr.
     let radarr = m
         .admin(post(
             "/api/v1/services",
@@ -290,8 +290,8 @@ async fn artist_and_album_views_show_the_discography_and_album_facts() {
     assert_eq!(album.body["cover"], OK_COMPUTER);
     assert_eq!(album.body["status"], "new");
     assert_eq!(album.body["requestable"], false);
-    // Tracklist, label and genres of the counted release (spec 0008),
-    // with the MusicBrainz genre licence credited.
+    // Tracklist, label and genres of the counted release, with the
+    // MusicBrainz genre licence credited.
     let tracks = album.body["tracks"].as_array().unwrap();
     assert_eq!(tracks.len(), 14);
     assert_eq!(
@@ -437,10 +437,9 @@ async fn only_one_musicbrainz_can_be_connected() {
     assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
     assert_eq!(res.code(), "services.musicbrainz_exists");
 }
-/// Genre lanes (spec 0008 Q17 B, F-8): the music category lists the fixed
-/// genres with the licence credit; a lane is empty until
-/// `catalog.refresh-lists` filled it, and the web never asks `MusicBrainz`
-/// for it.
+/// Genre lanes: the music category lists the fixed genres with the licence
+/// credit; a lane is empty until `catalog.refresh-lists` filled it, and
+/// the web never asks `MusicBrainz` for it.
 #[tokio::test]
 async fn music_genre_lanes_come_from_the_background_refresh() {
     let m = music(Some(json!({}))).await;

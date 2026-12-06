@@ -67,7 +67,7 @@ pub async fn fake_musicbrainz() -> MockServer {
             .mount(&server)
             .await;
     }
-    // Genre lanes (spec 0008 slice 2): any genre's search.
+    // Genre lanes: any genre's search.
     Mock::given(path("/ws/2/release-group"))
         .and(wiremock::matchers::query_param_contains("query", "tag:"))
         .respond_with(
@@ -90,7 +90,7 @@ pub async fn fake_musicbrainz() -> MockServer {
 
 pub async fn fake_listenbrainz() -> MockServer {
     let server = MockServer::start().await;
-    // Genre lanes are ranked by listens (maintainer 2026-11-07).
+    // Genre lanes are ranked by listens.
     Mock::given(path("/1/popularity/release-group"))
         .and(header("user-agent", starr_adapter_kit::USER_AGENT))
         .respond_with(

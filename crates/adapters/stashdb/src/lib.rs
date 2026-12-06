@@ -1,18 +1,18 @@
-//! `StashDB` catalog adapter (ADR 0014, spec 0007 slice 2): [`Probe`] and
-//! [`Catalog`] over stash-box GraphQL for the private category: search
-//! scenes, performers and studios, scene details, performer and studio
-//! pages with their scenes, and the New and Trending lanes; plus the image
-//! fetch for Starr's adult image proxy ([`StashDb::image`]).
+//! `StashDB` catalog adapter: [`Probe`] and [`Catalog`] over stash-box
+//! GraphQL for the private category: search scenes, performers and
+//! studios, scene details, performer and studio pages with their scenes,
+//! and the New and Trending lanes; plus the image fetch for Starr's adult
+//! image proxy ([`StashDb::image`]).
 //!
-//! The key is a catalog read token (ADR 0003 amendment 1) accepted only
-//! for an account whose roles go no further than `READ`/`VOTE`
-//! ([`read_only`], spec 0007 Q14): the probe refuses anything else. Each
-//! operator brings their own account and key; Starr ships none.
+//! The key is a catalog read token accepted only for an account whose
+//! roles go no further than `READ`/`VOTE` ([`read_only`]): the probe
+//! refuses anything else. Each operator brings their own account and
+//! key; Starr ships none.
 //!
-//! Budget (spec 0007 Q1): at most 2 requests per second per host, split
-//! web 70 % / worker 30 % in split mode, 429 and 503 pause every caller.
-//! The client is a private-content client: logs show neither paths nor
-//! the service's words, error details carry no body, and cache keys are
+//! Budget: at most 2 requests per second per host, split web 70 % /
+//! worker 30 % in split mode, 429 and 503 pause every caller. The client
+//! is a private-content client: logs show neither paths nor the
+//! service's words, error details carry no body, and cache keys are
 //! hashes under [`CACHE_PREFIX`] (so member search text and titles are
 //! never stored as keys, and the adult rows can be purged as a group).
 //!
@@ -52,8 +52,8 @@ pub const API_BASE: &str = "https://stashdb.org";
 /// The GraphQL endpoint relative to the base URL.
 const GRAPHQL: &str = "graphql";
 
-/// Prefix of every `catalog_cache` key this adapter writes (spec 0007
-/// "Catalog cache"): retention purges the adult rows by it.
+/// Prefix of every `catalog_cache` key this adapter writes: retention
+/// purges the adult rows by it.
 pub const CACHE_PREFIX: &str = "adult:";
 
 /// Results per search or lane page.
@@ -62,8 +62,8 @@ pub const PAGE_SIZE: u32 = 25;
 /// Pages a search or lane offers at most.
 pub const PAGE_CAP: u32 = 20;
 
-/// How many of each kind a search found in all, by stash-box's own count
-/// (spec 0008 PRIV-14).
+/// How many of each kind a search found in all, by stash-box's own
+/// count.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SearchCounts {
     pub scenes: u64,
@@ -75,7 +75,7 @@ pub struct SearchCounts {
 type Counted = (Vec<CatalogEntry>, u64, bool);
 
 /// Scenes per page of a performer or studio page, and pages read at most
-/// (ADR 0013's discography rule: 3 pages of 100).
+/// (like a discography: 3 pages of 100).
 pub const SCENE_PAGE_SIZE: u32 = 100;
 pub const SCENE_PAGES: u32 = 3;
 
@@ -90,18 +90,18 @@ pub const IMAGE_SIZES: &[&str] = &["300", "600", "1280"];
 /// Largest image accepted.
 pub const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 
-/// The roles a key's account may have (spec 0007 Q14): reading and voting
-/// cannot change the catalog.
+/// The roles a key's account may have: reading and voting cannot change
+/// the catalog.
 pub const READ_ONLY_ROLES: [&str; 2] = ["READ", "VOTE"];
 
-/// At most two requests per second per host (spec 0007 Q1).
+/// At most two requests per second per host.
 pub const RATE_LIMIT: RateLimit = RateLimit {
     requests: 2,
     per: Duration::from_secs(1),
 };
 
-/// Cache lifetimes (spec 0007 Q1): search 1 h, scene details 7 days,
-/// performer and studio scene lists 1 day; the lanes 1 h.
+/// Cache lifetimes: search 1 h, scene details 7 days, performer and
+/// studio scene lists 1 day; the lanes 1 h.
 pub const SEARCH_CACHE: CachePolicy = fixed(Duration::from_hours(1));
 pub const DETAILS_CACHE: CachePolicy = fixed(Duration::from_hours(7 * 24));
 pub const SCENE_LIST_CACHE: CachePolicy = fixed(Duration::from_hours(24));
@@ -127,7 +127,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
         expensive_endpoints: &[],
     },
     identity: IdentityRule::SingleUser,
-    // Catalog read token (spec 0007 Q14 A), read-only accounts only.
+    // Catalog read token, read-only accounts only.
     secret_class: SecretClass::CatalogReadToken,
     lists: &[ListKind::New, ListKind::Trending],
 };
@@ -152,7 +152,7 @@ pub fn read_only(roles: &[String]) -> bool {
     roles.iter().any(|r| r == "READ") && roles.iter().all(|r| READ_ONLY_ROLES.contains(&r.as_str()))
 }
 
-/// What the probe tells admins when a key could write (spec 0007 Q14).
+/// What the probe tells admins when a key could write.
 pub const NOT_READ_ONLY: &str =
     "the StashDB account can do more than read; use a read-only StashDB account";
 
@@ -397,8 +397,7 @@ impl StashDb {
     }
 
     /// The newest scenes of a studio: the first page of its studio page
-    /// (spec 0008 "More from \<studio\>"; no request when that page is
-    /// cached).
+    /// (no request when that page is cached).
     pub async fn studio_scenes(
         &self,
         studio: &CatalogRef,
@@ -413,10 +412,10 @@ impl StashDb {
         Ok(scene_entries(found.scenes))
     }
 
-    /// The search of the private area with the total of each kind (spec
-    /// 0008 PRIV-14: counts on the group headers): scenes, then performers,
-    /// then studios, one query per requested kind and page. The totals are
-    /// stash-box's own `count` of each query, so they cost nothing extra.
+    /// The search of the private area with the total of each kind (counts
+    /// on the group headers): scenes, then performers, then studios, one
+    /// query per requested kind and page. The totals are stash-box's own
+    /// `count` of each query, so they cost nothing extra.
     pub async fn search_counted(
         &self,
         query: &SearchQuery<'_>,
@@ -455,12 +454,11 @@ impl StashDb {
     }
 
     /// Scenes matching `text` of one studio or performer (the private
-    /// search's entity filter, spec 0008 Q7 C): `queryScenes` with the
-    /// text and the entity, one page, cached like a search. stash-box
-    /// combines text and a studio as AND (verified 2026-11-07,
-    /// capabilities.md); for performers that is assumed, so the answer is
-    /// still narrowed to the entity here, which costs nothing when the
-    /// server already did it.
+    /// search's entity filter): `queryScenes` with the text and the
+    /// entity, one page, cached like a search. stash-box combines text
+    /// and a studio as AND (verified 2026-11-07, capabilities.md); for
+    /// performers that is assumed, so the answer is still narrowed to the
+    /// entity here, which costs nothing when the server already did it.
     pub async fn search_scenes_of(
         &self,
         text: &str,
@@ -667,7 +665,7 @@ impl Probe for StashDb {
     }
 
     /// Proves the key, reads the version and refuses a key whose account
-    /// can do more than read (spec 0007 Q14, checked by every probe).
+    /// can do more than read (checked by every probe).
     async fn probe(&self) -> Result<ProbeReport, AdapterError> {
         let check = self.check_key().await?;
         if !check.read_only() {
@@ -744,10 +742,10 @@ impl Catalog for StashDb {
 mod tests {
     use super::*;
 
-    /// Spec 0007 Q13: cached adult answers are gone 30 days after their
-    /// last use at the latest. Rows are never refreshed by a read, and
-    /// housekeeping deletes them hourly once expired, so every lifetime
-    /// must stay well within that.
+    /// Cached adult answers are gone 30 days after their last use at
+    /// the latest. Rows are never refreshed by a read, and housekeeping
+    /// deletes them hourly once expired, so every lifetime must stay
+    /// well within that.
     #[test]
     fn cached_answers_never_outlive_the_retention() {
         let retention = Duration::from_hours(30 * 24);

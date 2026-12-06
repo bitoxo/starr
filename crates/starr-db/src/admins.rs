@@ -1,5 +1,5 @@
 //! Admin accounts, their second factor (TOTP secret, recovery codes, pending
-//! logins) and the linked member (spec 0002 slice 6, domain model §1).
+//! logins) and the linked member.
 //!
 //! Account rules: an admin never suspends or removes themselves, the actor
 //! must be active, and so one active admin always remains. The statements

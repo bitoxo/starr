@@ -1,6 +1,6 @@
-//! Categories and service roles (domain model §2–3, spec 0003 D3, D9):
-//! which service instance does what for a category, and the per-role
-//! settings. Pure rules; storage lives in `starr-db`.
+//! Categories and service roles: which service instance does what for
+//! a category, and the per-role settings. Pure rules; storage lives in
+//! `starr-db`.
 
 use std::collections::HashSet;
 
@@ -40,10 +40,9 @@ impl RoleKind {
         Self::ALL.into_iter().find(|k| k.as_str() == s)
     }
 
-    /// The capability an instance needs to take this role (domain model
-    /// §3: roles only by capability). Consume needs `libraries`: phase 1
-    /// reads availability and builds links (spec 0003, O3); member accounts
-    /// in the service come with phase 2.
+    /// The capability an instance needs to take this role (roles only by
+    /// capability). Consume needs `libraries`: phase 1 reads availability
+    /// and builds links; member accounts in the service come with phase 2.
     #[must_use]
     pub const fn required_capability(self) -> Capability {
         match self {
@@ -72,8 +71,8 @@ pub const fn media_kind(category: Category) -> Option<MediaKind> {
 }
 
 /// The kinds a category's catalog serves: what Discover lists and search
-/// finds there. Music: artists and albums (spec 0006 Q11); adult: scenes,
-/// performers and studios (`StashDB`, spec 0007 slice 2).
+/// finds there. Music: artists and albums; adult: scenes, performers and
+/// studios (`StashDB`).
 #[must_use]
 pub const fn catalog_kinds(category: Category) -> &'static [MediaKind] {
     match category {
@@ -85,27 +84,24 @@ pub const fn catalog_kinds(category: Category) -> &'static [MediaKind] {
 }
 
 /// Whether a catalog adapter exists for `category`, so it can have catalog
-/// roles and Discover (music since spec 0006 slice 2, adult since spec
-/// 0007 slice 2).
+/// roles and Discover.
 #[must_use]
 pub const fn has_catalog(category: Category) -> bool {
     !catalog_kinds(category).is_empty()
 }
 
-/// Whether catalog and source adapters exist for `category`, so members
-/// can request there (ADR 0012). Every category can be switched on and
-/// watched in (consume roles) regardless; music has its request flow
-/// since spec 0006 slice 4 (`MusicBrainz` + Lidarr), adult since spec
-/// 0007 slice 4 (scenes: `StashDB` + Whisparr, behind the privacy gate).
+/// Whether catalog and source adapters exist for `category`, so members can
+/// request there. Every category can be switched on and watched in (consume
+/// roles) regardless; music has its request flow (`MusicBrainz` + Lidarr), and
+/// so has adult (scenes: `StashDB` + Whisparr, behind the privacy gate).
 #[must_use]
 pub const fn has_request_flow(category: Category) -> bool {
     has_catalog(category) && has_source(category)
 }
 
-/// Whether a source adapter exists for `category`, so the admin can set
-/// up its source (Lidarr for music since spec 0006 slice 3, Whisparr for
-/// adult since spec 0007 slice 3) before members can request there
-/// ([`has_request_flow`]).
+/// Whether a source adapter exists for `category`, so the admin can set up its
+/// source (Lidarr for music, Whisparr for adult) before members can request
+/// there ([`has_request_flow`]).
 #[must_use]
 pub const fn has_source(category: Category) -> bool {
     match category {
@@ -113,13 +109,13 @@ pub const fn has_source(category: Category) -> bool {
     }
 }
 
-/// The privacy gate of the adult category (spec 0007, "The gate"): adult
-/// content is visible to a viewer only when the category is switched on
-/// (which implies the operator statement, Q12), the viewer may see it (a
-/// member with the adult entitlement switched on, or an admin, Q9) and the
-/// viewer's session has unlocked it (Q7). API handlers, the image route
-/// and the in-app notification lists decide with this; "not visible" means
-/// absent, never refused with a reason.
+/// The privacy gate of the adult category: adult content is
+/// visible to a viewer only when the category is switched on (which
+/// implies the operator statement), the viewer may see it (a member with
+/// the adult entitlement switched on, or an admin) and the viewer's
+/// session has unlocked it. API handlers, the image route and the in-app
+/// notification lists decide with this; "not visible" means absent, never
+/// refused with a reason.
 #[must_use]
 pub const fn adult_visible(
     category_enabled: bool,
@@ -178,14 +174,14 @@ impl MinimumAvailability {
     }
 }
 
-/// Settings of a category's source role (D9): one quality profile and root
+/// Settings of a category's source role: one quality profile and root
 /// folder per category, picked from the source's own lists.
 ///
 /// The JSON form is what `service_role.settings` stores. It keeps exactly
-/// the shape releases before spec 0006 slice 3 read (they refuse unknown
+/// the shape releases before 0.4.0 read (they refuse unknown
 /// fields and would fail the whole category list), so
 /// [`Self::metadata_profile_id`] is not part of it: storage keeps it in a
-/// column of its own (ADR 0008 rollback).
+/// column of its own (rollback compatibility).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SourceSettings {
@@ -193,15 +189,15 @@ pub struct SourceSettings {
     pub root_folder_path: Option<String>,
     /// Movies only; `None` for series.
     pub minimum_availability: Option<MinimumAvailability>,
-    /// Music only (Lidarr, spec 0006 Q6); `None` for movies and series.
+    /// Music only (Lidarr); `None` for movies and series.
     #[serde(skip)]
     pub metadata_profile_id: Option<i64>,
 }
 
 impl SourceSettings {
-    /// Clear what the source's lists no longer offer (spec 0008 ADM-01):
-    /// after its address changed, the lists read from there decide whether
-    /// it is still the same server. Returns whether anything was cleared.
+    /// Clear what the source's lists no longer offer: after its address
+    /// changed, the lists read from there decide whether it is still the
+    /// same server. Returns whether anything was cleared.
     pub fn retain_listed(
         &mut self,
         profiles: &[QualityProfile],
@@ -264,7 +260,7 @@ pub enum RelevanceError {
 }
 
 impl RelevanceError {
-    /// Validation code for the API (ADR 0007).
+    /// Validation code for the API.
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {
@@ -365,9 +361,9 @@ pub fn validate_relevance(
     })
 }
 
-/// Check a music catalog's relevance (spec 0006 Q3): only release types
-/// and excluded secondary types; the movie and series fields are not
-/// offered. Duplicates are removed, the order is the types' own.
+/// Check a music catalog's relevance: only release types and excluded
+/// secondary types; the movie and series fields are not offered.
+/// Duplicates are removed, the order is the types' own.
 pub fn validate_music_relevance(input: Relevance) -> Result<Relevance, RelevanceError> {
     let blank = |r: &Option<String>| r.as_deref().is_none_or(|r| r.trim().is_empty());
     if !input.original_languages.is_empty()
@@ -532,7 +528,7 @@ mod tests {
         assert!(has_request_flow(Category::Movies));
         assert!(has_request_flow(Category::Series));
         assert!(has_request_flow(Category::Music));
-        // Adult: `StashDB` (slice 2) and Whisparr (slice 3), scenes only.
+        // Adult: `StashDB` and Whisparr, scenes only.
         assert!(has_request_flow(Category::Adult));
         assert!(has_catalog(Category::Music));
         assert!(has_catalog(Category::Adult));
@@ -545,10 +541,9 @@ mod tests {
             [MediaKind::Artist, MediaKind::Album]
         );
         assert!(role_allowed_in(RoleKind::Catalog, Category::Music));
-        // Lidarr can be set up before music requests open (slice 3).
+        // Lidarr can be set up before music requests open.
         assert!(role_allowed_in(RoleKind::Source, Category::Music));
-        // Whisparr can be set up before adult requests open (spec 0007
-        // slices 3 and 4).
+        // Whisparr can be set up before adult requests open.
         assert!(role_allowed_in(RoleKind::Source, Category::Adult));
         assert!(has_source(Category::Adult));
         assert!(role_allowed_in(RoleKind::Consume, Category::Adult));
@@ -683,7 +678,7 @@ mod tests {
         assert_eq!(json, "\"inCinemas\"");
     }
 
-    /// What releases before spec 0006 slice 3 read from
+    /// What releases before 0.4.0 read from
     /// `service_role.settings` (0.3.0's `SourceSettings`).
     #[derive(Debug, Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]

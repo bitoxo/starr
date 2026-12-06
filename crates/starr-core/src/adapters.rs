@@ -1,6 +1,6 @@
-//! Adapter contract (ADR 0009): what every service adapter declares and
-//! guarantees. Pure types and traits; HTTP lives in `starr-adapter-kit`,
-//! adapters in `crates/adapters/<name>`.
+//! Adapter contract: what every service adapter declares and guarantees.
+//! Pure types and traits; HTTP lives in `starr-adapter-kit`, adapters in
+//! `crates/adapters/<name>`.
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -108,8 +108,8 @@ pub struct RateLimit {
     pub per: Duration,
 }
 
-/// What a service tolerates (lesson 11). All calls to one service instance
-/// share one limiter built from `rate_limit`.
+/// What a service tolerates. All calls to one service instance share one
+/// limiter built from `rate_limit`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budgets {
     pub rate_limit: RateLimit,
@@ -119,18 +119,18 @@ pub struct Budgets {
     pub expensive_endpoints: &'static [&'static str],
 }
 
-/// How the service identifies the people using it (lesson 13).
+/// How the service identifies the people using it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IdentityRule {
     /// The service has one operator account and no per-person identity;
     /// Starr acts as that account and never provisions users.
     SingleUser,
     /// The service keys users by its own ID (Jellyfin, Emby); names may
-    /// change, so Starr owns accounts by that remote ID (spec 0005 D4).
+    /// change, so Starr owns accounts by that remote ID.
     RemoteId,
 }
 
-/// Which key seals an adapter's credential (ADR 0003, amendment 1).
+/// Which key seals an adapter's credential.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SecretClass {
     /// Write-capable admin keys (Radarr, Sonarr, Jellyfin, Emby, …): sealed
@@ -177,13 +177,13 @@ pub struct AdapterDescriptor {
     pub identity: IdentityRule,
     /// Which key seals the instance's credential.
     pub secret_class: SecretClass,
-    /// Browse lists a catalog serves, in display order (ADR 0013); empty
-    /// for adapters without [`Capability::Metadata`].
+    /// Browse lists a catalog serves, in display order; empty for
+    /// adapters without [`Capability::Metadata`].
     pub lists: &'static [crate::catalog::ListKind],
 }
 
 impl AdapterDescriptor {
-    /// Accept the minimum version and anything newer (lesson 7).
+    /// Accept the minimum version and anything newer.
     pub fn check_version(&self, found: Version) -> Result<(), AdapterError> {
         if found >= self.min_version {
             Ok(())
@@ -196,10 +196,10 @@ impl AdapterDescriptor {
     }
 }
 
-/// The fixed error taxonomy (lesson 12). Retry, alerting and display decide
-/// on the variant only; the strings are for logs and run reports and must
-/// never contain secrets. Deliberately not `#[non_exhaustive]`, so every
-/// match is exhaustive.
+/// The fixed error taxonomy. Retry, alerting and display decide on the
+/// variant only; the strings are for logs and run reports and must never
+/// contain secrets. Deliberately not `#[non_exhaustive]`, so every match is
+/// exhaustive.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AdapterError {
     /// Network trouble, timeout or server error; retrying later may help.
@@ -242,7 +242,7 @@ impl AdapterError {
 }
 
 /// Result of a list operation. Decisions about absence ("not in the
-/// service") are only allowed on a `complete` listing (lesson 8).
+/// service") are only allowed on a `complete` listing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listing<T> {
     pub items: Vec<T>,
@@ -258,7 +258,7 @@ pub struct ProbeReport {
 }
 
 /// The cheapest call that proves reachability, credentials and version.
-/// Never a login (lesson 11). Every adapter implements it.
+/// Never a login. Every adapter implements it.
 pub trait Probe: Send + Sync {
     fn descriptor(&self) -> &'static AdapterDescriptor;
 

@@ -127,7 +127,7 @@ pub struct Config {
     pub command: Option<Command>,
 }
 
-/// Which parts of Starr a process runs (ADR 0003).
+/// Which parts of Starr a process runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Mode {
     /// HTTP server and worker in one process.
@@ -212,8 +212,8 @@ impl Config {
         u64::from(self.adult_image_cache_mb) * 1024 * 1024
     }
 
-    /// The web process's own key file (TOTP secrets, ADR 0003), defaulting
-    /// to `<data_dir>/web.key`. Separate from `STARR_SECRET_KEY_FILE`, which
+    /// The web process's own key file (TOTP secrets), defaulting to
+    /// `<data_dir>/web.key`. Separate from `STARR_SECRET_KEY_FILE`, which
     /// only the worker opens.
     #[must_use]
     pub fn web_key_file(&self) -> PathBuf {

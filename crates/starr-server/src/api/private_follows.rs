@@ -1,5 +1,4 @@
-//! Performer and studio follows in the private area (spec 0007 slice 5,
-//! Q4, ADR 0014).
+//! Performer and studio follows in the private area.
 //!
 //! A member follows a performer or a studio from its page: `follows.check`
 //! (worker, daily per follow) then requests the scenes released after the
@@ -44,8 +43,8 @@ const LANGUAGE: &str = "en-US";
 /// stale.
 const METADATA_TTL: chrono::TimeDelta = chrono::TimeDelta::days(30);
 /// How long after an unfollow its undo still brings the follow back
-/// (spec 0008 F8: the undo toast offers it for 8 s, longer while it has
-/// focus or the pointer).
+/// (the undo toast offers it for 8 s, longer while it has focus or the
+/// pointer).
 const RESTORE_WINDOW: chrono::TimeDelta = chrono::TimeDelta::hours(1);
 
 /// What a private follow follows.
@@ -106,8 +105,8 @@ pub struct PrivateFollow {
     /// weekly cap: "N more new scenes this week — request them yourself".
     /// Absent when none.
     capped_scenes: Option<u32>,
-    /// The private category's weekly cap per follow (spec 0008 PRIV-09:
-    /// "up to N new scenes per week").
+    /// The private category's weekly cap per follow ("up to N new
+    /// scenes per week").
     weekly_cap: u32,
     /// Scenes this follow may still request in the current rolling week
     /// ("M left this week"); requests the member made by hand do not count.
@@ -199,9 +198,9 @@ pub(crate) async fn follow_of(
         .find(|f| f.kind.media_kind() == kind && f.entity_id.as_deref() == Some(id)))
 }
 
-/// The member's performer and studio follows, newest first (spec 0007
-/// story 7: the private area's own tab). Listing is no activity: it does
-/// not keep the unlock open.
+/// The member's performer and studio follows, newest first (the private
+/// area's own tab). Listing is no activity: it does not keep the unlock
+/// open.
 #[utoipa::path(get, path = "/api/v1/private/follows", tag = "private",
     responses(
         (status = 200, body = Vec<PrivateFollow>),
@@ -222,12 +221,12 @@ pub async fn list_private_follows(
     ))
 }
 
-/// Follow a performer or studio (spec 0007 Q4): every scene released after
-/// today is requested in the member's name with their request mode, at
-/// most the category's weekly cap per follow (default 10); the rest are
-/// shown on the follow for the member to request. Following one already
-/// followed returns that follow (200). Performers and studios themselves
-/// are never requested (Q3 A).
+/// Follow a performer or studio: every scene released after today is
+/// requested in the member's name with their request mode, at most the
+/// category's weekly cap per follow (default 10); the rest are shown on
+/// the follow for the member to request. Following one already followed
+/// returns that follow (200). Performers and studios themselves are never
+/// requested.
 #[utoipa::path(post, path = "/api/v1/private/follows", tag = "private",
     request_body = CreatePrivateFollow,
     responses(
@@ -319,10 +318,10 @@ async fn follow_entity(
     Ok((follow, created))
 }
 
-/// Undo an unfollow (spec 0008 F8, PRIV-17): the member's private follow
-/// `id`, ended within the last hour, follows again exactly as before: the
-/// same cutoff (scenes released after the original follow date), start
-/// and hint. An active follow is returned as it is. Audited with ids only.
+/// Undo an unfollow: the member's private follow `id`, ended within the
+/// last hour, follows again exactly as before: the same cutoff (scenes
+/// released after the original follow date), start and hint. An active
+/// follow is returned as it is. Audited with ids only.
 #[utoipa::path(post, path = "/api/v1/private/follows/{id}/restore", tag = "private",
     params(("id" = i64, Path, description = "Follow id, as unfollowed")),
     responses(

@@ -187,7 +187,7 @@ fn admin_routes() -> OpenApiRouter<AppState> {
 }
 
 /// Public routes of the sign-in pages: set-password links and the login
-/// page's poster art (spec 0008 slice 11).
+/// page's poster art.
 fn sign_in_page_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(
@@ -211,7 +211,7 @@ fn discover_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(music::album_details))
 }
 
-/// The private category's own area (`private`, spec 0007 slice 2).
+/// The private category's own area (`private`).
 fn private_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(private_catalog::private_area))

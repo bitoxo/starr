@@ -1,5 +1,5 @@
-//! API errors: a status code plus a machine-readable `code` (ADR 0007). The
-//! frontend translates codes; the API never returns display sentences.
+//! API errors: a status code plus a machine-readable `code`. The frontend
+//! translates codes; the API never returns display sentences.
 
 use axum::Json;
 use axum::http::{StatusCode, header};

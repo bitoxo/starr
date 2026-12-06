@@ -1,17 +1,16 @@
-//! Categories, service roles and their settings (spec 0003 slice 2), the
-//! catalog endpoints that feed the relevance editor, and the secret class
-//! of catalog tokens (ADR 0003 amendment 1).
+//! Categories, service roles and their settings, the catalog endpoints
+//! that feed the relevance editor, and the secret class of catalog
+//! tokens.
 #![allow(clippy::unwrap_used)]
 
 mod common;
-// Libraries per category (spec 0005 slice 2), in this binary to keep CI's
-// link count down.
+// Libraries per category, in this binary to keep CI's link count down.
 #[path = "categories/libraries.rs"]
 mod libraries;
-// Lidarr as the music source (spec 0006 slice 3).
+// Lidarr as the music source.
 #[path = "categories/lidarr.rs"]
 mod lidarr;
-// Whisparr as the adult source (spec 0007 slice 3).
+// Whisparr as the adult source.
 #[path = "categories/whisparr.rs"]
 mod whisparr;
 
@@ -213,7 +212,7 @@ async fn roles_follow_capability_category_and_the_one_source_rule() {
     let res = add_role(&env, "movies", "source", sonarr).await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(res.code(), "categories.adapter_unsuited");
-    // TMDB serves no music (MusicBrainz does, spec 0006).
+    // TMDB serves no music (MusicBrainz does).
     let res = add_role(&env, "music", "catalog", tmdb).await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(res.code(), "categories.adapter_unsuited");
@@ -328,11 +327,9 @@ async fn jellyfin_and_emby_can_be_watched_in_but_sources_cannot() {
     assert_eq!(res.code(), "categories.capability_missing");
 }
 
-/// Phase 2 provisions accounts and libraries per category, so music and
-/// adult can be switched on and watched in before they have a catalog or
-/// a source; adult has no request flow (ADR 0012) but its catalog since
-/// spec 0007 slice 2, music has one since spec 0006 slice 4 but is not
-/// ready without catalog and source.
+/// Phase 2 provisions accounts and libraries per category, so music and adult
+/// can be switched on and watched in before they have a catalog or a source;
+/// both have a request flow but are not ready without catalog and source.
 #[tokio::test]
 async fn music_and_adult_get_consume_roles_before_catalog_and_source() {
     let env = env().await;
@@ -353,8 +350,8 @@ async fn music_and_adult_get_consume_roles_before_catalog_and_source() {
             .await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
         assert_eq!(res.body["enabled"], true);
-        // Both have their request flow: music (spec 0006 slice 4), adult
-        // scenes (spec 0007 slice 4); requests wait for catalog and source.
+        // Both have their request flow: music, adult scenes; requests wait
+        // for catalog and source.
         assert_eq!(res.body["requestFlow"], true, "{name}");
         assert_eq!(res.body["catalogFlow"], true, "{name}");
         assert_eq!(res.body["sourceFlow"], true, "{name}");
@@ -369,14 +366,14 @@ async fn music_and_adult_get_consume_roles_before_catalog_and_source() {
     assert_eq!(res.body["consumers"][0]["serviceName"], "Emby");
 
     // Adult takes StashDB as catalog and Whisparr as source only: TMDB and
-    // Radarr do not serve it (spec 0007 slices 2 and 3).
+    // Radarr do not serve it.
     let res = add_role(&env, "adult", "catalog", tmdb).await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
     assert_eq!(res.code(), "categories.adapter_unsuited");
     let res = add_role(&env, "adult", "source", radarr).await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
     assert_eq!(res.code(), "categories.adapter_unsuited");
-    // Music takes a source (Lidarr, spec 0006 slice 3), but not Radarr.
+    // Music takes a source (Lidarr), but not Radarr.
     let res = env
         .send(put(
             "/api/v1/categories/music/source",
@@ -397,7 +394,7 @@ async fn music_and_adult_get_consume_roles_before_catalog_and_source() {
     let member = member_cookie(&env).await;
     let me = get("/api/v1/me").cookie(&member).send(&env.app).await;
     // Not entitled: the profile does not even name the private category
-    // (spec 0007 privacy gate).
+    // (privacy gate).
     let adult = me.body["entitlements"]
         .as_array()
         .unwrap()
@@ -510,7 +507,7 @@ async fn relevance_is_validated_against_tmdb_and_gates_discover() {
     assert_eq!(res.body["enabled"], true);
     assert_eq!(res.body["discoverReady"], true);
 
-    // Series start with Talk, News, Soap and Reality hidden (D4).
+    // Series start with Talk, News, Soap and Reality hidden.
     let all = env.send(get("/api/v1/categories")).await;
     assert_eq!(all.body.as_array().unwrap().len(), 4);
     let series = category(&all.body, "series");
@@ -566,7 +563,7 @@ async fn reference_providers_and_trending_preview_come_from_the_catalog() {
         .await;
     assert_eq!(res.code(), "validation.relevance_provider_region");
 
-    // Trending is filtered by original language only (D4).
+    // Trending is filtered by original language only.
     let preview = env
         .send(post(
             &format!("/api/v1/services/{id}/catalog/preview"),
@@ -768,7 +765,6 @@ async fn movies(env: &Env) -> Value {
 
 #[tokio::test]
 async fn a_new_address_keeps_the_source_settings_unless_that_server_lacks_them() {
-    // Spec 0008 ADM-01.
     let env = env().await;
     let radarr = fake_radarr_with_lists().await;
     let (id, _) = movies_taking_requests(&env, &radarr).await;
@@ -839,7 +835,6 @@ async fn a_new_address_keeps_the_source_settings_unless_that_server_lacks_them()
 
 #[tokio::test]
 async fn removing_a_source_is_confirmed_and_its_settings_come_back_with_it() {
-    // Spec 0008 ADM-02.
     let env = env().await;
     let radarr = fake_radarr_with_lists().await;
     let (id, role) = movies_taking_requests(&env, &radarr).await;

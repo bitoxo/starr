@@ -28,8 +28,8 @@ fn fixture(name: &str) -> String {
     .unwrap()
 }
 
-/// Sealed with the worker's key, as every credential was before ADR 0003
-/// amendment 1.
+/// Sealed with the worker's key, as every credential was before catalog
+/// tokens moved to the web key.
 fn seal(key: &CredentialKey, value: &str) -> StoredCredential {
     let sealer = starr_secrets::CredentialSealer::parse(key.recipient()).unwrap();
     let (recipient, ciphertext) = sealer
@@ -141,8 +141,8 @@ fn stashdb_fixture(name: &str) -> String {
     .unwrap()
 }
 
-/// Spec 0007 Q14: every probe checks the key's roles; a key that could
-/// write fails the check, a read-only one passes.
+/// Every probe checks the key's roles; a key that could write fails
+/// the check, a read-only one passes.
 #[tokio::test]
 async fn stashdb_checks_refuse_a_key_that_could_write() {
     let db = Database::open_in_memory().await.unwrap();
@@ -255,10 +255,9 @@ async fn musicbrainz_checks_searches_and_lists_without_a_credential() {
     }
 }
 
-/// `catalog.refresh-lists` (spec 0008 slice 2): one `MusicBrainz` search
-/// per fixed genre, stored in the catalog cache for a day, only while
-/// music is on with a `MusicBrainz` catalog; the web side then reads them
-/// without a request.
+/// `catalog.refresh-lists`: one `MusicBrainz` search per fixed genre,
+/// stored in the catalog cache for a day, only while music is on with a
+/// `MusicBrainz` catalog; the web side then reads them without a request.
 #[tokio::test]
 async fn refresh_lists_fetches_every_genre_lane_into_the_cache() {
     let db = Database::open_in_memory().await.unwrap();
@@ -332,8 +331,8 @@ async fn refresh_lists_fetches_every_genre_lane_into_the_cache() {
         "{report:?}"
     );
     let genres = starr_adapter_musicbrainz::GENRES.len();
-    // Within the budget (ADR 0013: 1 request/s in one process): twelve
-    // requests take at least eleven seconds.
+    // Within the budget (1 request/s in one process): twelve requests
+    // take at least eleven seconds.
     assert!(
         started.elapsed() >= std::time::Duration::from_secs(10),
         "{:?}",
@@ -447,8 +446,8 @@ async fn housekeeping_evicts_images_over_the_limit_and_reports_it() {
     assert_eq!(report.counter("catalog_cache_rows_deleted"), Some(0));
 }
 
-/// Spec 0007 Q13: adult images not used for 30 days go; while the adult
-/// category is off, every adult image and cached adult catalog answer goes.
+/// Adult images not used for 30 days go; while the adult category is off,
+/// every adult image and cached adult catalog answer goes.
 #[tokio::test]
 async fn housekeeping_keeps_adult_caches_short_lived() {
     let db = Database::open_in_memory().await.unwrap();
@@ -515,8 +514,8 @@ async fn housekeeping_keeps_adult_caches_short_lived() {
     );
 }
 
-/// Spec 0007 Q13: the private category's in-app notifications go after 90
-/// days, everything else after the general 180.
+/// The private category's in-app notifications go after 90 days,
+/// everything else after the general 180.
 #[tokio::test]
 async fn housekeeping_deletes_private_notifications_after_ninety_days() {
     let db = Database::open_in_memory().await.unwrap();
@@ -582,8 +581,8 @@ async fn a_relabelled_service_key_is_not_moved_to_the_web_key() {
     assert_eq!(conn.credential.recipient, jobs.credentials.recipient());
 }
 
-/// ADR 0003 amendment 1: the web side may open catalog tokens, never a
-/// service credential, even for a TMDB row still sealed with the worker key.
+/// The web side may open catalog tokens, never a service credential, even
+/// for a TMDB row still sealed with the worker key.
 #[tokio::test]
 async fn catalog_access_opens_catalog_tokens_only() {
     let db = Database::open_in_memory().await.unwrap();

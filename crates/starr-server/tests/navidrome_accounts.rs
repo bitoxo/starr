@@ -1,11 +1,11 @@
-//! Navidrome accounts through the API (spec 0006 slice 7, Q9 A; spec 0005
-//! D9, M9), in its own test binary so the log capture is reliable
-//! (`tracing` caches callsite interest process-wide): an invited member
-//! gets a Navidrome account with the music library, suspension locks it
-//! with a random password (Navidrome has no off switch), reactivation asks
-//! the member to activate, and their password unlocks it. Neither the
-//! member's nor the admin's password reaches the logs, the database or an
-//! API response. Only a local fake is contacted (derived fixtures).
+//! Navidrome accounts through the API, in its own test binary so the log
+//! capture is reliable (`tracing` caches callsite interest process-wide):
+//! an invited member gets a Navidrome account with the music library,
+//! suspension locks it with a random password (Navidrome has no off
+//! switch), reactivation asks the member to activate, and their password
+//! unlocks it. Neither the member's nor the admin's password reaches the
+//! logs, the database or an API response. Only a local fake is contacted
+//! (derived fixtures).
 #![allow(clippy::unwrap_used)]
 
 mod common;

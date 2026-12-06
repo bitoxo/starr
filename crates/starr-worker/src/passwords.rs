@@ -1,9 +1,9 @@
-//! `accounts.password` (spec 0005 slice 5, ADR 0010): write members'
-//! passwords from their password handoffs.
+//! `accounts.password`: write members' passwords from their password
+//! handoffs.
 //!
 //! For every handoff in flight the job
 //! - re-checks that the member is active and still at the handoff's
-//!   password generation (a suspended member gets no password, D9; a newer
+//!   password generation (a suspended member gets no password; a newer
 //!   password brings its own handoff); otherwise the handoff is deleted;
 //! - opens it with the worker's key, bound to the member and generation;
 //! - plans every consume instance with accounts afresh and, per instance
@@ -12,7 +12,7 @@
 //!   (`starr_core::provisioning::gate`): plan only, paused, incomplete or
 //!   held means nothing is written and the handoff waits (at most its
 //!   hour, then the account shows "activate" again);
-//! - creates the account that waited only for a password (D17 order in the
+//! - creates the account that waited only for a password (in the
 //!   adapter, serialized per instance) or runs the member's steps on the
 //!   owned account in plan order, the password step included;
 //! - deletes the handoff when nothing is left that a later run could
@@ -275,7 +275,7 @@ async fn member_handoff(
     };
     let generation = db.member_password_generation(member.id).await?;
     if member.status != MemberStatus::Active || generation != Some(handoff.generation) {
-        // Suspended or retired (D9), or a newer password replaces it.
+        // Suspended or retired, or a newer password replaces it.
         return Ok(false);
     }
     let Some(password) = key.open_handoff(
@@ -374,7 +374,7 @@ async fn still_to_create(db: &Database, instance: i64, member_id: i64) -> Result
         }))
 }
 
-/// Create the member's account with the password (D17 order inside the
+/// Create the member's account with the password (inside the
 /// adapter) and record the outcome.
 async fn create(
     db: &Database,
@@ -445,7 +445,7 @@ async fn create(
             db.record_created_account(instance, member_id, &remote_id, username, None)
                 .await?;
             // Without a flag the half-made account has a random password:
-            // locked by Starr until the member's password reaches it (D9).
+            // locked by Starr until the member's password reaches it.
             if adapter.rules().disable == DisableMode::ScramblePassword {
                 db.record_locked_by_starr(instance, member_id, &remote_id, now)
                     .await?;

@@ -1,7 +1,7 @@
-//! Foreign account inventory per consume instance (spec 0005 slice 1,
-//! D7): `/api/v1/services/{id}/accounts` (admins only, read-only towards
-//! the services). Scans run as `accounts.scan` jobs in the worker
-//! (`POST /api/v1/jobs/accounts.scan/trigger`); ignoring an account is a
+//! Foreign account inventory per consume instance:
+//! `/api/v1/services/{id}/accounts` (admins only, read-only towards the
+//! services). Scans run as `accounts.scan` jobs in the worker (`POST
+//! /api/v1/jobs/accounts.scan/trigger`); ignoring an account is a
 //! Starr-side flag and writes nothing to the service.
 
 use std::collections::HashMap;

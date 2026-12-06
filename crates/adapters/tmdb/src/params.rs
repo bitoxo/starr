@@ -1,6 +1,6 @@
 //! Pure request building and result shaping for the TMDB catalog: which
-//! endpoint and parameters serve a list (spec 0003 D4), the page cap,
-//! relevance filtering and the English fallback (D5).
+//! endpoint and parameters serve a list, the page cap, relevance
+//! filtering and the English fallback.
 
 use std::collections::HashMap;
 
@@ -13,12 +13,12 @@ use starr_core::catalog::{
 /// `status_code 22` although `total_pages` may claim more.
 pub const PAGE_CAP: u32 = 500;
 
-/// D4: "Top rated" needs this many votes.
+/// "Top rated" needs this many votes.
 pub const TOP_RATED_MIN_VOTES_MOVIE: u32 = 5000;
 pub const TOP_RATED_MIN_VOTES_SERIES: u32 = 1000;
 
-/// D4: series hide Talk, News, Soap and Reality by default (TV genre ids,
-/// capabilities.md). Slice 2 uses this as the category default.
+/// Series hide Talk, News, Soap and Reality by default (TV genre ids,
+/// capabilities.md). Used as the category default.
 pub const DEFAULT_SERIES_EXCLUDED_GENRES: [u64; 4] = [10767, 10763, 10766, 10764];
 
 /// "Upcoming" movies count as first releases if their primary (worldwide)
@@ -31,7 +31,7 @@ const ON_SERVICES_SERIES_DAYS: u64 = 90;
 
 /// Lists TMDB serves beyond the Discover lanes of its descriptor: the
 /// series lists of a category page and the "release date" sort of its
-/// grid (spec 0008 slice 2).
+/// grid.
 pub const PAGE_LISTS: [ListKind; 2] = [ListKind::New, ListKind::OnTheAir];
 
 /// The language sent to TMDB. `de-CH` is listed by TMDB but answers with
@@ -191,8 +191,8 @@ pub fn list_request(
         _ => "popularity.desc",
     };
     query.push(("sort_by", sort.to_owned()));
-    // "On <provider>": the provider's subscription in the provider region
-    // (spec 0008 Q13 B); without a region there is nothing to ask for.
+    // "On <provider>": the provider's subscription in the provider
+    // region; without a region there is nothing to ask for.
     if let Some(provider) = provider
         && list != ListKind::OnServices
     {

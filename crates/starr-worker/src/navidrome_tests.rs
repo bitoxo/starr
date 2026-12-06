@@ -1,9 +1,9 @@
-//! Navidrome accounts end to end in the worker (spec 0006 slice 7, spec
-//! 0005 D9) against the stateful local fake seeded from the **derived**
-//! fixtures (never a real Navidrome): scan, plan, go live, create from a
-//! handoff, suspension scrambles the password, reactivation waits for the
-//! member's password, which unlocks the account. Admin accounts are never
-//! written; no password is stored anywhere but in the request carrying it.
+//! Navidrome accounts end to end in the worker against the stateful local
+//! fake seeded from the **derived** fixtures (never a real Navidrome):
+//! scan, plan, go live, create from a handoff, suspension scrambles the
+//! password, reactivation waits for the member's password, which unlocks
+//! the account. Admin accounts are never written; no password is stored
+//! anywhere but in the request carrying it.
 #![allow(clippy::unwrap_used)]
 
 use chrono::Utc;
@@ -238,10 +238,10 @@ impl Nd {
     }
 }
 
-/// The whole story with two members (lesson 4): mia is created from her
-/// handoff, alex's existing account is adopted. Suspension scrambles both
-/// once; reactivation writes nothing until each member's password comes;
-/// alex's password unlocks only alex's account.
+/// The whole story with two members: mia is created from her handoff,
+/// alex's existing account is adopted. Suspension scrambles both once;
+/// reactivation writes nothing until each member's password comes; alex's
+/// password unlocks only alex's account.
 #[tokio::test]
 #[allow(clippy::too_many_lines)] // one story
 async fn suspension_scrambles_and_only_the_member_password_unlocks() {
@@ -432,7 +432,7 @@ async fn with_writes_off_navidrome_gets_no_write() {
     assert_eq!(nd.fake.writes().await, vec![]);
     assert!(!nd.locked(alex).await);
 }
-/// D16 without a flag (two members): at the deadline alex's adopted
+/// Deletion without a disable flag (two members): at the deadline alex's adopted
 /// account is scrambled once and then released, so the member no longer
 /// owns accounts and can be deleted; mia's account Starr created is
 /// deleted.

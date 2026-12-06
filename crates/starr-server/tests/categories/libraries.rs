@@ -1,7 +1,7 @@
-//! Libraries per category (spec 0005 slice 2): admins map an instance's
-//! libraries to categories (one category per library and instance), see
-//! unmapped libraries and what each member would get; members see none of
-//! it; nothing is ever written to the service.
+//! Libraries per category: admins map an instance's libraries to
+//! categories (one category per library and instance), see unmapped
+//! libraries and what each member would get; members see none of it;
+//! nothing is ever written to the service.
 use super::common::media::member;
 use super::common::services::{Env, env};
 use super::common::{Req, get, post};

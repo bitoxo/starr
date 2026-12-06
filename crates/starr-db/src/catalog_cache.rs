@@ -1,6 +1,6 @@
-//! Catalog response cache (spec 0003 slice 1): response bodies of metadata
-//! services per instance and request, with an expiry the adapter kit
-//! derives from `Cache-Control` (at most six months, TMDB terms).
+//! Catalog response cache: response bodies of metadata services per
+//! instance and request, with an expiry the adapter kit derives from
+//! `Cache-Control` (at most six months, TMDB terms).
 
 use std::time::Duration;
 
@@ -83,8 +83,8 @@ impl Database {
     }
 
     /// Delete every row whose request key starts with `prefix` (the
-    /// private category's catalog rows, spec 0007 Q13: purged when the
-    /// category is switched off). Returns the number of rows deleted.
+    /// private category's catalog rows, purged when the category is
+    /// switched off). Returns the number of rows deleted.
     pub async fn catalog_cache_purge_prefix(&self, prefix: &str) -> Result<u64, DbError> {
         Ok(
             sqlx::query("DELETE FROM catalog_cache WHERE substr(request, 1, length(?1)) = ?1")

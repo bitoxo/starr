@@ -1,9 +1,8 @@
-//! Account writes with safe mode (spec 0005 slice 4) through the API:
-//! every instance starts plan only; going live, resuming and approving
-//! confirm exactly the plan shown and need a fresh elevation (M10 2);
-//! pausing holds every write; held plans and failed writes show in "needs
-//! you". A stateful Jellyfin fake from the recorded fixtures counts every
-//! request other than `GET`.
+//! Account writes with safe mode through the API: every instance starts
+//! plan only; going live, resuming and approving confirm exactly the plan
+//! shown and need a fresh elevation; pausing holds every write; held
+//! plans and failed writes show in "needs you". A stateful Jellyfin fake
+//! from the recorded fixtures counts every request other than `GET`.
 use axum::http::StatusCode;
 use chrono::Utc;
 use serde_json::{Value, json};
@@ -57,7 +56,7 @@ async fn audit(env: &Env) -> Vec<String> {
 #[allow(clippy::too_many_lines)] // one go-live story
 async fn going_live_pausing_and_resuming_confirm_exactly_the_plan_shown() {
     let mut env = wall_clock_env().await;
-    // Going live needs TOTP for every active admin (M10 1).
+    // Going live needs TOTP for every active admin.
     env.enable_totp().await;
     env.elevate().await;
     let fake = fake().await;
@@ -171,7 +170,7 @@ async fn going_live_pausing_and_resuming_confirm_exactly_the_plan_shown() {
 #[tokio::test]
 async fn held_plans_and_failed_writes_need_the_admin() {
     let mut env = wall_clock_env().await;
-    // Going live needs TOTP for every active admin (M10 1).
+    // Going live needs TOTP for every active admin.
     env.enable_totp().await;
     env.elevate().await;
     let fake = fake().await;
@@ -236,9 +235,9 @@ async fn held_plans_and_failed_writes_need_the_admin() {
     );
 }
 
-/// Spec 0008 ADM-06: a new admin without two-step verification pauses live
-/// account writes by itself; the Inbox says why and offers to resume once
-/// the reason is gone (here: the new admin removed again).
+/// A new admin without two-step verification pauses live account writes by
+/// itself; the Inbox says why and offers to resume once the reason is gone
+/// (here: the new admin removed again).
 #[tokio::test]
 async fn automatic_pauses_show_their_reason_and_offer_resume_once_cleared() {
     let mut env = wall_clock_env().await;

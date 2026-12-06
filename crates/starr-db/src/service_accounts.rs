@@ -1,8 +1,8 @@
-//! Service accounts and the account plan (spec 0005 slice 3): the admin's
-//! decision per member × consume instance (undecided / create / linked /
-//! none), the account Starr owns there (D4), and the last plan per
-//! instance. Nothing here talks to a service; linking is a Starr-side
-//! record that the planner turns into steps.
+//! Service accounts and the account plan: the admin's decision per member
+//! × consume instance (undecided / create / linked / none), the account
+//! Starr owns there, and the last plan per instance. Nothing here talks
+//! to a service; linking is a Starr-side record that the planner turns
+//! into steps.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -22,14 +22,14 @@ pub struct ServiceAccountRow {
     /// The name there when it was linked or created.
     pub linked_username: Option<String>,
     pub password: Option<PasswordUse>,
-    /// The password generation Starr last wrote into the account (ADR
-    /// 0010); `None`: never written.
+    /// The password generation Starr last wrote into the account;
+    /// `None`: never written.
     pub password_written: Option<i64>,
     /// A password write of this generation was started and its result not
     /// recorded (a crash or cancellation in between): never written again
     /// automatically, so devices are not signed out twice.
     pub password_attempt: Option<i64>,
-    /// What Starr last left the account as (drift baseline, D13).
+    /// What Starr last left the account as (drift baseline).
     pub expected: Option<Expected>,
     pub decided_at: DateTime<Utc>,
     /// Admin username; `None` for decisions Starr made itself.
@@ -53,7 +53,7 @@ pub enum DecisionChange<'a> {
 pub enum LinkRefusal {
     /// No such account in the instance's inventory.
     NotFound,
-    /// Administrator in the service (D2).
+    /// Administrator in the service.
     Privileged,
     /// Marked ignored; unignore it first.
     Ignored,
@@ -61,9 +61,9 @@ pub enum LinkRefusal {
     Gone,
     /// Another member owns it.
     Taken { member_id: i64 },
-    /// Named by an invitation made before adopting needed an elevation
-    /// (spec 0005 M10 2): accepting it does not adopt; an admin confirms
-    /// the link (with elevation) instead.
+    /// Named by an invitation made before adopting needed an elevation:
+    /// accepting it does not adopt; an admin confirms the link (with
+    /// elevation) instead.
     Unconfirmed,
 }
 
@@ -79,7 +79,7 @@ pub enum DecideOutcome {
     Unchanged(ServiceAccountRow),
     Refused(LinkRefusal),
     /// The member owns an account Starr created there; changing that needs
-    /// the replace and delete rules of later slices (D8, D16).
+    /// replace and delete rules Starr does not have yet.
     ProvisionedAccount,
 }
 
@@ -113,8 +113,8 @@ pub struct PresetAccount {
     /// The name there when the invitation was created (for display).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
-    /// The admin who named it had just re-authenticated (M10 2). Presets
-    /// stored without it (before this field existed) are not adopted on
+    /// The admin who named it had just re-authenticated. Presets stored
+    /// without it (before this field existed) are not adopted on
     /// acceptance: the member stays undecided there for an admin.
     #[serde(default)]
     pub confirmed: bool,
@@ -392,12 +392,12 @@ impl Database {
         Ok(DecideOutcome::Changed { row, previous })
     }
 
-    /// Decisions for a member created just now (M3): `create` on every
-    /// instance in `create_on` (consume instances with accounts), except
-    /// those where `links` names an account to adopt. A link that is no
-    /// longer possible (gone, ignored, privileged, owned by someone else)
-    /// leaves the member undecided there for the admin. Existing rows stay.
-    /// Returns the links that were refused.
+    /// Decisions for a member created just now: `create` on every instance
+    /// in `create_on` (consume instances with accounts), except those where
+    /// `links` names an account to adopt. A link that is no longer possible
+    /// (gone, ignored, privileged, owned by someone else) leaves the member
+    /// undecided there for the admin. Existing rows stay. Returns the links
+    /// that were refused.
     pub async fn initial_service_accounts(
         &self,
         member_id: i64,
@@ -466,12 +466,12 @@ impl Database {
         Ok(refused)
     }
 
-    /// Record the account Starr just created for a member decided
-    /// "create" (D4: created by Starr is the evidence of ownership), with
-    /// the password generation written into it (`None`: the create did not
-    /// finish and no password of the member reached it). `false` if the
-    /// decision changed meanwhile or the member already owns an account
-    /// there (the account then stays unowned and shows as a conflict).
+    /// Record the account Starr just created for a member decided "create"
+    /// (created by Starr is the evidence of ownership), with the password
+    /// generation written into it (`None`: the create did not finish and
+    /// no password of the member reached it). `false` if the decision
+    /// changed meanwhile or the member already owns an account there (the
+    /// account then stays unowned and shows as a conflict).
     pub async fn record_created_account(
         &self,
         instance_id: i64,
@@ -556,14 +556,13 @@ impl Database {
     }
 
     /// Record that Starr locked the member's account `remote_id` by writing
-    /// a random password nobody knows (D9: a service without a disable
-    /// flag, or a create that did not finish there). Only the member's
-    /// password unlocks it ([`Self::record_password_written`]). The lock
-    /// belongs to the account: unlinking and linking it again keeps it.
-    /// `false` if the account is not the member's any more.
-    /// An account the inventory does not list yet (a create a moment ago)
-    /// is added with the name Starr gave it, seen `now`; the next scan
-    /// fills in the rest.
+    /// a random password nobody knows (a service without a disable flag, or
+    /// a create that did not finish there). Only the member's password
+    /// unlocks it ([`Self::record_password_written`]). The lock belongs to
+    /// the account: unlinking and linking it again keeps it. `false` if the
+    /// account is not the member's any more. An account the inventory does
+    /// not list yet (a create a moment ago) is added with the name Starr
+    /// gave it, seen `now`; the next scan fills in the rest.
     pub async fn record_locked_by_starr(
         &self,
         instance_id: i64,
@@ -590,8 +589,8 @@ impl Database {
             == 1)
     }
 
-    /// The member asks to use their Starr password on an adopted account
-    /// (M2): `deferred` becomes `pending` until the worker has written it.
+    /// The member asks to use their Starr password on an adopted account:
+    /// `deferred` becomes `pending` until the worker has written it.
     /// Already pending counts as done (a repeated request renews the
     /// handoff only).
     pub async fn request_password_switch(
@@ -647,12 +646,12 @@ impl Database {
     }
 
     /// Whether entering the member's password now would let Starr do
-    /// anything with it (ADR 0010: no handoff without a use): an instance
-    /// with account writes switched on (live or paused) where the member is
+    /// anything with it (no handoff without a use): an instance with
+    /// account writes switched on (live or paused) where the member is
     /// decided "create" without an account yet, or owns an account whose
     /// Starr password is due (another generation, never written, or a
     /// switch the member asked for), or that Starr locked with a random
-    /// password (D9).
+    /// password.
     pub async fn password_handoff_wanted(&self, member_id: i64) -> Result<bool, DbError> {
         let (wanted,): (bool,) = sqlx::query_as(
             "SELECT EXISTS (
@@ -1044,8 +1043,8 @@ mod tests {
         assert_eq!(rows[0].remote_id.as_deref(), Some("r-alex"));
         assert_eq!(rows[1].decision, Decision::Create);
 
-        // A preset stored before adopting needed an elevation (M10 2) is
-        // not adopted on acceptance, and nothing is created there either.
+        // A preset stored before adopting needed an elevation is not
+        // adopted on acceptance, and nothing is created there either.
         let old = PresetAccount {
             confirmed: false,
             ..presets[0].clone()
@@ -1197,7 +1196,7 @@ mod tests {
             (Some(Origin::Provisioned), Some(PasswordUse::Starr), Some(1))
         );
 
-        // Sam keeps the old password until asking to switch (M2).
+        // Sam keeps the old password until asking to switch.
         assert!(
             !db.record_password_written(jf, sam, "r-sam", 1)
                 .await
@@ -1237,9 +1236,9 @@ mod tests {
         assert_eq!(row.password_written, Some(2));
     }
 
-    /// D9 with two members: a scramble locks the account (also an adopted
-    /// one), makes the member's password wanted, and the next password
-    /// written unlocks it; the other member's account is untouched.
+    /// Disabling by scramble, two members: a scramble locks the account (also
+    /// an adopted one), makes the member's password wanted, and the next
+    /// password written unlocks it; the other member's account is untouched.
     #[tokio::test]
     async fn starr_locks_and_the_member_password_unlocks() {
         let db = Database::open_in_memory().await.unwrap();

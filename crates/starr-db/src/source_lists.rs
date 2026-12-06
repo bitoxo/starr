@@ -1,7 +1,7 @@
 //! Quality profiles, root folders and (Lidarr) metadata profiles of source
-//! instances as last read by
-//! the `sources.lists` job (spec 0003 D9). The admin picks a category's
-//! profile and folder from these; the API validates against them.
+//! instances as last read by the `sources.lists` job. The admin picks a
+//! category's profile and folder from these; the API validates against
+//! them.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -115,11 +115,11 @@ impl Database {
     /// longer exists.
     ///
     /// The lists decide whether the instance's source roles keep their
-    /// settings (spec 0008 ADM-01): a quality profile, root folder or
-    /// metadata profile they no longer offer (the address now leads to
-    /// another server) is cleared, in the same transaction. Returns the
-    /// categories whose settings lost something; until an admin picks
-    /// again, their requests stay closed.
+    /// settings: a quality profile, root folder or metadata profile
+    /// they no longer offer (the address now leads to another server)
+    /// is cleared, in the same transaction. Returns the categories
+    /// whose settings lost something; until an admin picks again, their
+    /// requests stay closed.
     pub async fn store_source_lists(
         &self,
         instance_id: i64,
@@ -134,7 +134,7 @@ impl Database {
 
     /// [`Self::store_source_lists`] for a read that may be partial: settings
     /// are cleared only when `complete` proves the lists are everything the
-    /// source has (ADR 0009, `Listing::complete`).
+    /// source has (`Listing::complete`).
     pub async fn store_source_listing(
         &self,
         instance_id: i64,
@@ -205,8 +205,8 @@ impl Database {
     }
 
     /// Check the source settings of instance `instance_id` against its last
-    /// successful lists, as after a read (settings restored for re-adding,
-    /// spec 0008 ADM-02). Nothing happens while no lists were read.
+    /// successful lists, as after a read (settings restored for re-adding).
+    /// Nothing happens while no lists were read.
     pub async fn clear_unlisted_source_settings(
         &self,
         instance_id: i64,
@@ -257,7 +257,7 @@ impl Database {
 }
 
 /// Clear what `lists` no longer offer from the source roles of instance
-/// `instance_id` (spec 0008 ADM-01); returns their categories.
+/// `instance_id`; returns their categories.
 async fn clear_unlisted(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     instance_id: i64,

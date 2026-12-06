@@ -1,13 +1,13 @@
-//! Catalog access (spec 0003, 0006): the catalog adapter of a service
-//! instance (TMDB or `MusicBrainz`) over the instance's shared client, with
-//! responses cached in the `catalog_cache` table.
+//! Catalog access: the catalog adapter of a service instance (TMDB or
+//! `MusicBrainz`) over the instance's shared client, with responses cached
+//! in the `catalog_cache` table.
 //!
-//! Catalog read tokens are sealed to the web-held key (ADR 0003 amendment
-//! 1), so [`CatalogAccess`] works in the web process (interactive search,
-//! discover, the relevance preview) as well as in the worker (checks,
-//! catalog jobs). It opens catalog tokens only: an instance whose adapter is
-//! not a catalog, or whose credential is a service credential, is refused
-//! before anything is decrypted.
+//! Catalog read tokens are sealed to the web-held key, so [`CatalogAccess`]
+//! works in the web process (interactive search, discover, the relevance
+//! preview) as well as in the worker (checks, catalog jobs). It opens
+//! catalog tokens only: an instance whose adapter is not a catalog, or whose
+//! credential is a service credential, is refused before anything is
+//! decrypted.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -122,8 +122,8 @@ impl From<Failure> for CatalogOpenError {
 pub enum AnyCatalog {
     Tmdb(Tmdb),
     MusicBrainz(MusicBrainz),
-    /// The private category's catalog (spec 0007): only ever opened by
-    /// code paths behind the privacy gate.
+    /// The private category's catalog: only ever opened by code paths
+    /// behind the privacy gate.
     StashDb(StashDb),
 }
 
@@ -202,8 +202,8 @@ impl Catalog for AnyCatalog {
 pub struct CatalogAccess {
     key: CatalogTokenKey,
     clients: ClientPool,
-    /// This process's share of per-host budgets in percent (spec 0006
-    /// Q14): 100 in single-process mode, web 70 and worker 30 when split.
+    /// This process's share of per-host budgets in percent: 100 in
+    /// single-process mode, web 70 and worker 30 when split.
     percent: u32,
     listenbrainz_base: String,
     listenbrainz: Mutex<Option<ServiceClient>>,
@@ -328,9 +328,9 @@ impl CatalogAccess {
         build_client(&self.clients, conn, self.percent, || self.open(conn))
     }
 
-    /// Check a `StashDB` key before it is stored (spec 0007 Q14 "checked on
-    /// save"): a throwaway client over `base_url` with this process's
-    /// share of the budget, asking for version and roles only.
+    /// Check a `StashDB` key before it is stored: a throwaway client over
+    /// `base_url` with this process's share of the budget, asking for
+    /// version and roles only.
     pub async fn check_stashdb_key(
         &self,
         base_url: Url,
@@ -398,12 +398,12 @@ pub(crate) async fn music_lanes_catalog(db: &Database) -> Result<Option<i64>, Db
         .map(|role| role.service_instance_id))
 }
 
-/// `catalog.refresh-lists` (spec 0008 slice 2): refreshes the music genre
-/// lanes, one `MusicBrainz` search per genre of [`GENRES`] at this
-/// process's (the worker's) share of the budget, each cached a day. The
-/// web process reads them from the cache only. Failures of single lanes
-/// are part of the report; once `MusicBrainz` asks to slow down, the rest
-/// wait for the next run.
+/// `catalog.refresh-lists`: refreshes the music genre lanes, one
+/// `MusicBrainz` search per genre of [`GENRES`] at this process's (the
+/// worker's) share of the budget, each cached a day. The web process
+/// reads them from the cache only. Failures of single lanes are part of
+/// the report; once `MusicBrainz` asks to slow down, the rest wait for
+/// the next run.
 pub(crate) async fn refresh_lists(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report, JobError> {
     let total = GENRES.len() as u64;
     let Some(instance) = music_lanes_catalog(&ctx.db).await? else {

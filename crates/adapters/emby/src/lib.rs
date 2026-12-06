@@ -1,7 +1,6 @@
-//! Emby adapter (ADR 0009): [`Probe`] and [`Library`] (read-only
-//! availability and "open in" links, spec 0003 O3) and [`Accounts`] (spec
-//! 0005: read half slice 1, writes slice 4 via
-//! [`mediabrowser::writes`]).
+//! Emby adapter: [`Probe`] and [`Library`] (read-only availability and
+//! "open in" links) and [`Accounts`] (reads, and writes
+//! via [`mediabrowser::writes`]).
 //!
 //! Facts used here and their evidence: `docs/concept/capabilities.md`,
 //! section "Emby".
@@ -51,7 +50,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
         expensive_endpoints: &["Users/{id}/Items"],
     },
     identity: IdentityRule::RemoteId,
-    // An admin API key: opened only by the worker (ADR 0003).
+    // An admin API key: opened only by the worker.
     secret_class: SecretClass::ServiceCredential,
     lists: &[],
 };
@@ -144,7 +143,7 @@ impl Library for Emby {
 /// What Emby accounts can do (`capabilities.md`, Emby).
 pub const ACCOUNT_RULES: AccountRules = AccountRules {
     disable: DisableMode::Flag,
-    // `DELETE /Users/{id}`, only for a due deletion order (D16).
+    // `DELETE /Users/{id}`, only for a due deletion order.
     delete: true,
     visibility: VisibilityGranularity::PerLibrary,
     username_matching: NameMatching::CaseInsensitive,

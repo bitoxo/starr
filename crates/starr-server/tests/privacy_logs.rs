@@ -1,17 +1,16 @@
-//! Spec 0007 acceptance "logs and audit", in its own test binary: `tracing`
-//! caches callsite interest process-wide, so a thread-local capture is only
-//! reliable when no other test runs in parallel. An adult request goes
-//! through retry → submit (the source fails, echoing the title) → revoke
-//! and no title, name or reason reaches any log line at any level; the
-//! private area (lanes, search, scene, performer and studio pages, images)
-//! is browsed against the `StashDB` fake, which also fails once echoing a
-//! title, and neither a name nor a `StashDB` id is logged. Scene requests
-//! (slice 4) go through submit (Whisparr fails echoing the title), approve,
-//! submit and revoke with the stop, with the same result for logs, audit
-//! and run reports. Performer and studio follows (slice 5) go through
-//! following and a `follows.check` over the weekly cap (requests, the
-//! hint, `follow_capped`): no name, title or `StashDB` UUID in logs, audit, run reports or
-//! job payloads.
+//! Logs and audit stay neutral for adult requests, in its own test binary:
+//! `tracing` caches callsite interest process-wide, so a thread-local capture
+//! is only reliable when no other test runs in parallel. An adult request goes
+//! through retry → submit (the source fails, echoing the title) → revoke and no
+//! title, name or reason reaches any log line at any level; the private area
+//! (lanes, search, scene, performer and studio pages, images) is browsed
+//! against the `StashDB` fake, which also fails once echoing a title, and
+//! neither a name nor a `StashDB` id is logged. Scene requests go through
+//! submit (Whisparr fails echoing the title), approve, submit and revoke with
+//! the stop, with the same result for logs, audit and run reports. Performer
+//! and studio follows go through following and a `follows.check` over the
+//! weekly cap (requests, the hint, `follow_capped`): no name, title or
+//! `StashDB` UUID in logs, audit, run reports or job payloads.
 #![allow(
     clippy::unwrap_used,
     clippy::used_underscore_binding,
@@ -109,9 +108,9 @@ async fn adult_titles_never_reach_the_logs() {
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     p.setup.env.drain().await;
 
-    // Scene requests (spec 0007 slice 4): Ada requests Scene A, Ops
-    // approves, Whisparr fails the add echoing the title; Scene B goes
-    // out, is revoked with a reason naming it and is unmonitored again.
+    // Scene requests: Ada requests Scene A, Ops approves, Whisparr
+    // fails the add echoing the title; Scene B goes out, is revoked
+    // with a reason naming it and is unmonitored again.
     let (whisparr, _whisparr_server) =
         fake_whisparr(&[(SCENE_A, "Scene A"), (SCENE_B, "Scene B")]).await;
     connect_whisparr(&p.setup.env, &_whisparr_server).await;
@@ -203,8 +202,8 @@ async fn adult_titles_never_reach_the_logs() {
         );
     }
 
-    // Follows (slice 5): Ada follows Studio S besides Performer P, the
-    // weekly cap is 2 and three scenes are new; the worker reads StashDB.
+    // Follows: Ada follows Studio S besides Performer P, the weekly cap
+    // is 2 and three scenes are new; the worker reads StashDB.
     let access = Arc::clone(&p.setup.env.app.state.catalog);
     p.setup.env.worker_catalog(access);
     // The pages browsed above cached the old scene lists.
@@ -282,8 +281,8 @@ async fn adult_titles_never_reach_the_logs() {
         }
     }
 
-    // Retention (slice 6): the adult image cache's file names are StashDB
-    // image ids. A hit that cannot refresh a file's time, the purge on
+    // Retention: the adult image cache's file names are StashDB image
+    // ids. A hit that cannot refresh a file's time, the purge on
     // switch-off and the housekeeping runs that cannot delete it log no
     // path; once they can, the files go.
     let undeletable = retention_cannot_delete(&mut p).await;

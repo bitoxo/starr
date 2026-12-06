@@ -1,9 +1,9 @@
-//! The private area's catalog (spec 0007 slice 2): the `StashDB` key is
-//! checked on save (read-only accounts only, Q14), `StashDB` becomes the
-//! adult catalog, and an entitled member who unlocked browses lanes,
-//! search and the scene, performer and studio pages. Requests are not
-//! open yet. Everything runs against the `StashDB` fake (placeholders
-//! only); nothing real is contacted.
+//! The private area's catalog: the `StashDB` key is checked on save
+//! (read-only accounts only), `StashDB` becomes the adult catalog, and
+//! an entitled member who unlocked browses lanes, search and the scene,
+//! performer and studio pages. Requests are not open yet. Everything
+//! runs against the `StashDB` fake (placeholders only); nothing real is
+//! contacted.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -193,7 +193,7 @@ async fn an_entitled_member_who_unlocked_browses_lanes_search_and_pages() {
     assert_eq!(first["image"], IMAGE);
     assert_eq!(first["studio"]["name"], "Studio S");
     assert_eq!(first["durationSeconds"], 1800);
-    // Its performers, for the caption (spec 0008 Q7 A, PRIV-25).
+    // Its performers, for the caption.
     assert_eq!(first["performers"][0]["id"], PERFORMER_P);
     assert_eq!(first["performers"][0]["name"], "Performer P");
     assert_eq!(first["performers"][0]["kind"], "performer");
@@ -208,7 +208,7 @@ async fn an_entitled_member_who_unlocked_browses_lanes_search_and_pages() {
     assert_eq!(found.body["performers"][0]["title"], "Performer P");
     assert_eq!(found.body["studios"][0]["title"], "Studio S");
     assert_eq!(found.body["next"], 2);
-    // Totals for the group headers (spec 0008 PRIV-14).
+    // Totals for the group headers.
     assert_eq!(
         found.body["counts"],
         json!({ "scenes": 26, "performers": 1, "studios": 1 }),
@@ -273,10 +273,9 @@ async fn an_entitled_member_who_unlocked_browses_lanes_search_and_pages() {
     assert_eq!(graphql_requests(&w.stashdb).await, before);
 }
 
-/// Spec 0008 slice 2: the scene page carries the description (plain,
-/// trimmed) and "More from the studio" (its other scenes, from the studio
-/// page's cached first page); the search narrows scenes to a studio or a
-/// performer.
+/// The scene page carries the description (plain, trimmed) and "More from
+/// the studio" (its other scenes, from the studio page's cached first
+/// page); the search narrows scenes to a studio or a performer.
 #[tokio::test]
 async fn the_scene_page_has_its_description_and_more_from_the_studio() {
     let w = world(true).await;

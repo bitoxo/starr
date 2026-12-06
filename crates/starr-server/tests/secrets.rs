@@ -1,4 +1,4 @@
-//! Lesson 6: no password, setup token or session token appears in logs.
+//! No password, setup token or session token appears in logs.
 #![allow(clippy::unwrap_used)]
 
 mod common;

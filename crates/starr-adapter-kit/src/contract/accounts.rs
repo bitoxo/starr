@@ -1,10 +1,9 @@
-//! Generic contract test suite for the read half of [`Accounts`] (ADR 0009,
-//! ADR 0011, lessons 8, 10, 12).
+//! Generic contract test suite for the read half of [`Accounts`].
 //!
 //! The adapter's recorded fixtures are served by a fake that answers only
 //! `GET` requests with the right credential. Every case also asserts that
 //! the adapter sent **no other method** to the service: reading accounts
-//! must never write (spec 0005 slice 1).
+//! must never write.
 
 use secrecy::SecretString;
 use starr_core::accounts::{Accounts, RemoteAccount};

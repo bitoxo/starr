@@ -1,6 +1,5 @@
-//! Whisparr v3 adapter (ADR 0009, ADR 0014): [`Probe`] and
-//! [`Source`](starr_core::source::Source) for scenes keyed by their `StashDB`
-//! UUID (Whisparr's `foreignId`, spec 0007 Q16).
+//! Whisparr v3 adapter: [`Probe`] and [`Source`](starr_core::source::Source)
+//! for scenes keyed by their `StashDB` UUID (Whisparr's `foreignId`).
 //!
 //! Whisparr holds private content: the client is built with
 //! [`ClientOptions::private_content`] ([`client_options`]), so neither request
@@ -54,7 +53,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
 };
 
 /// How a Whisparr client is built: the descriptor's budget, and private
-/// content (spec 0007, server logs; ADR 0014).
+/// content (server logs).
 #[must_use]
 pub const fn client_options() -> ClientOptions {
     ClientOptions {

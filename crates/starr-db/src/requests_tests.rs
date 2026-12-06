@@ -272,7 +272,7 @@ async fn two_members_share_one_acquisition_and_attach_counts_as_approved() {
     assert_eq!(acquisitions[0].requests, 2);
 
     // A third member attaching to the running acquisition is approved
-    // right away, even in approval mode (D10).
+    // right away, even in approval mode.
     let lea = member(&f.db, "lea").await;
     let attached = f
         .request_movie(lea, RequestMode::Approval, MIA)
@@ -541,7 +541,7 @@ async fn withdraw_only_own_and_only_pending() {
         WithdrawOutcome::NotPending
     );
 
-    // After approval there is nothing to withdraw (D11).
+    // After approval there is nothing to withdraw.
     let noah = f
         .request_movie(f.noah, RequestMode::Auto, NOAH)
         .await
@@ -937,7 +937,7 @@ async fn presence_and_unit_facts() {
     assert_eq!(movie[0].season_number, None);
 }
 
-/// Lesson 24: intent never cascades into inventory.
+/// Intent never cascades into inventory.
 #[tokio::test]
 async fn request_tables_have_no_foreign_key_into_inventory() {
     let db = Database::open_in_memory().await.unwrap();
@@ -1068,9 +1068,9 @@ async fn removing_the_source_fails_open_acquisitions_and_a_retry_moves_them() {
     assert_eq!(due[0].service_instance_id, radarr);
 }
 
-/// D10 (maintainer 2026-11-02): asking again after a rejection always goes
-/// back to an admin, even with a running acquisition or auto mode; the
-/// other member's request is untouched.
+/// Asking again after a rejection always goes back to an admin, even with
+/// a running acquisition or auto mode; the other member's request is
+/// untouched.
 #[tokio::test]
 async fn after_a_rejection_an_admin_decides_again() {
     let f = fixture().await;
@@ -1192,9 +1192,9 @@ async fn paused_writes_hold_pending_acquisitions_until_resumed() {
     assert!(due.iter().any(|u| u.acquisition_id == id));
 }
 
-/// Status journey (maintainer, 2026-11-02): title cards load only the
-/// member's open requests, the detail view only one title's, and the
-/// history of many requests in one go.
+/// Status journey: title cards load only the member's open requests,
+/// the detail view only one title's, and the history of many requests
+/// in one go.
 #[tokio::test]
 async fn open_and_title_filters_and_batched_history() {
     let f = fixture().await;
@@ -1322,7 +1322,7 @@ async fn held_lists_what_resuming_sends_out_oldest_first() {
 mod removal;
 
 /// After a rollback, rows a newer release wrote with states this binary
-/// does not know are left out of lists instead of failing them (ADR 0012).
+/// does not know are left out of lists instead of failing them.
 #[tokio::test]
 async fn lists_skip_states_written_by_a_newer_release() {
     let f = fixture().await;
@@ -1400,10 +1400,10 @@ async fn the_metadata_profile_travels_with_the_acquisition() {
     assert_eq!(due.len(), 1);
     assert_eq!(due[0].metadata_profile_id, Some(7));
 }
-/// Scenes (spec 0007 slice 4): a scene is its own unit like a movie, keyed
-/// by its `StashDB` UUID; the media servers' adult libraries are never
-/// asked (Q5 A: Whisparr's files), and an available scene is removed only
-/// after Whisparr showed no file on two checks six hours apart (R4).
+/// Scenes: a scene is its own unit like a movie, keyed by its `StashDB`
+/// UUID; the media servers' adult libraries are never asked (Whisparr's
+/// files), and an available scene is removed only after Whisparr showed no
+/// file on two checks six hours apart.
 #[tokio::test]
 #[allow(clippy::too_many_lines)]
 async fn scenes_are_units_keyed_by_stashdb_and_removed_after_two_missing_files() {
@@ -1551,9 +1551,9 @@ async fn scenes_are_units_keyed_by_stashdb_and_removed_after_two_missing_files()
     assert!(!facts[0].open_requests, "requestable again");
 }
 
-/// Spec 0008 F-4: an approval can be undone while nothing went to the
-/// source for it: the request waits again, its held acquisition is
-/// cancelled and the member's "approved" notification is taken back.
+/// An approval can be undone while nothing went to the source for it:
+/// the request waits again, its held acquisition is cancelled and the
+/// member's "approved" notification is taken back.
 #[tokio::test]
 async fn undo_approval_while_held_puts_the_request_back() {
     let f = fixture().await;
@@ -1601,8 +1601,8 @@ async fn undo_approval_while_held_puts_the_request_back() {
     assert_eq!(f.state(mia.request_id).await, RequestState::Approved);
 }
 
-/// Spec 0003 D11 / 0008 F-4: once the submission is under way (the source
-/// takes writes), undo is refused and nothing changes.
+/// Once the submission is under way (the source takes writes), undo is
+/// refused and nothing changes.
 #[tokio::test]
 async fn undo_approval_is_refused_once_it_goes_to_the_source() {
     let f = fixture().await;

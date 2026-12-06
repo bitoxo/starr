@@ -2,13 +2,13 @@
 
 **Recorded** (`recorded/`): bodies from the live API on 2026-11-01
 (`../../record-fixtures.sh`), exercised by `tests/recorded.rs`. The details
-there were recorded before spec 0008 appended `credits`/`aggregate_credits`,
+there were recorded before Starr appended `credits`/`aggregate_credits`,
 so they carry no cast or crew.
 
 **Derived, not recorded** (the files directly in this directory): synthetic
 scenarios built from the recorded shapes and TMDB's documented responses
 for `tests/contract.rs` and the server tests (duplicates within a page,
-empty overviews, odd values, errors). Additions of spec 0008 slice 2, from
+empty overviews, odd values, errors). Later additions, from
 TMDB's API reference (read 2026-11-06), with public catalog data or made-up
 values:
 

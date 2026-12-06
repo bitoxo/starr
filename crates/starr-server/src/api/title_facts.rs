@@ -1,7 +1,7 @@
-//! The catalog facts of spec 0008 slice 2 as the API shows them: credits
-//! for data that must be attributed, cast and crew, certification and
-//! providers of the category's region, episodes, tracklists, and the
-//! helpers that pick them per region (Q12 A) or shorten them for cards.
+//! The catalog facts as the API shows them: credits for data that must be
+//! attributed, cast and crew, certification and providers of the category's
+//! region, episodes, tracklists, and the helpers that pick them per region or
+//! shorten them for cards.
 
 use std::collections::HashMap;
 
@@ -22,8 +22,8 @@ pub(crate) const CARD_OVERVIEW_CHARS: usize = 200;
 pub(crate) const CARD_GENRES: usize = 3;
 
 /// Data that must be credited where it is shown: watch providers
-/// (`JustWatch`, TMDB terms) and `MusicBrainz` genres (CC BY-NC-SA,
-/// spec 0008 Q17 B).
+/// (`JustWatch`, TMDB terms) and `MusicBrainz` genres (CC
+/// BY-NC-SA).
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Attribution {
@@ -64,7 +64,7 @@ impl Attribution {
     }
 }
 
-/// A cast member (not clickable, spec 0008 Q15 A).
+/// A cast member (not clickable).
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CastDto {
@@ -294,13 +294,13 @@ impl From<TracklistRelease> for TracklistReleaseDto {
     }
 }
 
-/// The region of providers (Q12 A: `providerRegion`).
+/// The region of providers (`providerRegion`).
 pub(crate) fn provider_region(relevance: &Relevance) -> Option<&str> {
     relevance.provider_region.as_deref()
 }
 
-/// The region of certifications and release dates (Q12 A:
-/// `releaseRegion`, else `providerRegion`).
+/// The region of certifications and release dates
+/// (`releaseRegion`, else `providerRegion`).
 pub(crate) fn release_region(relevance: &Relevance) -> Option<&str> {
     relevance
         .release_region

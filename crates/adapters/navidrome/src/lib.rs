@@ -1,9 +1,8 @@
-//! Navidrome adapter (ADR 0009, spec 0006 slices 5 and 7): [`Probe`] and
-//! [`Library`] — Navidrome's libraries and albums, keyed by the albums'
-//! `MusicBrainz` release-group IDs from the file tags; reads are `GET`s
-//! besides the admin login (`POST /auth/login`). [`Accounts`]
-//! (`accounts.rs`, slice 7): users, their libraries and passwords, with
-//! the writes listed there.
+//! Navidrome adapter: [`Probe`] and [`Library`] — Navidrome's libraries
+//! and albums, keyed by the albums' `MusicBrainz` release-group IDs from
+//! the file tags; reads are `GET`s besides the admin login (`POST
+//! /auth/login`). [`Accounts`] (`accounts.rs`): users, their libraries
+//! and passwords, with the writes listed there.
 //!
 //! Navidrome has no admin API key: the admin's username and password are
 //! exchanged for a JWT (`X-ND-Authorization: Bearer …`), renewed by every
@@ -72,7 +71,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
         expensive_endpoints: &["api/album"],
     },
     identity: IdentityRule::RemoteId,
-    // An admin login: opened only by the worker (ADR 0003).
+    // An admin login: opened only by the worker.
     secret_class: SecretClass::ServiceCredential,
     lists: &[],
 };
@@ -334,8 +333,8 @@ impl Library for Navidrome {
 
     /// The albums of one library, paged by `X-Total-Count` (react-admin):
     /// complete only when every page reported the same total and exactly
-    /// that many distinct albums of this library arrived (lesson 8).
-    /// Albums whose files are all missing are counted, not listed.
+    /// that many distinct albums of this library arrived. Albums whose
+    /// files are all missing are counted, not listed.
     async fn items(&self, library_id: &str) -> Result<Listing<MediaItem>, AdapterError> {
         let wanted: u64 = library_id.parse().map_err(|_| {
             AdapterError::Rejected(format!("{library_id:?} is no Navidrome library ID"))

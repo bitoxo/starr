@@ -1,5 +1,5 @@
 //! Manual job triggers: `/api/v1/jobs`. The web side only enqueues and wakes
-//! the worker; it never executes jobs (ADR 0003, 0004).
+//! the worker; it never executes jobs.
 
 use axum::Json;
 use axum::extract::{Path, State};

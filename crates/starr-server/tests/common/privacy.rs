@@ -1,10 +1,10 @@
-//! Privacy gate test environment (spec 0007 slice 1): the movies and
-//! series setup plus the adult category switched on with the operator
-//! statement, two members (Ada entitled to adult, Ben not), a second admin
-//! (Ops), adult rows seeded straight into the database (there is no adult
-//! source yet) and a `StashDB` fake as the adult catalog (slice 2), with an
-//! image proxy whose cache lives in a temporary directory. Every adult text
-//! is a neutral placeholder; the sweep looks for them in every answer.
+//! Privacy gate test environment: the movies and series setup plus the
+//! adult category switched on with the operator statement, two members (Ada
+//! entitled to adult, Ben not), a second admin (Ops), adult rows seeded
+//! straight into the database (there is no adult source yet) and a
+//! `StashDB` fake as the adult catalog, with an image proxy whose cache
+//! lives in a temporary directory. Every adult text is a neutral
+//! placeholder; the sweep looks for them in every answer.
 #![allow(clippy::unwrap_used, clippy::too_many_lines, dead_code)]
 
 use std::path::PathBuf;
@@ -28,7 +28,7 @@ use super::{Req, TestResponse, elevate_in_place, get, post};
 /// Texts that name the seeded adult content; none may leave the gate.
 pub const MARKERS: [&str; 9] = [
     "Scene A",
-    // The scene's description (spec 0008 Q14), treated like a title.
+    // The scene's description, treated like a title.
     "Details D",
     "Performer P",
     "Studio S",
@@ -224,10 +224,10 @@ pub async fn privacy() -> Privacy {
 
     let pool = setup.env.app.state.db.pool().clone();
     let radarr = setup.radarr;
-    // A private title (adult full-length movies reuse the `movie` kind,
-    // ADR 0012), its failed acquisition at the Radarr fake, Ada's request
-    // with its history, Ben's pending request (as after his entitlement
-    // was removed) and Ada's follow.
+    // A private title (adult full-length movies reuse the `movie` kind),
+    // its failed acquisition at the Radarr fake, Ada's request with its
+    // history, Ben's pending request (as after his entitlement was
+    // removed) and Ada's follow.
     let item = exec(
         &pool,
         &format!(
@@ -295,8 +295,8 @@ pub async fn privacy() -> Privacy {
         ),
     )
     .await;
-    // Ada follows Performer P (spec 0007 slice 5), with scenes beyond the
-    // weekly cap noted on the follow.
+    // Ada follows Performer P, with scenes beyond the weekly cap noted on
+    // the follow.
     let followed = exec(
         &pool,
         &format!(
@@ -444,7 +444,7 @@ pub async fn sweep(p: &Privacy, who: &str, cookie: &str) -> usize {
         .send(&p.setup.env.app)
         .await;
     assert_clean(&format!("{who}: POST /api/v1/private/search"), &res);
-    // Following through a closed gate does not exist either (slice 5).
+    // Following through a closed gate does not exist either.
     let res = post(
         "/api/v1/private/follows",
         json!({ "kind": "studio", "id": STUDIO_S }),
@@ -454,8 +454,8 @@ pub async fn sweep(p: &Privacy, who: &str, cookie: &str) -> usize {
     .await;
     assert!(!res.status.is_success(), "{who}: {}", res.raw);
     assert_clean(&format!("{who}: POST /api/v1/private/follows"), &res);
-    // Neither do the search narrowed to a studio (spec 0008 Q7 C) nor the
-    // undo of an unfollow (PRIV-17).
+    // Neither do the search narrowed to a studio nor the undo of an
+    // unfollow.
     let res = post(
         "/api/v1/private/search",
         json!({ "query": "Scene", "studio": STUDIO_S }),

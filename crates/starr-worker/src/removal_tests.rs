@@ -1,5 +1,5 @@
-//! Removing requests against fake Radarr/Sonarr (spec 0004): what goes out
-//! to the source when nobody wants a title any more, and what never does.
+//! Removing requests against fake Radarr/Sonarr: what goes out to the
+//! source when nobody wants a title any more, and what never does.
 
 use starr_db::requests::CancelOutcome;
 

@@ -1,7 +1,7 @@
-//! TMDB adapter against a `wiremock` fake replaying `fixtures/v3/`
-//! (lesson 10). The fixtures are built from TMDB's documented shapes, not
-//! recorded (see capabilities.md, TMDB). Every mock requires the bearer
-//! token, so a request without it fails the test.
+//! TMDB adapter against a `wiremock` fake replaying `fixtures/v3/`. The
+//! fixtures are built from TMDB's documented shapes, not recorded (see
+//! capabilities.md, TMDB). Every mock requires the bearer token, so a
+//! request without it fails the test.
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
 use std::collections::HashMap;
@@ -237,7 +237,7 @@ async fn movie_details_with_appends() {
         Some("/pbpMk2JmcoNnQwx5JGpXngfoWtp.jpg")
     );
     assert_eq!(d.children, vec![]);
-    // Facts of the detail view (spec 0008 slice 2), same request.
+    // Facts of the detail view, same request.
     let f = &d.facts;
     assert_eq!(f.runtime_minutes, Some(148));
     assert_eq!(f.tagline, "Your mind is the scene of the crime.");
@@ -445,7 +445,7 @@ async fn series_details_with_seasons_and_specials() {
         d.seasons().nth(1).unwrap().air_date,
         NaiveDate::from_ymd_opt(2011, 4, 17)
     );
-    // Announced season without air date: listed, not yet "new" (D8).
+    // Announced season without air date: listed, not yet "new".
     assert_eq!(d.seasons().nth(3).unwrap().air_date, None);
     assert_eq!(
         d.certifications,
@@ -663,8 +663,8 @@ async fn trending_is_deduplicated_across_pages_and_filtered_by_language() {
     assert_eq!(ids(&second.items), vec!["157336"]);
 }
 
-/// The login backdrop (spec 0008 slice 11) reads Trending from the cache
-/// only: a visitor who is not signed in never costs a catalog call.
+/// The login backdrop reads Trending from the cache only: a visitor who
+/// is not signed in never costs a catalog call.
 #[tokio::test]
 async fn cached_trending_reads_the_cache_only_with_relevance_applied() {
     let server = MockServer::start().await;

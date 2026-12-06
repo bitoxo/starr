@@ -1,5 +1,5 @@
 //! Whisparr v3 against the generic probe contract and its own `Source`
-//! contract (spec 0007 slice 3, Q16 A).
+//! contract.
 //!
 //! Reads come from `fixtures/3.6.5.1886/recorded/`: read-only `GET`s against
 //! the maintainer's Whisparr 3.6.5.1886, sanitised (README there). What a
@@ -80,7 +80,7 @@ fn the_minimum_is_v3_from_its_first_tag() {
         assert!(DESCRIPTOR.check_version(version).is_err(), "{older}");
     }
     // Whisparr holds private content: the client logs no path and no
-    // words of the service (ADR 0014).
+    // words of the service.
     assert!(client_options().private_content);
     assert_eq!(client_options().rate_limit, DESCRIPTOR.budgets.rate_limit);
 }
@@ -220,7 +220,7 @@ async fn the_recorded_library_states_read_as_recorded() {
 
 /// Recorded: Whisparr keeps performers and studios of the library as its
 /// own entries; none of the performers is monitored, and the operator's
-/// studio monitoring is his (Starr never writes either, Q16 A).
+/// studio monitoring is his (Starr never writes either).
 #[test]
 fn recorded_performers_and_studios_are_left_as_the_operator_set_them() {
     for performer in recorded_json("performer_all.json").as_array().unwrap() {
@@ -294,7 +294,7 @@ async fn add_posts_exactly_the_scene_and_reads_it_back() {
     }
     let state = fake.state();
     assert_eq!(state.posts.len(), 1, "exactly one add");
-    // Exactly these fields (Q16 A): no performer or studio monitoring, no
+    // Exactly these fields: no performer or studio monitoring, no
     // `movieAndCollection`, nothing from the lookup posted back.
     assert_eq!(
         state.posts[0],
@@ -430,7 +430,7 @@ async fn a_rejected_add_is_not_retried_and_names_nothing() {
     match fake.adapter().add(&add_request(SCENE_B)).await {
         Err(AdapterError::Rejected(reason)) => {
             // Whisparr's reason names the studio: private content keeps it
-            // out of Starr (ADR 0014).
+            // out of Starr.
             assert!(!reason.contains("Studio S"), "{reason}");
             assert!(reason.contains("HTTP 400"), "{reason}");
         }
@@ -595,8 +595,8 @@ async fn units_are_refused_before_anything_is_sent() {
 
 // --- progress, absence, failures, versions ----------------------------------
 
-/// `hasFile` is Starr's only evidence of a scene's availability (spec 0007
-/// Q5 A): an entry without it is an unknown shape, never "no file".
+/// `hasFile` is Starr's only evidence of a scene's availability: an entry
+/// without it is an unknown shape, never "no file".
 #[tokio::test]
 async fn progress_without_has_file_is_unknown_not_absent() {
     let mut scene = scene_a();

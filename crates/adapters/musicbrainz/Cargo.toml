@@ -1,6 +1,6 @@
 [package]
 name = "starr-adapter-musicbrainz"
-description = "MusicBrainz + ListenBrainz catalog adapter and Cover Art Archive client for Starr (ADR 0013, spec 0006)."
+description = "MusicBrainz + ListenBrainz catalog adapter and Cover Art Archive client for Starr."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

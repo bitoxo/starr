@@ -1,29 +1,28 @@
-//! The `Accounts` capability (ADR 0009, ADR 0011, spec 0005): accounts in a
-//! consume service (Jellyfin, Emby; Navidrome since spec 0006 slice 7).
+//! The `Accounts` capability: accounts in a consume service (Jellyfin,
+//! Emby, Navidrome).
 //!
-//! The read half shipped with spec 0005 slice 1; the write half (create,
-//! enable/disable, libraries, password) with slice 4; deletion
-//! (`delete_account` with a [`DeletePlan`] from a due deletion order, D16)
-//! with slice 6.
+//! It reads accounts, writes them (create, enable/disable, libraries,
+//! password) and deletes them (`delete_account` with a [`DeletePlan`] from a
+//! due deletion order).
 //!
 //! Rules every implementation follows:
-//! - a listing is `complete` only with proof that it holds every account
-//!   (lesson 8); entries Starr cannot read safely (no ID, no name, no
+//! - a listing is `complete` only with proof that it holds every
+//!   account; entries Starr cannot read safely (no ID, no name, no
 //!   policy) are left out and make it incomplete;
 //! - `privileged` errs on the safe side: an account whose rights cannot be
 //!   read is never reported as unprivileged;
 //! - every write reads the account first and refuses an administrator with
-//!   [`AdapterError::Rejected`] before writing anything (D2);
-//! - every write reads back and returns what the service then reports
-//!   (lesson 9); a read-back that differs from the intent is an error;
+//!   [`AdapterError::Rejected`] before writing anything;
+//! - every write reads back and returns what the service then reports;
+//!   a read-back that differs from the intent is an error;
 //! - policy writes are read–modify–write of the full object: only the
-//!   fields Starr owns change (enabled, library list), never others (D11);
-//! - a lockout set by the service is never lifted (D10);
+//!   fields Starr owns change (enabled, library list), never others;
+//! - a lockout set by the service is never lifted;
 //! - library lists are never empty and only name libraries the service
-//!   lists (D11); passwords are never empty (D12);
+//!   lists; passwords are never empty;
 //! - an account is deleted only with a [`DeletePlan`], which only the
-//!   planner hands out for a step of a due deletion order (lesson 27,
-//!   type-level), and only for the account it names.
+//!   planner hands out for a step of a due deletion order
+//!   (type-level), and only for the account it names.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -45,7 +44,7 @@ pub enum LibraryGrant {
 /// One account as the service reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteAccount {
-    /// The service's ID of the account; Starr's ownership key (D4).
+    /// The service's ID of the account; Starr's ownership key.
     pub remote_id: String,
     /// The name there (may differ in case from Starr's username).
     pub username: String,
@@ -55,16 +54,16 @@ pub struct RemoteAccount {
     /// ([`DisableMode::ScramblePassword`]): there, only Starr knows whether
     /// it scrambled the password.
     pub enabled: bool,
-    /// Administrator in the service: Starr never touches it (D2).
+    /// Administrator in the service: Starr never touches it.
     pub privileged: bool,
-    /// Locked by the service after failed logins (D10): its own state,
-    /// never lifted by Starr. `false` where the service does not expose a
+    /// Locked by the service after failed logins: its own state, never
+    /// lifted by Starr. `false` where the service does not expose a
     /// current lock (Emby).
     pub locked_by_service: bool,
     pub libraries: LibraryGrant,
 }
 
-/// A list with at least one element (a library grant is never empty, D11).
+/// A list with at least one element (a library grant is never empty).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NonEmpty<T>(Vec<T>);
 
@@ -81,7 +80,7 @@ impl<T> NonEmpty<T> {
     }
 }
 
-/// How a service disables an account (D9).
+/// How a service disables an account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisableMode {
     /// A flag on the account (Jellyfin, Emby `IsDisabled`).
@@ -90,7 +89,7 @@ pub enum DisableMode {
     ScramblePassword,
 }
 
-/// How finely a service grants libraries (lesson 1: a required field).
+/// How finely a service grants libraries (a required field).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VisibilityGranularity {
     PerLibrary,
@@ -109,19 +108,19 @@ pub enum NameMatching {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AccountRules {
     pub disable: DisableMode,
-    /// The adapter can delete accounts (with a [`DeletePlan`], D16).
+    /// The adapter can delete accounts (with a [`DeletePlan`]).
     pub delete: bool,
     pub visibility: VisibilityGranularity,
     pub username_matching: NameMatching,
     /// Setting a password signs out every device of the account (shown
-    /// before a member switches, M2).
+    /// before a member switches).
     pub password_change_signs_out: bool,
 }
 
 /// An account Starr creates.
 #[derive(Debug, Clone, Copy)]
 pub struct NewAccount<'a> {
-    /// Starr's username (D18).
+    /// Starr's username.
     pub username: &'a str,
     pub password: &'a SecretString,
     pub libraries: &'a NonEmpty<String>,
@@ -133,9 +132,9 @@ pub enum CreateOutcome {
     /// Created, enabled last, read back.
     Created(RemoteAccount),
     /// The name is taken by this account (an outcome, not an error). For
-    /// a twin (Emby creates duplicates concurrently, D17) this is the
-    /// oldest account of that name; Starr's younger twin stays disabled
-    /// with a random password nobody knows.
+    /// a twin (Emby creates duplicates concurrently) this is the oldest
+    /// account of that name; Starr's younger twin stays disabled with a
+    /// random password nobody knows.
     NameTaken { remote_id: String },
     /// The account was created, but a later step failed (`error`). The
     /// adapter left it as safe as it could: disabled, and where that write
@@ -148,12 +147,11 @@ pub enum CreateOutcome {
     },
 }
 
-/// The permission to delete one account (D16, lesson 27): only
-/// `provisioning::delete_plan` makes one, and only for a `Delete` step with
-/// reason `DeletionDue` that the plan entry itself carries, for the account
-/// the entry owns. Starr's only caller passes entries of the plan the
-/// planner just computed; the type keeps adapters from being handed a bare
-/// remote ID to delete.
+/// The permission to delete one account: only `provisioning::delete_plan`
+/// makes one, and only for a `Delete` step with reason `DeletionDue` that
+/// the plan entry itself carries, for the account the entry owns. Starr's
+/// only caller passes entries of the plan the planner just computed; the
+/// type keeps adapters from being handed a bare remote ID to delete.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeletePlan {
     remote_id: String,
@@ -207,9 +205,9 @@ pub trait Accounts: Probe {
     ) -> impl Future<Output = Result<CreateOutcome, AdapterError>> + Send;
 
     /// Enable or disable the account. Enabling refuses an account locked by
-    /// the service (D10). Already in that state: nothing is written.
+    /// the service. Already in that state: nothing is written.
     ///
-    /// [`DisableMode::ScramblePassword`] (no flag, D9): disabling writes a
+    /// [`DisableMode::ScramblePassword`] (no flag): disabling writes a
     /// random password nobody knows, every time (the service cannot tell
     /// whether Starr did so before; Starr records it as `locked_by_starr`
     /// and the planner never disables a locked account again); enabling is
@@ -237,9 +235,9 @@ pub trait Accounts: Probe {
         password: &SecretString,
     ) -> impl Future<Output = Result<(), AdapterError>> + Send;
 
-    /// Delete the account `plan` names (D16). Reads it first and refuses an
-    /// administrator (D2) or another account than the plan names; reads
-    /// back that it is gone. Already gone: nothing is written.
+    /// Delete the account `plan` names. Reads it first and refuses an
+    /// administrator or another account than the plan names; reads back
+    /// that it is gone. Already gone: nothing is written.
     fn delete_account(
         &self,
         remote_id: &str,
@@ -248,7 +246,7 @@ pub trait Accounts: Probe {
 }
 
 /// Complete listings in a row that must miss an account before it counts as
-/// gone (D7, lesson 8).
+/// gone.
 pub const GONE_AFTER_COMPLETE_RUNS: u32 = 2;
 
 /// What Starr knew about one account before a scan.
@@ -316,7 +314,7 @@ pub fn presence(
     decisions
 }
 
-/// The member a foreign account is suggested for (M3): the one whose
+/// The member a foreign account is suggested for: the one whose
 /// username equals the account's name case-insensitively. Privileged
 /// accounts are never offered; a suggestion is never a link.
 #[must_use]

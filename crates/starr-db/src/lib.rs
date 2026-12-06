@@ -3,12 +3,12 @@
 //! - WAL mode, foreign keys on, busy timeout set. Write transactions start
 //!   with `BEGIN IMMEDIATE` via [`Database::begin_write`].
 //! - Migrations live in `migrations/` and are embedded into the binary.
-//! - Migrations follow ADR 0008: applied migrations unknown to this binary are
+//! - Applied migrations unknown to this binary are
 //!   ignored (rollback by image tag), and an existing database is backed up
 //!   with `VACUUM INTO` before pending migrations run.
-//! - Several processes may open the same file at once (split mode, ADR
-//!   0003). sqlx's SQLite migrator takes no lock, so [`Database::open`]
-//!   serialises the backup-and-migrate step with an exclusive lock on
+//! - Several processes may open the same file at once (split mode). sqlx's
+//!   SQLite migrator takes no lock, so [`Database::open`] serialises the
+//!   backup-and-migrate step with an exclusive lock on
 //!   `<database>.migrate.lock`: the first process migrates, the others wait
 //!   and then find nothing pending (no second backup).
 //! - Repository modules add methods to [`Database`]: [`jobs`] (queue),
@@ -25,8 +25,8 @@
 //!   instances).
 
 /// SQL: the value of item `$item`'s natural key in schemes `$schemes` (an
-/// SQL list), read from `catalog_key` (ADR 0012: keys are read only from
-/// there, the old key columns of `catalog_item` only written).
+/// SQL list), read from `catalog_key` (keys are read only from there, the
+/// old key columns of `catalog_item` only written).
 macro_rules! key_value {
     ($item:literal, $schemes:literal) => {
         concat!(
@@ -78,19 +78,18 @@ macro_rules! mb_release_group_key {
     };
 }
 
-/// SQL: item `$item`'s `StashDB` scene UUID (scenes, spec 0007).
+/// SQL: item `$item`'s `StashDB` scene UUID (scenes).
 macro_rules! stash_scene_key {
     ($item:literal) => {
         key_value!($item, "'stashdb_scene'")
     };
 }
 
-/// SQL condition: inventory row `$item` counts for consume role `$role`
-/// (spec 0005 M4, ADR 0012 known gap). A role that maps libraries counts
-/// only items listed in one of them. A role without a mapping keeps the
-/// behaviour from before libraries were mapped (every item of the
-/// instance), except items listed only in libraries another category maps
-/// there: an adult library mapped to adult never counts as movies.
+/// SQL condition: inventory row `$item` counts for consume role `$role`. A role
+/// that maps libraries counts only items listed in one of them. A role without
+/// a mapping keeps the behaviour from before libraries were mapped (every item
+/// of the instance), except items listed only in libraries another category
+/// maps there: an adult library mapped to adult never counts as movies.
 macro_rules! in_role_libraries {
     ($role:literal, $item:literal) => {
         concat!(
@@ -180,8 +179,8 @@ pub enum DbError {
     #[error("invalid data in database: {0}")]
     InvalidData(String),
     /// A stored enum value this binary does not know, e.g. a state written
-    /// by a newer release before a rollback (ADR 0008, 0012). Lists skip
-    /// such rows ([`readable`]); reading one row with it fails.
+    /// by a newer release before a rollback. Lists skip such rows
+    /// ([`readable`]); reading one row with it fails.
     #[error("unknown {what} `{value}` in database")]
     UnknownValue { what: &'static str, value: String },
     #[error("a service with this name already exists")]
@@ -237,7 +236,7 @@ pub(crate) fn unknown(what: &'static str, value: &str) -> DbError {
 /// Collect the rows of a list, skipping rows with a value this binary does
 /// not know ([`DbError::UnknownValue`]) with a warning, so an older binary
 /// on a newer schema shows everything else instead of failing the whole
-/// list (ADR 0012). Every other error still fails the list.
+/// list. Every other error still fails the list.
 pub(crate) fn readable<T>(
     rows: impl IntoIterator<Item = Result<T, DbError>>,
 ) -> Result<Vec<T>, DbError> {
@@ -560,9 +559,9 @@ mod tests {
         std::fs::metadata(path).unwrap().permissions().mode() & 0o777
     }
 
-    /// L4: the database, its WAL and shared-memory files and the
-    /// pre-migration backups hold password hashes and personal data; only
-    /// Starr's user may read them, whatever the umask.
+    /// The database, its WAL and shared-memory files and the pre-migration
+    /// backups hold password hashes and personal data; only Starr's user may
+    /// read them, whatever the umask.
     #[cfg(unix)]
     #[tokio::test]
     async fn database_wal_and_backups_are_private_to_the_owner() {
@@ -668,10 +667,10 @@ mod tests {
         .unwrap();
     }
 
-    /// Removing requests (spec 0004) rebuilds the request tables and the
-    /// notification table: every row survives, the references point at the
-    /// rebuilt tables, and existing acquisitions count as "not changed by
-    /// Starr" (never unmonitored).
+    /// Removing requests rebuilds the request tables and the notification
+    /// table: every row survives, the references point at the rebuilt
+    /// tables, and existing acquisitions count as "not changed by Starr"
+    /// (never unmonitored).
     #[tokio::test]
     #[allow(clippy::too_many_lines)] // one migration story
     async fn request_rebuild_keeps_requests_items_events_and_acquisitions() {
@@ -813,11 +812,11 @@ mod tests {
         assert_eq!(fk, 0);
     }
 
-    /// Catalog identity (ADR 0012) rebuilds `catalog_item` and every table
-    /// referencing it: all rows survive with their ids, the natural keys
-    /// are copied into `catalog_key` (a key two items claimed stays with the
-    /// older one), the references point at the rebuilt tables, and the
-    /// new kinds and the follow date cutoff are accepted.
+    /// Catalog identity rebuilds `catalog_item` and every table referencing
+    /// it: all rows survive with their ids, the natural keys are copied into
+    /// `catalog_key` (a key two items claimed stays with the older one), the
+    /// references point at the rebuilt tables, and the new kinds and the
+    /// follow date cutoff are accepted.
     #[tokio::test]
     #[allow(clippy::too_many_lines)] // one migration story
     async fn catalog_identity_keeps_items_references_and_copies_keys() {

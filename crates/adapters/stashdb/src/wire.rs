@@ -1,10 +1,9 @@
 //! stash-box GraphQL documents and response shapes, and their mapping to
 //! the core catalog types. Only identifying and display fields are asked
-//! for (spec 0007 "stashdb": id, title, date, duration, studio,
-//! performers, images; no tags or fingerprints), plus a scene's `details`
-//! (its description) in `findScene` only (spec 0008 Q14). Required
-//! fields are not optional, so a changed shape fails as `Unknown`
-//! (lesson 10). Unknown fields are ignored.
+//! for (id, title, date, duration, studio, performers, images; no tags or
+//! fingerprints), plus a scene's `details` (its description) in
+//! `findScene` only. Required fields are not optional, so a changed shape
+//! fails as `Unknown`. Unknown fields are ignored.
 //!
 //! Field names follow `graphql/schema` of stash-box (`types/scene.graphql`,
 //! `performer.graphql`, `studio.graphql`, `user.graphql`, `version.graphql`,
@@ -22,7 +21,7 @@ const IMAGE: &str = "fragment ImageParts on Image { id width height }";
 const SCENE: &str = "fragment SceneParts on Scene { id title release_date duration \
     studio { id name } performers { performer { id name } } images { ...ImageParts } }";
 
-/// Proves key and version and reads the account's roles (spec 0007 Q14).
+/// Proves key and version and reads the account's roles.
 pub const PROBE: &str = "query Probe { version { version } me { roles } }";
 
 pub fn search_scenes() -> String {
@@ -58,15 +57,15 @@ pub fn query_scenes() -> String {
 }
 
 /// The scene page: the list fields plus `details`, which lists and search
-/// never ask for (spec 0008 Q14 A).
+/// never ask for.
 pub fn find_scene() -> String {
     format!(
         "query FindScene($id: ID!) {{ findScene(id: $id) {{ ...SceneParts details }} }} {SCENE} {IMAGE}"
     )
 }
 
-/// Longest description handed out, in characters (spec 0008: the scene
-/// page shows it capped, with "Show more").
+/// Longest description handed out, in characters (the scene page shows
+/// it capped, with "Show more").
 pub const DETAILS_MAX_CHARS: usize = 2000;
 
 /// A description as plain text: trimmed, control characters other than
@@ -242,8 +241,7 @@ pub fn uuid_text(id: Uuid) -> String {
 }
 
 /// stash-box dates are partial ISO 8601 (`2019`, `2019-06`, `2019-06-15`):
-/// a partial date counts as its first day (spec 0007 Q4); anything else is
-/// `None`.
+/// a partial date counts as its first day; anything else is `None`.
 pub fn partial_date(raw: Option<&str>) -> Option<NaiveDate> {
     let raw = raw?.trim();
     let mut parts = raw.split('-');
@@ -260,8 +258,7 @@ pub fn partial_date(raw: Option<&str>) -> Option<NaiveDate> {
     NaiveDate::from_ymd_opt(year, month, day)
 }
 
-/// The image reference of an image id (ADR 0013 convention, ADR 0014:
-/// `stashdb:<image uuid>`).
+/// The image reference of an image id (`stashdb:<image uuid>`).
 #[must_use]
 pub fn image_ref(id: Uuid) -> String {
     format!("stashdb:{}", uuid_text(id))

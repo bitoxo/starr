@@ -1,6 +1,6 @@
-//! Emby against the account writes contract (spec 0005 slice 4), on a
-//! stateful fake seeded from the recorded 4.10.1.0 account fixtures. The
-//! fake resets every policy field a partial write leaves out, as Emby does.
+//! Emby against the account writes contract, on a stateful fake seeded from
+//! the recorded 4.10.1.0 account fixtures. The fake resets every policy
+//! field a partial write leaves out, as Emby does.
 
 use starr_adapter_emby::{AUTH, DESCRIPTOR, Emby};
 use starr_adapter_kit::contract::account_writes::{WritesContract, run_writes_contract};

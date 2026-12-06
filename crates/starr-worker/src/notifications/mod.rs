@@ -1,13 +1,13 @@
-//! `notifications.deliver` (spec 0003 O1, O2): sends due deliveries
-//! through their channel adapters, each delivery with its own retries.
+//! `notifications.deliver`: sends due deliveries through their channel
+//! adapters, each delivery with its own retries.
 //!
-//! Channels are adapters in the ADR 0009 sense without being service
+//! Channels are adapters in the adapter-contract sense without being service
 //! instances: they have no version and no probe, but they get their HTTP
 //! client from `starr-adapter-kit` (webhook URLs, which carry tokens, are
 //! redacted there) and map every failure to the [`AdapterError`] taxonomy,
 //! on which retry and display decide (`notifications::retry_delay`).
-//! Channel secrets are service credentials (ADR 0003 amendment 1): only
-//! this worker module opens them.
+//! Channel secrets are service credentials: only this worker module opens
+//! them.
 
 pub mod render;
 

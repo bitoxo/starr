@@ -1,6 +1,6 @@
-//! The `Catalog` capability (ADR 0009, spec 0003 D3–D5, D12–D13): browsing,
-//! searching and describing titles of a metadata service. Pure types and
-//! the trait; TMDB implements it in `crates/adapters/tmdb`.
+//! The `Catalog` capability: browsing, searching and describing titles of a
+//! metadata service. Pure types and the trait; TMDB implements it in
+//! `crates/adapters/tmdb`.
 //!
 //! Kept small and service-neutral so a music or adult catalog can implement
 //! it later: titles are addressed by [`CatalogRef`] (kind plus the catalog's
@@ -18,17 +18,16 @@ use crate::adapters::{AdapterError, Probe};
 pub enum MediaKind {
     Movie,
     Series,
-    /// A music artist (followed, never requested; spec 0006 Q4).
+    /// A music artist (followed, never requested).
     Artist,
     /// A music album: a `MusicBrainz` release group, the unit of a music
     /// request.
     Album,
-    /// An adult scene (`StashDB`), the unit of an adult request (spec 0007
-    /// Q3).
+    /// An adult scene (`StashDB`), the unit of an adult request.
     Scene,
-    /// An adult performer (followed, never requested; spec 0007 Q3).
+    /// An adult performer (followed, never requested).
     Performer,
-    /// An adult studio (followed, never requested; spec 0007 Q3).
+    /// An adult studio (followed, never requested).
     Studio,
 }
 
@@ -70,11 +69,10 @@ pub struct CatalogRef {
 const SEASON_SEPARATOR: &str = "/season/";
 
 impl CatalogRef {
-    /// The ref of one season of `series` (spec 0008 slice 2): its
-    /// [`Catalog::details`] answers the season with its episodes as the
-    /// only child, without a trait method of its own. Those details
-    /// describe the season, not the series: never record them as the
-    /// series' catalog item.
+    /// The ref of one season of `series`: its [`Catalog::details`]
+    /// answers the season with its episodes as the only child, without
+    /// a trait method of its own. Those details describe the season,
+    /// not the series: never record them as the series' catalog item.
     #[must_use]
     pub fn season(series: &str, number: u32) -> Self {
         Self {
@@ -96,8 +94,8 @@ impl CatalogRef {
     }
 }
 
-/// An identifier of the same title in another system (natural keys,
-/// lesson 7; ADR 0012).
+/// An identifier of the same title in another system (natural
+/// keys).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExternalId {
     /// TMDB id; movie or TV id by the title's kind.
@@ -115,7 +113,7 @@ pub enum ExternalId {
 }
 
 /// A title as it appears in lists and search results. Text fields are in
-/// the requested language with the English fallback already applied (D5).
+/// the requested language with the English fallback already applied.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CatalogEntry {
     pub item: CatalogRef,
@@ -135,8 +133,8 @@ pub struct CatalogEntry {
     pub vote_count: u64,
     /// Albums only: what the music catalog says beyond the common fields.
     pub album: Option<AlbumFacts>,
-    /// Scenes only: what the adult catalog says beyond the common fields
-    /// (spec 0007 story 6).
+    /// Scenes only: what the adult catalog says beyond the common
+    /// fields.
     pub scene: Option<SceneFacts>,
 }
 
@@ -149,8 +147,8 @@ pub struct NamedRef {
 
 /// What an adult catalog knows about a scene beyond [`CatalogEntry`]: its
 /// studio, performers and running time, plus its description on the scene
-/// page. Identifying and display fields only (spec 0007 "stashdb", amended
-/// by spec 0008 Q14: the description; no tags or fingerprints).
+/// page. Identifying and display fields only (the description; no tags or
+/// fingerprints).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SceneFacts {
     /// Running time in seconds, if the catalog knows it.
@@ -165,7 +163,7 @@ pub struct SceneFacts {
     pub details: Option<String>,
 }
 
-/// The primary type of a `MusicBrainz` release group (spec 0006 Q3).
+/// The primary type of a `MusicBrainz` release group.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
@@ -200,7 +198,7 @@ impl ReleaseType {
     }
 }
 
-/// A secondary type of a `MusicBrainz` release group (spec 0006 Q3).
+/// A secondary type of a `MusicBrainz` release group.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
@@ -268,14 +266,14 @@ pub struct AlbumFacts {
     /// Tracks of the release the album is counted by; details only.
     pub track_count: Option<u32>,
     /// The tracklist of that release, in disc and track order; details
-    /// only (spec 0008 slice 2).
+    /// only.
     pub tracks: Vec<Track>,
     /// Which release the tracklist and track count are of; details only.
     pub tracklist_release: Option<TracklistRelease>,
     /// The first label of that release; details only.
     pub label: Option<String>,
     /// Genre names, most voted first; details only. `MusicBrainz` genres
-    /// are supplementary data under CC BY-NC-SA (spec 0008 Q17 B).
+    /// are supplementary data under CC BY-NC-SA.
     pub genres: Vec<String>,
 }
 
@@ -329,7 +327,7 @@ pub struct Episode {
     pub runtime_minutes: Option<u32>,
 }
 
-/// A trailer on a video site (D13: the first `YouTube` trailer).
+/// A trailer on a video site (the first `YouTube` trailer).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trailer {
     /// e.g. `YouTube`.
@@ -370,7 +368,7 @@ pub struct WatchOffer {
     pub logo: Option<String>,
 }
 
-/// A person in the cast (spec 0008 Q15 A: shown, not browsed).
+/// A person in the cast (shown, not browsed).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CastMember {
     pub name: String,
@@ -422,8 +420,8 @@ pub struct SeriesFacts {
     pub networks: Vec<String>,
 }
 
-/// Facts of a movie or series for the detail view (spec 0008 slice 2);
-/// empty for catalogs that have none.
+/// Facts of a movie or series for the detail view; empty for catalogs
+/// that have none.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TitleFacts {
     pub runtime_minutes: Option<u32>,
@@ -438,24 +436,23 @@ pub struct TitleFacts {
     pub production_companies: Vec<String>,
 }
 
-/// How many cast members the detail view shows (spec 0003 D13 as amended
-/// by spec 0008 Q15 A).
+/// How many cast members the detail view shows.
 pub const CAST_LIMIT: usize = 12;
 
 /// What a title is made of: the seasons of a series or the albums of an
-/// artist (spec 0006 Q12, ADR 0013).
+/// artist.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Child {
     Season(Season),
     /// An album in an artist's discography; its `item` is the album's ref.
     Album(Box<CatalogEntry>),
-    /// A scene of a performer or studio page (spec 0007 Q15); its `item` is
-    /// the scene's ref.
+    /// A scene of a performer or studio page; its `item` is the scene's
+    /// ref.
     Scene(Box<CatalogEntry>),
 }
 
-/// Everything the detail view needs (D13), plus the IDs the source
-/// adapters key on (D14).
+/// Everything the detail view needs, plus the IDs the source
+/// adapters key on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CatalogDetails {
     pub entry: CatalogEntry,
@@ -497,7 +494,7 @@ impl CatalogDetails {
     }
 }
 
-/// The browse lists of spec 0003 D4.
+/// The browse lists a catalog can serve.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ListKind {
     /// The catalog's own weekly trend, filtered by original language only.
@@ -509,13 +506,13 @@ pub enum ListKind {
     OnServices,
     /// Highest rated with a minimum number of votes.
     TopRated,
-    /// Recent and announced releases (music, spec 0006 Q2).
+    /// Recent and announced releases (music).
     FreshReleases,
-    /// Newest releases first (adult scenes by date, spec 0007 Q15; movies
-    /// and series released up to today: the "release date" sort of a
-    /// category page's grid, spec 0008 slice 2).
+    /// Newest releases first (adult scenes by date; movies and series
+    /// released up to today: the "release date" sort of a category page's
+    /// grid).
     New,
-    /// Series with an episode airing in the coming days (spec 0008).
+    /// Series with an episode airing in the coming days.
     OnTheAir,
 }
 
@@ -547,7 +544,7 @@ impl ListKind {
     }
 }
 
-/// Which titles are relevant for a category (D3). Applied to browse lists,
+/// Which titles are relevant for a category. Applied to browse lists,
 /// never to search. Empty lists mean "no restriction".
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -562,16 +559,16 @@ pub struct Relevance {
     pub release_region: Option<String>,
     /// Genres to hide (series default: Talk, News, Soap, Reality).
     pub excluded_genres: Vec<u64>,
-    /// Music: primary release types shown by default and followed (spec
-    /// 0006 Q3); empty means every type.
+    /// Music: primary release types shown by default and followed;
+    /// empty means every type.
     pub release_types: Vec<ReleaseType>,
     /// Music: albums with any of these secondary types are left out.
     pub excluded_secondary_types: Vec<SecondaryType>,
 }
 
 impl Relevance {
-    /// Where a music catalog's relevance starts (spec 0006 Q3 B): albums
-    /// and EPs, no secondary types.
+    /// Where a music catalog's relevance starts: albums and EPs, no
+    /// secondary types.
     #[must_use]
     pub fn music_default() -> Self {
         Self {
@@ -602,7 +599,7 @@ pub enum GenreRef {
     Name(String),
 }
 
-/// Narrows a browse list (spec 0008 Q20 A).
+/// Narrows a browse list.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ListFilter {
     /// Titles in the subscription of this watch provider in the relevance's
@@ -626,7 +623,7 @@ pub struct ListQuery<'a> {
     pub filter: Option<ListFilter>,
 }
 
-/// A search request across the given kinds (D12: no people).
+/// A search request across the given kinds (no people).
 #[derive(Debug, Clone, Copy)]
 pub struct SearchQuery<'a> {
     pub text: &'a str,
@@ -742,7 +739,7 @@ pub trait Catalog: Probe {
         region: &str,
     ) -> impl Future<Output = Result<Vec<WatchProvider>, AdapterError>> + Send;
 
-    /// Search titles of the requested kinds; relevance does not apply (D3).
+    /// Search titles of the requested kinds; relevance does not apply.
     fn search(
         &self,
         query: &SearchQuery<'_>,

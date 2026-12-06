@@ -1,6 +1,6 @@
 //! TMDB v3 response shapes and their mapping to the core catalog types.
 //! Only the fields Starr reads are declared; required ones are not
-//! optional, so a changed shape fails loudly as `Unknown` (lesson 10).
+//! optional, so a changed shape fails loudly as `Unknown`.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -542,7 +542,7 @@ pub fn external_ids(tmdb_id: u64, wire: Option<ExternalIdsWire>) -> Vec<External
 }
 
 /// The first official `YouTube` trailer, else the first `YouTube` trailer.
-/// `site` is free text at TMDB; only `YouTube` is linked (D13).
+/// `site` is free text at TMDB; only `YouTube` is linked.
 pub fn trailer(videos: Vec<VideoWire>) -> Option<Trailer> {
     let mut trailers: Vec<VideoWire> = videos
         .into_iter()
@@ -560,10 +560,10 @@ pub fn trailer(videos: Vec<VideoWire>) -> Option<Trailer> {
     })
 }
 
-/// Movie age ratings (spec 0008 slice 2): per country the rating of the
-/// theatrical release, else the first non-empty one in TMDB's order. Empty
-/// ratings are ignored and values are trimmed (TMDB pads some)
-/// (capabilities.md, TMDB "Age ratings").
+/// Movie age ratings: per country the rating of the theatrical release,
+/// else the first non-empty one in TMDB's order. Empty ratings are ignored
+/// and values are trimmed (TMDB pads some) (capabilities.md, TMDB "Age
+/// ratings").
 pub fn movie_certifications(countries: &[CountryReleasesWire]) -> Vec<Certification> {
     countries
         .iter()

@@ -113,7 +113,7 @@ pub async fn recover_admin(
     )
     .await
     .map_err(RecoverError::Db)?;
-    // TOTP reset or a new admin: live account writes pause (M10 1).
+    // TOTP reset or a new admin: live account writes pause.
     starr_worker::provisioning::pause_for_totp_gap(
         db,
         (ActorKind::System, Some("recovery-cli")),

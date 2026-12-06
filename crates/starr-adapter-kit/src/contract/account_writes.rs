@@ -1,9 +1,9 @@
-//! Generic contract suite for the write half of [`Accounts`] (spec 0005
-//! slice 4, D2, D10–D12, D17) against a [`MediaServerFake`] seeded from the
-//! adapter's recorded fixtures. Every case asserts the **exact** requests
-//! other than `GET` the adapter sent: refused writes send none, writes
-//! already in effect send none, and a policy write sends the full policy as
-//! read with only Starr's fields changed.
+//! Generic contract suite for the write half of [`Accounts`] against a
+//! [`MediaServerFake`] seeded from the adapter's recorded fixtures. Every
+//! case asserts the **exact** requests other than `GET` the adapter sent:
+//! refused writes send none, writes already in effect send none, and a
+//! policy write sends the full policy as read with only Starr's fields
+//! changed.
 
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -161,7 +161,7 @@ fn due_delete(remote_id: &str) -> DeletePlan {
         .unwrap_or_else(|| panic!("the planner planned no delete: {entry:?}"))
 }
 
-/// D16: `DELETE /Users/{id}` only for the account the plan names, never
+/// `DELETE /Users/{id}` only for the account the plan names, never
 /// for an administrator (the account may have gained admin rights since
 /// the scan), read back as gone; a second delete writes nothing.
 async fn deletes_need_the_plan_of_a_due_deletion_and_read_back<A: Accounts>(c: &WritesContract<A>) {
@@ -214,8 +214,7 @@ async fn deletes_need_the_plan_of_a_due_deletion_and_read_back<A: Accounts>(c: &
 
 /// A create that fails after the account was already disabled (here: the
 /// final enable) still leaves it with a random password nobody knows, not
-/// only disabled (slice 5 open point: "disable ok, random password
-/// anyway").
+/// only disabled.
 async fn a_create_failing_after_the_disable_still_gets_a_random_password<A: Accounts>(
     c: &WritesContract<A>,
 ) {
@@ -566,7 +565,7 @@ async fn creating_a_taken_name_creates_nothing<A: Accounts>(c: &WritesContract<A
     assert_eq!(writes.len(), 1, "only the refused create: {writes:?}");
 
     if c.flavor == FakeFlavor::Emby {
-        // A twin created concurrently (D17): the oldest wins; Starr's
+        // A twin created concurrently: the oldest wins; Starr's
         // younger one stays disabled with a password nobody knows.
         let (fake, adapter) = c.fake().await;
         fake.allow_duplicates();

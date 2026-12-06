@@ -76,7 +76,7 @@ impl Episode {
     /// An air date that does not parse counts as aired: Starr then waits
     /// for its file rather than calling the season complete too early.
     /// Aired episodes count whether monitored or not: a season is complete
-    /// only when every aired episode has a file (D15).
+    /// only when every aired episode has a file.
     fn aired(&self, now: DateTime<Utc>) -> bool {
         self.air_date_utc
             .as_deref()
@@ -242,7 +242,7 @@ impl Source for Sonarr {
     async fn add(&self, request: &AddRequest) -> Result<AddOutcome, AdapterError> {
         let tvdb = tvdb_id(request.key)?;
         let wanted = season_scope(&request.scope)?;
-        // Writes only from the minimum version on (lesson 7).
+        // Writes only from the minimum version on.
         self.probe().await?;
         // Two adds of one series within milliseconds create it twice
         // (capabilities.md): one add per TVDB ID at a time.
@@ -276,7 +276,7 @@ impl Source for Sonarr {
         body.insert("rootFolderPath".into(), json!(request.root_folder_path));
         body.insert("monitored".into(), json!(true));
         body.insert("seasonFolder".into(), json!(true));
-        // New seasons are Starr's business (follows, D8): without this
+        // New seasons are Starr's business (follows): without this
         // Sonarr defaults to `all` and grabs seasons nobody requested.
         body.insert("monitorNewItems".into(), json!("none"));
         body.insert(
@@ -301,7 +301,7 @@ impl Source for Sonarr {
             }
             Err(err) => return Err(err),
         };
-        // The reply is not the result (lesson 9): read it back.
+        // The reply is not the result: read it back.
         let item = self.read(created.id).await?.into_item();
         let deviations = check_added(request, &item);
         Ok(AddOutcome::Added(WriteReport {

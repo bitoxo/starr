@@ -1,12 +1,11 @@
-//! Service accounts, adoption and the account plan (spec 0005 slice 3),
-//! admins only:
+//! Service accounts, adoption and the account plan, admins only:
 //! - `/api/v1/accounts/matrix`: members × consume instances with accounts,
 //!   each cell with the admin's decision, the owned account, a suggestion
 //!   (equal name, never a link) and the planned state;
 //! - `PUT /api/v1/members/{id}/service-accounts/{serviceId}`: decide
 //!   (undecided / create / link an existing account / none);
 //! - `POST /api/v1/members/{id}/service-accounts/confirm-suggestions`:
-//!   link every suggested account of a member's row at once (M3);
+//!   link every suggested account of a member's row at once;
 //! - `/api/v1/services/{id}/account-plan` and
 //!   `/api/v1/members/{id}/account-plan`: the stored plan.
 //!
@@ -14,7 +13,7 @@
 //! only on instances an admin switched live (`account_writes`). A decision
 //! replans at once, so the admin sees its effect; other changes
 //! (entitlements, member status, mappings) queue `accounts.reconcile`.
-//! Linking an existing account (adopting) needs a fresh elevation (M10 2).
+//! Linking an existing account (adopting) needs a fresh elevation.
 
 use std::collections::{HashMap, HashSet};
 
@@ -116,8 +115,8 @@ impl From<PasswordUse> for PasswordDto {
     }
 }
 
-/// The planned state of a member on an instance (one derivation, lesson
-/// 16): every state has an action or an explanation in the UI.
+/// The planned state of a member on an instance (one derivation): every
+/// state has an action or an explanation in the UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = AccountState)]
@@ -398,11 +397,11 @@ pub struct AccountCell {
     password: Option<PasswordDto>,
     /// The name there when it was linked; shown as "named '…' there" when
     /// it differs from the member's username. When `account.username`
-    /// differs from it, the account was renamed in the service since (D4:
-    /// still managed, by its remote ID).
+    /// differs from it, the account was renamed in the service since
+    /// (still managed, by its remote ID).
     linked_username: Option<String>,
     /// The owned account is not in the last complete listing(s): last seen
-    /// then (D13 "missing since"). Absent while it is listed.
+    /// then ("missing since"). Absent while it is listed.
     missing_since: Option<DateTime<Utc>>,
     /// Since when and by whom (absent: decided by Starr, e.g. for a new
     /// member or an invitation that named the account).
@@ -475,12 +474,12 @@ pub struct AccountPlan {
     pub(crate) counts: PlanCounts,
     /// Every member, with state and steps.
     entries: Vec<PlanEntryDto>,
-    /// Active admins without two-factor authentication (spec 0005 M10 1):
-    /// while one exists, going live, resuming and approving are refused.
+    /// Active admins without two-factor authentication: while one exists,
+    /// going live, resuming and approving are refused.
     admins_without_totp: Vec<String>,
 }
 
-/// The usernames of active admins without TOTP (spec 0005 M10 1).
+/// The usernames of active admins without TOTP.
 pub(crate) async fn admins_without_totp(state: &AppState) -> Result<Vec<String>, ApiError> {
     Ok(starr_worker::provisioning::admins_without_totp(&state.db).await?)
 }
@@ -864,7 +863,7 @@ async fn decide(
     responses(
         (status = 200, body = AccountCell),
         (status = 404, body = ErrorBody, description = "`member.not_found`, `services.not_found`, `accounts.not_found`"),
-        (status = 409, body = ErrorBody, description = "`accounts.taken` (another member owns it), `accounts.provisioned` (Starr created the account; replacing it, D8, is not supported yet: delete the member or keep the account)"),
+        (status = 409, body = ErrorBody, description = "`accounts.taken` (another member owns it), `accounts.provisioned` (Starr created the account; replacing it is not supported yet: delete the member or keep the account)"),
         (status = 422, body = ErrorBody, description = "`accounts.unsupported`, `accounts.remote_id_required`, `accounts.privileged`, `accounts.ignored`, `accounts.gone`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin), `auth.elevation_required` (linking adopts an account: re-authenticate first)", body = ErrorBody),
@@ -902,7 +901,7 @@ pub async fn decide_service_account(
 
 /// Link every suggested account of a member's row (equal name, ignoring
 /// case; only cells still undecided). One click for the common case; other
-/// cells need their own decision (M3). Starr-side only.
+/// cells need their own decision. Starr-side only.
 #[utoipa::path(post, path = "/api/v1/members/{id}/service-accounts/confirm-suggestions", tag = "accounts",
     params(("id" = i64, Path, description = "Member id")),
     responses(
@@ -1164,7 +1163,7 @@ pub(crate) async fn preset_accounts(
     Ok(out)
 }
 
-/// Decisions for a member created just now (M3: members created after an
+/// Decisions for a member created just now (members created after an
 /// instance got accounts are provisioned automatically): link the accounts
 /// the invitation named (password deferred), `create` on every other
 /// consume instance with accounts. A named account that can no longer be

@@ -3,9 +3,9 @@
 //! quality profiles and root folders of a source instance
 //! (`/api/v1/services/{id}/source-lists`). Admins only.
 //!
-//! Catalog calls run in the web process with the web key (ADR 0003
-//! amendment 1); source lists are read by the worker (`sources.lists`),
-//! because source credentials never leave it.
+//! Catalog calls run in the web process with the web key; source lists
+//! are read by the worker (`sources.lists`), because source credentials
+//! never leave it.
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -27,12 +27,12 @@ use super::error::{ApiError, ErrorBody};
 use crate::AppState;
 use crate::auth::AdminSession;
 
-/// Language for preview titles (D5: English in v1).
+/// Language for preview titles (English in v1).
 const PREVIEW_LANGUAGE: &str = "en-US";
 
 /// What a title is: a movie or series (TMDB), or an artist or album
-/// (`MusicBrainz`, spec 0006). Requests exist for movies and series only
-/// until music has its request flow (spec 0006 slice 4).
+/// (`MusicBrainz`). Requests exist for movies and series only until
+/// music has its request flow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[schema(as = MediaKind)]
@@ -41,9 +41,9 @@ pub enum MediaKindDto {
     Series,
     Artist,
     Album,
-    /// A scene of the private category (spec 0007 slice 4): only in
-    /// requests and acquisitions, behind the privacy gate; global Discover,
-    /// search and title routes never name one.
+    /// A scene of the private category: only in requests and acquisitions,
+    /// behind the privacy gate; global Discover, search and title routes
+    /// never name one.
     Scene,
 }
 
@@ -61,8 +61,7 @@ impl From<MediaKindDto> for MediaKind {
 
 impl MediaKindDto {
     /// The API name of `kind` in catalog answers; `None` for the adult
-    /// kinds, which only the private area's own routes serve (spec 0007
-    /// Q11).
+    /// kinds, which only the private area's own routes serve.
     pub(crate) const fn of(kind: MediaKind) -> Option<Self> {
         match kind {
             MediaKind::Movie => Some(Self::Movie),
@@ -74,7 +73,7 @@ impl MediaKindDto {
     }
 
     /// The kind as the admin catalog tools take it: scenes only through
-    /// the private area (spec 0007 Q11), so `scene` is refused here.
+    /// the private area, so `scene` is refused here.
     fn tool_kind(self) -> Result<MediaKind, ApiError> {
         match self {
             Self::Scene => Err(ApiError::Validation("validation.kind")),
@@ -176,11 +175,11 @@ impl From<SecondaryType> for SecondaryTypeDto {
     }
 }
 
-/// Which titles are relevant for a category (D3). Empty lists mean no
+/// Which titles are relevant for a category. Empty lists mean no
 /// restriction. Movie and series catalogs (TMDB) use the language,
 /// region, provider and genre fields; music catalogs (`MusicBrainz`) only
-/// the release types (spec 0006 Q3). A field the catalog does not use is
-/// refused with `validation.relevance_not_offered`.
+/// the release types. A field the catalog does not use is refused with
+/// `validation.relevance_not_offered`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = Relevance)]
@@ -317,7 +316,7 @@ pub struct PreviewItem {
     poster: Option<String>,
 }
 
-/// The image proxy reference of a catalog image (ADR 0013 convention): TMDB
+/// The image proxy reference of a catalog image (`<source>:<ref>`): TMDB
 /// paths come as `/abc.jpg` and become the file name; `caa:<mbid>` becomes
 /// the MBID, `stashdb:<uuid>` the `StashDB` image id (scenes, served only
 /// through the privacy gate). Which proxy source serves it follows from
@@ -336,8 +335,7 @@ pub(crate) fn file_name(path: Option<String>) -> Option<String> {
 }
 
 impl PreviewItem {
-    /// The preview of `e`; `None` for kinds without an API (adult, spec
-    /// 0007 slice 2).
+    /// The preview of `e`; `None` for kinds without an API (adult).
     fn of(e: CatalogEntry) -> Option<Self> {
         Some(Self {
             kind: MediaKindDto::of(e.item.kind)?,
@@ -486,8 +484,8 @@ pub async fn catalog_providers(
     ))
 }
 
-/// The first page of the Trending lane with the given relevance (D3:
-/// preview while editing). Nothing is stored.
+/// The first page of the Trending lane with the given relevance
+/// (preview while editing). Nothing is stored.
 #[utoipa::path(post, path = "/api/v1/services/{id}/catalog/preview", tag = "catalog",
     params(("id" = i64, Path, description = "Service id of a catalog")),
     request_body = PreviewRequest,
@@ -544,7 +542,7 @@ pub struct RootFolderDto {
 }
 
 /// A metadata profile of a source (Lidarr): which release types an artist
-/// keeps after a refresh (spec 0006 Q6).
+/// keeps after a refresh.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MetadataProfileDto {

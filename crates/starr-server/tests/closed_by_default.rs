@@ -1,5 +1,5 @@
-//! Lesson 5: every API path in the `OpenAPI` document returns 401 without a
-//! session unless it is on the public list, and the guard proves it ran.
+//! Every API path in the `OpenAPI` document returns 401 without a session
+//! unless it is on the public list, and the guard proves it ran.
 #![allow(clippy::unwrap_used)]
 
 mod common;

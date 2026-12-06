@@ -1,21 +1,21 @@
-//! Account provisioning planner (spec 0005 D3, slice 3): from the desired
-//! state (members × entitlements × the libraries each category maps on an
-//! instance) and what the instance's last account scan observed, decide per
-//! member what Starr would do there and why. Pure: no IO, no clock.
+//! Account provisioning planner: from the desired state (members ×
+//! entitlements × the libraries each category maps on an instance) and what
+//! the instance's last account scan observed, decide per member what Starr
+//! would do there and why. Pure: no IO, no clock.
 //!
-//! Slice 3 computed and showed plans; slice 4 executes them on instances an
-//! admin switched live, through [`gate`] (safe mode, M8, D15). Rules:
-//! - an **undecided** member gets no step, ever (M3): only an admin's
-//!   decision (link / create / none) lets Starr act for an existing member;
-//! - ownership is the stored remote ID, never the name (D4); an equal name
-//!   is only a suggestion for undecided members;
-//! - privileged and ignored accounts get no step (D2, D7);
+//! Plans are computed and shown, and executed only on instances an
+//! admin switched live, through [`gate`] (safe mode). Rules:
+//! - an **undecided** member gets no step, ever: only an admin's decision
+//!   (link / create / none) lets Starr act for an existing member;
+//! - ownership is the stored remote ID, never the name; an equal name is
+//!   only a suggestion for undecided members;
+//! - privileged and ignored accounts get no step;
 //! - nothing is created from an incomplete listing (the name could be
 //!   taken by an account the listing missed), and a missing account is a
-//!   conflict, never a reason to create a second one (lesson 8);
+//!   conflict, never a reason to create a second one;
 //! - libraries are always an explicit, non-empty list; a member without a
-//!   category there is disabled, never given an empty list (M4, D11);
-//! - a lockout set by the service is never lifted (D10);
+//!   category there is disabled, never given an empty list;
+//! - a lockout set by the service is never lifted;
 //! - an active member whose entitled category maps no library on the
 //!   instance waits: Starr does not shrink or disable an account because
 //!   the admin has not finished mapping (suspension still disables);
@@ -23,18 +23,18 @@
 //!   even when the last listing was incomplete; such a plan is marked not
 //!   complete and is never executed ([`gate`]);
 //! - an owned account is deleted only when the member's deletion order is
-//!   due and Starr created it (D16, slice 6; adopted accounts are disabled
-//!   and released), never a privileged, ignored or hands-off one; the
-//!   step carries the only way to get a [`DeletePlan`] ([`delete_plan`]);
+//!   due and Starr created it (adopted accounts are disabled and
+//!   released), never a privileged, ignored or hands-off one; the step
+//!   carries the only way to get a [`DeletePlan`] ([`delete_plan`]);
 //! - a step that undoes a change made in the service since Starr's last
 //!   write (or since a live run found the account in sync) is marked as a
-//!   deviation (`drift`, D13): it is still applied, and shown as such;
+//!   deviation (`drift`): it is still applied, and shown as such;
 //! - on a service without a disable flag ([`DisableMode::ScramblePassword`],
-//!   Navidrome, D9) "disabled" is Starr's own record that it set a random
+//!   Navidrome) "disabled" is Starr's own record that it set a random
 //!   password nobody knows (`locked_by_starr`): the service still reports
-//!   the account as enabled, a disable is a scramble, and there is no
-//!   enable step: only the member's password unlocks the account again,
-//!   so an active member's locked account gets a password step
+//!   the account as enabled, a disable is a scramble, and there is no enable
+//!   step: only the member's password unlocks the account again, so an
+//!   active member's locked account gets a password step
 //!   ([`Reason::LockedByStarr`]) that waits for their next handoff.
 
 use std::collections::{BTreeSet, HashSet};
@@ -45,7 +45,7 @@ use serde::{Deserialize, Serialize};
 use crate::accounts::{DeletePlan, DisableMode};
 use crate::members::{Category, MemberStatus};
 
-/// The admin's decision for one member on one instance (M3).
+/// The admin's decision for one member on one instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Decision {
@@ -53,7 +53,7 @@ pub enum Decision {
     Undecided,
     /// Starr creates (and then manages) an account.
     Create,
-    /// An existing account is linked and managed (password deferred, D6).
+    /// An existing account is linked and managed (password deferred).
     Linked,
     /// The member gets no account there; Starr keeps its hands off.
     None,
@@ -78,7 +78,7 @@ impl Decision {
     }
 }
 
-/// How a managed account came to Starr (D4: the evidence of ownership).
+/// How a managed account came to Starr (the evidence of ownership).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Origin {
@@ -105,16 +105,16 @@ impl Origin {
     }
 }
 
-/// Which password a managed account uses (ADR 0010).
+/// Which password a managed account uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PasswordUse {
     /// The member's Starr password.
     Starr,
-    /// Adopted: still the member's old password until they switch (M2).
+    /// Adopted: still the member's old password until they switch.
     Deferred,
-    /// Adopted, and the member asked to switch to the Starr password (M2):
-    /// the old password stays until the worker has written the new one.
+    /// Adopted, and the member asked to switch to the Starr password: the
+    /// old password stays until the worker has written the new one.
     Pending,
 }
 
@@ -136,8 +136,8 @@ impl PasswordUse {
     }
 }
 
-/// What an owned account's password needs (ADR 0010, D12): written only
-/// when due, never periodically.
+/// What an owned account's password needs: written only when due, never
+/// periodically.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PasswordNeed {
     /// Nothing: the account has the member's current Starr password, or
@@ -148,7 +148,7 @@ pub enum PasswordNeed {
     /// The account has an older Starr password: the member changed theirs
     /// since it was written.
     Changed,
-    /// Adopted, and the member asked to switch to the Starr password (M2).
+    /// Adopted, and the member asked to switch to the Starr password.
     Switch,
     /// Starr created the account but never wrote a password into it (a
     /// create that did not finish: Emby creates accounts active with an
@@ -172,7 +172,7 @@ impl PasswordNeed {
 
 /// What Starr last left an owned account as: the read-back of its own
 /// last write, or what a complete live run found in sync. A difference
-/// later was made in the service (drift, D13).
+/// later was made in the service (drift).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Expected {
     pub enabled: bool,
@@ -192,8 +192,8 @@ pub struct Link {
     /// live run found it in sync.
     pub expected: Option<Expected>,
     /// How Starr came to own the account: only accounts Starr created are
-    /// deleted when the member's deletion order is due (D16, maintainer
-    /// 2026-11-03); adopted ones are disabled and then released.
+    /// deleted when the member's deletion order is due; adopted ones are
+    /// disabled and then released.
     pub origin: Option<Origin>,
 }
 
@@ -208,12 +208,12 @@ pub struct Observed {
     pub locked_by_service: bool,
     /// `None`: every library; otherwise the grant IDs.
     pub libraries: Option<Vec<String>>,
-    /// Missing from two complete listings (D7).
+    /// Missing from two complete listings.
     pub gone: bool,
-    /// Marked ignored by an admin (D7).
+    /// Marked ignored by an admin.
     pub ignored: bool,
     /// Starr disabled the account by setting a random password nobody
-    /// knows (D9, services with [`DisableMode::ScramblePassword`]): it is
+    /// knows (services with [`DisableMode::ScramblePassword`]): it is
     /// disabled until a member's password is written again. Always `false`
     /// on services with a disable flag.
     pub locked_by_starr: bool,
@@ -234,7 +234,7 @@ pub struct Instance<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wanted {
     pub member_id: i64,
-    /// Starr's username, also the name a created account gets (D18).
+    /// Starr's username, also the name a created account gets.
     pub username: String,
     pub status: MemberStatus,
     /// Grant IDs of the libraries the member gets there
@@ -243,7 +243,7 @@ pub struct Wanted {
     /// Categories the member is entitled to whose consume role on the
     /// instance maps no library yet.
     pub unmapped: Vec<Category>,
-    /// The member's deletion order is due (grace period over, D16): owned
+    /// The member's deletion order is due (grace period over): owned
     /// accounts are deleted. Only for retired members.
     pub deletion_due: bool,
 }
@@ -265,7 +265,7 @@ pub enum Conflict {
     /// Starr would create the account, but the name is taken there.
     #[serde(rename_all = "camelCase")]
     NameTaken { remote_id: String },
-    /// The owned account has administrator rights in the service (D2).
+    /// The owned account has administrator rights in the service.
     Privileged,
     /// The owned account is not listed any more (gone or never seen).
     Missing,
@@ -301,11 +301,11 @@ pub enum State {
         reason: WaitReason,
     },
     /// Starr would create the account (once the member's password is at
-    /// hand, ADR 0010).
+    /// hand).
     ToCreate,
     /// Starr manages the account; in sync when there are no steps.
     Managed,
-    /// Managed, but locked by the service after failed logins (D10).
+    /// Managed, but locked by the service after failed logins.
     LockedByService,
     Conflict {
         conflict: Conflict,
@@ -329,7 +329,7 @@ pub enum Action {
     SetLibraries {
         /// The full desired list (never empty); `add` and `remove` are the
         /// difference to what the account had, for display. Plans stored
-        /// before slice 4 lack it and are never executed (a fresh plan is
+        /// by older releases lack it and are never executed (a fresh plan is
         /// computed before every run).
         #[serde(default)]
         libraries: Vec<String>,
@@ -339,9 +339,9 @@ pub enum Action {
     },
     /// Write the member's Starr password into the account (signs out its
     /// devices). Needs the member's password: executed only by
-    /// `accounts.password` from a handoff (ADR 0010), never by a plan run.
+    /// `accounts.password` from a handoff, never by a plan run.
     SetPassword,
-    /// Delete the account in the service (D16): only for a member whose
+    /// Delete the account in the service: only for a member whose
     /// deletion order is due. Destructive; counts against the cap.
     Delete,
 }
@@ -361,16 +361,16 @@ pub enum Reason {
     /// The library list differs from what the member's categories give.
     LibrariesDiffer,
     /// Starr created the account but no password reached it yet: it stays
-    /// disabled until the member's password is written (ADR 0010).
+    /// disabled until the member's password is written.
     PasswordMissing,
     /// The member changed their Starr password since it was written.
     PasswordChanged,
-    /// The member asked to use their Starr password here (M2).
+    /// The member asked to use their Starr password here.
     PasswordSwitch,
-    /// The member's deletion order is due: the grace period is over (D16).
+    /// The member's deletion order is due: the grace period is over.
     DeletionDue,
     /// Starr disabled the account with a random password (a service
-    /// without a disable flag, D9): only the member's password unlocks it.
+    /// without a disable flag): only the member's password unlocks it.
     LockedByStarr,
 }
 
@@ -380,7 +380,7 @@ pub struct Step {
     pub action: Action,
     pub reason: Reason,
     /// The step undoes a change made in the service since Starr's last
-    /// write (D13: a deviation, shown to admins).
+    /// write (a deviation, shown to admins).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub drift: bool,
 }
@@ -396,7 +396,7 @@ impl Step {
     }
 
     /// Disabling, taking libraries away or deleting (counts against the
-    /// cap, D15).
+    /// cap).
     #[must_use]
     pub fn destructive(&self) -> bool {
         match &self.action {
@@ -411,7 +411,7 @@ impl Step {
 
 /// The permission to delete the account of `entry` for `step`: only a
 /// `Delete` step planned because the member's deletion order is due, for
-/// the account the entry owns (D16, lesson 27).
+/// the account the entry owns.
 #[must_use]
 pub fn delete_plan(entry: &PlanEntry, step: &Step) -> Option<DeletePlan> {
     let remote_id = entry.remote_id.as_ref()?;
@@ -436,7 +436,7 @@ pub struct PlanEntry {
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
     /// Based on a complete listing; a plan that is not complete never
-    /// creates, and slice 4 will never go live on one.
+    /// creates, and is never executed.
     pub complete: bool,
     /// One entry per member, in the order given.
     pub entries: Vec<PlanEntry>,
@@ -456,7 +456,7 @@ pub struct Counts {
     pub delete: u32,
     /// Steps that disable, take libraries away or delete.
     pub destructive: u32,
-    /// Steps that undo a change made in the service (D13).
+    /// Steps that undo a change made in the service.
     pub drift: u32,
     pub undecided: u32,
     pub conflicts: u32,
@@ -497,9 +497,9 @@ impl Plan {
 
 impl Action {
     /// Whether a plan run (`accounts.reconcile`) executes this step.
-    /// Creating and writing a password need the member's password (ADR
-    /// 0010): `accounts.password` executes them from a handoff, through the
-    /// same gate; without one they are shown and wait.
+    /// Creating and writing a password need the member's password:
+    /// `accounts.password` executes them from a handoff, through the same
+    /// gate; without one they are shown and wait.
     #[must_use]
     pub const fn executable(&self) -> bool {
         !self.needs_password()
@@ -530,16 +530,15 @@ impl Plan {
 }
 
 /// Destructive steps (disable, libraries taken away, delete) executed per
-/// instance within [`CAP_WINDOW`] without an admin's approval (D15). The
-/// spec counts per run; the rolling window keeps a series of small runs
-/// (six single disables in a row) from passing the cap one by one
-/// (maintainer's request in slice 6, accepted 2026-11-03; see spec D15).
+/// instance within [`CAP_WINDOW`] without an admin's approval. Counting per
+/// run alone is not enough: the rolling window keeps a series of small runs (six
+/// single disables in a row) from passing the cap one by one.
 pub const DESTRUCTIVE_CAP: u32 = 5;
 
 /// The window over which executed destructive steps count against the cap.
 pub const CAP_WINDOW: TimeDelta = TimeDelta::hours(1);
 
-/// How long a complete live run keeps an instance "fresh" (M8 A): after an
+/// How long a complete live run keeps an instance "fresh": after an
 /// hour without one, the next plan that writes waits for confirmation, so
 /// an emergency change made in the service meanwhile is not silently
 /// undone. The same hour bounds how old a confirmed plan and an approval
@@ -569,11 +568,11 @@ pub struct Approval<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum HoldReason {
-    /// No complete live run in the last hour (M8 A).
+    /// No complete live run in the last hour.
     NoRecentRun,
-    /// More destructive steps than the cap (D15): this plan's
-    /// `destructive` steps plus the `recent` ones already executed on the
-    /// instance within [`CAP_WINDOW`].
+    /// More destructive steps than the cap: this plan's `destructive`
+    /// steps plus the `recent` ones already executed on the instance
+    /// within [`CAP_WINDOW`].
     #[serde(rename_all = "camelCase")]
     OverCap {
         destructive: u32,
@@ -620,11 +619,11 @@ pub fn approves(approval: Option<Approval<'_>>, fingerprint: &str, now: DateTime
     approval.is_some_and(|a| a.fingerprint == fingerprint && now - a.at <= FRESH_FOR)
 }
 
-/// Safe mode (M8, D15): decide whether a run executes a plan. Plan only
-/// unless the instance is live and not paused; never on an incomplete
-/// plan; a plan without executable steps runs (and refreshes the live
-/// run); an approval of exactly this plan lets it run; otherwise a plan
-/// whose destructive steps, together with those executed within the last
+/// Safe mode: decide whether a run executes a plan. Plan only unless the
+/// instance is live and not paused; never on an incomplete plan; a plan
+/// without executable steps runs (and refreshes the live run); an
+/// approval of exactly this plan lets it run; otherwise a plan whose
+/// destructive steps, together with those executed within the last
 /// [`CAP_WINDOW`], exceed the cap, or after an hour without a complete
 /// live run, waits for approval.
 #[must_use]
@@ -663,9 +662,9 @@ fn same_name(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
-/// The account suggested for an undecided member (M3): equal name ignoring
-/// case, not privileged, ignored or gone, and not owned by anyone
-/// (`owned` tells whether a remote ID is).
+/// The account suggested for an undecided member: equal name ignoring
+/// case, not privileged, ignored or gone, and not owned by anyone (`owned`
+/// tells whether a remote ID is).
 #[must_use]
 pub fn suggested_account<'a>(
     username: &str,
@@ -796,13 +795,13 @@ fn owned_account(
         return (State::HandsOff { reason }, vec![]);
     }
     // Unfinished mapping never shrinks or disables an active member's
-    // account; suspension and deletion disable it all the same (M5).
+    // account; suspension and deletion disable it all the same.
     if wanted.status == MemberStatus::Active && !wanted.unmapped.is_empty() {
         let reason = WaitReason::LibrariesUnmapped;
         return (State::Waiting { reason }, vec![]);
     }
     // Without a disable flag the service reports every account as enabled;
-    // "disabled" is Starr's record of the random password it set (D9).
+    // "disabled" is Starr's record of the random password it set.
     let scramble = instance.disable == DisableMode::ScramblePassword;
     let enabled = if scramble {
         !account.locked_by_starr
@@ -815,9 +814,8 @@ fn owned_account(
         State::Managed
     };
     if wanted.deletion_due && wanted.status == MemberStatus::Retired {
-        // D16 (maintainer 2026-11-03): an account Starr created goes,
-        // enabled or not; an adopted one is only disabled (and released
-        // afterwards), never deleted.
+        // An account Starr created goes, enabled or not; an adopted one
+        // is only disabled (and released afterwards), never deleted.
         let steps = if link.origin == Some(Origin::Provisioned) {
             vec![Step::new(Action::Delete, Reason::DeletionDue)]
         } else if enabled {
@@ -861,11 +859,11 @@ fn owned_account(
             PasswordNeed::Missing => Some(Reason::PasswordMissing),
         };
         if let Some(reason) = reason {
-            // Never for a suspended member (D9): only here, active.
+            // Never for a suspended member: only here, active.
             steps.push(Step::new(Action::SetPassword, reason));
         }
     } else if enabled {
-        // Libraries stay as they are: never an empty list (D11).
+        // Libraries stay as they are: never an empty list.
         let reason = match wanted.status {
             MemberStatus::Retired => Reason::Retired,
             MemberStatus::Suspended => Reason::Suspended,
@@ -873,7 +871,7 @@ fn owned_account(
         };
         // Starr had disabled it: enabled again in the service. Without a
         // flag nothing in the service can show that (a password changed
-        // there is not detected, D12).
+        // there is not detected).
         steps.push(Step {
             drift: !scramble && expected.is_some_and(|e| !e.enabled),
             ..Step::new(Action::Disable, reason)
@@ -886,7 +884,7 @@ fn same_set(a: &[String], b: &[String]) -> bool {
     a.iter().collect::<BTreeSet<_>>() == b.iter().collect::<BTreeSet<_>>()
 }
 
-/// How a member sees one instance in "My services" (M9), in member words.
+/// How a member sees one instance in "My services", in member words.
 /// Never remote IDs, errors, libraries or other people.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -897,7 +895,7 @@ pub enum MemberView {
     /// password"): a new account, or a password change not applied yet.
     Activate,
     /// Adopted: the account still uses the member's old password; "use my
-    /// Starr password here" switches it (M2).
+    /// Starr password here" switches it.
     OldPassword,
     /// Starr is working on it, or an admin has to act first.
     SettingUp,
@@ -920,9 +918,9 @@ pub struct MemberViewInput<'a> {
     pub handoff: bool,
 }
 
-/// The member's view of one instance (one derivation, lesson 16); `None`
-/// when the instance is not shown: nothing decided for the member yet,
-/// hands off, or nothing needed there.
+/// The member's view of one instance (one derivation); `None` when the
+/// instance is not shown: nothing decided for the member yet, hands off,
+/// or nothing needed there.
 #[must_use]
 pub fn member_view(input: &MemberViewInput<'_>) -> Option<MemberView> {
     let entry = input.entry;
@@ -1063,8 +1061,8 @@ mod tests {
         ids.iter().map(|s| (*s).to_owned()).collect()
     }
 
-    /// Lesson 4: every rule with two members, so one member's state never
-    /// leaks into the other's.
+    /// Every rule with two members, so one member's state never leaks
+    /// into the other's.
     #[test]
     fn undecided_members_get_no_step_only_a_suggestion() {
         let accounts = [account("r-alex", "Alex"), account("r-admin", "sam")];
@@ -1537,7 +1535,7 @@ mod tests {
     }
 
     /// A complete plan with `disables` disable steps, one enable and one
-    /// create (never executable before slice 5).
+    /// create.
     fn plan_with(disables: usize, complete: bool) -> Plan {
         let mut entries: Vec<PlanEntry> = (0..disables)
             .map(|i| PlanEntry {
@@ -1579,7 +1577,7 @@ mod tests {
         assert_eq!(p.counts().create, 1);
     }
 
-    /// The safe-mode table (M8, D15): one row per rule.
+    /// The safe-mode table: one row per rule.
     #[test]
     #[allow(clippy::too_many_lines)] // one table, a row per rule
     fn the_gate_runs_only_live_complete_fresh_plans_within_the_cap() {
@@ -1732,9 +1730,9 @@ mod tests {
         }
     }
 
-    /// The rolling window (slice 6): destructive steps already executed on
-    /// the instance within the last hour count against the cap, so six
-    /// single disables in a row do not pass it one by one.
+    /// The rolling window: destructive steps already executed on the
+    /// instance within the last hour count against the cap, so six single
+    /// disables in a row do not pass it one by one.
     #[test]
     fn destructive_steps_of_the_last_hour_count_against_the_cap() {
         let one = plan_with(1, true);
@@ -1876,7 +1874,7 @@ mod tests {
         }
     }
 
-    /// D16 with two members: only the member whose deletion order is due
+    /// Deletion with two members: only the member whose deletion order is due
     /// loses the account; a retired member within the grace period is only
     /// disabled. Privileged, ignored and hands-off accounts get no step.
     #[test]
@@ -1925,9 +1923,9 @@ mod tests {
         assert_eq!(got.executable_steps(), (2, 2));
     }
 
-    /// D16 as decided by the maintainer (2026-11-03), two members: the
-    /// account Starr created is deleted; the adopted one is only disabled,
-    /// and once disabled gets no step at all (Starr releases it).
+    /// Deletion, two members: the account Starr created is deleted; the adopted
+    /// one is only disabled, and once disabled gets no step at all (Starr
+    /// releases it).
     #[test]
     fn only_accounts_starr_created_are_deleted_adopted_ones_are_disabled() {
         let accounts = [
@@ -1994,7 +1992,7 @@ mod tests {
         assert_eq!(delete_plan(&wrong_reason, &wrong_reason.steps[0]), None);
     }
 
-    /// D13 with two members: a change made in the service since Starr's
+    /// Drift with two members: a change made in the service since Starr's
     /// last write is undone and marked as a deviation; the same step
     /// without a baseline (never written) is not.
     #[test]
@@ -2073,7 +2071,7 @@ mod tests {
             got.entries[0].steps,
             vec![step(Action::SetPassword, Reason::PasswordChanged)]
         );
-        // D9: never a password for a suspended member, only the disable.
+        // Never a password for a suspended member, only the disable.
         assert_eq!(
             got.entries[1].steps,
             vec![step(Action::Disable, Reason::Suspended)]
@@ -2137,7 +2135,7 @@ mod tests {
         }
     }
 
-    /// M9: one row per member-facing rule.
+    /// One row per member-facing rule.
     #[test]
     #[allow(clippy::type_complexity)] // one table, a row per rule
     fn members_see_their_services_in_member_words() {
@@ -2230,7 +2228,7 @@ mod tests {
         }
     }
 
-    /// D9 with two members: on a service without a disable flag a
+    /// Disabling with two members: on a service without a disable flag a
     /// suspension scrambles the password (a `Disable` step), and an
     /// account Starr locked that way is never "enabled": the active
     /// member's account waits for their password, with no enable step.
@@ -2294,8 +2292,8 @@ mod tests {
     }
 
     /// A locked account is never scrambled again (nothing to disable), for
-    /// a suspended member nothing is written (D9: never a password), and
-    /// the service's "enabled" (always true without a flag) is ignored.
+    /// a suspended member nothing is written (never a password), and the
+    /// service's "enabled" (always true without a flag) is ignored.
     #[test]
     fn a_locked_account_gets_no_second_scramble_and_no_password_while_suspended() {
         let accounts = [
@@ -2350,8 +2348,9 @@ mod tests {
         );
     }
 
-    /// D16 without a flag: an adopted account at the deadline is scrambled
-    /// (then released), once; one Starr created is deleted, locked or not.
+    /// Deletion without a disable flag: an adopted account at the deadline is
+    /// scrambled (then released), once; one Starr created is deleted, locked or
+    /// not.
     #[test]
     fn deletion_due_without_a_flag_scrambles_adopted_accounts_once() {
         let accounts = [

@@ -1,6 +1,5 @@
-//! Follows and `follows.check` (spec 0003 D8, slice 7). Every member
-//! endpoint is exercised by two members following the same series
-//! (lesson 4).
+//! Follows and `follows.check`. Every member endpoint is exercised
+//! by two members following the same series.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -224,7 +223,7 @@ async fn new_seasons_become_requests_in_the_members_name_once() {
 
     // In each member's name, with their request mode: Noah's is approved
     // and acquired; Mia's waits for an admin although it could attach,
-    // because she was rejected for season 9 before (D10).
+    // because she was rejected for season 9 before.
     let noah = requests_of(&s, &s.noah).await;
     assert_eq!(noah.len(), 1);
     assert_eq!(noah[0]["items"][0]["season"], 9);
@@ -400,7 +399,7 @@ async fn a_new_season_the_member_asked_for_already_is_not_asked_again() {
 async fn an_announced_season_airing_later_is_asked_for() {
     let s = setup().await;
     // Season 9 is announced with a date far ahead when Mia starts following
-    // (maintainer, 2026-11-02: only aired seasons are known at the start).
+    // (only aired seasons are known at the start).
     season_nine_airs(&s, "2099-01-01").await;
     let res = follow(&s, &s.mia).await;
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);

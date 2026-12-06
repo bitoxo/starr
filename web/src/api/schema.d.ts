@@ -52,8 +52,8 @@ export interface paths {
       cookie?: never
     }
     /**
-     * Every acquisition with its state and, when failed, the source's reason
-     *     (user story 10). Newest first.
+     * Every acquisition with its state and, when failed, the source's
+     *     reason. Newest first.
      */
     get: operations['list_acquisitions']
     put?: never
@@ -112,7 +112,7 @@ export interface paths {
       cookie?: never
     }
     /**
-     * Requests waiting for an admin, oldest first ("Needs you", D16): who
+     * Requests waiting for an admin, oldest first ("Needs you"): who
      *     asked for what, and when.
      */
     get: operations['list_approvals']
@@ -155,7 +155,7 @@ export interface paths {
     put?: never
     /**
      * Reject the pending items of the given requests with a reason the
-     *     members see (D6). Rejected stays rejected (D10).
+     *     members see. Rejected stays rejected.
      */
     post: operations['reject_requests']
     delete?: never
@@ -174,11 +174,11 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * Take fresh approvals back (spec 0008 F-4, all or nothing): the
-     *     requests wait for approval again. Only while nothing went to a source
-     *     for them (`undoable` in the approval's answer) and within minutes of
-     *     the approval; a rejection is never undone (spec 0003 D11). The member's
-     *     "approved" notification is withdrawn unless it was delivered already.
+     * Take fresh approvals back (all or nothing): the requests wait for
+     *     approval again. Only while nothing went to a source for them
+     *     (`undoable` in the approval's answer) and within minutes of the
+     *     approval; a rejection is never undone. The member's "approved"
+     *     notification is withdrawn unless it was delivered already.
      */
     post: operations['undo_approvals']
     delete?: never
@@ -195,11 +195,11 @@ export interface paths {
       cookie?: never
     }
     /**
-     * Everything that needs an admin (spec 0008 F9), by section and oldest
-     *     first: approvals, failed and stuck downloads, closed categories,
-     *     account and library problems, paused writes with what they hold back,
-     *     and the first-run checklist. Private items are neutral rows unless this
-     *     session unlocked the private category (`redacted`).
+     * Everything that needs an admin, by section and oldest first: approvals,
+     *     failed and stuck downloads, closed categories, account and library
+     *     problems, paused writes with what they hold back, and the first-run
+     *     checklist. Private items are neutral rows unless this session unlocked
+     *     the private category (`redacted`).
      */
     get: operations['admin_attention']
     put?: never
@@ -240,7 +240,7 @@ export interface paths {
     }
     /**
      * Where the signed-in admin is logged in, most recently used first
-     *     (spec 0008 ADM-28; members use `/api/v1/me/sessions`).
+     *     (members use `/api/v1/me/sessions`).
      */
     get: operations['list_own_sessions']
     put?: never
@@ -377,8 +377,8 @@ export interface paths {
       cookie?: never
     }
     /**
-     * All requests with their owners, newest first; filterable (user story
-     *     10). Requests their members hid are listed too.
+     * All requests with their owners, newest first; filterable. Requests
+     *     their members hid are listed too.
      */
     get: operations['list_requests']
     put?: never
@@ -400,12 +400,12 @@ export interface paths {
     put?: never
     /**
      * Revoke the open items of the given requests with a reason the members
-     *     see (spec 0004 R3; bulk, all or nothing, each request naming its owner).
-     *     Waiting, approved, downloading or available: every open item ends as
-     *     revoked and the member is notified. Nothing is deleted anywhere: when
-     *     nobody else wants a title, Starr only turns off the monitoring it
-     *     switched on itself (a running download is left alone). The member's
-     *     next request for it waits for approval.
+     *     see (bulk, all or nothing, each request naming its owner). Waiting,
+     *     approved, downloading or available: every open item ends as revoked and
+     *     the member is notified. Nothing is deleted anywhere: when nobody else
+     *     wants a title, Starr only turns off the monitoring it switched on itself
+     *     (a running download is left alone). The member's next request for it
+     *     waits for approval.
      */
     post: operations['revoke_requests']
     delete?: never
@@ -444,9 +444,8 @@ export interface paths {
     /**
      * Create an admin account (needs a fresh elevation). Returns a one-time
      *     set-password link (valid 7 days); the account cannot log in before it is
-     *     used. The new admin has
-     *     no TOTP yet, so account writes on live instances pause until they set it
-     *     up (spec 0005 M10 1).
+     *     used. The new admin has no TOTP yet, so account writes on live instances
+     *     pause until they set it up.
      */
     post: operations['create_admin_account']
     delete?: never
@@ -564,9 +563,9 @@ export interface paths {
      * Re-authenticate as the admin (password, plus TOTP when on), rotating the
      *     session token, for five minutes. From a member view this allows
      *     switching back to the admin account; in an admin session it allows the
-     *     actions that need a fresh re-authentication (spec 0005 M10 2: adopting
-     *     an existing service account, switching account writes live, resuming
-     *     them, approving a held plan).
+     *     actions that need a fresh re-authentication (adopting an existing
+     *     service account, switching account writes live, resuming them, approving
+     *     a held plan).
      */
     post: operations['elevate']
     delete?: never
@@ -686,11 +685,11 @@ export interface paths {
     }
     get?: never
     /**
-     * Unlock the private category for this session, or lock it again (spec
-     *     0007 Q7). The unlock closes by itself 30 minutes after the last activity
-     *     in the private area, and on logout. Accounts that may not see the
-     *     private category get 404 when they unlock, as if it did not exist;
-     *     locking always works.
+     * Unlock the private category for this session, or lock it again. The
+     *     unlock closes by itself 30 minutes after the last activity in the
+     *     private area, and on logout. Accounts that may not see the private
+     *     category get 404 when they unlock, as if it did not exist; locking
+     *     always works.
      */
     put: operations['set_private_unlock']
     post?: never
@@ -770,12 +769,11 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * Turn TOTP off. Needs the password and a current code (or a recovery
-     *     code). Recovery codes are deleted. Refused while `STARR_ADMIN_TOTP_REQUIRED`
-     *     is set (then only `starr admin recover --reset-totp` turns it off).
-     *     Account writes on every live instance pause automatically (audited as
-     *     `accounts.pause`); resuming needs every active admin to have TOTP again
-     *     (spec 0005 M10 1).
+     * Turn TOTP off. Needs the password and a current code (or a recovery code).
+     *     Recovery codes are deleted. Refused while `STARR_ADMIN_TOTP_REQUIRED` is set
+     *     (then only `starr admin recover --reset-totp` turns it off). Account writes
+     *     on every live instance pause automatically (audited as `accounts.pause`);
+     *     resuming needs every active admin to have TOTP again.
      */
     post: operations['disable']
     delete?: never
@@ -892,9 +890,9 @@ export interface paths {
      * Remove a role. Removing the default catalog makes the oldest remaining
      *     catalog the default. Removing a source closes the category's requests
      *     and keeps its settings for that instance (they come back when it is the
-     *     source again, spec 0008 ADM-02); when that has consequences, the first
-     *     attempt answers 409 with the `effects` and changes nothing: send it
-     *     again with `confirm=true`.
+     *     source again); when that has consequences, the first attempt answers
+     *     409 with the `effects` and changes nothing: send it again with
+     *     `confirm=true`.
      */
     delete: operations['remove_role']
     options?: never
@@ -929,8 +927,8 @@ export interface paths {
     get?: never
     /**
      * Set the weekly cap of automatic requests per performer or studio
-     *     follow (spec 0007 Q4, admin story 12; default 10). It applies from the
-     *     next `follows.check` run on; requests already made stay.
+     *     follow (default 10). It applies from the next `follows.check` run on;
+     *     requests already made stay.
      */
     put: operations['set_follow_cap']
     post?: never
@@ -951,8 +949,8 @@ export interface paths {
     /**
      * Save which libraries of a consume instance belong to the category,
      *     validated against the instance's last library listing: each library
-     *     belongs to at most one category per instance (spec 0005 M4). Writes
-     *     nothing to the service.
+     *     belongs to at most one category per instance. Writes nothing to the
+     *     service.
      */
     put: operations['set_role_libraries']
     post?: never
@@ -993,9 +991,9 @@ export interface paths {
     get?: never
     /**
      * Set or switch the category's source. The old source's settings are kept
-     *     for that instance and the new one gets those kept for it, if any (spec
-     *     0008 ADM-02); open acquisitions finish at the old instance with the
-     *     settings they were approved with.
+     *     for that instance and the new one gets those kept for it, if any; open
+     *     acquisitions finish at the old instance with the settings they were
+     *     approved with.
      */
     put: operations['set_source']
     post?: never
@@ -1049,7 +1047,7 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** The member's categories and whether each can be browsed (story 1). */
+    /** The member's categories and whether each can be browsed. */
     get: operations['discover_categories']
     put?: never
     post?: never
@@ -1067,10 +1065,10 @@ export interface paths {
       cookie?: never
     }
     /**
-     * The Discover hero (spec 0008 A4, Q2 A): up to ten titles with a
-     *     backdrop from the Trending lists of the member's movie and series
-     *     categories, interleaved by rank (or one category's top 10). Music is
-     *     never in it (no backdrops); composed from the cached Trending lists.
+     * The Discover hero (A4): up to ten titles with a backdrop from the
+     *     Trending lists of the member's movie and series categories,
+     *     interleaved by rank (or one category's top 10). Music is never in it
+     *     (no backdrops); composed from the cached Trending lists.
      */
     get: operations['discover_highlights']
     put?: never
@@ -1089,8 +1087,8 @@ export interface paths {
       cookie?: never
     }
     /**
-     * One page of a browse list of a category, filtered by its relevance
-     *     (D3, D4). Endless scrolling follows `next`.
+     * One page of a browse list of a category, filtered by its
+     *     relevance. Endless scrolling follows `next`.
      */
     get: operations['discover_list']
     put?: never
@@ -1108,17 +1106,17 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** The logged-in member's follows, newest first (user story 4). */
+    /** The logged-in member's follows, newest first. */
     get: operations['list_follows']
     put?: never
     /**
-     * Follow a series or an artist without requesting anything. A series
-     *     (D8): its seasons listed with an air date now are known; every later
-     *     one is asked for in the member's name with their request mode once the
-     *     catalog lists it with an air date. An artist (spec 0006 Q3): every
-     *     album of the category's release types first released after today is
-     *     asked for the same way. Following a title already followed returns
-     *     that follow (200).
+     * Follow a series or an artist without requesting anything. A series:
+     *     its seasons listed with an air date now are known; every later one is
+     *     asked for in the member's name with their request mode once the
+     *     catalog lists it with an air date. An artist: every album of the
+     *     category's release types first released after today is asked for the
+     *     same way. Following a title already followed returns that follow
+     *     (200).
      */
     post: operations['create_follow']
     delete?: never
@@ -1173,7 +1171,7 @@ export interface paths {
     }
     /**
      * An image of a catalog, proxied and cached by Starr; each source has its
-     *     own validator (ADR 0013). Prefers WebP when the browser accepts it.
+     *     own validator. Prefers WebP when the browser accepts it.
      */
     get: operations['image']
     put?: never
@@ -1387,8 +1385,8 @@ export interface paths {
     /**
      * Change the password. Requires the current one; ends all other sessions.
      *     Wrong current passwords count against the login throttle. Accounts in
-     *     services that use the Starr password get the new one (ADR 0010; signs
-     *     out their devices); see `GET /api/v1/me/services`.
+     *     services that use the Starr password get the new one (signs out their
+     *     devices); see `GET /api/v1/me/services`.
      */
     post: operations['change_password']
     delete?: never
@@ -1404,7 +1402,7 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** The member's consume services in member words (M9). */
+    /** The member's consume services in member words. */
     get: operations['get_my_services']
     put?: never
     post?: never
@@ -1425,8 +1423,8 @@ export interface paths {
     put?: never
     /**
      * Activate: hand the member's Starr password to Starr once, so it can
-     *     create or update the accounts that wait for it (ADR 0010). Needs the
-     *     current password; wrong ones count against the login throttle.
+     *     create or update the accounts that wait for it. Needs the current
+     *     password; wrong ones count against the login throttle.
      */
     post: operations['activate']
     delete?: never
@@ -1445,9 +1443,9 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * "Use my Starr password here" (M2): switch an adopted account to the
-     *     Starr password. Every device signed in to that account is signed out
-     *     when Starr writes it. Needs the current password; wrong ones count
+     * "Use my Starr password here": switch an adopted account to the Starr
+     *     password. Every device signed in to that account is signed out when
+     *     Starr writes it. Needs the current password; wrong ones count
      *     against the login throttle.
      */
     post: operations['use_starr_password']
@@ -1530,10 +1528,9 @@ export interface paths {
      *     once and the username is freed. Everyone else is retired: sessions end,
      *     their service accounts are disabled by the next reconcile, and after
      *     `STARR_MEMBER_DELETE_GRACE_DAYS` the accounts Starr manages are deleted
-     *     in the services (never ignored, hands-off or administrator accounts,
-     *     spec 0005 D16) and only a tombstone remains that keeps the username
-     *     reserved. A member who owns service accounts can only be deleted after
-     *     a fresh elevation (M10 2).
+     *     in the services (never ignored, hands-off or administrator accounts)
+     *     and only a tombstone remains that keeps the username reserved. A member
+     *     who owns service accounts can only be deleted after a fresh elevation.
      */
     delete: operations['delete_member']
     options?: never
@@ -1591,8 +1588,7 @@ export interface paths {
     /**
      * The libraries a member would get on each consume instance, derived from
      *     the member's entitlements, the switched-on categories and the library
-     *     mapping (spec 0005 M4). Read-only: nothing is written to any service
-     *     before slice 4.
+     *     mapping. Read-only: nothing is written to any service.
      */
     get: operations['member_libraries']
     put?: never
@@ -1669,7 +1665,7 @@ export interface paths {
     /**
      * Link every suggested account of a member's row (equal name, ignoring
      *     case; only cells still undecided). One click for the common case; other
-     *     cells need their own decision (M3). Starr-side only.
+     *     cells need their own decision. Starr-side only.
      */
     post: operations['confirm_suggestions']
     delete?: never
@@ -1725,7 +1721,7 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** The logged-in member's notifications, newest first (user story 6). */
+    /** The logged-in member's notifications, newest first. */
     get: operations['list_my_notifications']
     put?: never
     post?: never
@@ -1763,9 +1759,9 @@ export interface paths {
       cookie?: never
     }
     /**
-     * Check a set-password link before choosing a password (spec 0008
-     *     AUTH-03): the same answers as using it, without using it, and nothing
-     *     about whose link it is. Public, rate-limited like using it.
+     * Check a set-password link before choosing a password: the same
+     *     answers as using it, without using it, and nothing about whose link
+     *     it is. Public, rate-limited like using it.
      */
     get: operations['check_password_token']
     put?: never
@@ -1826,19 +1822,19 @@ export interface paths {
       cookie?: never
     }
     /**
-     * The member's performer and studio follows, newest first (spec 0007
-     *     story 7: the private area's own tab). Listing is no activity: it does
-     *     not keep the unlock open.
+     * The member's performer and studio follows, newest first (the private
+     *     area's own tab). Listing is no activity: it does not keep the unlock
+     *     open.
      */
     get: operations['list_private_follows']
     put?: never
     /**
-     * Follow a performer or studio (spec 0007 Q4): every scene released after
-     *     today is requested in the member's name with their request mode, at
-     *     most the category's weekly cap per follow (default 10); the rest are
-     *     shown on the follow for the member to request. Following one already
-     *     followed returns that follow (200). Performers and studios themselves
-     *     are never requested (Q3 A).
+     * Follow a performer or studio: every scene released after today is
+     *     requested in the member's name with their request mode, at most the
+     *     category's weekly cap per follow (default 10); the rest are shown on
+     *     the follow for the member to request. Following one already followed
+     *     returns that follow (200). Performers and studios themselves are never
+     *     requested.
      */
     post: operations['create_private_follow']
     delete?: never
@@ -1857,10 +1853,10 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * Undo an unfollow (spec 0008 F8, PRIV-17): the member's private follow
-     *     `id`, ended within the last hour, follows again exactly as before: the
-     *     same cutoff (scenes released after the original follow date), start
-     *     and hint. An active follow is returned as it is. Audited with ids only.
+     * Undo an unfollow: the member's private follow `id`, ended within the
+     *     last hour, follows again exactly as before: the same cutoff (scenes
+     *     released after the original follow date), start and hint. An active
+     *     follow is returned as it is. Audited with ids only.
      */
     post: operations['restore_private_follow']
     delete?: never
@@ -1894,20 +1890,20 @@ export interface paths {
       cookie?: never
     }
     /**
-     * The member's requests in the private category, newest first (spec 0007
-     *     story 7: the private area's own tab); hidden ones only with
-     *     `hidden=true`. Withdraw, cancel and hide use the general request
-     *     routes, which answer for private requests only through the gate.
-     *     Listing is no activity: it does not keep the unlock open.
+     * The member's requests in the private category, newest first (the
+     *     private area's own tab); hidden ones only with `hidden=true`.
+     *     Withdraw, cancel and hide use the general request routes, which answer
+     *     for private requests only through the gate. Listing is no activity: it
+     *     does not keep the unlock open.
      */
     get: operations['list_private_requests']
     put?: never
     /**
-     * Request scenes (spec 0007 slice 4): one request per scene, each
-     *     admitted by the member's mode, an earlier refusal and a shared
-     *     acquisition as for movies (Q10 A). Scenes that are available or that
-     *     the member requested already are skipped and listed; refused only if
-     *     nothing is left. Performers and studios are never requestable (Q3 A).
+     * Request scenes: one request per scene, each admitted by the member's
+     *     mode, an earlier refusal and a shared acquisition as for movies.
+     *     Scenes that are available or that the member requested already are
+     *     skipped and listed; refused only if nothing is left. Performers and
+     *     studios are never requestable.
      */
     post: operations['create_private_requests']
     delete?: never
@@ -1944,7 +1940,7 @@ export interface paths {
     put?: never
     /**
      * Search the private area's catalog: scenes, performers and studios
-     *     (Q11 A: the global search never does). A `POST` so the text never
+     *     (the global search never does). A `POST` so the text never
      *     appears in a URL (browser history, reverse-proxy access logs).
      */
     post: operations['private_search']
@@ -1979,21 +1975,20 @@ export interface paths {
       cookie?: never
     }
     /**
-     * The logged-in member's requests, newest first (user story 4); hidden
-     *     ones only with `hidden=true`. Requests of the private category are
-     *     listed in the private area only (`/api/v1/private/requests`, spec 0007
-     *     story 7).
+     * The logged-in member's requests, newest first; hidden ones only with
+     *     `hidden=true`. Requests of the private category are listed in the
+     *     private area only (`/api/v1/private/requests`).
      */
     get: operations['list_my_requests']
     put?: never
     /**
-     * Request a movie, chosen seasons of a series, or albums (spec 0006 slice
-     *     4: `artist` with `albums` from the artist page, or one `album`; the
-     *     request is the artist's, one item per album). With request mode `auto`,
-     *     or when the title is being acquired already for someone else (D10), the
-     *     request is approved right away; after an earlier rejection it always
-     *     waits for an admin. Seasons and albums that are available or already
-     *     requested by the member are skipped and listed.
+     * Request a movie, chosen seasons of a series, or albums (`artist` with
+     *     `albums` from the artist page, or one `album`; the request is the
+     *     artist's, one item per album). With request mode `auto`, or when the
+     *     title is being acquired already for someone else, the request is
+     *     approved right away; after an earlier rejection it always waits for an
+     *     admin. Seasons and albums that are available or already requested by
+     *     the member are skipped and listed.
      */
     post: operations['create_request']
     delete?: never
@@ -2011,7 +2006,7 @@ export interface paths {
     }
     /**
      * Whether titles are available, requested (by anyone, without names) or
-     *     new, for search results and detail views (user story 2).
+     *     new, for search results and detail views.
      */
     get: operations['request_status']
     put?: never
@@ -2032,8 +2027,8 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * Cancel what the request still asks for and has not started downloading
-     *     (spec 0004): items waiting for approval are withdrawn, approved ones
+     * Cancel what the request still asks for and has not started
+     *     downloading: items waiting for approval are withdrawn, approved ones
      *     cancelled; seasons already downloading or available stay. Nothing is
      *     deleted in the source: when nobody else wants the title, Starr only
      *     turns off the monitoring it switched on itself.
@@ -2074,7 +2069,7 @@ export interface paths {
     }
     get?: never
     put?: never
-    /** Withdraw what still waits for approval (D11). Approved parts stay. */
+    /** Withdraw what still waits for approval. Approved parts stay. */
     post: operations['withdraw_request']
     delete?: never
     options?: never
@@ -2125,8 +2120,8 @@ export interface paths {
     }
     /**
      * Search the member's browsable categories: movies and series (TMDB),
-     *     artists and albums (`MusicBrainz`, spec 0006 Q11); the relevance does
-     *     not apply and people are left out (D3, D12).
+     *     artists and albums (`MusicBrainz`); the relevance does not apply and
+     *     people are left out.
      */
     get: operations['search']
     put?: never
@@ -2188,17 +2183,16 @@ export interface paths {
     options?: never
     head?: never
     /**
-     * Rename a service or change its URL, API key or public URL. A changed URL
-     *     or key clears the last check result and queues a new check. Changing the
-     *     URL or the credential needs a fresh elevation (`POST /api/v1/auth/elevate`);
-     *     a URL on another origin (scheme, host or port) also needs the credential
-     *     again in the same request, so a stored key never follows the address to
-     *     another server. A new URL of
-     *     a source keeps the settings its categories picked from it; the lists are
-     *     read again from there, and what that server does not offer is cleared
-     *     (spec 0008 ADM-01). Because that can close a category's requests, the
-     *     first attempt answers 409 with the `effects` and changes nothing; send
-     *     it again with `confirm`.
+     * Rename a service or change its URL, API key or public URL. A changed URL or
+     *     key clears the last check result and queues a new check. Changing the URL or
+     *     the credential needs a fresh elevation (`POST /api/v1/auth/elevate`); a URL
+     *     on another origin (scheme, host or port) also needs the credential again in
+     *     the same request, so a stored key never follows the address to another
+     *     server. A new URL of a source keeps the settings its categories picked from
+     *     it; the lists are read again from there, and what that server does not offer
+     *     is cleared. Because that can close a category's requests, the first attempt
+     *     answers 409 with the `effects` and changes nothing; send it again with
+     *     `confirm`.
      */
     patch: operations['update_service']
     trace?: never
@@ -2234,14 +2228,14 @@ export interface paths {
     put?: never
     /**
      * Confirm an instance's stored plan, exactly as shown (its fingerprint):
-     *     switch account writes live, resume paused writes, or approve a plan
-     *     that waits (more destructive steps than the cap, or no complete live
-     *     run in the last hour). The plan must be complete and at most an hour
-     *     old. Needs a fresh elevation (`POST /api/v1/auth/elevate`) and every
-     *     active admin to have TOTP on (M10 1: one phished admin password must not
-     *     be able to take over every member's media account; the plan lists who
-     *     lacks it as `adminsWithoutTotp`). Queues `accounts.reconcile`, which
-     *     executes exactly this plan.
+     *     switch account writes live, resume paused writes, or approve a plan that
+     *     waits (more destructive steps than the cap, or no complete live run in
+     *     the last hour). The plan must be complete and at most an hour old. Needs
+     *     a fresh elevation (`POST /api/v1/auth/elevate`) and every active admin
+     *     to have TOTP on (one phished admin password must not be able to take
+     *     over every member's media account; the plan lists who lacks it as
+     *     `adminsWithoutTotp`). Queues `accounts.reconcile`, which executes
+     *     exactly this plan.
      */
     post: operations['confirm_plan']
     delete?: never
@@ -2319,8 +2313,8 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * The first page of the Trending lane with the given relevance (D3:
-     *     preview while editing). Nothing is stored.
+     * The first page of the Trending lane with the given relevance
+     *     (preview while editing). Nothing is stored.
      */
     post: operations['catalog_preview']
     delete?: never
@@ -2567,8 +2561,8 @@ export interface paths {
       cookie?: never
     }
     /**
-     * The episodes of one season, read when its "Episodes" are opened (spec
-     *     0008 slice 2): one catalog request per season, cached a day.
+     * The episodes of one season, read when its "Episodes" are opened: one
+     *     catalog request per season, cached a day.
      */
     get: operations['season_episodes']
     put?: never
@@ -2588,9 +2582,9 @@ export interface paths {
     }
     /**
      * Details of a movie or series with the member's status per season and
-     *     where to watch it (D13, D15, O3). Side effect: opening a title records
-     *     it in the shared catalog cache (when missing, expired or missing a
-     *     season), so its seasons are known to the status lookup.
+     *     where to watch it. Side effect: opening a title records it in the
+     *     shared catalog cache (when missing, expired or missing a season), so
+     *     its seasons are known to the status lookup.
      */
     get: operations['title_details']
     put?: never
@@ -2638,8 +2632,8 @@ export interface components {
       /**
        * @description The name there when it was linked; shown as "named '…' there" when
        *     it differs from the member's username. When `account.username`
-       *     differs from it, the account was renamed in the service since (D4:
-       *     still managed, by its remote ID).
+       *     differs from it, the account was renamed in the service since
+       *     (still managed, by its remote ID).
        */
       linkedUsername?: string | null
       /**
@@ -2650,7 +2644,7 @@ export interface components {
       /**
        * Format: date-time
        * @description The owned account is not in the last complete listing(s): last seen
-       *     then (D13 "missing since"). Absent while it is listed.
+       *     then ("missing since"). Absent while it is listed.
        */
       missingSince?: string | null
       origin?: components['schemas']['AccountOrigin'] | null
@@ -2669,7 +2663,7 @@ export interface components {
       memberId: number
       /**
        * @description `nameTaken`: the existing account with the wanted name, to link
-       *     the member to instead (spec 0008 ADM-08).
+       *     the member to instead.
        */
       remoteId?: string | null
       /** @description `nameTaken`: its name in the service. */
@@ -2696,7 +2690,7 @@ export interface components {
     AccountDecision: 'undecided' | 'create' | 'linked' | 'none'
     /**
      * @description A change made in the service since Starr's last write that the next
-     *     live run undoes (D13).
+     *     live run undoes.
      */
     AccountDeviation: {
       /** @description The steps that undo it. */
@@ -2759,8 +2753,8 @@ export interface components {
     /** @description The stored plan of one instance. */
     AccountPlan: {
       /**
-       * @description Active admins without two-factor authentication (spec 0005 M10 1):
-       *     while one exists, going live, resuming and approving are refused.
+       * @description Active admins without two-factor authentication: while one exists,
+       *     going live, resuming and approving are refused.
        */
       adminsWithoutTotp: string[]
       /** @description Rests on a complete account listing. */
@@ -2787,8 +2781,8 @@ export interface components {
       username?: string | null
     }
     /**
-     * @description The planned state of a member on an instance (one derivation, lesson
-     *     16): every state has an action or an explanation in the UI.
+     * @description The planned state of a member on an instance (one derivation): every
+     *     state has an action or an explanation in the UI.
      * @enum {string}
      */
     AccountState:
@@ -2893,8 +2887,8 @@ export interface components {
       progress?: number | null
       /**
        * @description In the private category while the admin's session has not unlocked
-       *     it (spec 0007 Q9): title, year, poster, album, messages and the
-       *     library name are left out.
+       *     it: title, year, poster, album, messages and the library name are
+       *     left out.
        */
       redacted: boolean
       /**
@@ -2994,8 +2988,8 @@ export interface components {
       username: string
     }
     /**
-     * @description A request with its owner (lesson 4: lists of others' records show the
-     *     owner per row).
+     * @description A request with its owner (lists of others' records show the owner per
+     *     row).
      */
     AdminRequest: {
       /**
@@ -3018,10 +3012,10 @@ export interface components {
       member: components['schemas']['RequestOwner']
       poster?: string | null
       /**
-       * @description A request in the private category while the admin's session has
-       *     not unlocked it (spec 0007 Q9): title, year, poster, catalog ids,
-       *     member names, reasons, albums, messages and journey actors are left
-       *     out; show "Private category · request #id".
+       * @description A request in the private category while the admin's session has not
+       *     unlocked it: title, year, poster, catalog ids, member names,
+       *     reasons, albums, messages and journey actors are left out; show
+       *     "Private category · request #id".
        */
       redacted: boolean
       rejectReason?: string | null
@@ -3073,7 +3067,7 @@ export interface components {
     }
     /** @enum {string} */
     AdminStatus: 'active' | 'suspended'
-    /** @description An album (story 4). */
+    /** @description An album. */
     AlbumDetails: {
       /** @description The artist credit as printed (e.g. `A & B`). */
       artist: string
@@ -3116,7 +3110,7 @@ export interface components {
        */
       trackCount?: number | null
       tracklistRelease?: components['schemas']['TracklistReleaseDto'] | null
-      /** @description The tracklist of the release the track count is of (spec 0008). */
+      /** @description The tracklist of the release the track count is of. */
       tracks: components['schemas']['TrackDto'][]
       /** Format: int32 */
       year?: number | null
@@ -3132,7 +3126,7 @@ export interface components {
     ApproveRequests: {
       requests: components['schemas']['RequestRef'][]
     }
-    /** @description An artist with their discography (story 3). */
+    /** @description An artist with their discography. */
     ArtistDetails: {
       /** @description Newest first, undated last. */
       albums: components['schemas']['DiscographyAlbum'][]
@@ -3183,7 +3177,7 @@ export interface components {
       plan?: components['schemas']['HeldPlan'] | null
       /**
        * @description About the private category while this session has not unlocked it:
-       *     names nothing (spec 0007 Q9 B); show "Private category · request #12".
+       *     names nothing; show "Private category · request #12".
        */
       redacted: boolean
       request?: components['schemas']['AdminRequest'] | null
@@ -3199,7 +3193,7 @@ export interface components {
       writes?: components['schemas']['PausedWrites'] | null
     }
     /**
-     * @description What an item is about (spec 0008 F9).
+     * @description What an item is about.
      * @enum {string}
      */
     AttentionKind:
@@ -3227,8 +3221,8 @@ export interface components {
     AttributedData: 'watch_providers' | 'genres'
     /**
      * @description Data that must be credited where it is shown: watch providers
-     *     (`JustWatch`, TMDB terms) and `MusicBrainz` genres (CC BY-NC-SA,
-     *     spec 0008 Q17 B).
+     *     (`JustWatch`, TMDB terms) and `MusicBrainz` genres (CC
+     *     BY-NC-SA).
      */
     Attribution: {
       /** @description What is credited: `watch_providers` or `genres`. */
@@ -3245,7 +3239,7 @@ export interface components {
      * @enum {string}
      */
     Availability: 'new' | 'requested' | 'partially_available' | 'available'
-    /** @description A cast member (not clickable, spec 0008 Q15 A). */
+    /** @description A cast member (not clickable). */
     CastDto: {
       character: string
       name: string
@@ -3268,8 +3262,8 @@ export interface components {
       /**
        * Format: int32
        * @description The private category's catalog only: automatic requests per
-       *     performer or studio follow and week (spec 0007 Q4; 10 until set).
-       *     Absent for other catalogs.
+       *     performer or studio follow and week (10 until set). Absent for
+       *     other catalogs.
        */
       followCapPerWeek?: number | null
       /** Format: int64 */
@@ -3298,30 +3292,28 @@ export interface components {
       consumers: components['schemas']['ConsumerRoleDto'][]
       /**
        * @description Where a relevance starts from (series hide Talk, News, Soap and
-       *     Reality by default, D4).
+       *     Reality by default).
        */
       defaultRelevance: components['schemas']['Relevance']
-      /** @description Switched on and the default catalog has a saved relevance (D3). */
+      /** @description Switched on and the default catalog has a saved relevance. */
       discoverReady: boolean
       enabled: boolean
       operatorStatement?: components['schemas']['OperatorStatementDto'] | null
       /**
        * @description Catalog and source adapters exist for the category, so it can have
-       *     requests. Without (adult until spec 0007 slice 4; its source can be
-       *     set up before) it can still be switched on and get consume roles.
+       *     requests. Without, it can still be switched on and get consume roles.
        */
       requestFlow: boolean
       /**
        * @description The category has requests and a source with a quality profile and a
-       *     root folder (music: and a metadata profile): what a request needs
-       *     (D9). Until then requests are refused with
-       *     `requests.category_not_ready`.
+       *     root folder (music: and a metadata profile): what a request needs.
+       *     Until then requests are refused with `requests.category_not_ready`.
        */
       requestsReady: boolean
       source?: components['schemas']['SourceRoleDto'] | null
       /**
        * @description A source adapter exists for the category, so it can have a source
-       *     (every category; adult with Whisparr since spec 0007 slice 3).
+       *     (every category; adult with Whisparr).
        */
       sourceFlow: boolean
     }
@@ -3406,7 +3398,7 @@ export interface components {
       /**
        * @description The instance's libraries that belong to the category. Empty: none
        *     mapped yet; availability then counts every library not mapped to
-       *     another category, and members get no library here (spec 0005 M4).
+       *     another category, and members get no library here.
        */
       libraries: components['schemas']['MappedLibraryDto'][]
       /** Format: int64 */
@@ -3433,7 +3425,7 @@ export interface components {
       secret?: string | null
     }
     CreateFollow: {
-      /** @description `series` (new seasons, D8) or `artist` (new albums, spec 0006). */
+      /** @description `series` (new seasons) or `artist` (new albums). */
       kind: components['schemas']['MediaKind']
       /**
        * @description The title's id in the category's catalog (TMDB for series, the
@@ -3444,8 +3436,8 @@ export interface components {
     CreateInvitationRequest: {
       /**
        * @description The friend's existing accounts (at most one per service): accepting
-       *     links them to the new member, password deferred (spec 0005 M3).
-       *     Elsewhere the member gets new accounts.
+       *     links them to the new member, password deferred. Elsewhere the
+       *     member gets new accounts.
        */
       accounts?: components['schemas']['PresetAccountDto'][]
       /** @description Preset email; the invited person cannot change it. */
@@ -3486,9 +3478,9 @@ export interface components {
        */
       albums?: string[] | null
       /**
-       * @description Series: also follow new seasons (D8; `follows.check`). Music: also
-       *     follow the artist (new albums, spec 0006 slice 6). Followed even
-       *     when nothing is left to request.
+       * @description Series: also follow new seasons (`follows.check`). Music: also
+       *     follow the artist (new albums). Followed even when nothing is left
+       *     to request.
        */
       follow?: boolean
       kind: components['schemas']['MediaKind']
@@ -3580,11 +3572,11 @@ export interface components {
        * @description Approvals: they can still be undone (`POST
        *     /api/v1/admin/approvals/undo`), because nothing went to a source for
        *     them (held at a paused source, joining an acquisition someone else
-       *     wanted, or available already). Always false for rejections (D11).
+       *     wanted, or available already). Always false for rejections.
        */
       undoable: boolean
     }
-    /** @description Irreversible: the request names the member it means (lesson 4). */
+    /** @description Irreversible: the request names the member it means. */
     DeleteMemberRequest: {
       /** @description Must equal the member's username. */
       username: string
@@ -3624,7 +3616,7 @@ export interface components {
       id: string
       /**
        * @description Shown without "Show all": the category's release types (album and
-       *     EP without secondary types by default, spec 0006 Q3).
+       *     EP without secondary types by default).
        */
       inDefaultView: boolean
       /**
@@ -3650,14 +3642,14 @@ export interface components {
       attributions: components['schemas']['Attribution'][]
       category: components['schemas']['Category']
       /**
-       * @description Switched on with a saved relevance (D3); otherwise nothing can be
+       * @description Switched on with a saved relevance; otherwise nothing can be
        *     browsed or searched here yet.
        */
       discoverReady: boolean
       /**
        * @description Genre tiles and the grid's genre filter: TMDB genres of the kind
        *     without the excluded ones; for music the fixed list of broad
-       *     `MusicBrainz` genres (F-8).
+       *     `MusicBrainz` genres.
        */
       genres: components['schemas']['DiscoverGenre'][]
       kind: components['schemas']['MediaKind']
@@ -3667,9 +3659,9 @@ export interface components {
        */
       lists: components['schemas']['DiscoverList'][]
       /**
-       * @description The provider switcher of the category page (spec 0008 Q13 B): the
-       *     relevance's providers first, then the region's next ones in its
-       *     display order, at most 12; empty without a provider region or for
+       * @description The provider switcher of the category page: the relevance's
+       *     providers first, then the region's next ones in its display
+       *     order, at most 12; empty without a provider region or for
        *     catalogs without providers.
        */
       providers: components['schemas']['ProviderDto'][]
@@ -3683,7 +3675,7 @@ export interface components {
       name: string
     }
     /**
-     * @description A browse list (D4).
+     * @description A browse list.
      * @enum {string}
      */
     DiscoverList:
@@ -3697,8 +3689,8 @@ export interface components {
      */
     DownloadStage: 'importing' | 'arriving'
     /**
-     * @description A consequence of an admin action beyond the record it changes (spec 0008
-     *     F8): the confirmation dialog and the toast name these.
+     * @description A consequence of an admin action beyond the record it changes: the
+     *     confirmation dialog and the toast name these.
      */
     Effect:
       | {
@@ -3738,7 +3730,7 @@ export interface components {
        * Format: date-time
        * @description Elevated until then: from a member view, `POST /api/v1/auth/switch`
        *     back to admin works; in an admin session, the actions that need a
-       *     fresh re-authentication do (spec 0005 M10 2).
+       *     fresh re-authentication do.
        */
       elevatedUntil: string
     }
@@ -3929,7 +3921,7 @@ export interface components {
       /**
        * Format: int32
        * @description Stops held there (stop monitoring what Starr turned on, because
-       *     nobody wants the title any more, spec 0004); 0 while writes go out.
+       *     nobody wants the title any more); 0 while writes go out.
        */
       stopTotal: number
       /** @description The first five of them, in the order they will be sent. */
@@ -3974,7 +3966,7 @@ export interface components {
       album?: string | null
       /**
        * @description In the private category while the admin's session has not unlocked
-       *     it (spec 0007 Q9): title, year, season and album are left out.
+       *     it: title, year, season and album are left out.
        */
       redacted: boolean
       /** Format: int32 */
@@ -3984,8 +3976,8 @@ export interface components {
       year?: number | null
     }
     /**
-     * @description One title of the Discover hero (spec 0008 A4): a card with a backdrop
-     *     and its rank in its category's Trending list.
+     * @description One title of the Discover hero (A4): a card with a backdrop and its
+     *     rank in its category's Trending list.
      */
     Highlight: components['schemas']['TitleCard'] & {
       category: components['schemas']['Category']
@@ -4007,7 +3999,7 @@ export interface components {
       expiresAt: string
       /** Format: int64 */
       id: number
-      /** @description Existing accounts the new member is linked to on acceptance (M3). */
+      /** @description Existing accounts the new member is linked to on acceptance. */
       presetAccounts: components['schemas']['PresetAccountDto'][]
       presetEmail?: string | null
       /** @description One entry per category. */
@@ -4234,8 +4226,8 @@ export interface components {
       /**
        * Format: date-time
        * @description Admins: until when actions that need a fresh re-authentication run
-       *     without asking again (spec 0005 M10 2); absent when not elevated.
-       *     The UI asks before opening such an action's dialog (spec 0008 ADM-34).
+       *     without asking again; absent when not elevated. The UI asks before
+       *     opening such an action's dialog.
        */
       elevatedUntil?: string | null
       kind: components['schemas']['AccountKind']
@@ -4253,8 +4245,8 @@ export interface components {
     }
     /**
      * @description What a title is: a movie or series (TMDB), or an artist or album
-     *     (`MusicBrainz`, spec 0006). Requests exist for movies and series only
-     *     until music has its request flow (spec 0006 slice 4).
+     *     (`MusicBrainz`). Requests exist for movies and series only until
+     *     music has its request flow.
      * @enum {string}
      */
     MediaKind: 'movie' | 'series' | 'artist' | 'album' | 'scene'
@@ -4319,7 +4311,7 @@ export interface components {
     MemberStatus: 'active' | 'suspended' | 'retired'
     /**
      * @description A metadata profile of a source (Lidarr): which release types an artist
-     *     keeps after a refresh (spec 0006 Q6).
+     *     keeps after a refresh.
      */
     MetadataProfileDto: {
       /**
@@ -4350,12 +4342,12 @@ export interface components {
       arrivingIn?: string | null
       /**
        * @description Something can still be cancelled: waiting for approval, or approved
-       *     and not downloading yet (spec 0004).
+       *     and not downloading yet.
        */
       canCancel: boolean
       /** @description Finished: it can be hidden from the list. */
       canHide: boolean
-      /** @description Some items still wait for approval (D11: withdraw until approved). */
+      /** @description Some items still wait for approval (withdraw until approved). */
       canWithdraw: boolean
       category: components['schemas']['Category']
       /** Format: date-time */
@@ -4367,7 +4359,7 @@ export interface components {
       id: number
       items: components['schemas']['MyRequestItem'][]
       kind: components['schemas']['MediaKind']
-      /** @description Something is watchable: where to open it (O3). */
+      /** @description Something is watchable: where to open it. */
       openIn: components['schemas']['OpenInLink'][]
       /**
        * @description Poster file for `/api/v1/images/tmdb/{size}/{file}`; music: the
@@ -4454,7 +4446,7 @@ export interface components {
     MyServiceState:
       'ready' | 'activate' | 'oldPassword' | 'settingUp' | 'waiting' | 'undecided' | 'suspended'
     /**
-     * @description What a waiting service waits for, in member words (MEM-22).
+     * @description What a waiting service waits for, in member words.
      * @enum {string}
      */
     MyServiceWaitingFor: 'nameTaken' | 'locked' | 'writesOff' | 'admin'
@@ -4503,10 +4495,10 @@ export interface components {
       reason?: string | null
       /**
        * @description Admin stream, about the private category while the session has not
-       *     unlocked it (spec 0007 Q9): title, year, seasons, reason and member
-       *     are left out; show the neutral line ("A request in a private
-       *     category was approved"). Members never get these: their private
-       *     notifications are left out until they unlock (spec 0008 Q24 A).
+       *     unlocked it: title, year, seasons, reason and member are left out;
+       *     show the neutral line ("A request in a private category was
+       *     approved"). Members never get these: their private notifications
+       *     are left out until they unlock.
        */
       redacted: boolean
       /**
@@ -4572,8 +4564,8 @@ export interface components {
       /**
        * @description The member kinds that apply to this member now, in display order:
        *     only kinds of the categories the member may see and, for the
-       *     private category, only while the session has unlocked it (spec 0008
-       *     F2, PRV-01). The page lists exactly these.
+       *     private category, only while the session has unlocked it. The page
+       *     lists exactly these.
        */
       kinds: components['schemas']['NotificationKind'][]
     }
@@ -4582,7 +4574,7 @@ export interface components {
      * @enum {string}
      */
     OfferKind: 'flatrate' | 'free' | 'ads' | 'rent' | 'buy'
-    /** @description Where an available title can be watched (O3). */
+    /** @description Where an available title can be watched. */
     OpenInLink: {
       /** @description The instance's name as the admin set it. */
       name: string
@@ -4610,7 +4602,7 @@ export interface components {
       adminsWithoutTotp: string[]
       /**
        * @description Starr paused them by itself: an active admin has no two-step
-       *     verification (spec 0005 M10 1, ADM-06).
+       *     verification.
        */
       automatic: boolean
       /**
@@ -4802,7 +4794,7 @@ export interface components {
       name: string
       /**
        * @description Its scenes can be requested (several at once); the performer or
-       *     studio itself never is (spec 0007 Q3 A).
+       *     studio itself never is.
        */
       requestable: boolean
       scenes: components['schemas']['PrivateCard'][]
@@ -4849,8 +4841,8 @@ export interface components {
       remainingThisWeek: number
       /**
        * Format: int32
-       * @description The private category's weekly cap per follow (spec 0008 PRIV-09:
-       *     "up to N new scenes per week").
+       * @description The private category's weekly cap per follow ("up to N new
+       *     scenes per week").
        */
       weeklyCap: number
     }
@@ -4881,14 +4873,14 @@ export interface components {
       kind: components['schemas']['PrivateKind']
       name: string
     }
-    /** @description A scene page (spec 0007 story 6). */
+    /** @description A scene page. */
     PrivateScene: {
       /** Format: date */
       date?: string | null
       /**
-       * @description The scene's description as plain text, at most 2,000 characters
-       *     (spec 0008 Q14): render as text, never as HTML or Markdown. Like
-       *     the title, it exists only behind the privacy gate.
+       * @description The scene's description as plain text, at most 2,000 characters:
+       *     render as text, never as HTML or Markdown. Like the title, it
+       *     exists only behind the privacy gate.
        */
       details?: string | null
       /** Format: int32 */
@@ -4903,7 +4895,7 @@ export interface components {
       moreFromStudio: components['schemas']['PrivateCard'][]
       /**
        * @description Available: the private category's libraries to open (not the scene
-       *     itself, spec 0007 Q5 A).
+       *     itself).
        */
       openIn: components['schemas']['OpenInLink'][]
       performers: components['schemas']['PrivateRef'][]
@@ -4913,7 +4905,7 @@ export interface components {
       requestedByMe: boolean
       /**
        * @description New, requested (by anyone, never by whom) or available for the
-       *     member: available when Whisparr has the file (spec 0007 Q5 A).
+       *     member: available when Whisparr has the file.
        */
       status: components['schemas']['Availability']
       studio?: components['schemas']['PrivateRef'] | null
@@ -4922,9 +4914,9 @@ export interface components {
     /** @description Search results by kind. */
     PrivateSearch: {
       /**
-       * @description How many of each kind the catalog found in all (spec 0008 PRIV-14,
-       *     the group headers); with a studio or performer filter, `scenes`
-       *     counts the narrowed scenes.
+       * @description How many of each kind the catalog found in all (the group
+       *     headers); with a studio or performer filter, `scenes` counts the
+       *     narrowed scenes.
        */
       counts: components['schemas']['PrivateSearchCounts']
       /** Format: int32 */
@@ -4958,8 +4950,7 @@ export interface components {
       query?: string
       /**
        * @description Narrow the scenes to one studio (`StashDB` UUID, from the search's
-       *     studio lane; spec 0008 Q7 C). Performers and studios are searched
-       *     as without it.
+       *     studio lane). Performers and studios are searched as without it.
        */
       studio?: string | null
     }
@@ -5012,11 +5003,11 @@ export interface components {
      */
     ReleaseType: 'album' | 'single' | 'ep' | 'broadcast' | 'other'
     /**
-     * @description Which titles are relevant for a category (D3). Empty lists mean no
+     * @description Which titles are relevant for a category. Empty lists mean no
      *     restriction. Movie and series catalogs (TMDB) use the language,
      *     region, provider and genre fields; music catalogs (`MusicBrainz`) only
-     *     the release types (spec 0006 Q3). A field the catalog does not use is
-     *     refused with `validation.relevance_not_offered`.
+     *     the release types. A field the catalog does not use is refused with
+     *     `validation.relevance_not_offered`.
      */
     Relevance: {
       /** @description Genre ids to hide. */
@@ -5099,7 +5090,7 @@ export interface components {
       memberId: number
     }
     /**
-     * @description State of a request or one of its items (user story 4).
+     * @description State of a request or one of its items.
      * @enum {string}
      */
     RequestState:
@@ -5555,7 +5546,7 @@ export interface components {
     }
     /**
      * @description What switching the source would do. Open requests finish at the old
-     *     source (domain model §3).
+     *     source.
      */
     SourceSwitchPreview: {
       /** @description Open requests that keep finishing at the current source. */
@@ -5656,7 +5647,7 @@ export interface components {
       /** Format: int32 */
       year?: number | null
     }
-    /** @description Everything the detail view shows (D13). */
+    /** @description Everything the detail view shows. */
     TitleDetails: {
       /** @description A movie or season arriving: the media server(s) it will show up in. */
       arrivingIn?: string | null
@@ -5664,7 +5655,7 @@ export interface components {
       attributions: components['schemas']['Attribution'][]
       /** @description Backdrop file for the image proxy. */
       backdrop?: string | null
-      /** @description Top 12 billed (spec 0008 Q15 A). */
+      /** @description Top 12 billed. */
       cast: components['schemas']['CastDto'][]
       category: components['schemas']['Category']
       certification?: components['schemas']['CertificationDto'] | null
@@ -5845,7 +5836,7 @@ export interface components {
     }
     /**
      * @description An album the music source has but no music library lists by its
-     *     `MusicBrainz` release group ("Needs you", spec 0006 Q7).
+     *     `MusicBrainz` release group ("Needs you").
      */
     UnlistedAlbumDto: {
       /** Format: int64 */
@@ -5882,11 +5873,11 @@ export interface components {
     UpdateCategory: {
       enabled: boolean
       /**
-       * @description Adult only, required to switch it on (spec 0007 Q12): the admin
-       *     confirms that adult content is legal where this server runs, that
-       *     it is enabled only for adults who want it, and that they are
-       *     responsible for the content and sources they connect. Asked again
-       *     after every switch-off.
+       * @description Adult only, required to switch it on: the admin confirms that
+       *     adult content is legal where this server runs, that it is enabled
+       *     only for adults who want it, and that they are responsible for
+       *     the content and sources they connect. Asked again after every
+       *     switch-off.
        */
       operatorStatement?: boolean
     }
@@ -9115,7 +9106,7 @@ export interface operations {
       path: {
         /** @description Category (`movies`, `series`, `music`) */
         category: string
-        /** @description A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`. Category page lists (spec 0008): `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air` */
+        /** @description A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`. Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air` */
         list: string
       }
       cookie?: never
@@ -10958,7 +10949,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `accounts.taken` (another member owns it), `accounts.provisioned` (Starr created the account; replacing it, D8, is not supported yet: delete the member or keep the account) */
+      /** @description `accounts.taken` (another member owns it), `accounts.provisioned` (Starr created the account; replacing it is not supported yet: delete the member or keep the account) */
       409: {
         headers: {
           [name: string]: unknown

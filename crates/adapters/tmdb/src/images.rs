@@ -1,8 +1,7 @@
-//! The TMDB image CDN (spec 0003 O4). Starr proxies every image so the
-//! browser never contacts TMDB (lesson 31). The CDN needs no credential
-//! and resolves `..` in paths (also `%2e%2e`), so sizes and file names are
-//! validated strictly before anything is requested (capabilities.md, TMDB
-//! "Images").
+//! The TMDB image CDN. Starr proxies every image so the browser never
+//! contacts TMDB. The CDN needs no credential and resolves `..` in paths
+//! (also `%2e%2e`), so sizes and file names are validated strictly before
+//! anything is requested (capabilities.md, TMDB "Images").
 
 use std::time::Duration;
 

@@ -1,8 +1,8 @@
-//! Account lifecycle, drift and hardening (spec 0005 slice 6) end to end
-//! against the stateful Jellyfin and Emby fakes: deletion when a deletion
-//! order is due (D16), the rolling destructive cap (D15), deviations (D13),
-//! admin notifications (D2, D10), retry safety of password writes (ADR
-//! 0010). Every test asserts the exact requests other than `GET`.
+//! Account lifecycle, drift and hardening end to end against the stateful
+//! Jellyfin and Emby fakes: deletion when a deletion order is due, the
+//! rolling destructive cap, deviations, admin notifications, retry safety
+//! of password writes. Every test asserts the exact requests other than
+//! `GET`.
 #![allow(clippy::unwrap_used)]
 
 use chrono::{TimeDelta, Utc};
@@ -74,11 +74,11 @@ impl Setup {
     }
 }
 
-/// D16 on both services (lesson 4): the member whose deletion order is due
-/// loses the account Starr created (exactly one `DELETE`); an adopted
-/// account of a due member is only disabled and then released, never
-/// deleted (maintainer 2026-11-03); a member still in the grace period is
-/// only disabled. Starr forgets the deleted account and audits it.
+/// Deletion on both services: the member whose deletion order is due loses the
+/// account Starr created (exactly one `DELETE`); an adopted account of a
+/// due member is only disabled and then released, never deleted; a member
+/// still in the grace period is only disabled. Starr forgets the deleted
+/// account and audits it.
 #[tokio::test]
 async fn a_due_deletion_order_deletes_exactly_the_members_accounts() {
     for flavor in [FakeFlavor::Jellyfin, FakeFlavor::Emby] {
@@ -175,8 +175,8 @@ async fn tombstones_are_deleted_only_through_the_gate() {
     );
 }
 
-/// The rolling window (slice 6, deviation): six single disables in a row
-/// do not pass the cap one by one; the sixth within the hour waits for an
+/// The rolling window (deviation): six single disables in a row do not
+/// pass the cap one by one; the sixth within the hour waits for an
 /// admin's approval.
 #[tokio::test]
 async fn six_single_disables_in_a_row_halt_at_the_cap() {
@@ -229,7 +229,7 @@ async fn six_single_disables_in_a_row_halt_at_the_cap() {
     assert_eq!(s.fake.writes().await.len(), 6);
 }
 
-/// D13: an account disabled by hand in the service while the member is
+/// An account disabled by hand in the service while the member is
 /// active is enabled again, and the step is marked as a deviation; one
 /// never written by Starr is not a deviation.
 #[tokio::test]
@@ -266,7 +266,7 @@ async fn a_change_made_in_the_service_is_undone_as_a_deviation() {
     );
 }
 
-/// D2/D10: admins hear once about a managed account that gained
+/// Admins hear once about a managed account that gained
 /// administrator rights or was locked by the service.
 #[tokio::test]
 async fn admins_are_told_once_about_admin_rights_and_lockouts() {

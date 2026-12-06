@@ -1,6 +1,6 @@
 [package]
 name = "starr-secrets"
-description = "Sealing of stored secrets with age (X25519), ADR 0003."
+description = "Sealing of stored secrets with age (X25519)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

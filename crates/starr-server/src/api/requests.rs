@@ -1,21 +1,21 @@
-//! Requests (spec 0003 slice 4).
+//! Requests.
 //!
-//! Members (`/api/v1/requests…`): create a request for a movie, chosen
-//! seasons or albums (spec 0006 slice 4), list their own, withdraw pending ones, cancel approved ones
-//! whose download has not started, hide finished ones (spec 0004), and look
-//! up what is available or requested. Members only ever see their own
-//! requests; for others' they learn "requested", never by whom (D10).
+//! Members (`/api/v1/requests…`): create a request for a movie, chosen seasons
+//! or albums, list their own, withdraw pending ones, cancel approved ones whose
+//! download has not started, hide finished ones, and look up what is available
+//! or requested. Members only ever see their own requests; for others' they
+//! learn "requested", never by whom.
 //!
-//! Admins (`/api/v1/admin/…`): the approval inbox ("Needs you", D16),
-//! approve, reject and revoke in bulk naming each request's owner (lesson
-//! 4), all requests with their owner (hidden ones too), and every
-//! acquisition with the source's reason when it failed, whether nobody
-//! wants it any more and whether a stop waits.
+//! Admins (`/api/v1/admin/…`): the approval inbox ("Needs you"), approve,
+//! reject and revoke in bulk naming each request's owner, all requests
+//! with their owner (hidden ones too), and every acquisition with the
+//! source's reason when it failed, whether nobody wants it any more and
+//! whether a stop waits.
 //!
 //! Submission happens in the worker (`requests.submit`); the web side only
-//! enqueues it (ADR 0004) and never opens source credentials (ADR 0003).
-//! The catalog (TMDB, `MusicBrainz`) is read here with the web key
-//! (amendment 1) to record the requested title.
+//! enqueues it and never opens source credentials. The catalog (TMDB,
+//! `MusicBrainz`) is read here with the web key to record
+//! the requested title.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -55,7 +55,7 @@ use super::privacy;
 use crate::AppState;
 use crate::auth::{AdminSession, MemberSession, Session};
 
-/// Language of recorded titles (D5: English in v1).
+/// Language of recorded titles (English in v1).
 const LANGUAGE: &str = "en-US";
 /// How long recorded catalog metadata is kept before it counts as stale.
 const METADATA_TTL: TimeDelta = TimeDelta::days(30);
@@ -93,7 +93,7 @@ macro_rules! dto_enum {
 }
 
 dto_enum!(
-    /// State of a request or one of its items (user story 4).
+    /// State of a request or one of its items.
     RequestStateDto as RequestState from RequestState {
         PendingApproval, Approved, Submitted, InProgress, PartiallyAvailable, Available,
         Rejected, Cancelled, Failed, Revoked, Removed,
@@ -164,9 +164,9 @@ pub struct CreateRequest {
     /// artist's discography, at least one). Otherwise absent.
     #[serde(default)]
     pub(crate) albums: Option<Vec<String>>,
-    /// Series: also follow new seasons (D8; `follows.check`). Music: also
-    /// follow the artist (new albums, spec 0006 slice 6). Followed even
-    /// when nothing is left to request.
+    /// Series: also follow new seasons (`follows.check`). Music: also
+    /// follow the artist (new albums). Followed even when nothing is left
+    /// to request.
     #[serde(default)]
     pub(crate) follow: bool,
 }
@@ -244,10 +244,10 @@ pub struct MyRequest {
     /// Set when an admin revoked the request.
     revoke_reason: Option<String>,
     follow: bool,
-    /// Some items still wait for approval (D11: withdraw until approved).
+    /// Some items still wait for approval (withdraw until approved).
     can_withdraw: bool,
     /// Something can still be cancelled: waiting for approval, or approved
-    /// and not downloading yet (spec 0004).
+    /// and not downloading yet.
     can_cancel: bool,
     /// Finished: it can be hidden from the list.
     can_hide: bool,
@@ -256,7 +256,7 @@ pub struct MyRequest {
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     items: Vec<MyRequestItem>,
-    /// Something is watchable: where to open it (O3).
+    /// Something is watchable: where to open it.
     open_in: Vec<OpenInLink>,
 }
 
@@ -292,8 +292,8 @@ pub struct CreatedRequest {
 
 /// The media kind of a request's title; `None` for kinds requests do not
 /// exist for in this release (written by a newer one before a rollback:
-/// such requests are left out, ADR 0012). Music requests are the artist's
-/// (one item per album); a scene is its own request (spec 0007 slice 4).
+/// such requests are left out). Music requests are the artist's (one item
+/// per album); a scene is its own request.
 pub(crate) fn media(kind: ItemKind) -> Option<MediaKindDto> {
     match kind {
         ItemKind::Movie => Some(MediaKindDto::Movie),
@@ -306,7 +306,7 @@ pub(crate) fn media(kind: ItemKind) -> Option<MediaKindDto> {
 }
 
 /// The poster a request shows: the title's, for music the first album's
-/// cover (an artist has no picture of its own, spec 0006 Q8).
+/// cover (an artist has no picture of its own).
 fn request_poster(r: &RequestRecord) -> Option<String> {
     let album = r
         .items
@@ -445,7 +445,7 @@ fn admin_actor(session: &Session) -> Actor<'_> {
     }
 }
 
-/// The member may request in `category` (entitlement switched on, D6).
+/// The member may request in `category` (entitlement switched on).
 pub(crate) async fn entitled(
     state: &AppState,
     member_id: i64,
@@ -462,7 +462,7 @@ pub(crate) async fn entitled(
 }
 
 /// The category's source with complete settings, as a new acquisition
-/// takes them along (D9); `None` while the category is not ready.
+/// takes them along; `None` while the category is not ready.
 pub(crate) async fn source_target(
     state: &AppState,
     category: Category,
@@ -479,7 +479,7 @@ pub(crate) async fn ready_source(
 ) -> Result<SourceTarget, ApiError> {
     let found = state.db.category_state(category).await?;
     // The private category counts as on only with a valid operator
-    // statement (ADR 0014); provisioning keeps reading the plain switch.
+    // statement; provisioning keeps reading the plain switch.
     let enabled = if is_private(category) {
         found.enabled_with_statement()
     } else {
@@ -501,9 +501,9 @@ pub(crate) enum Record {
     IfStale,
 }
 
-/// The title the API addresses as `kind` plus the catalog's id `id`
-/// (ADR 0012). Movies and series come from TMDB, so the id is a TMDB id;
-/// anything else names no title.
+/// The title the API addresses as `kind` plus the catalog's id `id`.
+/// Movies and series come from TMDB, so the id is a TMDB id; anything
+/// else names no title.
 pub(crate) fn title_ref(kind: MediaKind, id: &str) -> Option<CatalogRef> {
     // Canonical ids only (no sign, padding, blanks or upper case), so the
     // id a client sent is the id it gets back.
@@ -513,12 +513,12 @@ pub(crate) fn title_ref(kind: MediaKind, id: &str) -> Option<CatalogRef> {
             .ok()
             .filter(|v| *v > 0)
             .is_some_and(|v| v.to_string() == id),
-        // MusicBrainz MBIDs (spec 0006).
+        // MusicBrainz MBIDs.
         MediaKind::Artist | MediaKind::Album => {
             uuid::Uuid::parse_str(id).is_ok_and(|v| v.hyphenated().to_string() == id)
         }
-        // `StashDB` UUIDs: only the private area's routes take them (spec
-        // 0007); the global routes refuse private kinds before this.
+        // `StashDB` UUIDs: only the private area's routes take them; the
+        // global routes refuse private kinds before this.
         MediaKind::Scene | MediaKind::Performer | MediaKind::Studio => {
             uuid::Uuid::parse_str(id).is_ok_and(|v| v.hyphenated().to_string() == id)
         }
@@ -808,7 +808,7 @@ fn listenable(item: &RequestItemRecord) -> bool {
 
 /// The member's requests as DTOs, with journeys and watch links (both
 /// loaded for all requests at once). A watchable scene opens the private
-/// category's libraries, not the item (spec 0007 Q5 A).
+/// category's libraries, not the item.
 pub(crate) async fn my_requests(
     state: &AppState,
     requests: Vec<RequestRecord>,
@@ -856,13 +856,13 @@ pub(crate) async fn my_requests(
         .collect())
 }
 
-/// Request a movie, chosen seasons of a series, or albums (spec 0006 slice
-/// 4: `artist` with `albums` from the artist page, or one `album`; the
-/// request is the artist's, one item per album). With request mode `auto`,
-/// or when the title is being acquired already for someone else (D10), the
-/// request is approved right away; after an earlier rejection it always
-/// waits for an admin. Seasons and albums that are available or already
-/// requested by the member are skipped and listed.
+/// Request a movie, chosen seasons of a series, or albums (`artist` with
+/// `albums` from the artist page, or one `album`; the request is the
+/// artist's, one item per album). With request mode `auto`, or when the
+/// title is being acquired already for someone else, the request is
+/// approved right away; after an earlier rejection it always waits for an
+/// admin. Seasons and albums that are available or already requested by
+/// the member are skipped and listed.
 #[utoipa::path(post, path = "/api/v1/requests", tag = "requests",
     request_body = CreateRequest,
     responses(
@@ -882,8 +882,8 @@ pub async fn create_request(
 ) -> Result<(StatusCode, Json<CreatedRequest>), ApiError> {
     let kind: MediaKind = body.kind.into();
     let category = category_of(kind);
-    // Scenes are requested in the private area only (spec 0007 slice 4):
-    // here they name nothing, for every member alike.
+    // Scenes are requested in the private area only: here they name
+    // nothing, for every member alike.
     if is_private(category) {
         return Err(ApiError::NotFound("catalog.not_found"));
     }
@@ -920,7 +920,7 @@ pub async fn create_request(
     let title_ref = title_ref_or_404(kind, &body.title_id)?;
     let (details, title) = record_title(&state, category, &title_ref, Record::Always).await?;
     let wanted_units = units_of(&state, kind, &title, &wanted).await?;
-    // Units available through the consume services (D14: already in the
+    // Units available through the consume services (already in the
     // library) or a finished acquisition, and units the member asked for
     // already, are skipped and reported; refused only if nothing is left.
     let (units, skipped) = skip_known(&state, category, &title, member_id, wanted_units).await?;
@@ -999,10 +999,9 @@ pub struct MyRequestsQuery {
     hidden: bool,
 }
 
-/// The logged-in member's requests, newest first (user story 4); hidden
-/// ones only with `hidden=true`. Requests of the private category are
-/// listed in the private area only (`/api/v1/private/requests`, spec 0007
-/// story 7).
+/// The logged-in member's requests, newest first; hidden ones only with
+/// `hidden=true`. Requests of the private category are listed in the
+/// private area only (`/api/v1/private/requests`).
 #[utoipa::path(get, path = "/api/v1/requests", tag = "requests",
     params(MyRequestsQuery),
     responses(
@@ -1046,8 +1045,8 @@ async fn ensure_visible(state: &AppState, session: &Session, id: i64) -> Result<
     }
 }
 
-/// Cancel what the request still asks for and has not started downloading
-/// (spec 0004): items waiting for approval are withdrawn, approved ones
+/// Cancel what the request still asks for and has not started
+/// downloading: items waiting for approval are withdrawn, approved ones
 /// cancelled; seasons already downloading or available stay. Nothing is
 /// deleted in the source: when nobody else wants the title, Starr only
 /// turns off the monitoring it switched on itself.
@@ -1145,7 +1144,7 @@ pub async fn set_request_hidden(
     }
 }
 
-/// Withdraw what still waits for approval (D11). Approved parts stay.
+/// Withdraw what still waits for approval. Approved parts stay.
 #[utoipa::path(post, path = "/api/v1/requests/{id}/withdraw", tag = "requests",
     params(("id" = i64, Path, description = "Request id")),
     responses(
@@ -1238,7 +1237,7 @@ pub(crate) struct UnitStatus {
     pub stage: Option<DownloadStage>,
 }
 
-/// What a member sees of a title: never who else requested it (D10).
+/// What a member sees of a title: never who else requested it.
 pub(crate) struct MemberTitleStatus {
     pub status: Availability,
     pub requested_by_me: bool,
@@ -1377,7 +1376,7 @@ async fn title_status(
 }
 
 /// Whether titles are available, requested (by anyone, without names) or
-/// new, for search results and detail views (user story 2).
+/// new, for search results and detail views.
 #[utoipa::path(get, path = "/api/v1/requests/status", tag = "requests",
     params(StatusQuery),
     responses(
@@ -1395,7 +1394,7 @@ pub async fn request_status(
 ) -> Result<Json<Vec<TitleStatus>>, ApiError> {
     let kind: MediaKind = query.kind.into();
     // Private kinds have their status in the private area only, for every
-    // member alike (spec 0007).
+    // member alike.
     if is_private(category_of(kind)) {
         return Err(ApiError::NotFound("catalog.not_found"));
     }
@@ -1454,17 +1453,17 @@ pub struct AdminRequestItem {
     journey: JourneyDto,
 }
 
-/// A request with its owner (lesson 4: lists of others' records show the
-/// owner per row).
+/// A request with its owner (lists of others' records show the owner per
+/// row).
 #[allow(clippy::struct_excessive_bools)] // independent flags of a response
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdminRequest {
     pub(crate) id: i64,
-    /// A request in the private category while the admin's session has
-    /// not unlocked it (spec 0007 Q9): title, year, poster, catalog ids,
-    /// member names, reasons, albums, messages and journey actors are left
-    /// out; show "Private category · request #id".
+    /// A request in the private category while the admin's session has not
+    /// unlocked it: title, year, poster, catalog ids, member names,
+    /// reasons, albums, messages and journey actors are left out; show
+    /// "Private category · request #id".
     pub(crate) redacted: bool,
     member: RequestOwner,
     kind: MediaKindDto,
@@ -1494,9 +1493,9 @@ pub struct AdminRequest {
 }
 
 impl AdminRequest {
-    /// The admin row of `r`; neutral (Q9 B) when `redacted` (a private
-    /// request the admin's session has not unlocked; `events` are redacted
-    /// by the caller then).
+    /// The admin row of `r`; neutral when `redacted` (a private request
+    /// the admin's session has not unlocked; `events` are redacted by the
+    /// caller then).
     fn new(mut r: RequestRecord, events: &[RequestEvent], redacted: bool) -> Option<Self> {
         if redacted {
             privacy::redact_request(&mut r);
@@ -1569,7 +1568,7 @@ impl AdminRequest {
 }
 
 /// Requests as admins see them, with journeys; private ones neutral
-/// unless `session` unlocked the private category (Q9 B).
+/// unless `session` unlocked the private category.
 pub(crate) async fn admin_requests(
     state: &AppState,
     session: &Session,
@@ -1693,7 +1692,7 @@ pub struct DecisionResult {
     /// Approvals: they can still be undone (`POST
     /// /api/v1/admin/approvals/undo`), because nothing went to a source for
     /// them (held at a paused source, joining an acquisition someone else
-    /// wanted, or available already). Always false for rejections (D11).
+    /// wanted, or available already). Always false for rejections.
     undoable: bool,
     /// Approvals that wait because the source's writes are paused.
     held: Vec<HeldDecision>,
@@ -1743,7 +1742,7 @@ fn decision_error(err: starr_db::DbError) -> ApiError {
     }
 }
 
-/// Requests waiting for an admin, oldest first ("Needs you", D16): who
+/// Requests waiting for an admin, oldest first ("Needs you"): who
 /// asked for what, and when.
 #[utoipa::path(get, path = "/api/v1/admin/approvals", tag = "requests",
     responses(
@@ -1839,11 +1838,11 @@ pub async fn approve_requests(
     }))
 }
 
-/// Take fresh approvals back (spec 0008 F-4, all or nothing): the
-/// requests wait for approval again. Only while nothing went to a source
-/// for them (`undoable` in the approval's answer) and within minutes of
-/// the approval; a rejection is never undone (spec 0003 D11). The member's
-/// "approved" notification is withdrawn unless it was delivered already.
+/// Take fresh approvals back (all or nothing): the requests wait for
+/// approval again. Only while nothing went to a source for them
+/// (`undoable` in the approval's answer) and within minutes of the
+/// approval; a rejection is never undone. The member's "approved"
+/// notification is withdrawn unless it was delivered already.
 #[utoipa::path(post, path = "/api/v1/admin/approvals/undo", tag = "requests",
     request_body = ApproveRequests,
     responses(
@@ -1878,8 +1877,7 @@ pub async fn undo_approvals(
 
 /// Audit details of a bulk reject or revoke: the request ids and the
 /// reason, unless one of them is private. An admin's words can name the
-/// title, and the audit log keeps ids only for the private category (spec
-/// 0007).
+/// title, and the audit log keeps ids only for the private category.
 async fn decision_details(
     state: &AppState,
     ids: &[i64],
@@ -1896,7 +1894,7 @@ async fn decision_details(
 }
 
 /// Reject the pending items of the given requests with a reason the
-/// members see (D6). Rejected stays rejected (D10).
+/// members see. Rejected stays rejected.
 #[utoipa::path(post, path = "/api/v1/admin/approvals/reject", tag = "requests",
     request_body = RejectRequests,
     responses(
@@ -1935,12 +1933,12 @@ pub async fn reject_requests(
 }
 
 /// Revoke the open items of the given requests with a reason the members
-/// see (spec 0004 R3; bulk, all or nothing, each request naming its owner).
-/// Waiting, approved, downloading or available: every open item ends as
-/// revoked and the member is notified. Nothing is deleted anywhere: when
-/// nobody else wants a title, Starr only turns off the monitoring it
-/// switched on itself (a running download is left alone). The member's
-/// next request for it waits for approval.
+/// see (bulk, all or nothing, each request naming its owner). Waiting,
+/// approved, downloading or available: every open item ends as revoked and
+/// the member is notified. Nothing is deleted anywhere: when nobody else
+/// wants a title, Starr only turns off the monitoring it switched on itself
+/// (a running download is left alone). The member's next request for it
+/// waits for approval.
 #[utoipa::path(post, path = "/api/v1/admin/requests/revoke", tag = "requests",
     request_body = RevokeRequests,
     responses(
@@ -1981,8 +1979,8 @@ pub async fn revoke_requests(
     Ok(Json(outcome.into()))
 }
 
-/// All requests with their owners, newest first; filterable (user story
-/// 10). Requests their members hid are listed too.
+/// All requests with their owners, newest first; filterable. Requests
+/// their members hid are listed too.
 #[utoipa::path(get, path = "/api/v1/admin/requests", tag = "requests",
     params(RequestQuery),
     responses(
@@ -2050,8 +2048,8 @@ pub async fn get_request(
 pub struct AcquisitionDto {
     pub(crate) id: i64,
     /// In the private category while the admin's session has not unlocked
-    /// it (spec 0007 Q9): title, year, poster, album, messages and the
-    /// library name are left out.
+    /// it: title, year, poster, album, messages and the library name are
+    /// left out.
     pub(crate) redacted: bool,
     title: String,
     year: Option<i32>,
@@ -2105,8 +2103,8 @@ pub struct AcquisitionDto {
 }
 
 impl AcquisitionDto {
-    /// The admin row of `a`; neutral (Q9 B) unless the private category
-    /// is unlocked (`adult`) or `a` is not private.
+    /// The admin row of `a`; neutral unless the private category is
+    /// unlocked (`adult`) or `a` is not private.
     pub(crate) fn new(mut a: AcquisitionRecord, adult: bool) -> Self {
         let redacted = !category_visible(a.category, adult);
         if redacted {
@@ -2163,8 +2161,8 @@ pub struct AcquisitionQuery {
     state: Option<AcquisitionStateDto>,
 }
 
-/// Every acquisition with its state and, when failed, the source's reason
-/// (user story 10). Newest first.
+/// Every acquisition with its state and, when failed, the source's
+/// reason. Newest first.
 #[utoipa::path(get, path = "/api/v1/admin/acquisitions", tag = "requests",
     params(AcquisitionQuery),
     responses(
@@ -2191,7 +2189,7 @@ pub async fn list_acquisitions(
 }
 
 /// An album the music source has but no music library lists by its
-/// `MusicBrainz` release group ("Needs you", spec 0006 Q7).
+/// `MusicBrainz` release group ("Needs you").
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UnlistedAlbumDto {

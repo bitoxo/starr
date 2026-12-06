@@ -1,13 +1,12 @@
-//! Navidrome's [`Accounts`] (spec 0006 slice 7, Q9 A; spec 0005 D2, D9,
-//! D11, D16, D17): users through the native API with the admin session.
-//! Evidence: `docs/concept/capabilities.md`, "Navidrome" (traps); shapes
-//! from Navidrome's source (`model/user.go`, `server/nativeapi`), not
-//! recorded yet.
+//! Navidrome's [`Accounts`]: users through the native API with the admin
+//! session. Evidence: `docs/concept/capabilities.md`, "Navidrome"
+//! (traps); shapes from Navidrome's source (`model/user.go`,
+//! `server/nativeapi`), not recorded yet.
 //!
 //! Navidrome has **no disable flag** ([`DisableMode::ScramblePassword`]):
-//! disabling writes a random password nobody knows (Starr records the lock,
-//! D9), and only the member's password unlocks the account again; enabling
-//! is refused. Every account reads as enabled.
+//! disabling writes a random password nobody knows (Starr records the
+//! lock), and only the member's password unlocks the account again;
+//! enabling is refused. Every account reads as enabled.
 //!
 //! Requests sent (and nothing else):
 //! - `GET /api/user`, `GET /api/user/{id}`, `GET /api/user/{id}/library`
@@ -20,11 +19,11 @@
 //!   random password (create, serialized per instance);
 //! - `DELETE /api/user/{id}` (only with a `DeletePlan` for that account).
 //!
-//! Every write reads the user first and refuses an administrator (D2:
-//! Starr's own admin account and the operator's) before writing anything,
-//! and reads back afterwards (lesson 9), including that the username
-//! survived. Navidrome has no `ETag`: a change made between Starr's read
-//! and its write is overwritten; the read is taken right before each write.
+//! Every write reads the user first and refuses an administrator (Starr's
+//! own admin account and the operator's) before writing anything, and reads
+//! back afterwards, including that the username survived. Navidrome has no
+//! `ETag`: a change made between Starr's read and its write is overwritten;
+//! the read is taken right before each write.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -53,7 +52,7 @@ pub const ACCOUNT_RULES: AccountRules = AccountRules {
     password_change_signs_out: true,
 };
 
-/// Serializes creates per instance (D17: concurrent creates make twins,
+/// Serializes creates per instance (concurrent creates make twins,
 /// Navidrome checks uniqueness in app code only).
 const CREATE_LOCK: &str = "accounts.create";
 
@@ -65,7 +64,7 @@ struct WireUser {
     id: String,
     #[serde(default)]
     user_name: String,
-    /// Missing reads as an administrator (safe side, D2).
+    /// Missing reads as an administrator (safe side).
     #[serde(default)]
     is_admin: Option<bool>,
     #[serde(default)]
@@ -200,7 +199,7 @@ impl Navidrome {
         Ok((fetched, account))
     }
 
-    /// Read the account to write; an administrator is refused (D2).
+    /// Read the account to write; an administrator is refused.
     async fn fetch_writable(
         &self,
         remote_id: &str,
@@ -250,7 +249,7 @@ impl Navidrome {
     }
 
     /// The numeric IDs of `wanted`, all listed by the service; refuses an
-    /// ID it does not list (D11). Duplicates are dropped.
+    /// ID it does not list. Duplicates are dropped.
     async fn checked_libraries(&self, wanted: &NonEmpty<String>) -> Result<Vec<u64>, AdapterError> {
         let (libraries, _): (Vec<WireLibrary>, _) = self.get("api/library", &[]).await?;
         let known: HashSet<u64> = libraries.iter().map(|l| l.id).collect();
@@ -313,7 +312,7 @@ impl Navidrome {
         }
     }
 
-    /// The rest of a create (D17 adapted, no enabled flag): twins, then
+    /// The rest of a create (no enabled flag): twins, then
     /// exactly the libraries, then the member's password. `Err` carries
     /// whether the password write was under way.
     async fn finish_create(
@@ -323,8 +322,8 @@ impl Navidrome {
         libraries: &[u64],
     ) -> Result<CreateOutcome, (AdapterError, bool)> {
         let mine = self.fetch(remote_id).await.map_err(|e| (e, false))?;
-        // Twins (D17): the oldest account of a name wins; Starr's younger
-        // one keeps the random password nobody knows.
+        // Twins: the oldest account of a name wins; Starr's younger one
+        // keeps the random password nobody knows.
         let mut twins = self.named(new.username).await.map_err(|e| (e, false))?;
         twins.retain(|t| t.user.id != remote_id);
         let created = mine.created();
@@ -406,7 +405,7 @@ impl Accounts for Navidrome {
         Ok(self.fetch_account(remote_id).await?.1)
     }
 
-    /// Create (D17 adapted): serialized per instance; created with a random
+    /// Create: serialized per instance; created with a random
     /// password nobody knows (Navidrome has no disabled state to create
     /// in), a twin check, exactly the libraries, the member's password
     /// last; every step read back.
@@ -466,9 +465,9 @@ impl Accounts for Navidrome {
         }
     }
 
-    /// No flag (D9): disabling writes a random password nobody knows, every
-    /// time (the planner never disables an account Starr locked); enabling
-    /// is refused without a request, only the member's password unlocks.
+    /// No flag: disabling writes a random password nobody knows, every time
+    /// (the planner never disables an account Starr locked); enabling is
+    /// refused without a request, only the member's password unlocks.
     async fn set_enabled(
         &self,
         remote_id: &str,
@@ -485,7 +484,7 @@ impl Accounts for Navidrome {
     }
 
     /// `PUT /api/user/{id}/library` with exactly these IDs (never empty,
-    /// only listed ones, D11). Already granted: nothing is written.
+    /// only listed ones). Already granted: nothing is written.
     async fn set_libraries(
         &self,
         remote_id: &str,
@@ -512,9 +511,9 @@ impl Accounts for Navidrome {
         Ok(())
     }
 
-    /// Delete the account `plan` names (D16): refused for another account
-    /// and for an administrator (read first); already gone is done without
-    /// a write; read back as not found.
+    /// Delete the account `plan` names: refused for another account and
+    /// for an administrator (read first); already gone is done without a
+    /// write; read back as not found.
     async fn delete_account(&self, remote_id: &str, plan: &DeletePlan) -> Result<(), AdapterError> {
         plan.check(remote_id)?;
         match self.fetch_writable(remote_id).await {

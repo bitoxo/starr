@@ -1,9 +1,8 @@
-//! Account writes Jellyfin and Emby share (spec 0005 slice 4, D11, D17):
-//! read–modify–write of the full user policy, safe create order, twins,
-//! passwords. Every write reads the account first (an administrator is
-//! refused before anything is written, D2) and reads back afterwards
-//! (lesson 9). Evidence: `docs/concept/capabilities.md`, "Jellyfin" and
-//! "Emby" (traps).
+//! Account writes Jellyfin and Emby share: read–modify–write of the full
+//! user policy, safe create order, twins, passwords. Every write reads
+//! the account first (an administrator is refused before anything is
+//! written) and reads back afterwards. Evidence:
+//! `docs/concept/capabilities.md`, "Jellyfin" and "Emby" (traps).
 //!
 //! Neither service has an `ETag` on policies: a change the service makes in
 //! the milliseconds between Starr's read and its write (e.g. a Jellyfin
@@ -58,7 +57,7 @@ impl Flavor {
     }
 }
 
-/// Serializes creates per instance (D17: Emby creates twins concurrently,
+/// Serializes creates per instance (Emby creates twins concurrently,
 /// Jellyfin answers the second of two with a 500).
 const CREATE_LOCK: &str = "accounts.create";
 
@@ -122,7 +121,7 @@ async fn fetch(
     Ok(fetched)
 }
 
-/// Read the account to write; an administrator is refused (D2).
+/// Read the account to write; an administrator is refused.
 async fn fetch_writable(
     client: &ServiceClient,
     remote_id: &str,
@@ -154,9 +153,9 @@ fn read_back_differs(what: &str) -> AdapterError {
     ))
 }
 
-/// Enable or disable. Enabling a locked account is refused (D10);
-/// disabling on Jellyfin resets the failed-login counter, so the account
-/// does not look locked later (`capabilities.md`, Jellyfin traps).
+/// Enable or disable. Enabling a locked account is refused; disabling on
+/// Jellyfin resets the failed-login counter, so the account does not
+/// look locked later (`capabilities.md`, Jellyfin traps).
 pub async fn set_enabled(
     client: &ServiceClient,
     flavor: Flavor,
@@ -187,7 +186,7 @@ pub async fn set_enabled(
 }
 
 /// The grant IDs the service lists; refuses a list with an ID it does not
-/// list (both services store unknown IDs silently, D11). Duplicates are
+/// list (both services store unknown IDs silently). Duplicates are
 /// dropped.
 async fn checked_libraries(
     client: &ServiceClient,
@@ -363,8 +362,8 @@ async fn leave_unusable(client: &ServiceClient, flavor: Flavor, remote_id: &str)
     }
 }
 
-/// Create an account (D17): serialized per instance; created, then
-/// disabled with exactly the libraries, then (Emby) a twin check and the
+/// Create an account: serialized per instance; created, then disabled
+/// with exactly the libraries, then (Emby) a twin check and the
 /// password, enabled last; every step read back.
 ///
 /// Jellyfin takes the password with the create (without one the account
@@ -446,7 +445,7 @@ async fn finish_create(
         return Err(read_back_differs("the new account's policy"));
     }
     if flavor == Flavor::Emby {
-        // Twins (D17): the oldest account of a name wins logins; Starr's
+        // Twins: the oldest account of a name wins logins; Starr's
         // younger one stays disabled with a password nobody knows.
         let mut twins = named(client, flavor, new.username).await?;
         twins.retain(|t| t.account.remote_id != remote_id);
@@ -472,9 +471,9 @@ async fn finish_create(
     Ok(CreateOutcome::Created(account))
 }
 
-/// Delete the account `plan` names (D16): refused for another account
-/// than the plan names and for an administrator (read first); already
-/// gone is done without a write. Read back: the service must answer the
+/// Delete the account `plan` names: refused for another account than
+/// the plan names and for an administrator (read first); already gone
+/// is done without a write. Read back: the service must answer the
 /// account as not found afterwards.
 pub async fn delete_account(
     client: &ServiceClient,

@@ -1,6 +1,6 @@
-//! The login page's backdrop (spec 0008 slice 11): poster art from the
-//! cached Trending lists of the movie and series categories, for visitors
-//! who are not signed in.
+//! The login page's backdrop: poster art from the cached Trending lists
+//! of the movie and series categories, for visitors who are not signed
+//! in.
 //!
 //! Privacy and cost rules: only the movie and series categories are ever
 //! looked at (never the private category, never music); only categories
@@ -32,7 +32,7 @@ use crate::AppState;
 const POSTERS: usize = 12;
 /// The poster size served (the login wall shows small covers).
 const SIZE: &str = "w342";
-/// As Discover (D5: English in v1).
+/// As Discover (English in v1).
 const LANGUAGE: &str = "en-US";
 /// The categories the backdrop may show: never the private category.
 const CATEGORIES: [(Category, MediaKind); 2] = [

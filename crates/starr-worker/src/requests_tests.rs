@@ -235,7 +235,7 @@ impl Env {
             .fetch_one(self.db.pool())
             .await
             .unwrap();
-        // Natural keys live in catalog_key (ADR 0012); copy the columns.
+        // Natural keys live in catalog_key; copy the columns.
         self.db.copy_column_keys().await.unwrap();
         id
     }
@@ -418,7 +418,7 @@ async fn an_existing_series_only_gets_the_season_monitored() {
         (method.as_str(), path.as_str()),
         ("PUT", "/api/v3/series/7")
     );
-    // Profile and folder stay Sonarr's (D14); season 1 stays monitored.
+    // Profile and folder stay Sonarr's; season 1 stays monitored.
     assert_eq!(body["qualityProfileId"], 4);
     assert_eq!(body["rootFolderPath"], "/tv/");
     let monitored: Vec<u64> = body["seasons"]
@@ -471,7 +471,7 @@ async fn an_existing_series_only_gets_the_season_monitored() {
     assert_eq!(env.state(request).await, RequestState::PartiallyAvailable);
 
     // With Jellyfin watching, availability comes from its inventory: all
-    // three aired episodes there means available (D15).
+    // three aired episodes there means available.
     let jellyfin = env.instance("jellyfin", "http://jellyfin").await;
     sqlx::query(
         "INSERT INTO service_role (category, kind, service_instance_id, created_at, updated_at)
@@ -1012,7 +1012,7 @@ async fn watch_movies_in_jellyfin(env: &Env) -> (FakeJellyfin, MockServer) {
     (fake, server)
 }
 
-/// Maintainer's acceptance test: Radarr imported the movie long ago, but
+/// Found in acceptance testing: Radarr imported the movie long ago, but
 /// Starr showed "Downloading 100%" until the hourly inventory run.
 #[tokio::test]
 async fn imported_but_not_in_jellyfin_waits_for_the_library_and_refreshes_it_early() {

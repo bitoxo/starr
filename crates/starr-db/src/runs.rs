@@ -1,7 +1,7 @@
-//! Run history (ADR 0004, lessons 19 and 28): one `run` per execution with
-//! state and report, plus append-only `run_transition`s. Each write happens in
-//! its own transaction, independent of the job queue, so a failing job always
-//! leaves its run record behind.
+//! Run history: one `run` per execution with state and report, plus
+//! append-only `run_transition`s. Each write happens in its own transaction,
+//! independent of the job queue, so a failing job always leaves its run record
+//! behind.
 
 use chrono::{DateTime, Utc};
 use sqlx::SqliteConnection;
@@ -74,7 +74,7 @@ pub struct RunFilter<'a> {
     pub state: Option<RunState>,
     /// Only runs of this job (all attempts).
     pub job_id: Option<i64>,
-    /// Only runs that ended this way (spec 0008 ADM-29).
+    /// Only runs that ended this way.
     pub outcome: Option<RunOutcome>,
     /// Only runs with an id below this (cursor for the next page).
     pub before: Option<i64>,
@@ -178,7 +178,7 @@ pub(crate) async fn abort_running_runs_in(
 impl Database {
     /// Record the start of an execution of a claimed job. Runs of the same job
     /// still marked running belong to a worker whose lease expired; they are
-    /// recorded as aborted first (lesson 14).
+    /// recorded as aborted first.
     pub async fn start_run(&self, job: &ClaimedJob, now: DateTime<Utc>) -> Result<i64, DbError> {
         let mut tx = self.begin_write().await?;
         abort_running_runs_in(&mut tx, job.id, "lease expired; job was claimed again", now).await?;

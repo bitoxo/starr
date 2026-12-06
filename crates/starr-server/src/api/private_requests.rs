@@ -1,17 +1,16 @@
-//! Scene requests in the private area (spec 0007 slice 4, ADR 0014).
+//! Scene requests in the private area.
 //!
-//! Members request scenes (Q3 A: never performers or studios) from a scene
-//! page or several at once from a performer or studio page. Each scene is
-//! its own request with one item, like a movie: scenes have no parent in
-//! the catalog, and one request per scene keeps attach, withdraw, cancel,
-//! revoke and "removed" per scene (C2, C10). Approval and entitlement work
-//! as for every category (Q10 A): the member's mode, an earlier refusal
-//! waits for an admin, a scene already being acquired for someone else is
-//! attached (D10).
+//! Members request scenes (never performers or studios) from a scene page
+//! or several at once from a performer or studio page. Each scene is its
+//! own request with one item, like a movie: scenes have no parent in the
+//! catalog, and one request per scene keeps attach, withdraw, cancel,
+//! revoke and "removed" per scene. Approval and entitlement work as for
+//! every category: the member's mode, an earlier refusal waits for an
+//! admin, a scene already being acquired for someone else is attached.
 //!
-//! Availability (Q5 A): a scene is available when Whisparr has its file;
-//! the media servers' adult libraries are not asked. "Open in" leads to
-//! those libraries (the member's account sees them by C11), not to the
+//! Availability: a scene is available when Whisparr has its file; the
+//! media servers' adult libraries are not asked. "Open in" leads to
+//! those libraries (the member's account sees them), not to the
 //! scene.
 //!
 //! Every handler asks the privacy gate first (404 `private.not_found`
@@ -58,7 +57,7 @@ const LANGUAGE: &str = "en-US";
 /// How long a recorded scene is kept before it counts as stale.
 const METADATA_TTL: chrono::TimeDelta = chrono::TimeDelta::days(30);
 /// Most scenes one call requests: each is read from `StashDB`, which Starr
-/// asks at most 2 times a second (spec 0007 Q1).
+/// asks at most 2 times a second.
 pub(crate) const MAX_SCENES: usize = 20;
 
 /// Scenes to request.
@@ -96,7 +95,7 @@ pub struct PrivateRequestsQuery {
 }
 
 /// What a member sees of a scene before requesting: never who else
-/// requested it (D10).
+/// requested it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SceneStatus {
     pub status: Availability,
@@ -126,7 +125,7 @@ async fn recorded_scene(state: &AppState, id: &str) -> Result<Option<CatalogItem
 }
 
 /// What `member_id` sees of scene `id`: from its acquisition and anyone's
-/// open requests (Whisparr's files decide availability, Q5 A).
+/// open requests (Whisparr's files decide availability).
 pub(crate) async fn scene_status(
     state: &AppState,
     member_id: i64,
@@ -309,7 +308,7 @@ async fn request_scene(
         }
         Err(other) => return Err(other.into()),
     };
-    // Ids and the category only (spec 0007, audit log).
+    // Ids and the category only (audit log).
     audit_session(
         state,
         session,
@@ -325,11 +324,11 @@ async fn request_scene(
     Ok(Outcome::Created(created))
 }
 
-/// Request scenes (spec 0007 slice 4): one request per scene, each
-/// admitted by the member's mode, an earlier refusal and a shared
-/// acquisition as for movies (Q10 A). Scenes that are available or that
-/// the member requested already are skipped and listed; refused only if
-/// nothing is left. Performers and studios are never requestable (Q3 A).
+/// Request scenes: one request per scene, each admitted by the member's
+/// mode, an earlier refusal and a shared acquisition as for movies.
+/// Scenes that are available or that the member requested already are
+/// skipped and listed; refused only if nothing is left. Performers and
+/// studios are never requestable.
 #[utoipa::path(post, path = "/api/v1/private/requests", tag = "private",
     request_body = CreatePrivateRequests,
     responses(
@@ -400,11 +399,11 @@ pub async fn create_private_requests(
     ))
 }
 
-/// The member's requests in the private category, newest first (spec 0007
-/// story 7: the private area's own tab); hidden ones only with
-/// `hidden=true`. Withdraw, cancel and hide use the general request
-/// routes, which answer for private requests only through the gate.
-/// Listing is no activity: it does not keep the unlock open.
+/// The member's requests in the private category, newest first (the
+/// private area's own tab); hidden ones only with `hidden=true`.
+/// Withdraw, cancel and hide use the general request routes, which answer
+/// for private requests only through the gate. Listing is no activity: it
+/// does not keep the unlock open.
 #[utoipa::path(get, path = "/api/v1/private/requests", tag = "private",
     params(PrivateRequestsQuery),
     responses(
@@ -420,7 +419,7 @@ pub async fn list_private_requests(
     Query(query): Query<PrivateRequestsQuery>,
 ) -> Result<Json<Vec<MyRequest>>, ApiError> {
     // The gate, without extending the unlock: the tab polls this list, and
-    // polling is no activity (ADR 0014), so a forgotten device still closes.
+    // polling is no activity, so a forgotten device still closes.
     if !privacy::adult_open(&state, &session).await? {
         return Err(ApiError::NotFound("private.not_found"));
     }

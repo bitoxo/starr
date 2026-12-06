@@ -1,13 +1,13 @@
-//! `StashDB` adapter against a `wiremock` fake replaying `fixtures/`
-//! (lesson 10). `fixtures/0.10.3/recorded/` holds sanitised read-only
-//! answers of stashdb.org (recorded 2026-11-06, README there); the files
-//! directly in `fixtures/` are **derived by hand from the stash-box GraphQL
-//! schema** (`graphql/schema/*.graphql`, read 2026-11-04) for what the
-//! recording did not show (a `VOTE` or `EDIT` role, partial and missing
-//! dates, portrait covers, invalid ids, other GraphQL errors, a CDN
-//! redirect) and say so in their `extensions.fixture`. Starr's tests never
-//! contact `StashDB` or any stash-box; every fixture holds neutral
-//! placeholders only ("Scene A", "Performer P", "Studio S").
+//! `StashDB` adapter against a `wiremock` fake replaying `fixtures/`.
+//! `fixtures/0.10.3/recorded/` holds sanitised read-only answers of
+//! stashdb.org (recorded 2026-11-06, README there); the files directly in
+//! `fixtures/` are **derived by hand from the stash-box GraphQL schema**
+//! (`graphql/schema/*.graphql`, read 2026-11-04) for what the recording did
+//! not show (a `VOTE` or `EDIT` role, partial and missing dates, portrait
+//! covers, invalid ids, other GraphQL errors, a CDN redirect) and say so in
+//! their `extensions.fixture`. Starr's tests never contact `StashDB` or any
+//! stash-box; every fixture holds neutral placeholders only ("Scene A",
+//! "Performer P", "Studio S").
 //!
 //! Every mock requires Starr's User-Agent, `POST /graphql` and the key in
 //! the `ApiKey` header, so a request without them fails the test.
@@ -343,8 +343,8 @@ async fn a_scene_has_its_studio_performers_running_time_and_a_landscape_cover() 
             .external_ids
             .contains(&ExternalId::StashStudio(STUDIO_S.parse().unwrap()))
     );
-    // The description (spec 0008 Q14), asked for by the scene page only,
-    // as trimmed plain text without control characters.
+    // The description, asked for by the scene page only, as trimmed
+    // plain text without control characters.
     assert_eq!(
         facts.details.as_deref(),
         Some("Details D: a placeholder description of Scene A.\n\nSecond paragraph.")

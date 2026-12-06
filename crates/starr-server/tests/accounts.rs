@@ -1,20 +1,20 @@
-//! Foreign account inventory (spec 0005 slice 1): admins see every account
-//! of a consume instance with suggestions; members never see it; ignoring
-//! is audited and writes nothing to the service; scans send only `GET`s.
+//! Foreign account inventory: admins see every account of a consume
+//! instance with suggestions; members never see it; ignoring is audited
+//! and writes nothing to the service; scans send only `GET`s.
 #![allow(clippy::unwrap_used)]
 
 mod common;
-// Adoption and the account plan (spec 0005 slice 3), in this binary to keep
-// CI's link count down.
+// Adoption and the account plan, in this binary to keep CI's link count
+// down.
 #[path = "accounts/adoption.rs"]
 mod adoption;
-// Account writes with safe mode (spec 0005 slice 4).
+// Account writes with safe mode.
 #[path = "accounts/writes.rs"]
 mod writes;
-// Member passwords and My services (spec 0005 slice 5).
+// Member passwords and My services.
 #[path = "accounts/passwords.rs"]
 mod passwords;
-// Lifecycle, deletion and hardening (spec 0005 slice 6).
+// Lifecycle, deletion and hardening.
 #[path = "accounts/lifecycle.rs"]
 mod lifecycle;
 

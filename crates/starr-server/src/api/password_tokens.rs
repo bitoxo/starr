@@ -36,9 +36,9 @@ pub struct PasswordTokenPreview {
     expires_at: DateTime<Utc>,
 }
 
-/// Check a set-password link before choosing a password (spec 0008
-/// AUTH-03): the same answers as using it, without using it, and nothing
-/// about whose link it is. Public, rate-limited like using it.
+/// Check a set-password link before choosing a password: the same
+/// answers as using it, without using it, and nothing about whose link
+/// it is. Public, rate-limited like using it.
 #[utoipa::path(get, path = "/api/v1/password-tokens/{token}", tag = "auth",
     params(("token" = String, Path)),
     responses(
@@ -112,7 +112,7 @@ pub async fn use_password_token(
                 .await?
             {
                 MemberTokenUse::Done { generation } => {
-                    // Accounts using the Starr password get it (ADR 0010).
+                    // Accounts using the Starr password get it.
                     super::my_services::offer_after_set(&state, subject.id, generation, &password)
                         .await;
                     TokenUse::Done

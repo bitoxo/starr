@@ -1,5 +1,5 @@
-//! Members, entitlements, member deletion and password tokens (domain model
-//! §1–2, ADR 0006). Callers pass `now` so lifetimes are testable.
+//! Members, entitlements, member deletion and password tokens. Callers pass
+//! `now` so lifetimes are testable.
 
 use chrono::{DateTime, Utc};
 use sqlx::{Sqlite, Transaction};
@@ -87,8 +87,8 @@ pub enum TokenUse {
 /// Result of using a member's password token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemberTokenUse {
-    /// Password stored with this password generation (ADR 0010); the
-    /// member's sessions were ended.
+    /// Password stored with this password generation; the member's
+    /// sessions were ended.
     Done { generation: i64 },
     /// Token unknown, used, expired, or the member is not active.
     Rejected,
@@ -147,7 +147,7 @@ pub(crate) async fn insert_member(
     entitlements: &[Entitlement],
     now: DateTime<Utc>,
 ) -> Result<i64, DbError> {
-    // A password set at creation (invitation) is generation 0 (ADR 0010).
+    // A password set at creation (invitation) is generation 0.
     let id = sqlx::query(
         "INSERT INTO member (username, email, display_name, password_hash, created_at)
          VALUES (?, ?, ?, ?, ?)",
@@ -168,7 +168,7 @@ pub(crate) async fn insert_member(
 /// Replace the whole-category entitlements of `member_id`. Stores one row
 /// per category so a later default change does not alter existing members.
 /// `updated_at` is when `enabled` last changed: a row whose switch stays as
-/// it was keeps its time (admins see "On since …", spec 0008 ADM-12).
+/// it was keeps its time (admins see "On since …").
 async fn write_entitlements(
     tx: &mut Transaction<'_, Sqlite>,
     member_id: i64,
@@ -371,7 +371,7 @@ impl Database {
         .rows_affected()
             == 1;
         if changed {
-            // No password is written for a suspended member (D9).
+            // No password is written for a suspended member.
             sqlx::query("DELETE FROM password_handoff WHERE member_id = ?")
                 .bind(id)
                 .execute(&mut *tx)
@@ -415,8 +415,8 @@ impl Database {
         Ok(row.and_then(|(hash,)| hash))
     }
 
-    /// The member's password generation (ADR 0010): incremented on every
-    /// Starr password set. `None` for an unknown member.
+    /// The member's password generation: incremented on every Starr
+    /// password set. `None` for an unknown member.
     pub async fn member_password_generation(&self, id: i64) -> Result<Option<i64>, DbError> {
         let row: Option<(i64,)> =
             sqlx::query_as("SELECT password_generation FROM member WHERE id = ?")
@@ -481,13 +481,13 @@ impl Database {
         let mut tx = self.begin_write().await?;
         // An account Starr created in a service would be left behind
         // enabled and unmanaged: such a member goes through a deletion
-        // order instead (disable now, delete after the grace period, D16).
+        // order instead (disable now, delete after the grace period).
         if crate::account_lifecycle::owns_provisioned_in(&mut tx, id).await? {
             tx.rollback().await?;
             return Ok(false);
         }
         // Their request items go with them: acquisitions nobody else wants
-        // are released afterwards (spec 0004 R1).
+        // are released afterwards.
         let linked: Vec<(i64,)> = sqlx::query_as(
             "SELECT DISTINCT acquisition_id FROM request_item
              WHERE member_id = ? AND decision = 'approved' AND acquisition_id IS NOT NULL",
@@ -564,7 +564,7 @@ impl Database {
     }
 
     /// Cancel a deletion order within its grace period. The member returns
-    /// `suspended` (domain model §1). False if there is nothing to restore.
+    /// `suspended`. False if there is nothing to restore.
     pub async fn restore_member(&self, id: i64, now: DateTime<Utc>) -> Result<bool, DbError> {
         let mut tx = self.begin_write().await?;
         let removed = sqlx::query(
@@ -853,8 +853,8 @@ mod tests {
             .len()
     }
 
-    /// Lesson 4: every unique index on a table with a `member_id` column
-    /// includes the owner.
+    /// Every unique index on a table with a `member_id` column includes
+    /// the owner.
     #[tokio::test]
     async fn unique_indexes_on_personal_tables_include_the_owner() {
         let db = Database::open_in_memory().await.unwrap();
@@ -876,7 +876,7 @@ mod tests {
                     .unwrap();
             for (index, unique) in indexes {
                 // Deliberately across members: a service account belongs to
-                // at most one member (spec 0005 D4).
+                // at most one member.
                 if !unique || index == "service_account_remote" {
                     continue;
                 }
@@ -920,7 +920,7 @@ mod tests {
             request_mode: RequestMode::Auto,
         };
         db.replace_entitlements(mia, &[movies], t0()).await.unwrap();
-        // Same category for the second member does not collide (lesson 4).
+        // Same category for the second member does not collide.
         db.replace_entitlements(noah, &[movies], t0())
             .await
             .unwrap();

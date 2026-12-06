@@ -1,12 +1,11 @@
-//! Scene requests end to end (spec 0007 slice 4): members of the private
-//! category request scenes in the private area, admins approve as for
-//! movies (Q10 A) after unlocking (Q9 B), the worker adds exactly the scene
-//! to Whisparr (Q16 A) and follows its file, which is what "available"
-//! means for a scene (Q5 A); removal stops the scene only (0004). Two
-//! entitled members on every shared rule (Ada asks for approval, Dora is
-//! automatic), Ben without the entitlement, Root locked and Ops unlocked.
-//! `StashDB` and Whisparr are local fakes with placeholders only; nothing
-//! real is contacted.
+//! Scene requests end to end: members of the private category request
+//! scenes in the private area, admins approve as for movies after
+//! unlocking, the worker adds exactly the scene to Whisparr and follows its
+//! file, which is what "available" means for a scene; removal stops the
+//! scene only. Two entitled members on every shared rule (Ada asks
+//! for approval, Dora is automatic), Ben without the entitlement, Root
+//! locked and Ops unlocked. `StashDB` and Whisparr are local fakes with
+//! placeholders only; nothing real is contacted.
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
 mod common;
@@ -239,7 +238,7 @@ async fn a_scene_goes_from_request_to_whisparr_to_available() {
     assert_eq!(s.writes().len(), 1);
 
     // With the Emby adult library mapped (public URL set), "open in" leads
-    // to that library, not to the scene (Q5 A).
+    // to that library, not to the scene.
     let pool = s.p.pool().clone();
     sqlx::query(
         "INSERT INTO service_instance (adapter_type, name, base_url, public_url, credential_sealed,
@@ -279,7 +278,7 @@ async fn a_scene_goes_from_request_to_whisparr_to_available() {
     assert_eq!(res.code(), "requests.already_available", "{}", res.raw);
 }
 
-/// Two members on one scene (D10, 0004): Ada attaches to Dora's running
+/// Two members on one scene: Ada attaches to Dora's running
 /// acquisition; one cancelling changes nothing, both cancelling sends
 /// exactly one unmonitor of the scene.
 #[tokio::test]
@@ -322,7 +321,7 @@ async fn shared_scenes_attach_and_the_last_cancel_unmonitors_the_scene_once() {
     s.assert_nothing_forbidden();
 }
 
-/// Scenes already in Whisparr (C5): with a file → available with zero
+/// Scenes already in Whisparr: with a file → available with zero
 /// writes; unmonitored without a file → exactly one monitor write (plus
 /// Whisparr's search), read back.
 #[tokio::test]
@@ -392,8 +391,8 @@ async fn scenes_already_in_whisparr_are_joined_with_the_fewest_writes() {
     assert_eq!(s.writes().len(), 3, "{:?}", s.writes());
 }
 
-/// Q10 A: a revoked or rejected scene waits for an admin the next time,
-/// even for an automatic member; performers and studios are never
+/// A revoked or rejected scene waits for an admin the next time, even
+/// for an automatic member; performers and studios are never
 /// requestable; a performer page requests several scenes at once, one
 /// request each, skipping what the member asked for already.
 #[tokio::test]
@@ -481,8 +480,8 @@ async fn refusals_wait_for_an_admin_and_a_performer_page_requests_several_scenes
     assert_eq!(res.code(), "requests.unknown_scene");
 }
 
-/// Spec 0004 R4 for scenes (Q5 A): Whisparr's file is the only evidence;
-/// no file on two checks six hours apart removes the scene, which can be
+/// Removal for scenes: Whisparr's file is the only evidence; no
+/// file on two checks six hours apart removes the scene, which can be
 /// requested again.
 #[tokio::test]
 async fn a_scene_whose_file_is_gone_twice_is_removed_and_requestable_again() {
@@ -534,9 +533,8 @@ async fn a_scene_whose_file_is_gone_twice_is_removed_and_requestable_again() {
     assert!(s.writes().is_empty(), "removal writes nothing");
 }
 
-/// While the private category is off (spec 0007 "What switching off
-/// does"), approved scenes are held like paused writes; switched on again
-/// with the statement, they go out.
+/// While the private category is off, approved scenes are held like
+/// paused writes; switched on again with the statement, they go out.
 #[tokio::test]
 async fn writes_wait_while_the_private_category_is_off() {
     let s = scenes().await;

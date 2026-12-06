@@ -1,6 +1,6 @@
-//! Image proxy (spec 0003 O4): session required (members included), strict
-//! path validation before any CDN request, disk cache, WebP preference,
-//! browser caching headers.
+//! Image proxy: session required (members included), strict path
+//! validation before any CDN request, disk cache, WebP preference, browser
+//! caching headers.
 #![allow(clippy::unwrap_used)]
 
 mod common;

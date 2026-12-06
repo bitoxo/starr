@@ -1,18 +1,18 @@
-//! Follows (domain model §6, spec 0003 D8, slice 7; spec 0006 slice 6).
+//! Follows.
 //!
 //! A follow is personal: every query filters by the owner or returns the
-//! owner with each row (lesson 4). At most one follow per member and
-//! series or artist is active; unfollowing ends it and keeps the row. A
-//! series follow's cutoff (`seasons_through`) only ever moves up, so a
-//! season `follows.check` handled once is never new again; an artist
-//! follow's cutoff is the follow date (`known_through`) and stays, and an
-//! album the member has asked for once is never asked for again by it
+//! owner with each row. At most one follow per member and series or
+//! artist is active; unfollowing ends it and keeps the row. A series
+//! follow's cutoff (`seasons_through`) only ever moves up, so a season
+//! `follows.check` handled once is never new again; an artist follow's
+//! cutoff is the follow date (`known_through`) and stays, and an album
+//! the member has asked for once is never asked for again by it
 //! ([`Database::requested_albums`]).
 //!
-//! Performer and studio follows (spec 0007 slice 5) start at a date like
-//! artists; a scene is asked for once ([`Database::requested_scenes`]).
-//! Their requests carry the follow (`request.follow_id`), which is what
-//! the weekly cap counts ([`Database::follow_requests_since`]).
+//! Performer and studio follows start at a date like artists; a scene is
+//! asked for once ([`Database::requested_scenes`]). Their requests carry
+//! the follow (`request.follow_id`), which is what the weekly cap counts
+//! ([`Database::follow_requests_since`]).
 
 use std::collections::BTreeSet;
 
@@ -32,8 +32,7 @@ pub enum Cutoff {
     /// are new. Only ever moves up.
     Seasons(u32),
     /// Artists, performers and studios: release groups or scenes released
-    /// after this date are new (the follow date, spec 0006 Q3, spec 0007
-    /// Q4). Never moves.
+    /// after this date are new (the follow date). Never moves.
     Date(NaiveDate),
 }
 
@@ -87,7 +86,7 @@ pub struct FollowRecord {
     /// The last time `follows.check` looked at it, whatever came of it.
     pub checked_at: Option<DateTime<Utc>>,
     /// Performers and studios: how many new scenes the last check left
-    /// beyond the weekly cap (spec 0007 Q4); `None` when none.
+    /// beyond the weekly cap; `None` when none.
     pub capped_scenes: Option<u32>,
 }
 
@@ -154,8 +153,7 @@ impl TryFrom<FollowRow> for FollowRecord {
                         kind.as_str()
                     )));
                 }
-                // Kinds a newer release may follow: left out of lists (ADR
-                // 0012).
+                // Kinds a newer release may follow: left out of lists.
                 (other, _, _) => return Err(crate::unknown("followed kind", other.as_str())),
             };
         Ok(Self {
@@ -278,7 +276,7 @@ pub(crate) async fn advance(
     Ok(res.rows_affected() == 1)
 }
 
-/// Apply what new request `new` does to the member's follow (D8), in its
+/// Apply what new request `new` does to the member's follow, in its
 /// transaction.
 pub(crate) async fn link(
     conn: &mut SqliteConnection,
@@ -311,9 +309,8 @@ pub(crate) async fn link(
 
 impl Database {
     /// Follow series or artist `catalog_item_id` in `category` from
-    /// `cutoff` on (D8, spec 0006 Q3), or keep following it (a seasons
-    /// cutoff only moves up, a date stays). Returns the follow and whether
-    /// it is new.
+    /// `cutoff` on, or keep following it (a seasons cutoff only moves up,
+    /// a date stays). Returns the follow and whether it is new.
     pub async fn follow(
         &self,
         member_id: i64,
@@ -397,11 +394,11 @@ impl Database {
         Ok(res.rows_affected() == 1)
     }
 
-    /// Undo an unfollow (spec 0008 F8): the member's follow `follow_id` of
-    /// `category` that ended at or after `ended_since` is active again,
-    /// exactly as it was (id, cutoff, start, last check and hint). An
-    /// active one is returned as it is; one the member has followed anew
-    /// meanwhile stays ended ([`Restored::Superseded`]).
+    /// Undo an unfollow: the member's follow `follow_id` of `category`
+    /// that ended at or after `ended_since` is active again, exactly as it
+    /// was (id, cutoff, start, last check and hint). An active one is
+    /// returned as it is; one the member has followed anew meanwhile stays
+    /// ended ([`Restored::Superseded`]).
     pub async fn restore_follow(
         &self,
         member_id: i64,
@@ -531,8 +528,8 @@ impl Database {
     }
 
     /// How many requests follow `follow_id` created after `since`: what
-    /// its weekly cap counts (spec 0007 Q4). Requests made by hand carry
-    /// no follow and never count.
+    /// its weekly cap counts. Requests made by hand carry no follow and
+    /// never count.
     pub async fn follow_requests_since(
         &self,
         follow_id: i64,

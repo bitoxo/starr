@@ -1,5 +1,5 @@
-//! Authentication policy (ADR 0005): identities, usernames, session lifetimes
-//! and login throttling limits. Pure rules; storage and crypto live elsewhere.
+//! Authentication policy: identities, usernames, session lifetimes and login
+//! throttling limits. Pure rules; storage and crypto live elsewhere.
 
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
@@ -30,8 +30,8 @@ pub const MAX_TOKEN_FAILURES_PER_IP: i64 = 20;
 /// Failed uses of one token within [`THROTTLE_WINDOW`].
 pub const MAX_FAILURES_PER_TOKEN: i64 = 5;
 
-/// Minimum password length in characters (maintainer decision 2026-11-01:
-/// length only, no composition rules).
+/// Minimum password length in characters (length only, no composition
+/// rules).
 pub const PASSWORD_MIN_CHARS: usize = 8;
 /// Maximum password length in characters.
 pub const PASSWORD_MAX_CHARS: usize = 256;
@@ -44,7 +44,7 @@ pub const PENDING_LOGIN_LIFETIME: TimeDelta = TimeDelta::minutes(5);
 /// switch back to the admin account for this long.
 pub const ELEVATION_WINDOW: TimeDelta = TimeDelta::minutes(5);
 /// The private category (adult) closes by itself after this long without
-/// adult activity in the session (spec 0007 Q7 B); logout closes it too.
+/// adult activity in the session; logout closes it too.
 pub const PRIVATE_UNLOCK_IDLE: TimeDelta = TimeDelta::minutes(30);
 
 /// Whether a session whose unlock runs `until` is unlocked at `now`.
@@ -88,7 +88,7 @@ pub fn parse_second_factor(input: &str) -> Option<SecondFactor> {
     .then_some(SecondFactor::RecoveryCode(upper))
 }
 
-/// Why an admin account change was refused (domain model §1).
+/// Why an admin account change was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum AdminChangeError {
     #[error("admins cannot suspend or remove themselves")]

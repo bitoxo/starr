@@ -1,5 +1,5 @@
-//! Removing requests (spec 0004): cancel, revoke, hide, stops and
-//! removal from the library, with two members sharing one acquisition.
+//! Removing requests: cancel, revoke, hide, stops and removal from the
+//! library, with two members sharing one acquisition.
 
 use super::*;
 
@@ -196,7 +196,7 @@ async fn a_title_monitored_before_starr_is_let_go_without_a_write() {
         .request_movie(f.mia, RequestMode::Auto, MIA)
         .await
         .unwrap();
-    // Already monitored in Radarr (D14): Starr changed nothing there.
+    // Already monitored in Radarr: Starr changed nothing there.
     f.submit(SourceChange::default()).await;
     assert_eq!(
         f.cancel(f.mia, mia.request_id).await,
@@ -265,7 +265,7 @@ async fn admins_revoke_in_bulk_with_a_reason_and_the_member_is_told() {
         .await
         .is_err()
     );
-    // The owner must match (lesson 4).
+    // The owner must match.
     assert!(matches!(
         f.db.revoke_requests(
             &[DecisionTarget {

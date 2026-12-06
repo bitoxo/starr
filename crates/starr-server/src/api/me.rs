@@ -49,7 +49,7 @@ async fn profile(state: &AppState, session: &Session) -> Result<Profile, ApiErro
         .get_member(session.subject.id)
         .await?
         .ok_or(ApiError::Unauthenticated)?;
-    // The private category is named only through the gate (spec 0007).
+    // The private category is named only through the gate.
     let adult = super::privacy::adult_open(state, session).await?;
     let entitlements = state
         .db
@@ -103,8 +103,8 @@ pub async fn update_profile(
 
 /// Change the password. Requires the current one; ends all other sessions.
 /// Wrong current passwords count against the login throttle. Accounts in
-/// services that use the Starr password get the new one (ADR 0010; signs
-/// out their devices); see `GET /api/v1/me/services`.
+/// services that use the Starr password get the new one (signs out their
+/// devices); see `GET /api/v1/me/services`.
 #[utoipa::path(post, path = "/api/v1/me/password", tag = "me",
     request_body = ChangePasswordRequest,
     responses(

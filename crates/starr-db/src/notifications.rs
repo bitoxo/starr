@@ -1,5 +1,5 @@
-//! Notifications (spec 0003 O1, O2): streams, channels, member
-//! preferences and channel deliveries.
+//! Notifications: streams, channels, member preferences and
+//! channel deliveries.
 //!
 //! Notifications are written in the transaction of the change they report
 //! (a request's state change, an acquisition failing), together with one
@@ -9,9 +9,9 @@
 //! notifying twice; callers hold a write transaction (`BEGIN IMMEDIATE`),
 //! so the existence check before the insert cannot race.
 //!
-//! Streams are personal (lesson 4): member reads always filter by the
-//! member; the admin stream holds only admin kinds, whose payload is the
-//! only place a member's username appears.
+//! Streams are personal: member reads always filter by the member; the
+//! admin stream holds only admin kinds, whose payload is the only place
+//! a member's username appears.
 //!
 //! Channel secrets are sealed to the worker's key; this module only moves
 //! bytes. Listings ([`ChannelRecord`]) say whether a secret is set, never
@@ -129,7 +129,7 @@ fn admin_events(raw: &str) -> Result<Vec<NotificationKind>, DbError> {
 
 /// Names of every notification and channel kind this release knows, as a
 /// JSON array for `json_each`: rows of kinds a newer release added are left
-/// alone (ADR 0012).
+/// alone.
 fn known_kinds_json() -> Result<(String, String), DbError> {
     let notifications: Vec<&str> = NotificationKind::ALL.iter().map(|k| k.as_str()).collect();
     let channels: Vec<&str> = ChannelKind::ALL.iter().map(|k| k.as_str()).collect();
@@ -333,8 +333,8 @@ async fn title(conn: &mut SqliteConnection, item: i64) -> Result<(String, Option
 }
 
 /// The title a music notification names: "Artist – Album" (several albums
-/// joined by commas), with the album's year when it is one album (spec
-/// 0006: payload title "Artist – Album", no new payload field).
+/// joined by commas), with the album's year when it is one album (payload
+/// title "Artist – Album", no new payload field).
 fn album_title(artist: &str, albums: &[(String, Option<i64>)]) -> (String, Option<i64>) {
     match albums {
         [] => (artist.to_owned(), None),
@@ -373,10 +373,10 @@ pub(crate) async fn found_by_follow(
 }
 
 /// Tell the member that `follows.check` found more new scenes for their
-/// performer or studio follow than the weekly cap allows (spec 0007 Q4):
-/// once per follow and `week` of the follow. The payload names the
-/// followed performer or studio as `title`; the category keeps it behind
-/// the gate in Starr and neutral on every channel (Q8).
+/// performer or studio follow than the weekly cap allows: once per
+/// follow and `week` of the follow. The payload names the followed
+/// performer or studio as `title`; the category keeps it behind the gate
+/// in Starr and neutral on every channel.
 pub(crate) async fn follow_capped(
     conn: &mut SqliteConnection,
     follow: &crate::follows::FollowRecord,
@@ -487,9 +487,9 @@ async fn request_notification(
 }
 
 /// Tell the member that Starr needs their password once for an account on
-/// instance `service_id` (`service_name`), at password `generation` (ADR
-/// 0010). Once per member, instance and generation; by email only if the
-/// member opted in for this kind.
+/// instance `service_id` (`service_name`), at password `generation`. Once
+/// per member, instance and generation; by email only if the member opted
+/// in for this kind.
 pub(crate) async fn account_activate(
     conn: &mut SqliteConnection,
     member_id: i64,
@@ -634,8 +634,8 @@ impl Database {
     }
 
     /// [`Self::list_notifications`] leaving out the notifications of
-    /// `without` (the private category behind a closed gate, spec 0007),
-    /// filtered in SQL.
+    /// `without` (the private category behind a closed gate), filtered
+    /// in SQL.
     pub async fn list_notifications_without(
         &self,
         stream: Stream,
@@ -741,7 +741,7 @@ impl Database {
     ) -> Result<(), DbError> {
         let mut tx = self.begin_write().await?;
         // Only the kinds this release knows: preferences for kinds a newer
-        // release added stay (ADR 0012).
+        // release added stay.
         let member_kinds: Vec<&str> = NotificationKind::MEMBER
             .iter()
             .map(|k| k.as_str())
@@ -771,8 +771,8 @@ impl Database {
     }
 
     /// Tell the member that Starr needs their password once for an account
-    /// on instance `service_id` (ADR 0010): once per member, instance and
-    /// password `generation`. `true` if this call notified.
+    /// on instance `service_id`: once per member, instance and password
+    /// `generation`. `true` if this call notified.
     pub async fn notify_account_activate(
         &self,
         member_id: i64,
@@ -1023,7 +1023,7 @@ impl Database {
             Option<String>,
         );
         // Deliveries of kinds a newer release added are not this release's
-        // to send; filtered here so they never fill the page (ADR 0012).
+        // to send; filtered here so they never fill the page.
         let known = known_kinds_json()?;
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT d.id, d.attempts, n.id, n.member_id, n.kind, n.payload, n.created_at,
@@ -1200,7 +1200,7 @@ impl Database {
 
     /// Delete the notifications of `category` (both streams, read or not,
     /// with their deliveries) created before `cutoff`: the private
-    /// category's shorter retention (spec 0007 Q13).
+    /// category's shorter retention.
     pub async fn delete_category_notifications_before(
         &self,
         category: Category,

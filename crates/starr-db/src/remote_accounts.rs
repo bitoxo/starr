@@ -1,12 +1,12 @@
-//! Foreign account inventory (spec 0005 D7, slice 1): every account a
-//! consume service lists, per instance. Presence decisions come from the
-//! pure `starr_core::accounts::presence`; this module stores and loads rows.
+//! Foreign account inventory: every account a consume service lists, per
+//! instance. Presence decisions come from the pure
+//! `starr_core::accounts::presence`; this module stores and loads rows.
 
 use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::{Database, DbError, ts};
 
-/// Gone accounts are purged this long after they were declared gone (D7).
+/// Gone accounts are purged this long after they were declared gone.
 pub const GONE_RETENTION: TimeDelta = TimeDelta::days(30);
 
 /// One stored account (account × service instance).
@@ -28,7 +28,7 @@ pub struct RemoteAccountRow {
     /// Username of the admin who marked it ignored.
     pub ignored_by: Option<String>,
     /// Starr locked the account with a random password (a service without
-    /// a disable flag, D9); cleared when a member's password is written.
+    /// a disable flag); cleared when a member's password is written.
     pub locked_by_starr: bool,
 }
 

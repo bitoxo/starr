@@ -1,7 +1,6 @@
-//! Spec 0007 (server logs) and ADR 0014: the Whisparr adapter logs and
-//! reports no private content. Its own test binary: `tracing` caches
-//! callsite interest per process, so a capturing subscriber next to tests
-//! without one can miss events.
+//! The Whisparr adapter logs and reports no private content. Its own test
+//! binary: `tracing` caches callsite interest per process, so a capturing
+//! subscriber next to tests without one can miss events.
 #![allow(clippy::unwrap_used)]
 mod fake;
 
@@ -22,10 +21,9 @@ impl std::io::Write for Capture {
     }
 }
 
-/// Spec 0007 (server logs) and ADR 0014: submitting, extending, stopping
-/// and failing at any of them logs no scene title, performer or studio
-/// name and no `StashDB` UUID, at any level; the errors that reach run
-/// reports and `last_error` carry none either.
+/// Submitting, extending, stopping and failing at any of them logs no scene
+/// title, performer or studio name and no `StashDB` UUID, at any level; the
+/// errors that reach run reports and `last_error` carry none either.
 #[tokio::test]
 async fn submit_and_stop_paths_log_and_report_no_private_content() {
     let capture = Capture(Arc::new(Mutex::new(Vec::new())));

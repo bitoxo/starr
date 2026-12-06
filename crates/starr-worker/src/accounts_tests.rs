@@ -219,7 +219,7 @@ async fn a_scan_stores_every_account_and_sends_no_write() {
     let state = db.account_scan_state(id).await.unwrap().unwrap();
     assert_eq!((state.complete, state.error), (Some(true), None));
 
-    // The libraries were listed too (slice 2).
+    // The libraries were listed too.
     assert_eq!(report.counter("libraries"), Some(2));
     let libraries = db.service_libraries(id).await.unwrap();
     let got: Vec<_> = libraries
@@ -417,7 +417,7 @@ async fn a_failing_library_listing_is_recorded_and_accounts_still_scan() {
     assert_eq!(listed.error.as_deref(), Some("credentials_invalid"));
     assert_eq!(db.service_libraries(id).await.unwrap(), vec![]);
 }
-// --- accounts.reconcile (spec 0005 slice 3, plan only) ---
+// --- accounts.reconcile (plan only) ---
 
 async fn member(db: &Database, name: &str, movies: bool) -> i64 {
     let email = format!("{name}@example.org");

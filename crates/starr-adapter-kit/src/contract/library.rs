@@ -1,5 +1,4 @@
-//! Generic contract test suite for [`Library`] adapters (ADR 0009, lessons
-//! 8, 10, 12).
+//! Generic contract test suite for [`Library`] adapters.
 //!
 //! The adapter's fixtures are served by a fake that is stricter than the
 //! real service: it answers only requests with the right credential, rejects

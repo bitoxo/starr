@@ -1,8 +1,7 @@
-//! Libraries of consume instances (spec 0005 M4, slice 2): the last library
-//! listing per instance, written by `accounts.scan`, and the admin's
-//! "belongs to no category" flag. Which libraries belong to which category
-//! is stored in the consume role's settings
-//! ([`crate::categories::ServiceRole::consume_settings`]).
+//! Libraries of consume instances: the last library listing per instance,
+//! written by `accounts.scan`, and the admin's "belongs to no category"
+//! flag. Which libraries belong to which category is stored in the consume
+//! role's settings ([`crate::categories::ServiceRole::consume_settings`]).
 
 use chrono::{DateTime, Utc};
 use starr_core::adapters::Listing;

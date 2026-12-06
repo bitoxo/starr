@@ -101,7 +101,7 @@ async fn an_unknown_user_answered_with_400_is_not_found() {
     .await;
 }
 
-/// The open check of spec 0005: API-created users are hidden from the
+/// Checked against the recording: API-created users are hidden from the
 /// login screen in 12.3 (`IsHidden: true` on every recorded user).
 #[test]
 fn api_created_users_are_hidden_from_the_login_screen() {

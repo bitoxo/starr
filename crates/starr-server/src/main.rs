@@ -64,9 +64,9 @@ async fn main() -> anyhow::Result<()> {
         return run_recover(&db, &config, &request).await;
     }
 
-    // Process model (ADR 0003): one process by default, or `web` and
-    // `worker` sharing only the database. Key files are loaded before the
-    // database is touched, so a bad key file stops the start early.
+    // Process model: one process by default, or `web` and `worker`
+    // sharing only the database. Key files are loaded before the database
+    // is touched, so a bad key file stops the start early.
     let shutdown = CancellationToken::new();
     let mode = config.mode();
     match mode {
@@ -103,7 +103,7 @@ async fn main() -> anyhow::Result<()> {
         }
         // No listener. Nothing wakes it in memory, so it checks the queue
         // for jobs the web process enqueued. Reads the web key only if it
-        // is mounted (catalog tokens, ADR 0003 amendment 1).
+        // is mounted (catalog tokens).
         Mode::Worker => {
             let credentials = load_credentials(&config)?;
             let mut jobs = worker_jobs(&config, credentials);
@@ -159,7 +159,7 @@ fn load_credentials(config: &Config) -> anyhow::Result<CredentialKey> {
 }
 
 /// Catalog access for a process holding `percent` of per-host budgets
-/// (spec 0006 Q14: 100 alone, web 70 and worker 30 when split).
+/// (100 alone, web 70 and worker 30 when split).
 fn catalog_access(key: CatalogTokenKey, percent: u32) -> anyhow::Result<CatalogAccess> {
     let access = CatalogAccess::new(key).with_budget_share(percent);
     Ok(match dev_url("STARR_DEV_LISTENBRAINZ_URL")? {
@@ -196,7 +196,7 @@ async fn start_web(
     };
     warn_about_public_url(config);
     // TOTP secrets and catalog tokens are opened by the web side with its
-    // own key (ADR 0003 and its amendment 1).
+    // own key.
     let totp_key =
         TotpKey::load_or_create(&config.web_key_file()).context("loading the web key")?;
     AppState::check_totp_key(&db, &totp_key).await?;

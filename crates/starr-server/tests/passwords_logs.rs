@@ -1,9 +1,9 @@
-//! Lesson 6 for member passwords (spec 0005 M10 4, ADR 0010), in its own
-//! test binary (`tracing` caches callsite interest process-wide, so a
-//! thread-local capture is only reliable when no other test runs in
-//! parallel): accepting an invitation, the worker creating the account
-//! from the handoff, a password change and wrong current passwords never
-//! put a member's password into the logs, even at TRACE.
+//! No secrets in logs for member passwords, in its own test binary (`tracing`
+//! caches callsite interest process-wide, so a thread-local capture is
+//! only reliable when no other test runs in parallel): accepting an
+//! invitation, the worker creating the account from the handoff, a
+//! password change and wrong current passwords never put a member's
+//! password into the logs, even at TRACE.
 #![allow(clippy::unwrap_used)]
 
 mod common;

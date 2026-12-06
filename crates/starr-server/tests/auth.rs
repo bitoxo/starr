@@ -1,5 +1,4 @@
-//! Auth core (ADR 0005, spec 0002 slice 3): setup token, login, sessions,
-//! throttling, CSRF and audit.
+//! Auth core: setup token, login, sessions, throttling, CSRF and audit.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -20,7 +19,7 @@ async fn me(app: &TestApp, cookie: &str) -> common::TestResponse {
     get("/api/v1/auth/me").cookie(cookie).send(app).await
 }
 
-/// Member CRUD arrives in slice 5; insert directly for now.
+/// Insert a member directly, without the API.
 async fn insert_member(app: &TestApp, username: &str, password: &str, status: &str) {
     let hash = starr_server::auth::crypto::hash_password(&SecretString::from(password)).unwrap();
     sqlx::query(

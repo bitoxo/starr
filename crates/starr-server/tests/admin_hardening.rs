@@ -1,6 +1,6 @@
-//! Admin hardening (spec 0002 slice 6, ADR 0005): TOTP with recovery codes
-//! and two-step login, required enrollment, admin accounts, linked member
-//! with switch and re-authentication, operator recovery, audit trail.
+//! Admin hardening: TOTP with recovery codes and two-step login, required
+//! enrollment, admin accounts, linked member with switch and
+//! re-authentication, operator recovery, audit trail.
 #![allow(clippy::unwrap_used)]
 
 mod common;

@@ -1,10 +1,9 @@
-//! Music availability from the music libraries (spec 0006 slice 5, Q7 B):
-//! Navidrome as music's consume service, albums matched by their
-//! `MusicBrainz` release group only, "arriving" while Lidarr has the files
-//! and Navidrome does not list them yet, an admin hint when that lasts,
-//! "Open in" for albums and removal (0004 R4) per album. Two members on
-//! every rule (lesson 4). `MusicBrainz`, Lidarr and Navidrome are local
-//! fakes; nothing real is contacted.
+//! Music availability from the music libraries: Navidrome as music's
+//! consume service, albums matched by their `MusicBrainz` release group
+//! only, "arriving" while Lidarr has the files and Navidrome does not list
+//! them yet, an admin hint when that lasts, "Open in" for albums and
+//! removal per album. Two members on every rule. `MusicBrainz`, Lidarr and
+//! Navidrome are local fakes; nothing real is contacted.
 #![allow(clippy::unwrap_used)]
 
 mod common;

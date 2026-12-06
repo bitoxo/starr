@@ -384,8 +384,7 @@ struct ItemsPage {
 pub enum ItemQuery {
     MoviesAndSeries,
     Episodes,
-    /// Music albums with their provider IDs and track counts (spec 0006
-    /// Q7 B).
+    /// Music albums with their provider IDs and track counts.
     Albums,
 }
 
@@ -430,8 +429,8 @@ fn query_params(
 }
 
 /// Page through an item query at `path`. Complete only when every page
-/// reported the same total and exactly that many distinct items arrived
-/// (lesson 8); a missing total, a total that changes while paging, or a
+/// reported the same total and exactly that many distinct items
+/// arrived; a missing total, a total that changes while paging, or a
 /// page that ends early make the listing incomplete.
 pub async fn list_items(
     client: &ServiceClient,
@@ -576,7 +575,7 @@ pub fn has_series(listing: &Listing<Item>) -> bool {
 
 /// What each library holds, as the adapter's last library listing said:
 /// a music library is read for albums, every other one for movies and
-/// series (spec 0006 slice 5).
+/// series.
 #[derive(Debug, Default)]
 pub struct LibraryContents(Mutex<HashMap<String, LibraryContent>>);
 

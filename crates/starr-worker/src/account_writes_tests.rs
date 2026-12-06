@@ -1,8 +1,8 @@
-//! `accounts.reconcile` with writes (spec 0005 slice 4): safe mode end to
-//! end against stateful Jellyfin and Emby fakes seeded from the recorded
-//! fixtures. Every test asserts the exact requests other than `GET` the
-//! worker sent, and that nothing at all is written while writes are off,
-//! paused, held or the plan is incomplete.
+//! `accounts.reconcile` with writes: safe mode end to end against
+//! stateful Jellyfin and Emby fakes seeded from the recorded fixtures.
+//! Every test asserts the exact requests other than `GET` the worker
+//! sent, and that nothing at all is written while writes are off, paused,
+//! held or the plan is incomplete.
 #![allow(clippy::unwrap_used)]
 
 use chrono::{TimeDelta, Utc};
@@ -431,7 +431,7 @@ async fn administrators_ignored_and_locked_accounts_are_never_written() {
     s.reconcile().await;
     // The ignored account got nothing. The locked one only had its library
     // list narrowed: the lock (disabled, failed-login counter) stays as
-    // the service set it (D10).
+    // the service set it.
     let writes = s.fake.writes().await;
     assert_eq!(writes.len(), 1, "{writes:?}");
     assert_eq!(

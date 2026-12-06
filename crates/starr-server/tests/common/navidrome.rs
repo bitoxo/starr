@@ -1,5 +1,5 @@
-//! A stateful fake of the Navidrome surface Starr reads (spec 0006 slice
-//! 5), shaped like the adapter's hand-written fixtures
+//! A stateful fake of the Navidrome surface Starr reads, shaped like the
+//! adapter's hand-written fixtures
 //! (`crates/adapters/navidrome/fixtures/0.64.2/derived`, from Navidrome's
 //! source, not recorded). It knows one admin, answers the native API only
 //! with the current token and records every request, so tests can say that

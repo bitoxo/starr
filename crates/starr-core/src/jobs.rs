@@ -1,5 +1,5 @@
-//! Background jobs: the registry of job kinds, run states and run reports
-//! (ADR 0004). Pure data; the queue lives in `starr-db`, execution in
+//! Background jobs: the registry of job kinds, run states and run
+//! reports. Pure data; the queue lives in `starr-db`, execution in
 //! `starr-worker`.
 
 use std::collections::BTreeMap;
@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-/// Every kind of background job Starr knows. The single registry (lesson 18):
-/// schedule, timeout, retries and listing all derive from this enum through
-/// exhaustive `match`es, so a new kind cannot be forgotten anywhere.
+/// Every kind of background job Starr knows. The single registry: schedule,
+/// timeout, retries and listing all derive from this enum through exhaustive
+/// `match`es, so a new kind cannot be forgotten anywhere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum JobKind {
     /// Deletes old run history.
@@ -20,16 +20,16 @@ pub enum JobKind {
     /// (empty payload).
     ServicesCheck,
     /// Reads quality profiles and root folders of one source instance
-    /// (payload `{"instanceId": n}`) for the category settings (D9).
+    /// (payload `{"instanceId": n}`) for the category settings.
     SourcesLists,
     /// Reads the libraries of consume services (Jellyfin, Emby) and updates
-    /// the inventory by provider IDs (spec 0003): one instance (payload
-    /// `{"instanceId": n}`) or all (empty payload).
+    /// the inventory by provider IDs: one instance (payload `{"instanceId":
+    /// n}`) or all (empty payload).
     InventorySync,
-    /// Hands approved acquisitions to their source (spec 0003 slice 4):
-    /// adds titles or extends season monitoring, one title at a time, and
-    /// reads back. Enqueued on approval; scheduled as a catch-up for
-    /// resubmissions after transient failures.
+    /// Hands approved acquisitions to their source: adds titles or
+    /// extends season monitoring, one title at a time, and reads back.
+    /// Enqueued on approval; scheduled as a catch-up for resubmissions
+    /// after transient failures.
     RequestsSubmit,
     /// Follows submitted acquisitions: queue progress and file state from
     /// the source, availability from the consume services' inventory.
@@ -38,37 +38,36 @@ pub enum JobKind {
     /// webhook, Discord), each with its own retries; or, with payload
     /// `{"testChannelId": n}`, a test message on one channel.
     NotificationsDeliver,
-    /// Daily per follow (hourly runs for the follows due): new seasons of
-    /// a followed series (listed by the catalog with an air date after the
+    /// Daily per follow (hourly runs for the follows due): new seasons of a
+    /// followed series (listed by the catalog with an air date after the
     /// follow's cutoff) and new albums of a followed artist (first released
     /// after the follow date, of the category's release types) become
-    /// requests in the member's name with their request mode (spec 0003
-    /// D8, spec 0006 Q3, domain model §6).
+    /// requests in the member's name with their request mode.
     FollowsCheck,
     /// Reads the accounts of consume services that implement accounts
-    /// (Jellyfin, Emby) into the foreign account inventory (spec 0005 D7,
-    /// slice 1): every consume instance with accounts. Reads only; writes
-    /// nothing to the services.
+    /// (Jellyfin, Emby) into the foreign account inventory: every consume
+    /// instance with accounts. Reads only; writes nothing to the
+    /// services.
     AccountsScan,
     /// Plans the accounts of every consume instance with accounts from
-    /// the desired state and the last scan (spec 0005 slice 3) and stores
-    /// the plan per instance. Plan only: reads the database, calls no
-    /// service. Chained after `accounts.scan` and enqueued on changes
-    /// (entitlements, member status, library mapping, roles).
+    /// the desired state and the last scan and stores the plan per
+    /// instance. Plan only: reads the database, calls no service. Chained
+    /// after `accounts.scan` and enqueued on changes (entitlements,
+    /// member status, library mapping, roles).
     AccountsReconcile,
-    /// Writes members' passwords from their password handoffs (spec 0005
-    /// slice 5, ADR 0010): creates the accounts that waited only for a
-    /// password and writes the password where it is due, through the same
-    /// safe-mode gate as `accounts.reconcile`; deletes each handoff when
-    /// done. Every handoff in flight in one run; the payload is empty (no
-    /// member, no secret). Enqueued when a member enters their password and
-    /// after live plan runs while handoffs wait.
+    /// Writes members' passwords from their password handoffs: creates the
+    /// accounts that waited only for a password and writes the password
+    /// where it is due, through the same safe-mode gate as
+    /// `accounts.reconcile`; deletes each handoff when done. Every handoff
+    /// in flight in one run; the payload is empty (no member, no secret).
+    /// Enqueued when a member enters their password and after live plan
+    /// runs while handoffs wait.
     AccountsPassword,
-    /// Refreshes the catalog lists that are fetched in the background
-    /// rather than while a member waits (spec 0008 slice 2): the music
-    /// category's genre lanes (one `MusicBrainz` search per genre of a fixed
-    /// list, F-8) at the worker's share of the budget, cached a day. The
-    /// web process only reads them from the cache.
+    /// Refreshes the catalog lists that are fetched in the background rather
+    /// than while a member waits: the music category's genre lanes (one
+    /// `MusicBrainz` search per genre of a fixed list) at the worker's share
+    /// of the budget, cached a day. The web process only reads them from the
+    /// cache.
     CatalogRefreshLists,
 }
 
@@ -180,8 +179,8 @@ impl JobKind {
                 backoff: Duration::from_mins(1),
                 schedule: Some(Duration::from_mins(5)),
             },
-            // "Every few minutes" (spec 0003); only while something is
-            // being acquired.
+            // "Every few minutes"; only while something is being
+            // acquired.
             Self::AcquisitionsSync => JobSpec {
                 timeout: Duration::from_mins(10),
                 max_attempts: 2,
@@ -199,21 +198,20 @@ impl JobKind {
                 backoff: Duration::from_secs(30),
                 schedule: Some(Duration::from_mins(1)),
             },
-            // Each follow daily (spec 0003), spread over the day (spec 0006
-            // Q14): every hour for the follows due
-            // (`follows::CHECK_INTERVAL`), only while some are. Catalog
-            // failures of single follows are part of the report and picked
-            // up by the follow's next check; a retry only happens for
-            // Starr-side trouble.
+            // Each follow daily, spread over the day: every hour for the
+            // follows due (`follows::CHECK_INTERVAL`), only while some are.
+            // Catalog failures of single follows are part of the report and
+            // picked up by the follow's next check; a retry only happens
+            // for Starr-side trouble.
             Self::FollowsCheck => JobSpec {
                 timeout: Duration::from_mins(15),
                 max_attempts: 2,
                 backoff: Duration::from_mins(5),
                 schedule: Some(Duration::from_hours(1)),
             },
-            // Every 15 minutes (spec 0005). Listing failures are part of the
-            // report and stored per instance; a retry only happens for
-            // Starr-side trouble. "Gone" needs two complete listings.
+            // Every 15 minutes. Listing failures are part of the report and
+            // stored per instance; a retry only happens for Starr-side
+            // trouble. "Gone" needs two complete listings.
             Self::AccountsScan => JobSpec {
                 timeout: Duration::from_mins(5),
                 max_attempts: 2,
@@ -253,7 +251,7 @@ impl JobKind {
     }
 
     /// Unique key that serialises all executions of this kind, whatever the
-    /// trigger (lesson 20: exclusion belongs to the operation).
+    /// trigger (exclusion belongs to the operation).
     #[must_use]
     pub fn unique_key(self) -> String {
         format!("kind:{}", self.name())
@@ -318,8 +316,8 @@ impl RunState {
     }
 }
 
-/// Whether a run had the effect it should have had (lesson 28: green without
-/// effect is a failure, shown as a warning).
+/// Whether a run had the effect it should have had (green without effect is
+/// a failure, shown as a warning).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "status", content = "detail")]
 pub enum Expectation {
@@ -364,7 +362,7 @@ pub struct ReportItem {
 
 /// Structured result of a successful run. Units of work are partitioned into
 /// succeeded, failed and skipped; the constructor rejects counts that do not
-/// add up to the input set (lesson 15).
+/// add up to the input set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {

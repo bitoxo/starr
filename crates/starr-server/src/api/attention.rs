@@ -1,14 +1,14 @@
-//! The admin attention model (spec 0008 F9): one server-side list of what
-//! needs an admin, used by the Inbox, its badge, `document.title` and the
-//! admin bell, so their counts never disagree.
+//! The admin attention model: one server-side list of what needs an
+//! admin, used by the Inbox, its badge, `document.title` and the admin
+//! bell, so their counts never disagree.
 //!
 //! `GET /api/v1/admin/attention` composes what the other admin endpoints
 //! already know: requests waiting for approval, failed and stuck downloads,
 //! categories that take no requests, account provisioning that needs a
 //! hand, libraries and albums nobody maps, writes that are paused (with
 //! what they hold back) and the first-run checklist. Private items stay
-//! neutral rows while the session has not unlocked the private category
-//! (spec 0007 Q9 B): they are listed and counted, but name nothing.
+//! neutral rows while the session has not unlocked the private category:
+//! they are listed and counted, but name nothing.
 
 use axum::Json;
 use axum::extract::State;
@@ -39,7 +39,7 @@ use super::services::{HeldAcquisitions, held_acquisitions};
 use crate::AppState;
 use crate::auth::{AdminSession, Session};
 
-/// What an item is about (spec 0008 F9).
+/// What an item is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AttentionKind {
@@ -134,7 +134,7 @@ pub struct PausedWrites {
     /// The admin who paused them; absent when Starr did (`automatic`).
     paused_by: Option<String>,
     /// Starr paused them by itself: an active admin has no two-step
-    /// verification (spec 0005 M10 1, ADM-06).
+    /// verification.
     automatic: bool,
     /// Account writes: active admins still without two-step verification.
     admins_without_totp: Vec<String>,
@@ -188,7 +188,7 @@ pub struct AttentionItem {
     /// Since when it waits.
     since: Option<DateTime<Utc>>,
     /// About the private category while this session has not unlocked it:
-    /// names nothing (spec 0007 Q9 B); show "Private category · request #12".
+    /// names nothing; show "Private category · request #12".
     redacted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     request: Option<AdminRequest>,
@@ -265,11 +265,11 @@ pub struct AdminAttention {
     items: Vec<AttentionItem>,
 }
 
-/// Everything that needs an admin (spec 0008 F9), by section and oldest
-/// first: approvals, failed and stuck downloads, closed categories,
-/// account and library problems, paused writes with what they hold back,
-/// and the first-run checklist. Private items are neutral rows unless this
-/// session unlocked the private category (`redacted`).
+/// Everything that needs an admin, by section and oldest first: approvals,
+/// failed and stuck downloads, closed categories, account and library
+/// problems, paused writes with what they hold back, and the first-run
+/// checklist. Private items are neutral rows unless this session unlocked
+/// the private category (`redacted`).
 #[utoipa::path(get, path = "/api/v1/admin/attention", tag = "admin",
     responses(
         (status = 200, body = AdminAttention),
@@ -430,7 +430,7 @@ async fn closed_categories(
     Ok(())
 }
 
-/// Account provisioning that needs a hand (spec 0005 "needs you").
+/// Account provisioning that needs a hand.
 async fn accounts(state: &AppState, items: &mut Vec<AttentionItem>) -> Result<(), ApiError> {
     let a = account_attention(state).await?;
     for c in a.conflicts {
