@@ -78,7 +78,7 @@ migration NAME:
 build: web-build
     cargo build --release -p starr-server
 
-# ADR 0008: previous release image still serves login on the current schema.
+# Rollback compatibility: previous release image still serves login on the current schema.
 # Needs docker and `docker login ghcr.io`; uses a temp dir and port 7989.
 rollback-check:
     scripts/rollback-check.sh

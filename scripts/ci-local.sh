@@ -12,7 +12,7 @@
 #   audit       `just audit`: cargo-deny, cargo-audit, pnpm audit --prod
 #   migrations  committed migrations unchanged against the merge base with
 #               origin/main (CI's migrations-immutable)
-#   rollback    ADR 0008 rollback check (scripts/rollback-check.sh); needs a
+#   rollback    rollback compatibility check (scripts/rollback-check.sh); needs a
 #               running docker daemon and `docker login ghcr.io`. Without a
 #               daemon it is reported as SKIPPED and does not fail the run,
 #               unless CI_REQUIRE_ROLLBACK=1.

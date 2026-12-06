@@ -11,7 +11,7 @@
 *.db-shm
 *.db-wal
 
-# Local demo environment for UI work (spec 0008 Q23 C, ADR 0015): never committed
+# Local demo environment for UI work (fake services, placeholder data): never committed
 /scripts/demo/
 
 # Env / secrets
@@ -29,7 +29,7 @@ CLAUDE.local.md
 .idea/
 .vscode/
 
-# Maintainer-local working files (kept in a private companion repo)
+# Maintainer-local working files
 /.claude/
 /CLAUDE.md
 /docs/specs/

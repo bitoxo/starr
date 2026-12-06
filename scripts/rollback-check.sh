@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
-# Rollback compatibility check (ADR 0008): the previous release image must
-# still serve login on a database migrated by the current build.
+# Rollback compatibility check: the previous release image must still serve
+# login on a database migrated by the current build.
 #
 # 1. Starts the current build on a fresh data dir, completes setup through the
 #    API and creates an admin, a member with a password, an invitation and a
 #    Lidarr (unreachable, nothing is contacted) as the music source, a
 #    Navidrome (unreachable, a login credential) as its consume service, a
 #    Whisparr (unreachable) as the adult source and, written straight into the
-#    database after the current build stopped, adult scene requests (spec
-#    0007 slice 4: one waiting, one approved with its acquisition; neutral
-#    placeholders only).
+#    database after the current build stopped, adult scene requests (one
+#    waiting, one approved with its acquisition; neutral placeholders only).
 # 2. Starts the previous release image on that data dir.
 # 3. Fatal: container healthy, health endpoint, admin and member login,
-#    /api/v1/auth/me, the category list with the music source (ADR 0013) and
-#    the adult source (spec 0007 slice 3), and the request lists with the
-#    adult scene requests present (spec 0007 slice 4).
+#    /api/v1/auth/me, the category list with the music source and the
+#    adult source, and the request lists with the adult scene requests
+#    present.
 #    Non-fatal: a few list endpoints, printed as a summary.
 #
 # Environment:
@@ -171,8 +170,8 @@ status=$(req POST /invitations "$admin_jar" \
 expect 201 "$status" "create invitation"
 echo "invitation created"
 
-# A music source (spec 0006 slice 3): older releases must still list every
-# category with it. The URL points nowhere; its check simply fails.
+# A music source: older releases must still list every category with it.
+# The URL points nowhere; its check simply fails.
 status=$(req POST /services "$admin_jar" \
   '{"adapterType": "lidarr", "name": "Rollback Lidarr", "baseUrl": "http://127.0.0.1:9", "apiKey": "rollback-lidarr-key-0123456789"}')
 expect 202 "$status" "create Lidarr"
@@ -184,8 +183,8 @@ status=$(req PUT /categories/music/source/settings "$admin_jar" '{}')
 expect 200 "$status" "save music source settings"
 echo "Lidarr set as the music source"
 
-# Navidrome as music's consume service (spec 0006 slice 5): a login, not an
-# API key, and a type older releases do not know. Points nowhere as well.
+# Navidrome as music's consume service: a login, not an API key, and a type
+# older releases do not know. Points nowhere as well.
 status=$(req POST /services "$admin_jar" \
   '{"adapterType": "navidrome", "name": "Rollback Navidrome", "baseUrl": "http://127.0.0.1:9", "username": "starr", "password": "rollback-navidrome-pass"}')
 expect 202 "$status" "create Navidrome"
@@ -195,9 +194,8 @@ status=$(req POST /categories/music/roles "$admin_jar" \
 expect 201 "$status" "set Navidrome as music consume service"
 echo "Navidrome set as the music consume service"
 
-# Whisparr as the adult source (spec 0007 slice 3): a source role in a
-# category older releases have no source for. Points nowhere as well; the
-# category stays off.
+# Whisparr as the adult source: a source role in a category older releases
+# have no source for. Points nowhere as well; the category stays off.
 status=$(req POST /services "$admin_jar" \
   '{"adapterType": "whisparr", "name": "Rollback Whisparr", "baseUrl": "http://127.0.0.1:9", "apiKey": "rollback-whisparr-key-0123456789"}')
 expect 202 "$status" "create Whisparr"
@@ -215,7 +213,7 @@ wait "$server_pid" 2>/dev/null || true
 server_pid=
 ls "$data"
 
-# Adult scene requests (spec 0007 slice 4) as the current build stores them:
+# Adult scene requests as the current build stores them:
 # a scene keyed by its StashDB UUID, the member's waiting request and an
 # approved one with its acquisition at the Whisparr above. Written directly:
 # requesting through the API would need a StashDB, and nothing is contacted.
@@ -327,7 +325,7 @@ adult_source=$(jq -r '.[] | select(.category == "adult") | .source.adapterType' 
 [ "$adult_source" = whisparr ] || fail "GET /categories: adult source missing: $(head -c 500 "$work/body")"
 echo "ok   GET /categories (adult source whisparr)"
 
-# The request lists with adult scene requests present (spec 0007 slice 4):
+# The request lists with adult scene requests present:
 # the previous release leaves them out (it has no media kind for scenes) and
 # must not fail the whole list.
 for who_path in admin:/admin/requests admin:/admin/approvals admin:/admin/acquisitions \
