@@ -786,8 +786,8 @@ function SwitchSourceDialog({
 }
 
 /**
- * The operator statement: asked once when adult is switched on, again after
- * every switch-off. Members are never asked.
+ * The operator statement: asked once when adult is switched on, again after every switch-off.
+ * Members are never asked.
  */
 export function OperatorStatementDialog({
   open,

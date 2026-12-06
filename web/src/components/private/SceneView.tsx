@@ -32,16 +32,16 @@ import { availabilityState, cardState, stateLabel } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
 /*
- * The scene page: a YouTube-like watch layout. The image takes
- * at most 60 % of the width on the left; below it the title, date · running time, the studio
- * (logo tile) and performers (round, A6) and the description in a collapsible box. A sticky side
- * column holds the request card with its journey (shared with the detail overlay, A7) and "More
- * from <studio>". Below 1024 px it is one column with the request card right under the title.
- * The scene's backdrop is the ambient layer behind the page (A1). Entrance as in the overlay:
- * the image settles, the text blocks rise one after the other, nothing moves with reduced motion.
+ * The scene page: a YouTube-like watch layout. The image takes at most 60 % of the width on the
+ * left; below it the title, date · running time, the studio (logo tile) and performers (round, A6)
+ * and the description in a collapsible box. A sticky side column holds the request card with its
+ * journey (shared with the detail overlay, A7) and "More from <studio>". Below 1024 px it is one
+ * column with the request card right under the title. The scene's backdrop is the ambient layer
+ * behind the page (A1). Entrance as in the overlay: the image settles, the text blocks rise one
+ * after the other, nothing moves with reduced motion.
  *
- * Privacy: title and description are shown as text here only,
- * behind the gate; never in `document.title`, a URL, a toast or an `aria-live` region.
+ * Privacy: title and description are shown as text here only, behind the gate; never in
+ * `document.title`, a URL, a toast or an `aria-live` region.
  */
 
 const MEDIA_SIZES = '(min-width: 1024px) 60vw, 100vw'
@@ -316,8 +316,8 @@ function Performers({ performers }: { performers: PrivateRef[] }) {
 }
 
 /**
- * The description: plain text in a box, three lines until "Show more" (shown
- * only when the text is longer than that). Paragraphs follow the text's blank lines.
+ * The description: plain text in a box, three lines until "Show more" (shown only when the text is
+ * longer than that). Paragraphs follow the text's blank lines.
  */
 function Description({ text }: { text: string }) {
   const { t } = useTranslation('member')

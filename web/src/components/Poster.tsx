@@ -16,10 +16,10 @@ import { cardState, stateLabel } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
 /**
- * A cover through Starr's image proxy in its category's format: 2:3 for movies and series
- * (TMDB), 1:1 for albums and artists (Cover Art Archive; artists round), 16:9 for the private
- * category (its own proxy source, only inside `PrivateArea`). The one fallback tile stands in
- * while there is none, also when the archive has no cover for an album.
+ * A cover through Starr's image proxy in its category's format: 2:3 for movies and series (TMDB),
+ * 1:1 for albums and artists (Cover Art Archive; artists round), 16:9 for the private category (its
+ * own proxy source, only inside `PrivateArea`). The one fallback tile stands in while there is
+ * none, also when the archive has no cover for an album.
  */
 export function Cover({
   file,
@@ -104,12 +104,12 @@ export type RovingProps = {
 }
 
 /**
- * A title in a swimlane or result grid. The whole tile is one button that opens the detail
- * view. Focus and hover lift it with the Polaris ring (the lift only with motion
- * allowed). In a lane (`roving`) it is the cover alone, without a caption (A3): one
- * stop of the lane's roving tabindex named "Title (Year), state", with the chip on the cover not
- * a control of its own, so a lane stays one tab stop. In a grid it keeps a caption for
- * scanning (title, artist, category marker, year) and the chip opens the journey.
+ * A title in a swimlane or result grid. The whole tile is one button that opens the detail view.
+ * Focus and hover lift it with the Polaris ring (the lift only with motion allowed). In a lane
+ * (`roving`) it is the cover alone, without a caption (A3): one stop of the lane's roving tabindex
+ * named "Title (Year), state", with the chip on the cover not a control of its own, so a lane stays
+ * one tab stop. In a grid it keeps a caption for scanning (title, artist, category marker, year)
+ * and the chip opens the journey.
  */
 export function Poster({
   card,

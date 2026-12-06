@@ -205,7 +205,7 @@
   }
 
   /* Scrim under the hero copy (lower left), strong enough for 4.5:1 on any pixel behind the
-     copy column; measured per slice on the demo images. */
+     copy column; measured on representative posters. */
   .hero-scrim {
     background:
       linear-gradient(

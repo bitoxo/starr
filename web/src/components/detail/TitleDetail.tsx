@@ -545,8 +545,8 @@ function Details({
 
 /**
  * The Seasons tab: each season with its state and an "Episodes" disclosure; open ones can be
- * chosen. Gold only once something is chosen, "Everything is available" when nothing can be.
- * The list stays where it is after requesting.
+ * chosen. Gold only once something is chosen, "Everything is available" when nothing can be. The
+ * list stays where it is after requesting.
  */
 function Seasons({
   details,

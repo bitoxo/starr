@@ -51,12 +51,10 @@ const schema = z.object({ password })
 type Asking = { kind: 'activate' } | { kind: 'switch'; service: MyService }
 
 /**
- * My services: the member's media servers in member words,
- * with the server address for apps. "Activate" and "use my Starr password
- * here" ask for the current Starr password; the password goes to
- * Starr's worker sealed and is written into the accounts once.
- * One intro fits every card; each card says what it waits for, undecided
- * services included.
+ * My services: the member's media servers in member words, with the server address for apps.
+ * "Activate" and "use my Starr password here" ask for the current Starr password; the password goes
+ * to Starr's worker sealed and is written into the accounts once. One intro fits every card; each
+ * card says what it waits for, undecided services included.
  */
 export default function MyServicesPage() {
   const { t } = useTranslation('member')
@@ -133,9 +131,8 @@ export default function MyServicesPage() {
 }
 
 /**
- * The hint under a service's state. A server without an off switch
- * (Navidrome) is locked with a random password while the member is
- * suspended; the member's password unlocks it. A waiting
+ * The hint under a service's state. A server without an off switch (Navidrome) is locked with a
+ * random password while the member is suspended; the member's password unlocks it. A waiting
  * service says what the admin has to do.
  */
 function serviceHint(service: MyService, t: TFunction<'member'>): string {

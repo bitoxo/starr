@@ -7,10 +7,9 @@ import { notificationState, STATES, type StateTone } from '@/lib/states'
 type OpenInLink = components['schemas']['OpenInLink']
 
 /**
- * Where a member's notification leads: the request's row on
- * "Your requests", highlighted, with its title open in the detail overlay (`?title=`) when the
- * request names one. Private notifications (listed only while unlocked) stay under `/private`,
- * so nothing private reaches a URL elsewhere.
+ * Where a member's notification leads: the request's row on "Your requests", highlighted, with its
+ * title open in the detail overlay (`?title=`) when the request names one. Private notifications
+ * (listed only while unlocked) stay under `/private`, so nothing private reaches a URL elsewhere.
  */
 export function memberNotificationLink(
   n: Pick<Notification, 'kind' | 'category' | 'requestId'>,

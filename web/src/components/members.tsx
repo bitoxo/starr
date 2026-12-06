@@ -237,8 +237,8 @@ export function CopyLink({ url, label }: { url: string; label: string }) {
 }
 
 /**
- * Inline error with icon, for failed submits and loads. `focus`: takes focus when it appears, so
- * a failed form submit never leaves focus on the button or `<body>`.
+ * Inline error with icon, for failed submits and loads. `focus`: takes focus when it appears, so a
+ * failed form submit never leaves focus on the button or `<body>`.
  */
 export function ErrorNotice({ children, focus }: { children: ReactNode; focus?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)

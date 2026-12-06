@@ -130,9 +130,9 @@ function TabBar({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * The member tab bar below 1024 px: Discover (also on the
- * category pages), Search, Requests, Profile (with My services), and Private only while the
- * session has unlocked it — absent otherwise.
+ * The member tab bar below 1024 px: Discover (also on the category pages), Search, Requests,
+ * Profile (with My services), and Private only while the session has unlocked it — absent
+ * otherwise.
  */
 export function MemberTabBar({ privateOpen }: { privateOpen: boolean }) {
   const { t } = useTranslation()

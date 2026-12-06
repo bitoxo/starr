@@ -1,10 +1,10 @@
 /*
- * Flat tint from a cover (design README A1): the already loaded, same-origin
- * (proxied) cover is drawn into an 8×8 canvas, its pixels are averaged in OKLab (the circular
- * mean of OKLCH hue), and the colour is clamped to lightness ≤ 0.30 and chroma ≤ 0.08. The
- * surface then is `color-mix(in oklch, var(--tint) 22%, var(--night-1))`, which keeps every text
- * token at ≥ 4.5:1 (unit test). The colour lives in memory only: never stored, so nothing
- * sampled from a private cover outlives the page.
+ * Flat tint from a cover (design README A1): the already loaded, same-origin (proxied) cover is
+ * drawn into an 8×8 canvas, its pixels are averaged in OKLab (the circular mean of OKLCH hue), and
+ * the colour is clamped to lightness ≤ 0.30 and chroma ≤ 0.08. The surface then is `color-mix(in
+ * oklch, var(--tint) 22%, var(--night-1))`, which keeps every text token at ≥ 4.5:1 (unit test).
+ * The colour lives in memory only: never stored, so nothing sampled from a private cover outlives
+ * the page.
  */
 
 export type Oklch = { l: number; c: number; h: number }

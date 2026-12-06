@@ -2,9 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { useTranslation } from 'react-i18next'
 
 /*
- * What a view inside the detail overlay (A7) may set on the stage around it: the
- * ambient layer behind the dialog, state that outlives one view while the overlay is open, and
- * the overlay's own close.
+ * What a view inside the detail overlay (A7) may set on the stage around it: the ambient layer
+ * behind the dialog, state that outlives one view while the overlay is open, and the overlay's own
+ * close.
  */
 
 export type DetailStage = {
@@ -33,8 +33,8 @@ export function useDetailAmbient(src: string | null) {
 }
 
 /**
- * Like `useState`, but kept while the overlay is open: going from an artist to an album and
- * back finds the ticks and "Show all" as they were. Cleared when the overlay closes.
+ * Like `useState`, but kept while the overlay is open: going from an artist to an album and back
+ * finds the ticks and "Show all" as they were. Cleared when the overlay closes.
  */
 export function useDetailMemory<T>(key: string, initial: T): [T, (next: T) => void] {
   const stage = useContext(DetailStageContext)

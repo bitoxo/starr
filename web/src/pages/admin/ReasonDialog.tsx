@@ -25,8 +25,7 @@ import {
 import { cn } from '@/lib/utils'
 
 /**
- * Reject or revoke one or more requests with a reason the
- * members read.
+ * Reject or revoke one or more requests with a reason the members read.
  */
 export function ReasonDialog({
   action,

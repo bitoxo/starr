@@ -36,12 +36,10 @@ const MODE_TONE: Record<AccountPlan['writes']['mode'], StatusTone> = {
 }
 
 /**
- * Account writes of one media server: plan only until an
- * admin goes live with the plan in view; pause and resume; approve a plan that
- * waits (destructive cap, one-hour rule). Going live, resuming and approving
- * ask for the admin's password again and need two-factor
- * authentication for every active admin: until then the panel says
- * who lacks it and leads the admin to set it up.
+ * Account writes of one media server: plan only until an admin goes live with the plan in view;
+ * pause and resume; approve a plan that waits (destructive cap, one-hour rule). Going live,
+ * resuming and approving ask for the admin's password again and need two-factor authentication for
+ * every active admin: until then the panel says who lacks it and leads the admin to set it up.
  */
 export function AccountWritesPanel({
   plan,
@@ -266,8 +264,8 @@ function WhoLine({ plan }: { plan: AccountPlan }) {
 const COUNTS = ['enable', 'disable', 'libraries', 'delete'] as const
 
 /**
- * Confirmation before writes go out: what the run will execute (counts and
- * the first five steps), like resuming a paused source.
+ * Confirmation before writes go out: what the run will execute (counts and the first five steps),
+ * like resuming a paused source.
  */
 export function ConfirmPlanDialog({
   plan,

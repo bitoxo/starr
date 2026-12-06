@@ -18,9 +18,9 @@ import {
 } from '@/pages/member/privateRoutes'
 
 /*
- * Code splitting: the entry chunk holds the shell and Discover;
- * every other page is its own chunk, loaded on the first visit (the page shown so far stays
- * until it is there; on a cold start the boot skeleton shows).
+ * Code splitting: the entry chunk holds the shell and Discover; every other page is its own chunk,
+ * loaded on the first visit (the page shown so far stays until it is there; on a cold start the
+ * boot skeleton shows).
  */
 const page = (load: () => Promise<{ default: ComponentType }>) => async () => ({
   Component: (await load()).default,

@@ -41,10 +41,10 @@ import { cn } from '@/lib/utils'
 export type { ShellVariant } from '@/components/shell/AccountMenu'
 
 /*
- * The detail overlay is its own chunk: fetched when `?title=` first appears,
- * or quietly once the page is idle. It is mounted (closed) as soon as the chunk is there, so the
- * first open does not suspend (React holds a revealed Suspense boundary back for ~300 ms), and
- * stays mounted so it can close and give focus back.
+ * The detail overlay is its own chunk: fetched when `?title=` first appears, or quietly once the
+ * page is idle. It is mounted (closed) as soon as the chunk is there, so the first open does not
+ * suspend (React holds a revealed Suspense boundary back for ~300 ms), and stays mounted so it can
+ * close and give focus back.
  */
 const loadDetailView = () => import('@/components/DetailView')
 const DetailViewHost = lazy(() => loadDetailView().then((m) => ({ default: m.DetailViewHost })))
@@ -106,8 +106,8 @@ function AdminTag() {
 }
 
 /**
- * What waits for an admin: one count from the attention list for the sidebar
- * badge, the tab bar, the Inbox heading and counters, the bell and `document.title`.
+ * What waits for an admin: one count from the attention list for the sidebar badge, the tab bar,
+ * the Inbox heading and counters, the bell and `document.title`.
  */
 function useInboxCount(): number {
   return useAttention().data?.total ?? 0
@@ -118,8 +118,8 @@ function searchField(): HTMLInputElement | null {
 }
 
 /**
- * Single-key shortcuts: `[` toggles the sidebar, `/` jumps to the search field.
- * Ignored while typing, with modifiers, and when switched off in this browser (WCAG 2.1.4).
+ * Single-key shortcuts: `[` toggles the sidebar, `/` jumps to the search field. Ignored while
+ * typing, with modifiers, and when switched off in this browser (WCAG 2.1.4).
  */
 function useShellShortcuts(sidebar: SidebarState, variant: ShellVariant) {
   const enabled = useShortcutsEnabled()
@@ -171,8 +171,8 @@ function useFocusSearchOnArrival() {
 
 function MemberSidebarNav({ rail }: { rail: boolean }) {
   const { t } = useTranslation()
-  // The private area is in the menu only while this session has unlocked it:
-  // not rendered at all otherwise, not hidden.
+  // The private area is in the menu only while this session has unlocked it: not rendered at all
+  // otherwise, not hidden.
   const unlocked = useSession().me?.privateCategory?.unlocked === true
   const categories = (useDiscoverCategories().data ?? [])
     .filter((c) => c.discoverReady)
@@ -245,9 +245,8 @@ function AdminShell() {
 }
 
 /**
- * The shell: collapsible sidebar at ≥ 1024 px, top bar and bottom tab
- * bar below, the private gate's indicator and notice, the member-view strip, and per-route
- * `document.title`.
+ * The shell: collapsible sidebar at ≥ 1024 px, top bar and bottom tab bar below, the private gate's
+ * indicator and notice, the member-view strip, and per-route `document.title`.
  */
 function Frame({
   variant,

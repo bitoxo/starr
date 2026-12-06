@@ -17,8 +17,8 @@ import { cn } from '@/lib/utils'
 import { Actions } from './Actions'
 
 /**
- * A library no category maps: assign it to a category that watches in its
- * server, or say it belongs to none. Resolved in the row.
+ * A library no category maps: assign it to a category that watches in its server, or say it belongs
+ * to none. Resolved in the row.
  */
 export function LibraryActions({
   library,

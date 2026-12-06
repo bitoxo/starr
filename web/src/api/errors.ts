@@ -16,8 +16,8 @@ export class ApiError extends Error {
 export type Effect = components['schemas']['Effect']
 
 /**
- * The action has consequences the admin must agree to first (409 `*.confirm_required`):
- * nothing changed; send it again with `confirm` after naming the `effects`.
+ * The action has consequences the admin must agree to first (409 `*.confirm_required`): nothing
+ * changed; send it again with `confirm` after naming the `effects`.
  */
 export class ConfirmRequired extends ApiError {
   readonly effects: Effect[]

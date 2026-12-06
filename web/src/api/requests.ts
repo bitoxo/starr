@@ -16,8 +16,8 @@ export type DownloadStage = components['schemas']['DownloadStage']
 export type RequestRef = components['schemas']['RequestRef']
 export type CategoryName = components['schemas']['Category']
 
-// Display order; `satisfies` makes a new state from the API fail the
-// typecheck until it is listed here.
+// Display order; `satisfies` makes a new state from the API fail the typecheck until it is listed
+// here.
 const REQUEST_STATE_ORDER = {
   pending_approval: true,
   approved: true,

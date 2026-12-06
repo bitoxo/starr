@@ -9,11 +9,11 @@ import { searchPath } from '@/lib/privateNav'
 export const PRIVATE_DEBOUNCE_MS = 250
 
 /**
- * The header search inside the unlocked private area: the same pill as
- * the global search, but it searches scenes, performers and studios, live after 250 ms, and
- * shows its results on `/private/search?q=`. A new text drops the studio or performer filter.
- * Rendered only on `/private…` while unlocked; the text lives only in this component and in
- * URLs under `/private`, so leaving the area forgets it.
+ * The header search inside the unlocked private area: the same pill as the global search, but it
+ * searches scenes, performers and studios, live after 250 ms, and shows its results on
+ * `/private/search?q=`. A new text drops the studio or performer filter. Rendered only on
+ * `/private…` while unlocked; the text lives only in this component and in URLs under `/private`,
+ * so leaving the area forgets it.
  */
 export function PrivateSearchPill() {
   const { t } = useTranslation('member')

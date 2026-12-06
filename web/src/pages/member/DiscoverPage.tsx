@@ -34,9 +34,9 @@ function LaneSkeleton() {
 }
 
 /**
- * Discover: the hero "Bühne" with the mixed top 10, then a lane per category the
- * member may browse. Colour enters only from the hero's current title, as the ambient layer
- * behind the page (A1). The page's heading is for screen readers; the hero is the stage.
+ * Discover: the hero "Bühne" with the mixed top 10, then a lane per category the member may browse.
+ * Colour enters only from the hero's current title, as the ambient layer behind the page (A1). The
+ * page's heading is for screen readers; the hero is the stage.
  */
 export default function DiscoverPage() {
   const { t } = useTranslation(['member', 'common'])

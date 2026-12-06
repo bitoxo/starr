@@ -3,8 +3,8 @@ import { toast } from 'sonner'
 import { UndoToast } from '@/components/UndoToast'
 
 /**
- * Show an undo toast. Private actions pass an id starting with `private:` so the gate can drop
- * it on close, and a neutral message.
+ * Show an undo toast. Private actions pass an id starting with `private:` so the gate can drop it
+ * on close, and a neutral message.
  */
 export function showUndoToast({
   id,

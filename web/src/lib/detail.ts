@@ -2,8 +2,8 @@ import type { AlbumDetails, MyRequest, TitleDetails, TitleRef } from '@/api/disc
 import { ApiError } from '@/api/errors'
 
 /*
- * The logic behind the detail overlay (A7): where to watch, who made it, the
- * tracklist by disc, what the member can still withdraw, and how a missing title is told apart.
+ * The logic behind the detail overlay (A7): where to watch, who made it, the tracklist by disc,
+ * what the member can still withdraw, and how a missing title is told apart.
  */
 
 type Provider = TitleDetails['watchProviders'][number]

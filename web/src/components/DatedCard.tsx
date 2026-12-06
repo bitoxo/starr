@@ -11,11 +11,11 @@ import { cardState, stateLabel } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
 /**
- * A title of an "Upcoming" or "Out soon" lane: its exact day on the image
- * ("Fri, Nov 13"). Movies and series show their 16:9 backdrop, albums their cover. A backdrop
- * carries no title art, so those cards keep a caption (title, then genres); an album cover does,
- * so albums stay captionless like every lane cover (A3). The state chip sits on the image as on
- * every cover. One stop of the lane's roving tabindex.
+ * A title of an "Upcoming" or "Out soon" lane: its exact day on the image ("Fri, Nov 13"). Movies
+ * and series show their 16:9 backdrop, albums their cover. A backdrop carries no title art, so
+ * those cards keep a caption (title, then genres); an album cover does, so albums stay captionless
+ * like every lane cover (A3). The state chip sits on the image as on every cover. One stop of the
+ * lane's roving tabindex.
  */
 export function DatedCard({
   card,

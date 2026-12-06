@@ -7,9 +7,9 @@ import { toast } from 'sonner'
 const UNDO_MS = 8000
 
 /**
- * The toast after a reversible action: it says what happened and offers Undo for
- * 8 s. The time stops while the pointer is over it or focus is inside, so nobody loses the undo
- * while reaching for it. Undo restores the exact previous state (the caller's `onUndo`).
+ * The toast after a reversible action: it says what happened and offers Undo for 8 s. The time
+ * stops while the pointer is over it or focus is inside, so nobody loses the undo while reaching
+ * for it. Undo restores the exact previous state (the caller's `onUndo`).
  */
 export function UndoToast({
   toastId,

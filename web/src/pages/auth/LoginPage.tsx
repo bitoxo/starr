@@ -30,9 +30,9 @@ const ERROR_KEY: Record<string, ErrorKey> = {
 }
 
 /**
- * Why signing in failed. It takes focus when it appears, so screen readers hear it and
- * focus never drops to `<body>`; the next Tab goes on to the fields. The expired-login notice on
- * arrival keeps focus where the page puts it.
+ * Why signing in failed. It takes focus when it appears, so screen readers hear it and focus never
+ * drops to `<body>`; the next Tab goes on to the fields. The expired-login notice on arrival keeps
+ * focus where the page puts it.
  */
 function Failure({ code, focus = true }: { code: AuthErrorCode; focus?: boolean }) {
   const { t } = useTranslation('auth')

@@ -5,10 +5,10 @@ import { homePath, SECURITY_PATH, useNeedsSetup, useSession, type Role } from '@
 import { ShellSkeleton } from '@/components/shell/ShellSkeleton'
 
 /**
- * Renders the child routes only for `role`; everyone else goes to their own home.
- * Admins who must enroll TOTP first (`STARR_ADMIN_TOTP_REQUIRED`) only see the
- * security page: the server refuses every other admin API until then. While the session is still
- * loading, the shell's skeleton stands in, so the page never starts blank.
+ * Renders the child routes only for `role`; everyone else goes to their own home. Admins who must
+ * enroll TOTP first (`STARR_ADMIN_TOTP_REQUIRED`) only see the security page: the server refuses
+ * every other admin API until then. While the session is still loading, the shell's skeleton stands
+ * in, so the page never starts blank.
  */
 export function RequireRole({ role }: { role: Exclude<Role, 'none'> }) {
   const session = useSession()
@@ -26,9 +26,9 @@ export function RequireRole({ role }: { role: Exclude<Role, 'none'> }) {
 const SETUP_PATH = '/setup'
 
 /**
- * Signed-in accounts don't see login/setup again: they go on to a valid `?next=` or home, and
- * after first-run setup to the Inbox's setup checklist. Signed-out visitors
- * land on setup while no admin exists (first run) and on login afterwards.
+ * Signed-in accounts don't see login/setup again: they go on to a valid `?next=` or home, and after
+ * first-run setup to the Inbox's setup checklist. Signed-out visitors land on setup while no admin
+ * exists (first run) and on login afterwards.
  */
 export function GuestOnly() {
   const session = useSession()

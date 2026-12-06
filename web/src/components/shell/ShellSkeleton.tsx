@@ -8,9 +8,9 @@ import { useMediaQuery, WIDE } from './useSidebar'
 const block = 'rounded-card bg-night-2/70 motion-safe:animate-pulse'
 
 /**
- * The shell's shape while `/auth/me` is still on its way: sidebar or top and tab bar, a search line and a lane of covers, so the page never starts
- * blank and nothing jumps when the real shell arrives. No router hooks: it also stands in while
- * the first route loads.
+ * The shell's shape while `/auth/me` is still on its way: sidebar or top and tab bar, a search line
+ * and a lane of covers, so the page never starts blank and nothing jumps when the real shell
+ * arrives. No router hooks: it also stands in while the first route loads.
  */
 export function ShellSkeleton({ variant }: { variant: 'member' | 'admin' }) {
   const { t } = useTranslation()

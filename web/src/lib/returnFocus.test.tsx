@@ -64,8 +64,8 @@ describe('dialogs give focus back', () => {
 })
 
 describe('Esc closes every dialog', () => {
-  // A dialog that swallows Esc (the one-time link dialogs did) is the exception the audit
-  // found; none may prevent it. Popovers may still look at the key without preventing it.
+  // A dialog that swallows Esc (the one-time link dialogs did) was the exception; none may prevent
+  // it. Popovers may still look at the key without preventing it.
   const sources = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/*.test.tsx'], {
     query: '?raw',
     import: 'default',

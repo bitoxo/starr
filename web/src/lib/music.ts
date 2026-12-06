@@ -27,8 +27,8 @@ export function discographyGroups(
 export type SearchGroup = 'video' | 'artist' | 'album'
 
 /**
- * Search results by kind: movies and series together, then artists, then
- * albums. Empty groups are left out.
+ * Search results by kind: movies and series together, then artists, then albums. Empty groups are
+ * left out.
  */
 export function searchGroups(cards: TitleCard[]): [SearchGroup, TitleCard[]][] {
   const groupOf = (card: TitleCard): SearchGroup =>

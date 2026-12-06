@@ -44,8 +44,8 @@ import { cn } from '@/lib/utils'
 import { createMemberSchema } from '@/lib/validation'
 
 /*
- * Members: search, status and sort in the URL with a way to clear them, both request
- * modes labelled, created date; the list is filtered in the browser (a household's members fit).
+ * Members: search, status and sort in the URL with a way to clear them, both request modes
+ * labelled, created date; the list is filtered in the browser (a household's members fit).
  */
 
 const STATUSES = ['active', 'suspended', 'retired'] as const satisfies MemberStatus[]

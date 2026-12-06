@@ -99,8 +99,8 @@ export default function NotificationsSettingsPage() {
   const errorMessage = useApiErrorMessage()
   const email = channels.data?.find((c) => c.kind === 'email')
   const hooks = channels.data?.filter((c) => c.kind !== 'email') ?? []
-  // One save model: every channel saves with its own button; leaving with unsaved
-  // changes in any of them asks first (one guard per page).
+  // One save model: every channel saves with its own button; leaving with unsaved changes in any of
+  // them asks first (one guard per page).
   const [dirty, setDirty] = useState<ReadonlySet<string>>(new Set())
   const reportDirty = useCallback((key: string, isDirty: boolean) => {
     setDirty((current) => {
@@ -204,9 +204,9 @@ function useFailureReason() {
 }
 
 /**
- * Outcome of the last delivery or test: only the outcome, the on/off state is the
- * switch's alone; on failure the reason in words and the technical text collapsed, shown also
- * while the channel is off so a failed test is never "shown on the channel" without a trace.
+ * Outcome of the last delivery or test: only the outcome, the on/off state is the switch's alone;
+ * on failure the reason in words and the technical text collapsed, shown also while the channel is
+ * off so a failed test is never "shown on the channel" without a trace.
  */
 function ChannelStatus({ channel }: { channel: Channel }) {
   const { t } = useTranslation('admin')

@@ -6,8 +6,8 @@ import { Label } from '@/components/ui/label'
 import type { ValidationKey } from '@/lib/validation'
 
 /**
- * " (required)" after a label: required inputs say so up front and are
- * checked on submit with the error at the field, instead of a silently disabled button.
+ * " (required)" after a label: required inputs say so up front and are checked on submit with the
+ * error at the field, instead of a silently disabled button.
  */
 export function RequiredMark() {
   const { t } = useTranslation()

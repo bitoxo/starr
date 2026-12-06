@@ -37,9 +37,9 @@ import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
 /*
- * `/private/requests` and `/private/following`: the private
- * category's requests and follows on their own pages inside the area; they never appear under
- * the general Requests. Copy is about scenes, toasts are neutral and private.
+ * `/private/requests` and `/private/following`: the private category's requests and follows on
+ * their own pages inside the area; they never appear under the general Requests. Copy is about
+ * scenes, toasts are neutral and private.
  */
 
 // The same state groups as the general Requests page: actionable first.

@@ -84,8 +84,8 @@ const editSchema = z.object({
 type FormValues = z.infer<typeof addSchema>
 
 /**
- * The add form checks everything at once: the key or login the chosen type takes is
- * required here too, so all missing fields show together.
+ * The add form checks everything at once: the key or login the chosen type takes is required here
+ * too, so all missing fields show together.
  */
 function addSchemaFor(types: ServiceType[]) {
   return addSchema.superRefine((values, ctx) => {
@@ -735,8 +735,8 @@ export function CheckResult({
 }
 
 /**
- * Removing a service: names every category role it plays and, while it plays one, asks
- * for its name to be typed.
+ * Removing a service: names every category role it plays and, while it plays one, asks for its name
+ * to be typed.
  */
 export function DeleteServiceDialog({
   service,

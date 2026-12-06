@@ -3,13 +3,13 @@ import { type FocusEvent, type PointerEvent, useEffect, useState } from 'react'
 import { isKeyboardFocus } from '@/lib/media'
 
 /*
- * Carousel state (A5, WCAG 2.2.2): which slide shows, and whether it may move on by
- * itself. It auto-advances only while nobody is looking at it closely: it pauses while a mouse
- * hovers it, while keyboard focus is inside, while the tab is hidden, while the page holds it (a detail
- * view is open over it) and after the user pressed pause; under reduced motion it never moves
- * by itself. The dwell itself is the progress bar's CSS animation, whose end calls `advance`, so
- * the bar and the switch can never drift apart. Any move restarts the dwell (`cycle`). The
- * slides' live region is off while it rotates and polite otherwise (WAI-ARIA APG carousel).
+ * Carousel state (A5, WCAG 2.2.2): which slide shows, and whether it may move on by itself. It
+ * auto-advances only while nobody is looking at it closely: it pauses while a mouse hovers it,
+ * while keyboard focus is inside, while the tab is hidden, while the page holds it (a detail view
+ * is open over it) and after the user pressed pause; under reduced motion it never moves by itself.
+ * The dwell itself is the progress bar's CSS animation, whose end calls `advance`, so the bar and
+ * the switch can never drift apart. Any move restarts the dwell (`cycle`). The slides' live region
+ * is off while it rotates and polite otherwise (WAI-ARIA APG carousel).
  */
 
 export function useCarousel(

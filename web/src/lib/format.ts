@@ -1,11 +1,10 @@
 import i18n from 'i18next'
 
 /*
- * Every date, time, number and duration the UI shows goes through here:
- * `Intl` in the **active i18n language**, so an English UI never shows German dates
- * or "3,5 TB" because of the browser. Only the hour cycle (24 h or 12 h) follows the user's own
- * convention, read from the browser locale. A test keeps `toLocaleString()` and own `Intl`
- * formatters out of every other file.
+ * Every date, time, number and duration the UI shows goes through here: `Intl` in the **active i18n
+ * language**, so an English UI never shows German dates or "3,5 TB" because of the browser. Only
+ * the hour cycle (24 h or 12 h) follows the user's own convention, read from the browser locale. A
+ * test keeps `toLocaleString()` and own `Intl` formatters out of every other file.
  */
 
 /** The language the UI is shown in. */

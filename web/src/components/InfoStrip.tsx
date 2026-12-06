@@ -11,12 +11,11 @@ import { Button } from '@/components/ui/button'
 import { cardState } from '@/lib/states'
 
 /**
- * Info strip (A3; keyboard and touch): under a lane, the lane's current cover
- * with its image, title, facts (artist for albums), a two-line synopsis and the same two
- * actions as the preview card, which follow the lane in the tab order: an available title opens
- * in its media server (gold, the strip's one action), else Request or the state chip; then
- * Details. `onOpen` opens the detail view from the lane's cover, so focus comes back to the
- * cover when it closes.
+ * Info strip (A3; keyboard and touch): under a lane, the lane's current cover with its image,
+ * title, facts (artist for albums), a two-line synopsis and the same two actions as the preview
+ * card, which follow the lane in the tab order: an available title opens in its media server (gold,
+ * the strip's one action), else Request or the state chip; then Details. `onOpen` opens the detail
+ * view from the lane's cover, so focus comes back to the cover when it closes.
  */
 export function InfoStrip({
   card,

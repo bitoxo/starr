@@ -25,11 +25,11 @@ import { useTitleSheet } from '@/lib/useTitleSheet'
 import { cn } from '@/lib/utils'
 
 /*
- * Hero "Bühne" (A4, A5): the mixed top 10 of trending movies and series, one
- * full-bleed backdrop at a time. At ≥ 1024 px the slides cross-fade in one place and the copy
- * sits on the image's scrim; below, the copy sits under a 16:9 image and the slides are a native
- * scroll-snap row for swiping (no scroll hijacking). The hero pulls itself up under the
- * shell's search row, so the image starts at the top of the page.
+ * Hero "Bühne" (A4, A5): the mixed top 10 of trending movies and series, one full-bleed backdrop at
+ * a time. At ≥ 1024 px the slides cross-fade in one place and the copy sits on the image's scrim;
+ * below, the copy sits under a 16:9 image and the slides are a native scroll-snap row for swiping
+ * (no scroll hijacking). The hero pulls itself up under the shell's search row, so the image starts
+ * at the top of the page.
  */
 
 /** The hero's height at ≥ 1024 px: 62 vh (max 620 px) below the search row it reaches under. */
@@ -366,8 +366,8 @@ function Slide({
   const { t } = useTranslation('member')
   const detailsButton = useRef<HTMLButtonElement>(null)
   const state = cardState(item)
-  // Available or partly available: the hero offers no request then (further seasons are chosen
-  // in the detail view), so opening it is the slide's one gold action (A4, amended 2026-11-07).
+  // Available or partly available: the hero offers no request then (further seasons are chosen in
+  // the detail view), so opening it is the slide's one gold action (A4).
   const ready = state?.key === 'available' || state?.key === 'partlyAvailable'
   const openIn = ready ? details?.openIn[0] : undefined
   return (

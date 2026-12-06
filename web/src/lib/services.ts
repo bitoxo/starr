@@ -32,8 +32,8 @@ export function serviceErrorKey(code: string): `services.errors.${ServiceErrorKe
 }
 
 /**
- * The intro of My services: one sentence that fits every card below. What the member
- * has to do comes first (activate, switch an old password), then what is not ready yet.
+ * The intro of My services: one sentence that fits every card below. What the member has to do
+ * comes first (activate, switch an old password), then what is not ready yet.
  */
 export type ServicesIntro = 'empty' | 'ready' | 'suspended' | 'activate' | 'oldPassword' | 'notYet'
 
@@ -47,8 +47,8 @@ export function servicesIntro(states: MyServiceState[]): ServicesIntro {
 }
 
 /**
- * An example address per service type, with its usual port; public services
- * (TMDB, MusicBrainz, StashDB) bring their own default from the API instead.
+ * An example address per service type, with its usual port; public services (TMDB, MusicBrainz,
+ * StashDB) bring their own default from the API instead.
  */
 const EXAMPLE_URL: Record<string, string> = {
   radarr: 'http://radarr:7878',

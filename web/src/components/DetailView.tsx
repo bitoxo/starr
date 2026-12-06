@@ -15,10 +15,10 @@ import { useTitleSheet } from '@/lib/useTitleSheet'
 import { cn } from '@/lib/utils'
 
 /*
- * The detail overlay (A7): one modal dialog for movies, series,
- * albums and artists, opened by `?title=<kind>-<id>` over whatever page is showing. Back or Esc
- * closes it and focus goes back to the poster that opened it (the page heading after a deep
- * link). Below 1024 px it fills the screen. The page underneath keeps its scroll and lanes.
+ * The detail overlay (A7): one modal dialog for movies, series, albums and artists, opened by
+ * `?title=<kind>-<id>` over whatever page is showing. Back or Esc closes it and focus goes back to
+ * the poster that opened it (the page heading after a deep link). Below 1024 px it fills the
+ * screen. The page underneath keeps its scroll and lanes.
  */
 
 /** Renders the detail overlay for whatever `?title=` names (member shell). */

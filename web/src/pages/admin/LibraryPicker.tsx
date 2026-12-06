@@ -29,9 +29,8 @@ import { cn } from '@/lib/utils'
 type Consumer = CategorySettings['consumers'][number]
 
 /**
- * The libraries of one media server that belong to a category:
- * mapped ones as a list, a hint while none are mapped, and a dialog to
- * pick from the server's library list.
+ * The libraries of one media server that belong to a category: mapped ones as a list, a hint while
+ * none are mapped, and a dialog to pick from the server's library list.
  */
 export function RoleLibraries({
   category,

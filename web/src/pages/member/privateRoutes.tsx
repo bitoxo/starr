@@ -1,9 +1,9 @@
 import { lazy } from 'react'
 
 /*
- * The private pages render only inside an open area (`PrivateLayout`, under its Suspense), so
- * their chunk is fetched only once the area is open: a closed or absent area requests nothing a
- * plain "not found" would not.
+ * The private pages render only inside an open area (`PrivateLayout`, under its Suspense), so their
+ * chunk is fetched only once the area is open: a closed or absent area requests nothing a plain
+ * "not found" would not.
  */
 const privatePages = () => import('@/pages/member/PrivatePages')
 const privateRequests = () => import('@/pages/member/PrivateRequestsPage')

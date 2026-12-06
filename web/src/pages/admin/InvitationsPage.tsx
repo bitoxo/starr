@@ -271,8 +271,8 @@ function CreateInvitationDialog({
   }
 
   const onSubmit = handleSubmit(async (values) => {
-    // Naming existing accounts adopts them: the server asks for a fresh
-    // elevation and the action runs again after it.
+    // Naming existing accounts adopts them: the server asks for a fresh elevation and the action
+    // runs again after it.
     const result = await elevation
       .run(() =>
         create.mutateAsync({

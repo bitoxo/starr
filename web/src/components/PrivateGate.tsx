@@ -11,9 +11,9 @@ import { gateClosedOf } from '@/lib/privateGate'
 import { cn } from '@/lib/utils'
 
 /*
- * The private gate in the shell: a quiet indicator "Private open until 21:14" with "Close" while the session has
- * unlocked the category, a live region that says when it opens or closes, and the neutral
- * notice after the client closed it. Nothing of it is rendered while locked.
+ * The private gate in the shell: a quiet indicator "Private open until 21:14" with "Close" while
+ * the session has unlocked the category, a live region that says when it opens or closes, and the
+ * neutral notice after the client closed it. Nothing of it is rendered while locked.
  */
 
 /** The session's unlock: `null` while locked or for accounts that may not unlock it. */

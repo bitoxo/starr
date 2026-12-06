@@ -24,12 +24,11 @@ import { availabilityState, stateLabel } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
 /*
- * The private scene grid: large 16:9 thumbnails with a duration
- * badge and the state chip, a caption below (title, studio · performers, date). The grid is one
- * tab stop (roving tabindex in two dimensions). Where scenes can be requested, each new scene
- * has a checkbox on its thumbnail, first in the DOM; Space on a focused scene toggles it, Esc
- * clears the selection, and a sticky bar says "n / 20" and requests them together. Render only
- * inside `PrivateArea`.
+ * The private scene grid: large 16:9 thumbnails with a duration badge and the state chip, a caption
+ * below (title, studio · performers, date). The grid is one tab stop (roving tabindex in two
+ * dimensions). Where scenes can be requested, each new scene has a checkbox on its thumbnail, first
+ * in the DOM; Space on a focused scene toggles it, Esc clears the selection, and a sticky bar says
+ * "n / 20" and requests them together. Render only inside `PrivateArea`.
  */
 
 export const SCENE_GRID =

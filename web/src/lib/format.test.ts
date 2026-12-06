@@ -137,8 +137,8 @@ describe('deviceLabel', () => {
 })
 
 describe('no locale formatting outside format.ts', () => {
-  // Every date, number and duration goes through format.ts, so nothing can pick the
-  // browser locale by accident ("no toLocaleString() without the language").
+  // Every date, number and duration goes through format.ts, so nothing can pick the browser locale
+  // by accident ("no toLocaleString() without the language").
   const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx}'], {
     query: '?raw',
     import: 'default',

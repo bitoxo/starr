@@ -231,7 +231,7 @@ describe('Hero "Bühne" (A4, A5)', () => {
     expect(await within(plaque).findByText('in Wohnzimmer')).toBeTruthy()
     const link = within(current()).getByRole('link', { name: /Open in Wohnzimmer/ })
     expect(link.getAttribute('href')).toBe('https://jf/3')
-    // Nothing to request: opening it is the slide's one gold action (A4, amended 2026-11-07).
+    // Nothing to request: opening it is the slide's one gold action (A4).
     expect(link.className).toContain('bg-polaris')
     expect(within(current()).queryByRole('button', { name: 'Request' })).toBeNull()
     expect(within(current()).getByRole('button', { name: 'Details' }).className).not.toContain(

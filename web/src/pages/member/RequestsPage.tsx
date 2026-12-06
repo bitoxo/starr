@@ -239,9 +239,9 @@ function TitleWithYear({ title, year }: { title: string; year?: number | null })
 }
 
 /**
- * `?request=<id>`: the row a notification points to is marked, and focused once per
- * page visit: not again after a filter change remounts it, and not while the detail overlay
- * over it is open (the overlay has focus; the row gets it once the overlay closes).
+ * `?request=<id>`: the row a notification points to is marked, and focused once per page visit: not
+ * again after a filter change remounts it, and not while the detail overlay over it is open (the
+ * overlay has focus; the row gets it once the overlay closes).
  */
 function useRowHighlight() {
   const [id] = useUrlState('request', ID, 0)
@@ -377,17 +377,17 @@ function JourneyBar({ view, step }: { view: StateView; step: number }) {
 }
 
 /**
- * Every row's grid, requests and follows alike "uniform rows": one
- * 48 × 72 thumb slot, title and meta, the state (chip over one detail line), and one fixed
- * action column. Phone: the thumb beside title and state, the actions in a row below them.
+ * Every row's grid, requests and follows alike: one 48 × 72 thumb slot, title and meta, the state
+ * (chip over one detail line), and one fixed action column. Phone: the thumb beside title and
+ * state, the actions in a row below them.
  */
 const ROW =
   'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2 border-b border-line py-4 md:grid-cols-[auto_minmax(0,1.15fr)_minmax(0,1fr)_19rem] md:gap-x-5'
 
 /**
- * The thumb slot, 48 × 72 in every row: a 2:3 poster fills it, a square music cover sits
- * centred in it, so titles start on the same x in every section. A pointer shortcut to the
- * row's one link, hidden from assistive technology.
+ * The thumb slot, 48 × 72 in every row: a 2:3 poster fills it, a square music cover sits centred in
+ * it, so titles start on the same x in every section. A pointer shortcut to the row's one link,
+ * hidden from assistive technology.
  */
 function Thumb({
   onClick,
@@ -1044,9 +1044,9 @@ function PhaseSection({
 }
 
 /**
- * Movies, series and music, grouped by phase: on its way, waiting for approval, ready to watch, then the closed ones
- * collapsed; jump links with counts on top. The category lives in the URL (`?category=`);
- * `?request=` marks the row a notification points to and opens "Closed" for it.
+ * Movies, series and music, grouped by phase: on its way, waiting for approval, ready to watch,
+ * then the closed ones collapsed; jump links with counts on top. The category lives in the URL
+ * (`?category=`); `?request=` marks the row a notification points to and opens "Closed" for it.
  */
 function AllRequests({
   requests,

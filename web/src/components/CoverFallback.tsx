@@ -2,9 +2,9 @@ import { type Category, CategoryDot } from '@/components/CategoryDot'
 import { cn } from '@/lib/utils'
 
 /**
- * The one stand-in for a missing or broken image, in every shape (A3):
- * `night-2` tile, the category dot, the title in the display face, line-clamped, and the full
- * title as a tooltip. `compact` for small tiles (thumbnails, 16:9 scenes).
+ * The one stand-in for a missing or broken image, in every shape (A3): `night-2` tile, the category
+ * dot, the title in the display face, line-clamped, and the full title as a tooltip. `compact` for
+ * small tiles (thumbnails, 16:9 scenes).
  */
 export function CoverFallback({
   title,

@@ -5,11 +5,11 @@ import { STATES, stateLabel, type StateTone, type StateView } from '@/lib/states
 import { cn } from '@/lib/utils'
 
 /*
- * Status plaque (A4): in the hero the state is
- * not a small chip beside 44 px buttons but a borderless plaque of the same height: an icon
- * circle in the state's tone (while downloading a ring with the percentage) and two lines, the
- * state from the one state table and a detail ("in Jellyfin since Nov 3", "requested Nov 2",
- * "62% downloaded"). Only what the API says: without a detail it is one line.
+ * Status plaque (A4): in the hero the state is not a small chip beside 44 px buttons but a
+ * borderless plaque of the same height: an icon circle in the state's tone (while downloading a
+ * ring with the percentage) and two lines, the state from the one state table and a detail ("in
+ * Jellyfin since Nov 3", "requested Nov 2", "62% downloaded"). Only what the API says: without a
+ * detail it is one line.
  */
 
 /** The state's colour as `--c` (the same tones as its chip). */

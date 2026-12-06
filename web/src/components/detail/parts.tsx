@@ -23,8 +23,8 @@ import type { StateView } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
 /*
- * Building blocks the four detail views share (A7): the header, the tabs, the request
- * card with its inline journey, the one follow switch, fact lists and the selection bar.
+ * Building blocks the four detail views share (A7): the header, the tabs, the request card with its
+ * inline journey, the one follow switch, fact lists and the selection bar.
  */
 
 type OpenInLink = components['schemas']['OpenInLink']
@@ -270,9 +270,9 @@ export function Monogram({ name, className }: { name: string; className?: string
 
 /**
  * The request card (A7): where the title stands as one chip, a sentence, the one Polaris action
- * (Request, Open in …), the journey inline, "Withdraw request" while allowed
- * and the follow switch. `cardRef` is where focus goes when the action it was on gives way. The
- * scene page shares it with its own `withdraw`.
+ * (Request, Open in …), the journey inline, "Withdraw request" while allowed and the follow switch.
+ * `cardRef` is where focus goes when the action it was on gives way. The scene page shares it with
+ * its own `withdraw`.
  */
 export function RequestCard({
   target,
@@ -435,8 +435,8 @@ export function TrailerLink({ url }: { url: string }) {
 }
 
 /**
- * The one follow control: a switch for a series' new seasons or an artist's new
- * albums. `ended` softens it: hidden for an ended series nobody follows, a note when followed.
+ * The one follow control: a switch for a series' new seasons or an artist's new albums. `ended`
+ * softens it: hidden for an ended series nobody follows, a note when followed.
  */
 export function FollowSwitch({
   titleRef,
@@ -505,9 +505,9 @@ export function FollowSwitch({
 }
 
 /**
- * The bar under a selectable list (seasons, albums): a hint until something is chosen,
- * then the gold request action; "Everything is available" when nothing can be chosen. It sticks
- * to the bottom of the view while the list scrolls.
+ * The bar under a selectable list (seasons, albums): a hint until something is chosen, then the
+ * gold request action; "Everything is available" when nothing can be chosen. It sticks to the
+ * bottom of the view while the list scrolls.
  */
 export function SelectionBar({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (

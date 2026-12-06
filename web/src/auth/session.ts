@@ -5,8 +5,8 @@ import { queryClient } from '@/api/queryClient'
 import type { components } from '@/api/schema'
 
 /**
- * The signed-in account, from `GET /api/v1/auth/me` (cookie session).
- * `pending` is true until the first answer arrives; guards render nothing then.
+ * The signed-in account, from `GET /api/v1/auth/me` (cookie session). `pending` is true until the
+ * first answer arrives; guards render nothing then.
  */
 export type Role = 'admin' | 'member' | 'none'
 

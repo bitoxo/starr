@@ -8,8 +8,8 @@ const DEBOUNCE_MS = 300
 
 /**
  * Global search for members: a pill that searches as you type and shows results on `/search`.
- * Search ignores the relevance settings but, like Discover, covers only categories that are
- * set up for the member.
+ * Search ignores the relevance settings but, like Discover, covers only categories that are set up
+ * for the member.
  */
 export function SearchPill() {
   const { t } = useTranslation('member')

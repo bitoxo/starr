@@ -12,9 +12,9 @@ import { cn } from '@/lib/utils'
 import { NotFound } from '@/pages/ErrorPage'
 
 /**
- * Layout of every private route: the gate decides whether the area exists at all. While the
- * session has not unlocked it, nothing is asked and the page is the shell's own "not found",
- * byte for byte: no loading state or request tells the area apart.
+ * Layout of every private route: the gate decides whether the area exists at all. While the session
+ * has not unlocked it, nothing is asked and the page is the shell's own "not found", byte for byte:
+ * no loading state or request tells the area apart.
  */
 export function PrivateLayout() {
   const unlocked = useSession().me?.privateCategory?.unlocked === true

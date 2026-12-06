@@ -47,8 +47,8 @@ export default function AdminsPage() {
   const [removing, setRemoving] = useState<Admin | null>(null)
   const [suspending, setSuspending] = useState<Admin | null>(null)
   const [sort, setSort] = useUrlSort()
-  // Adding, suspending, reactivating and removing admins needs a fresh re-authentication: asked before
-  // the action's dialog opens.
+  // Adding, suspending, reactivating and removing admins needs a fresh re-authentication: asked
+  // before the action's dialog opens.
   const elevated = useEnsureElevated()
   const onError = (error: unknown) => toast.error(errorMessage(error))
 

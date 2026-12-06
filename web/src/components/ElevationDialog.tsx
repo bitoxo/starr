@@ -27,9 +27,8 @@ const withoutCode = z.object({ password, code: z.string() })
 type Values = z.infer<typeof withCode>
 
 /**
- * Re-authentication for actions that need it. Used through
- * `useElevation` (`@/lib/elevation`), which opens it on
- * `auth.elevation_required` and runs the action again afterwards.
+ * Re-authentication for actions that need it. Used through `useElevation` (`@/lib/elevation`),
+ * which opens it on `auth.elevation_required` and runs the action again afterwards.
  */
 export function ElevationDialog({
   open,

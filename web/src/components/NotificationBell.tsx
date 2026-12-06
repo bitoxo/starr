@@ -42,9 +42,9 @@ const TONE_DOT = {
 } as const
 
 /**
- * The bell with the unread count; opens the stream as a popover. `icon` is the round button of
- * the top bar, `row` the labelled sidebar item, `rail` its icon-only form with a tooltip. The
- * admin bell counts what needs an admin, the same number as the Inbox.
+ * The bell with the unread count; opens the stream as a popover. `icon` is the round button of the
+ * top bar, `row` the labelled sidebar item, `rail` its icon-only form with a tooltip. The admin
+ * bell counts what needs an admin, the same number as the Inbox.
  */
 export function NotificationBell({
   scope,
@@ -317,9 +317,9 @@ function useRequestsById(): Map<number, MyRequest> {
 }
 
 /**
- * One member notification: the whole row is one link to the title
- * over its highlighted request row (or the row only, or My services), with the request's cover;
- * ready ones offer "Open in …" for each server it is in.
+ * One member notification: the whole row is one link to the title over its highlighted request row
+ * (or the row only, or My services), with the request's cover; ready ones offer "Open in …" for
+ * each server it is in.
  */
 function MemberNotificationItem({
   n,
@@ -441,8 +441,8 @@ function MemberBellList({ onNavigate }: { onNavigate: () => void }) {
   const unread = stream.data?.unread ?? 0
   const focused = useRef(false)
 
-  // Focus the first notification once there is one; until then the heading, so focus stays in
-  // the popover.
+  // Focus the first notification once there is one; until then the heading, so focus stays in the
+  // popover.
   useEffect(() => {
     if (focused.current) return
     const first = list.current?.querySelector<HTMLElement>('a[data-notification]')
@@ -504,8 +504,8 @@ function MemberBellList({ onNavigate }: { onNavigate: () => void }) {
 }
 
 /**
- * `/profile/notifications`: the member's whole stream, page by page. "Show older"
- * loads the next page and moves focus to its first notification.
+ * `/profile/notifications`: the member's whole stream, page by page. "Show older" loads the next
+ * page and moves focus to its first notification.
  */
 export function NotificationHistory() {
   const { t } = useTranslation()

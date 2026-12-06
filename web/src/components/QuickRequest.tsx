@@ -10,11 +10,11 @@ import { Button } from '@/components/ui/button'
 import { cardState, type StateView } from '@/lib/states'
 
 /**
- * The one action of a focused title (hero, preview card, info strip; A3, A4): its
- * state chip once it has one, else Request in Polaris (one gold per focused context). Movies
- * and albums are requested at once; a series opens its detail view to choose seasons. Nothing
- * while the category takes no requests. The request is a member's own and never private here:
- * Discover and search show no private titles.
+ * The one action of a focused title (hero, preview card, info strip; A3, A4): its state chip once
+ * it has one, else Request in Polaris (one gold per focused context). Movies and albums are
+ * requested at once; a series opens its detail view to choose seasons. Nothing while the category
+ * takes no requests. The request is a member's own and never private here: Discover and search show
+ * no private titles.
  */
 export function QuickRequest({
   card,

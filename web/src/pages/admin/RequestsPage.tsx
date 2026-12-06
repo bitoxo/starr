@@ -55,11 +55,11 @@ import { useCategoryLabel } from './inbox/items'
 import { ReasonDialog } from './ReasonDialog'
 
 /*
- * Requests and Downloads: both on the shared DataTable with search, filters,
- * sort and the count in the URL, one link per row, the member linked to their page, stacked
- * cards below 768 px, and bulk actions that depend on what is chosen. The
- * request detail has an action bar per state. Search text is kept in the URL only while
- * the private category is locked, so no private term lands in a URL outside `/private`.
+ * Requests and Downloads: both on the shared DataTable with search, filters, sort and the count in
+ * the URL, one link per row, the member linked to their page, stacked cards below 768 px, and bulk
+ * actions that depend on what is chosen. The request detail has an action bar per state. Search
+ * text is kept in the URL only while the private category is locked, so no private term lands in a
+ * URL outside `/private`.
  */
 
 const CATEGORIES = ['movies', 'series', 'music', 'adult'] as const satisfies CategoryName[]
@@ -231,10 +231,10 @@ function DetailLine({ children }: { children: string }) {
 }
 
 /**
- * A request's state like the member rows': the chip from the state table on top (a plain one,
- * the journey is in the detail: one tab stop per row), then one detail line where there
- * is one: the download's progress, what a held request waits for, the decline or revoke reason,
- * or the source's message for a failed or stuck one.
+ * A request's state like the member rows': the chip from the state table on top (a plain one, the
+ * journey is in the detail: one tab stop per row), then one detail line where there is one: the
+ * download's progress, what a held request waits for, the decline or revoke reason, or the source's
+ * message for a failed or stuck one.
  */
 function RequestStateCell({ request }: { request: AdminRequest }) {
   const { t } = useTranslation('admin')
@@ -574,9 +574,9 @@ function Reason({ tone, children }: { tone: 'bad' | 'warn'; children: ReactNode 
 }
 
 /**
- * One request with an action bar per state: Approve and Decline while it waits, Submit
- * again for a failed download, the held reason with the way to resume, a warning for a stuck
- * download, Revoke while something is open. One gold action at most (the approval).
+ * One request with an action bar per state: Approve and Decline while it waits, Submit again for a
+ * failed download, the held reason with the way to resume, a warning for a stuck download, Revoke
+ * while something is open. One gold action at most (the approval).
  */
 function RequestDetailPanel({
   id,

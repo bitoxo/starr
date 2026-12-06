@@ -2,11 +2,11 @@ import type { MyRequest } from '@/api/discover'
 import type { RequestState } from '@/api/requests'
 
 /*
- * Groups and filters of "Your requests": the member page shows a
- * section per state group and filters by category in the URL
- * (`?category=`); the private page also filters by group. The order puts what the member
- * can act on first: requests still waiting for approval (they can be withdrawn), then those on
- * their way, then the ready ones, then the closed ones; newest change first within a group.
+ * Groups and filters of "Your requests": the member page shows a section per state group and
+ * filters by category in the URL (`?category=`); the private page also filters by group. The order
+ * puts what the member can act on first: requests still waiting for approval (they can be
+ * withdrawn), then those on their way, then the ready ones, then the closed ones; newest change
+ * first within a group.
  */
 
 export const REQUEST_GROUPS = ['waiting', 'active', 'ready', 'closed'] as const

@@ -32,11 +32,10 @@ function followScope(follows: string[]): FollowScope {
 }
 
 /**
- * In-app is always on; email per kind is the member's opt-in. Only the kinds the server offers
- * are listed: those of the member's categories and, for the private
- * category, only while the session has unlocked it. Without email (no mail server, no address)
- * there are no dead switches: a notice says why and who can change it, and each kind says it
- * comes to the bell.
+ * In-app is always on; email per kind is the member's opt-in. Only the kinds the server offers are
+ * listed: those of the member's categories and, for the private category, only while the session
+ * has unlocked it. Without email (no mail server, no address) there are no dead switches: a notice
+ * says why and who can change it, and each kind says it comes to the bell.
  */
 export function NotificationPreferences() {
   const { t } = useTranslation('member')

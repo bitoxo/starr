@@ -3,10 +3,10 @@ import type { HeldTitle } from '@/api/services'
 import i18n from '@/i18n'
 
 /**
- * Neutral rows: the API leaves out everything that names a private title
- * while the admin's session has not unlocked the private category (`redacted`). Every view
- * then shows "Private category · request #12" in place of the title, no cover and no member
- * name, without each table knowing about it.
+ * Neutral rows: the API leaves out everything that names a private title while the admin's session
+ * has not unlocked the private category (`redacted`). Every view then shows "Private category ·
+ * request #12" in place of the title, no cover and no member name, without each table knowing about
+ * it.
  */
 export function neutralRequest(r: AdminRequest): AdminRequest {
   if (!r.redacted) return r

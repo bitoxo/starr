@@ -65,9 +65,8 @@ export function PlanStateChip({ state }: { state: AccountState }) {
 }
 
 /**
- * How the owned account looks in the server: its name there when it
- * differs from the member's, renamed there since it was linked, or not listed
- * any more.
+ * How the owned account looks in the server: its name there when it differs from the member's,
+ * renamed there since it was linked, or not listed any more.
  */
 export function AccountNameNotes({
   cell,

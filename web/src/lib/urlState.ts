@@ -2,11 +2,10 @@ import { useSearchParams } from 'react-router'
 import { z } from 'zod'
 
 /*
- * URL state: whatever a user expects after reload, Back or a shared link lives in
- * the query string. One parameter per value, validated with zod; a missing or invalid value
- * falls back silently to the default, and the default is not written to the URL. Filter changes
- * replace the history entry, opening a page or detail pushes one. Private terms belong in URLs
- * under `/private` only.
+ * URL state: whatever a user expects after reload, Back or a shared link lives in the query string.
+ * One parameter per value, validated with zod; a missing or invalid value falls back silently to
+ * the default, and the default is not written to the URL. Filter changes replace the history entry,
+ * opening a page or detail pushes one. Private terms belong in URLs under `/private` only.
  */
 
 export function useUrlState<T extends string | number | boolean>(

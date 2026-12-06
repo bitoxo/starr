@@ -39,9 +39,9 @@ export function takeCoverMorph(): boolean {
 }
 
 /**
- * The open detail view lives in `?title=movie-27205`, so it is linkable and Back closes it.
- * `raw` is set whenever the parameter is there, also when it names nothing valid: the overlay
- * then says "not found".
+ * The open detail view lives in `?title=movie-27205`, so it is linkable and Back closes it. `raw`
+ * is set whenever the parameter is there, also when it names nothing valid: the overlay then says
+ * "not found".
  */
 export function useTitleSheet() {
   const [params, setParams] = useSearchParams()

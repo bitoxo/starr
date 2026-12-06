@@ -57,13 +57,12 @@ function edgesOf(el: HTMLElement | null) {
 export type LaneLook = 'cover' | 'ranked' | 'dated'
 
 /**
- * One list as a horizontal row that loads more while scrolling sideways. The row is a single
- * tab stop (roving tabindex): arrows, Home and End move between the covers, Enter
- * opens one. Covers have no caption (A3): pointer users get the preview card on hover, keyboard
- * users the info strip under the lane while focus is in it, touch users the strip all the time,
- * following the tapped cover (a first tap selects, a second opens). Ghost previous/next
- * buttons appear on hover and are not in the tab order. The padding keeps the lifted cover's
- * ring inside the scroll box.
+ * One list as a horizontal row that loads more while scrolling sideways. The row is a single tab
+ * stop (roving tabindex): arrows, Home and End move between the covers, Enter opens one. Covers
+ * have no caption (A3): pointer users get the preview card on hover, keyboard users the info strip
+ * under the lane while focus is in it, touch users the strip all the time, following the tapped
+ * cover (a first tap selects, a second opens). Ghost previous/next buttons appear on hover and are
+ * not in the tab order. The padding keeps the lifted cover's ring inside the scroll box.
  */
 export function CoverLane({
   label,
@@ -362,10 +361,10 @@ function Lane({
 }
 
 /**
- * The lists of a category as tabs: one tab stop, arrows move and switch. The
- * choice lives in the URL (`?lane-movies=popular`). When the row is wider than its
- * room it scrolls, and a round chevron at the edge that has more says so and scrolls on
- * (pointer and touch, the keys reach every tab anyway).
+ * The lists of a category as tabs: one tab stop, arrows move and switch. The choice lives in the
+ * URL (`?lane-movies=popular`). When the row is wider than its room it scrolls, and a round chevron
+ * at the edge that has more says so and scrolls on (pointer and touch, the keys reach every tab
+ * anyway).
  */
 function ListTabs({
   lists,

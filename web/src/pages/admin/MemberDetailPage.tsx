@@ -169,8 +169,7 @@ function PendingDeletion({ member }: { member: MemberDetail }) {
         disabled={action.isPending}
         onClick={() =>
           action.mutate('restore', {
-            // A restored member comes back suspended: say so and offer
-            // reactivation right there.
+            // A restored member comes back suspended: say so and offer reactivation right there.
             onSuccess: () =>
               toast(t('memberDetail.restored'), {
                 duration: 10_000,
@@ -198,9 +197,9 @@ function PendingDeletion({ member }: { member: MemberDetail }) {
 const adultOn = (list: Entitlement[]) => list.some((e) => e.category === 'adult' && e.enabled)
 
 /**
- * Entitlements: Save only with changes, a warning before leaving with unsaved
- * ones, a toast after saving. Switching NSFW on asks first, in the words of the operator
- * statement; the hint then says since when it is on.
+ * Entitlements: Save only with changes, a warning before leaving with unsaved ones, a toast after
+ * saving. Switching NSFW on asks first, in the words of the operator statement; the hint then says
+ * since when it is on.
  */
 function EntitlementsSection({ member, disabled }: { member: MemberDetail; disabled: boolean }) {
   const { t } = useTranslation(['admin', 'common'])
@@ -425,8 +424,8 @@ function DeleteDialog({
                 <ul className="flex flex-col gap-1 text-sm">
                   {owned.map((p) => {
                     const name = p.cell.account?.username ?? p.cell.linkedUsername ?? ''
-                    // Only accounts Starr created
-                    // are deleted; adopted ones are disabled and released.
+                    // Only accounts Starr created are deleted; adopted ones are disabled and
+                    // released.
                     const key =
                       p.cell.state === 'ignored' || p.cell.state === 'privileged'
                         ? 'memberDetail.deleteAccountStays'

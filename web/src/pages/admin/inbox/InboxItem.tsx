@@ -43,10 +43,10 @@ import { KIND, useCategoryLabel, useItemTitle } from './items'
 import { LibraryActions } from './LibraryActions'
 
 /*
- * One item of the admin attention model as the Inbox shows it, in a row
- * (variant A) or in the detail panel (variant C): what it is about in plain words, who and
- * when, and its actions. Rows have no gold action (rows of equal rank); the panel has
- * exactly one. Private items stay neutral until the admin shows them.
+ * One item of the admin attention model as the Inbox shows it, in a row (variant A) or in the
+ * detail panel (variant C): what it is about in plain words, who and when, and its actions. Rows
+ * have no gold action (rows of equal rank); the panel has exactly one. Private items stay neutral
+ * until the admin shows them.
  */
 
 const SETUP_LINK = {

@@ -10,10 +10,9 @@ import { useReturnFocus } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
 /*
- * Confirming an action with consequences: the title names the action, the body
- * the consequences the server reported (`effects`), Cancel has the focus and the confirming
- * button is a `bad` outline. Built on Radix AlertDialog: Esc and Cancel close it, focus returns
- * to the opener.
+ * Confirming an action with consequences: the title names the action, the body the consequences the
+ * server reported (`effects`), Cancel has the focus and the confirming button is a `bad` outline.
+ * Built on Radix AlertDialog: Esc and Cancel close it, focus returns to the opener.
  */
 
 /** One sentence per consequence, in the order the server reported them. */

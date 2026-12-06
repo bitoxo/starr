@@ -23,9 +23,9 @@ import { useFocusNextOnRemoval } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
 /*
- * Performer and studio follows of the private category. Render only inside `PrivateArea`: they name private performers and studios
- * and show their images. Unfollowing acts at once and offers Undo, which brings the follow back
- * with its original cutoff (not today's).
+ * Performer and studio follows of the private category. Render only inside `PrivateArea`: they name
+ * private performers and studios and show their images. Unfollowing acts at once and offers Undo,
+ * which brings the follow back with its original cutoff (not today's).
  */
 
 /** "Up to 10 new scenes per week (7 left this week)": the weekly cap in numbers. */

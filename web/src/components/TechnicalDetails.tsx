@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 
 /**
- * A service's or the worker's own text, collapsed under the plain sentence that explains it:
- * for admins and bug reports, never the primary information.
+ * A service's or the worker's own text, collapsed under the plain sentence that explains it: for
+ * admins and bug reports, never the primary information.
  */
 export function TechnicalDetails({ text, className }: { text: string; className?: string }) {
   const { t } = useTranslation()

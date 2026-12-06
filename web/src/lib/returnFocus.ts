@@ -1,10 +1,10 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 
 /*
- * Focus return: whatever opens a layer (dialog, sheet, popover, overlay) gets
- * focus back when it closes; if the opener is gone (its row was removed, the menu closed) focus
- * goes to the page's first heading. After removing a row focus moves to the next row, else the
- * previous one, else the list heading. Focus never falls to `<body>`.
+ * Focus return: whatever opens a layer (dialog, sheet, popover, overlay) gets focus back when it
+ * closes; if the opener is gone (its row was removed, the menu closed) focus goes to the page's
+ * first heading. After removing a row focus moves to the next row, else the previous one, else the
+ * list heading. Focus never falls to `<body>`.
  */
 
 function focusable(el: HTMLElement | null): el is HTMLElement {
@@ -18,8 +18,8 @@ function focusable(el: HTMLElement | null): el is HTMLElement {
 }
 
 /**
- * Focus `el`, making a heading or other static element focusable from code first. `quiet`
- * keeps the view where it is (after a request the list stays put).
+ * Focus `el`, making a heading or other static element focusable from code first. `quiet` keeps the
+ * view where it is (after a request the list stays put).
  */
 export function focusElement(el: HTMLElement, { quiet = false }: { quiet?: boolean } = {}) {
   if (el.tabIndex < 0 && !el.hasAttribute('tabindex')) el.tabIndex = -1

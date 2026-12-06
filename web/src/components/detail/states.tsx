@@ -34,8 +34,8 @@ export function MorphTarget({ children, className }: { children: ReactNode; clas
 }
 
 /**
- * What a view shows before its data is there: the skeleton in the view's shape, "not found"
- * at once for a title the catalog does not know, or the error with a retry.
+ * What a view shows before its data is there: the skeleton in the view's shape, "not found" at once
+ * for a title the catalog does not know, or the error with a retry.
  */
 export function DetailLoad({
   kind,

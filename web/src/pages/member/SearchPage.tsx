@@ -59,9 +59,9 @@ function ResultsSkeleton() {
 }
 
 /**
- * `/search?q=&category=`: results as a grid with captions and a category marker
- * per card; a category filter in the URL for the categories the member may browse; empty
- * states that lead somewhere. Search covers no private titles.
+ * `/search?q=&category=`: results as a grid with captions and a category marker per card; a
+ * category filter in the URL for the categories the member may browse; empty states that lead
+ * somewhere. Search covers no private titles.
  */
 export default function SearchPage() {
   const { t } = useTranslation(['member', 'common'])

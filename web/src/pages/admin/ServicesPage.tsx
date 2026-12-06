@@ -292,8 +292,8 @@ function IconAction({
 }
 
 /**
- * Writes to a source on or paused. While paused, approved
- * requests wait as held; resuming sends them out.
+ * Writes to a source on or paused. While paused, approved requests wait as held; resuming sends
+ * them out.
  */
 function WritesToggle({ service }: { service: Service }) {
   const { t } = useTranslation('admin')
@@ -382,9 +382,8 @@ function heldLabel(title: HeldTitle): string {
 }
 
 /**
- * Confirms resuming writes when approved titles or stops are held (a
- * stop turns off the monitoring Starr switched on for a title nobody
- * wants any more).
+ * Confirms resuming writes when approved titles or stops are held (a stop turns off the monitoring
+ * Starr switched on for a title nobody wants any more).
  */
 export function ResumeWritesDialog({
   name,

@@ -1,6 +1,6 @@
 /*
- * Media features for script decisions CSS cannot make alone (A3): whether the device
- * can hover decides if a preview card may appear and if the info strip follows the selection.
+ * Media features for script decisions CSS cannot make alone (A3): whether the device can hover
+ * decides if a preview card may appear and if the info strip follows the selection.
  */
 
 function list(query: string): MediaQueryList | null {

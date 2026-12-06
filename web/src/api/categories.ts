@@ -69,8 +69,8 @@ function useCategoryMutation<V>(call: (vars: V) => Promise<CategorySettings>) {
 }
 
 /**
- * Switch a category on or off. Adult switches on only together with the operator statement;
- * the session, account menu and member lists follow the gate.
+ * Switch a category on or off. Adult switches on only together with the operator statement; the
+ * session, account menu and member lists follow the gate.
  */
 export function useSetCategoryEnabled(category: CategoryName) {
   return useCategoryMutation(
@@ -103,8 +103,8 @@ export function useAddRole(category: CategoryName) {
 }
 
 /**
- * Remove a role. Removing a source with consequences answers `ConfirmRequired` with the
- * `effects`; send it again with `confirm` once the admin agreed.
+ * Remove a role. Removing a source with consequences answers `ConfirmRequired` with the `effects`;
+ * send it again with `confirm` once the admin agreed.
  */
 export function useRemoveRole(category: CategoryName) {
   return useCategoryMutation(({ id, confirm }: { id: number; confirm?: boolean }) =>
