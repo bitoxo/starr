@@ -56,6 +56,14 @@ export function WritesControl({
   }
   const waiting = writes.waiting
   const reason = waiting ? waitingReason(waiting, t) : undefined
+  const pausedLine =
+    writes.pausedAt &&
+    (writes.automatic
+      ? t('writes.pausedAuto', { when: formatRelative(writes.pausedAt) })
+      : t('writes.pausedBy', {
+          name: writes.pausedBy ?? '–',
+          when: formatRelative(writes.pausedAt),
+        }))
   const waitingChip = waiting && (
     <StatusChip tone="warn" icon={HourglassIcon}>
       {t('writes.waiting', { count: waiting.count })}
@@ -95,13 +103,11 @@ export function WritesControl({
         )}
       </div>
       {writes.state === 'paused' && writes.pausedAt && (
-        <span className="text-xs text-text-3" title={formatDateTime(writes.pausedAt)}>
-          {writes.automatic
-            ? t('writes.pausedAuto', { when: formatRelative(writes.pausedAt) })
-            : t('writes.pausedBy', {
-                name: writes.pausedBy ?? '–',
-                when: formatRelative(writes.pausedAt),
-              })}
+        <span
+          className="text-xs text-text-3"
+          title={`${pausedLine} · ${formatDateTime(writes.pausedAt)}`}
+        >
+          {pausedLine}
         </span>
       )}
     </div>

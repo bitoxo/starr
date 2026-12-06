@@ -69,7 +69,7 @@ export default function ServicesPage() {
     {
       id: 'name',
       header: t('services.columns.name'),
-      className: 'w-56 min-w-56',
+      className: 'w-40 min-w-40',
       sortValue: (s) => s.name,
       cell: (service) => (
         <div className="min-w-0">
@@ -87,7 +87,7 @@ export default function ServicesPage() {
     {
       id: 'url',
       header: t('services.columns.url'),
-      className: 'w-60 max-w-60',
+      className: 'w-40 max-w-40',
       cell: (service) => (
         <span className="type-data block truncate text-sm text-text-2" title={service.baseUrl}>
           {service.baseUrl}
@@ -97,7 +97,7 @@ export default function ServicesPage() {
     {
       id: 'version',
       header: t('services.columns.version'),
-      className: 'w-28',
+      className: 'w-24',
       cell: (service) => (
         <span className="type-data text-sm text-text">
           {service.detectedVersion ?? <span className="text-text-3">–</span>}
@@ -107,7 +107,7 @@ export default function ServicesPage() {
     {
       id: 'status',
       header: t('services.columns.status'),
-      className: 'w-64 min-w-64',
+      className: 'w-48 min-w-48',
       sortValue: (s) => serviceStatus(s),
       cell: (service) =>
         checking[service.id] ? (
@@ -129,7 +129,7 @@ export default function ServicesPage() {
     {
       id: 'lastCheck',
       header: t('services.columns.lastCheck'),
-      className: 'w-32',
+      className: 'w-28',
       sortValue: (s) => s.lastCheckAt,
       cell: (service) =>
         service.lastCheckAt ? (
@@ -147,14 +147,14 @@ export default function ServicesPage() {
     {
       id: 'writes',
       header: t('services.columns.writes'),
-      className: 'w-56 min-w-56',
+      className: 'w-48 min-w-48',
       cell: (service) => <WritesControl service={service} />,
     },
     {
       id: 'actions',
       header: t('services.columns.actions'),
       align: 'end',
-      className: 'w-36',
+      className: 'w-32',
       cell: (service) => (
         <div className="flex justify-end gap-0.5">
           <IconAction
@@ -253,7 +253,7 @@ function CandidateNote({ service }: { service: Service }) {
       ref={ref}
       // Capped so a long URL truncates instead of widening the column.
       className={cn(
-        'mt-1 flex w-full max-w-56 flex-col items-start gap-1 border-l-2 pl-3',
+        'mt-1 flex w-full max-w-48 flex-col items-start gap-1 border-l-2 pl-3',
         candidate.error == null ? 'border-info/60' : 'border-warn/60',
       )}
     >
