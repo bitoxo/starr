@@ -598,10 +598,11 @@ function WebhookRow({ channel, onDirty }: { channel: Channel; onDirty: DirtyRepo
   return (
     <li className="flex flex-col gap-4 px-5 py-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {/* min-w-48: the switch wraps below before the name shrinks to a few letters. */}
+        <div className="flex min-w-48 flex-1 flex-col gap-0.5">
           <span className="flex items-center gap-2">
             <span className="truncate font-medium text-text">{channel.name}</span>
-            <span className="type-data rounded-full border border-line px-2 text-xs text-text-2">
+            <span className="type-data shrink-0 rounded-full border border-line px-2 text-xs whitespace-nowrap text-text-2">
               {t(`notificationSettings.hooks.kind.${channel.kind as 'discord' | 'webhook'}`)}
             </span>
           </span>
