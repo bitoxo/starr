@@ -23,7 +23,9 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 use common::privacy::{MARKERS, privacy};
-use common::stashdb::{IMAGE, PERFORMER_P, SCENE_A, STUDIO_S, mount_entity_scenes};
+use common::stashdb::{
+    IMAGE, LOGO_S, PERFORMER_P, PORTRAIT_P, SCENE_A, STUDIO_S, mount_entity_scenes,
+};
 use common::whisparr::{SCENE_B, connect_whisparr, fake_whisparr, mount_scene};
 use common::{get, post};
 use serde_json::json;
@@ -180,6 +182,8 @@ async fn adult_titles_never_reach_the_logs() {
         format!("/api/v1/private/performers/{PERFORMER_P}"),
         format!("/api/v1/private/studios/{STUDIO_S}"),
         format!("/api/v1/images/stashdb/600/{IMAGE}"),
+        format!("/api/v1/images/stashdb/300/{PORTRAIT_P}"),
+        format!("/api/v1/images/stashdb/600/{LOGO_S}"),
     ] {
         let res = p.as_member(&p.ada, get(&path)).await;
         assert!(
@@ -295,10 +299,12 @@ async fn adult_titles_never_reach_the_logs() {
             "the failing purge was not logged: {logs}"
         );
     }
-    assert!(
-        !logs.contains(&IMAGE.replace('-', "")),
-        "the logs name an adult image file: {logs}"
-    );
+    for image in [IMAGE, PORTRAIT_P, LOGO_S] {
+        assert!(
+            !logs.contains(&image.replace('-', "")),
+            "the logs name an adult image file: {logs}"
+        );
+    }
     for marker in FOLLOWED.iter().chain(&["Scene Followed"]) {
         assert!(!logs.contains(marker), "the logs name {marker:?}: {logs}");
     }

@@ -114,6 +114,9 @@ pub struct PrivateRefDto {
     kind: PrivateKindDto,
     id: String,
     name: String,
+    /// Scene page only: the performer's portrait or the studio's logo, an
+    /// image id for `/api/v1/images/stashdb/{size}/{ref}`.
+    image: Option<String>,
 }
 
 impl PrivateRefDto {
@@ -122,6 +125,7 @@ impl PrivateRefDto {
             kind: PrivateKindDto::of(named.item.kind)?,
             id: named.item.id,
             name: named.name,
+            image: image_ref(named.image.as_deref()),
         })
     }
 }

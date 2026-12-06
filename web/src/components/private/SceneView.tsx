@@ -10,7 +10,6 @@ import {
   type PrivateRef,
   type PrivateScene,
   useCreatePrivateRequests,
-  usePrivateEntity,
   usePrivateRequests,
 } from '@/api/private'
 import { CategoryDot } from '@/components/CategoryDot'
@@ -260,18 +259,16 @@ function SceneWithdraw({ id }: { id: string }) {
   )
 }
 
-/** The studio as its 16:9 logo tile (A6) with its name; the logo comes from its page. */
+/** The studio as its 16:9 logo tile (A6) with its name; the logo comes with the scene. */
 function StudioLink({ studio }: { studio: PrivateRef }) {
   const { t } = useTranslation('member')
-  // The studio page's first page is what "More from" was built from: the server has it cached.
-  const page = usePrivateEntity('studio', studio.id)
   return (
     <Link
       to={entityPath('studio', studio.id)}
       className="group flex items-center gap-3 self-start rounded-card pr-2"
     >
       <span className="w-24 shrink-0 rounded-card ring-polaris ring-offset-2 ring-offset-night-0 group-hover:ring-2 group-focus-visible:ring-2">
-        <EntityShape kind="studio" image={page.data?.image} name={studio.name} compact />
+        <EntityShape kind="studio" image={studio.image} name={studio.name} compact />
       </span>
       <span className="flex min-w-0 flex-col">
         <span aria-hidden className="type-data text-xs text-text-3">
@@ -285,7 +282,7 @@ function StudioLink({ studio }: { studio: PrivateRef }) {
   )
 }
 
-/** The performers, round (A6), each a link to their page. */
+/** The performers, round (A6) with their portrait or a monogram, each a link to their page. */
 function Performers({ performers }: { performers: PrivateRef[] }) {
   const { t } = useTranslation('member')
   const id = useId()
@@ -302,7 +299,7 @@ function Performers({ performers }: { performers: PrivateRef[] }) {
               className="group flex items-center gap-2.5 rounded-full pr-2"
             >
               <span className="w-10 shrink-0 rounded-full text-[9px] ring-polaris ring-offset-2 ring-offset-night-0 group-hover:ring-2 group-focus-visible:ring-2">
-                <EntityShape kind="performer" name={p.name} />
+                <EntityShape kind="performer" image={p.image} name={p.name} />
               </span>
               <span className="text-base text-text group-hover:underline group-hover:underline-offset-4">
                 {p.name}

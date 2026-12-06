@@ -4,7 +4,8 @@
 //! `fixtures/` are **derived by hand from the stash-box GraphQL schema**
 //! (`graphql/schema/*.graphql`, read 2026-11-04) for what the recording did
 //! not show (a `VOTE` or `EDIT` role, partial and missing dates, portrait
-//! covers, invalid ids, other GraphQL errors, a CDN redirect) and say so in
+//! covers, invalid ids, other GraphQL errors, a CDN redirect, a scene's
+//! performer and studio images) and say so in
 //! their `extensions.fixture`. Starr's tests never contact `StashDB` or any
 //! stash-box; every fixture holds neutral placeholders only ("Scene A",
 //! "Performer P", "Studio S").
@@ -44,6 +45,9 @@ const PERFORMER_P: &str = "9e7f0000-0000-4000-8000-0000000000aa";
 const PERFORMER_Q: &str = "9e7f0000-0000-4000-8000-0000000000bb";
 const STUDIO_S: &str = "57d10000-0000-4000-8000-0000000000aa";
 const IMAGE_2: &str = "1a6e0000-0000-4000-8000-000000000002";
+/// Performer P's first image and Studio S's logo in `find_scene.json`.
+const PORTRAIT_P: &str = "1a6e0000-0000-4000-8000-0000000000a1";
+const LOGO_S: &str = "1a6e0000-0000-4000-8000-0000000000a5";
 
 const FAST: RateLimit = RateLimit {
     requests: 100,
@@ -333,6 +337,21 @@ async fn a_scene_has_its_studio_performers_running_time_and_a_landscape_cover() 
         .map(|p| p.item.id.as_str())
         .collect();
     assert_eq!(performers, [PERFORMER_P, PERFORMER_Q]);
+    // Portraits and the logo, asked for by the scene page only: the first
+    // image, as on the performer and studio pages; none without images.
+    let images: Vec<_> = facts
+        .performers
+        .iter()
+        .map(|p| p.image.as_deref())
+        .collect();
+    assert_eq!(
+        images,
+        [Some(format!("stashdb:{PORTRAIT_P}").as_str()), None]
+    );
+    assert_eq!(
+        facts.studio.as_ref().unwrap().image.as_deref(),
+        Some(format!("stashdb:{LOGO_S}").as_str())
+    );
     assert!(
         details
             .external_ids
@@ -384,9 +403,18 @@ async fn lists_and_search_never_ask_for_details() {
             .iter()
             .all(|e| e.scene.as_ref().is_some_and(|f| f.details.is_none()))
     );
+    // Nor for the performers' and studio's images.
+    assert!(lane.items.iter().all(|e| {
+        e.scene.as_ref().is_some_and(|f| {
+            f.performers.iter().all(|p| p.image.is_none())
+                && f.studio.as_ref().is_none_or(|s| s.image.is_none())
+        })
+    }));
     for request in server.received_requests().await.unwrap() {
         let body = String::from_utf8(request.body.clone()).unwrap();
         assert!(!body.contains("details"), "{body}");
+        assert!(!body.contains("performer { images"), "{body}");
+        assert!(!body.contains("studio { images"), "{body}");
     }
 }
 
@@ -806,6 +834,55 @@ async fn a_recorded_scene_has_its_facts_and_an_unknown_one_is_not_found() {
         db.details(&scene(unknown), "en-US").await,
         Err(AdapterError::NotFound(_))
     ));
+}
+
+/// Scene D with its performers' and studio's images, derived from the
+/// recorded scene and the recorded performer and studio images (not
+/// recorded itself): a portrait is the performer's first image, the logo
+/// the studio's (recorded with width and height -1), and a performer
+/// without images has none.
+#[tokio::test]
+async fn a_scene_carries_its_performers_portraits_and_studio_logo() {
+    let server = MockServer::start().await;
+    answer(&server, SCENE_D, "find_scene_d_images.json").await;
+    let details = StashDb::new(client(&server.uri()))
+        .details(&scene(SCENE_D), "en-US")
+        .await
+        .unwrap();
+    let facts = details.entry.scene.unwrap();
+    let portraits: Vec<_> = facts
+        .performers
+        .iter()
+        .map(|p| (p.item.id.as_str(), p.image.as_deref()))
+        .collect();
+    assert_eq!(
+        portraits,
+        [
+            (
+                PERFORMER_Q_REC,
+                Some("stashdb:1a6e0005-0000-4000-8000-000000000005")
+            ),
+            ("9e7f0003-0000-4000-8000-000000000003", None),
+        ]
+    );
+    let studio = facts.studio.unwrap();
+    assert_eq!(studio.item.id, STUDIO_S_REC);
+    assert_eq!(
+        studio.image.as_deref(),
+        Some("stashdb:1a6e0008-0000-4000-8000-000000000008")
+    );
+    // The recorded scene without them still reads: no images.
+    let server = MockServer::start().await;
+    answer_recorded(&server, SCENE_D, "find_scene_d").await;
+    let facts = StashDb::new(client(&server.uri()))
+        .details(&scene(SCENE_D), "en-US")
+        .await
+        .unwrap()
+        .entry
+        .scene
+        .unwrap();
+    assert!(facts.performers.iter().all(|p| p.image.is_none()));
+    assert_eq!(facts.studio.unwrap().image, None);
 }
 
 /// Every recorded `queryScenes` sort reads as a lane page: three scenes

@@ -22,11 +22,13 @@ use wiremock::MockServer;
 
 use super::media::{Member, Setup, member, put, setup};
 use super::services::patch;
-use super::stashdb::{IMAGE, PERFORMER_P, SCENE_A, STUDIO_S, connect_stashdb, fake_stashdb};
+use super::stashdb::{
+    IMAGE, LOGO_S, PERFORMER_P, PORTRAIT_P, SCENE_A, STUDIO_S, connect_stashdb, fake_stashdb,
+};
 use super::{Req, TestResponse, elevate_in_place, get, post};
 
 /// Texts that name the seeded adult content; none may leave the gate.
-pub const MARKERS: [&str; 9] = [
+pub const MARKERS: [&str; 11] = [
     "Scene A",
     // The scene's description, treated like a title.
     "Details D",
@@ -38,6 +40,9 @@ pub const MARKERS: [&str; 9] = [
     // The followed performer's and her studio's `StashDB` UUIDs.
     PERFORMER_P,
     STUDIO_S,
+    // The scene page's portrait and studio logo (image ids).
+    PORTRAIT_P,
+    LOGO_S,
 ];
 
 pub const OPS_PASSWORD: &str = "ops password long enough";

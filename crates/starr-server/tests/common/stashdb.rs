@@ -19,6 +19,9 @@ pub const PERFORMER_P: &str = "9e7f0000-0000-4000-8000-0000000000aa";
 pub const STUDIO_S: &str = "57d10000-0000-4000-8000-0000000000aa";
 /// The landscape image of Scene A.
 pub const IMAGE: &str = "1a6e0000-0000-4000-8000-000000000002";
+/// Performer P's portrait and Studio S's logo, on the scene page only.
+pub const PORTRAIT_P: &str = "1a6e0000-0000-4000-8000-0000000000a1";
+pub const LOGO_S: &str = "1a6e0000-0000-4000-8000-0000000000a5";
 /// What the fake serves as an image (placeholder bytes).
 pub const IMAGE_BYTES: &[u8] = b"PNG placeholder";
 

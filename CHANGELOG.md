@@ -4,6 +4,9 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ## Unreleased
 
+### Added
+- The private scene page shows performer portraits.
+
 ### Changed
 - Text renders at its intended size, about 7 % larger than before (body text 15 px instead of 14), and widths sized to fit text (page width, dialogs, cover grids) grow with it; spacing and touch targets are unchanged.
 

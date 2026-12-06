@@ -143,6 +143,10 @@ pub struct CatalogEntry {
 pub struct NamedRef {
     pub item: CatalogRef,
     pub name: String,
+    /// Image path for the image proxy, like [`CatalogEntry::poster`]: a
+    /// performer's portrait or a studio's logo. Filled by a scene's
+    /// details only (never lists or search).
+    pub image: Option<String>,
 }
 
 /// What an adult catalog knows about a scene beyond [`CatalogEntry`]: its
