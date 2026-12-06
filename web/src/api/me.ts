@@ -44,7 +44,7 @@ export function useChangePassword() {
 export type MyService = components['schemas']['MyService']
 export type MyServiceState = components['schemas']['MyServiceState']
 
-/** "My services" (spec 0005 M9): the member's media servers in member words. */
+/** "My services": the member's media servers in member words. */
 export function useMyServices() {
   return useQuery({
     queryKey: keys.services,
@@ -59,7 +59,7 @@ export function useMyServices() {
   })
 }
 
-/** Hand the Starr password to Starr once ("activate", ADR 0010). */
+/** Hand the Starr password to Starr once ("activate"). */
 export function useActivateServices() {
   const client = useQueryClient()
   return useMutation({
@@ -69,7 +69,7 @@ export function useActivateServices() {
   })
 }
 
-/** "Use my Starr password here" on an adopted account (spec 0005 M2). */
+/** "Use my Starr password here" on an adopted account. */
 export function useUseStarrPassword() {
   const client = useQueryClient()
   return useMutation({

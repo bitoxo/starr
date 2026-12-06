@@ -58,9 +58,9 @@ function normalise(r: Relevance | null | undefined): Relevance {
 }
 
 /**
- * Relevance of a category's default catalog (D3): original languages,
- * release region, provider region with providers, hidden genres. Next to
- * it a live preview of the Trending lane with the values being edited.
+ * Relevance of a category's default catalog: original languages, release region, provider region
+ * with providers, hidden genres. Next to it a live preview of the Trending lane with the values
+ * being edited.
  */
 export function RelevanceEditor({
   category,
@@ -128,7 +128,7 @@ export function RelevanceEditor({
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-      {/* Leaving or switching category with unsaved changes asks first (ADM-11). */}
+      {/* Leaving or switching category with unsaved changes asks first. */}
       <UnsavedChangesGuard when={dirty} />
       <form
         className="flex flex-col gap-4"
@@ -266,9 +266,9 @@ function toggled<T>(list: T[] | undefined, value: T): T[] {
 }
 
 /**
- * Relevance of a music catalog (MusicBrainz, spec 0006 Q3): which release types count and
- * which kinds (live, compilations, ...) stay hidden. Starts at albums and EPs without any of
- * those kinds. Next to it the Trending preview, which these settings do not filter.
+ * Relevance of a music catalog (MusicBrainz): which release types count and which kinds (live,
+ * compilations, ...) stay hidden. Starts at albums and EPs without any of those kinds. Next to it
+ * the Trending preview, which these settings do not filter.
  */
 export function MusicRelevanceEditor({
   category,
@@ -311,7 +311,7 @@ export function MusicRelevanceEditor({
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-      {/* Leaving or switching category with unsaved changes asks first (ADM-11). */}
+      {/* Leaving or switching category with unsaved changes asks first. */}
       <UnsavedChangesGuard when={dirty} />
       <form
         className="flex flex-col gap-5"
@@ -502,13 +502,11 @@ function PreviewPoster({ item }: { item: PreviewItem }) {
 const AVAILABILITY: MinimumAvailability[] = ['announced', 'inCinemas', 'released']
 
 /**
- * Quality profile, root folder, (movies) minimum availability and (music,
- * Lidarr) metadata profile of the category's source (D9, spec 0006 Q6),
- * picked from the lists the worker reads from the source. Opening the form
- * asks for a fresh read. The only option of a list is preselected while
- * nothing is chosen; until everything is saved (`requestsReady`, the
- * server's rule) requests stay closed. A metadata profile that drops albums
- * or EPs is flagged: Lidarr could remove a requested album on its next
+ * Quality profile, root folder, (movies) minimum availability and (music, Lidarr) metadata profile
+ * of the category's source, picked from the lists the worker reads from the source. Opening the
+ * form asks for a fresh read. The only option of a list is preselected while nothing is chosen;
+ * until everything is saved (`requestsReady`, the server's rule) requests stay closed. A metadata
+ * profile that drops albums or EPs is flagged: Lidarr could remove a requested album on its next
  * refresh.
  */
 export function SourceSettingsForm({
@@ -519,7 +517,7 @@ export function SourceSettingsForm({
 }: {
   category: CategoryName
   source: SourceRole
-  /** The category has requests at all (adult not before spec 0007 slice 4). */
+  /** The category has requests at all (from the server's category settings). */
   requestFlow?: boolean
   requestsReady: boolean
 }) {
@@ -551,7 +549,7 @@ export function SourceSettingsForm({
       setFailure(errorMessage(err))
     }
   }
-  // Read the lists fresh once per opening (lesson 32: read, not remembered).
+  // Read the lists fresh once per opening (mutable facts are read, not remembered).
   useEffect(() => {
     if (requested.current || !lists.isFetched) return
     requested.current = true
@@ -644,7 +642,7 @@ export function SourceSettingsForm({
           {t('categories.source.reread')}
         </Button>
       </div>
-      {/* Every category has its request flow (spec 0007 slice 4): no roadmap text (ADM-18). */}
+      {/* Every category has its request flow: no roadmap text. */}
       {requestFlow && !requestsReady && (
         <p role="note" className="flex items-start gap-2 text-sm text-warn">
           <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -742,9 +740,8 @@ export function SourceSettingsForm({
 }
 
 /**
- * The private category's weekly cap: how many scenes one performer or studio follow requests
- * on its own per week (spec 0007 Q4, admin story 12; default 10, 1 to 100). Applies from the
- * next daily check on.
+ * The private category's weekly cap: how many scenes one performer or studio follow requests on its
+ * own per week (default 10, 1 to 100). Applies from the next daily check on.
  */
 export function FollowCapForm({
   category,

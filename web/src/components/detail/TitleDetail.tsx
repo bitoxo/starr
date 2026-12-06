@@ -55,7 +55,7 @@ import { seasonBlock, selectableSeasons, toggleAll } from '@/lib/seasons'
 import { cardState, requestState } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
-/** A movie or series in the detail overlay (spec 0008 A7, prototype 02-B). */
+/** A movie or series in the detail overlay (A7). */
 export function TitleDetail({ titleRef }: { titleRef: TitleRef }) {
   const details = useTitle(titleRef)
   if (!details.data) {
@@ -106,7 +106,7 @@ function TitleView({ details }: { details: TitleDetails }) {
             title: details.title,
           }),
         )
-        // The button gives way: focus stays in the card, never on <body> (F3).
+        // The button gives way: focus stays in the card, never on <body>.
         if (focusAfter?.isConnected) focusElement(focusAfter, { quiet: true })
       },
       onError: (error) => toast.error(errorMessage(error)),
@@ -432,7 +432,7 @@ function Cast({ details }: { details: TitleDetails }) {
       {details.cast.length === 0 ? (
         <p className="text-base text-text-3">{t('detail.noCast')}</p>
       ) : (
-        // Shown, not browsed: no person pages (0003 D12, spec 0008 Q15).
+        // Shown, not browsed: no person pages.
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-4 gap-y-6">
           {details.cast.map((person, index) => (
             <li
@@ -545,8 +545,8 @@ function Details({
 
 /**
  * The Seasons tab: each season with its state and an "Episodes" disclosure; open ones can be
- * chosen. Gold only once something is chosen, "Everything is available" when nothing can be
- * (MEM-06). The list stays where it is after requesting (MEM-10).
+ * chosen. Gold only once something is chosen, "Everything is available" when nothing can be. The
+ * list stays where it is after requesting.
  */
 function Seasons({
   details,

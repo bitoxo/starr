@@ -36,7 +36,7 @@ describe('notification preferences', () => {
     api.PUT.mockReset()
   })
 
-  it('lists only the kinds the server offers: nothing of follows or the weekly cap (PRV-01)', async () => {
+  it('lists only the kinds the server offers: nothing of follows or the weekly cap', async () => {
     api.GET.mockResolvedValue(ok(prefs({})))
     renderWithProviders(<NotificationPreferences />)
     expect(await screen.findByText('Ready to watch')).toBeTruthy()
@@ -65,7 +65,7 @@ describe('notification preferences', () => {
     )
   })
 
-  it('explains why email is off instead of showing dead switches (MEM-28)', async () => {
+  it('explains why email is off instead of showing dead switches', async () => {
     api.GET.mockResolvedValue(ok(prefs({ emailAvailable: false })))
     renderWithProviders(<NotificationPreferences />)
     expect(await screen.findByText('Ready to watch')).toBeTruthy()

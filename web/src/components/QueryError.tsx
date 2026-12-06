@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 /**
- * A failed load (spec 0008 F10): one plain sentence with the next step and a retry, never an
- * endless "Loading…". Raw upstream text, if any, sits behind "Technical details".
+ * A failed load: one plain sentence with the next step and a retry, never an endless "Loading…".
+ * Raw upstream text, if any, sits behind "Technical details".
  */
 export function QueryError({
   message,

@@ -36,8 +36,8 @@ export function DialogOverlay({
 }
 
 /**
- * A modal dialog. Focus goes back to whatever opened it, or to the page heading if that is gone
- * (spec 0008 F3, MEM-03); Esc closes it (only the top layer, ADM-37).
+ * A modal dialog. Focus goes back to whatever opened it, or to the page heading if that is gone;
+ * Esc closes it (only the top layer).
  *
  * Always bounded by the viewport (24 px margin top and bottom): header and footer stay in place
  * and `DialogBody` scrolls; a form wrapping all three passes the bounds through. Content without

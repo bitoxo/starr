@@ -26,7 +26,7 @@ function type(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 }
 
-describe('set password (AUTH-03)', () => {
+describe('set password', () => {
   beforeEach(() => {
     api.GET.mockReset()
     api.POST.mockReset()

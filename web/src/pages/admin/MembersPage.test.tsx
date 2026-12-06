@@ -34,7 +34,7 @@ function names() {
     .map((text) => text.split(/[a-z]+@/)[0])
 }
 
-describe('Members (ADM-25)', () => {
+describe('Members', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     api.GET.mockResolvedValue(ok(MEMBERS))
@@ -58,7 +58,7 @@ describe('Members (ADM-25)', () => {
     expect(within(row).getByText('Auto')).toBeTruthy()
   })
 
-  it('warns when a new member gets no category (ADM-14)', async () => {
+  it('warns when a new member gets no category', async () => {
     renderWithProviders(<MembersPage />, { path: '/admin/people/members' })
     fireEvent.click(await screen.findByRole('button', { name: 'Add member' }))
     const dialog = await screen.findByRole('dialog')
@@ -67,7 +67,7 @@ describe('Members (ADM-25)', () => {
     expect(within(dialog).queryByRole('note')).toBeNull()
   })
 
-  it('asks before giving a new member NSFW (ADM-12)', async () => {
+  it('asks before giving a new member NSFW', async () => {
     renderWithProviders(<MembersPage />, { path: '/admin/people/members' })
     fireEvent.click(await screen.findByRole('button', { name: 'Add member' }))
     const dialog = await screen.findByRole('dialog')

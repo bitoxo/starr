@@ -45,7 +45,7 @@ import { Input } from '@/components/ui/input'
 
 import { AccountNameNotes, CopyId, PlanStateChip } from './AccountPlan'
 
-/** Members × media servers: decisions, suggestions and planned states (M3). */
+/** Members × media servers: decisions, suggestions and planned states. */
 export function AccountMatrixView() {
   const { t } = useTranslation(['admin', 'common'])
   const matrix = useAccountMatrix()
@@ -58,7 +58,7 @@ export function AccountMatrixView() {
     )
   }
   const { members } = matrix.data
-  // Columns in the order of the server tabs above (by name), each with its cell index (ADM-27).
+  // Columns in the order of the server tabs above (by name), each with its cell index.
   const services = matrix.data.services
     .map((service, index) => ({ ...service, index }))
     .sort((a, b) => compareText(a.name, b.name))
@@ -101,7 +101,7 @@ export function AccountMatrixView() {
               </li>
             ))}
           </ul>
-          {/* Inner scroll with the member column kept in view, never a wider page (ADM-27). */}
+          {/* Inner scroll with the member column kept in view, never a wider page. */}
           <div className="hidden max-w-full min-w-0 overflow-x-auto rounded-panel border border-line bg-night-1 md:block">
             <table className="w-full border-separate border-spacing-0 text-left text-base">
               <thead>
@@ -180,7 +180,7 @@ function ConfirmButton({ member }: { member: MatrixMember }) {
   if (!member.cells.some((c) => c.suggestion)) return null
   const run = async () => {
     try {
-      // Linking adopts accounts: the admin confirms it's them (M10 2).
+      // Linking adopts accounts: the admin confirms it's them.
       await elevation.run(() => confirm.mutateAsync(member.id))
       toast(t('accounts.matrix.confirmed', { name: member.username }))
     } catch (err) {
@@ -273,7 +273,7 @@ function DecisionMenu({
   const decide = useDecideAccount()
   const message = useApiErrorMessage()
   const elevation = useElevation()
-  // Linking adopts an account: re-authenticate before the dialog, not on top of it (ADM-34).
+  // Linking adopts an account: re-authenticate before the dialog, not on top of it.
   const beforeLink = useEnsureElevated()
   const [linking, setLinking] = useState(false)
   const names = { member: member.username, server: service.name }
@@ -354,7 +354,7 @@ function DecisionMenu({
   )
 }
 
-/** Pick any linkable account of the server (names may differ, D5). */
+/** Pick any linkable account of the server (names may differ). */
 function LinkDialog({
   open,
   onOpenChange,

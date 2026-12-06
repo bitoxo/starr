@@ -16,8 +16,8 @@ export type DownloadStage = components['schemas']['DownloadStage']
 export type RequestRef = components['schemas']['RequestRef']
 export type CategoryName = components['schemas']['Category']
 
-// Display order; `satisfies` makes a new state from the API fail the
-// typecheck until it is listed here (lesson 16).
+// Display order; `satisfies` makes a new state from the API fail the typecheck until it is listed
+// here.
 const REQUEST_STATE_ORDER = {
   pending_approval: true,
   approved: true,
@@ -105,7 +105,7 @@ export function useRejectRequests() {
   )
 }
 
-/** Revoke requests with a reason the members read (spec 0004 R3). */
+/** Revoke requests with a reason the members read. */
 export function useRevokeRequests() {
   return useRequestsMutation(({ requests, reason }: { requests: RequestRef[]; reason: string }) =>
     unwrap(api.POST('/api/v1/admin/requests/revoke', { body: { requests, reason } })),
@@ -140,7 +140,7 @@ export function seasonLabel(seasons: (number | null | undefined)[]): string | nu
 /** The most a reason may hold (the server counts code points). */
 export const REASON_MAX = 500
 
-/** A request named with its owner, as every admin decision names it (lesson 4). */
+/** A request named with its owner, as every admin decision names it. */
 export function refOf(request: AdminRequest): RequestRef {
   return { id: request.id, memberId: request.member.id }
 }

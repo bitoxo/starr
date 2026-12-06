@@ -25,11 +25,11 @@ import { useTitleSheet } from '@/lib/useTitleSheet'
 import { cn } from '@/lib/utils'
 
 /*
- * Hero "Bühne" (spec 0008 A4, A5, Q1 A): the mixed top 10 of trending movies and series, one
- * full-bleed backdrop at a time. At ≥ 1024 px the slides cross-fade in one place and the copy
- * sits on the image's scrim; below, the copy sits under a 16:9 image and the slides are a native
- * scroll-snap row for swiping (Q19 B, no scroll hijacking). The hero pulls itself up under the
- * shell's search row, so the image starts at the top of the page.
+ * Hero "Bühne" (A4, A5): the mixed top 10 of trending movies and series, one full-bleed backdrop at
+ * a time. At ≥ 1024 px the slides cross-fade in one place and the copy sits on the image's scrim;
+ * below, the copy sits under a 16:9 image and the slides are a native scroll-snap row for swiping
+ * (no scroll hijacking). The hero pulls itself up under the shell's search row, so the image starts
+ * at the top of the page.
  */
 
 /** The hero's height at ≥ 1024 px: 62 vh (max 620 px) below the search row it reaches under. */
@@ -71,7 +71,7 @@ export function Hero({
   onOpen,
   onActiveChange,
 }: {
-  /** One category's top 10 (its category page, Q2 A); absent: movies and series mixed. */
+  /** One category's top 10 (its category page); absent: movies and series mixed. */
   category?: string
   onOpen: (card: TitleCard) => void
   onActiveChange?: (item: Highlight | null) => void
@@ -366,8 +366,8 @@ function Slide({
   const { t } = useTranslation('member')
   const detailsButton = useRef<HTMLButtonElement>(null)
   const state = cardState(item)
-  // Available or partly available: the hero offers no request then (further seasons are chosen
-  // in the detail view), so opening it is the slide's one gold action (A4, amended 2026-11-07).
+  // Available or partly available: the hero offers no request then (further seasons are chosen in
+  // the detail view), so opening it is the slide's one gold action (A4).
   const ready = state?.key === 'available' || state?.key === 'partlyAvailable'
   const openIn = ready ? details?.openIn[0] : undefined
   return (
@@ -444,7 +444,7 @@ function Slide({
                 <StatusPlaque
                   state={shown}
                   detail={plaqueDetail(shown, item.journeys, openIn?.name)}
-                  // On a phone the buttons wrap under the plaque (prototype 08-C).
+                  // On a phone the buttons wrap under the plaque.
                   className="max-sm:basis-full"
                 />
                 <span aria-hidden className="mr-1 h-7 w-px bg-text/20 max-sm:hidden" />

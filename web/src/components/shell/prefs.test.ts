@@ -14,7 +14,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('sidebar mode (per browser, spec 0008 "Sidebar behaviour")', () => {
+describe('sidebar mode (per browser)', () => {
   it('is absent until chosen, then remembered', () => {
     expect(readSidebarMode()).toBeNull()
     writeSidebarMode('rail')
@@ -37,7 +37,7 @@ describe('sidebar mode (per browser, spec 0008 "Sidebar behaviour")', () => {
   })
 })
 
-describe('single-key shortcuts (WCAG 2.1.4, F-1)', () => {
+describe('single-key shortcuts (WCAG 2.1.4)', () => {
   it('are on by default and can be switched off and on again', () => {
     const { result } = renderHook(() => useShortcutsEnabled())
     expect(result.current).toBe(true)

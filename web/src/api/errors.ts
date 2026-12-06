@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { components } from './schema'
 
-/** A failed API call with the machine-readable code from the server (ADR 0007). */
+/** A failed API call with the machine-readable code from the server. */
 export class ApiError extends Error {
   readonly code: string
   readonly status: number
@@ -16,8 +16,8 @@ export class ApiError extends Error {
 export type Effect = components['schemas']['Effect']
 
 /**
- * The action has consequences the admin must agree to first (409 `*.confirm_required`, spec
- * 0008 F8): nothing changed; send it again with `confirm` after naming the `effects`.
+ * The action has consequences the admin must agree to first (409 `*.confirm_required`): nothing
+ * changed; send it again with `confirm` after naming the `effects`.
  */
 export class ConfirmRequired extends ApiError {
   readonly effects: Effect[]

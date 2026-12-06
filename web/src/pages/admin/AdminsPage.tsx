@@ -47,8 +47,8 @@ export default function AdminsPage() {
   const [removing, setRemoving] = useState<Admin | null>(null)
   const [suspending, setSuspending] = useState<Admin | null>(null)
   const [sort, setSort] = useUrlSort()
-  // Adding, suspending, reactivating and removing admins needs a fresh re-authentication: asked before
-  // the action's dialog opens (ADM-34).
+  // Adding, suspending, reactivating and removing admins needs a fresh re-authentication: asked
+  // before the action's dialog opens.
   const elevated = useEnsureElevated()
   const onError = (error: unknown) => toast.error(errorMessage(error))
 
@@ -167,7 +167,7 @@ export default function AdminsPage() {
         error={admins.isError ? errorMessage(admins.error) : null}
         onRetry={() => void admins.refetch()}
       />
-      {/* ADM-07: suspending ends the admin's sessions at once. */}
+      {/* Suspending ends the admin's sessions at once. */}
       <ConfirmDialog
         open={suspending !== null}
         onOpenChange={(open) => !open && setSuspending(null)}
@@ -286,7 +286,7 @@ export function AddAdminDialog({
                 autoComplete="off"
                 {...register('displayName')}
               />
-              {/* ADM-06: adding an admin without two-step verification pauses account writes. */}
+              {/* Adding an admin without two-step verification pauses account writes. */}
               <p
                 role="note"
                 className="flex items-start gap-2.5 rounded-card border border-line bg-night-1 px-3 py-2.5 text-sm text-text-2"

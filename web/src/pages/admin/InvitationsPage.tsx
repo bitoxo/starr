@@ -53,7 +53,7 @@ const STATE_TONE: Record<Invitation['state'], StatusTone> = {
   expired: 'warn',
 }
 
-/** What ended an invitation, or when it will expire (ADM-14: no "in 7 days" once revoked). */
+/** What ended an invitation, or when it will expire (no "in 7 days" once revoked). */
 function Ending({ invitation }: { invitation: Invitation }) {
   const { t } = useTranslation('admin')
   const at =
@@ -209,7 +209,7 @@ export default function InvitationsPage() {
           </p>
         </>
       )}
-      {/* ADM-07: a revoked link cannot be revived. */}
+      {/* A revoked link cannot be revived. */}
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => !open && setRevoking(null)}
@@ -271,8 +271,8 @@ function CreateInvitationDialog({
   }
 
   const onSubmit = handleSubmit(async (values) => {
-    // Naming existing accounts adopts them: the server asks for a fresh
-    // elevation (M10 2) and the action runs again after it.
+    // Naming existing accounts adopts them: the server asks for a fresh elevation and the action
+    // runs again after it.
     const result = await elevation
       .run(() =>
         create.mutateAsync({

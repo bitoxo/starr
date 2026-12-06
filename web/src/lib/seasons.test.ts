@@ -21,7 +21,7 @@ describe('season selection', () => {
   it('blocks seasons that are available or that I asked for already', () => {
     expect(seasonBlock(season(1, { status: 'available' }))).toBe('available')
     expect(seasonBlock(season(1, { status: 'requested', requestedByMe: true }))).toBe('mine')
-    // Requested by someone else: I can still join (D10).
+    // Requested by someone else: I can still join.
     expect(seasonBlock(season(1, { status: 'requested' }))).toBeNull()
     // Partly there: the rest can still be requested.
     expect(seasonBlock(season(1, { status: 'partially_available' }))).toBeNull()

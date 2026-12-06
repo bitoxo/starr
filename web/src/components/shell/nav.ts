@@ -66,9 +66,9 @@ export function isBrowseCategory(value: string): value is BrowseCategory {
 }
 
 /**
- * The member navigation (spec 0008 IA): Discover with the categories the member may browse,
- * then Search, Requests and My services; the private area only while the session has unlocked
- * it — otherwise it is not in the list at all (spec 0007: absent, not hidden).
+ * The member navigation: Discover with the categories the member may browse, then Search, Requests
+ * and My services; the private area only while the session has unlocked it — otherwise it is not in
+ * the list at all (absent, not hidden).
  */
 export function memberNav(categories: BrowseCategory[], privateOpen: boolean): NavGroup[] {
   const groups: NavGroup[] = [
@@ -114,7 +114,7 @@ export function memberNav(categories: BrowseCategory[], privateOpen: boolean): N
   return groups
 }
 
-/** The admin navigation, grouped (spec 0008 Q22). Inbox carries the count of what waits. */
+/** The admin navigation, grouped. Inbox carries the count of what waits. */
 export const ADMIN_NAV: NavGroup[] = [
   { id: 'inbox', items: [{ to: '/admin/inbox', icon: InboxIcon, label: 'nav.inbox' }] },
   {

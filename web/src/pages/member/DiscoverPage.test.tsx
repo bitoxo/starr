@@ -109,7 +109,7 @@ function stopRecording() {
 /** The cover inside a lane tile, which the card's poster stands in for. */
 const coverIn = (tile: HTMLElement) => tile.querySelector('button > span') as HTMLElement
 
-/** The current URL's query, to check what survives a reload (spec 0008 F6). */
+/** The current URL's query, to check what survives a reload. */
 function Search() {
   return <output data-testid="search">{useLocation().search}</output>
 }
@@ -164,7 +164,7 @@ describe('Discover', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Discover' })).toBeTruthy()
   })
 
-  it('shows covers without captions, the state on the cover (spec 0008 A3)', async () => {
+  it('shows covers without captions, the state on the cover (A3)', async () => {
     serve([MOVIES])
     renderWithProviders(<DiscoverPage />)
     const lane = (await screen.findByRole('list', { name: 'Movies: Trending' })) as HTMLElement
@@ -180,14 +180,14 @@ describe('Discover', () => {
     expect(inception).toBeTruthy()
   })
 
-  it('links each lane to the "See all" grid of its chosen list (spec 0008 Q6 B)', async () => {
+  it('links each lane to the "See all" grid of its chosen list', async () => {
     serve([MOVIES])
     renderWithProviders(<DiscoverPage />, { path: '/?lane-movies=top_rated' })
     const link = await screen.findByRole('link', { name: 'See all: Movies: Top rated' })
     expect(link.getAttribute('href')).toBe('/discover/movies/top_rated')
   })
 
-  it('keeps the chosen list in the URL and the lists as one tab stop (MEM-12)', async () => {
+  it('keeps the chosen list in the URL and the lists as one tab stop', async () => {
     serve([MOVIES])
     renderWithProviders(
       <>
@@ -219,7 +219,7 @@ describe('Discover', () => {
     expect(screen.getByTestId('search').textContent).toBe('')
   })
 
-  it('marks the edge of an overflowing list row with a chevron that scrolls (MEM-16)', async () => {
+  it('marks the edge of an overflowing list row with a chevron that scrolls', async () => {
     const sizes = { scrollWidth: 420, clientWidth: 240 }
     for (const [key, value] of Object.entries(sizes)) {
       vi.spyOn(HTMLElement.prototype, key as keyof typeof sizes, 'get').mockImplementation(
@@ -260,7 +260,7 @@ describe('Discover', () => {
       name: 'Inception (2010), Available',
     })
     const parasite = within(lane).getByRole('button', { name: 'Parasite (2019)' })
-    // MEM-04: one stop per lane, the chip is no control of its own.
+    // One stop per lane, the chip is no control of its own.
     const stops = within(lane)
       .getAllByRole('button')
       .filter((b) => b.tabIndex === 0)
@@ -288,7 +288,7 @@ describe('Discover', () => {
     for (const name of ['Scroll Movies: Trending back', 'Scroll Movies: Trending forward']) {
       expect(within(region).getByRole('button', { name }).tabIndex).toBe(-1)
     }
-    // MEM-14: room above the covers for the lifted cover's ring inside the scroll box.
+    // Room above the covers for the lifted cover's ring inside the scroll box.
     expect(lane.className).toContain('pt-3')
     // Leaving the lane and its strip collapses the strip.
     fireEvent.blur(inception, { relatedTarget: document.body })
@@ -767,7 +767,7 @@ describe('Discover', () => {
     expect(coverIn(tile).style.opacity).toBe('')
   })
 
-  it('on touch: a first tap selects and fills the strip, a second opens (F-5)', async () => {
+  it('on touch: a first tap selects and fills the strip, a second opens', async () => {
     stubHover(false)
     serve([MOVIES])
     renderWithProviders(

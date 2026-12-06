@@ -34,8 +34,8 @@ export function MorphTarget({ children, className }: { children: ReactNode; clas
 }
 
 /**
- * What a view shows before its data is there: the skeleton in the view's shape, "not found"
- * at once for a title the catalog does not know (MEM-32), or the error with a retry.
+ * What a view shows before its data is there: the skeleton in the view's shape, "not found" at once
+ * for a title the catalog does not know, or the error with a retry.
  */
 export function DetailLoad({
   kind,
@@ -62,7 +62,7 @@ export function DetailLoad({
   return <DetailSkeleton kind={kind} />
 }
 
-/** "Not found", shown at once for an unknown or malformed `?title=` (MEM-32). */
+/** "Not found", shown at once for an unknown or malformed `?title=`. */
 export function NotFound() {
   const { t } = useTranslation(['member', 'common'])
   const close = useDetailClose()
@@ -79,7 +79,7 @@ export function NotFound() {
   )
 }
 
-/** The overlay's shape while the title loads (F10): backdrop, cover, title lines, tabs. */
+/** The overlay's shape while the title loads: backdrop, cover, title lines, tabs. */
 function DetailSkeleton({ kind }: { kind: TitleRef['kind'] }) {
   const { t } = useTranslation('member')
   const music = kind === 'album' || kind === 'artist'

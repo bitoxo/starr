@@ -2,8 +2,8 @@ import type { AlbumDetails, MyRequest, TitleDetails, TitleRef } from '@/api/disc
 import { ApiError } from '@/api/errors'
 
 /*
- * The logic behind the detail overlay (spec 0008 A7): where to watch, who made it, the
- * tracklist by disc, what the member can still withdraw, and how a missing title is told apart.
+ * The logic behind the detail overlay (A7): where to watch, who made it, the tracklist by disc,
+ * what the member can still withdraw, and how a missing title is told apart.
  */
 
 type Provider = TitleDetails['watchProviders'][number]
@@ -78,9 +78,9 @@ export type Withdrawable = { id: number; seasons: number[]; albums: string[] }
 
 /**
  * The member's requests for `target` that can be withdrawn: everything in them still waits for
- * approval (D11), as on the Requests page. An album is requested through its artist.
+ * approval, as on the Requests page. An album is requested through its artist.
  */
-/** The member may still withdraw it: nothing of it is approved yet (MEM-05). */
+/** The member may still withdraw it: nothing of it is approved yet. */
 export function waitingForApproval(request: MyRequest): boolean {
   return request.canWithdraw && request.items.every((i) => i.state === 'pending_approval')
 }
@@ -99,7 +99,7 @@ export function withdrawables(requests: MyRequest[], target: TitleRef): Withdraw
     }))
 }
 
-/** The catalog does not know the title (404): say so at once (MEM-32). */
+/** The catalog does not know the title (404): say so at once. */
 export function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404
 }

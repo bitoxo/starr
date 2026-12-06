@@ -65,7 +65,7 @@ function renderAt(path: string) {
   )
 }
 
-describe('Search (spec 0008 IA, MEM-17)', () => {
+describe('Search', () => {
   // A block body: a function returned from beforeEach runs as cleanup, which would call the mock.
   beforeEach(() => {
     api.GET.mockReset()

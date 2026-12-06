@@ -39,7 +39,7 @@ export default function AccountsPage() {
   const consumed = new Set(
     (categories.data ?? []).flatMap((c) => c.consumers.map((r) => r.serviceId)),
   )
-  // By name, the same order as the matrix columns (ADM-27).
+  // By name, the same order as the matrix columns.
   const withAccounts = (services.data ?? [])
     .filter(
       (s) =>
@@ -71,7 +71,7 @@ export default function AccountsPage() {
         description={t('accounts.description')}
         actions={
           withAccounts.length > 0 ? (
-            // Neutral: "Go live" is this view's one gold action (ADM-16).
+            // Neutral: "Go live" is this view's one gold action.
             <Button onClick={startScan} disabled={scanJob !== null}>
               <RefreshCwIcon
                 aria-hidden

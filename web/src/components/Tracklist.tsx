@@ -6,9 +6,9 @@ import { discs } from '@/lib/detail'
 import { formatNumber, formatSeconds, formatTrackLength } from '@/lib/format'
 
 /**
- * An album's tracklist (spec 0008 A7): disc headings when there are several, position, title,
- * the track's artist where it differs, length in Geist Mono, and the total running time. It is
- * the tracklist of the release the track count is of; with several releases the view says which.
+ * An album's tracklist (A7): disc headings when there are several, position, title, the track's
+ * artist where it differs, length in Geist Mono, and the total running time. It is the tracklist of
+ * the release the track count is of; with several releases the view says which.
  */
 export function Tracklist({ album }: { album: AlbumDetails }) {
   const { t } = useTranslation('member')

@@ -9,11 +9,11 @@ import { compareText, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 /*
- * Starr's one table for admin lists (spec 0008 F5, Q21 B): sortable headers with `aria-sort`,
- * a search and filter slot, the count of what is shown, loading/empty/error states, a sticky
- * first column with inner horizontal scroll, and stacked cards below 768 px (one DOM: every
- * cell carries its column's name for the card layout). Sort and search are controlled so a page
- * can keep them in the URL (`useUrlState`, F6); without `onSortChange` the table keeps its own.
+ * Starr's one table for admin lists: sortable headers with `aria-sort`, a search and filter slot,
+ * the count of what is shown, loading/empty/error states, a sticky first column with inner
+ * horizontal scroll, and stacked cards below 768 px (one DOM: every cell carries its column's name
+ * for the card layout). Sort and search are controlled so a page can keep them in the URL
+ * (`useUrlState`); without `onSortChange` the table keeps its own.
  */
 
 export type Column<T> = {
@@ -30,10 +30,10 @@ export type Column<T> = {
 export type Sort = { column: string; direction: 'asc' | 'desc' } | null
 
 /**
- * Rows the user can choose for bulk actions (F5, ADM-31): a narrow column of its own before the
- * first one, with a checkbox in each selectable row and "select all" in its header, and `bar`
- * (the actions for what is chosen) sticky above the table while something is. Only shown rows
- * count as chosen, so a filter change never acts on rows the user no longer sees.
+ * Rows the user can choose for bulk actions: a narrow column of its own before the first one, with
+ * a checkbox in each selectable row and "select all" in its header, and `bar` (the actions for what
+ * is chosen) sticky above the table while something is. Only shown rows count as chosen, so a
+ * filter change never acts on rows the user no longer sees.
  */
 export type TableSelection<T> = {
   selected: ReadonlySet<string | number>
@@ -352,8 +352,8 @@ export function DataTable<T>({
                                 firstLeft,
                               ),
                             column.align === 'end' && 'md:text-right',
-                            // Phone cards: name above each value, the first cell is the title.
-                            // A column's desktop width never squeezes its card line (slice 12).
+                            // Phone cards: name above each value, the first cell is the title. A
+                            // column's desktop width never squeezes its card line.
                             'max-md:flex max-md:w-auto max-md:max-w-none max-md:min-w-0 max-md:items-baseline max-md:justify-between max-md:gap-4 max-md:p-0',
                             i > 0 &&
                               'max-md:before:type-data max-md:before:text-xs max-md:before:text-text-3 max-md:before:content-[attr(data-label)]',

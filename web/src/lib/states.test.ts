@@ -28,7 +28,7 @@ const downloading = journey([
   { step: 'ready', status: 'upcoming' },
 ])
 
-describe('the state of a journey is its current step (MEM-01)', () => {
+describe('the state of a journey is its current step', () => {
   it('downloading carries its percentage', () => {
     const view = journeyState(downloading)
     expect(view).toEqual({ key: 'downloading', percent: 0.35 })
@@ -60,7 +60,7 @@ describe('the state of a journey is its current step (MEM-01)', () => {
     expect(stateLabel(journeyState(held)!)).toBe('Approved')
   })
 
-  it('declined, withdrawn and revoked use one word each (MEM-02)', () => {
+  it('declined, withdrawn and revoked use one word each', () => {
     const end = (step: JourneyStep['step'], status: JourneyStep['status']) =>
       stateLabel(journeyState(journey([{ step, status }]))!)
     expect(end('declined', 'failed')).toBe('Declined')
@@ -115,13 +115,13 @@ describe('several units aggregate to one state', () => {
 })
 
 describe('cards', () => {
-  it('a request by someone else is not the member’s own (MEM-24)', () => {
+  it('a request by someone else is not the member’s own', () => {
     const view = cardState({ status: 'requested', requestedByMe: false, journeys: [] })
     expect(stateLabel(view!)).toBe('Requested by someone')
     expect(STATES.requestedByOthers.tone).toBe('neutral')
   })
 
-  it('the member’s own request shows its current step, not "Requested" (MEM-01)', () => {
+  it('the member’s own request shows its current step, not "Requested"', () => {
     const view = cardState({
       status: 'requested',
       requestedByMe: true,
@@ -154,7 +154,7 @@ describe('cards', () => {
   })
 })
 
-describe('request and acquisition states map onto the same table (MEM-02)', () => {
+describe('request and acquisition states map onto the same table', () => {
   it('requests', () => {
     expect(stateLabel(requestState('pending_approval'))).toBe('Waiting for approval')
     expect(stateLabel(requestState('rejected'))).toBe('Declined')
@@ -171,7 +171,7 @@ describe('request and acquisition states map onto the same table (MEM-02)', () =
     )
     expect(stateLabel(acquisitionState('submitted'))).toBe('Searching')
     expect(stateLabel(acquisitionState('cancelled'))).toBe('Withdrawn')
-    // Not sent to the source yet: admins see it waiting, not "Approved" (slice 12).
+    // Not sent to the source yet: admins see it waiting, not "Approved".
     expect(stateLabel(acquisitionState('pending'))).toBe('Queued')
     expect(STATES[acquisitionState('pending').key].tone).toBe('info')
   })

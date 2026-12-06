@@ -3,9 +3,9 @@ import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
 
 /*
- * The building blocks of uniform request rows (spec 0008, amendment "uniform rows"): the member
- * list and the admin table share one thumb slot and one state cell, so titles start on the same
- * x and every row has the same height whatever the cover's shape.
+ * The building blocks of uniform request rows: the member list and the admin table share one thumb
+ * slot and one state cell, so titles start on the same x and every row has the same height whatever
+ * the cover's shape.
  */
 
 const SLOT = {

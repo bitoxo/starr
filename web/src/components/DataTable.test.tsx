@@ -41,7 +41,7 @@ const names = () =>
     .slice(1)
     .map((r) => within(r).getAllByRole('cell')[0]?.textContent)
 
-describe('DataTable (F5)', () => {
+describe('DataTable', () => {
   it('is a labelled table with a count', () => {
     table()
     expect(screen.getByRole('table', { name: 'Members' })).toBeTruthy()
@@ -138,7 +138,7 @@ describe('DataTable (F5)', () => {
     expect(screen.getByText('No members yet.')).toBeTruthy()
   })
 
-  it('selects rows for a sticky bar whose actions get only the chosen, shown rows (ADM-31)', () => {
+  it('selects rows for a sticky bar whose actions get only the chosen, shown rows', () => {
     const onChange = vi.fn()
     const bar = vi.fn((chosen: Member[]) => <button type="button">Act on {chosen.length}</button>)
     const selection = {

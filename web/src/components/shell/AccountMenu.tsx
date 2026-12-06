@@ -52,7 +52,7 @@ export function AccountMenu({
   const linked = variant === 'admin' ? session.me?.linkedMember : null
   const switchedFrom = variant === 'member' ? session.me?.switchedFrom : null
   const [backToAdmin, setBackToAdmin] = useState(false)
-  // Only accounts that may unlock the private category get it (spec 0007 Q7).
+  // Only accounts that may unlock the private category get it.
   const privateCategory = session.me?.privateCategory
   const setPrivate = useSetPrivateUnlock()
   // Members switch shortcuts under Profile → Preferences; admins have no profile page.
@@ -126,7 +126,7 @@ export function AccountMenu({
           {privateCategory && (
             <DropdownMenuItem
               disabled={setPrivate.isPending}
-              // Locking leaves the private area at once (the gate watcher, spec 0008 F2).
+              // Locking leaves the private area at once (the gate watcher).
               onSelect={() => setPrivate.mutate(!privateCategory.unlocked)}
               className="items-start"
             >

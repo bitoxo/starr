@@ -94,7 +94,7 @@ export default function SecurityPage() {
   )
 }
 
-/** The admin's own password (ADM-28): the current one, then the new one twice. */
+/** The admin's own password: the current one, then the new one twice. */
 export function PasswordCard() {
   const { t } = useTranslation(['admin', 'auth'])
   const change = useChangeOwnPassword()
@@ -153,7 +153,7 @@ export function PasswordCard() {
   )
 }
 
-/** Where the admin is signed in (ADM-28); other sessions can be ended one by one. */
+/** Where the admin is signed in; other sessions can be ended one by one. */
 export function SessionsCard() {
   const { t } = useTranslation('admin')
   const sessions = useOwnSessions()
@@ -618,7 +618,7 @@ function LinkedMemberCard() {
           >
             {t('security.unlink')}
           </Button>
-          {/* ADM-07: relinking needs the member's password, so unlinking asks first. */}
+          {/* Relinking needs the member's password, so unlinking asks first. */}
           <ConfirmDialog
             open={unlinking}
             onOpenChange={setUnlinking}

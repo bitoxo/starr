@@ -7,7 +7,7 @@ const BackToAdminDialog = lazy(() =>
   import('@/components/BackToAdminDialog').then((m) => ({ default: m.BackToAdminDialog })),
 )
 
-/** `BackToAdminDialog`, loaded the first time it renders (spec 0008 slice 12). */
+/** `BackToAdminDialog`, loaded the first time it renders. */
 export function LazyBackToAdminDialog(props: ComponentProps<typeof Dialog>) {
   return (
     <Suspense fallback={null}>

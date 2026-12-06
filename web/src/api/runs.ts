@@ -42,7 +42,7 @@ export interface RunFilter {
 
 const PAGE = 50
 
-/** The run history, newest first, one page of 50 at a time ("Load more", ADM-29). */
+/** The run history, newest first, one page of 50 at a time ("Load more"). */
 export function useRuns(filter: RunFilter) {
   return useInfiniteQuery({
     queryKey: ['runs', 'list', filter],

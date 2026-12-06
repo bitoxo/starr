@@ -25,9 +25,9 @@ import { serviceErrorKey } from '@/lib/services'
 import { useUrlState } from '@/lib/urlState'
 
 /*
- * Run history (ADM-29): job and outcome filters in the URL, readable job names, pages of 50 with
- * "Load more", the raw report behind a disclosure, errors as a sentence with the technical text
- * collapsible (ADM-17).
+ * Run history: job and outcome filters in the URL, readable job names, pages of 50 with "Load
+ * more", the raw report behind a disclosure, errors as a sentence with the technical text
+ * collapsible.
  */
 
 const STATE_TONE: Record<RunState, StatusTone> = {

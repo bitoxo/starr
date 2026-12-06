@@ -32,8 +32,8 @@ export function serviceErrorKey(code: string): `services.errors.${ServiceErrorKe
 }
 
 /**
- * The intro of My services (MEM-22): one sentence that fits every card below. What the member
- * has to do comes first (activate, switch an old password), then what is not ready yet.
+ * The intro of My services: one sentence that fits every card below. What the member has to do
+ * comes first (activate, switch an old password), then what is not ready yet.
  */
 export type ServicesIntro = 'empty' | 'ready' | 'suspended' | 'activate' | 'oldPassword' | 'notYet'
 
@@ -47,8 +47,8 @@ export function servicesIntro(states: MyServiceState[]): ServicesIntro {
 }
 
 /**
- * An example address per service type, with its usual port (ADM-20); public services
- * (TMDB, MusicBrainz, StashDB) bring their own default from the API instead.
+ * An example address per service type, with its usual port; public services (TMDB, MusicBrainz,
+ * StashDB) bring their own default from the API instead.
  */
 const EXAMPLE_URL: Record<string, string> = {
   radarr: 'http://radarr:7878',
@@ -64,7 +64,7 @@ export function exampleUrl(typeId: string, defaultBaseUrl?: string | null): stri
   return defaultBaseUrl ?? EXAMPLE_URL[typeId] ?? 'http://service:port'
 }
 
-/** One role a service plays in a category (what removing it takes away, ADM-21). */
+/** One role a service plays in a category (what removing it takes away). */
 export type ServiceDependency = { category: CategoryName; role: RoleKind }
 
 /** Every category role of `serviceId`, in category order. */

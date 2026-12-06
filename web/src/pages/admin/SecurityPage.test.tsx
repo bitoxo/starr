@@ -102,7 +102,7 @@ describe('new recovery codes', () => {
   })
 })
 
-describe('own password and sessions (ADM-28)', () => {
+describe('own password and sessions', () => {
   beforeEach(() => {
     api.POST.mockReset()
     api.GET.mockReset()

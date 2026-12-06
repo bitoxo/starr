@@ -91,7 +91,7 @@ describe('login', () => {
     expect(screen.queryByRole('heading', { name: 'Two-step verification' })).toBeNull()
   })
 
-  it('moves focus to the error after a failed sign-in (AUTH-04)', async () => {
+  it('moves focus to the error after a failed sign-in', async () => {
     api.POST.mockResolvedValueOnce(fail('auth.invalid_credentials', 401))
     renderWithProviders(<LoginPage />)
     type('Username', 'root')
@@ -136,7 +136,7 @@ describe('login', () => {
     expect(fireEvent.paste(code)).toBe(true)
   })
 
-  it('offers the way to a reset link (AUTH-01)', () => {
+  it('offers the way to a reset link', () => {
     renderWithProviders(<LoginPage />)
     const link = screen.getByRole('link', { name: 'Forgot your password?' })
     expect(link.getAttribute('href')).toBe('/forgot-password')

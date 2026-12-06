@@ -8,8 +8,8 @@ import { cn } from '@/lib/utils'
 export type PresetChoice = Record<number, string>
 
 /**
- * The friend's existing accounts an invitation names (spec 0005 M3): one
- * optional pick per media server. Accepting links them, password deferred.
+ * The friend's existing accounts an invitation names: one optional pick per media server. Accepting
+ * links them, password deferred.
  */
 export function PresetAccountsPicker({
   value,

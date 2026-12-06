@@ -84,8 +84,8 @@ const editSchema = z.object({
 type FormValues = z.infer<typeof addSchema>
 
 /**
- * The add form checks everything at once (ADM-20): the key or login the chosen type takes is
- * required here too, so all missing fields show together.
+ * The add form checks everything at once: the key or login the chosen type takes is required here
+ * too, so all missing fields show together.
  */
 function addSchemaFor(types: ServiceType[]) {
   return addSchema.superRefine((values, ctx) => {
@@ -123,9 +123,9 @@ function buildsLinks(types: ServiceType[], typeId: string): boolean {
 
 type Phase =
   | { kind: 'form' }
-  // `previousUrl`: the address before this save, offered back if the new one fails (ADM-05).
+  // `previousUrl`: the address before this save, offered back if the new one fails.
   | { kind: 'check'; jobId: number; previousUrl?: string }
-  // The server named consequences of the change (spec 0008 ADM-01); nothing is saved yet.
+  // The server named consequences of the change; nothing is saved yet.
   | { kind: 'confirm'; effects: Effect[]; body: UpdateServiceInput }
 
 /**
@@ -377,7 +377,7 @@ function ServiceForm({
                   disabled={editing}
                   {...form.register('adapterType', {
                     onChange: (event: { target: { value: string } }) => {
-                      // The name follows the type until the admin typed their own (ADM-20).
+                      // The name follows the type until the admin typed their own.
                       const name = form.getValues('name').trim()
                       if (name === '' || types.some((ty) => ty.displayName === name)) {
                         form.setValue('name', typeName(event.target.value))
@@ -660,7 +660,7 @@ export function CheckResult({
   serviceId: number
   jobId: number
   typeName: string
-  /** Offered when the check failed, e.g. going back to the address that worked (ADM-05). */
+  /** Offered when the check failed, e.g. going back to the address that worked. */
   failedAction?: ReactNode
 }) {
   const { t } = useTranslation('admin')
@@ -735,8 +735,8 @@ export function CheckResult({
 }
 
 /**
- * Removing a service (ADM-21): names every category role it plays and, while it plays one, asks
- * for its name to be typed.
+ * Removing a service: names every category role it plays and, while it plays one, asks for its name
+ * to be typed.
  */
 export function DeleteServiceDialog({
   service,

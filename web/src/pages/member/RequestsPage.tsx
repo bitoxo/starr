@@ -202,7 +202,7 @@ function useDetailsTarget(
   const { kind, titleId } = request
   if (titleId == null) return null
   if (kind === 'scene') return { to: `/private/scenes/${encodeURIComponent(titleId)}` }
-  // Opening a detail pushes `?title=` and keeps the filters (F6).
+  // Opening a detail pushes `?title=` and keeps the filters.
   const params = new URLSearchParams(location.search)
   params.set('title', titleRefParam({ kind, id: titleId }))
   // The highlight was for arriving from a notification, not for every later link.
@@ -219,7 +219,7 @@ function useDetailsTarget(
   }
 }
 
-/** "Silent Tide (1999)": the title with its year, read with brackets, shown without (MEM-27). */
+/** "Silent Tide (1999)": the title with its year, read with brackets, shown without. */
 function TitleWithYear({ title, year }: { title: string; year?: number | null }) {
   return (
     <>
@@ -239,9 +239,9 @@ function TitleWithYear({ title, year }: { title: string; year?: number | null })
 }
 
 /**
- * `?request=<id>`: the row a notification points to (MEM-21) is marked, and focused once per
- * page visit: not again after a filter change remounts it, and not while the detail overlay
- * over it is open (the overlay has focus; the row gets it once the overlay closes).
+ * `?request=<id>`: the row a notification points to is marked, and focused once per page visit: not
+ * again after a filter change remounts it, and not while the detail overlay over it is open (the
+ * overlay has focus; the row gets it once the overlay closes).
  */
 function useRowHighlight() {
   const [id] = useUrlState('request', ID, 0)
@@ -277,7 +277,7 @@ function doneAt(request: MyRequest, kinds: string[]): string | null {
   return null
 }
 
-/** The request's state as one view (the one state table, spec 0008 F1). */
+/** The request's state as one view (the one state table). */
 function viewOf(request: MyRequest): StateView {
   const view =
     unitsState(request.items) ?? requestState(request.state, request.stage, request.arrivingIn)
@@ -377,17 +377,17 @@ function JourneyBar({ view, step }: { view: StateView; step: number }) {
 }
 
 /**
- * Every row's grid, requests and follows alike (spec 0008, amendment "uniform rows"): one
- * 48 × 72 thumb slot, title and meta, the state (chip over one detail line), and one fixed
- * action column. Phone: the thumb beside title and state, the actions in a row below them.
+ * Every row's grid, requests and follows alike: one 48 × 72 thumb slot, title and meta, the state
+ * (chip over one detail line), and one fixed action column. Phone: the thumb beside title and
+ * state, the actions in a row below them.
  */
 const ROW =
   'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2 border-b border-line py-4 md:grid-cols-[auto_minmax(0,1.15fr)_minmax(0,1fr)_19rem] md:gap-x-5'
 
 /**
- * The thumb slot, 48 × 72 in every row: a 2:3 poster fills it, a square music cover sits
- * centred in it, so titles start on the same x in every section. A pointer shortcut to the
- * row's one link (MEM-27), hidden from assistive technology.
+ * The thumb slot, 48 × 72 in every row: a 2:3 poster fills it, a square music cover sits centred in
+ * it, so titles start on the same x in every section. A pointer shortcut to the row's one link,
+ * hidden from assistive technology.
  */
 function Thumb({
   onClick,
@@ -547,7 +547,7 @@ function RequestRow({
   request: MyRequest
   group: RequestGroup
   onCancel: (request: MyRequest) => void
-  /** A notification pointed here (`?request=`): marked (MEM-21). */
+  /** A notification pointed here (`?request=`): marked. */
   highlighted?: boolean
   /** Scroll to the row and focus its link now (once, see `useRowHighlight`). */
   focusNow?: boolean
@@ -557,12 +557,12 @@ function RequestRow({
   const withdraw = useWithdrawRequest()
   const hide = useHideRequest()
   const errorMessage = useApiErrorMessage()
-  // Hiding removes the row: focus goes on to the next one (MEM-03).
+  // Hiding removes the row: focus goes on to the next one.
   const { ref: rowRef, arm, disarm } = useFocusNextOnRemoval<HTMLLIElement>(nextSectionControl)
   const journeyTitle = useJourneyTitle()
   const target = useDetailsTarget(request)
   const link = useRef<HTMLAnchorElement>(null)
-  // A scene's toasts are private: closing the gate dismisses them (spec 0008 F2).
+  // A scene's toasts are private: closing the gate dismisses them.
   const notify = (message: string) =>
     request.kind === 'scene' ? privateToast(message) : toast(message)
   const notifyError = (message: string) =>
@@ -848,7 +848,7 @@ function FollowRow({ follow }: { follow: Follow }) {
   )
 }
 
-/** "Following": the member's follows of series and artists, each with unfollow (user story 4). */
+/** "Following": the member's follows of series and artists, each with unfollow. */
 function FollowingSection() {
   const { t } = useTranslation(['member', 'common'])
   const follows = useFollows()
@@ -881,7 +881,7 @@ function FollowingSection() {
   )
 }
 
-/** A placeholder in the rows' shape while the list loads (F10). */
+/** A placeholder in the rows' shape while the list loads. */
 function RowsSkeleton() {
   const { t } = useTranslation('common')
   return (
@@ -935,7 +935,7 @@ function ChipGroup<V extends string>({
 
 /**
  * Movies, series and music the member asked for. Private requests are not here: they live in the
- * private area under `/private/requests` (spec 0008 Q11, PRIV-16).
+ * private area under `/private/requests`.
  */
 export default function RequestsPage() {
   const { t } = useTranslation(['member', 'common'])
@@ -973,7 +973,7 @@ export default function RequestsPage() {
   )
 }
 
-/** The page's sections, in the order of prototype 09-A; "Closed" starts collapsed. */
+/** The page's sections in order; "Closed" starts collapsed. */
 const PHASES: RequestGroup[] = ['active', 'waiting', 'ready', 'closed']
 
 const CATEGORY = z.enum(['all', ...REQUEST_CATEGORIES])
@@ -1044,10 +1044,9 @@ function PhaseSection({
 }
 
 /**
- * Movies, series and music (Q11), grouped by phase (spec 0008 slice 6, amendment 2026-11-07;
- * prototype 09-A): on its way, waiting for approval, ready to watch, then the closed ones
- * collapsed; jump links with counts on top. The category lives in the URL (`?category=`, F6);
- * `?request=` marks the row a notification points to (MEM-21) and opens "Closed" for it.
+ * Movies, series and music, grouped by phase: on its way, waiting for approval, ready to watch,
+ * then the closed ones collapsed; jump links with counts on top. The category lives in the URL
+ * (`?category=`); `?request=` marks the row a notification points to and opens "Closed" for it.
  */
 function AllRequests({
   requests,

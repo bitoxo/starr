@@ -24,12 +24,11 @@ import { availabilityState, stateLabel } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
 /*
- * The private scene grid (spec 0008 Q7 A, F4, PRIV-18): large 16:9 thumbnails with a duration
- * badge and the state chip, a caption below (title, studio · performers, date). The grid is one
- * tab stop (roving tabindex in two dimensions). Where scenes can be requested, each new scene
- * has a checkbox on its thumbnail, first in the DOM; Space on a focused scene toggles it, Esc
- * clears the selection, and a sticky bar says "n / 20" and requests them together. Render only
- * inside `PrivateArea`.
+ * The private scene grid: large 16:9 thumbnails with a duration badge and the state chip, a caption
+ * below (title, studio · performers, date). The grid is one tab stop (roving tabindex in two
+ * dimensions). Where scenes can be requested, each new scene has a checkbox on its thumbnail, first
+ * in the DOM; Space on a focused scene toggles it, Esc clears the selection, and a sticky bar says
+ * "n / 20" and requests them together. Render only inside `PrivateArea`.
  */
 
 export const SCENE_GRID =
@@ -92,7 +91,7 @@ function SceneCard({
   return (
     <div className="group/scene relative min-w-0" data-selected={selected || undefined}>
       {canPick && (
-        // First in the DOM (PRIV-18); not a tab stop of its own: Space on the scene toggles it.
+        // First in the DOM; not a tab stop of its own: Space on the scene toggles it.
         <button
           type="button"
           role="checkbox"
@@ -166,7 +165,7 @@ function SceneCard({
   )
 }
 
-/** Loading tiles in the final shape: 16:9 thumbnail, title and facts lines (PRIV-24). */
+/** Loading tiles in the final shape: 16:9 thumbnail, title and facts lines. */
 export function SceneSkeletons({ count }: { count: number }) {
   return Array.from({ length: count }, (_, i) => (
     <li key={i} aria-hidden>
@@ -221,7 +220,7 @@ export function SceneGrid({
   )
 }
 
-/** The bar goes away with its buttons: focus the grid's current scene, else its heading (F3). */
+/** The bar goes away with its buttons: focus the grid's current scene, else its heading. */
 function focusGrid(heading: string) {
   const target =
     document.querySelector<HTMLElement>(`ul[aria-labelledby="${heading}"] a[tabindex="0"]`) ??

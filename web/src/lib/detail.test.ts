@@ -181,7 +181,7 @@ describe('withdrawables', () => {
 })
 
 describe('not found', () => {
-  it('tells a 404 apart and never retries it (MEM-32)', () => {
+  it('tells a 404 apart and never retries it', () => {
     const missing = new ApiError('catalog.not_found', 404)
     const down = new ApiError('unavailable', 502)
     expect(isNotFound(missing)).toBe(true)

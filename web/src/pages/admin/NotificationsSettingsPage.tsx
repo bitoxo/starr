@@ -99,8 +99,8 @@ export default function NotificationsSettingsPage() {
   const errorMessage = useApiErrorMessage()
   const email = channels.data?.find((c) => c.kind === 'email')
   const hooks = channels.data?.filter((c) => c.kind !== 'email') ?? []
-  // One save model (ADM-26): every channel saves with its own button; leaving with unsaved
-  // changes in any of them asks first (one guard per page).
+  // One save model: every channel saves with its own button; leaving with unsaved changes in any of
+  // them asks first (one guard per page).
   const [dirty, setDirty] = useState<ReadonlySet<string>>(new Set())
   const reportDirty = useCallback((key: string, isDirty: boolean) => {
     setDirty((current) => {
@@ -191,7 +191,7 @@ function Section({
   )
 }
 
-/** The reason of a failed delivery in words (ADM-17); the raw text goes behind a disclosure. */
+/** The reason of a failed delivery in words; the raw text goes behind a disclosure. */
 function useFailureReason() {
   const { t } = useTranslation('admin')
   return (code: string | null | undefined) => {
@@ -204,9 +204,9 @@ function useFailureReason() {
 }
 
 /**
- * Outcome of the last delivery or test (ADM-26): only the outcome, the on/off state is the
- * switch's alone; on failure the reason in words and the technical text collapsed, shown also
- * while the channel is off so a failed test is never "shown on the channel" without a trace.
+ * Outcome of the last delivery or test: only the outcome, the on/off state is the switch's alone;
+ * on failure the reason in words and the technical text collapsed, shown also while the channel is
+ * off so a failed test is never "shown on the channel" without a trace.
  */
 function ChannelStatus({ channel }: { channel: Channel }) {
   const { t } = useTranslation('admin')
@@ -478,7 +478,7 @@ function EmailCard({ channel, onDirty }: { channel?: Channel; onDirty: DirtyRepo
           <Button
             type="submit"
             variant="primary"
-            // A stored channel saves only changes (F8); a new one shows what is missing.
+            // A stored channel saves only changes; a new one shows what is missing.
             disabled={create.isPending || update.isPending || (channel !== undefined && !dirty)}
           >
             {t('common:actions.save')}
@@ -532,7 +532,7 @@ function EmailCard({ channel, onDirty }: { channel?: Channel; onDirty: DirtyRepo
 
 type DirtyReport = (key: string, dirty: boolean) => void
 
-/** The one on/off control of a channel, named by what it does (ADM-26). */
+/** The one on/off control of a channel, named by what it does. */
 function SendSwitch({
   label,
   checked,
@@ -578,7 +578,7 @@ function SelectField({
   )
 }
 
-/** A webhook saves like the email card (ADM-26): change the switch and events, then Save. */
+/** A webhook saves like the email card: change the switch and events, then Save. */
 function WebhookRow({ channel, onDirty }: { channel: Channel; onDirty: DirtyReport }) {
   const { t } = useTranslation(['admin', 'common'])
   const update = useUpdateChannel()
@@ -674,7 +674,7 @@ function WebhookRow({ channel, onDirty }: { channel: Channel; onDirty: DirtyRepo
 function AddWebhook() {
   const { t } = useTranslation(['admin', 'common'])
   const [open, setOpen] = useState(false)
-  // A new channel is a new place messages go: re-authenticate before the dialog (ADM-34).
+  // A new channel is a new place messages go: re-authenticate before the dialog.
   const elevated = useEnsureElevated()
   return (
     <>

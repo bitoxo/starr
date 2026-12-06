@@ -73,7 +73,7 @@ describe('route guards', () => {
     session.needsSetup = false
   })
 
-  it('show the shell skeleton while the session is loading (MEM-13)', () => {
+  it('show the shell skeleton while the session is loading', () => {
     as('none', true)
     const router = renderAt('/admin/members')
     expect(router.state.location.pathname).toBe('/admin/members')
@@ -95,7 +95,7 @@ describe('route guards', () => {
     expect(router.state.location.pathname).toBe('/')
   })
 
-  it('keep admins out of the member area and land them on the Inbox (ADM-22)', async () => {
+  it('keep admins out of the member area and land them on the Inbox', async () => {
     as('admin')
     const router = renderAt('/')
     expect(await screen.findByText('admin inbox')).toBeTruthy()
@@ -141,7 +141,7 @@ describe('route guards', () => {
     expect(screen.queryByText('login page')).toBeNull()
   })
 
-  it('remember where a signed-out visitor was, as ?next= (AUTH-02)', async () => {
+  it('remember where a signed-out visitor was, as ?next=', async () => {
     const router = renderAt('/requests?state=open')
     expect(await screen.findByText('login page')).toBeTruthy()
     expect(router.state.location.pathname).toBe('/login')

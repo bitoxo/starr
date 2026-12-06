@@ -44,7 +44,7 @@ function show(member: object) {
 describe('Member detail', () => {
   beforeEach(() => vi.resetAllMocks())
 
-  it('asks in operator-statement words before switching NSFW on (ADM-12)', async () => {
+  it('asks in operator-statement words before switching NSFW on', async () => {
     show(BEN)
     const save = await screen.findByRole('button', { name: 'Save entitlements' })
     expect(save).toHaveProperty('disabled', true)
@@ -73,7 +73,7 @@ describe('Member detail', () => {
     expect(await screen.findByText('On since Nov 3, 2026.')).toBeTruthy()
   })
 
-  it('confirms before suspending (ADM-07)', async () => {
+  it('confirms before suspending', async () => {
     api.POST.mockResolvedValue(ok({ ...BEN, status: 'suspended' }))
     show(BEN)
     fireEvent.click(await screen.findByRole('button', { name: 'Suspend' }))
@@ -87,7 +87,7 @@ describe('Member detail', () => {
     )
   })
 
-  it('describes reactivation for a suspended member, not suspension (ADM-13)', async () => {
+  it('describes reactivation for a suspended member, not suspension', async () => {
     show({ ...BEN, status: 'suspended' })
     expect(await screen.findByRole('button', { name: 'Reactivate' })).toBeTruthy()
     expect(screen.getByText(/Lets them sign in again/)).toBeTruthy()

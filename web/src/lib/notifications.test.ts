@@ -45,7 +45,7 @@ describe('notifications', () => {
     ])
   })
 
-  it('opens a member notification on its title over the highlighted request row (MEM-21)', () => {
+  it('opens a member notification on its title over the highlighted request row', () => {
     const n = { kind: 'request_available', category: 'movies', requestId: 3 } as const
     expect(memberNotificationLink(n, { kind: 'movie', titleId: '27205' })).toBe(
       '/requests?request=3&title=movie-27205',

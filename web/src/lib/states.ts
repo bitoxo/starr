@@ -28,10 +28,10 @@ import type { components } from '@/api/schema'
 import { formatNumber, formatPercent } from '@/lib/format'
 
 /*
- * One state vocabulary (spec 0008 F1): this table is the only place that names a request's
- * state. Cover chips, request rows, the journey, admin rows and the notification dots all map
- * what the server says (journey step, request or acquisition state, availability) onto it, so
- * one state never has two labels, tones or icons. The chip shows the **current** journey step.
+ * One state vocabulary: this table is the only place that names a request's state. Cover chips,
+ * request rows, the journey, admin rows and the notification dots all map what the server says
+ * (journey step, request or acquisition state, availability) onto it, so one state never has two
+ * labels, tones or icons. The chip shows the **current** journey step.
  */
 
 export type Journey = components['schemas']['JourneyDto']
@@ -310,7 +310,7 @@ export function requestState(
   return { key: REQUEST[state] }
 }
 
-// Admins only: a pending acquisition has not gone to the source yet ("Queued", slice 12).
+// Admins only: a pending acquisition has not gone to the source yet ("Queued").
 const ACQUISITION: Record<AcquisitionState, StateKey> = {
   pending: 'queued',
   submitted: 'searching',

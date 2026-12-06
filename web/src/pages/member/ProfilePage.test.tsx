@@ -29,7 +29,7 @@ function renderAt(path: string) {
 }
 
 describe('Profile', () => {
-  it('has its sections as routes, and My services for small screens (F-6)', () => {
+  it('has its sections as routes, and My services for small screens', () => {
     renderAt('/profile/preferences')
     const nav = screen.getByRole('navigation', { name: 'Profile sections' })
     const links = Array.from(nav.querySelectorAll('a')).map((a) => a.getAttribute('href'))
@@ -54,7 +54,7 @@ describe('Profile', () => {
     expect(localStorage.getItem('starr.shortcuts')).toBe('off')
   })
 
-  it('adds the email choices only once the list above is there (no layout shift, slice 12)', () => {
+  it('adds the email choices only once the list above is there (no layout shift)', () => {
     renderAt('/profile/notifications')
     expect(screen.getByRole('heading', { name: 'All notifications' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'By email' })).toBeNull()

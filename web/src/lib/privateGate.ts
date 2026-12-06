@@ -10,12 +10,12 @@ import { ME_KEY, useSession } from '@/auth/session'
 import { ATTENTION_KEY } from '@/lib/attention'
 
 /*
- * The private gate in the client (spec 0008 F2, ADR 0015). The server decides (ADR 0014); the
- * client follows `privateCategory { unlocked, unlockedUntil }` of `/api/v1/auth/me` and, the
- * moment it reads "closed", forgets everything private it holds: every query under the
- * `['private', …]` key, private notification entries and every toast whose id starts with
- * `private:`. It reads `me` again when the unlock time passes, on focus and visibility changes,
- * every minute while unlocked, after any private 404, and when another tab changed the gate.
+ * The private gate in the client. The server decides; the client follows `privateCategory {
+ * unlocked, unlockedUntil }` of `/api/v1/auth/me` and, the moment it reads "closed", forgets
+ * everything private it holds: every query under the `['private', …]` key, private notification
+ * entries and every toast whose id starts with `private:`. It reads `me` again when the unlock time
+ * passes, on focus and visibility changes, every minute while unlocked, after any private 404, and
+ * when another tab changed the gate.
  */
 
 export const PRIVATE_TOAST_PREFIX = 'private:'
@@ -29,7 +29,7 @@ export function privateToastId(): string {
 
 /**
  * A toast about something in the private area. The text must be neutral (no scene, performer or
- * studio name, spec 0008 F2); its id carries the private prefix, so closing the gate dismisses it.
+ * studio name); its id carries the private prefix, so closing the gate dismisses it.
  */
 export function privateToast(
   message: string,
@@ -54,11 +54,11 @@ export function dismissPrivateToasts(): void {
 /** Forget everything private the client holds: queries, notification entries, toasts. */
 export function dropPrivateState(client: QueryClient): void {
   client.removeQueries({ queryKey: privateKey() })
-  // The admin Inbox names private titles while unlocked (spec 0008 F9): reset, so a mounted
-  // Inbox drops them at once instead of showing them until the answer comes, and asked again.
+  // The admin Inbox names private titles while unlocked: reset, so a mounted Inbox drops them at
+  // once instead of showing them until the answer comes, and asked again.
   void client.resetQueries({ queryKey: ATTENTION_KEY })
-  // Notification pages are shared with other categories: drop the private entries now, the
-  // next answer of the server leaves them out (spec 0008 Q24 A).
+  // Notification pages are shared with other categories: drop the private entries now, the next
+  // answer of the server leaves them out.
   const withoutPrivate = (page: NotificationPage) => ({
     ...page,
     items: page.items.filter((n) => n.category !== 'adult'),

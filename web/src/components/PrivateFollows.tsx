@@ -23,13 +23,12 @@ import { useFocusNextOnRemoval } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
 /*
- * Performer and studio follows of the private category (spec 0007 slice 5, Q4; spec 0008
- * PRIV-09, PRIV-17). Render only inside `PrivateArea`: they name private performers and studios
- * and show their images. Unfollowing acts at once and offers Undo, which brings the follow back
- * with its original cutoff (not today's).
+ * Performer and studio follows of the private category. Render only inside `PrivateArea`: they name
+ * private performers and studios and show their images. Unfollowing acts at once and offers Undo,
+ * which brings the follow back with its original cutoff (not today's).
  */
 
-/** "Up to 10 new scenes per week (7 left this week)": the weekly cap in numbers (PRIV-09). */
+/** "Up to 10 new scenes per week (7 left this week)": the weekly cap in numbers. */
 function CapLine({ follow, className }: { follow: PrivateFollow; className?: string }) {
   const { t } = useTranslation('member')
   return (
@@ -42,7 +41,7 @@ function CapLine({ follow, className }: { follow: PrivateFollow; className?: str
   )
 }
 
-/** Unfollow now, with an undo that restores the follow exactly (PRIV-17). */
+/** Unfollow now, with an undo that restores the follow exactly. */
 function useUnfollowWithUndo() {
   const { t } = useTranslation('member')
   const remove = useUnfollowPrivate()

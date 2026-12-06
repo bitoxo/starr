@@ -73,20 +73,20 @@ describe('CategoriesPage', () => {
     })
   })
 
-  it('offers adult with consume roles and a source, without roadmap text (ADM-18)', async () => {
+  it('offers adult with consume roles and a source, without roadmap text', async () => {
     renderCategories('adult')
     expect(await screen.findByText(/enable it for them one by one/)).toBeTruthy()
     expect(screen.queryByText(/phase \d|later step|requests later/)).toBeNull()
     expect(screen.getByText('Emby')).toBeTruthy()
     expect(screen.queryByText('Catalog')).toBeNull()
-    // Whisparr can be set up already (spec 0007 slice 3).
+    // Whisparr can be set up already.
     expect(screen.getByRole('heading', { name: 'Source' })).toBeTruthy()
     expect(screen.getByRole('switch')).toHaveProperty('disabled', false)
     // Every category can be selected.
     for (const tab of screen.getAllByRole('tab')) expect(tab).toHaveProperty('disabled', false)
   })
 
-  it('asks before switching a category off (ADM-07)', async () => {
+  it('asks before switching a category off', async () => {
     api.PATCH.mockResolvedValue(ok(category('adult', false)))
     api.PUT.mockResolvedValue(ok(category('adult', false)))
     renderCategories('adult')
@@ -101,7 +101,7 @@ describe('CategoriesPage', () => {
     expect(api.PUT).not.toHaveBeenCalled()
   })
 
-  it('does not say "none connected" under a role that has a service (ADM-18)', async () => {
+  it('does not say "none connected" under a role that has a service', async () => {
     renderCategories('adult')
     expect(await screen.findByText('Emby')).toBeTruthy()
     expect(screen.queryByText(/No Jellyfin or Emby connected/)).toBeNull()
@@ -185,7 +185,7 @@ describe('CategoriesPage', () => {
     expect(await screen.findByRole('dialog')).toBeTruthy()
   })
 
-  it('removes a source only after naming what happens, and keeps its settings (ADM-02)', async () => {
+  it('removes a source only after naming what happens, and keeps its settings', async () => {
     const base = api.GET.getMockImplementation()
     const movies: CategorySettings = {
       ...category('movies', true),
@@ -245,7 +245,7 @@ describe('CategoriesPage', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
 
-  it('asks before removing a catalog or a server to watch in, naming what is lost (slice 12)', async () => {
+  it('asks before removing a catalog or a server to watch in, naming what is lost', async () => {
     const base = api.GET.getMockImplementation()
     const movies: CategorySettings = {
       ...category('movies', true),

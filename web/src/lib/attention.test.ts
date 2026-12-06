@@ -51,7 +51,7 @@ describe('the attention model', () => {
     expect(groups.paused).toEqual([])
   })
 
-  it('drops resolved items and keeps every count the same number (ADM-23)', () => {
+  it('drops resolved items and keeps every count the same number', () => {
     const after = withoutItems(DATA, ['approval:1'])
     expect(after.total).toBe(3)
     expect(after.items).toHaveLength(3)
@@ -62,7 +62,7 @@ describe('the attention model', () => {
     expect(withoutItems(DATA, ['approval:1', 'approval:2']).sections.decide).toBe(0)
   })
 
-  it('moves the selection to the next item, else the previous one (Q9 C)', () => {
+  it('moves the selection to the next item, else the previous one', () => {
     expect(nextAfter(ITEMS, 'approval:2')).toBe('failed:5')
     expect(nextAfter(ITEMS, 'setup')).toBe('failed:5')
     expect(nextAfter([item('only', 'fix')], 'only')).toBeNull()
@@ -82,7 +82,7 @@ describe('the attention model', () => {
   })
 })
 
-describe('the admin bell (ADM-24)', () => {
+describe('the admin bell', () => {
   it('shows one entry per subject, the newest, with its current state and the panel link', () => {
     const list = [
       note(9, 'acquisition_failed', { acquisitionId: 5 }),
@@ -105,7 +105,7 @@ describe('the admin bell (ADM-24)', () => {
     expect(entry.link).toBe(inboxLink('stuck:4'))
   })
 
-  it('names how a decided approval turned out instead of "done" (slice 12)', () => {
+  it('names how a decided approval turned out instead of "done"', () => {
     const list = [
       note(4, 'approval_pending', { requestId: 4, requestState: 'rejected' }),
       note(3, 'approval_pending', { requestId: 3, requestState: 'revoked' }),

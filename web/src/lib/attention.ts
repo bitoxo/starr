@@ -4,9 +4,9 @@ import { neutralAcquisitions, neutralHeld, neutralRequest } from '@/lib/privacy'
 import { decisionOutcome, type StateKey } from '@/lib/states'
 
 /*
- * The admin attention model in the client (spec 0008 F9): the server's one list drives the
- * Inbox sections, the badge, the heading, `document.title` and the admin bell, so every count
- * is the same number. Helpers here are pure; the Inbox and the shell use them.
+ * The admin attention model in the client: the server's one list drives the Inbox sections, the
+ * badge, the heading, `document.title` and the admin bell, so every count is the same number.
+ * Helpers here are pure; the Inbox and the shell use them.
  */
 
 export const ATTENTION_KEY = ['admin', 'attention'] as const
@@ -14,7 +14,7 @@ export const ATTENTION_KEY = ['admin', 'attention'] as const
 /** The Inbox sections, in order. */
 export const SECTIONS: AttentionSection[] = ['decide', 'fix', 'paused', 'setup']
 
-/** Neutral private rows (spec 0007 Q9 B) in the shape every admin view shows them. */
+/** Neutral private rows in the shape every admin view shows them. */
 export function neutralAttention(data: AdminAttention): AdminAttention {
   return {
     ...data,
@@ -66,8 +66,8 @@ export function withoutItems(data: AdminAttention, ids: readonly string[]): Admi
 }
 
 /**
- * Where selection goes after `id` is resolved (spec 0008 Q9 C): the next item in Inbox order,
- * else the one before, else nothing; items in `gone` (resolved together with it) are skipped.
+ * Where selection goes after `id` is resolved: the next item in Inbox order, else the one before,
+ * else nothing; items in `gone` (resolved together with it) are skipped.
  */
 export function nextAfter(
   items: AttentionItem[],
@@ -129,11 +129,10 @@ export type BellEntry = {
 const EARLIER_DAYS = 7
 
 /**
- * The admin bell (spec 0008 F9, ADM-24): one entry per subject (the newest), with the subject's
- * **current** state from the attention list, linking to its detail panel while it needs someone.
- * `openIds` are the attention items now; without them nothing is marked done. A decided approval
- * names its outcome; once read, resolved entries move under "Earlier" and leave the bell after
- * seven days (slice 12).
+ * The admin bell: one entry per subject (the newest), with the subject's **current** state from the
+ * attention list, linking to its detail panel while it needs someone. `openIds` are the attention
+ * items now; without them nothing is marked done. A decided approval names its outcome; once read,
+ * resolved entries move under "Earlier" and leave the bell after seven days.
  */
 export function adminBellEntries(
   list: Notification[],

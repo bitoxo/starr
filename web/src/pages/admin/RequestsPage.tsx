@@ -55,11 +55,11 @@ import { useCategoryLabel } from './inbox/items'
 import { ReasonDialog } from './ReasonDialog'
 
 /*
- * Requests and Downloads (spec 0008 F5, Q22): both on the shared DataTable with search, filters,
- * sort and the count in the URL (F6), one link per row, the member linked to their page, stacked
- * cards below 768 px, and bulk actions that depend on what is chosen (ADM-10, ADM-31). The
- * request detail has an action bar per state (ADM-04). Search text is kept in the URL only while
- * the private category is locked, so no private term lands in a URL outside `/private` (F6).
+ * Requests and Downloads: both on the shared DataTable with search, filters, sort and the count in
+ * the URL, one link per row, the member linked to their page, stacked cards below 768 px, and bulk
+ * actions that depend on what is chosen. The request detail has an action bar per state. Search
+ * text is kept in the URL only while the private category is locked, so no private term lands in a
+ * URL outside `/private`.
  */
 
 const CATEGORIES = ['movies', 'series', 'music', 'adult'] as const satisfies CategoryName[]
@@ -231,10 +231,10 @@ function DetailLine({ children }: { children: string }) {
 }
 
 /**
- * A request's state like the member rows': the chip from the state table on top (a plain one,
- * the journey is in the detail: one tab stop per row, ADM-10), then one detail line where there
- * is one: the download's progress, what a held request waits for, the decline or revoke reason,
- * or the source's message for a failed or stuck one.
+ * A request's state like the member rows': the chip from the state table on top (a plain one, the
+ * journey is in the detail: one tab stop per row), then one detail line where there is one: the
+ * download's progress, what a held request waits for, the decline or revoke reason, or the source's
+ * message for a failed or stuck one.
  */
 function RequestStateCell({ request }: { request: AdminRequest }) {
   const { t } = useTranslation('admin')
@@ -287,7 +287,7 @@ function RequestStateCell({ request }: { request: AdminRequest }) {
 
 export default function RequestsPage() {
   const { t } = useTranslation(['admin', 'common'])
-  // Requests and Downloads are two routes of the same page (spec 0008 Q22).
+  // Requests and Downloads are two routes of the same page.
   const downloads = useLocation().pathname === '/admin/downloads'
   return (
     <>
@@ -461,7 +461,7 @@ function RequestsView() {
         selection={{
           selected,
           onChange: setSelected,
-          // Neutral private rows are never decided blind (PRIV-08).
+          // Neutral private rows are never decided blind.
           isSelectable: (r) => !r.redacted && (pending(r) || r.canRevoke),
           rowLabel: (r) => t('requests.select', { title: r.title }),
           allLabel: t('requests.selectAll'),
@@ -574,9 +574,9 @@ function Reason({ tone, children }: { tone: 'bad' | 'warn'; children: ReactNode 
 }
 
 /**
- * One request with an action bar per state (ADM-04): Approve and Decline while it waits, Submit
- * again for a failed download, the held reason with the way to resume, a warning for a stuck
- * download, Revoke while something is open. One gold action at most (the approval).
+ * One request with an action bar per state: Approve and Decline while it waits, Submit again for a
+ * failed download, the held reason with the way to resume, a warning for a stuck download, Revoke
+ * while something is open. One gold action at most (the approval).
  */
 function RequestDetailPanel({
   id,
@@ -643,7 +643,7 @@ function RequestDetailPanel({
         </div>
       </div>
 
-      {/* The action bar per state (ADM-04). */}
+      {/* The action bar per state. */}
       <Section title={t('requests.detail.actions')}>
         {held && (
           <Reason tone="warn">

@@ -31,13 +31,13 @@ import { cn } from '@/lib/utils'
 import { NotFound } from '@/pages/ErrorPage'
 
 const SORTS: ListSort[] = ['popularity', 'rating', 'release_date']
-/** The URL parameters of the filters (F6). */
+/** The URL parameters of the filters. */
 const FILTER_KEYS = ['provider', 'genre', 'sort', 'hideOwned']
 
 /**
- * `/discover/:category/:list` (spec 0008 Q6 B): every "See all" of a category as a filterable
- * grid. Provider, genre, sort and "Hide what I have" live in the URL (F6, replaced on change);
- * the grid loads more near its end, with a "Load more" button as the fallback.
+ * `/discover/:category/:list`: every "See all" of a category as a filterable grid. Provider, genre,
+ * sort and "Hide what I have" live in the URL (replaced on change); the grid loads more near its
+ * end, with a "Load more" button as the fallback.
  */
 export default function SeeAllPage() {
   const { category = '', list = '' } = useParams()
@@ -133,8 +133,8 @@ function SeeAllGrid({ category, list }: { category: DiscoverCategory; list: Page
     onLoad: () => void query.fetchNextPage(),
     loaded: pages.length,
   })
-  // "Load more" by hand: focus goes to the first new title, never to <body> when the button
-  // goes away with the last page (F3).
+  // "Load more" by hand: focus goes to the first new title, never to <body> when the button goes
+  // away with the last page.
   const focusFrom = useRef<number | null>(null)
   const loadMore = useRef<HTMLButtonElement>(null)
   const retryPage = useRef<HTMLButtonElement>(null)
@@ -161,7 +161,7 @@ function SeeAllGrid({ category, list }: { category: DiscoverCategory; list: Page
     roving,
   ])
 
-  // "Clear filters" goes away with the filters: focus stays in the toolbar (F3).
+  // "Clear filters" goes away with the filters: focus stays in the toolbar.
   const hideButton = useRef<HTMLButtonElement>(null)
   const clear = () => {
     hideButton.current?.focus()

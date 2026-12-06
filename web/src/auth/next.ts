@@ -2,12 +2,12 @@ import { homePath, type Role } from '@/auth/session'
 import { inboxLink } from '@/lib/attention'
 
 /*
- * Where sign-in leads (spec 0008 AUTH-02, F6): a signed-out visitor goes to `/login?next=<where
- * they were>` and comes back there after signing in. `next` is untrusted input (anyone can send
- * a login link), so it is only ever followed as a relative path inside this app: no other
- * origin, no `//` or `\` tricks, no sign-in or token page, and only into the account's own area.
- * The private area (spec 0007) never shows up in a URL outside `/private`: any private path
- * becomes plain `/private`, which opens only after unlocking, as always.
+ * Where sign-in leads: a signed-out visitor goes to `/login?next=<where they were>` and comes back
+ * there after signing in. `next` is untrusted input (anyone can send a login link), so it is only
+ * ever followed as a relative path inside this app: no other origin, no `//` or `\` tricks, no
+ * sign-in or token page, and only into the account's own area. The private area never shows up in a
+ * URL outside `/private`: any private path becomes plain `/private`, which opens only after
+ * unlocking, as always.
  */
 
 const MAX_LENGTH = 2048

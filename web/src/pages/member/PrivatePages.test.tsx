@@ -140,7 +140,7 @@ function page(container: HTMLElement): string {
   return copy.innerHTML
 }
 
-/** The newest toast is the given neutral text under the private id prefix (spec 0008 F2). */
+/** The newest toast is the given neutral text under the private id prefix. */
 function expectNeutralPrivateToast(text: string) {
   const shown = toast.getToasts().at(-1) as { id: string | number; title?: unknown } | undefined
   expect(shown?.title).toBe(text)
@@ -164,7 +164,7 @@ describe('private area', () => {
   })
 
   it('is the same "not found" as any unknown address while locked, without asking', async () => {
-    // Spec 0008 PRIV-03: byte-identical markup, no loading state, no request.
+    // Byte-identical markup, no loading state, no request.
     const accounts = [LOCKED_MEMBER, { ...LOCKED_MEMBER, privateCategory: null }]
     for (const me of accounts) {
       const unknown = area('/nope', me)
@@ -200,7 +200,7 @@ describe('private area', () => {
     expect(api.GET).toHaveBeenCalledWith('/api/v1/private')
   })
 
-  it('browses Trending by default as a 16:9 grid, New on the pill, the list in the URL (W5, PRIV-11)', async () => {
+  it('browses Trending by default as a 16:9 grid, New on the pill, the list in the URL', async () => {
     answer({ '/api/v1/private/discover/{list}': LANE })
     const { container } = area('/private')
     const grid = await screen.findByRole('list', { name: 'Trending scenes' })
@@ -230,7 +230,7 @@ describe('private area', () => {
     )
   })
 
-  it('is one label everywhere: "Private", never NSFW or "private category" (PRIV-15)', async () => {
+  it('is one label everywhere: "Private", never NSFW or "private category"', async () => {
     answer({ '/api/v1/private/discover/{list}': LANE })
     const { container } = area('/private')
     await screen.findByRole('list', { name: 'Trending scenes' })
@@ -244,7 +244,7 @@ describe('private area', () => {
     expect(await screen.findByText('Nothing to browse yet')).toBeTruthy()
   })
 
-  it('searches with the text only in the request body; studios, then performers, then scenes with counts (PRIV-14)', async () => {
+  it('searches with the text only in the request body; studios, then performers, then scenes with counts', async () => {
     answer({ '/api/v1/private/follows': [FOLLOW] })
     api.POST.mockResolvedValue(
       ok(
@@ -274,7 +274,7 @@ describe('private area', () => {
     expect(location()).toBe('/private/search?q=Needle')
   })
 
-  it('narrows the scenes to a studio from its lane, with a removable chip (Q7 C)', async () => {
+  it('narrows the scenes to a studio from its lane, with a removable chip', async () => {
     answer({ '/api/v1/private/follows': [] })
     api.POST.mockResolvedValue(
       ok(search({ studios: [STUDIO_CARD], counts: { scenes: 3, performers: 0, studios: 1 } })),
@@ -302,7 +302,7 @@ describe('private area', () => {
     await waitFor(() => expect(location()).toBe('/private/search?q=Scene'))
   })
 
-  it('has scene-specific empty states (PRIV-23)', async () => {
+  it('has scene-specific empty states', async () => {
     answer({ '/api/v1/private/follows': [] })
     api.POST.mockResolvedValue(
       ok(search({ scenes: [], counts: { scenes: 0, performers: 0, studios: 0 } })),
@@ -316,7 +316,7 @@ describe('private area', () => {
     )
   })
 
-  it('shows tiles in their final shape while searching, and long titles in full on hover (PRIV-24)', async () => {
+  it('shows tiles in their final shape while searching, and long titles in full on hover', async () => {
     answer({ '/api/v1/private/follows': [] })
     let resolve: (value: unknown) => void = () => {}
     api.POST.mockReturnValue(new Promise((r) => (resolve = r)))
@@ -342,7 +342,7 @@ describe('private area', () => {
     expect(screen.getByRole('link', { name: 'Studio S' }).getAttribute('href')).toBe(
       `/private/studios/${STUDIO}`,
     )
-    // PRIV-06: words, never "1:02:05", in the facts line beside the date.
+    // Words, never "1:02:05", in the facts line beside the date.
     const facts = screen.getByText('Oct 30, 2026').closest('p')
     expect(facts?.textContent).toMatch(/Oct 30, 2026·1 h 2 min/)
     expect(document.body.textContent).not.toMatch(/\d:\d\d/)
@@ -350,7 +350,7 @@ describe('private area', () => {
     await waitFor(() => expect(location()).toBe('/private'))
   })
 
-  it('goes back in the history when there is an in-app entry (PRIV-13)', async () => {
+  it('goes back in the history when there is an in-app entry', async () => {
     answer({
       '/api/v1/private/scenes/{sceneId}': SCENE,
       '/api/v1/private/follows': [],
@@ -363,7 +363,7 @@ describe('private area', () => {
     await waitFor(() => expect(location()).toBe('/private/search?q=Scene'))
   })
 
-  it('requests a scene from its page with a neutral toast that names the outcome and links to the requests (PRIV-21)', async () => {
+  it('requests a scene from its page with a neutral toast that names the outcome and links to the requests', async () => {
     let requested = false
     api.GET.mockImplementation((path: string) =>
       Promise.resolve(
@@ -391,7 +391,7 @@ describe('private area', () => {
       }),
     )
     expect(await screen.findByText('Requested')).toBeTruthy()
-    // The button gave way: focus stays in the request card, never on <body> (F3).
+    // The button gave way: focus stays in the request card, never on <body>.
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByRole('region', { name: 'Request and status' }),
@@ -404,7 +404,7 @@ describe('private area', () => {
     await waitFor(() => expect(location()).toBe('/private/requests'))
   })
 
-  it('selects scenes with the checkbox or Space, says "n / 20", Esc clears, and requests them together (PRIV-18)', async () => {
+  it('selects scenes with the checkbox or Space, says "n / 20", Esc clears, and requests them together', async () => {
     const scenes = [
       CARD,
       { ...CARD, id: SCENE_B, title: 'Scene B' },
@@ -465,12 +465,12 @@ describe('private area', () => {
       }),
     )
     await waitFor(() => expect(screen.queryByRole('region', { name: /selected/ })).toBeNull())
-    // The bar went with its buttons: focus is back in the grid, not on <body> (F3).
+    // The bar went with its buttons: focus is back in the grid, not on <body>.
     expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Scene /)
     expectNeutralPrivateToast('2 scenes requested – waiting for approval')
   })
 
-  it('moves through the scene grid with the arrow keys as one tab stop (F4)', async () => {
+  it('moves through the scene grid with the arrow keys as one tab stop', async () => {
     const scenes = [CARD, { ...CARD, id: SCENE_B, title: 'Scene B' }]
     answer({ '/api/v1/private/discover/{list}': { items: scenes, next: null } })
     area('/private')
@@ -482,7 +482,7 @@ describe('private area', () => {
     expect(document.activeElement).toBe(second)
   })
 
-  it('shows a studio as a logo tile whose scenes name the performers (PRIV-22, PRIV-25)', async () => {
+  it('shows a studio as a logo tile whose scenes name the performers', async () => {
     answer({
       '/api/v1/private/studios/{studioId}': {
         kind: 'studio',
@@ -507,7 +507,7 @@ describe('private area', () => {
     expect(tile.getAttribute('aria-label')).not.toMatch(/Studio S/)
   })
 
-  it('shows a performer round, with a monogram without a portrait (PRIV-22)', async () => {
+  it('shows a performer round, with a monogram without a portrait', async () => {
     answer({
       '/api/v1/private/performers/{performerId}': {
         kind: 'performer',
@@ -550,7 +550,7 @@ describe('private area', () => {
     await waitFor(() => expectNeutralPrivateToast('Following – new scenes are requested for you'))
   })
 
-  it('lists follows with the weekly cap in numbers and a link to what the cap left (PRIV-09)', async () => {
+  it('lists follows with the weekly cap in numbers and a link to what the cap left', async () => {
     answer({
       '/api/v1/private/follows': [
         FOLLOW,
@@ -578,7 +578,7 @@ describe('private area', () => {
     )
   })
 
-  it('unfollows at once with an undo that restores the original cutoff (PRIV-17)', async () => {
+  it('unfollows at once with an undo that restores the original cutoff', async () => {
     // After the unfollow the list no longer has it: the undo still reports back.
     let following = true
     api.GET.mockImplementation((path: string) =>
@@ -646,7 +646,7 @@ describe('private area', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: /selected/ })).toBeNull())
   })
 
-  it('lists scene requests on their own page with filters in the URL and scene copy (PRIV-10, PRIV-16)', async () => {
+  it('lists scene requests on their own page with filters in the URL and scene copy', async () => {
     const request = (id: number, state: string, title: string) => ({
       id,
       kind: 'scene',
@@ -726,7 +726,7 @@ describe('private header search', () => {
     )
   }
 
-  it('searches live 250 ms after typing, with the text only in a /private URL (PRIV-12)', async () => {
+  it('searches live 250 ms after typing, with the text only in a /private URL', async () => {
     pill('/private')
     const box = screen.getByRole('searchbox', { name: 'Search Private' })
     expect(box.getAttribute('placeholder')).toMatch(/scenes, performers, studios/)
@@ -745,7 +745,7 @@ describe('private header search', () => {
   })
 })
 
-describe('private scene page (spec 0008 Q8 A, PRIV-05, PRIV-06)', () => {
+describe('private scene page', () => {
   const DETAILS =
     'Placeholder line one.\n\nPlaceholder line two with <b>markup</b> that stays text.'
   const MORE: PrivateCard[] = [
@@ -1021,7 +1021,7 @@ describe('private scene page (spec 0008 Q8 A, PRIV-05, PRIV-06)', () => {
     )
   })
 
-  it('withdraws a waiting request from the card with a neutral toast (MEM-05)', async () => {
+  it('withdraws a waiting request from the card with a neutral toast', async () => {
     const waiting: PrivateScene = {
       ...FULL,
       status: 'requested',

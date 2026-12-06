@@ -81,7 +81,7 @@ function NavItem({
         to={entry.to}
         data-nav-item
         aria-current={active ? 'page' : undefined}
-        // The count is described, not part of the name (ADM-23): "Inbox", "3 items need you".
+        // The count is described, not part of the name: "Inbox", "3 items need you".
         aria-describedby={count ? descriptionId : undefined}
         onClick={onNavigate}
         className={cn(
@@ -185,9 +185,9 @@ export function SidebarNav({
 }
 
 /**
- * The collapsible sidebar (spec 0008 "Sidebar behaviour"): 240 px expanded or a 72 px rail; at
- * 1024–1279 px the expanded state lies over the content and Esc or a click outside closes it.
- * Hidden below 1024 px, where the top bar and the tab bar take over.
+ * The collapsible sidebar: 240 px expanded or a 72 px rail; at 1024–1279 px the expanded state lies
+ * over the content and Esc or a click outside closes it. Hidden below 1024 px, where the top bar
+ * and the tab bar take over.
  */
 export function Sidebar({
   state,

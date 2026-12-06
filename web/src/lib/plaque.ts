@@ -4,9 +4,8 @@ import { formatDate, formatDayMonth, formatPercent } from '@/lib/format'
 import { focusStep, journeyState, type JourneyUnit, type StateView } from '@/lib/states'
 
 /*
- * The second line of the hero's status plaque (spec 0008 A4, amendment 2026-11-07): only what
- * the API says, from the title's journeys (when each step happened) and, for an available
- * title, the media server it opens in.
+ * The second line of the hero's status plaque (A4): only what the API says, from the title's
+ * journeys (when each step happened) and, for an available title, the media server it opens in.
  */
 
 const STARTED: StateView['key'][] = ['requested', 'awaitingApproval']

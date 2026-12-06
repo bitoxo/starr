@@ -14,9 +14,9 @@ import {
 import { cn } from '@/lib/utils'
 
 /*
- * The chips of requests, acquisitions and titles. Each maps what it has onto the state table
- * (spec 0008 F1); with journeys at hand the current step wins over the coarser state, so a
- * chip never contradicts the journey beside it (MEM-01).
+ * The chips of requests, acquisitions and titles. Each maps what it has onto the state table; with
+ * journeys at hand the current step wins over the coarser state, so a chip never contradicts the
+ * journey beside it.
  */
 
 /**

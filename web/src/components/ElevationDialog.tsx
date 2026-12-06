@@ -27,9 +27,8 @@ const withoutCode = z.object({ password, code: z.string() })
 type Values = z.infer<typeof withCode>
 
 /**
- * Re-authentication for actions that need it (spec 0005 M10 2). Used through
- * `useElevation` (`@/lib/elevation`), which opens it on
- * `auth.elevation_required` and runs the action again afterwards.
+ * Re-authentication for actions that need it. Used through `useElevation` (`@/lib/elevation`),
+ * which opens it on `auth.elevation_required` and runs the action again afterwards.
  */
 export function ElevationDialog({
   open,
@@ -71,7 +70,7 @@ export function ElevationDialog({
       return
     }
     reset()
-    // `/auth/me` carries `elevatedUntil`: every elevation refreshes it (ADM-34).
+    // `/auth/me` carries `elevatedUntil`: every elevation refreshes it.
     void client.invalidateQueries({ queryKey: ME_KEY })
     await onElevated()
   })

@@ -303,7 +303,7 @@ describe('Requests page', () => {
     expect(within(seasons).getAllByRole('progressbar')).toHaveLength(1)
   })
 
-  it('has one link per request with a readable name (MEM-27)', async () => {
+  it('has one link per request with a readable name', async () => {
     renderWithProviders(<RequestsPage />)
     await screen.findByRole('heading', { name: /Inception/ })
     const links = within(row('Inception')).getAllByRole('link')
@@ -313,7 +313,7 @@ describe('Requests page', () => {
     expect(screen.queryByRole('button', { name: /Details for/ })).toBeNull()
   })
 
-  it('groups by phase with jump links, and filters the type in the URL (prototype 09-A)', async () => {
+  it('groups by phase with jump links, and filters the type in the URL', async () => {
     renderWithProviders(
       <>
         <RequestsPage />
@@ -440,7 +440,7 @@ describe('Requests page', () => {
     expect(within(row('Cats')).getByText(/^You withdrew it on Oct 16/)).toBeTruthy()
   })
 
-  it('highlights and focuses the request a notification points to (MEM-21)', async () => {
+  it('highlights and focuses the request a notification points to', async () => {
     renderWithProviders(<RequestsPage />, { path: '/requests?request=2' })
     await screen.findByRole('heading', { name: /Dune/ })
     await waitFor(() =>
@@ -602,7 +602,7 @@ describe('Requests page', () => {
     expectFocusNotOnBody()
   })
 
-  it('moves focus to the next request after hiding one (MEM-03)', async () => {
+  it('moves focus to the next request after hiding one', async () => {
     const cats = request(9, 'Cats', { state: 'revoked', canHide: true })
     const dune = request(2, 'Dune', { state: 'cancelled', canHide: true })
     serve([cats, dune])
@@ -625,7 +625,7 @@ describe('Requests page', () => {
     expect(screen.getByRole('link', { name: 'Go to Discover' }).getAttribute('href')).toBe('/')
   })
 
-  it('adds "Following" only once the requests are there, so nothing below jumps (slice 12)', async () => {
+  it('adds "Following" only once the requests are there, so nothing below jumps', async () => {
     let release: (value: unknown) => void = () => undefined
     api.GET.mockImplementation((path: string) =>
       path === '/api/v1/requests'
@@ -683,7 +683,7 @@ describe('Requests page', () => {
     expect(cover?.getAttribute('src')).toContain('/api/v1/images/caa/')
   })
 
-  it('never shows or asks for private requests or follows, even unlocked (PRIV-16)', async () => {
+  it('never shows or asks for private requests or follows, even unlocked', async () => {
     for (const unlocked of [false, true]) {
       api.GET.mockImplementation((path: string) =>
         Promise.resolve(

@@ -7,8 +7,8 @@ import { LazyBackToAdminDialog } from '@/components/LazyBackToAdminDialog'
 import { Button } from '@/components/ui/button'
 
 /**
- * While an admin looks at Starr through their member profile, a strip on every member page says
- * so and leads back (spec 0008 MEM-19). Nothing is rendered for ordinary members.
+ * While an admin looks at Starr through their member profile, a strip on every member page says so
+ * and leads back. Nothing is rendered for ordinary members.
  */
 export function MemberViewStrip() {
   const { t } = useTranslation()

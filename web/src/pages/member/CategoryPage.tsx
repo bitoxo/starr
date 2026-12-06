@@ -58,8 +58,8 @@ function PageSkeleton() {
 }
 
 /**
- * `/discover/:category` (spec 0008 W4, Q6 A): the curated page of one category the member may
- * browse; any other category is "not found", the same as every unknown URL.
+ * `/discover/:category`: the curated page of one category the member may browse; any other category
+ * is "not found", the same as every unknown URL.
  */
 export default function CategoryPage() {
   const { category = '' } = useParams()
@@ -103,12 +103,12 @@ function Section({
 }
 
 /**
- * The curated sections of a category (Q6 A): for movies and series the category's own hero
- * with its top 10, "More trending" with ranks 11–20 (F-3), "On \<provider\>" with the provider
- * switcher and a spotlight (Q13 B, F-7), genre tiles in their covers' tint (A1), then Top rated,
- * "New episodes this week" (series) and Upcoming with exact days; for music the trending top 10
- * with ranks, "From artists you follow" with an artist switcher, a lane per genre, genre tiles,
- * fresh releases, "Out soon" with exact days, and the MusicBrainz credit (Q17 B).
+ * The curated sections of a category: for movies and series the category's own hero with its top
+ * 10, "More trending" with ranks 11–20, "On \<provider\>" with the provider switcher and a
+ * spotlight, genre tiles in their covers' tint (A1), then Top rated, "New episodes this week"
+ * (series) and Upcoming with exact days; for music the trending top 10 with ranks, "From artists
+ * you follow" with an artist switcher, a lane per genre, genre tiles, fresh releases, "Out soon"
+ * with exact days, and the MusicBrainz credit.
  */
 function CategoryView({ category }: { category: DiscoverCategory }) {
   const { t } = useTranslation(['member', 'common'])
@@ -133,8 +133,8 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
   }
   const base = `/discover/${category.category}`
 
-  // The ranked lane (F-3), shared with its lane through the query cache: left out when the
-  // hero already shows every trending title.
+  // The ranked lane, shared with its lane through the query cache: left out when the hero already
+  // shows every trending title.
   const trending = useDiscoverList(category.category, 'trending', {}, { enabled: has('trending') })
   const heroPending = tmdb && highlights.isPending
   const ranked = afterHero(
@@ -341,8 +341,8 @@ function ListLane({
 type Provider = DiscoverCategory['providers'][number]
 
 /**
- * The provider of "On \<provider\>": `?provider=` (F6) when it is in the switcher, else the
- * first one; none for a category without providers.
+ * The provider of "On \<provider\>": `?provider=` when it is in the switcher, else the first one;
+ * none for a category without providers.
  */
 function useChosenProvider(
   category: DiscoverCategory,
@@ -358,9 +358,9 @@ function useChosenProvider(
 }
 
 /**
- * "On \<provider\>" (Q6 A, Q13 B, F-7): the switcher chooses the provider, the list's first
- * title with a backdrop is the spotlight, the rest the lane (left out when nothing is left).
- * Labelled "On" because TMDB cannot prove exclusivity.
+ * "On \<provider\>": the switcher chooses the provider, the list's first title with a backdrop is
+ * the spotlight, the rest the lane (left out when nothing is left). Labelled "On" because TMDB
+ * cannot prove exclusivity.
  */
 function ProviderSection({
   category,
@@ -521,8 +521,8 @@ function GenreTiles({ category }: { category: DiscoverCategory }) {
 }
 
 /**
- * Music: one lane per MusicBrainz genre (Q17 B, F-8), ranked by listens on the server; the
- * switcher chooses the genre (`?genre=`).
+ * Music: one lane per MusicBrainz genre, ranked by listens on the server; the switcher chooses the
+ * genre (`?genre=`).
  */
 function GenreLane({ category, ...rest }: LaneProps) {
   const { t } = useTranslation(['member', 'common'])
@@ -563,8 +563,8 @@ function GenreLane({ category, ...rest }: LaneProps) {
 }
 
 /**
- * Music: "From artists you follow" (Q6 A): the switcher chooses one of the followed artists
- * (`?artist=`), the lane shows their albums, newest first, with their state.
+ * Music: "From artists you follow": the switcher chooses one of the followed artists (`?artist=`),
+ * the lane shows their albums, newest first, with their state.
  */
 function FollowedArtists({ category, label, ...rest }: LaneProps & { label: string }) {
   const { t } = useTranslation('member')
@@ -667,7 +667,7 @@ function FreshReleases({
   )
 }
 
-/** Credits for what the page shows: JustWatch for providers, MusicBrainz genres (Q17 B). */
+/** Credits for what the page shows: JustWatch for providers, MusicBrainz genres. */
 function Credits({ category }: { category: DiscoverCategory }) {
   const { t } = useTranslation('member')
   if (category.attributions.length === 0) return null

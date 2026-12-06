@@ -20,7 +20,7 @@ import { AccountWritesPanel } from './AccountWrites'
 
 /**
  * A service's internal account ID (often 32 hex characters): not shown under every name, but on
- * hover of this button and copied with it (ADM-27).
+ * hover of this button and copied with it.
  */
 export function CopyId({ id, name }: { id: string; name: string }) {
   const { t } = useTranslation('admin')
@@ -65,9 +65,8 @@ export function PlanStateChip({ state }: { state: AccountState }) {
 }
 
 /**
- * How the owned account looks in the server (D4, D13): its name there when it
- * differs from the member's, renamed there since it was linked, or not listed
- * any more.
+ * How the owned account looks in the server: its name there when it differs from the member's,
+ * renamed there since it was linked, or not listed any more.
  */
 export function AccountNameNotes({
   cell,
@@ -102,7 +101,7 @@ export function AccountNameNotes({
   )
 }
 
-/** Library names; one no longer listed is named by the start of its ID (ADM-27). */
+/** Library names; one no longer listed is named by the start of its ID. */
 function libraryNames(libs: PlanStep['add'], unknown: (id: string) => string): string {
   return libs.map((l) => l.name ?? unknown(l.id.slice(0, 8))).join(', ')
 }

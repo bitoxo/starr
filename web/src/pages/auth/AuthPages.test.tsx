@@ -9,7 +9,7 @@ import SetupPage from './SetupPage'
 const api = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
 
-describe('forgot password (AUTH-01)', () => {
+describe('forgot password', () => {
   beforeEach(() => {
     api.GET.mockReset()
     api.GET.mockResolvedValue(ok({ posters: [] }))

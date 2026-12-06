@@ -8,8 +8,8 @@ const DEBOUNCE_MS = 300
 
 /**
  * Global search for members: a pill that searches as you type and shows results on `/search`.
- * Search ignores the relevance (D3) but, like Discover, covers only categories that are
- * set up for the member.
+ * Search ignores the relevance settings but, like Discover, covers only categories that are set up
+ * for the member.
  */
 export function SearchPill() {
   const { t } = useTranslation('member')
@@ -36,7 +36,7 @@ export function SearchPill() {
     clearTimeout(timer.current)
     const q = text.trim()
     if (q === urlQuery.trim() && onSearchPage) return
-    // The category filter of the results page stays while the text changes (spec 0008 F6).
+    // The category filter of the results page stays while the text changes.
     const category = onSearchPage ? params.get('category') : null
     const query = [
       q && `q=${encodeURIComponent(q)}`,
@@ -83,7 +83,7 @@ export function SearchPill() {
           onClick={() => {
             setValue('')
             if (onSearchPage) go('')
-            // The clear button goes away: focus stays in the search (MEM-03).
+            // The clear button goes away: focus stays in the search.
             input.current?.focus()
           }}
           className="absolute top-1/2 right-0 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-text-3 hover:bg-night-2 hover:text-text"

@@ -46,11 +46,10 @@ import { NotFound } from '@/pages/ErrorPage'
 import { PrivatePageSkeleton } from '@/pages/member/PrivateLayout'
 
 /*
- * The private category's own area (spec 0007; UI per spec 0008 slice 7, Q7 A with C's filter
- * chip): browse as a YouTube-like scene grid (Trending by default, or New), the area's search
- * (studio lane, performer lane, scene grid with counts and an entity filter chip), and the
- * scene, performer and studio pages, all inside `PrivateArea`. The browser title stays neutral;
- * private terms appear only in URLs under `/private` (F6). While the gate is closed every
+ * The private category's own area: browse as a YouTube-like scene grid (Trending by default, or
+ * New), the area's search (studio lane, performer lane, scene grid with counts and an entity filter
+ * chip), and the scene, performer and studio pages, all inside `PrivateArea`. The browser title
+ * stays neutral; private terms appear only in URLs under `/private`. While the gate is closed every
  * request answers 404 and the area is the plain "not found".
  */
 
@@ -122,7 +121,7 @@ function MoreButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
   )
 }
 
-/** `/private`: the scenes of one list as a grid, Trending by default (W5). */
+/** `/private`: the scenes of one list as a grid, Trending by default. */
 export function PrivateHomePage() {
   const { t } = useTranslation(['member', 'common'])
   const area = usePrivateArea()
@@ -317,8 +316,8 @@ function useFollowed(): Set<string> {
 
 /**
  * `/private/search?q=&studio=|performer=`: studios first (a compact lane), performers next (only
- * with matches), then the scenes as a grid with counts (PRIV-14). Picking a studio or performer
- * narrows the grid and shows the filter chip (Q7 C). The text comes from the header search.
+ * with matches), then the scenes as a grid with counts. Picking a studio or performer narrows the
+ * grid and shows the filter chip. The text comes from the header search.
  */
 export function PrivateSearchPage() {
   const { t } = useTranslation(['member', 'common'])
@@ -475,7 +474,7 @@ function usePrivateEntityName(
   return inLane ?? page.data?.name ?? null
 }
 
-/** "Back" (PRIV-13): one step back in the history, else the area's start. */
+/** "Back": one step back in the history, else the area's start. */
 function Back() {
   const { t } = useTranslation('member')
   const { href, back } = usePrivateBack()
@@ -517,9 +516,9 @@ function Detail({
 }
 
 /**
- * `/private/scenes/:id`: the watch layout (spec 0008 Q8 A) with the request card, the
- * description and "More from <studio>". Keyed by the scene, so going to another scene from the
- * list starts it fresh (entrance, collapsed description).
+ * `/private/scenes/:id`: the watch layout with the request card, the description and "More from
+ * <studio>". Keyed by the scene, so going to another scene from the list starts it fresh (entrance,
+ * collapsed description).
  */
 export function PrivateScenePage() {
   const { id = '' } = useParams()
@@ -544,9 +543,9 @@ export function PrivateScenePage() {
 
 /**
  * `/private/performers/:id` and `/private/studios/:id`: the entity in its own shape (round
- * performer, studio logo tile, PRIV-22) with the follow card, then its scenes newest first as
- * the grid; not-yet-requested scenes can be selected and requested together (at most 20). A
- * studio's tiles name the performers instead of repeating the studio (PRIV-25).
+ * performer, studio logo tile) with the follow card, then its scenes newest first as the grid;
+ * not-yet-requested scenes can be selected and requested together (at most 20). A studio's tiles
+ * name the performers instead of repeating the studio.
  */
 export function PrivateEntityPage({ kind }: { kind: 'performer' | 'studio' }) {
   const { t } = useTranslation('member')

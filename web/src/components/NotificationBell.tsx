@@ -42,9 +42,9 @@ const TONE_DOT = {
 } as const
 
 /**
- * The bell with the unread count; opens the stream as a popover. `icon` is the round button of
- * the top bar, `row` the labelled sidebar item, `rail` its icon-only form with a tooltip. The
- * admin bell counts what needs an admin, the same number as the Inbox (spec 0008 F9, ADM-23).
+ * The bell with the unread count; opens the stream as a popover. `icon` is the round button of the
+ * top bar, `row` the labelled sidebar item, `rail` its icon-only form with a tooltip. The admin
+ * bell counts what needs an admin, the same number as the Inbox.
  */
 export function NotificationBell({
   scope,
@@ -127,7 +127,7 @@ export function NotificationBell({
         trigger
       )}
       <PopoverContent
-        // Members: the list focuses its first notification itself (MEM-21).
+        // Members: the list focuses its first notification itself.
         onOpenAutoFocus={scope === 'member' ? (event) => event.preventDefault() : undefined}
         // An opened entry may have moved focus on (the highlighted request row, the detail
         // overlay): keep it there; else back to the bell.
@@ -150,7 +150,7 @@ export function NotificationList({ scope, onNavigate }: { scope: Scope; onNaviga
   return <AdminBellList onNavigate={onNavigate} />
 }
 
-/** The admin bell: one entry per subject with its current state (ADM-24). */
+/** The admin bell: one entry per subject with its current state. */
 function AdminBellList({ onNavigate }: { onNavigate: () => void }) {
   const scope = 'admin'
   const { t } = useTranslation()
@@ -161,9 +161,9 @@ function AdminBellList({ onNavigate }: { onNavigate: () => void }) {
   const items = stream.data?.items ?? []
   const unread = stream.data?.unread ?? 0
   const openIds = attention.data ? new Set(attention.data.items.map((i) => i.id)) : null
-  // Admins: one entry per subject with its current state, linking to the Inbox's panel (ADM-24).
+  // Admins: one entry per subject with its current state, linking to the Inbox's panel.
   const entries: BellEntry[] = adminBellEntries(items, openIds)
-  // Read entries about resolved subjects sit dimmed below the rest (slice 12).
+  // Read entries about resolved subjects sit dimmed below the rest.
   const current = entries.filter((e) => !e.earlier)
   const earlier = entries.filter((e) => e.earlier)
   const earlierId = useId()
@@ -241,7 +241,7 @@ function AdminBellList({ onNavigate }: { onNavigate: () => void }) {
   )
 }
 
-/** One admin bell entry: what happened, the subject, and its state now (ADM-24, slice 12). */
+/** One admin bell entry: what happened, the subject, and its state now. */
 function AdminBellItem({ entry, onOpen }: { entry: BellEntry; onOpen: (e: BellEntry) => void }) {
   const { t } = useTranslation()
   const n = entry.notification
@@ -263,7 +263,7 @@ function AdminBellItem({ entry, onOpen }: { entry: BellEntry; onOpen: (e: BellEn
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className={cn('text-sm', n.read ? 'text-text-2' : 'font-medium text-text')}>
             {t(`notifications.kind.${n.kind}`, {
-              // A neutral private line names no member (spec 0007 Q9).
+              // A neutral private line names no member.
               member: n.member || t('privacy.member'),
               // Music is listened to ("Ready to listen to").
               context:
@@ -272,7 +272,7 @@ function AdminBellItem({ entry, onOpen }: { entry: BellEntry; onOpen: (e: BellEn
             {!n.read && <span className="sr-only"> · {t('notifications.unread')}</span>}
           </span>
           <span className="truncate text-sm text-text">
-            {/* A private notification behind a closed gate (spec 0007 Q8, Q9). */}
+            {/* A private notification behind a closed gate. */}
             {n.redacted ? t('privacy.title') : subjectLabel(n)}
           </span>
           {n.reason && (
@@ -282,7 +282,7 @@ function AdminBellItem({ entry, onOpen }: { entry: BellEntry; onOpen: (e: BellEn
           )}
           <span className="flex flex-wrap items-center gap-2">
             {entry.outcome ? (
-              // How a decided approval turned out, from the one state table (F1).
+              // How a decided approval turned out, from the one state table.
               <StateChip state={{ key: entry.outcome }} className="px-2 py-0 text-xs" />
             ) : (
               entry.open !== null && (
@@ -317,9 +317,9 @@ function useRequestsById(): Map<number, MyRequest> {
 }
 
 /**
- * One member notification (spec 0008 slice 6, MEM-21): the whole row is one link to the title
- * over its highlighted request row (or the row only, or My services), with the request's cover;
- * ready ones offer "Open in …" for each server it is in.
+ * One member notification: the whole row is one link to the title over its highlighted request row
+ * (or the row only, or My services), with the request's cover; ready ones offer "Open in …" for
+ * each server it is in.
  */
 function MemberNotificationItem({
   n,
@@ -441,8 +441,8 @@ function MemberBellList({ onNavigate }: { onNavigate: () => void }) {
   const unread = stream.data?.unread ?? 0
   const focused = useRef(false)
 
-  // Focus the first notification once there is one; until then the heading, so focus stays in
-  // the popover (MEM-21).
+  // Focus the first notification once there is one; until then the heading, so focus stays in the
+  // popover.
   useEffect(() => {
     if (focused.current) return
     const first = list.current?.querySelector<HTMLElement>('a[data-notification]')
@@ -504,8 +504,8 @@ function MemberBellList({ onNavigate }: { onNavigate: () => void }) {
 }
 
 /**
- * `/profile/notifications`: the member's whole stream, page by page (MEM-21). "Show older"
- * loads the next page and moves focus to its first notification.
+ * `/profile/notifications`: the member's whole stream, page by page. "Show older" loads the next
+ * page and moves focus to its first notification.
  */
 export function NotificationHistory() {
   const { t } = useTranslation()

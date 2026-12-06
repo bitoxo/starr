@@ -370,7 +370,7 @@ describe('music source settings (Lidarr)', () => {
     expect(
       within(metadata).getByRole('option', { name: /None · drops albums or EPs/ }),
     ).toBeTruthy()
-    // No minimum availability for music, and no roadmap text (ADM-18).
+    // No minimum availability for music, and no roadmap text.
     expect(screen.queryByLabelText('Minimum availability')).toBeNull()
     expect(screen.queryByText(/later step/)).toBeNull()
 
@@ -443,7 +443,7 @@ describe('adult source settings (Whisparr)', () => {
     api.PUT.mockReset()
   })
 
-  it('saves profile and folder only, without roadmap text (ADM-18)', async () => {
+  it('saves profile and folder only, without roadmap text', async () => {
     api.PUT.mockResolvedValueOnce(ok({}))
     renderWithProviders(
       <SourceSettingsForm

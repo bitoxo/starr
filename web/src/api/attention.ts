@@ -14,8 +14,8 @@ export type PausedWrites = components['schemas']['PausedWrites']
 export type DecisionResult = components['schemas']['DecisionResult']
 
 /**
- * Everything that needs an admin (spec 0008 F9): the one source for the Inbox, its badge, the
- * section counters, `document.title` and the admin bell. Polls while the tab is visible.
+ * Everything that needs an admin: the one source for the Inbox, its badge, the section counters,
+ * `document.title` and the admin bell. Polls while the tab is visible.
  */
 export function useAttention({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({

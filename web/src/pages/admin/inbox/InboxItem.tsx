@@ -43,10 +43,10 @@ import { KIND, useCategoryLabel, useItemTitle } from './items'
 import { LibraryActions } from './LibraryActions'
 
 /*
- * One item of the admin attention model (spec 0008 F9) as the Inbox shows it, in a row
- * (variant A) or in the detail panel (variant C): what it is about in plain words, who and
- * when, and its actions. Rows have no gold action (ADM-16: rows of equal rank); the panel has
- * exactly one. Private items stay neutral until the admin shows them (PRIV-08).
+ * One item of the admin attention model as the Inbox shows it, in a row (variant A) or in the
+ * detail panel (variant C): what it is about in plain words, who and when, and its actions. Rows
+ * have no gold action (rows of equal rank); the panel has exactly one. Private items stay neutral
+ * until the admin shows them.
  */
 
 const SETUP_LINK = {
@@ -69,7 +69,7 @@ function codeKey(code: string): (typeof KNOWN_CODES)[number] | 'other' {
   return KNOWN_CODES.find((known) => known === code) ?? 'other'
 }
 
-/** A plain chip of the item's kind (not focusable, ADM-38). */
+/** A plain chip of the item's kind (not focusable). */
 export function KindChip({ kind }: { kind: AttentionKind }) {
   const { t } = useTranslation('admin')
   const { icon, tone } = KIND[kind]
@@ -562,7 +562,7 @@ function LinkButton({
   )
 }
 
-/** A failed row action says so at the row (ADM-32), other rows stay usable. */
+/** A failed row action says so at the row, other rows stay usable. */
 function RowError({ error }: { error: string | null }) {
   const { t } = useTranslation('admin')
   if (!error) return null
@@ -671,7 +671,7 @@ function ApprovalActions({
     setMissing(false)
   }
 
-  // A neutral private row: decide only after showing it (PRIV-08), never blind.
+  // A neutral private row: decide only after showing it, never blind.
   if (request.redacted) {
     return (
       <>
@@ -1065,7 +1065,7 @@ function ResumeActions({
   )
 }
 
-/** Resume a media server's account writes with the plan in view (spec 0005 M8, ADM-06). */
+/** Resume a media server's account writes with the plan in view. */
 function AccountsResume({
   item,
   writes,

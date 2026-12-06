@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-/** How long an undo stays offered (spec 0008 F8). */
+/** How long an undo stays offered. */
 const UNDO_MS = 8000
 
 /**
- * The toast after a reversible action (spec 0008 F8): it says what happened and offers Undo for
- * 8 s. The time stops while the pointer is over it or focus is inside, so nobody loses the undo
- * while reaching for it. Undo restores the exact previous state (the caller's `onUndo`).
+ * The toast after a reversible action: it says what happened and offers Undo for 8 s. The time
+ * stops while the pointer is over it or focus is inside, so nobody loses the undo while reaching
+ * for it. Undo restores the exact previous state (the caller's `onUndo`).
  */
 export function UndoToast({
   toastId,

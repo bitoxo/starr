@@ -26,14 +26,14 @@ import { sampleCoverTint } from '@/lib/tint'
 import { cn } from '@/lib/utils'
 
 /*
- * Preview card "Morph" (spec 0008 A3, amendment 2026-11-07; pointer and keyboard focus): the
- * cover itself turns into a landscape card. Its area grows out of the cover's rectangle
- * (clip-path), the poster flies (FLIP) to land as a small poster over the backdrop's lower edge,
- * the backdrop fades into the cover's flat tint (no edge, no divider, no text on the image), and
- * the cover's colour glows softly behind the card. Closing runs the same way back, 0.7× as long.
- * The card overlaps the neighbours and stays 8 px inside the content area. It is `aria-hidden`
- * and nothing in it takes focus: keyboard and touch users get the actions in the info strip.
- * Reduced motion: a 120 ms cross-fade in place, nothing flies or grows.
+ * Preview card "Morph" (A3; pointer and keyboard focus): the cover itself turns into a landscape
+ * card. Its area grows out of the cover's rectangle (clip-path), the poster flies (FLIP) to land as
+ * a small poster over the backdrop's lower edge, the backdrop fades into the cover's flat tint (no
+ * edge, no divider, no text on the image), and the cover's colour glows softly behind the card.
+ * Closing runs the same way back, 0.7× as long. The card overlaps the neighbours and stays 8 px
+ * inside the content area. It is `aria-hidden` and nothing in it takes focus: keyboard and touch
+ * users get the actions in the info strip. Reduced motion: a 120 ms cross-fade in place, nothing
+ * flies or grows.
  */
 
 /** Distance kept from the content area's edges. */
@@ -321,7 +321,7 @@ export function PreviewCard({
   }, [closing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const openDetails = () => {
-    // Focus goes to the cover first, so closing the detail view returns there (spec 0008 F3).
+    // Focus goes to the cover first, so closing the detail view returns there.
     el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
     onClose()
     onOpen(card)

@@ -49,7 +49,7 @@ describe('My services', () => {
     renderWithProviders(<MyServicesPage />)
     const kino = (await screen.findByRole('heading', { name: 'Kino' })).closest('li') as HTMLElement
     expect(within(kino).getByText('Ready')).toBeTruthy()
-    // The address is a link, and can be copied (MEM-22).
+    // The address is a link, and can be copied.
     const link = within(kino).getByRole('link', { name: /https:\/\/kino\.example\.org/ })
     expect(link.getAttribute('href')).toBe('https://kino.example.org/')
     expect(link.getAttribute('target')).toBe('_blank')
@@ -79,7 +79,7 @@ describe('My services', () => {
     expect(await screen.findByText('Copied.')).toBeTruthy()
   })
 
-  it('says what a service waits for and lists undecided ones (MEM-22)', async () => {
+  it('says what a service waits for and lists undecided ones', async () => {
     api.GET.mockResolvedValue(
       ok({
         services: [

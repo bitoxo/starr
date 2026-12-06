@@ -16,12 +16,10 @@ const TONE: Record<AccountChip, StatusTone> = {
 }
 
 /**
- * The state chips of one account, most important first: presence (gone,
- * missing), the admin's decision (ignored), rights (admin), then the
- * server's own flag (locked, disabled or enabled). A server without an off
- * switch (Navidrome) reports every account as enabled; one Starr locked
- * with a random password shows that instead. One derivation for the whole
- * page (lesson 16).
+ * The state chips of one account, most important first: presence (gone, missing), the admin's
+ * decision (ignored), rights (admin), then the server's own flag (locked, disabled or enabled). A
+ * server without an off switch (Navidrome) reports every account as enabled; one Starr locked with
+ * a random password shows that instead. One derivation for the whole page.
  */
 export function accountChips(
   account: Pick<

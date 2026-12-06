@@ -5,15 +5,15 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router'
 
 import { searchPath } from '@/lib/privateNav'
 
-/** Wait this long after the last keystroke before searching (spec 0008 PRIV-12). */
+/** Wait this long after the last keystroke before searching. */
 export const PRIVATE_DEBOUNCE_MS = 250
 
 /**
- * The header search inside the unlocked private area (spec 0008 IA, PRIV-12): the same pill as
- * the global search, but it searches scenes, performers and studios, live after 250 ms, and
- * shows its results on `/private/search?q=`. A new text drops the studio or performer filter.
- * Rendered only on `/private…` while unlocked; the text lives only in this component and in
- * URLs under `/private` (F6), so leaving the area forgets it.
+ * The header search inside the unlocked private area: the same pill as the global search, but it
+ * searches scenes, performers and studios, live after 250 ms, and shows its results on
+ * `/private/search?q=`. A new text drops the studio or performer filter. Rendered only on
+ * `/private…` while unlocked; the text lives only in this component and in URLs under `/private`,
+ * so leaving the area forgets it.
  */
 export function PrivateSearchPill() {
   const { t } = useTranslation('member')

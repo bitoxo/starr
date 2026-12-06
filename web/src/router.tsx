@@ -18,9 +18,9 @@ import {
 } from '@/pages/member/privateRoutes'
 
 /*
- * Code splitting (spec 0008 slice 12): the entry chunk holds the shell and Discover;
- * every other page is its own chunk, loaded on the first visit (the page shown so far stays
- * until it is there; on a cold start the boot skeleton shows).
+ * Code splitting: the entry chunk holds the shell and Discover; every other page is its own chunk,
+ * loaded on the first visit (the page shown so far stays until it is there; on a cold start the
+ * boot skeleton shows).
  */
 const page = (load: () => Promise<{ default: ComponentType }>) => async () => ({
   Component: (await load()).default,
@@ -32,7 +32,7 @@ const named =
 const profile = () => import('@/pages/member/ProfilePage')
 const passwords = () => import('@/pages/auth/PasswordPages')
 
-/** An old admin URL (spec 0008 Q22): redirected with `replace`, query parameters kept. */
+/** An old admin URL: redirected with `replace`, query parameters kept. */
 const moved = (path: string): RouteObject => ({
   path,
   element: (
@@ -90,7 +90,7 @@ export const routes: RouteObject[] = [
                 ],
               },
               {
-                // The private category's area (spec 0007): "not found" while the gate is closed.
+                // The private category's area: "not found" while the gate is closed.
                 path: '/private',
                 element: <PrivateLayout />,
                 children: [
@@ -116,7 +116,7 @@ export const routes: RouteObject[] = [
           {
             element: <AppShell variant="admin" />,
             children: [
-              // The admin lands on the Inbox (spec 0008 ADM-22, Q22).
+              // The admin lands on the Inbox.
               { index: true, element: <Navigate to="/admin/inbox" replace /> },
               { path: 'inbox', lazy: page(() => import('@/pages/admin/InboxPage')) },
               {
@@ -175,7 +175,7 @@ export const routes: RouteObject[] = [
                   { path: 'about', lazy: page(() => import('@/pages/admin/SettingsPage')) },
                 ],
               },
-              // Old routes, kept working for the 1.x line (ADR 0015).
+              // Old routes, kept working for the 1.x line.
               moved('needs-you'),
               moved('members'),
               moved('members/:id'),

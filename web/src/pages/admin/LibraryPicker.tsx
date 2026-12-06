@@ -29,9 +29,8 @@ import { cn } from '@/lib/utils'
 type Consumer = CategorySettings['consumers'][number]
 
 /**
- * The libraries of one media server that belong to a category (spec 0005
- * M4): mapped ones as a list, a hint while none are mapped, and a dialog to
- * pick from the server's library list.
+ * The libraries of one media server that belong to a category: mapped ones as a list, a hint while
+ * none are mapped, and a dialog to pick from the server's library list.
  */
 export function RoleLibraries({
   category,
@@ -171,7 +170,7 @@ function LibraryDialog({
                       </span>
                     </label>
                     {!other && chosen.has(l.id) && !libraryFits(category, l.content) && (
-                      // A books library under Movies is almost always a slip (ADM-19).
+                      // A books library under Movies is almost always a slip.
                       <span className="flex items-center gap-1.5 text-sm text-warn">
                         <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
                         {t('categories.libraries.mismatch', {
@@ -256,7 +255,7 @@ function LibraryDialog({
               save.mutateAsync({ category, roleId: consumer.id, libraryIds: [...chosen] }).then(
                 () => {
                   onClose()
-                  // Reversible: undo puts the exact previous list back (ADM-19, F8).
+                  // Reversible: undo puts the exact previous list back.
                   showUndoToast({
                     message: t('categories.libraries.saved'),
                     onUndo: () =>

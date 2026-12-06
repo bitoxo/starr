@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { libraryFits } from './libraries'
 
-describe('libraryFits (ADM-19)', () => {
+describe('libraryFits', () => {
   it('flags a library whose content does not match the category', () => {
     expect(libraryFits('movies', 'books')).toBe(false)
     expect(libraryFits('movies', 'series')).toBe(false)

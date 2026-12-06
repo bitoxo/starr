@@ -43,7 +43,7 @@ const MUSIC: DiscoverCategory = {
   genres: [{ id: 'rock', name: 'Rock' }],
 }
 
-describe('afterHero (spec 0008 F-3)', () => {
+describe('afterHero', () => {
   const trending = Array.from({ length: 20 }, (_, i) => card(String(i + 1)))
 
   it('continues the hero: ranks 11–20 when the hero shows 1–10', () => {
@@ -133,7 +133,7 @@ describe('discographyCards', () => {
   })
 })
 
-describe('See all lists and filters (spec 0008 Q6 B)', () => {
+describe('See all lists and filters', () => {
   it('knows which lists have a grid', () => {
     expect(isSeeAllList(MOVIES, 'popular')).toBe(true)
     expect(isSeeAllList(MOVIES, 'on_provider')).toBe(true)

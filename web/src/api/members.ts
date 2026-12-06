@@ -110,7 +110,7 @@ export function useDeleteMember(id: number) {
       // A deleted member's detail would refetch into a 404; the page navigates away.
       if (result.outcome === 'scheduled') {
         void client.invalidateQueries({ queryKey: keys.detail(id) })
-        // The account plan now disables instead of creating (ADM-13): refetch it.
+        // The account plan now disables instead of creating: refetch it.
         void client.invalidateQueries({ queryKey: ['members', id, 'account-plan'] })
       }
     },

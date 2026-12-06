@@ -38,7 +38,7 @@ function inCategory(card: TitleCard, filter: Filter): boolean {
   }
 }
 
-/** The results' shape while the first page loads: a grid of cover placeholders (MEM-13). */
+/** The results' shape while the first page loads: a grid of cover placeholders. */
 function ResultsSkeleton() {
   const { t } = useTranslation('common')
   return (
@@ -59,9 +59,9 @@ function ResultsSkeleton() {
 }
 
 /**
- * `/search?q=&category=` (spec 0008 IA): results as a grid with captions and a category marker
- * per card; a category filter in the URL (F6) for the categories the member may browse; empty
- * states that lead somewhere (MEM-17). Search covers no private titles (spec 0007).
+ * `/search?q=&category=`: results as a grid with captions and a category marker per card; a
+ * category filter in the URL for the categories the member may browse; empty states that lead
+ * somewhere. Search covers no private titles.
  */
 export default function SearchPage() {
   const { t } = useTranslation(['member', 'common'])

@@ -25,8 +25,7 @@ import {
 import { cn } from '@/lib/utils'
 
 /**
- * Reject (D6) or revoke (spec 0004 R3) one or more requests with a reason the
- * members read.
+ * Reject or revoke one or more requests with a reason the members read.
  */
 export function ReasonDialog({
   action,
@@ -44,7 +43,7 @@ export function ReasonDialog({
   const dialog = action === 'reject' ? 'needsYou.rejectDialog' : 'needsYou.revokeDialog'
   const errorMessage = useApiErrorMessage()
   const [reason, setReason] = useState('')
-  // Shown after a submit without a reason (ADM-36), until one is typed.
+  // Shown after a submit without a reason, until one is typed.
   const [missing, setMissing] = useState(false)
   const fieldId = useId()
   const errorId = `${fieldId}-error`
@@ -149,7 +148,7 @@ export function ReasonDialog({
             <Button type="button" variant="ghost" onClick={() => close(false)}>
               {t('common:actions.cancel')}
             </Button>
-            {/* Declining and revoking are destructive: a bad outline, never gold (ADM-16). */}
+            {/* Declining and revoking are destructive: a bad outline, never gold. */}
             <Button
               type="submit"
               className="border-bad/60 text-bad hover:border-bad"

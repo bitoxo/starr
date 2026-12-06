@@ -1,4 +1,4 @@
-/** Old admin path → its place in the grouped admin area (spec 0008 Q22, ADR 0015). */
+/** Old admin path → its place in the grouped admin area. */
 const MOVED: Record<string, string> = {
   '/admin/needs-you': '/admin/inbox',
   '/admin/members': '/admin/people/members',

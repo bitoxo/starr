@@ -16,12 +16,12 @@ function loginPosterUrl(file: string): string {
 }
 
 /**
- * The public frame with poster art beside the content (spec 0008 slice 11), for the sign-in
- * pages: posters of the cached movie and series Trending lists from `GET /api/v1/login-art`,
- * never anything of the private category (the server only ever reads those two categories).
- * Decorative: `aria-hidden`, no text on top of it, shown from 1024 px only, masked into the
- * ground at its inner edge and dimmed by a fixed cap (`.login-art`). Static, so there is nothing
- * to reduce for reduced motion. While the list is empty or failed it is the plain frame.
+ * The public frame with poster art beside the content, for the sign-in pages: posters of the cached
+ * movie and series Trending lists from `GET /api/v1/login-art`, never anything of the private
+ * category (the server only ever reads those two categories). Decorative: `aria-hidden`, no text on
+ * top of it, shown from 1024 px only, masked into the ground at its inner edge and dimmed by a
+ * fixed cap (`.login-art`). Static, so there is nothing to reduce for reduced motion. While the
+ * list is empty or failed it is the plain frame.
  */
 export function LoginLayout(props: Omit<ComponentProps<typeof AuthLayout>, 'art'>) {
   const art = useQuery({

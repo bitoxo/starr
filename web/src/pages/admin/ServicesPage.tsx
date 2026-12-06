@@ -70,7 +70,7 @@ export default function ServicesPage() {
     </Button>
   )
 
-  // Fixed widths so an error sentence never reflows the table (ADM-35).
+  // Fixed widths so an error sentence never reflows the table.
   const columns: Column<Service>[] = [
     {
       id: 'name',
@@ -157,7 +157,7 @@ export default function ServicesPage() {
         has(service.adapterType, 'requests') ? (
           <WritesToggle service={service} />
         ) : has(service.adapterType, 'accounts') ? (
-          // Account writes live with the plan they apply (ADM-15, interim).
+          // Account writes live with the plan they apply (interim).
           <Link
             to={`/admin/media/accounts?service=${service.id}`}
             className="rounded-control text-sm text-text-2 underline decoration-line underline-offset-2 hover:text-text"
@@ -254,7 +254,7 @@ export default function ServicesPage() {
   )
 }
 
-/** An icon button with a visible tooltip on hover and focus (ADM-35); named per service. */
+/** An icon button with a visible tooltip on hover and focus; named per service. */
 function IconAction({
   label,
   name,
@@ -292,8 +292,8 @@ function IconAction({
 }
 
 /**
- * Writes to a source on or paused (spec 0003 O5). While paused, approved
- * requests wait as held; resuming sends them out.
+ * Writes to a source on or paused. While paused, approved requests wait as held; resuming sends
+ * them out.
  */
 function WritesToggle({ service }: { service: Service }) {
   const { t } = useTranslation('admin')
@@ -304,7 +304,7 @@ function WritesToggle({ service }: { service: Service }) {
   // Held titles waiting for the admin's confirmation before resuming.
   const [confirm, setConfirm] = useState<HeldAcquisitions | null>(null)
   const paused = service.writesPausedAt != null
-  // How much waits there, right at the switch (ADM-15, interim until one writes model).
+  // How much waits there, right at the switch (interim until one writes model).
   const held = useHeld(service.id, paused).data
 
   const apply = async (on: boolean) => {
@@ -382,9 +382,8 @@ function heldLabel(title: HeldTitle): string {
 }
 
 /**
- * Confirms resuming writes when approved titles or stops are held (spec 0003 O5,
- * spec 0004: a stop turns off the monitoring Starr switched on for a title nobody
- * wants any more).
+ * Confirms resuming writes when approved titles or stops are held (a stop turns off the monitoring
+ * Starr switched on for a title nobody wants any more).
  */
 export function ResumeWritesDialog({
   name,
