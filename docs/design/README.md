@@ -57,12 +57,12 @@ More color comes into the member area only from the title being shown, and only 
 | UI and body | Instrument Sans (variable: wght, wdth) | 400 / 500 / 600 / 700, 15 px base, line-height 1.55 |
 | Meta and data (years, runtimes, sizes, IDs, table headers) | Geist Mono | 400 / 500, tabular numbers |
 
-Scale (px): 12 · 13 · 15 · 18 · 21 · 28 · 40 · 52. All fonts are OFL and bundled via `@fontsource-variable/*` (no font host at runtime).
+Scale (px): 12 · 13 · 15 · 18 · 21 · 28 · 40 · 52. The tokens are rem on the browser's default root (16 px, left untouched); body text is 15 px through the base token. Arbitrary rem widths (page, dialogs, grid columns) follow the text. All fonts are OFL and bundled via `@fontsource-variable/*` (no font host at runtime).
 
 ## Shape, space, motion
 
 - Radius: 6 (controls), 10 (covers, cards), 16 (panels); pills for buttons, chips, search.
-- Spacing on a 4 px grid; layout with flex or grid `gap`. Tailwind's spacing unit is set to 4 CSS px (not 0.25 rem, because the root font is 15 px), so `*-1` is 4 px and `*-11` is 44 px.
+- Spacing on a 4 px grid; layout with flex or grid `gap`. Tailwind's spacing unit is set to 4 CSS px (not 0.25 rem), so `*-1` is 4 px and `*-11` is 44 px whatever root font size the browser sets; spacing and touch targets do not scale with text.
 - Touch targets: every control reaches 44 × 44 px below 1024 px (`max-lg:h-11`/`max-lg:size-11`, built into `Button`, `Input` and the shared filters); small visuals (checkbox, switch, inline title links) keep their size and get a 44 px hit area through an `after:` pseudo-element.
 - Rows: in list and table rows, thumbs, checkboxes, meta columns, chips and action groups are vertically centred against the row (`items-center` / `align-middle`); only multi-line text blocks stay top-aligned inside. Dialogs are bounded by the viewport (24 px margin): header and actions stay, `DialogBody` scrolls.
 - Cover formats per category: movies and series 2:3, music and podcasts 1:1, adult 16:9.

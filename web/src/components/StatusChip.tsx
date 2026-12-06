@@ -36,7 +36,7 @@ export function StatusChip({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full whitespace-nowrap px-2.5 py-0.5 text-sm font-medium',
+        'inline-flex max-w-full items-center gap-1.5 rounded-full whitespace-nowrap px-2.5 py-0.5 text-sm font-medium',
         outline
           ? 'border border-(--chip)/60 text-[color-mix(in_oklab,var(--chip)_18%,white)]'
           : 'chip',
@@ -47,9 +47,11 @@ export function StatusChip({
       {Icon ? (
         <Icon aria-hidden className="size-3.5 shrink-0 text-(--chip)" strokeWidth={2} />
       ) : (
-        <span aria-hidden className="size-1.5 rounded-full bg-(--chip)" />
+        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-(--chip)" />
       )}
-      {children}
+      <span className="truncate" title={typeof children === 'string' ? children : undefined}>
+        {children}
+      </span>
     </span>
   )
 }

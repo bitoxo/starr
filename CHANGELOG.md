@@ -4,6 +4,9 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ## Unreleased
 
+### Changed
+- Text renders at its intended size, about 7 % larger than before (body text 15 px instead of 14), and widths sized to fit text (page width, dialogs, cover grids) grow with it; spacing and touch targets are unchanged.
+
 ### Fixed
 - The preview card that opens when hovering a cover now grows smoothly out of the cover instead of jumping open and shut; in Safari it also no longer stutters when its glow fades in.
 - In Safari, opening and closing a title's details and changing the slide in the Discover and category heroes no longer stutter while the blurred colour behind them fades.

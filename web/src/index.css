@@ -33,9 +33,9 @@
   --color-warn: #e3a54a;
   --color-bad: #e5645b;
 
-  /* The spacing unit is 4 CSS px, not Tailwind's 0.25 rem: the root is 15 px (the body size),
-     so a rem-based unit would put the grid on 3.75 px and make `min-h-11`/`size-11` 41 px.
-     With px, the 4 px grid holds and `*-11` is the 44 px touch target (design README). */
+  /* The spacing unit is 4 CSS px, not Tailwind's 0.25 rem: the 4 px grid and the 44 px touch
+     target (`min-h-11`/`size-11`, design README) hold whatever root font size a user's browser
+     sets, so spacing and targets never scale with text. */
   --spacing: 4px;
 
   --font-display: 'Bricolage Grotesque Variable', sans-serif;
@@ -86,14 +86,19 @@
     --dur-hero-fade: 600ms;
   }
 
+  /* The root keeps the browser's font size (16 px by default), so the rem type tokens land on
+     the scale above; body text gets the 15 px base token. */
   html,
   body {
     background-color: var(--color-night-0);
     color: var(--color-text);
     font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
     font-size: var(--text-base);
     line-height: var(--text-base--line-height);
-    -webkit-font-smoothing: antialiased;
   }
 
   *,
