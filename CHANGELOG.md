@@ -109,8 +109,8 @@ Starr manages its members' accounts on Jellyfin and Emby: one password, the righ
 - **Member passwords and My services**: the member's Starr password is handed sealed to the worker and set on their accounts; members activate their accounts or switch an existing one to the Starr password on "My services"; new accounts are created only together with a password (#45).
 - **Lifecycle**: suspending a member disables their accounts; deleting a member deletes accounts Starr created after a 30-day grace period, adopted accounts are disabled and released, never deleted (#46).
 - **Drift and conflicts**: changes made directly on a media server (admin rights gained, locked by the service, renamed, gone, stale library mappings) appear in "Needs you"; admins are notified about privileged and locked accounts (#46).
-- **Removing requests** (spec 0004): members withdraw, admins revoke with a reason; Starr only stops monitoring and never deletes files (#37).
-- **Catalog identity** (ADR 0012): catalog keys per scheme and the categories music and adult prepared for phases 3 and 4 (#40).
+- **Removing requests**: members withdraw, admins revoke with a reason; Starr only stops monitoring and never deletes files (#37).
+- **Catalog identity**: catalog keys per scheme and the categories music and adult prepared for phases 3 and 4 (#40).
 
 ### Security
 - Linking accounts, going live and deleting members with accounts require re-entering the password; going live, resuming and approving require TOTP for every active admin, and disabling TOTP pauses all live servers (#44, #45, #46).
@@ -118,7 +118,7 @@ Starr manages its members' accounts on Jellyfin and Emby: one password, the righ
 - A job retry never writes the same password twice, so devices are not logged out again (#46).
 
 ### Changed
-- CI checks that the previous release image still serves on the new schema (rollback compatibility, ADR 0008) (#39).
+- CI checks that the previous release image still serves on the new schema (rollback compatibility) (#39).
 
 ## 0.2.0 — 2026-11-02 · Phase 1: movies & series
 
@@ -126,7 +126,7 @@ Members discover, search and request movies and series; admins approve; Radarr/S
 
 ### Added
 - **Catalog**: TMDB adapter (trending, popular, upcoming, on your services, top rated, search, details with trailer) with relevance filters per category and an image proxy with disk cache; the browser never contacts TMDB (#19).
-- **Categories**: catalog/source/watch-in roles per category, relevance settings with live Trending preview, quality profile, root folder and minimum availability per category; two secret classes (service credentials worker-only, catalog read tokens sealed with the web key, ADR 0003 amendment 1) (#20).
+- **Categories**: catalog/source/watch-in roles per category, relevance settings with live Trending preview, quality profile, root folder and minimum availability per category; two secret classes (service credentials worker-only, catalog read tokens sealed with the web key) (#20).
 - **Sources**: Radarr and Sonarr adapters (lookup, add, monitor seasons, queue progress, profiles/root folders, read-back after writes) (#17).
 - **Watch in**: Jellyfin and Emby read adapters, inventory sync with completeness evidence, "Open in" deep links via each instance's public URL (#21).
 - **Requests**: request lifecycle with approval or auto mode per member and category, shared acquisitions, withdraw, reject with reason, re-requests after a rejection always need approval, admin "Needs you" and request/acquisition overviews, submit and sync jobs (#23).

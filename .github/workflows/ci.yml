@@ -58,8 +58,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # ADR 0008: the previous release image must still serve login on a database
-  # migrated by this build.
+  # Rollback compatibility: the previous release image must still serve login
+  # on a database migrated by this build.
   rollback-compat:
     needs: rust
     runs-on: ubuntu-latest
