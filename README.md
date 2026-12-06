@@ -226,7 +226,7 @@ Seerr (formerly Overseerr and Jellyseerr) is mature and does things Starr doesn'
 | Several Radarr/Sonarr servers | yes: a default plus e.g. a 4K server, chosen per request | connect several; one per category takes requests, switchable, no choice per request |
 | Request quotas | yes | no, on the roadmap |
 | OIDC / SSO login | no | no ([why](#faq)) |
-| Languages | many | English, more next |
+| Languages | many | English, more on the roadmap |
 | Database | SQLite or PostgreSQL | SQLite |
 | Licence, maturity | MIT, years, many contributors | GPL-3.0, new, one maintainer |
 
@@ -260,11 +260,11 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 </details>
 
 <details>
-<summary><a id="roadmap"></a><b>Roadmap</b>: more languages next, then what you vote for</summary>
+<summary><a id="roadmap"></a><b>Roadmap</b>: Audiobookshelf next, then what you vote for</summary>
 
-Next: **more UI languages**.
+Next: **podcasts and audiobooks ([Audiobookshelf](https://github.com/bitoxo/starr/issues/12))**: requests and accounts, like the other services.
 
-Then, in the order you vote for them: request quotas · podcasts and audiobooks (Audiobookshelf) · more personal settings · "Open in" your own app (Infuse, Arpeggi, …) · quick trailers · kids accounts · a richer listening profile · your own logo and colours · announcements to members · a nerd corner with uptimes and read-only SQL · a second music metadata source · an iOS app · opt-in AI: requests from listening history, a monthly "new for you" letter.
+Then, in the order you vote for them: more UI languages · request quotas · more personal settings · "Open in" your own app (Infuse, Arpeggi, …) · quick trailers · kids accounts · a richer listening profile · your own logo and colours · announcements to members · a nerd corner with uptimes and read-only SQL · a second music metadata source · an iOS app · opt-in AI: requests from listening history, a monthly "new for you" letter.
 
 No dates. Each idea is an issue with the `roadmap` label: [vote with 👍](https://github.com/bitoxo/starr/issues?q=is%3Aissue+is%3Aopen+label%3Aroadmap+sort%3Areactions-%2B1-desc), I sort by votes.
 
