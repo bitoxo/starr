@@ -2183,14 +2183,18 @@ export interface paths {
     options?: never
     head?: never
     /**
-     * Rename a service or change its URL, API key or public URL. A changed URL or
-     *     key clears the last check result and queues a new check. Changing the URL or
+     * Rename a service or change its URL, API key or public URL. Name and public
+     *     URL apply at once. A changed URL or key is stored as the `candidate` and
+     *     checked by the queued job (`jobId`); only if that check passes does it
+     *     replace the current values (which keep serving until then, with their
+     *     check result), otherwise the candidate carries the error until it is
+     *     edited (a new change replaces it) or discarded. Changing the URL or
      *     the credential needs a fresh elevation (`POST /api/v1/auth/elevate`); a URL
      *     on another origin (scheme, host or port) also needs the credential again in
      *     the same request, so a stored key never follows the address to another
      *     server. A new URL of a source keeps the settings its categories picked from
-     *     it; the lists are read again from there, and what that server does not offer
-     *     is cleared. Because that can close a category's requests, the first attempt
+     *     it; once applied, the lists are read again from there, and what that server
+     *     does not offer is cleared. Because that can close a category's requests, the first attempt
      *     answers 409 with the `effects` and changes nothing; send it again with
      *     `confirm`.
      */
@@ -2303,6 +2307,28 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/services/{id}/candidate': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Drop the change waiting for its check (`candidate`): the current URL and
+     *     credential stay. Needs no elevation: nothing about the connection in use
+     *     changes. Only a dropped change is audit-logged; without one this is a
+     *     no-op.
+     */
+    delete: operations['discard_candidate']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/services/{id}/catalog/preview': {
     parameters: {
       query?: never
@@ -2366,7 +2392,11 @@ export interface paths {
     }
     get?: never
     put?: never
-    /** Check a service now (connection, credentials, version). */
+    /**
+     * Check a service now (connection, credentials, version). A change waiting
+     *     as `candidate` is checked again as well (in its own job), and applied if
+     *     it passes now.
+     */
     post: operations['check_service']
     delete?: never
     options?: never
@@ -5289,6 +5319,7 @@ export interface components {
       /** @description Adapter type id, e.g. `radarr`. */
       adapterType: string
       baseUrl: string
+      candidate?: components['schemas']['ServiceCandidate'] | null
       /** @description Capabilities offered, from the last successful check. */
       capabilities: string[]
       /** Format: date-time */
@@ -5327,6 +5358,24 @@ export interface components {
       writesPausedAt?: string | null
       /** @description Username of the admin who paused the writes. */
       writesPausedBy?: string | null
+    }
+    /**
+     * @description A changed URL or credential waiting for its check. The credential itself
+     *     is never returned.
+     */
+    ServiceCandidate: {
+      /** @description The new URL; absent if the change keeps the current one. */
+      baseUrl?: string | null
+      /** @description Whether the change carries a new API key or login. */
+      credential: boolean
+      /**
+       * @description Error code of the failed check against it (codes as `lastError`):
+       *     not applied, the current values stay in use. Absent while it waits
+       *     for its check.
+       */
+      error?: string | null
+      /** Format: date-time */
+      since: string
     }
     /** @description The libraries of one consume instance as last listed. */
     ServiceLibraries: {
@@ -5386,7 +5435,8 @@ export interface components {
       /**
        * Format: int64
        * @description The queued `services.check` job; follow it via `/api/v1/runs?jobId=`.
-       *     Absent if nothing about the connection changed.
+       *     After an update it checks the `candidate`. Absent if nothing about
+       *     the connection changed.
        */
       jobId?: number | null
       service: components['schemas']['Service']
@@ -13326,6 +13376,63 @@ export interface operations {
       }
       /** @description `accounts.unsupported` (the service has no accounts) */
       422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  discard_candidate: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Service id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Service']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.not_found` */
+      404: {
         headers: {
           [name: string]: unknown
         }

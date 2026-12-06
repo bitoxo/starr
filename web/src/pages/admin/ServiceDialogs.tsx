@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { CircleAlertIcon, CircleCheckIcon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
-import { type ComponentProps, type ReactNode, useId, useRef, useState } from 'react'
+import { type ComponentProps, useId, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -18,6 +18,7 @@ import {
   type UpdateServiceInput,
   useCreateService,
   useDeleteService,
+  useDiscardCandidate,
   useServiceTypes,
   useUpdateService,
 } from '@/api/services'
@@ -123,14 +124,16 @@ function buildsLinks(types: ServiceType[], typeId: string): boolean {
 
 type Phase =
   | { kind: 'form' }
-  // `previousUrl`: the address before this save, offered back if the new one fails.
-  | { kind: 'check'; jobId: number; previousUrl?: string }
+  // `candidate`: the job checks a changed URL or key, applied only if the check passes.
+  | { kind: 'check'; jobId: number; candidate: boolean }
   // The server named consequences of the change; nothing is saved yet.
   | { kind: 'confirm'; effects: Effect[]; body: UpdateServiceInput }
 
 /**
  * Add a service, or edit one. After saving a connection change the dialog
- * follows the queued check until it finished and shows the result.
+ * follows the queued check until it finished and shows the result. An edited
+ * URL or key is applied only if its check passes; otherwise the dialog offers
+ * to edit it again or discard it (closed, the row keeps offering the discard).
  */
 export function ServiceFormDialog({
   service,
@@ -176,6 +179,7 @@ function ServiceForm({
   const [failure, setFailure] = useState<string | null>(null)
   const create = useCreateService()
   const update = useUpdateService()
+  const discard = useDiscardCandidate()
   // A new URL or credential needs a fresh re-authentication (the server asks for it).
   const elevation = useElevation()
   const editing = target !== undefined
@@ -224,7 +228,7 @@ function ServiceForm({
           publicUrl: links && values.publicUrl !== '' ? values.publicUrl : undefined,
         })
         setTarget(res.service)
-        if (res.jobId != null) setPhase({ kind: 'check', jobId: res.jobId })
+        if (res.jobId != null) setPhase({ kind: 'check', jobId: res.jobId, candidate: false })
         return
       }
       await save(target, {
@@ -240,18 +244,12 @@ function ServiceForm({
   })
 
   /** Save a change; one with consequences asks first and is sent again with `confirm`. */
-  const save = async (service: Service, body: UpdateServiceInput, reverting = false) => {
+  const save = async (service: Service, body: UpdateServiceInput) => {
     try {
       const res = await elevation.run(() => update.mutateAsync({ id: service.id, body }))
       setTarget(res.service)
       if (res.jobId != null) {
-        // Only an address change alone can be undone by its address (a new key stays new).
-        const addressOnly = body.apiKey === undefined && body.username === undefined
-        const previousUrl =
-          !reverting && addressOnly && service.baseUrl !== res.service.baseUrl
-            ? service.baseUrl
-            : undefined
-        setPhase({ kind: 'check', jobId: res.jobId, previousUrl })
+        setPhase({ kind: 'check', jobId: res.jobId, candidate: true })
       } else {
         onClose()
       }
@@ -318,45 +316,31 @@ function ServiceForm({
           </DialogFooter>
         </>
       ) : phase.kind === 'check' && target ? (
-        <>
-          <DialogBody>
-            {failure && <ErrorBanner code={failure} />}
-            <CheckResult
-              serviceId={target.id}
-              jobId={phase.jobId}
-              typeName={typeName(target.adapterType)}
-              failedAction={
-                phase.previousUrl && (
-                  <Button
-                    size="sm"
-                    className="ml-6.5 self-start"
-                    disabled={update.isPending}
-                    onClick={() => {
-                      setFailure(null)
-                      save(target, { baseUrl: phase.previousUrl }, true).catch((error: unknown) =>
-                        setFailure(error instanceof ApiError ? error.code : 'unavailable'),
-                      )
-                    }}
-                  >
-                    {t('services.check.revert', { url: phase.previousUrl })}
-                  </Button>
-                )
-              }
-            />
-          </DialogBody>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                form.reset(formDefaults(target, types))
-                setPhase({ kind: 'form' })
-              }}
-            >
-              {t('services.form.back')}
-            </Button>
-            <Button onClick={onClose}>{t('services.form.done')}</Button>
-          </DialogFooter>
-        </>
+        <CheckPhase
+          key={phase.jobId}
+          service={target}
+          jobId={phase.jobId}
+          candidate={phase.candidate}
+          typeName={typeName(target.adapterType)}
+          failure={failure}
+          discarding={discard.isPending}
+          onEdit={() => setPhase({ kind: 'form' })}
+          onBack={() => {
+            form.reset(formDefaults(target, types))
+            setPhase({ kind: 'form' })
+          }}
+          onDiscard={async () => {
+            setFailure(null)
+            try {
+              await discard.mutateAsync(target.id)
+              toast(t('services.candidate.discarded', { name: target.name }))
+              onClose()
+            } catch (error) {
+              setFailure(error instanceof ApiError ? error.code : 'unavailable')
+            }
+          }}
+          onClose={onClose}
+        />
       ) : (
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
           {/* Two columns once the dialog is wide enough (editing at ≥ 1024 px): the facts
@@ -515,7 +499,8 @@ function formDefaults(service: Service | undefined, types: ServiceType[]): FormV
   return {
     adapterType: service?.adapterType ?? types[0]?.typeId ?? '',
     name: service?.name ?? types[0]?.displayName ?? '',
-    baseUrl: service?.baseUrl ?? types[0]?.defaultBaseUrl ?? '',
+    // A change waiting for (or failed by) its check is what the admin edits on.
+    baseUrl: service?.candidate?.baseUrl ?? service?.baseUrl ?? types[0]?.defaultBaseUrl ?? '',
     apiKey: '',
     username: '',
     password: '',
@@ -650,57 +635,179 @@ function useService(id: number, enabled: boolean) {
   })
 }
 
-/** Follows a queued check and shows its outcome. */
-export function CheckResult({
+/** The check phase of the dialog: the job's outcome and what to do next. */
+function CheckPhase({
+  service,
+  jobId,
+  candidate,
+  typeName,
+  failure,
+  discarding,
+  onEdit,
+  onBack,
+  onDiscard,
+  onClose,
+}: {
+  service: Service
+  jobId: number
+  candidate: boolean
+  typeName: string
+  failure: string | null
+  discarding: boolean
+  /** Back to the form with what was entered (to correct a change that was not applied). */
+  onEdit: () => void
+  /** Back to the form with the stored settings. */
+  onBack: () => void
+  onDiscard: () => void
+  onClose: () => void
+}) {
+  const { t } = useTranslation('admin')
+  const outcome = useCheckOutcome({ serviceId: service.id, jobId, typeName, candidate })
+  return (
+    <>
+      <DialogBody>
+        {failure && <ErrorBanner code={failure} />}
+        <CheckResult outcome={outcome} />
+      </DialogBody>
+      <DialogFooter>
+        {outcome.notApplied ? (
+          <>
+            <Button variant="ghost" disabled={discarding} onClick={onDiscard}>
+              {t('services.check.discard')}
+            </Button>
+            <Button variant="primary" autoFocus onClick={onEdit}>
+              {t('services.check.edit')}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="ghost" onClick={onBack}>
+              {t('services.form.back')}
+            </Button>
+            <Button onClick={onClose}>{t('services.form.done')}</Button>
+          </>
+        )}
+      </DialogFooter>
+    </>
+  )
+}
+
+type CheckOutcome = {
+  tone: 'info' | 'ok' | 'warn' | 'bad'
+  message: string
+  /** The service's own words, behind "Technical details". */
+  extra: string | null
+  /** The finished run, for its link. */
+  runId: number | null
+  /** A changed URL or key failed its check: the previous settings stay. */
+  notApplied: boolean
+}
+
+/**
+ * Follows a queued check to its outcome. With `candidate`, the job checks a changed URL or key:
+ * it is applied when the check passes, otherwise the service's `candidate` carries the error.
+ */
+function useCheckOutcome({
   serviceId,
   jobId,
   typeName,
-  failedAction,
+  candidate,
 }: {
   serviceId: number
   jobId: number
   typeName: string
-  /** Offered when the check failed, e.g. going back to the address that worked. */
-  failedAction?: ReactNode
-}) {
+  candidate: boolean
+}): CheckOutcome {
   const { t } = useTranslation('admin')
   const run = useJobRun(jobId).data ?? null
   const finished = run !== null && run.state !== 'running'
   const service = useService(serviceId, finished).data
   const detail = useRun(finished && run ? run.id : null).data
-  const item = detail?.report?.items?.[0]
-
-  let tone: 'info' | 'ok' | 'warn' | 'bad' = 'info'
-  let icon = (
-    <LoaderCircleIcon aria-hidden className="size-4 shrink-0 motion-safe:animate-spin text-info" />
-  )
-  let message = run ? t('services.check.running') : t('services.check.queued')
-  let extra: string | null = null
+  const extra = detail?.report?.items?.[0]?.detail ?? null
+  const runId = finished && run ? run.id : null
+  const waiting: CheckOutcome = {
+    tone: 'info',
+    message: run ? t('services.check.running') : t('services.check.queued'),
+    extra: null,
+    runId: null,
+    notApplied: false,
+  }
 
   if (finished && run && run.state !== 'succeeded') {
-    tone = 'bad'
-    icon = <CircleAlertIcon aria-hidden className="size-4 shrink-0 text-bad" />
-    message = t('services.check.jobFailed', { error: run.error ?? run.state })
-  } else if (finished && service) {
-    const status = serviceStatus(service)
-    if (status === 'ok') {
-      tone = 'ok'
-      icon = <CircleCheckIcon aria-hidden className="size-4 shrink-0 text-ok" />
-      message = t('services.check.ok', { type: typeName, version: service.detectedVersion ?? '' })
-    } else if (service.lastError) {
-      tone = status === 'warning' ? 'warn' : 'bad'
-      icon =
-        status === 'warning' ? (
-          <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-warn" />
-        ) : (
-          <CircleAlertIcon aria-hidden className="size-4 shrink-0 text-bad" />
-        )
-      message = t(serviceErrorKey(service.lastError), {
-        defaultValue: t('services.errors.unknown'),
-      })
-      extra = item?.detail ?? null
+    return {
+      tone: 'bad',
+      message: t('services.check.jobFailed', { error: run.error ?? run.state }),
+      extra: null,
+      runId,
+      // The change is still waiting: it can be corrected or dropped.
+      notApplied: candidate && service?.candidate != null,
     }
   }
+  if (!finished || !service) return waiting
+  const errorText = (code: string) =>
+    t(serviceErrorKey(code), { defaultValue: t('services.errors.unknown') })
+  if (candidate && service.candidate) {
+    if (service.candidate.error == null) return waiting
+    return {
+      tone: 'bad',
+      message: t('services.check.notApplied', { error: errorText(service.candidate.error) }),
+      extra,
+      runId,
+      notApplied: true,
+    }
+  }
+  if (candidate) {
+    // Applied only if this run checked it and it passed; otherwise it was dropped meanwhile.
+    const item = detail?.report?.items?.[0]
+    if (!item) return waiting
+    if (item.outcome !== 'succeeded') {
+      return {
+        tone: 'warn',
+        message: t('services.check.dropped'),
+        extra: null,
+        runId,
+        notApplied: false,
+      }
+    }
+  }
+  const status = serviceStatus(service)
+  if (status === 'ok') {
+    const version = service.detectedVersion ?? ''
+    return {
+      tone: 'ok',
+      message: candidate
+        ? t('services.check.applied', { type: typeName, version })
+        : t('services.check.ok', { type: typeName, version }),
+      extra: null,
+      runId,
+      notApplied: false,
+    }
+  }
+  if (!service.lastError) return waiting
+  return {
+    tone: status === 'warning' ? 'warn' : 'bad',
+    message: errorText(service.lastError),
+    extra,
+    runId,
+    notApplied: false,
+  }
+}
+
+/** Shows the outcome of a check as it comes in. */
+export function CheckResult({ outcome }: { outcome: CheckOutcome }) {
+  const { t } = useTranslation('admin')
+  const { tone } = outcome
+  const icon = {
+    info: (
+      <LoaderCircleIcon
+        aria-hidden
+        className="size-4 shrink-0 motion-safe:animate-spin text-info"
+      />
+    ),
+    ok: <CircleCheckIcon aria-hidden className="size-4 shrink-0 text-ok" />,
+    warn: <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-warn" />,
+    bad: <CircleAlertIcon aria-hidden className="size-4 shrink-0 text-bad" />,
+  }[tone]
 
   return (
     <div
@@ -718,13 +825,15 @@ export function CheckResult({
     >
       <div className="flex items-start gap-2.5">
         <span className="mt-0.5">{icon}</span>
-        <span>{message}</span>
+        <span>{outcome.message}</span>
       </div>
-      {extra && <TechnicalDetails text={extra} className="pl-6.5" />}
-      {(tone === 'bad' || tone === 'warn') && finished && failedAction}
-      {run && finished && (
+      {outcome.notApplied && (
+        <p className="pl-6.5 text-sm text-text-2">{t('services.check.notAppliedHint')}</p>
+      )}
+      {outcome.extra && <TechnicalDetails text={outcome.extra} className="pl-6.5" />}
+      {outcome.runId !== null && (
         <Link
-          to={`/admin/system/runs?run=${run.id}`}
+          to={`/admin/system/runs?run=${outcome.runId}`}
           className="pl-6.5 text-sm underline underline-offset-2 opacity-90 hover:opacity-100"
         >
           {t('services.check.viewRun')}

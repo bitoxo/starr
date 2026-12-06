@@ -133,7 +133,7 @@
       "back": "Edit settings",
       "addDescription": "Starr stores the connection and checks it in the background.",
       "editTitle": "Edit {{name}}",
-      "editDescription": "A new URL or API key triggers a fresh check.",
+      "editDescription": "A new URL or API key is checked first and applied only if the check passes.",
       "apiKeyTmdb": "API Read Access Token",
       "apiKeyHintTmdb": "TMDB: Settings → API → “API Read Access Token” (the long one, not the 32-character API key). Stored encrypted; never shown again.",
       "baseUrlHintTmdb": "TMDB's API address; keep the default.",
@@ -157,7 +157,12 @@
       "ok": "Connected to {{type}} {{version}}.",
       "jobFailed": "The check could not run: {{error}}",
       "viewRun": "View run",
-      "revert": "Go back to {{url}}"
+      "applied": "Change applied. Connected to {{type}} {{version}}.",
+      "notApplied": "Not applied: {{error}}",
+      "notAppliedHint": "The previous settings stay in use.",
+      "edit": "Edit",
+      "discard": "Discard change",
+      "dropped": "The change was discarded before its check finished; nothing was applied."
     },
     "detail": {
       "mode": "Mode",
@@ -243,6 +248,15 @@
       "lead": "{{name}} is the source of categories with settings picked from it. With the new URL:",
       "back": "Back to the form",
       "confirm": "Save the new URL"
+    },
+    "candidate": {
+      "notApplied": "Change not applied",
+      "checking": "Checking a change…",
+      "newUrl": "New URL: {{url}}",
+      "newCredential": "New API key or login",
+      "discard": "Discard",
+      "discardLabel": "Discard the change to {{name}}",
+      "discarded": "Change to {{name}} discarded. The previous settings stay in use."
     }
   },
   "runs": {
@@ -741,7 +755,7 @@
       "catalogSettings": "Its relevance settings are deleted (regions, providers, languages, excluded genres); adding it back starts from scratch.",
       "lastCatalog": "{{category}} has no catalog then: members can no longer discover, search or request it until you add one.",
       "otherCatalogs": "Members keep discovering through the other catalog.",
-      "consume": "The libraries chosen for {{category}} in {{name}} are forgotten, and members no longer get \u201cOpen in {{name}}\u201d for it.",
+      "consume": "The libraries chosen for {{category}} in {{name}} are forgotten, and members no longer get “Open in {{name}}” for it.",
       "confirm": "Remove",
       "done": "{{name}} removed from {{category}}."
     },

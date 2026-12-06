@@ -2,6 +2,11 @@
 //! moves bytes and never sees plaintext. The listing type
 //! [`ServiceInstance`] carries no credential at all; only
 //! [`Database::service_connection`] (used by the worker) returns it.
+//!
+//! A changed URL or credential from the admin API waits as a candidate
+//! ([`Candidate`]) next to the current values; only
+//! [`Database::service_candidate`] reads it, for the check that decides
+//! whether it is applied. Everything else opens the current values.
 
 use chrono::{DateTime, Utc};
 use starr_core::adapters::SecretClass;
@@ -29,8 +34,23 @@ pub struct ServiceInstance {
     pub writes_paused_at: Option<DateTime<Utc>>,
     /// Username of the admin who paused them.
     pub writes_paused_by: Option<String>,
+    /// A changed URL or credential waiting for its check.
+    pub candidate: Option<CandidateState>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// What admins see of a candidate: never its credential.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CandidateState {
+    /// The new URL; `None` if the candidate keeps the current one.
+    pub base_url: Option<String>,
+    /// Whether it carries a new credential.
+    pub credential: bool,
+    /// Error code of the failed check against it; `None` while it waits.
+    pub error: Option<String>,
+    /// Since when it waits.
+    pub since: DateTime<Utc>,
 }
 
 /// A sealed credential as stored: ciphertext, the recipient it was sealed
@@ -68,7 +88,9 @@ pub struct NewServiceInstance<'a> {
     pub credential: &'a StoredCredential,
 }
 
-/// Fields to change; `None` keeps the current value.
+/// Fields to change; `None` keeps the current value. `base_url` and
+/// `credential` apply at once (as an applied candidate does); the admin
+/// API stages them as `candidate` instead.
 #[derive(Debug, Default)]
 pub struct ServiceUpdate<'a> {
     pub name: Option<&'a str>,
@@ -77,6 +99,34 @@ pub struct ServiceUpdate<'a> {
     #[allow(clippy::option_option)]
     pub public_url: Option<Option<&'a str>>,
     pub credential: Option<&'a StoredCredential>,
+    /// Replaces any waiting candidate (and its error).
+    pub candidate: Option<Candidate<'a>>,
+}
+
+/// A new URL and/or credential to check before it is applied; `None`
+/// keeps the current value.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Candidate<'a> {
+    pub base_url: Option<&'a str>,
+    pub credential: Option<&'a StoredCredential>,
+}
+
+/// A candidate as the check sees it: the connection to probe (its values,
+/// the current ones where it changes nothing) and what identifies it, so a
+/// result is only stored for the candidate that was checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CandidateConnection {
+    pub connection: ServiceConnection,
+    pending_base_url: Option<String>,
+    pending_credential: Option<Vec<u8>>,
+}
+
+impl CandidateConnection {
+    /// Whether the candidate carries a new URL.
+    #[must_use]
+    pub fn changes_base_url(&self) -> bool {
+        self.pending_base_url.is_some()
+    }
 }
 
 /// Outcome of one check, written by the worker.
@@ -146,6 +196,10 @@ struct Row {
     last_error: Option<String>,
     writes_paused_at: Option<DateTime<Utc>>,
     writes_paused_by: Option<String>,
+    pending_at: Option<DateTime<Utc>>,
+    pending_base_url: Option<String>,
+    pending_credential: bool,
+    pending_error: Option<String>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -154,7 +208,9 @@ struct Row {
 macro_rules! columns {
     () => {
         "id, adapter_type, name, base_url, public_url, mode, detected_version, capabilities, \
-         last_check_at, last_error, writes_paused_at, writes_paused_by, created_at, updated_at"
+         last_check_at, last_error, writes_paused_at, writes_paused_by, pending_at, \
+         pending_base_url, pending_credential_sealed IS NOT NULL AS pending_credential, \
+         pending_error, created_at, updated_at"
     };
 }
 
@@ -181,10 +237,54 @@ impl TryFrom<Row> for ServiceInstance {
             last_error: row.last_error,
             writes_paused_at: row.writes_paused_at,
             writes_paused_by: row.writes_paused_by,
+            candidate: row.pending_at.map(|since| CandidateState {
+                base_url: row.pending_base_url,
+                credential: row.pending_credential,
+                error: row.pending_error,
+                since,
+            }),
             created_at: row.created_at,
             updated_at: row.updated_at,
         })
     }
+}
+
+/// Assignments that clear the candidate, as a literal for `concat!`.
+macro_rules! clear_candidate {
+    () => {
+        "pending_at = NULL, pending_base_url = NULL, pending_credential_sealed = NULL, \
+         pending_credential_recipient = NULL, pending_credential_class = NULL, \
+         pending_error = NULL"
+    };
+}
+
+#[derive(sqlx::FromRow)]
+struct CandidateRow {
+    #[sqlx(flatten)]
+    connection: ConnectionRow,
+    pending_base_url: Option<String>,
+    pending_credential_sealed: Option<Vec<u8>>,
+}
+
+impl TryFrom<CandidateRow> for CandidateConnection {
+    type Error = DbError;
+
+    fn try_from(row: CandidateRow) -> Result<Self, DbError> {
+        Ok(Self {
+            connection: row.connection.try_into()?,
+            pending_base_url: row.pending_base_url,
+            pending_credential: row.pending_credential_sealed,
+        })
+    }
+}
+
+/// A new address may be another server: the lists read from the old one go.
+async fn drop_source_lists(tx: &mut sqlx::SqliteConnection, id: i64) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM source_lists WHERE service_instance_id = ?")
+        .bind(id)
+        .execute(tx)
+        .await?;
+    Ok(())
 }
 
 fn name_conflict(err: sqlx::Error) -> DbError {
@@ -250,8 +350,9 @@ impl Database {
     /// drops the source lists read from the old address; the settings picked
     /// from them stay with the instance until the lists read from the new
     /// address show they are not offered there
-    /// ([`Database::store_source_lists`]). `None` if the instance does not
-    /// exist.
+    /// ([`Database::store_source_lists`]). A `candidate` replaces the waiting
+    /// one and leaves the current connection and its facts alone. `None` if
+    /// the instance does not exist.
     pub async fn update_service(
         &self,
         id: i64,
@@ -259,6 +360,8 @@ impl Database {
         now: DateTime<Utc>,
     ) -> Result<Option<ServiceInstance>, DbError> {
         let connection_changed = update.base_url.is_some() || update.credential.is_some();
+        let candidate = update.candidate.as_ref();
+        let pending_credential = candidate.and_then(|c| c.credential);
         let mut tx = self.begin_write().await?;
         let row: Option<Row> = sqlx::query_as(concat!(
             "UPDATE service_instance SET
@@ -272,6 +375,12 @@ impl Database {
                  last_check_at = iif(?5, NULL, last_check_at),
                  last_error = iif(?5, NULL, last_error),
                  public_url = iif(?9, ?10, public_url),
+                 pending_at = iif(?11, ?6, pending_at),
+                 pending_base_url = iif(?11, ?12, pending_base_url),
+                 pending_credential_sealed = iif(?11, ?13, pending_credential_sealed),
+                 pending_credential_recipient = iif(?11, ?14, pending_credential_recipient),
+                 pending_credential_class = iif(?11, ?15, pending_credential_class),
+                 pending_error = iif(?11, NULL, pending_error),
                  updated_at = ?6
              WHERE id = ?7
              RETURNING ",
@@ -288,17 +397,135 @@ impl Database {
         .bind(update.credential.map(|c| c.class.as_str()))
         .bind(update.public_url.is_some())
         .bind(update.public_url.flatten())
+        .bind(candidate.is_some())
+        .bind(candidate.and_then(|c| c.base_url))
+        .bind(pending_credential.map(|c| c.ciphertext.as_slice()))
+        .bind(pending_credential.map(|c| c.recipient.as_str()))
+        .bind(pending_credential.map(|c| c.class.as_str()))
         .fetch_optional(&mut *tx)
         .await
         .map_err(name_conflict)?;
         if row.is_some() && update.base_url.is_some() {
-            sqlx::query("DELETE FROM source_lists WHERE service_instance_id = ?")
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
+            drop_source_lists(&mut tx, id).await?;
         }
         tx.commit().await?;
         row.map(TryInto::try_into).transpose()
+    }
+
+    /// Drop the waiting candidate of instance `id`. `None` if the instance
+    /// does not exist, else whether there was a candidate.
+    pub async fn discard_service_candidate(
+        &self,
+        id: i64,
+        now: DateTime<Utc>,
+    ) -> Result<Option<bool>, DbError> {
+        let mut tx = self.begin_write().await?;
+        let row: Option<(bool,)> =
+            sqlx::query_as("SELECT pending_at IS NOT NULL FROM service_instance WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let Some((had,)) = row else {
+            return Ok(None);
+        };
+        if had {
+            sqlx::query(concat!(
+                "UPDATE service_instance SET ",
+                clear_candidate!(),
+                ", updated_at = ? WHERE id = ?"
+            ))
+            .bind(ts(now))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(Some(had))
+    }
+
+    /// The waiting candidate of instance `id`, as the connection to check;
+    /// `None` if there is none (or no instance).
+    pub async fn service_candidate(&self, id: i64) -> Result<Option<CandidateConnection>, DbError> {
+        let row: Option<CandidateRow> = sqlx::query_as(
+            "SELECT id, adapter_type, name,
+                 coalesce(pending_base_url, base_url) AS base_url,
+                 coalesce(pending_credential_sealed, credential_sealed) AS credential_sealed,
+                 coalesce(pending_credential_recipient, credential_recipient) AS credential_recipient,
+                 coalesce(pending_credential_class, credential_class) AS credential_class,
+                 writes_paused_at IS NOT NULL AS writes_paused,
+                 pending_base_url, pending_credential_sealed
+             FROM service_instance WHERE id = ? AND pending_at IS NOT NULL",
+        )
+        .bind(id)
+        .fetch_optional(self.pool())
+        .await?;
+        row.map(TryInto::try_into).transpose()
+    }
+
+    /// Apply the checked candidate: in one transaction it becomes the
+    /// current URL and credential, the successful check its facts, and the
+    /// candidate is cleared (a new URL drops the lists read from the old
+    /// address, as [`Database::update_service`] does). Only if the waiting
+    /// candidate is still the one checked; `false` otherwise.
+    pub async fn apply_service_candidate(
+        &self,
+        checked: &CandidateConnection,
+        version: &str,
+        capabilities: &[&str],
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        let mut tx = self.begin_write().await?;
+        let res = sqlx::query(concat!(
+            "UPDATE service_instance SET
+                 base_url = coalesce(pending_base_url, base_url),
+                 credential_sealed = coalesce(pending_credential_sealed, credential_sealed),
+                 credential_recipient = coalesce(pending_credential_recipient, credential_recipient),
+                 credential_class = coalesce(pending_credential_class, credential_class),
+                 detected_version = ?1,
+                 capabilities = ?2,
+                 last_check_at = ?3,
+                 last_error = NULL,
+                 updated_at = ?3, ",
+            clear_candidate!(),
+            " WHERE id = ?4 AND pending_at IS NOT NULL
+                 AND pending_base_url IS ?5 AND pending_credential_sealed IS ?6"
+        ))
+        .bind(version)
+        .bind(serde_json::to_string(capabilities)?)
+        .bind(ts(now))
+        .bind(checked.connection.id)
+        .bind(checked.pending_base_url.as_deref())
+        .bind(checked.pending_credential.as_deref())
+        .execute(&mut *tx)
+        .await?;
+        let applied = res.rows_affected() == 1;
+        if applied && checked.changes_base_url() {
+            drop_source_lists(&mut tx, checked.connection.id).await?;
+        }
+        tx.commit().await?;
+        Ok(applied)
+    }
+
+    /// Store the error `code` of the failed check of `checked`; the current
+    /// connection and its facts stay. Only if the waiting candidate is
+    /// still the one checked; `false` otherwise.
+    pub async fn record_candidate_failure(
+        &self,
+        checked: &CandidateConnection,
+        code: &str,
+    ) -> Result<bool, DbError> {
+        let res = sqlx::query(
+            "UPDATE service_instance SET pending_error = ?
+             WHERE id = ? AND pending_at IS NOT NULL
+                 AND pending_base_url IS ? AND pending_credential_sealed IS ?",
+        )
+        .bind(code)
+        .bind(checked.connection.id)
+        .bind(checked.pending_base_url.as_deref())
+        .bind(checked.pending_credential.as_deref())
+        .execute(self.pool())
+        .await?;
+        Ok(res.rows_affected() == 1)
     }
 
     /// Pause writes to the instance (`paused_by`: the admin's username) or
@@ -930,6 +1157,234 @@ mod tests {
         let conn = db.service_connection(s.id).await.unwrap().unwrap();
         assert!(!conn.writes_paused);
         assert_eq!(db.set_writes_paused(999, None, later).await.unwrap(), None);
+    }
+
+    fn candidate<'a>(
+        base_url: Option<&'a str>,
+        credential: Option<&'a StoredCredential>,
+    ) -> ServiceUpdate<'a> {
+        ServiceUpdate {
+            candidate: Some(Candidate {
+                base_url,
+                credential,
+            }),
+            ..ServiceUpdate::default()
+        }
+    }
+
+    async fn checked(db: &Database, s: &ServiceInstance) {
+        let conn = db.service_connection(s.id).await.unwrap().unwrap();
+        db.record_service_check(
+            &conn,
+            &CheckOutcome::Ok {
+                version: "6.4.4.10685",
+                capabilities: &["requests"],
+            },
+            t0(),
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_candidate_waits_beside_the_current_connection() {
+        let db = Database::open_in_memory().await.unwrap();
+        let s = radarr(&db, "Movies").await;
+        checked(&db, &s).await;
+        assert_eq!(db.service_candidate(s.id).await.unwrap(), None);
+        let later = t0() + chrono::TimeDelta::minutes(1);
+
+        // Name applies at once; URL and key wait, the facts stay.
+        let staged = db
+            .update_service(
+                s.id,
+                &ServiceUpdate {
+                    name: Some("Films"),
+                    ..candidate(Some("http://radarr.lan:7878"), Some(&cred(b"new")))
+                },
+                later,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(staged.name, "Films");
+        assert_eq!(staged.base_url, "http://radarr:7878");
+        assert_eq!(staged.detected_version.as_deref(), Some("6.4.4.10685"));
+        assert_eq!(staged.capabilities, vec!["requests"]);
+        assert_eq!(
+            staged.candidate,
+            Some(CandidateState {
+                base_url: Some("http://radarr.lan:7878".to_owned()),
+                credential: true,
+                error: None,
+                since: later,
+            })
+        );
+        // Everything else keeps opening the current connection.
+        let current = db.service_connection(s.id).await.unwrap().unwrap();
+        assert_eq!(current.base_url, "http://radarr:7878");
+        assert_eq!(current.credential, cred(b"sealed"));
+        // The check sees the candidate.
+        let cand = db.service_candidate(s.id).await.unwrap().unwrap();
+        assert_eq!(cand.connection.base_url, "http://radarr.lan:7878");
+        assert_eq!(cand.connection.credential, cred(b"new"));
+        assert_eq!(cand.connection.name, "Films");
+
+        // A failed check keeps the current values and marks the candidate.
+        assert!(
+            db.record_candidate_failure(&cand, "transient")
+                .await
+                .unwrap()
+        );
+        let s2 = db.get_service(s.id).await.unwrap().unwrap();
+        assert_eq!(s2.base_url, "http://radarr:7878");
+        assert_eq!(s2.last_error, None);
+        assert_eq!(
+            s2.candidate.as_ref().and_then(|c| c.error.as_deref()),
+            Some("transient")
+        );
+
+        // A new candidate replaces it (and its error): only the key here,
+        // the current URL serves.
+        let replaced = db
+            .update_service(s.id, &candidate(None, Some(&cred(b"newer"))), later)
+            .await
+            .unwrap()
+            .unwrap();
+        let state = replaced.candidate.unwrap();
+        assert_eq!(
+            (state.base_url, state.credential, state.error),
+            (None, true, None)
+        );
+        let cand2 = db.service_candidate(s.id).await.unwrap().unwrap();
+        assert_eq!(cand2.connection.base_url, "http://radarr:7878");
+        assert_eq!(cand2.connection.credential, cred(b"newer"));
+        // Results for the replaced candidate are dropped.
+        assert!(
+            !db.record_candidate_failure(&cand, "transient")
+                .await
+                .unwrap()
+        );
+        assert!(
+            !db.apply_service_candidate(&cand, "1", &[], later)
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            db.get_service(s.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .candidate
+                .unwrap()
+                .error,
+            None
+        );
+
+        // A rename leaves the candidate alone.
+        let renamed = db
+            .update_service(
+                s.id,
+                &ServiceUpdate {
+                    name: Some("Movies"),
+                    ..ServiceUpdate::default()
+                },
+                later,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(renamed.candidate.is_some());
+    }
+
+    #[tokio::test]
+    async fn a_checked_candidate_is_applied_in_one_go() {
+        let db = Database::open_in_memory().await.unwrap();
+        let s = radarr(&db, "Movies").await;
+        checked(&db, &s).await;
+        db.store_source_lists(s.id, &[], &[], &[], t0())
+            .await
+            .unwrap();
+        db.update_service(
+            s.id,
+            &candidate(Some("http://radarr.lan:7878"), Some(&cred(b"new"))),
+            t0(),
+        )
+        .await
+        .unwrap();
+        let cand = db.service_candidate(s.id).await.unwrap().unwrap();
+        assert!(cand.changes_base_url());
+        let later = t0() + chrono::TimeDelta::minutes(1);
+
+        assert!(
+            db.apply_service_candidate(&cand, "6.5.0", &["requests"], later)
+                .await
+                .unwrap()
+        );
+        let s = db.get_service(s.id).await.unwrap().unwrap();
+        assert_eq!(s.base_url, "http://radarr.lan:7878");
+        assert_eq!(s.detected_version.as_deref(), Some("6.5.0"));
+        assert_eq!(s.last_check_at, Some(later));
+        assert_eq!(s.last_error, None);
+        assert_eq!(s.candidate, None);
+        let conn = db.service_connection(s.id).await.unwrap().unwrap();
+        assert_eq!(conn.credential, cred(b"new"));
+        assert_eq!(db.service_candidate(s.id).await.unwrap(), None);
+        // The lists of the old address are gone.
+        assert_eq!(db.source_lists(s.id).await.unwrap(), None);
+        // Applying twice changes nothing.
+        assert!(
+            !db.apply_service_candidate(&cand, "6.5.0", &[], later)
+                .await
+                .unwrap()
+        );
+
+        // A key-only candidate keeps the URL and the lists.
+        db.store_source_lists(s.id, &[], &[], &[], t0())
+            .await
+            .unwrap();
+        db.update_service(s.id, &candidate(None, Some(&cred(b"newest"))), t0())
+            .await
+            .unwrap();
+        let cand = db.service_candidate(s.id).await.unwrap().unwrap();
+        assert!(!cand.changes_base_url());
+        assert!(
+            db.apply_service_candidate(&cand, "6.5.0", &[], later)
+                .await
+                .unwrap()
+        );
+        let conn = db.service_connection(s.id).await.unwrap().unwrap();
+        assert_eq!(conn.base_url, "http://radarr.lan:7878");
+        assert_eq!(conn.credential, cred(b"newest"));
+        assert!(db.source_lists(s.id).await.unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn a_candidate_is_discarded_and_goes_with_its_instance() {
+        let db = Database::open_in_memory().await.unwrap();
+        let s = radarr(&db, "Movies").await;
+        assert_eq!(
+            db.discard_service_candidate(s.id, t0()).await.unwrap(),
+            Some(false)
+        );
+        db.update_service(s.id, &candidate(Some("http://typo"), None), t0())
+            .await
+            .unwrap();
+        assert_eq!(
+            db.discard_service_candidate(s.id, t0()).await.unwrap(),
+            Some(true)
+        );
+        let s2 = db.get_service(s.id).await.unwrap().unwrap();
+        assert_eq!(s2.candidate, None);
+        assert_eq!(s2.base_url, "http://radarr:7878");
+        assert_eq!(db.service_candidate(s.id).await.unwrap(), None);
+        assert_eq!(db.discard_service_candidate(999, t0()).await.unwrap(), None);
+
+        db.update_service(s.id, &candidate(Some("http://typo"), None), t0())
+            .await
+            .unwrap();
+        assert!(db.delete_service(s.id, t0()).await.unwrap());
+        assert_eq!(db.service_candidate(s.id).await.unwrap(), None);
     }
 
     #[tokio::test]

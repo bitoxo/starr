@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use serde_json::json;
 use starr_core::jobs::{Expectation, ItemOutcome};
 use starr_db::services::{NewServiceInstance, StoredCredential};
@@ -722,4 +722,173 @@ async fn whisparr_lists_are_read_and_its_failures_quote_nothing() {
             .count();
         assert_eq!(writes, 0);
     }
+}
+
+fn stage<'a>(
+    base_url: Option<&'a str>,
+    credential: Option<&'a StoredCredential>,
+) -> starr_db::services::ServiceUpdate<'a> {
+    starr_db::services::ServiceUpdate {
+        candidate: Some(starr_db::services::Candidate {
+            base_url,
+            credential,
+        }),
+        ..Default::default()
+    }
+}
+
+async fn queued_lists(db: &Database) -> Vec<String> {
+    sqlx::query_scalar("SELECT payload FROM job WHERE kind = 'sources.lists'")
+        .fetch_all(db.pool())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_checked_change_is_applied_and_the_source_lists_are_read_again() {
+    let db = Database::open_in_memory().await.unwrap();
+    let old = fake_radarr().await;
+    let new = fake_radarr().await;
+    let jobs = SystemJobs::new(CredentialKey::ephemeral());
+    let id = add(&db, "Movies", &old.uri(), &seal(&jobs.credentials, KEY)).await;
+    db.add_role(
+        &starr_db::categories::NewRole {
+            category: starr_core::members::Category::Movies,
+            kind: starr_core::categories::RoleKind::Source,
+            service_instance_id: id,
+            offered: &[starr_core::adapters::Capability::Requests],
+        },
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+    db.update_service(
+        id,
+        &stage(Some(&new.uri()), Some(&seal(&jobs.credentials, KEY))),
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+
+    let report = jobs
+        .run(
+            JobKind::ServicesCheck,
+            ctx(&db, json!({ "instanceId": id, "candidate": true })),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        report.items()[0].outcome,
+        ItemOutcome::Succeeded,
+        "{report:?}"
+    );
+    let s = db.get_service(id).await.unwrap().unwrap();
+    assert_eq!(s.base_url, new.uri());
+    assert_eq!(s.candidate, None);
+    assert_eq!(s.detected_version.as_deref(), Some("6.4.4.10685"));
+    assert_eq!(s.last_error, None);
+    assert!(old.received_requests().await.unwrap().is_empty());
+    assert_eq!(
+        queued_lists(&db).await,
+        vec![json!({ "instanceId": id }).to_string()]
+    );
+    let audit = db.recent_audit(5).await.unwrap();
+    assert!(
+        audit.iter().any(|e| e.action == "services.change_applied"
+            && e.target.as_deref() == Some("Movies")),
+        "{audit:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_change_keeps_the_working_connection() {
+    let db = Database::open_in_memory().await.unwrap();
+    let server = fake_radarr().await;
+    let jobs = SystemJobs::new(CredentialKey::ephemeral());
+    let id = add(&db, "Movies", &server.uri(), &seal(&jobs.credentials, KEY)).await;
+    jobs.run(
+        JobKind::ServicesCheck,
+        ctx(&db, json!({ "instanceId": id })),
+    )
+    .await
+    .unwrap();
+    let before = db.get_service(id).await.unwrap().unwrap();
+    db.update_service(
+        id,
+        &stage(None, Some(&seal(&jobs.credentials, "typo"))),
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+
+    let report = jobs
+        .run(
+            JobKind::ServicesCheck,
+            ctx(&db, json!({ "instanceId": id, "candidate": true })),
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(report.expectation(), Expectation::Unmet(_)));
+    assert_eq!(
+        report.items()[0].code.as_deref(),
+        Some("credentials_invalid")
+    );
+    let after = db.get_service(id).await.unwrap().unwrap();
+    assert_eq!(after.last_error, None);
+    assert_eq!(after.last_check_at, before.last_check_at);
+    assert_eq!(after.detected_version, before.detected_version);
+    assert_eq!(
+        after.candidate.and_then(|c| c.error).as_deref(),
+        Some("credentials_invalid")
+    );
+    let conn = db.service_connection(id).await.unwrap().unwrap();
+    assert_eq!(
+        jobs.credentials
+            .open(&conn.credential)
+            .unwrap()
+            .expose_secret(),
+        KEY
+    );
+    assert_eq!(queued_lists(&db).await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn plain_checks_use_the_current_connection_and_leave_a_change_waiting() {
+    let db = Database::open_in_memory().await.unwrap();
+    let server = fake_radarr().await;
+    let elsewhere = MockServer::start().await;
+    let jobs = SystemJobs::new(CredentialKey::ephemeral());
+    let id = add(&db, "Movies", &server.uri(), &seal(&jobs.credentials, KEY)).await;
+    db.update_service(id, &stage(Some(&elsewhere.uri()), None), Utc::now())
+        .await
+        .unwrap();
+
+    // Scheduled (all instances) and manual (one instance) alike.
+    for payload in [json!({}), json!({ "instanceId": id })] {
+        let report = jobs
+            .run(JobKind::ServicesCheck, ctx(&db, payload))
+            .await
+            .unwrap();
+        assert_eq!(report.items()[0].outcome, ItemOutcome::Succeeded);
+    }
+    assert!(elsewhere.received_requests().await.unwrap().is_empty());
+    let s = db.get_service(id).await.unwrap().unwrap();
+    assert_eq!(s.base_url, server.uri());
+    let waiting = s.candidate.unwrap();
+    assert_eq!(waiting.base_url, Some(elsewhere.uri()));
+    assert_eq!(waiting.error, None);
+
+    // Without a candidate (discarded meanwhile) the candidate check skips.
+    db.discard_service_candidate(id, Utc::now()).await.unwrap();
+    let report = jobs
+        .run(
+            JobKind::ServicesCheck,
+            ctx(&db, json!({ "instanceId": id, "candidate": true })),
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.items()[0].outcome, ItemOutcome::Skipped);
+    assert!(matches!(report.expectation(), Expectation::NotApplicable));
 }

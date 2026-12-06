@@ -12,14 +12,11 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Datelike, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use starr_core::adapters::AdapterError;
 use starr_core::catalog::{
     Catalog, CatalogConfiguration, CatalogEntry, ListKind, ListQuery, MediaKind, ReleaseType,
     Relevance, SecondaryType,
 };
-use starr_core::jobs::{JobKind, Trigger};
-use starr_db::jobs::NewJob;
 use starr_worker::catalog::{AnyCatalog, CatalogOpenError};
 use utoipa::{IntoParams, ToSchema};
 
@@ -685,24 +682,7 @@ pub async fn refresh_source_lists(
 
 /// Queue `sources.lists` for source `id` (a pending one is reused).
 pub(crate) async fn enqueue_source_lists(state: &AppState, id: i64) -> Result<i64, ApiError> {
-    let now = Utc::now();
-    let kind = JobKind::SourcesLists;
-    let key = format!("{}:{id}", kind.name());
-    let payload = json!({ "instanceId": id }).to_string();
-    let job_id = state
-        .db
-        .enqueue_job(
-            &NewJob {
-                kind: kind.name(),
-                payload: &payload,
-                unique_key: Some(&key),
-                trigger: Trigger::Manual,
-                run_after: now,
-                max_attempts: kind.spec().max_attempts,
-            },
-            now,
-        )
-        .await?;
+    let job_id = starr_worker::sources::enqueue_lists(&state.db, id).await?;
     state.wake.notify_one();
     Ok(job_id)
 }

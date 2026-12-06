@@ -325,7 +325,18 @@ impl CatalogAccess {
         &self,
         conn: &ServiceConnection,
     ) -> Result<(&'static AdapterDescriptor, ServiceClient), Failure> {
-        build_client(&self.clients, conn, self.percent, || self.open(conn))
+        self.client_in(None, conn)
+    }
+
+    /// [`Self::client`], from `scratch` instead of the shared pool if given.
+    pub(crate) fn client_in(
+        &self,
+        scratch: Option<&ClientPool>,
+        conn: &ServiceConnection,
+    ) -> Result<(&'static AdapterDescriptor, ServiceClient), Failure> {
+        build_client(scratch.unwrap_or(&self.clients), conn, self.percent, || {
+            self.open(conn)
+        })
     }
 
     /// Check a `StashDB` key before it is stored: a throwaway client over
