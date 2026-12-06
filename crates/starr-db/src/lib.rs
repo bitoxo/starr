@@ -701,24 +701,16 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(mia, 1);
-        let radarr = db
-            .create_service(
-                &crate::services::NewServiceInstance {
-                    adapter_type: "radarr",
-                    name: "Radarr",
-                    base_url: "http://r",
-                    public_url: None,
-                    credential: &crate::services::StoredCredential {
-                        ciphertext: b"c".to_vec(),
-                        recipient: "age1x".to_owned(),
-                        class: starr_core::adapters::SecretClass::ServiceCredential,
-                    },
-                },
-                t,
-            )
-            .await
-            .unwrap()
-            .id;
+        // Raw SQL: the repository reads columns added after this schema.
+        let (radarr,): (i64,) = sqlx::query_as(
+            "INSERT INTO service_instance (adapter_type, name, base_url, credential_sealed,
+                 credential_recipient, created_at, updated_at)
+             VALUES ('radarr', 'Radarr', 'http://r', x'63', 'age1x', 't', 't')
+             RETURNING id",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
         assert_eq!(radarr, 1);
         sqlx::raw_sql(
             "INSERT INTO catalog_item (id, kind, tmdb_id, title, created_at, updated_at)

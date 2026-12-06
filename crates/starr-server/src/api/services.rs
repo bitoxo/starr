@@ -2,7 +2,8 @@
 //!
 //! The web side seals API keys with the public recipient only and never
 //! returns or opens them. Checks run as `services.check` jobs in the
-//! worker; these handlers only enqueue them.
+//! worker; these handlers only enqueue them. A changed URL or credential is
+//! stored as a candidate and applied by the worker once its check passed.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -16,7 +17,9 @@ use starr_core::categories::{RoleKind, SourceSettings};
 use starr_core::jobs::{JobKind, Trigger};
 use starr_db::audit::{ActorKind, AuditEntry};
 use starr_db::jobs::NewJob;
-use starr_db::services::{NewServiceInstance, ServiceInstance, ServiceUpdate, StoredCredential};
+use starr_db::services::{
+    Candidate, CandidateState, NewServiceInstance, ServiceInstance, ServiceUpdate, StoredCredential,
+};
 use starr_worker::adapters;
 use url::Url;
 use utoipa::ToSchema;
@@ -69,8 +72,38 @@ pub struct Service {
     writes_paused_at: Option<DateTime<Utc>>,
     /// Username of the admin who paused the writes.
     writes_paused_by: Option<String>,
+    /// A changed URL or credential that is not in use yet: it is checked
+    /// first and applied only if the check passes. Absent when none waits.
+    candidate: Option<ServiceCandidate>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
+}
+
+/// A changed URL or credential waiting for its check. The credential itself
+/// is never returned.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceCandidate {
+    /// The new URL; absent if the change keeps the current one.
+    base_url: Option<String>,
+    /// Whether the change carries a new API key or login.
+    credential: bool,
+    /// Error code of the failed check against it (codes as `lastError`):
+    /// not applied, the current values stay in use. Absent while it waits
+    /// for its check.
+    error: Option<String>,
+    since: DateTime<Utc>,
+}
+
+impl From<CandidateState> for ServiceCandidate {
+    fn from(c: CandidateState) -> Self {
+        Self {
+            base_url: c.base_url,
+            credential: c.credential,
+            error: c.error,
+            since: c.since,
+        }
+    }
 }
 
 impl TryFrom<ServiceInstance> for Service {
@@ -98,6 +131,7 @@ impl TryFrom<ServiceInstance> for Service {
             last_error: s.last_error,
             writes_paused_at: s.writes_paused_at,
             writes_paused_by: s.writes_paused_by,
+            candidate: s.candidate.map(ServiceCandidate::from),
             created_at: s.created_at,
             updated_at: s.updated_at,
         })
@@ -110,7 +144,8 @@ impl TryFrom<ServiceInstance> for Service {
 pub struct ServiceWithCheck {
     service: Service,
     /// The queued `services.check` job; follow it via `/api/v1/runs?jobId=`.
-    /// Absent if nothing about the connection changed.
+    /// After an update it checks the `candidate`. Absent if nothing about
+    /// the connection changed.
     job_id: Option<i64>,
 }
 
@@ -508,13 +543,20 @@ async fn seal_for_type(
     seal(state, descriptor, api_key).await
 }
 
-/// Queue a check of one instance (deduplicated per instance) and wake the
-/// worker.
-async fn enqueue_check(state: &AppState, id: i64) -> Result<i64, ApiError> {
+/// Queue a check of one instance, or of its waiting candidate
+/// (deduplicated per instance and kind of check), and wake the worker.
+async fn enqueue_check(state: &AppState, id: i64, candidate: bool) -> Result<i64, ApiError> {
     let now = Utc::now();
     let kind = JobKind::ServicesCheck;
-    let key = format!("{}:{id}", kind.name());
-    let payload = json!({ "instanceId": id }).to_string();
+    let (key, payload) = if candidate {
+        (
+            format!("{}:{id}:candidate", kind.name()),
+            json!({ "instanceId": id, "candidate": true }),
+        )
+    } else {
+        (format!("{}:{id}", kind.name()), json!({ "instanceId": id }))
+    };
+    let payload = payload.to_string();
     let job_id = state
         .db
         .enqueue_job(
@@ -689,7 +731,7 @@ pub async fn create_service(
         &json!({ "id": created.id, "adapterType": created.adapter_type, "baseUrl": created.base_url, "publicUrl": created.public_url }),
     )
     .await?;
-    let job_id = enqueue_check(&state, created.id).await?;
+    let job_id = enqueue_check(&state, created.id, false).await?;
     Ok((
         StatusCode::ACCEPTED,
         Json(ServiceWithCheck {
@@ -723,29 +765,18 @@ async fn confirm_new_address(
     }))
 }
 
-/// Read the lists of source `id` again after its address changed, so the
-/// settings of its categories are checked against the new server.
-async fn recheck_source_settings(state: &AppState, id: i64) -> Result<(), ApiError> {
-    let is_source = state
-        .db
-        .list_roles(None)
-        .await?
-        .iter()
-        .any(|r| r.kind == RoleKind::Source && r.service_instance_id == id);
-    if is_source {
-        super::catalog::enqueue_source_lists(state, id).await?;
-    }
-    Ok(())
-}
-
-/// Rename a service or change its URL, API key or public URL. A changed URL or
-/// key clears the last check result and queues a new check. Changing the URL or
+/// Rename a service or change its URL, API key or public URL. Name and public
+/// URL apply at once. A changed URL or key is stored as the `candidate` and
+/// checked by the queued job (`jobId`); only if that check passes does it
+/// replace the current values (which keep serving until then, with their
+/// check result), otherwise the candidate carries the error until it is
+/// edited (a new change replaces it) or discarded. Changing the URL or
 /// the credential needs a fresh elevation (`POST /api/v1/auth/elevate`); a URL
 /// on another origin (scheme, host or port) also needs the credential again in
 /// the same request, so a stored key never follows the address to another
 /// server. A new URL of a source keeps the settings its categories picked from
-/// it; the lists are read again from there, and what that server does not offer
-/// is cleared. Because that can close a category's requests, the first attempt
+/// it; once applied, the lists are read again from there, and what that server
+/// does not offer is cleared. Because that can close a category's requests, the first attempt
 /// answers 409 with the `effects` and changes nothing; send it again with
 /// `confirm`.
 #[utoipa::path(patch, path = "/api/v1/services/{id}", tag = "services",
@@ -829,15 +860,19 @@ pub async fn update_service(
     if public_url.is_some() {
         fields.push("publicUrl");
     }
+    let candidate = (base_url.is_some() || credential.is_some()).then_some(Candidate {
+        base_url: base_url.as_deref(),
+        credential: credential.as_ref(),
+    });
     let updated = state
         .db
         .update_service(
             id,
             &ServiceUpdate {
                 name,
-                base_url: base_url.as_deref(),
                 public_url: public_url.as_ref().map(Option::as_deref),
-                credential: credential.as_ref(),
+                candidate,
+                ..ServiceUpdate::default()
             },
             state.clock.now(),
         )
@@ -848,25 +883,59 @@ pub async fn update_service(
         &admin,
         "services.update",
         &updated.name,
-        &json!({ "id": id, "fields": fields, "previousName": current.name }),
+        &json!({ "id": id, "fields": fields, "previousName": current.name, "checkedFirst": candidate.is_some() }),
     )
     .await?;
-    let job_id = if base_url.is_some() || credential.is_some() {
-        Some(enqueue_check(&state, id).await?)
+    let job_id = if candidate.is_some() {
+        Some(enqueue_check(&state, id, true).await?)
     } else {
         None
     };
-    // Saved already: a failure to queue the read is logged, not answered
-    // (the next manual or scheduled read checks the settings too).
-    if base_url.is_some()
-        && let Err(err) = recheck_source_settings(&state, id).await
-    {
-        tracing::warn!(service = id, error = ?err, "queueing the source lists read failed");
-    }
     Ok(Ok(Json(ServiceWithCheck {
         service: updated.try_into()?,
         job_id,
     })))
+}
+
+/// Drop the change waiting for its check (`candidate`): the current URL and
+/// credential stay. Needs no elevation: nothing about the connection in use
+/// changes. Only a dropped change is audit-logged; without one this is a
+/// no-op.
+#[utoipa::path(delete, path = "/api/v1/services/{id}/candidate", tag = "services",
+    params(("id" = i64, Path, description = "Service id")),
+    responses(
+        (status = 200, body = Service),
+        (status = 404, body = ErrorBody, description = "`services.not_found`"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn discard_candidate(
+    admin: AdminSession,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<Service>, ApiError> {
+    let current = load(&state, id).await?;
+    let dropped = state
+        .db
+        .discard_service_candidate(id, state.clock.now())
+        .await?
+        .ok_or(ApiError::NotFound("services.not_found"))?;
+    if dropped {
+        let base_url = current
+            .candidate
+            .as_ref()
+            .and_then(|c| c.base_url.as_deref());
+        audit(
+            &state,
+            &admin,
+            "services.change_discarded",
+            &current.name,
+            &json!({ "id": id, "baseUrl": base_url }),
+        )
+        .await?;
+    }
+    Ok(Json(load(&state, id).await?.try_into()?))
 }
 
 /// Remove a service from Starr. The service itself is not touched.
@@ -899,7 +968,9 @@ pub async fn delete_service(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Check a service now (connection, credentials, version).
+/// Check a service now (connection, credentials, version). A change waiting
+/// as `candidate` is checked again as well (in its own job), and applied if
+/// it passes now.
 #[utoipa::path(post, path = "/api/v1/services/{id}/check", tag = "services",
     params(("id" = i64, Path, description = "Service id")),
     responses(
@@ -915,7 +986,12 @@ pub async fn check_service(
     Path(id): Path<i64>,
 ) -> Result<(StatusCode, Json<CheckQueued>), ApiError> {
     let current = load(&state, id).await?;
-    let job_id = enqueue_check(&state, id).await?;
+    let job_id = enqueue_check(&state, id, false).await?;
+    // A change waiting for (or failed by) its check is checked again too,
+    // e.g. after a passing outage, without typing it in again.
+    if current.candidate.is_some() {
+        enqueue_check(&state, id, true).await?;
+    }
     audit(
         &state,
         &admin,

@@ -1,5 +1,13 @@
-import { PencilIcon, PlusIcon, RefreshCwIcon, ServerIcon, Trash2Icon } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import {
+  LoaderCircleIcon,
+  PencilIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  ServerIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+} from 'lucide-react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -11,6 +19,7 @@ import {
   type HeldTitle,
   type Service,
   useCheckService,
+  useDiscardCandidate,
   useFetchHeld,
   useHeld,
   useServiceTypes,
@@ -35,8 +44,10 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatDateTime, formatRelative } from '@/lib/format'
+import { focusElement } from '@/lib/returnFocus'
 import { serviceErrorKey, serviceStatus } from '@/lib/services'
 import { useUrlSort } from '@/lib/urlState'
+import { cn } from '@/lib/utils'
 
 import { DeleteServiceDialog, ServiceFormDialog } from './ServiceDialogs'
 
@@ -128,6 +139,7 @@ export default function ServicesPage() {
                 })}
               </p>
             )}
+            <CandidateNote service={service} />
           </div>
         ),
     },
@@ -251,6 +263,79 @@ export default function ServicesPage() {
       />
       <DeleteServiceDialog service={deleting} onOpenChange={(open) => !open && setDeleting(null)} />
     </>
+  )
+}
+
+/**
+ * A changed URL or key that is not in use: while its check runs, and after it failed (the dialog
+ * was closed) with the reason. It can be dropped in both states. The current settings keep
+ * serving either way.
+ */
+function CandidateNote({ service }: { service: Service }) {
+  const { t } = useTranslation('admin')
+  const discard = useDiscardCandidate()
+  const errorMessage = useApiErrorMessage()
+  const ref = useRef<HTMLDivElement>(null)
+  const candidate = service.candidate
+  if (!candidate) return null
+  return (
+    <div
+      ref={ref}
+      // Capped so a long URL truncates instead of widening the column.
+      className={cn(
+        'mt-1 flex w-full max-w-56 flex-col items-start gap-1 border-l-2 pl-3',
+        candidate.error == null ? 'border-info/60' : 'border-warn/60',
+      )}
+    >
+      {candidate.error == null ? (
+        <p className="flex items-center gap-1.5 text-sm text-text-2">
+          <LoaderCircleIcon
+            aria-hidden
+            className="size-3.5 shrink-0 text-info motion-safe:animate-spin"
+          />
+          {t('services.candidate.checking')}
+        </p>
+      ) : (
+        <>
+          <p className="flex items-center gap-1.5 text-sm font-medium text-warn">
+            <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
+            {t('services.candidate.notApplied')}
+          </p>
+          <p className="text-sm text-text-3">
+            {t(serviceErrorKey(candidate.error), { defaultValue: t('services.errors.unknown') })}
+          </p>
+        </>
+      )}
+      {candidate.baseUrl && (
+        <p className="type-data w-full truncate text-xs text-text-3" title={candidate.baseUrl}>
+          {t('services.candidate.newUrl', { url: candidate.baseUrl })}
+        </p>
+      )}
+      {!candidate.baseUrl && candidate.credential && (
+        <p className="text-xs text-text-3">{t('services.candidate.newCredential')}</p>
+      )}
+      <Button
+        size="sm"
+        variant="secondary"
+        className="mt-1"
+        aria-label={t('services.candidate.discardLabel', { name: service.name })}
+        disabled={discard.isPending}
+        onClick={async () => {
+          // The button goes with the change: focus moves to the row's name.
+          const row = ref.current?.closest('tr')
+          try {
+            await discard.mutateAsync(service.id)
+            toast(t('services.candidate.discarded', { name: service.name }))
+            const name = row?.querySelector<HTMLElement>('button')
+            if (name) focusElement(name)
+          } catch (err) {
+            toast.error(errorMessage(err))
+          }
+        }}
+      >
+        {t('services.candidate.discard')}
+      </Button>
+    </div>
   )
 }
 

@@ -1,11 +1,18 @@
 //! `services.check`: open the credential, run the adapter's probe, store
 //! version, capabilities and error code, report per instance.
+//!
+//! With `"candidate": true` (and `instanceId`) it checks the instance's
+//! waiting candidate instead: a changed URL or credential is applied only
+//! once a check against it succeeded. The payload names no secret; the
+//! candidate is read from the database.
 
 use secrecy::SecretString;
 use starr_adapter_kit::{ClientPool, Endpoint, ServiceClient};
 use starr_core::adapters::{AdapterDescriptor, AdapterError, Capability, SecretClass};
+use starr_core::categories::RoleKind;
 use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem};
-use starr_db::services::{CheckOutcome, ServiceConnection};
+use starr_db::audit::{ActorKind, AuditEntry};
+use starr_db::services::{CandidateConnection, CheckOutcome, ServiceConnection};
 use url::Url;
 
 use crate::catalog::{CODE_CATALOG_KEY_UNAVAILABLE, CatalogAccess};
@@ -62,6 +69,16 @@ pub(crate) struct Openers<'a> {
 }
 
 pub(crate) async fn check(ctx: &JobContext, openers: Openers<'_>) -> Result<Report, JobError> {
+    let candidate = ctx
+        .payload
+        .get("candidate")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    if candidate && ctx.payload.get("instanceId").is_none() {
+        return Err(JobError::Failed(
+            "a candidate check needs instanceId".to_owned(),
+        ));
+    }
     let ids = match ctx.payload.get("instanceId") {
         Some(id) => vec![
             id.as_i64()
@@ -76,7 +93,11 @@ pub(crate) async fn check(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
         if ctx.cancel.is_cancelled() {
             return Err(JobError::Cancelled);
         }
-        let item = check_one(ctx, openers, id).await?;
+        let item = if candidate {
+            check_candidate(ctx, openers, id).await?
+        } else {
+            check_one(ctx, openers, id).await?
+        };
         match item.outcome {
             ItemOutcome::Succeeded => ok += 1,
             ItemOutcome::Failed => failed += 1,
@@ -185,6 +206,147 @@ async fn check_one(
     ))
 }
 
+/// Check the waiting candidate of instance `id`. Success applies it (one
+/// transaction) and, for a source, queues the lists read from it; failure
+/// keeps the current connection and marks the candidate with the error.
+/// A candidate replaced during the check is checked again.
+async fn check_candidate(
+    ctx: &JobContext,
+    openers: Openers<'_>,
+    id: i64,
+) -> Result<ReportItem, JobError> {
+    let mut target = format!("service {id}");
+    for _ in 0..MAX_PROBES_PER_INSTANCE {
+        let Some(candidate) = ctx.db.service_candidate(id).await? else {
+            return Ok(ReportItem {
+                target,
+                outcome: ItemOutcome::Skipped,
+                code: None,
+                detail: Some("no change waits to be checked".to_owned()),
+            });
+        };
+        let conn = &candidate.connection;
+        target = format!("{} ({})", conn.name, conn.adapter_type);
+        let result = tokio::select! {
+            result = probe_candidate(openers, conn) => result,
+            () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
+        };
+        let stored = match &result {
+            Ok(success) => {
+                let caps: Vec<&str> = success.capabilities.iter().map(|c| c.as_str()).collect();
+                let applied = ctx
+                    .db
+                    .apply_service_candidate(
+                        &candidate,
+                        &success.version,
+                        &caps,
+                        chrono::Utc::now(),
+                    )
+                    .await?;
+                if applied {
+                    after_candidate_applied(ctx, &candidate).await;
+                }
+                applied
+            }
+            Err(failure) => {
+                ctx.db
+                    .record_candidate_failure(&candidate, failure.code)
+                    .await?
+            }
+        };
+        // A change saved while this check ran is handed this (running) job
+        // by the queue's dedup: check it too, or it would wait forever.
+        let replaced = ctx
+            .db
+            .service_candidate(id)
+            .await?
+            .is_some_and(|next| next != candidate);
+        if !stored || replaced {
+            tracing::info!(
+                service = id,
+                "the change was replaced during the check; checking again"
+            );
+            continue;
+        }
+        return Ok(match result {
+            Ok(success) => {
+                tracing::info!(service = id, version = %success.version, "change checked and applied");
+                ReportItem {
+                    target,
+                    outcome: ItemOutcome::Succeeded,
+                    code: None,
+                    detail: Some(format!("version {}; change applied", success.version)),
+                }
+            }
+            Err(failure) => {
+                tracing::warn!(service = id, code = failure.code, detail = %failure.detail, "change not applied: its check failed");
+                ReportItem {
+                    target,
+                    outcome: ItemOutcome::Failed,
+                    code: Some(failure.code.to_owned()),
+                    detail: Some(format!("not applied: {}", failure.detail)),
+                }
+            }
+        });
+    }
+    Ok(ReportItem {
+        target,
+        outcome: ItemOutcome::Skipped,
+        code: None,
+        detail: Some("the change kept being replaced during the check".to_owned()),
+    })
+}
+
+/// Audit the applied change and, for a source, read its lists again so
+/// the settings of its categories are checked against the connection now
+/// in use. Both follow the committed change: a failure is logged, never
+/// retried (a retry would find no candidate).
+async fn after_candidate_applied(ctx: &JobContext, candidate: &CandidateConnection) {
+    let conn = &candidate.connection;
+    let details = serde_json::json!({
+        "id": conn.id,
+        "baseUrl": candidate.changes_base_url().then_some(&conn.base_url),
+    })
+    .to_string();
+    let entry = AuditEntry {
+        actor_kind: ActorKind::System,
+        actor_name: None,
+        action: "services.change_applied",
+        target: Some(&conn.name),
+        details: Some(&details),
+    };
+    if let Err(err) = ctx.db.audit(&entry, chrono::Utc::now()).await {
+        tracing::error!(service = conn.id, error = %err, "change applied but audit entry not written");
+    }
+    let is_source = match ctx.db.list_roles(None).await {
+        Ok(roles) => roles
+            .iter()
+            .any(|r| r.kind == RoleKind::Source && r.service_instance_id == conn.id),
+        Err(err) => {
+            tracing::warn!(service = conn.id, error = %err, "change applied but its roles could not be read");
+            false
+        }
+    };
+    if is_source && let Err(err) = crate::sources::enqueue_lists(&ctx.db, conn.id).await {
+        tracing::warn!(service = conn.id, error = %err, "queueing the source lists read failed");
+    }
+}
+
+/// Probe a candidate with a client of its own: the shared client of the
+/// instance stays the one of the current connection.
+async fn probe_candidate(
+    openers: Openers<'_>,
+    conn: &ServiceConnection,
+) -> Result<Success, Failure> {
+    let scratch = ClientPool::new();
+    let (descriptor, client) = client_in(openers, conn, Some(&scratch))?;
+    let report = adapters::probe(&conn.adapter_type, client).await?;
+    Ok(Success {
+        version: report.version.to_string(),
+        capabilities: descriptor.capabilities,
+    })
+}
+
 async fn probe(openers: Openers<'_>, conn: &ServiceConnection) -> Result<Success, Failure> {
     let (descriptor, client) = instance_client(openers, conn)?;
     let report = adapters::probe(&conn.adapter_type, client).await?;
@@ -202,8 +364,18 @@ pub(crate) fn instance_client(
     openers: Openers<'_>,
     conn: &ServiceConnection,
 ) -> Result<(&'static AdapterDescriptor, ServiceClient), Failure> {
+    client_in(openers, conn, None)
+}
+
+/// [`instance_client`], from `scratch` instead of the shared pools if given.
+fn client_in(
+    openers: Openers<'_>,
+    conn: &ServiceConnection,
+    scratch: Option<&ClientPool>,
+) -> Result<(&'static AdapterDescriptor, ServiceClient), Failure> {
+    let clients = scratch.unwrap_or(openers.clients);
     match conn.credential.class {
-        SecretClass::ServiceCredential => build_client(openers.clients, conn, FULL_SHARE, || {
+        SecretClass::ServiceCredential => build_client(clients, conn, FULL_SHARE, || {
             openers.credentials.open(&conn.credential).map_err(|err| {
                 Failure::starr(
                     CODE_CREDENTIALS_UNREADABLE,
@@ -212,7 +384,7 @@ pub(crate) fn instance_client(
             })
         }),
         SecretClass::CatalogReadToken => match openers.catalog {
-            Some(catalog) => catalog.client(conn),
+            Some(catalog) => catalog.client_in(scratch, conn),
             None => Err(Failure::starr(
                 CODE_CATALOG_KEY_UNAVAILABLE,
                 "this worker has no web key to open catalog tokens; mount web.key into it (read-only)".to_owned(),

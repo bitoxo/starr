@@ -8,7 +8,7 @@ mod common;
 use axum::http::StatusCode;
 use common::media::{MOVIE, SERIES, Setup, member, put, setup};
 use common::services::patch;
-use common::{TestResponse, elevate_in_place, get, post};
+use common::{TestResponse, get, post};
 use serde_json::{Value, json};
 
 /// Save `relevance` on the default catalog of `category`, which makes
@@ -555,15 +555,23 @@ async fn an_unreachable_catalog_is_reported_not_hidden() {
         .unwrap()["id"]
         .as_i64()
         .unwrap();
-    // Nothing listens on port 9 (discard).
-    elevate_in_place(&s.env.app, &s.env.admin).await;
-    let res = s
-        .admin(patch(
-            &format!("/api/v1/services/{tmdb}"),
-            json!({ "baseUrl": "http://127.0.0.1:9", "apiKey": common::media::TMDB_TOKEN }),
-        ))
-        .await;
-    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    // The catalog goes away (nothing listens on port 9, discard). An
+    // admin's change would be checked first, so the address is moved here.
+    s.env
+        .app
+        .state
+        .db
+        .update_service(
+            tmdb,
+            &starr_db::services::ServiceUpdate {
+                base_url: Some("http://127.0.0.1:9"),
+                ..Default::default()
+            },
+            chrono::Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
     for path in [
         "/api/v1/discover/movies/trending".to_owned(),
         "/api/v1/search?query=inception".to_owned(),

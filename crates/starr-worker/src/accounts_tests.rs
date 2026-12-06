@@ -374,6 +374,7 @@ async fn an_unreachable_service_fails_both_listings_and_keeps_the_libraries() {
             base_url: None,
             public_url: None,
             credential: Some(&seal(&jobs.credentials, "wrong-key")),
+            candidate: None,
         },
         Utc::now(),
     )

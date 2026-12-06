@@ -3,10 +3,34 @@
 //! them, or the error, in `source_lists`. Service credentials are opened here,
 //! in the worker.
 
-use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem};
+use chrono::Utc;
+use starr_core::jobs::{Expectation, ItemOutcome, JobKind, Report, ReportItem, Trigger};
+use starr_db::jobs::NewJob;
+use starr_db::{Database, DbError};
 
 use crate::services::{CODE_ADAPTER_UNKNOWN, Failure, Openers, instance_client};
 use crate::{JobContext, JobError, adapters};
+
+/// Queue `sources.lists` for instance `id` (deduplicated per instance) and
+/// return the job's id.
+pub async fn enqueue_lists(db: &Database, id: i64) -> Result<i64, DbError> {
+    let now = Utc::now();
+    let kind = JobKind::SourcesLists;
+    let key = format!("{}:{id}", kind.name());
+    let payload = serde_json::json!({ "instanceId": id }).to_string();
+    db.enqueue_job(
+        &NewJob {
+            kind: kind.name(),
+            payload: &payload,
+            unique_key: Some(&key),
+            trigger: Trigger::Manual,
+            run_after: now,
+            max_attempts: kind.spec().max_attempts,
+        },
+        now,
+    )
+    .await
+}
 
 pub(crate) async fn lists(ctx: &JobContext, openers: Openers<'_>) -> Result<Report, JobError> {
     let id = ctx

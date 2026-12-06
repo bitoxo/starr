@@ -6,7 +6,7 @@ import { fail, ok, renderWithProviders } from '@/test/render'
 
 import ServicesPage from './ServicesPage'
 
-const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), POST: vi.fn() }))
+const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), POST: vi.fn(), DELETE: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
@@ -148,5 +148,66 @@ describe('Services: resuming writes', () => {
     expect(api.PUT).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(toggle.getAttribute('aria-checked')).toBe('false')
+  })
+})
+
+describe('Services: a change that was not applied', () => {
+  const failed: Service = {
+    ...SONARR,
+    writesPausedAt: null,
+    writesPausedBy: null,
+    candidate: {
+      baseUrl: 'http://sonarr.lan:8989',
+      credential: true,
+      error: 'transient',
+      since: '2026-12-06T10:00:00Z',
+    },
+  }
+
+  beforeEach(() => {
+    api.GET.mockReset()
+    api.DELETE.mockReset()
+    toast.mockReset()
+  })
+
+  it('shows on the row with the reason and is discarded from there', async () => {
+    api.GET.mockImplementation((path: string) => {
+      if (path === '/api/v1/services') return Promise.resolve(ok([failed]))
+      if (path === '/api/v1/service-types') return Promise.resolve(ok(TYPES))
+      return Promise.resolve(ok([]))
+    })
+    api.DELETE.mockResolvedValue(ok({ ...failed, candidate: null }))
+    renderWithProviders(<ServicesPage />)
+    expect(await screen.findByText('Change not applied')).toBeTruthy()
+    expect(screen.getByText('New URL: http://sonarr.lan:8989')).toBeTruthy()
+    expect(screen.getByText(/Starr could not reach the service/)).toBeTruthy()
+    // The working connection still shows as connected.
+    expect(screen.getByText('Connected')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard the change to Sonarr' }))
+    await waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith('/api/v1/services/{id}/candidate', {
+        params: { path: { id: 2 } },
+      }),
+    )
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        'Change to Sonarr discarded. The previous settings stay in use.',
+      ),
+    )
+    // Focus does not fall to the page: it moves to the row's name.
+    expect(document.activeElement?.textContent).toBe('Sonarr')
+  })
+
+  it('shows a change still being checked and lets it be discarded', async () => {
+    api.GET.mockImplementation((path: string) => {
+      if (path === '/api/v1/services')
+        return Promise.resolve(ok([{ ...failed, candidate: { ...failed.candidate, error: null } }]))
+      if (path === '/api/v1/service-types') return Promise.resolve(ok(TYPES))
+      return Promise.resolve(ok([]))
+    })
+    renderWithProviders(<ServicesPage />)
+    expect(await screen.findByText('Checking a change…')).toBeTruthy()
+    expect(screen.queryByText('Change not applied')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Discard the change to Sonarr' })).toBeTruthy()
   })
 })
