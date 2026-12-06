@@ -41,7 +41,7 @@ import { cn } from '@/lib/utils'
 export type { ShellVariant } from '@/components/shell/AccountMenu'
 
 /*
- * The detail overlay is its own chunk (spec 0008 slice 12): fetched when `?title=` first appears,
+ * The detail overlay is its own chunk: fetched when `?title=` first appears,
  * or quietly once the page is idle. It is mounted (closed) as soon as the chunk is there, so the
  * first open does not suspend (React holds a revealed Suspense boundary back for ~300 ms), and
  * stays mounted so it can close and give focus back.
@@ -106,7 +106,7 @@ function AdminTag() {
 }
 
 /**
- * What waits for an admin (spec 0008 F9): one count from the attention list for the sidebar
+ * What waits for an admin: one count from the attention list for the sidebar
  * badge, the tab bar, the Inbox heading and counters, the bell and `document.title`.
  */
 function useInboxCount(): number {
@@ -118,7 +118,7 @@ function searchField(): HTMLInputElement | null {
 }
 
 /**
- * Single-key shortcuts (spec 0008 F-1): `[` toggles the sidebar, `/` jumps to the search field.
+ * Single-key shortcuts: `[` toggles the sidebar, `/` jumps to the search field.
  * Ignored while typing, with modifiers, and when switched off in this browser (WCAG 2.1.4).
  */
 function useShellShortcuts(sidebar: SidebarState, variant: ShellVariant) {
@@ -171,7 +171,7 @@ function useFocusSearchOnArrival() {
 
 function MemberSidebarNav({ rail }: { rail: boolean }) {
   const { t } = useTranslation()
-  // The private area is in the menu only while this session has unlocked it (spec 0007 Q7):
+  // The private area is in the menu only while this session has unlocked it:
   // not rendered at all otherwise, not hidden.
   const unlocked = useSession().me?.privateCategory?.unlocked === true
   const categories = (useDiscoverCategories().data ?? [])
@@ -245,7 +245,7 @@ function AdminShell() {
 }
 
 /**
- * The shell (spec 0008 IA, ADR 0015): collapsible sidebar at ≥ 1024 px, top bar and bottom tab
+ * The shell: collapsible sidebar at ≥ 1024 px, top bar and bottom tab
  * bar below, the private gate's indicator and notice, the member-view strip, and per-route
  * `document.title`.
  */

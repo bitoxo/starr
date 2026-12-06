@@ -10,7 +10,7 @@ import { useReturnFocus } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
 /*
- * Confirming an action with consequences (spec 0008 F8): the title names the action, the body
+ * Confirming an action with consequences: the title names the action, the body
  * the consequences the server reported (`effects`), Cancel has the focus and the confirming
  * button is a `bad` outline. Built on Radix AlertDialog: Esc and Cancel close it, focus returns
  * to the opener.
@@ -59,7 +59,7 @@ export function ConfirmDialog({
   onConfirm: () => void
 }) {
   const { t } = useTranslation()
-  // Opened from code, not a Radix trigger: remember the opener to give focus back (F3).
+  // Opened from code, not a Radix trigger: remember the opener to give focus back.
   const focus = useReturnFocus()
   const phraseId = useId()
   const [typed, setTyped] = useState('')

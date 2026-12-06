@@ -29,7 +29,7 @@ const press = (key: string) => fireEvent.keyDown(document.activeElement ?? docum
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('roving tabindex (MEM-04)', () => {
+describe('roving tabindex', () => {
   it('is one tab stop for the whole lane', () => {
     render(<List count={5} />)
     expect(stops().map((b) => b.textContent)).toEqual(['before', 'item 0', 'after'])

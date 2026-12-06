@@ -14,7 +14,7 @@ import { NotFound } from '@/pages/ErrorPage'
 /**
  * Layout of every private route: the gate decides whether the area exists at all. While the
  * session has not unlocked it, nothing is asked and the page is the shell's own "not found",
- * byte for byte (spec 0008 PRIV-03): no loading state or request tells the area apart.
+ * byte for byte: no loading state or request tells the area apart.
  */
 export function PrivateLayout() {
   const unlocked = useSession().me?.privateCategory?.unlocked === true
@@ -25,7 +25,7 @@ export function PrivateLayout() {
   return (
     <PrivateArea>
       <PrivateSubnav />
-      {/* The pages load as their own chunk, only once the area is open (slice 12). */}
+      {/* The pages load as their own chunk, only once the area is open. */}
       <Suspense fallback={<PrivatePageSkeleton />}>
         <Outlet />
       </Suspense>

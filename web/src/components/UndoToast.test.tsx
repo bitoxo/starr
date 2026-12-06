@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { UndoToast } from './UndoToast'
 
-describe('UndoToast (F8)', () => {
+describe('UndoToast', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.spyOn(toast, 'dismiss')

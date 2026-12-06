@@ -16,7 +16,7 @@ function loginPosterUrl(file: string): string {
 }
 
 /**
- * The public frame with poster art beside the content (spec 0008 slice 11), for the sign-in
+ * The public frame with poster art beside the content, for the sign-in
  * pages: posters of the cached movie and series Trending lists from `GET /api/v1/login-art`,
  * never anything of the private category (the server only ever reads those two categories).
  * Decorative: `aria-hidden`, no text on top of it, shown from 1024 px only, masked into the

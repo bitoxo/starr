@@ -33,7 +33,7 @@ afterEach(async () => {
   await i18n.changeLanguage('en')
 })
 
-describe('format.ts follows the active i18n language, not the browser (MEM-11)', () => {
+describe('format.ts follows the active i18n language, not the browser', () => {
   it('writes English dates in an English UI on a German browser', () => {
     browserLocale('de-DE')
     expect(formatDate(at(2026, 11, 6, 21, 14))).toBe('Nov 6, 2026')
@@ -66,7 +66,7 @@ describe('format.ts follows the active i18n language, not the browser (MEM-11)',
   })
 
   it('switches with the i18n language', async () => {
-    // A second UI language, as one would ship later (ADR 0007).
+    // A second UI language, as one would ship later.
     i18n.addResourceBundle('de', 'common', { format: { minutes: '{{minutes}} Min.' } })
     await i18n.changeLanguage('de')
     expect(formatDate(at(2026, 11, 6))).toBe('06.11.2026')
@@ -87,7 +87,7 @@ describe('times use the user’s hour cycle', () => {
   })
 })
 
-describe('durations are words, never a clock (F7)', () => {
+describe('durations are words, never a clock', () => {
   it('minutes', () => {
     expect(formatMinutes(38)).toBe('38 min')
     expect(formatMinutes(72)).toBe('1 h 12 min')
@@ -138,7 +138,7 @@ describe('deviceLabel', () => {
 
 describe('no locale formatting outside format.ts', () => {
   // Every date, number and duration goes through format.ts, so nothing can pick the
-  // browser locale by accident (F7: "no toLocaleString() without the language").
+  // browser locale by accident ("no toLocaleString() without the language").
   const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx}'], {
     query: '?raw',
     import: 'default',

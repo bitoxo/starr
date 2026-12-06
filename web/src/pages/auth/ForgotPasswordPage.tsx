@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/button'
 import { LoginLayout } from './LoginLayout'
 
 /**
- * `/forgot-password` (spec 0008 AUTH-01): Starr sends no reset emails, so this page says how a
+ * `/forgot-password`: Starr sends no reset emails, so this page says how a
  * reset works instead: the admin makes a set-password link. Admins locked out get the recovery
- * command (ADR 0005, operator recovery).
+ * command (operator recovery).
  */
 export default function ForgotPasswordPage() {
   const { t } = useTranslation('auth')

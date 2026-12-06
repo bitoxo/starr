@@ -37,12 +37,12 @@ import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
 /*
- * `/private/requests` and `/private/following` (spec 0008 W5, PRIV-09, PRIV-16): the private
+ * `/private/requests` and `/private/following`: the private
  * category's requests and follows on their own pages inside the area; they never appear under
- * the general Requests. Copy is about scenes (PRIV-10), toasts are neutral and private (F2).
+ * the general Requests. Copy is about scenes, toasts are neutral and private.
  */
 
-// The same state groups as the general Requests page (slice 6): actionable first.
+// The same state groups as the general Requests page: actionable first.
 const FILTERS = ['all', ...REQUEST_GROUPS] as const
 type Filter = 'all' | RequestGroup
 
@@ -68,7 +68,7 @@ function Heading({ title, description }: { title: string; description?: string }
   )
 }
 
-/** Cancelling a scene request: scene copy, an alert dialog (PRIV-10). */
+/** Cancelling a scene request: scene copy, an alert dialog. */
 function CancelDialog({ request, onClose }: { request: MyRequest | null; onClose: () => void }) {
   const { t } = useTranslation('member')
   const cancel = useCancelRequest()

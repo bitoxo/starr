@@ -1,5 +1,5 @@
 /*
- * Media features for script decisions CSS cannot make alone (spec 0008 A3): whether the device
+ * Media features for script decisions CSS cannot make alone (A3): whether the device
  * can hover decides if a preview card may appear and if the info strip follows the selection.
  */
 

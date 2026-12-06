@@ -29,7 +29,7 @@ export type AdminKind = Extract<
 >
 export type MemberKind = Exclude<NotificationKind, AdminKind>
 // `satisfies` makes a new kind from the API fail the typecheck until it is
-// listed here, in display order (lesson 16).
+// listed here, in display order.
 const MEMBER_ORDER = {
   account_activate: true,
   follow_requested: true,
@@ -68,7 +68,7 @@ export function useNotifications(scope: Scope) {
 }
 
 /**
- * The member's whole stream, page by page (spec 0008 slice 6, MEM-21): newest first, the next
+ * The member's whole stream, page by page: newest first, the next
  * page from `nextBefore`. Under the `notifications` key, so marking read refreshes it and the
  * private gate drops its private entries on close.
  */

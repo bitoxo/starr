@@ -103,7 +103,7 @@ function page(path = '/admin/requests', me?: unknown) {
 
 const where = () => screen.getByTestId('where').textContent
 
-describe('admin Requests on the DataTable (ADM-10)', () => {
+describe('admin Requests on the DataTable', () => {
   beforeEach(() => {
     api.GET.mockReset()
     api.POST.mockReset()
@@ -146,7 +146,7 @@ describe('admin Requests on the DataTable (ADM-10)', () => {
     expect(screen.queryByRole('button', { name: /Waiting for approval/ })).toBeNull()
   })
 
-  it('keeps a search out of the URL while the private area is open (F6)', async () => {
+  it('keeps a search out of the URL while the private area is open', async () => {
     serve([WAITING], {
       kind: 'admin',
       username: 'root',
@@ -166,7 +166,7 @@ describe('admin Requests on the DataTable (ADM-10)', () => {
     expect(where()).not.toContain('q=')
   })
 
-  it('offers bulk actions per what is chosen, never Revoke for waiting only (ADM-31)', async () => {
+  it('offers bulk actions per what is chosen, never Revoke for waiting only', async () => {
     serve([WAITING, APPROVED, HIDDEN])
     page()
     await screen.findByText('3 entries')
@@ -193,7 +193,7 @@ describe('admin Requests on the DataTable (ADM-10)', () => {
     )
   })
 
-  it('opens the detail with the action bar of its state (ADM-04)', async () => {
+  it('opens the detail with the action bar of its state', async () => {
     serve([WAITING, FAILED])
     page('/admin/requests?open=3')
     const sheet = await screen.findByRole('dialog')
@@ -362,7 +362,7 @@ describe('admin Requests on the DataTable (ADM-10)', () => {
     expect(within(hidden).queryByText(/Submit again/)).toBeNull()
   })
 
-  it('stacks rows as cards on phones (ADM-09)', async () => {
+  it('stacks rows as cards on phones', async () => {
     serve([WAITING])
     page()
     await screen.findByText('1 entry')
@@ -413,7 +413,7 @@ describe('Downloads (held, failed, stuck filters)', () => {
   })
 })
 
-describe('PosterThumb (PRIV-20)', () => {
+describe('PosterThumb', () => {
   it('builds a private image from the private catalog, never TMDB', () => {
     renderWithProviders(<PosterThumb file="0f1e2d3c" title="x" category="adult" />, {
       router: false,

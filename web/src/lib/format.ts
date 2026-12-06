@@ -1,8 +1,8 @@
 import i18n from 'i18next'
 
 /*
- * Every date, time, number and duration the UI shows goes through here (spec 0008 F7, ADR 0007
- * as amended): `Intl` in the **active i18n language**, so an English UI never shows German dates
+ * Every date, time, number and duration the UI shows goes through here:
+ * `Intl` in the **active i18n language**, so an English UI never shows German dates
  * or "3,5 TB" because of the browser. Only the hour cycle (24 h or 12 h) follows the user's own
  * convention, read from the browser locale. A test keeps `toLocaleString()` and own `Intl`
  * formatters out of every other file.
@@ -168,7 +168,7 @@ export function formatSeconds(total: number): string {
   return formatMinutes(total / 60)
 }
 
-/** A track's length: "4 min 23 s", "3 min", "42 s" (words, never "4:23"; F7). */
+/** A track's length: "4 min 23 s", "3 min", "42 s" (words, never "4:23"). */
 export function formatTrackLength(total: number): string {
   const seconds = Math.max(0, Math.round(total))
   if (seconds < 60) return i18n.t('format.seconds', { seconds: formatNumber(seconds) })

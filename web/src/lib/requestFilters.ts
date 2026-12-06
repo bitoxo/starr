@@ -2,9 +2,9 @@ import type { MyRequest } from '@/api/discover'
 import type { RequestState } from '@/api/requests'
 
 /*
- * Groups and filters of "Your requests" (spec 0008 slice 6, MEM-20): the member page shows a
- * section per state group (amendment 2026-11-07) and filters by category in the URL
- * (`?category=`, F6); the private page also filters by group. The order puts what the member
+ * Groups and filters of "Your requests": the member page shows a
+ * section per state group and filters by category in the URL
+ * (`?category=`); the private page also filters by group. The order puts what the member
  * can act on first: requests still waiting for approval (they can be withdrawn), then those on
  * their way, then the ready ones, then the closed ones; newest change first within a group.
  */
@@ -31,7 +31,7 @@ export function requestGroup(state: RequestState): RequestGroup {
   return GROUP[state]
 }
 
-/** Categories of the public requests page; private requests never appear there (Q11). */
+/** Categories of the public requests page; private requests never appear there. */
 export const REQUEST_CATEGORIES = ['movies', 'series', 'music'] as const
 export type RequestCategory = (typeof REQUEST_CATEGORIES)[number]
 

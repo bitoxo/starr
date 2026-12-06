@@ -11,8 +11,7 @@ import { gateClosedOf } from '@/lib/privateGate'
 import { cn } from '@/lib/utils'
 
 /*
- * The private gate in the shell (spec 0008 IA "Private gate in the navigation", PRIV-04,
- * PRIV-07): a quiet indicator "Private open until 21:14" with "Close" while the session has
+ * The private gate in the shell: a quiet indicator "Private open until 21:14" with "Close" while the session has
  * unlocked the category, a live region that says when it opens or closes, and the neutral
  * notice after the client closed it. Nothing of it is rendered while locked.
  */
@@ -58,7 +57,7 @@ export function PrivateGateIndicator({ layout }: { layout: 'bar' | 'strip' }) {
         disabled={lock.isPending}
         aria-label={t('privateGate.closeLabel')}
         // The indicator goes with the gate: focus moves to the page, never to <body>. Not
-        // `mutate`'s callback: that is dropped once this indicator has unmounted (slice 12).
+        // `mutate`'s callback: that is dropped once this indicator has unmounted.
         onClick={() =>
           void lock.mutateAsync(false).then(
             () => document.getElementById('main')?.focus(),

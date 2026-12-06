@@ -34,7 +34,7 @@ export interface SidebarState {
 }
 
 /**
- * Sidebar behaviour (spec 0008 W1, Q10): ≥ 1280 px expanded by default, the toggle collapses to
+ * Sidebar behaviour: ≥ 1280 px expanded by default, the toggle collapses to
  * a rail and the choice is remembered per browser; 1024–1279 px a rail whose toggle expands it
  * over the content for the moment (closed again on navigation); below, no sidebar.
  */

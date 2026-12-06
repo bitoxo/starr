@@ -32,7 +32,7 @@ import { availabilityState, cardState, stateLabel } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
 /*
- * The scene page (spec 0008 Q8 A, W5, PRIV-05/06): a YouTube-like watch layout. The image takes
+ * The scene page: a YouTube-like watch layout. The image takes
  * at most 60 % of the width on the left; below it the title, date · running time, the studio
  * (logo tile) and performers (round, A6) and the description in a collapsible box. A sticky side
  * column holds the request card with its journey (shared with the detail overlay, A7) and "More
@@ -40,7 +40,7 @@ import { cn } from '@/lib/utils'
  * The scene's backdrop is the ambient layer behind the page (A1). Entrance as in the overlay:
  * the image settles, the text blocks rise one after the other, nothing moves with reduced motion.
  *
- * Privacy (spec 0007, amended by 0008 Q14): title and description are shown as text here only,
+ * Privacy: title and description are shown as text here only,
  * behind the gate; never in `document.title`, a URL, a toast or an `aria-live` region.
  */
 
@@ -55,7 +55,7 @@ export function SceneView({ scene }: { scene: PrivateScene }) {
   const card = useRef<HTMLElement>(null)
   const focusInCard = useRef(false)
   useLayoutEffect(() => {
-    // The card moved with focus inside: focus follows it, never <body> (F3).
+    // The card moved with focus inside: focus follows it, never <body>.
     if (focusInCard.current && card.current && !card.current.contains(document.activeElement))
       focusElement(card.current, { quiet: true })
   }, [wide])
@@ -211,7 +211,7 @@ function SceneRequestCard({
               create.mutate([scene.id], {
                 onSuccess: (created) => {
                   toastCreated(created)
-                  // The button gives way: focus stays in the card, never on <body> (F3).
+                  // The button gives way: focus stays in the card, never on <body>.
                   if (hadFocus && card.current?.isConnected)
                     focusElement(card.current, { quiet: true })
                 },
@@ -227,7 +227,7 @@ function SceneRequestCard({
   )
 }
 
-/** "Withdraw request" while the member's request for this scene waits for approval (MEM-05). */
+/** "Withdraw request" while the member's request for this scene waits for approval. */
 function SceneWithdraw({ id }: { id: string }) {
   const { t } = useTranslation('member')
   const requests = usePrivateRequests(false)
@@ -316,7 +316,7 @@ function Performers({ performers }: { performers: PrivateRef[] }) {
 }
 
 /**
- * The description (spec 0008 Q14): plain text in a box, three lines until "Show more" (shown
+ * The description: plain text in a box, three lines until "Show more" (shown
  * only when the text is longer than that). Paragraphs follow the text's blank lines.
  */
 function Description({ text }: { text: string }) {
@@ -371,7 +371,7 @@ function Description({ text }: { text: string }) {
   )
 }
 
-/** "More from <studio>": the studio's newest other scenes as a list; one tab stop (F4). */
+/** "More from <studio>": the studio's newest other scenes as a list; one tab stop. */
 function MoreFromStudio({
   studio,
   scenes,

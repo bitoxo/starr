@@ -28,7 +28,7 @@ describe('AppShell', () => {
     return screen.findByRole('menu')
   }
 
-  it('loads the detail overlay for a deep link and closes it to the page heading (slice 12)', async () => {
+  it('loads the detail overlay for a deep link and closes it to the page heading', async () => {
     renderWithProviders(
       <Routes>
         <Route element={<AppShell variant="member" />}>
@@ -121,7 +121,7 @@ describe('AppShell', () => {
     })
   }
 
-  it('shows "Private open until" with Close only while unlocked (PRIV-04)', async () => {
+  it('shows "Private open until" with Close only while unlocked', async () => {
     serveGate(false)
     const locked = renderWithProviders(<AppShell variant="member" />)
     await screen.findAllByRole('button', { name: /Mia/ })
@@ -149,7 +149,7 @@ describe('AppShell', () => {
     // Gone at once, before anything is fetched again.
     await waitFor(() => expect(container.querySelector('[data-private-gate]')).toBeNull())
     expect(screen.getByRole('status').textContent).toBe('Private closed.')
-    // The Close button went with the indicator: focus moves to the page (slice 12).
+    // The Close button went with the indicator: focus moves to the page.
     await waitFor(() => expect(document.activeElement?.id).toBe('main'))
   })
 

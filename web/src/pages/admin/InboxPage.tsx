@@ -40,12 +40,12 @@ import { useCategoryLabel, useItemTitle } from './inbox/items'
 import { ReasonDialog } from './ReasonDialog'
 
 /*
- * The admin Inbox (spec 0008 F9, Q9 A + C's detail panel): everything that needs an admin in four
+ * The admin Inbox, rows plus a detail panel: everything that needs an admin in four
  * sections, Decide · Fix · Paused · Setup, each with its count and empty ones folded into one
- * "nothing waiting" line. Rows act in place without gold (ADM-16); "Open" and bell links show the
+ * "nothing waiting" line. Rows act in place without gold; "Open" and bell links show the
  * item's detail panel (`?open=`) with exactly one gold action. At ≥ 1280 px the panel sits
  * beside the sections, below it replaces them with "Back to inbox". The one count comes from
- * the attention list and drops at once when something is resolved (ADM-23).
+ * the attention list and drops at once when something is resolved.
  */
 
 /** Where focus goes once the page re-rendered after an action. */
@@ -89,7 +89,7 @@ export default function InboxPage() {
 
   /**
    * Items are done (one, or a bulk action's): out of the list at once, selection and focus move
-   * on past all of them (Q9 C, F3).
+   * on past all of them.
    */
   const resolvedMany = (ids: string[]) => {
     if (ids.length === 0) return
@@ -281,7 +281,7 @@ function Section({
       </section>
     )
   }
-  // Only approvals the admin can see are chosen together (never blind, PRIV-08).
+  // Only approvals the admin can see are chosen together (never blind).
   const selectable =
     section === 'decide' ? items.filter((i) => i.request && !i.request.redacted) : []
   const chosen = selectable.filter((i) => selected.has(i.id))
@@ -341,7 +341,7 @@ function Section({
   )
 }
 
-/** The bar over the Decide rows while some are chosen; it stays in view (ADM-31). */
+/** The bar over the Decide rows while some are chosen; it stays in view. */
 function BulkBar({
   items,
   onClear,
@@ -493,7 +493,7 @@ function ItemHeading({ item, title }: { item: AttentionItem; title: string }) {
   )
 }
 
-/** The detail panel of one item (Q9 C): context, journey, technical details, one gold action. */
+/** The detail panel of one item: context, journey, technical details, one gold action. */
 function DetailPanel({
   item,
   narrow,

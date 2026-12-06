@@ -253,7 +253,7 @@ describe('JourneyChip', () => {
   })
 })
 
-describe('journey endings (spec 0004)', () => {
+describe('journey endings', () => {
   it('ends a revoked item in red with the reason', () => {
     chip([
       {

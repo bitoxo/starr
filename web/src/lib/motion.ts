@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 /*
- * Motion (design README A2, spec 0008 A2): CSS motion goes through Tailwind's `motion-safe:`
+ * Motion (design README A2, A2): CSS motion goes through Tailwind's `motion-safe:`
  * variants and the `--dur-*`/`--ease-*` tokens in `index.css`; script-driven motion (smooth
  * scrolling, timers) asks `useReducedMotion()`. With `prefers-reduced-motion: reduce` nothing
  * translates or scales.

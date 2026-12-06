@@ -15,7 +15,7 @@ import { useTitleSheet } from '@/lib/useTitleSheet'
 import { cn } from '@/lib/utils'
 
 /*
- * The detail overlay (spec 0008 A7, Q4 B, Q5 B; ADR 0015): one modal dialog for movies, series,
+ * The detail overlay (A7): one modal dialog for movies, series,
  * albums and artists, opened by `?title=<kind>-<id>` over whatever page is showing. Back or Esc
  * closes it and focus goes back to the poster that opened it (the page heading after a deep
  * link). Below 1024 px it fills the screen. The page underneath keeps its scroll and lanes.
@@ -32,7 +32,7 @@ export function DetailView({
   open,
   onClose,
 }: {
-  /** What `?title=` names; null when it names nothing valid ("not found", MEM-32). */
+  /** What `?title=` names; null when it names nothing valid ("not found"). */
   titleRef: TitleRef | null
   open: boolean
   onClose: () => void

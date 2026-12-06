@@ -3,7 +3,7 @@ import { type FocusEvent, type PointerEvent, useEffect, useState } from 'react'
 import { isKeyboardFocus } from '@/lib/media'
 
 /*
- * Carousel state (spec 0008 A5, WCAG 2.2.2): which slide shows, and whether it may move on by
+ * Carousel state (A5, WCAG 2.2.2): which slide shows, and whether it may move on by
  * itself. It auto-advances only while nobody is looking at it closely: it pauses while a mouse
  * hovers it, while keyboard focus is inside, while the tab is hidden, while the page holds it (a detail
  * view is open over it) and after the user pressed pause; under reduced motion it never moves

@@ -65,9 +65,9 @@ const tabClass = ({ isActive }: { isActive: boolean }) =>
   )
 
 /**
- * Profile with its sections as routes (spec 0008 IA): Account, Notifications, Sessions,
+ * Profile with its sections as routes: Account, Notifications, Sessions,
  * Preferences. Below 1024 px, where the tab bar has no room for it, My services is reached from
- * here too (F-6).
+ * here too.
  */
 export default function ProfilePage() {
   const { t } = useTranslation('member')
@@ -131,7 +131,7 @@ export function ProfileAccount() {
   )
 }
 
-/** `/profile/notifications`: the whole stream, page by page (MEM-21), then the email choices. */
+/** `/profile/notifications`: the whole stream, page by page, then the email choices. */
 export function ProfileNotifications() {
   const { t } = useTranslation('member')
   // The same query as the list: the email choices come once it is there, so they never jump.
@@ -165,7 +165,7 @@ export function ProfileSessions() {
 
 /**
  * `/profile/preferences`: settings of this browser only. Single-key shortcuts can be switched
- * off for speech input and other assistive technology (WCAG 2.1.4, spec 0008 F-1).
+ * off for speech input and other assistive technology (WCAG 2.1.4).
  */
 export function ProfilePreferences() {
   const { t } = useTranslation('member')
@@ -263,7 +263,7 @@ function PasswordForm() {
       toast(t('profile.passwordChanged'))
     }
   })
-  // Story 4 (spec 0005): say which services sign the member's devices out.
+  // Say which services sign the member's devices out.
   const signsOut = (useMyServices().data?.services ?? [])
     .filter((s) => s.usesStarrPassword && s.passwordChangeSignsOut)
     .map((s) => s.name)

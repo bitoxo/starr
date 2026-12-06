@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { isElevated } from './elevation'
 
-describe('isElevated (ADM-34)', () => {
+describe('isElevated', () => {
   const now = Date.parse('2026-11-07T12:00:00Z')
 
   it('needs a time in the future, beyond the margin', () => {

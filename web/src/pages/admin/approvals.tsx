@@ -18,10 +18,10 @@ export function requestLabel(request: AdminRequest): string {
 }
 
 /**
- * What an admin hears after approving (spec 0008 ADM-30, F-4): the title and, when the source's
+ * What an admin hears after approving: the title and, when the source's
  * writes are paused, that it waits ("Approved: X – held until Lidarr resumes"). Undo is offered
- * only while nothing went to the source (`undoable`); a decline never gets one (0003 D11).
- * Private requests get a neutral text and a `private:` toast id (F2).
+ * only while nothing went to the source (`undoable`); a decline never gets one (declined stays declined).
+ * Private requests get a neutral text and a `private:` toast id.
  */
 export function useApprovalFeedback() {
   const { t } = useTranslation('admin')

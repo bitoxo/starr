@@ -9,7 +9,7 @@ const unit = (
 ): JourneyUnit => ({ journey: { steps, library } })
 
 // Times at 10:00 UTC are the same calendar day from UTC−10 to UTC+13.
-describe('plaqueDetail (spec 0008 A4, amendment 2026-11-07)', () => {
+describe('plaqueDetail (A4)', () => {
   afterEach(() => vi.useRealTimers())
 
   it('names the server, and since when only from a journey that arrived there', () => {

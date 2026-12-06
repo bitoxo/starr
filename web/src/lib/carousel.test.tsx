@@ -20,7 +20,7 @@ function setHidden(hidden: boolean) {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
-describe('useCarousel (spec 0008 A5)', () => {
+describe('useCarousel (A5)', () => {
   afterEach(() => setHidden(false))
 
   it('plays from the first slide and advances, wrapping after the last', () => {

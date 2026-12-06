@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-/** The action row: wraps, and fills the card's width on phones (ADM-09). */
+/** The action row: wraps, and fills the card's width on phones. */
 export function Actions({ children }: { children: ReactNode }) {
   return (
     <div

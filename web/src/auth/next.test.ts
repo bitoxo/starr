@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { afterSignIn, loginPath, safeNext } from './next'
 
-describe('safeNext (spec 0008 AUTH-02)', () => {
+describe('safeNext', () => {
   it('keeps relative in-app paths with their query', () => {
     expect(safeNext('/requests?state=open', 'member')).toBe('/requests?state=open')
     expect(safeNext('/discover/movies?title=movie-27205', 'member')).toBe(

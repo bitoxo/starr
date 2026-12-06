@@ -6,9 +6,9 @@ import { showUndoToast } from '@/lib/undo'
 import { privateToast, privateToastId } from '@/lib/privateGate'
 
 /*
- * Paths and feedback of the private area (spec 0008 slice 7). Every path starts with
- * `/private`: nothing private ever lands in another URL (F6). Toasts are neutral (no scene,
- * performer or studio name) and carry the private id prefix, so closing the gate drops them (F2).
+ * Paths and feedback of the private area. Every path starts with
+ * `/private`: nothing private ever lands in another URL. Toasts are neutral (no scene,
+ * performer or studio name) and carry the private id prefix, so closing the gate drops them.
  */
 
 export const PRIVATE_REQUESTS = '/private/requests'
@@ -34,7 +34,7 @@ export function searchPath(
 }
 
 /**
- * "Back" (PRIV-13): one step back in the history while the previous entry is this app's,
+ * "Back": one step back in the history while the previous entry is this app's,
  * otherwise to the area's start. Returns the fallback path for the link's `href`.
  */
 export function usePrivateBack(): { href: string; back: () => void } {
@@ -49,7 +49,7 @@ export function usePrivateBack(): { href: string; back: () => void } {
 }
 
 /**
- * Toasts what a request call did, neutrally (spec 0008 F2, PRIV-21): how many scenes, whether
+ * Toasts what a request call did, neutrally: how many scenes, whether
  * they wait for approval or were approved automatically, what was left out, and the way to the
  * member's private requests.
  */

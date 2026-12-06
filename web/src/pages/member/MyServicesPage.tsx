@@ -51,12 +51,12 @@ const schema = z.object({ password })
 type Asking = { kind: 'activate' } | { kind: 'switch'; service: MyService }
 
 /**
- * My services (spec 0005 M9): the member's media servers in member words,
+ * My services: the member's media servers in member words,
  * with the server address for apps. "Activate" and "use my Starr password
- * here" ask for the current Starr password (M10 3); the password goes to
- * Starr's worker sealed and is written into the accounts once (ADR 0010).
+ * here" ask for the current Starr password; the password goes to
+ * Starr's worker sealed and is written into the accounts once.
  * One intro fits every card; each card says what it waits for, undecided
- * services included (spec 0008 slice 6, MEM-22).
+ * services included.
  */
 export default function MyServicesPage() {
   const { t } = useTranslation('member')
@@ -66,7 +66,7 @@ export default function MyServicesPage() {
   const list = services.data?.services ?? []
   const needsActivation = list.some((s) => s.state === 'activate')
   const intro = services.data ? servicesIntro(list.map((s) => s.state)) : null
-  // The dialog gives focus back to the button that opened it (F3).
+  // The dialog gives focus back to the button that opened it.
   const ask = setAsking
 
   return (
@@ -135,8 +135,8 @@ export default function MyServicesPage() {
 /**
  * The hint under a service's state. A server without an off switch
  * (Navidrome) is locked with a random password while the member is
- * suspended; the member's password unlocks it (spec 0005 D9). A waiting
- * service says what the admin has to do (MEM-22).
+ * suspended; the member's password unlocks it. A waiting
+ * service says what the admin has to do.
  */
 function serviceHint(service: MyService, t: TFunction<'member'>): string {
   if (service.lockedByStarr && service.state === 'activate') {
@@ -286,7 +286,7 @@ function PasswordDialog({ asking, onClose }: { asking: Asking | null; onClose: (
         toast(t('services.switched', { name: asking.service.name }))
       }
     } catch (error) {
-      // The field is "Your Starr password": a wrong one is said there, in its words (MEM-22).
+      // The field is "Your Starr password": a wrong one is said there, in its words.
       if (errorCode(error) === 'auth.current_password_invalid') {
         setError('password', { message: 'starrPasswordWrong' }, { shouldFocus: true })
       } else {
@@ -301,7 +301,7 @@ function PasswordDialog({ asking, onClose }: { asking: Asking | null; onClose: (
   return (
     <Dialog open={asking !== null} onOpenChange={(open) => !open && close()}>
       <DialogContent>
-        {/* No autoFocus: the dialog focuses the field itself and remembers the opener (F3). */}
+        {/* No autoFocus: the dialog focuses the field itself and remembers the opener. */}
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
           <DialogHeader>
             <DialogTitle>

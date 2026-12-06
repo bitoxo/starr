@@ -27,7 +27,7 @@ export function discographyGroups(
 export type SearchGroup = 'video' | 'artist' | 'album'
 
 /**
- * Search results by kind (spec 0006 Q11): movies and series together, then artists, then
+ * Search results by kind: movies and series together, then artists, then
  * albums. Empty groups are left out.
  */
 export function searchGroups(cards: TitleCard[]): [SearchGroup, TitleCard[]][] {

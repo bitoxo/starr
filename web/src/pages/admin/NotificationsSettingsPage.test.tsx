@@ -39,7 +39,7 @@ const HOOK = {
   lastAttemptAt: '2026-11-07T08:00:00Z',
 }
 
-describe('Notification channels (ADM-26)', () => {
+describe('Notification channels', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     api.GET.mockResolvedValue(ok([EMAIL, HOOK]))
@@ -93,7 +93,7 @@ describe('Notification channels (ADM-26)', () => {
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledTimes(2))
   })
 
-  it('asks before removing a webhook (ADM-07)', async () => {
+  it('asks before removing a webhook', async () => {
     api.DELETE.mockResolvedValue(ok(undefined, 204))
     renderWithProviders(<NotificationsSettingsPage />)
     const toggle = await screen.findByRole('switch', { name: 'Send to Admins on Discord' })

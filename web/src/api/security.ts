@@ -15,7 +15,7 @@ const keys = {
   sessions: ['admin', 'me', 'sessions'] as const,
 }
 
-/** Where the signed-in admin is logged in (spec 0008 ADM-28). */
+/** Where the signed-in admin is logged in. */
 export function useOwnSessions() {
   return useQuery({
     queryKey: keys.sessions,

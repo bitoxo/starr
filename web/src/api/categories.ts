@@ -69,8 +69,8 @@ function useCategoryMutation<V>(call: (vars: V) => Promise<CategorySettings>) {
 }
 
 /**
- * Switch a category on or off. Adult switches on only together with the operator statement
- * (spec 0007 Q12); the session, account menu and member lists follow the gate.
+ * Switch a category on or off. Adult switches on only together with the operator statement;
+ * the session, account menu and member lists follow the gate.
  */
 export function useSetCategoryEnabled(category: CategoryName) {
   return useCategoryMutation(
@@ -104,7 +104,7 @@ export function useAddRole(category: CategoryName) {
 
 /**
  * Remove a role. Removing a source with consequences answers `ConfirmRequired` with the
- * `effects` (spec 0008 ADM-02); send it again with `confirm` once the admin agreed.
+ * `effects`; send it again with `confirm` once the admin agreed.
  */
 export function useRemoveRole(category: CategoryName) {
   return useCategoryMutation(({ id, confirm }: { id: number; confirm?: boolean }) =>
@@ -156,7 +156,7 @@ export function useSaveRelevance(category: CategoryName) {
   )
 }
 
-/** The weekly cap of automatic requests per performer or studio follow (spec 0007 Q4). */
+/** The weekly cap of automatic requests per performer or studio follow. */
 export function useSaveFollowCap(category: CategoryName) {
   return useCategoryMutation(({ roleId, perWeek }: { roleId: number; perWeek: number }) =>
     unwrap(

@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 import { Actions } from './Actions'
 
 /**
- * A library no category maps (spec 0005 M4): assign it to a category that watches in its
+ * A library no category maps: assign it to a category that watches in its
  * server, or say it belongs to none. Resolved in the row.
  */
 export function LibraryActions({
@@ -66,7 +66,7 @@ export function LibraryActions({
       .then(
         () => {
           onResolved()
-          // Reversible: undo restores the category's exact previous list (ADM-07, ADM-19).
+          // Reversible: undo restores the category's exact previous list.
           showUndoToast({
             message: t('needsYou.libraries.assigned', {
               name: library.name,
@@ -146,7 +146,7 @@ export function LibraryActions({
             ignore.mutateAsync({ ...target, ignored: true }).then(
               () => {
                 onResolved()
-                // Reversible: undo makes it unmapped again (ADM-07).
+                // Reversible: undo makes it unmapped again.
                 showUndoToast({
                   message: t('needsYou.libraries.ignored', { name: library.name }),
                   onUndo: () =>

@@ -122,7 +122,7 @@ describe('NotificationBell', () => {
     )
   })
 
-  it('counts what needs the admin, the same number as the Inbox (ADM-23)', async () => {
+  it('counts what needs the admin, the same number as the Inbox', async () => {
     serveAdmin(PAGE, ['approval:1', 'failed:2', 'stuck:3'])
     renderWithProviders(<NotificationBell scope="admin" />)
     const bell = await screen.findByRole('button', { name: 'Notifications, 3 things need you' })
@@ -134,7 +134,7 @@ describe('NotificationBell', () => {
     )
   })
 
-  it('lists one entry per subject with its current state and opens the panel (ADM-24)', async () => {
+  it('lists one entry per subject with its current state and opens the panel', async () => {
     const page: NotificationPage = {
       unread: 3,
       nextBefore: null,
@@ -174,7 +174,7 @@ describe('NotificationBell', () => {
     )
   })
 
-  it('names the outcome and puts read, decided entries under "Earlier" (slice 12)', async () => {
+  it('names the outcome and puts read, decided entries under "Earlier"', async () => {
     const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString()
     const page: NotificationPage = {
       unread: 1,
@@ -213,7 +213,7 @@ describe('NotificationBell', () => {
     expect(screen.getByText('Needs you')).toBeTruthy()
   })
 
-  it('focuses the first notification when it opens (MEM-21)', async () => {
+  it('focuses the first notification when it opens', async () => {
     serveMember(PAGE)
     renderWithProviders(<NotificationBell scope="member" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 2 unread' }))
@@ -221,7 +221,7 @@ describe('NotificationBell', () => {
     await waitFor(() => expect(document.activeElement).toBe(first))
   })
 
-  it('opens the title over its request row, with a cover and "Open in" (MEM-21)', async () => {
+  it('opens the title over its request row, with a cover and "Open in"', async () => {
     serveMember(PAGE)
     const { container } = renderWithProviders(<NotificationBell scope="member" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 2 unread' }))

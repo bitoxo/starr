@@ -128,7 +128,7 @@ export function useFetchHeld() {
   return (id: number) => client.fetchQuery({ ...heldQuery(id), staleTime: 0 })
 }
 
-/** What waits at a paused source, for the count beside its writes switch (ADM-15). */
+/** What waits at a paused source, for the count beside its writes switch. */
 export function useHeld(id: number, enabled: boolean) {
   return useQuery({ ...heldQuery(id), enabled })
 }

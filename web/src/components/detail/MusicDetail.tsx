@@ -54,7 +54,7 @@ function canRequest(status: Availability, mine: boolean) {
   return status !== 'available' && !mine
 }
 
-/** "Genres from MusicBrainz (CC BY-NC-SA)", linking to the licence (spec 0008 Q17 B). */
+/** "Genres from MusicBrainz (CC BY-NC-SA)", linking to the licence. */
 function GenresCredit({ attributions }: { attributions: AlbumDetails['attributions'] }) {
   const { t } = useTranslation('member')
   return (
@@ -66,7 +66,7 @@ function GenresCredit({ attributions }: { attributions: AlbumDetails['attributio
   )
 }
 
-/** An album in the detail overlay: flat cover tint, tracklist first (A7, prototype 02-B + C). */
+/** An album in the detail overlay: flat cover tint, tracklist first (A7). */
 export function AlbumDetail({ id }: { id: string }) {
   const album = useAlbum(id)
   if (!album.data) {
@@ -303,7 +303,7 @@ function ArtistView({ artist }: { artist: ArtistDetails }) {
   const card = useRef<HTMLElement>(null)
   const [tab, setTab] = useState('discography')
   const discographyId = useId()
-  // Ticks and "Show all" survive a visit to an album and back (MEM-29).
+  // Ticks and "Show all" survive a visit to an album and back.
   const [all, setAll] = useDetailMemory(`artist:${artist.id}:all`, false)
   const [picked, setPicked] = useDetailMemory<string[]>(`artist:${artist.id}:picked`, [])
   useDetailDocumentTitle(artist.name)

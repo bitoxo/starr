@@ -52,18 +52,18 @@ function edgesOf(el: HTMLElement | null) {
 
 /**
  * How a lane draws its covers: plain covers, covers with their rank as a large outlined number
- * beside them (`ranked`, spec 0008 Q6 A), or cards with their exact day (`dated`).
+ * beside them (`ranked`), or cards with their exact day (`dated`).
  */
 export type LaneLook = 'cover' | 'ranked' | 'dated'
 
 /**
  * One list as a horizontal row that loads more while scrolling sideways. The row is a single
- * tab stop (roving tabindex, spec 0008 F4): arrows, Home and End move between the covers, Enter
+ * tab stop (roving tabindex): arrows, Home and End move between the covers, Enter
  * opens one. Covers have no caption (A3): pointer users get the preview card on hover, keyboard
  * users the info strip under the lane while focus is in it, touch users the strip all the time,
- * following the tapped cover (a first tap selects, a second opens; F-5). Ghost previous/next
+ * following the tapped cover (a first tap selects, a second opens). Ghost previous/next
  * buttons appear on hover and are not in the tab order. The padding keeps the lifted cover's
- * ring inside the scroll box (MEM-14).
+ * ring inside the scroll box.
  */
 export function CoverLane({
   label,
@@ -92,7 +92,7 @@ export function CoverLane({
   const preview = usePreview()
   // Keyboard focus is in the lane or its strip.
   const [keyboard, setKeyboard] = useState(false)
-  // The cover a touch selected (F-5); a tap on it opens it.
+  // The cover a touch selected; a tap on it opens it.
   const [tapped, setTapped] = useState<number | null>(null)
   // How the last activation started (`touch` taps select first).
   const pointer = useRef('')
@@ -151,7 +151,7 @@ export function CoverLane({
   }
 
   // "Try again" goes away with its error: focus moves on to the first title the retry brought,
-  // never to <body> (F3). Still failing, the button stays where it was.
+  // never to <body>. Still failing, the button stays where it was.
   const refocus = useRef<{ at: number; fetched: boolean } | null>(null)
   const settled = !source.isFetching && !source.isFetchingNextPage
   const failed = source.isError || source.isFetchNextPageError
@@ -193,11 +193,11 @@ export function CoverLane({
     )
   }
   const current = cards[roving.active]
-  // Touch: the strip appears with the first tap (F-5), so a lane shows no gold until then.
+  // Touch: the strip appears with the first tap, so a lane shows no gold until then.
   const strip = current && (keyboard || tapped !== null)
   const ghost =
     'absolute top-1/2 z-10 hidden size-10 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-line bg-night-0/90 text-text opacity-0 transition-opacity duration-(--dur-1) group-hover/lane:opacity-100 hover:bg-night-2 disabled:pointer-events-none disabled:opacity-0 [@media(hover:hover)]:grid'
-  // Pointer hover and keyboard focus open the cover's preview card (A3, amendment 2026-11-07).
+  // Pointer hover and keyboard focus open the cover's preview card (A3).
   const hover = (card: TitleCard) => ({
     'data-preview-tile': true,
     onPointerEnter: (event: PointerEvent<HTMLElement>) => preview.enter(event, card),
@@ -362,10 +362,10 @@ function Lane({
 }
 
 /**
- * The lists of a category as tabs: one tab stop, arrows move and switch (spec 0008 F4). The
- * choice lives in the URL (`?lane-movies=popular`, F6, MEM-12). When the row is wider than its
+ * The lists of a category as tabs: one tab stop, arrows move and switch. The
+ * choice lives in the URL (`?lane-movies=popular`). When the row is wider than its
  * room it scrolls, and a round chevron at the edge that has more says so and scrolls on
- * (MEM-16; pointer and touch, the keys reach every tab anyway).
+ * (pointer and touch, the keys reach every tab anyway).
  */
 function ListTabs({
   lists,
@@ -482,7 +482,7 @@ function ListTabs({
   )
 }
 
-/** "See all" of a lane: its filterable grid (spec 0008 Q6 B), named after the lane. */
+/** "See all" of a lane: its filterable grid, named after the lane. */
 export function SeeAllLink({
   to,
   lane,

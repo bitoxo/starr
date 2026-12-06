@@ -165,12 +165,12 @@ function PendingDeletion({ member }: { member: MemberDetail }) {
         </p>
       </div>
       <Button
-        // A banner action, not the page's primary one: neutral (ADM-16).
+        // A banner action, not the page's primary one: neutral.
         disabled={action.isPending}
         onClick={() =>
           action.mutate('restore', {
-            // A restored member comes back suspended (domain model §1): say so and offer
-            // reactivation right there (ADM-13).
+            // A restored member comes back suspended: say so and offer
+            // reactivation right there.
             onSuccess: () =>
               toast(t('memberDetail.restored'), {
                 duration: 10_000,
@@ -198,7 +198,7 @@ function PendingDeletion({ member }: { member: MemberDetail }) {
 const adultOn = (list: Entitlement[]) => list.some((e) => e.category === 'adult' && e.enabled)
 
 /**
- * Entitlements (ADM-11, ADM-12): Save only with changes, a warning before leaving with unsaved
+ * Entitlements: Save only with changes, a warning before leaving with unsaved
  * ones, a toast after saving. Switching NSFW on asks first, in the words of the operator
  * statement; the hint then says since when it is on.
  */
@@ -273,7 +273,7 @@ function Actions({ member }: { member: MemberDetail }) {
             <PauseIcon aria-hidden />
             {t('memberDetail.suspend')}
           </Button>
-          {/* ADM-07: suspending ends every session at once. */}
+          {/* Suspending ends every session at once. */}
           <ConfirmDialog
             open={suspending}
             onOpenChange={setSuspending}
@@ -329,7 +329,7 @@ function Actions({ member }: { member: MemberDetail }) {
       <Dialog open={link !== null} onOpenChange={(open) => !open && setLink(null)}>
         <DialogContent
           className="max-w-lg"
-          // Shown once: a stray click outside does not close it (Esc and Done do, ADM-37).
+          // Shown once: a stray click outside does not close it (Esc and Done do).
           onInteractOutside={(e) => e.preventDefault()}
         >
           <DialogHeader>
@@ -372,7 +372,7 @@ function DeleteDialog({
   const navigate = useNavigate()
   const [confirm, setConfirm] = useState('')
   const matches = confirm.trim().toLowerCase() === member.username
-  // D16 preview: what the deletion order does in each media server.
+  // Preview: what the deletion order does in each media server.
   const owned = (accounts.data ?? []).filter((p) => p.cell.account)
 
   const submit = async () => {
@@ -425,7 +425,7 @@ function DeleteDialog({
                 <ul className="flex flex-col gap-1 text-sm">
                   {owned.map((p) => {
                     const name = p.cell.account?.username ?? p.cell.linkedUsername ?? ''
-                    // D16 (maintainer 2026-11-03): only accounts Starr created
+                    // Only accounts Starr created
                     // are deleted; adopted ones are disabled and released.
                     const key =
                       p.cell.state === 'ignored' || p.cell.state === 'privileged'
@@ -477,7 +477,7 @@ function DeleteDialog({
   )
 }
 
-/** What the member would get per media server (spec 0005 M4; read-only). */
+/** What the member would get per media server (read-only). */
 function LibrariesSection({ memberId }: { memberId: number }) {
   const { t } = useTranslation(['admin', 'common'])
   const libraries = useMemberLibraries(memberId)

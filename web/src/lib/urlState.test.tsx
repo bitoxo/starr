@@ -39,7 +39,7 @@ function at(url: string) {
   )
 }
 
-describe('useUrlState (F6)', () => {
+describe('useUrlState', () => {
   it('reads valid values from the URL', () => {
     at('/?lane-movies=top_rated&page=3')
     expect(screen.getByText('list top_rated')).toBeTruthy()
@@ -91,7 +91,7 @@ function Sorted() {
   )
 }
 
-describe('useUrlSort (F6)', () => {
+describe('useUrlSort', () => {
   it('keeps a table sort in one parameter, the default out of the URL', () => {
     render(
       <MemoryRouter initialEntries={['/?sort=-name']}>

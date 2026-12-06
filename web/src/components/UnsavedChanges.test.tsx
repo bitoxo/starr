@@ -36,7 +36,7 @@ function app() {
   return router
 }
 
-describe('unsaved changes (F8)', () => {
+describe('unsaved changes', () => {
   it('lets a clean form go without asking', async () => {
     app()
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true)

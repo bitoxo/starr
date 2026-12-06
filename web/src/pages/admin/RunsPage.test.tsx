@@ -29,7 +29,7 @@ const DETAIL = {
   transitions: [],
 }
 
-describe('Runs (ADM-29)', () => {
+describe('Runs', () => {
   beforeEach(() => api.GET.mockReset())
 
   it('names every job kind readably and reads the filters from the URL', async () => {

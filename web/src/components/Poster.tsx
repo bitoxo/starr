@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
  * A cover through Starr's image proxy in its category's format: 2:3 for movies and series
  * (TMDB), 1:1 for albums and artists (Cover Art Archive; artists round), 16:9 for the private
  * category (its own proxy source, only inside `PrivateArea`). The one fallback tile stands in
- * while there is none, also when the archive has no cover for an album (MEM-25).
+ * while there is none, also when the archive has no cover for an album.
  */
 export function Cover({
   file,
@@ -68,7 +68,7 @@ export function Cover({
   }
   const [src, srcSet] =
     category === 'adult'
-      ? // Inside the area, only through the private source (spec 0007 Q6), never another.
+      ? // Inside the area, only through the private source, never another.
         [
           privateImage(file, '600'),
           `${privateImage(file, '300')} 300w, ${privateImage(file, '600')} 600w, ${privateImage(file, '1280')} 1280w`,
@@ -105,11 +105,11 @@ export type RovingProps = {
 
 /**
  * A title in a swimlane or result grid. The whole tile is one button that opens the detail
- * view. Focus and hover lift it with the Polaris ring (the lift only with motion allowed,
- * MEM-15). In a lane (`roving`) it is the cover alone, without a caption (spec 0008 A3): one
+ * view. Focus and hover lift it with the Polaris ring (the lift only with motion
+ * allowed). In a lane (`roving`) it is the cover alone, without a caption (A3): one
  * stop of the lane's roving tabindex named "Title (Year), state", with the chip on the cover not
- * a control of its own, so a lane stays one tab stop (MEM-04). In a grid it keeps a caption for
- * scanning (title, artist, category marker, year; MEM-17) and the chip opens the journey.
+ * a control of its own, so a lane stays one tab stop. In a grid it keeps a caption for
+ * scanning (title, artist, category marker, year) and the chip opens the journey.
  */
 export function Poster({
   card,
@@ -170,7 +170,7 @@ export function Poster({
           <Cover file={card.poster} title={card.title} sizes={sizes} kind={card.kind} />
         </span>
         {caption && (
-          // Grids are for scanning: title, artist, then the category marker and year (MEM-17).
+          // Grids are for scanning: title, artist, then the category marker and year.
           <span className="flex min-w-0 flex-col px-0.5">
             <span
               title={card.title}

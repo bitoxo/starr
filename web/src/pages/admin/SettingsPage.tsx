@@ -75,7 +75,7 @@ function Licence({ href, children }: { href: string; children: string }) {
 }
 
 /**
- * Where Starr's catalog data comes from and under which terms (spec 0008 Q17, slice 10): TMDB's
+ * Where Starr's catalog data comes from and under which terms: TMDB's
  * notice and logo (less prominent than Starr's own), JustWatch for streaming offers, MusicBrainz
  * core data (CC0) and genres (CC BY-NC-SA, displayed and cached only), ListenBrainz listens.
  */

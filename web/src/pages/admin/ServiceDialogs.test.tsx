@@ -54,7 +54,7 @@ describe('Editing a source in use', () => {
     api.GET.mockResolvedValue(ok(types))
   })
 
-  it('names what a new URL does to the categories and saves only when confirmed (ADM-01)', async () => {
+  it('names what a new URL does to the categories and saves only when confirmed', async () => {
     api.PATCH.mockImplementation((_path: string, init: { body: { confirm?: boolean } }) =>
       Promise.resolve(
         init.body.confirm
@@ -198,7 +198,7 @@ describe('Adding Navidrome', () => {
   })
 })
 
-describe('Adding a service (ADM-20)', () => {
+describe('Adding a service', () => {
   const sonarr = {
     typeId: 'sonarr',
     displayName: 'Sonarr',
@@ -233,7 +233,7 @@ describe('Adding a service (ADM-20)', () => {
   })
 })
 
-describe('Removing a service in use (ADM-21)', () => {
+describe('Removing a service in use', () => {
   it('lists what it takes away and asks for the name', async () => {
     api.GET.mockResolvedValue(
       ok([

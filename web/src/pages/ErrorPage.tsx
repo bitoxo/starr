@@ -18,7 +18,7 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 /**
- * "Not found" inside the shell (spec 0008 PRIV-03, MEM-31): every unknown URL and every private
+ * "Not found" inside the shell: every unknown URL and every private
  * URL the viewer may not see renders exactly this markup, so nothing tells them apart.
  */
 export function NotFound() {

@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 /**
  * A small cover for dense admin tables, through Starr's image proxy: 2:3 from TMDB, 1:1 from the
  * Cover Art Archive for music, and 16:9 from the private catalog for a private title the
- * session has unlocked (PRIV-20: never a TMDB URL with a private reference). A neutral private
+ * session has unlocked (never a TMDB URL with a private reference). A neutral private
  * row has no file and shows a lock instead.
  */
 export function PosterThumb({

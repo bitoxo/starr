@@ -35,7 +35,7 @@ const ERROR_KEY: Record<string, SetupErrorKey> = {
   'validation.username_taken': 'errors.usernameTaken',
 }
 
-/** The Inbox's first-run checklist (spec 0008 slice 9), in its order. */
+/** The Inbox's first-run checklist, in its order. */
 const NEXT_STEPS: components['schemas']['SetupStepKind'][] = [
   'services',
   'categories',

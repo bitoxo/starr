@@ -150,7 +150,7 @@ function serve(items: AttentionItem[]) {
 
 const decide = () => screen.getByRole('region', { name: /^Decide/ })
 
-describe('Inbox (spec 0008 F9, Q9)', () => {
+describe('Inbox', () => {
   beforeEach(() => {
     api.GET.mockReset()
     api.POST.mockReset()
@@ -159,7 +159,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     undo.showUndoToast.mockReset()
   })
 
-  it('shows the sections with one count everywhere and folds empty ones (ADM-03, ADM-23)', async () => {
+  it('shows the sections with one count everywhere and folds empty ones', async () => {
     serve([approval(INCEPTION), approval(THRONES), CONFLICT, HELD, SETUP])
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
     expect(await screen.findByText('5 things need you')).toBeTruthy()
@@ -173,7 +173,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     expect(counts.reduce((a, b) => a + b)).toBe(5)
     expect(within(decide()).getByText('Inception')).toBeTruthy()
     expect(within(decide()).getByText('S01, S02 · 2010')).toBeTruthy()
-    // No gold in rows (ADM-16) and no focusable decorative chips (ADM-38).
+    // No gold in rows and no focusable decorative chips.
     expect(document.querySelector('.bg-polaris')).toBeNull()
     expect(within(decide()).queryByRole('button', { name: /Waiting for approval/ })).toBeNull()
   })
@@ -193,7 +193,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     expect(screen.getByText('Nothing needs you right now')).toBeTruthy()
   })
 
-  it('approves in the row with the outcome and undo, and focus moves to the next row (ADM-30, F-4)', async () => {
+  it('approves in the row with the outcome and undo, and focus moves to the next row', async () => {
     const inbox = serve([approval(INCEPTION), approval(THRONES)])
     api.POST.mockResolvedValue(
       ok({ decided: [1], skipped: [], undoable: true, held: [{ requestId: 1, source: 'Radarr' }] }),
@@ -233,7 +233,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     expect(undo.showUndoToast).not.toHaveBeenCalled()
   })
 
-  it('declines with a required reason in the row, without undo (ADM-36, D11)', async () => {
+  it('declines with a required reason in the row, without undo', async () => {
     serve([approval(INCEPTION)])
     api.POST.mockResolvedValue(ok({ decided: [1], skipped: [], undoable: false, held: [] }))
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
@@ -262,7 +262,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Decline Inception' }))
     fireEvent.keyDown(screen.getByRole('textbox', { name: /Reason/ }), { key: 'Escape' })
     expect(screen.queryByRole('textbox', { name: /Reason/ })).toBeNull()
-    // The row's Decline button is new: focus must land on it, not on <body> (slice 12).
+    // The row's Decline button is new: focus must land on it, not on <body>.
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByRole('button', { name: 'Decline Inception' }),
@@ -278,7 +278,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     )
   })
 
-  it('shows a failed approve at its row and keeps the other rows usable (ADM-32)', async () => {
+  it('shows a failed approve at its row and keeps the other rows usable', async () => {
     serve([approval(INCEPTION), approval(THRONES)])
     api.POST.mockResolvedValue({
       data: undefined,
@@ -298,7 +298,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     ).toBe(false)
   })
 
-  it('keeps private rows neutral and unlocks in place with "Show to decide" (PRIV-08)', async () => {
+  it('keeps private rows neutral and unlocks in place with "Show to decide"', async () => {
     serve([approval(INCEPTION), approval({ ...HIDDEN, title: 'Private category · request #9' })])
     api.PUT.mockResolvedValue(ok({ unlocked: true, unlockedUntil: '2026-11-07T21:14:00Z' }))
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
@@ -319,7 +319,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     )
   })
 
-  it('focuses the row’s Approve once it names the title, even if that comes first (slice 12)', async () => {
+  it('focuses the row’s Approve once it names the title, even if that comes first', async () => {
     const shown: AdminRequest = { ...request(9, 3, 'Scene 06', []), category: 'adult' }
     const inbox = serve([approval({ ...HIDDEN, title: 'Private category · request #9' })])
     // The refetch after unlocking answers before the mutation's own callbacks run.
@@ -336,7 +336,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     await waitFor(() => expect(document.activeElement).toBe(approve))
   })
 
-  it('opens the detail panel from ?open= with exactly one gold action and back again (Q9 C)', async () => {
+  it('opens the detail panel from ?open= with exactly one gold action and back again', async () => {
     serve([approval(INCEPTION), approval(THRONES)])
     renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=approval%3A2' })
     const heading = await screen.findByRole('heading', { name: 'Game of Thrones', level: 2 })
@@ -382,7 +382,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     )
   })
 
-  it('says why account writes paused by themselves and when they may resume (ADM-06)', async () => {
+  it('says why account writes paused by themselves and when they may resume', async () => {
     const auto: AttentionItem = {
       id: 'writes:6',
       kind: 'writes_paused',
@@ -410,7 +410,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     expect(within(paused).queryByRole('button', { name: /Resume/ })).toBeNull()
   })
 
-  it('resolves a taken account name in the row (ADM-08)', async () => {
+  it('resolves a taken account name in the row', async () => {
     serve([CONFLICT])
     api.PUT.mockResolvedValue(ok({}))
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
@@ -439,7 +439,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     ).toBe('/admin/system/security')
   })
 
-  it('approves a selection from a bar that names its actions (ADM-31)', async () => {
+  it('approves a selection from a bar that names its actions', async () => {
     serve([approval(INCEPTION), approval(THRONES)])
     api.POST.mockResolvedValue(ok({ decided: [1, 2], skipped: [], undoable: false, held: [] }))
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
@@ -464,7 +464,7 @@ describe('Inbox (spec 0008 F9, Q9)', () => {
     )
   })
 
-  it('stacks rows as cards with full-width actions on phones (ADM-09)', async () => {
+  it('stacks rows as cards with full-width actions on phones', async () => {
     serve([approval(INCEPTION)])
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
     const row = (await screen.findByText('Inception')).closest('li') as HTMLElement

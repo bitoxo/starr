@@ -82,7 +82,7 @@ const live = (container: HTMLElement) => container.querySelector<HTMLElement>('p
 const progress = (container: HTMLElement) =>
   container.querySelector<HTMLElement>('[data-hero-progress]')
 
-describe('Hero "Bühne" (spec 0008 A4, A5)', () => {
+describe('Hero "Bühne" (A4, A5)', () => {
   beforeEach(() => {
     api.GET.mockReset()
     api.POST.mockReset()
@@ -103,7 +103,7 @@ describe('Hero "Bühne" (spec 0008 A4, A5)', () => {
     expect(slides()[0]?.getAttribute('aria-roledescription')).toBe('slide')
     expect(slides()[0]?.getAttribute('aria-label')).toBe('1 of 3: Glass Harbor')
     expect(slides().filter((s) => !s.hasAttribute('inert'))).toEqual([slides()[0]])
-    // F-2: TMDB's trend, not Starr's own.
+    // TMDB's trend, not Starr's own.
     expect(within(current()).getByText('#1')).toBeTruthy()
     expect(within(current()).getByText('Trending this week')).toBeTruthy()
     expect(within(current()).getByText('Movie')).toBeTruthy()

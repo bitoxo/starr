@@ -10,7 +10,7 @@ describe('private query keys', () => {
   })
 
   it('are built only through privateKey, so closing the gate can drop all of them', () => {
-    // Spec 0008 F2: one helper builds every key of this file.
+    // One helper builds every key of this file.
     const keys = [...source.matchAll(/queryKey:\s*([^,\n}]+)/g)].map((m) => m[1]?.trim())
     expect(keys.length).toBeGreaterThan(5)
     for (const key of keys) expect(key).toMatch(/^privateKey\(/)

@@ -11,11 +11,11 @@ export interface SwitcherOption {
 }
 
 /**
- * The switcher of a category page lane (spec 0008 Q6 A, Q13 B; `ProviderSwitcher` in the design
+ * The switcher of a category page lane (`ProviderSwitcher` in the design
  * README): "On \<provider\>" chooses the provider, "From artists you follow" the artist. A tab
  * list over the lane it switches, so it is one tab stop: arrows, Home and End move and choose
- * at once, as the Discover list pills do (F4). The row scrolls sideways when it is wider than
- * its room. The choice lives in the URL (F6), which the caller keeps. Without a `panel` (the
+ * at once, as the Discover list pills do. The row scrolls sideways when it is wider than
+ * its room. The choice lives in the URL, which the caller keeps. Without a `panel` (the
  * "See all" grid's filters) it is a radio group instead, with the same keys.
  */
 export function ProviderSwitcher({

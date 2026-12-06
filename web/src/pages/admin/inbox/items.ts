@@ -19,7 +19,7 @@ import type { AttentionItem, AttentionKind } from '@/api/attention'
 import { type CategoryName, seasonLabel } from '@/api/requests'
 import type { StatusTone } from '@/components/StatusChip'
 
-/** Icon and tone of each attention kind (plain chips, ADM-38). */
+/** Icon and tone of each attention kind (plain chips). */
 export const KIND: Record<AttentionKind, { icon: LucideIcon; tone: StatusTone }> = {
   approval: { icon: HourglassIcon, tone: 'info' },
   failed: { icon: OctagonXIcon, tone: 'bad' },
@@ -38,7 +38,7 @@ export const KIND: Record<AttentionKind, { icon: LucideIcon; tone: StatusTone }>
   setup: { icon: ListChecksIcon, tone: 'neutral' },
 }
 
-/** The category's name in the admin area: "Private" for the adult category (PRIV-15). */
+/** The category's name in the admin area: "Private" for the adult category. */
 export function useCategoryLabel() {
   const { t } = useTranslation(['admin', 'common'])
   return (category: CategoryName) =>

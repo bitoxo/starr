@@ -26,7 +26,7 @@ import { sampleCoverTint } from '@/lib/tint'
 import { cn } from '@/lib/utils'
 
 /*
- * Preview card "Morph" (spec 0008 A3, amendment 2026-11-07; pointer and keyboard focus): the
+ * Preview card "Morph" (A3; pointer and keyboard focus): the
  * cover itself turns into a landscape card. Its area grows out of the cover's rectangle
  * (clip-path), the poster flies (FLIP) to land as a small poster over the backdrop's lower edge,
  * the backdrop fades into the cover's flat tint (no edge, no divider, no text on the image), and
@@ -321,7 +321,7 @@ export function PreviewCard({
   }, [closing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const openDetails = () => {
-    // Focus goes to the cover first, so closing the detail view returns there (spec 0008 F3).
+    // Focus goes to the cover first, so closing the detail view returns there.
     el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
     onClose()
     onOpen(card)

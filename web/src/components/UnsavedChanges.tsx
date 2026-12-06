@@ -5,7 +5,7 @@ import { UNSAFE_DataRouterContext, useBlocker } from 'react-router'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 
 /**
- * Warns before unsaved changes are lost (spec 0008 F8, ADM-11): closing or reloading the tab
+ * Warns before unsaved changes are lost: closing or reloading the tab
  * gets the browser's prompt, and leaving the page inside Starr asks first. A form renders it
  * with `when={isDirty}` and keeps Save disabled while clean. React Router allows one blocker at
  * a time: render one guard per page (combine the forms' dirty states). After saving, clear

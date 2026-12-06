@@ -7,7 +7,7 @@ import { renderWithProviders } from '@/test/render'
 import { SearchPill } from './SearchPill'
 
 describe('SearchPill', () => {
-  it('keeps focus in the search after clearing it (MEM-03)', () => {
+  it('keeps focus in the search after clearing it', () => {
     renderWithProviders(<SearchPill />, { path: '/search?q=dune' })
     const clear = screen.getByRole('button', { name: 'Clear search' })
     act(() => clear.focus())
@@ -16,7 +16,7 @@ describe('SearchPill', () => {
     expect(document.activeElement).toBe(screen.getByRole('searchbox'))
   })
 
-  it('keeps the category filter of the results while the text changes (F6)', () => {
+  it('keeps the category filter of the results while the text changes', () => {
     renderWithProviders(
       <>
         <SearchPill />

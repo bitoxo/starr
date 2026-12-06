@@ -63,7 +63,7 @@ export default function CategoriesPage() {
   const categories = useCategories()
   const navigate = useNavigate()
   const list = categories.data ?? []
-  // The category is part of the path: /admin/media/categories/:category (spec 0008 Q22).
+  // The category is part of the path: /admin/media/categories/:category.
   const current = (useParams().category as CategoryName | undefined) ?? 'movies'
   const selected = list.find((c) => c.category === current) ?? list[0]
 
@@ -117,7 +117,7 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
   const setEnabled = useSetCategoryEnabled(category)
   const defaultCatalog = settings.catalogs.find((c) => c.isDefault)
   const name = t(`common:categories.${category}`)
-  // Adult switches on only with the operator statement (spec 0007 Q12).
+  // Adult switches on only with the operator statement.
   const [statement, setStatement] = useState(false)
   const [turningOff, setTurningOff] = useState(false)
   const sections = SECTIONS.filter(
@@ -149,7 +149,7 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
             onCheckedChange={(enabled) => {
               if (enabled && category === 'adult') setStatement(true)
               else if (enabled) void switchTo(true)
-              // Switching off closes the category for everybody: ask first (ADM-07).
+              // Switching off closes the category for everybody: ask first.
               else setTurningOff(true)
             }}
           />
@@ -214,7 +214,7 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
         </p>
       )}
 
-      {/* One section at a time instead of one long page (spec 0008 Q22, ADM-18). */}
+      {/* One section at a time instead of one long page. */}
       <div
         role="tablist"
         aria-label={t('categories.sections.label', { name })}
@@ -366,9 +366,9 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
   const removeRole = useRemoveRole(category)
   const setDefault = useSetDefaultCatalog(category)
   const [switching, setSwitching] = useState(false)
-  // Removing the source asks first, naming what the server says happens (ADM-02).
+  // Removing the source asks first, naming what the server says happens.
   const [removal, setRemoval] = useState<Effect[] | null>(null)
-  // A catalog or a server to watch in: settings that go with it are named first (slice 12).
+  // A catalog or a server to watch in: settings that go with it are named first.
   const [roleRemoval, setRoleRemoval] = useState<{
     id: number
     name: string
@@ -434,7 +434,7 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
               badge={
                 <>
                   {sourcePaused && <StatusChip tone="warn">{t('services.writes.chip')}</StatusChip>}
-                  {/* Nothing to switch to: disabled, with the reason (ADM-18). */}
+                  {/* Nothing to switch to: disabled, with the reason. */}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -647,7 +647,7 @@ function AddRole({
   kind: RoleKind
   options: Service[]
   onAdd: (serviceId: number) => void
-  /** The role already has services: "none connected" would contradict them (ADM-18). */
+  /** The role already has services: "none connected" would contradict them. */
   hasItems?: boolean
 }) {
   const { t } = useTranslation('admin')
@@ -786,7 +786,7 @@ function SwitchSourceDialog({
 }
 
 /**
- * The operator statement (spec 0007 Q12 A): asked once when adult is switched on, again after
+ * The operator statement: asked once when adult is switched on, again after
  * every switch-off. Members are never asked.
  */
 export function OperatorStatementDialog({

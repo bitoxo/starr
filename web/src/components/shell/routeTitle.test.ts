@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { routeTitleKey } from './routeTitle'
 
-describe('routeTitleKey (MEM-18: a title per route)', () => {
+describe('routeTitleKey (a title per route)', () => {
   it.each([
     ['/', 'nav.discover'],
     ['/discover/movies', 'categories.movies'],

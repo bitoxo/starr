@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils'
 
 /**
- * A placeholder in the final shape while data loads (spec 0008 F10): a `night-2` block that
+ * A placeholder in the final shape while data loads: a `night-2` block that
  * pulses only with motion allowed. Decorative; the region around it says `aria-busy`.
  */
 export function Skeleton({ className }: { className?: string }) {

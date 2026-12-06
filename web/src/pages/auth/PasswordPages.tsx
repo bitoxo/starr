@@ -166,7 +166,7 @@ function AcceptInviteForm({
 
 /**
  * `/set-password/:token`: one-time link from the admin (new member or reset). The link is checked
- * on load (AUTH-03): a link that can't be used says why and what to do next before anyone types
+ * on load: a link that can't be used says why and what to do next before anyone types
  * a password.
  */
 export function SetPasswordPage() {

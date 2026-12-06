@@ -5,7 +5,7 @@ import { MAX_SCENES } from '@/api/private'
 import { privateToast } from '@/lib/privateGate'
 
 /*
- * Multi-select of private scenes (spec 0008 PRIV-18): pick up to 20 not-yet-requested scenes to
+ * Multi-select of private scenes: pick up to 20 not-yet-requested scenes to
  * request together; Esc clears the selection unless a dialog or menu is open.
  */
 

@@ -5,7 +5,7 @@ import { STATES, stateLabel, type StateTone, type StateView } from '@/lib/states
 import { cn } from '@/lib/utils'
 
 /*
- * Status plaque (spec 0008 A4, amendment 2026-11-07; prototype 08-C): in the hero the state is
+ * Status plaque (A4): in the hero the state is
  * not a small chip beside 44 px buttons but a borderless plaque of the same height: an icon
  * circle in the state's tone (while downloading a ring with the percentage) and two lines, the
  * state from the one state table and a detail ("in Jellyfin since Nov 3", "requested Nov 2",

@@ -8,7 +8,7 @@ import type {
 } from '@/api/discover'
 
 /*
- * The data rules of the category pages and their "See all" grid (spec 0008 slice 4, Q6 A + B).
+ * The data rules of the category pages and their "See all" grid.
  * Pure functions, so the page components only lay things out.
  */
 
@@ -18,7 +18,7 @@ export const RANKED = 10
 const keyOf = (card: { kind: string; id: string }) => `${card.kind}-${card.id}`
 
 /**
- * The ranked "More trending" lane (F-3): the hero shows the category's top 10, the lane
+ * The ranked "More trending" lane: the hero shows the category's top 10, the lane
  * continues with the next ten of the Trending list, each at its rank there. A title the hero
  * left out (it had no backdrop) keeps its own rank in the lane. Without a hero (music, or a
  * hero that failed) the lane starts at 1.
@@ -89,7 +89,7 @@ export function isSeeAllList(category: DiscoverCategory, list: string): list is 
   return (category.lists as string[]).includes(list)
 }
 
-/** The grid's filters for a list: what the catalog can answer (spec 0008 slice 2). */
+/** The grid's filters for a list: what the catalog can answer. */
 export function gridFilters(
   category: DiscoverCategory,
   list: PageList,

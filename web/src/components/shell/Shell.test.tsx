@@ -55,7 +55,7 @@ afterEach(() => {
 
 const toggle = () => screen.getByRole('button', { name: /(Collapse|Expand) sidebar/ })
 
-describe('sidebar (spec 0008 W1, Q10)', () => {
+describe('sidebar', () => {
   it('is expanded at 1440 px, collapses to a rail and remembers it', async () => {
     setWidth(1440)
     const first = renderWithProviders(<AppShell variant="member" />)
@@ -113,7 +113,7 @@ describe('sidebar (spec 0008 W1, Q10)', () => {
     expect(toggle().getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('names the private area in the sidebar only while unlocked (spec 0007: absent)', async () => {
+  it('names the private area in the sidebar only while unlocked (absent, not hidden)', async () => {
     for (const me of [LOCKED_MEMBER, UNLOCKED_MEMBER]) {
       serve(me)
       const { unmount } = renderWithProviders(<AppShell variant="member" />)
@@ -186,7 +186,7 @@ describe('sidebar (spec 0008 W1, Q10)', () => {
     ).toBe('/discover/series')
   })
 
-  it('gives the admin the grouped navigation with the Inbox count as description (ADM-23)', async () => {
+  it('gives the admin the grouped navigation with the Inbox count as description', async () => {
     const attention = {
       total: 2,
       sections: { decide: 1, fix: 1, paused: 0, setup: 0 },
@@ -212,7 +212,7 @@ describe('sidebar (spec 0008 W1, Q10)', () => {
     await waitFor(() => expect(inbox.getAttribute('aria-describedby')).toBeTruthy())
     const description = document.getElementById(inbox.getAttribute('aria-describedby') as string)
     expect(description?.textContent).toBe('2 items need you')
-    // The same number leads the tab title (spec 0008 F9).
+    // The same number leads the tab title.
     await waitFor(() => expect(document.title).toBe('(2) Inbox · Starr'))
     expect(scope.getByRole('link', { name: 'Downloads' }).getAttribute('href')).toBe(
       '/admin/downloads',
@@ -220,7 +220,7 @@ describe('sidebar (spec 0008 W1, Q10)', () => {
   })
 })
 
-describe('mobile tab bar (F-6)', () => {
+describe('mobile tab bar', () => {
   it('has Discover, Search, Requests, Profile, and Private only while unlocked', async () => {
     for (const me of [LOCKED_MEMBER, UNLOCKED_MEMBER]) {
       serve(me)
@@ -248,7 +248,7 @@ describe('mobile tab bar (F-6)', () => {
   })
 })
 
-describe('member view (MEM-19)', () => {
+describe('member view', () => {
   it('shows a persistent strip with the way back to admin', async () => {
     serve({ ...MEMBER, switchedFrom: { displayName: 'Lena', totpEnabled: true } })
     renderWithProviders(<AppShell variant="member" />)
@@ -264,7 +264,7 @@ describe('member view (MEM-19)', () => {
   })
 })
 
-describe('document.title (MEM-18)', () => {
+describe('document.title', () => {
   it('names the page, and stays neutral in the private area', async () => {
     serve(UNLOCKED_MEMBER)
     renderWithProviders(<AppShell variant="member" />, { path: '/requests' })
@@ -279,7 +279,7 @@ describe('document.title (MEM-18)', () => {
   })
 })
 
-describe('old admin routes (Q22)', () => {
+describe('old admin routes', () => {
   it('replace the old entry on a first load too (bookmark, email link)', async () => {
     const router = createMemoryRouter(
       [

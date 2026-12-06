@@ -24,7 +24,7 @@ export function SheetContent({
   ...props
 }: ComponentProps<typeof SheetPrimitive.Content> & { side?: 'left' | 'right' }) {
   const { t } = useTranslation()
-  // Focus back to the opener on close (spec 0008 F3).
+  // Focus back to the opener on close.
   const focus = useReturnFocus()
   return (
     <SheetPrimitive.Portal>

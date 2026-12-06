@@ -17,7 +17,7 @@ const me = (elevatedUntil: string | null = new Date(Date.now() + 3_600_000).toIS
   elevatedUntil,
 })
 
-describe('Suspend admin (ADM-07)', () => {
+describe('Suspend admin', () => {
   it('asks before suspending another admin, never offers it for oneself', async () => {
     const admin = (id: number, current: boolean) => ({
       id,
@@ -45,7 +45,7 @@ describe('Suspend admin (ADM-07)', () => {
   })
 })
 
-describe('Add admin (ADM-06)', () => {
+describe('Add admin', () => {
   it('warns that a new admin without two-step verification pauses account writes', async () => {
     api.GET.mockResolvedValue(ok([]))
     renderWithProviders(<AdminsPage />, { path: '/admin/people/admins', me: me() })

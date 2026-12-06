@@ -4,7 +4,7 @@ import type { TitleCard } from '@/api/discover'
 import { matchesMedia, NO_HOVER } from '@/lib/media'
 
 /*
- * When a lane's preview card shows (spec 0008 A3, amendment 2026-11-07): after a 320 ms hover
+ * When a lane's preview card shows (A3): after a 320 ms hover
  * with a mouse or pen, or on keyboard focus of a cover; never on touch or on a device that cannot
  * hover. Browsing is quick: within 400 ms of a card closing (or while one is open) the next cover
  * gets its card after 90 ms, and a keyboard move with a card open replaces it at once. It closes

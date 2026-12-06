@@ -7,10 +7,10 @@ import { api } from './client'
 import { unwrap } from './errors'
 
 /**
- * Unlock or lock the private category for this session (spec 0007 Q7). The session's gate is
+ * Unlock or lock the private category for this session. The session's gate is
  * updated at once (indicator, navigation), the other tabs are told, and everything is fetched
  * again: lists, counts and notifications depend on the gate. Locking forgets everything private
- * first (spec 0008 F2) and shows no notice: the user closed it.
+ * first and shows no notice: the user closed it.
  */
 export function useSetPrivateUnlock() {
   const client = useQueryClient()

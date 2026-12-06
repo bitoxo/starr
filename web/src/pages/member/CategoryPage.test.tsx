@@ -125,7 +125,7 @@ const listCalls = (list: string) =>
       path === '/api/v1/discover/{category}/{list}' && (opts as Opts).params?.path?.list === list,
   )
 
-describe('Category page (/discover/:category, spec 0008 slice 4)', () => {
+describe('Category page (/discover/:category)', () => {
   beforeEach(() => {
     api.GET.mockReset()
     api.POST.mockReset()
@@ -143,7 +143,7 @@ describe('Category page (/discover/:category, spec 0008 slice 4)', () => {
     expect(await screen.findByText('Nothing out here')).toBeTruthy()
   })
 
-  it('shows the category hero with its top 10 and "More trending" with ranks 11–20 (F-3)', async () => {
+  it('shows the category hero with its top 10 and "More trending" with ranks 11–20', async () => {
     serve([MOVIES], { trending: TRENDING })
     renderAt('/discover/movies')
     expect(await screen.findByRole('heading', { level: 1, name: 'Movies' })).toBeTruthy()
@@ -161,7 +161,7 @@ describe('Category page (/discover/:category, spec 0008 slice 4)', () => {
     // The rank is in the cover's name; nothing of the hero's ten repeats.
     expect(within(lane).getByRole('button', { name: /^Number 11, Title 11 \(2026\)/ })).toBeTruthy()
     expect(within(lane).queryByRole('button', { name: /Title 1 \(/ })).toBeNull()
-    // One tab stop for the whole lane (F4).
+    // One tab stop for the whole lane.
     expect(
       within(lane)
         .getAllByRole('button')
@@ -182,7 +182,7 @@ describe('Category page (/discover/:category, spec 0008 slice 4)', () => {
     )
   })
 
-  it('switches "On <provider>" with the keyboard and keeps the provider in the URL (F-7, F6)', async () => {
+  it('switches "On <provider>" with the keyboard and keeps the provider in the URL', async () => {
     serve([MOVIES], {
       on_provider: [card(50, { title: 'Spot', overview: 'A spotlight title.' }), card(51)],
     })
@@ -275,7 +275,7 @@ describe('Category page (/discover/:category, spec 0008 slice 4)', () => {
         .getAllByRole('link')
         .map((a) => a.getAttribute('href')),
     ).toEqual(['#trending', '#provider', '#genres', '#top-rated', '#upcoming'])
-    // "On <provider>" everywhere (F-7), also in the jump list.
+    // "On <provider>" everywhere, also in the jump list.
     expect(within(nav).getByRole('link', { name: 'On Netflix' })).toBeTruthy()
   })
 
@@ -303,7 +303,7 @@ describe('Category page (/discover/:category, spec 0008 slice 4)', () => {
     await waitFor(() => expect(lane.querySelector('[data-rank="1"]')).not.toBeNull())
   })
 
-  it('moves focus to the first title after a lane\'s "Try again" (F3)', async () => {
+  it('moves focus to the first title after a lane\'s "Try again"', async () => {
     let failing = true
     serve([MOVIES])
     const base = api.GET.getMockImplementation() as (p: string, o?: Opts) => Promise<unknown>
@@ -363,7 +363,7 @@ describe('Category page (/discover/:category, spec 0008 slice 4)', () => {
       card(i + 1, { kind: 'album', poster: `mbid-${i}`, backdrop: null, artist: 'A' }),
     )
 
-    it('has no hero, ranks 1–10, genre lanes and the MusicBrainz credit (Q17 B)', async () => {
+    it('has no hero, ranks 1–10, genre lanes and the MusicBrainz credit', async () => {
       serve([MUSIC], { trending: albums })
       renderAt('/discover/music')
       expect(await screen.findByRole('heading', { level: 1, name: 'Music' })).toBeTruthy()
@@ -476,7 +476,7 @@ describe('Category page (/discover/:category, spec 0008 slice 4)', () => {
   })
 })
 
-describe('See all (/discover/:category/:list, spec 0008 Q6 B)', () => {
+describe('See all (/discover/:category/:list)', () => {
   beforeEach(() => {
     api.GET.mockReset()
     api.POST.mockReset()
@@ -623,7 +623,7 @@ describe('See all (/discover/:category/:list, spec 0008 Q6 B)', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull()
   })
 
-  it('puts focus on "Try again" when a page loaded by hand fails (F3)', async () => {
+  it('puts focus on "Try again" when a page loaded by hand fails', async () => {
     serve([MOVIES])
     const base = api.GET.getMockImplementation() as (p: string, o?: Opts) => Promise<unknown>
     api.GET.mockImplementation((path: string, opts?: Opts) => {

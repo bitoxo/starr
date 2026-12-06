@@ -5,7 +5,7 @@ import { queryClient } from '@/api/queryClient'
 import type { components } from '@/api/schema'
 
 /**
- * The signed-in account, from `GET /api/v1/auth/me` (cookie session, ADR 0005).
+ * The signed-in account, from `GET /api/v1/auth/me` (cookie session).
  * `pending` is true until the first answer arrives; guards render nothing then.
  */
 export type Role = 'admin' | 'member' | 'none'
@@ -42,7 +42,7 @@ export function useSession(): Session {
   }
 }
 
-/** Machine-readable error code from the API, translated by the UI (ADR 0007). */
+/** Machine-readable error code from the API, translated by the UI. */
 export type AuthErrorCode = string
 
 export class AuthError extends Error {
@@ -124,7 +124,7 @@ export function useNeedsSetup(): boolean | undefined {
   return useQuery({ queryKey: SETUP_KEY, queryFn: fetchNeedsSetup, staleTime: Infinity }).data
 }
 
-/** Forget everything cached for the previous account (lesson 5). */
+/** Forget everything cached for the previous account. */
 export function signedOut(): void {
   queryClient.clear()
   queryClient.setQueryData(ME_KEY, null)

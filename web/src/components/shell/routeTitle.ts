@@ -30,8 +30,8 @@ const TITLES: [RegExp, string][] = [
 /**
  * The `common` i18n key that names a route, or `null` for "just Starr". The private area never
  * gets a title of its own, so neither the tab, the history nor a shared screen says what is open
- * there (spec 0008 MEM-18); unknown paths get none either, so a closed private URL and any other
- * missing page stay indistinguishable (PRIV-03).
+ * there; unknown paths get none either, so a closed private URL and any other
+ * missing page stay indistinguishable.
  */
 export function routeTitleKey(pathname: string): string | null {
   for (const [pattern, key] of TITLES) {
@@ -43,7 +43,7 @@ export function routeTitleKey(pathname: string): string | null {
 
 /**
  * Keeps `document.title` in step with the route: "Requests · Starr", or "Starr". Admin pages
- * lead with the Inbox count, "(3) Requests · Starr" (spec 0008 F9: the same number as the badge).
+ * lead with the Inbox count, "(3) Requests · Starr" (the same number as the badge).
  */
 export function useRouteTitle(count = 0) {
   const { t } = useTranslation()

@@ -29,7 +29,7 @@ function Page({ removeOpener = false }: { removeOpener?: boolean }) {
   )
 }
 
-describe('dialogs give focus back (MEM-03)', () => {
+describe('dialogs give focus back', () => {
   it('to the opener after Esc', async () => {
     render(<Page />)
     const opener = screen.getByRole('button', { name: 'Open' })
@@ -63,7 +63,7 @@ describe('dialogs give focus back (MEM-03)', () => {
   })
 })
 
-describe('Esc closes every dialog (ADM-37)', () => {
+describe('Esc closes every dialog', () => {
   // A dialog that swallows Esc (the one-time link dialogs did) is the exception the audit
   // found; none may prevent it. Popovers may still look at the key without preventing it.
   const sources = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/*.test.tsx'], {

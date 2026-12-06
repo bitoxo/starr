@@ -336,7 +336,7 @@ function useStepLabel(journey: Journey, admin: boolean) {
   const { t } = useTranslation()
   const names = useNames(journey)
   return (s: JourneyStep): string => {
-    // Where the journey stands reads exactly like the chip (spec 0008 F1).
+    // Where the journey stands reads exactly like the chip.
     if (LIVE.includes(s.status)) return stateLabel(stepState(s, journey, admin))
     if (s.step === 'getting_it' && s.status === 'done') return t('journey.step.getting_it_done')
     if (admin && (s.step === 'searching' || s.step === 'arriving')) {

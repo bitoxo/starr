@@ -30,11 +30,11 @@ export function isElevated(
   return elevatedUntil != null && Date.parse(elevatedUntil) - now > marginMs
 }
 
-/** Time left that lets an action's dialog open without asking first (ADM-34). */
+/** Time left that lets an action's dialog open without asking first. */
 const ENSURE_MARGIN_MS = 60_000
 
 /**
- * Re-authenticate before opening a dialog whose action needs it (spec 0008 ADM-34), so the
+ * Re-authenticate before opening a dialog whose action needs it, so the
  * re-authentication never stacks over the action's own dialog. `ensure(open)` opens at once
  * while the session is elevated, else after the admin confirmed. Render `dialog` once.
  */
@@ -66,7 +66,7 @@ export function useEnsureElevated(): {
 }
 
 /**
- * Actions that need a fresh re-authentication (spec 0005 M10 2: adopting an
+ * Actions that need a fresh re-authentication (adopting an
  * account, switching account writes live, resuming, approving). `run(action)`
  * calls the action; when the server answers `auth.elevation_required`, it asks
  * for the admin's password (and code with TOTP), then runs the action again.

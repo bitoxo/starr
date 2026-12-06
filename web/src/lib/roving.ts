@@ -3,7 +3,7 @@ import { type KeyboardEvent, useCallback, useRef, useState } from 'react'
 import { scrollBehavior } from '@/lib/motion'
 
 /*
- * Roving tabindex (spec 0008 F4, WAI-ARIA APG): a lane or grid is one tab stop. The current item
+ * Roving tabindex (WAI-ARIA APG): a lane or grid is one tab stop. The current item
  * has `tabIndex=0`, all others `-1`; arrow keys move between items, Home/End jump to the ends,
  * Tab leaves the group. In a grid Up/Down move by one row. The moved-to item scrolls into view
  * (smooth only with motion allowed), its container's `scroll-padding` keeps the ring visible.

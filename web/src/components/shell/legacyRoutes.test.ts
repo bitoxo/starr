@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { legacyAdminTarget } from './legacyRoutes'
 
-describe('legacyAdminTarget (spec 0008 Q22: old admin URLs keep working)', () => {
+describe('legacyAdminTarget (old admin URLs keep working)', () => {
   it.each([
     ['/admin/needs-you', '/admin/inbox'],
     ['/admin/members', '/admin/people/members'],

@@ -4,7 +4,7 @@ import type { TitleRef } from '@/api/discover'
 import { prefersReducedMotion } from '@/lib/motion'
 import { parseTitleRef, titleRefParam } from '@/lib/seasons'
 
-/** The view-transition name the opening poster and the detail cover share (spec 0008 A7). */
+/** The view-transition name the opening poster and the detail cover share (A7). */
 export const COVER_MORPH = 'detail-cover'
 
 /**
@@ -41,7 +41,7 @@ export function takeCoverMorph(): boolean {
 /**
  * The open detail view lives in `?title=movie-27205`, so it is linkable and Back closes it.
  * `raw` is set whenever the parameter is there, also when it names nothing valid: the overlay
- * then says "not found" (MEM-32).
+ * then says "not found".
  */
 export function useTitleSheet() {
   const [params, setParams] = useSearchParams()

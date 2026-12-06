@@ -26,7 +26,7 @@ function useSeen<T extends HTMLElement>() {
 }
 
 /**
- * A genre tile of a category page (spec 0008 A6, A1): a 16:9 tile in the flat tint of the
+ * A genre tile of a category page (A6, A1): a 16:9 tile in the flat tint of the
  * genre's most popular title, whose cover is cropped at the tile's right edge, and the genre's
  * name in the display face. The cover is asked for only once the tile comes near the viewport
  * (one list request per tile). It links to the genre's "See all" grid. Without a cover, or until

@@ -297,7 +297,7 @@ describe('DetailView: movie', () => {
     expect(within(dialog).getByText('2 h 28 min')).toBeTruthy()
     const request = within(dialog).getByRole('button', { name: 'Request movie' })
     const trailer = within(dialog).getByRole('link', { name: 'Watch trailer' })
-    // Request first, the trailer after it (MEM-08).
+    // Request first, the trailer after it.
     expect(request.compareDocumentPosition(trailer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(trailer.getAttribute('target')).toBe('_blank')
     expect(within(dialog).getByText('Netflix')).toBeTruthy()
@@ -359,7 +359,7 @@ describe('DetailView: movie', () => {
 })
 
 describe('DetailView: series', () => {
-  it('keeps available seasons out of the choice; gold only after choosing (MEM-06)', async () => {
+  it('keeps available seasons out of the choice; gold only after choosing', async () => {
     serve({ title: series() })
     host('/?title=series-1399')
     const dialog = await screen.findByRole('dialog', { name: 'Game of Thrones' })
@@ -386,7 +386,7 @@ describe('DetailView: series', () => {
     expect(within(dialog).queryByRole('checkbox')).toBeNull()
   })
 
-  it('requests seasons and keeps the list where it is (MEM-10)', async () => {
+  it('requests seasons and keeps the list where it is', async () => {
     serve({ title: series() })
     api.POST.mockResolvedValueOnce(ok({ request: myRequest(), skipped: [] }, 201))
     host('/?title=series-1399')
@@ -437,7 +437,7 @@ describe('DetailView: series', () => {
     expect(within(dialog).queryByRole('alert')).toBeNull()
   })
 
-  it('has one follow switch (MEM-07), off until followed', async () => {
+  it('has one follow switch, off until followed', async () => {
     serve({ title: series() })
     api.POST.mockResolvedValueOnce(ok(FOLLOW, 201))
     host('/?title=series-1399')
@@ -470,7 +470,7 @@ describe('DetailView: series', () => {
     expect(within(dialog).getByRole('switch').getAttribute('data-state')).toBe('checked')
   })
 
-  it('shows the journey inline and withdraws while it waits (MEM-05, MEM-08)', async () => {
+  it('shows the journey inline and withdraws while it waits', async () => {
     const waiting = {
       steps: [
         { step: 'requested' as const, status: 'done' as const },
@@ -498,7 +498,7 @@ describe('DetailView: series', () => {
   })
 })
 
-describe('DetailView: withdraw after the refetch (MEM-05)', () => {
+describe('DetailView: withdraw after the refetch', () => {
   it('says so and keeps focus in the card although the button is gone', async () => {
     const waiting = {
       steps: [
@@ -603,7 +603,7 @@ describe('DetailView: music', () => {
     )
   })
 
-  it('keeps an artist’s ticks and "Show all" after visiting an album (MEM-29)', async () => {
+  it('keeps an artist’s ticks and "Show all" after visiting an album', async () => {
     serve({})
     host(`/?title=artist-${RADIOHEAD}`)
     const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
@@ -625,7 +625,7 @@ describe('DetailView: music', () => {
   })
 })
 
-describe('DetailView: not found (MEM-32)', () => {
+describe('DetailView: not found', () => {
   it('says so at once for a malformed ?title=', async () => {
     serve({})
     host('/?title=nonsense')
@@ -646,7 +646,7 @@ describe('DetailView: not found (MEM-32)', () => {
   })
 })
 
-describe('DetailView: focus (spec 0008 F3)', () => {
+describe('DetailView: focus', () => {
   function Opener({ data, deepLink = false }: { data: TitleDetails; deepLink?: boolean }) {
     const [ref, setRef] = useState<TitleRef | null>(
       deepLink ? { kind: data.kind, id: data.id } : null,
@@ -695,7 +695,7 @@ describe('DetailView: focus (spec 0008 F3)', () => {
     )
   })
 
-  it('gives focus back to the poster when the title was cached (slice 12)', async () => {
+  it('gives focus back to the poster when the title was cached', async () => {
     serve({ title: movie() })
     renderWithProviders(<Opener data={movie()} />)
     const poster = screen.getByRole('button', { name: 'Poster' })

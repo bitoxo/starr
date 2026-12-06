@@ -37,7 +37,7 @@ function openWith(phrase?: string) {
   return { onConfirm, opener }
 }
 
-describe('ConfirmDialog (F8)', () => {
+describe('ConfirmDialog', () => {
   it('names the action and its consequences, with Cancel focused', async () => {
     openWith()
     const dialog = await screen.findByRole('alertdialog', { name: 'Remove Kino?' })

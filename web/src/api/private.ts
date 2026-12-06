@@ -17,7 +17,7 @@ export type PrivateFollow = components['schemas']['PrivateFollow']
 export type PrivateFollowKind = components['schemas']['PrivateFollowKind']
 export type PrivateSearch = components['schemas']['PrivateSearch']
 
-/** The studio or performer a private search narrows its scenes to (spec 0008 Q7 C). */
+/** The studio or performer a private search narrows its scenes to. */
 export interface SearchFilter {
   kind: 'studio' | 'performer'
   id: string
@@ -27,9 +27,9 @@ export interface SearchFilter {
 export const MAX_SCENES = 20
 
 /**
- * The private category's own area (spec 0007): every query key starts with `'private'` and is
- * built only by {@link privateKey}, so closing the gate drops all of them at once (spec 0008
- * F2; a test holds this file to it). Nothing is retried on 404: a closed gate stays closed.
+ * The private category's own area: every query key starts with `'private'` and is
+ * built only by {@link privateKey}, so closing the gate drops all of them at once (a
+ * test holds this file to it). Nothing is retried on 404: a closed gate stays closed.
  */
 export const PRIVATE_PREFIX = 'private'
 
@@ -75,7 +75,7 @@ export function usePrivateLane(list: PrivateList, enabled: boolean) {
  * The area's own search, page by page, optionally narrowed to one studio or performer; idle
  * while `query` is blank. The text travels to the server only in the request body (`POST`),
  * never in a request URL, so access logs keep nothing (the page's own address under `/private`
- * may carry it, spec 0008 F6). Pages after the first only add scenes: the lanes and counts come
+ * may carry it). Pages after the first only add scenes: the lanes and counts come
  * from the first.
  */
 export function usePrivateSearch(query: string, filter: SearchFilter | null = null) {
@@ -137,7 +137,7 @@ export function usePrivateEntity(
 }
 
 /**
- * The member's requests in the private category (spec 0007 story 7). Polled like the general
+ * The member's requests in the private category. Polled like the general
  * list; polling does not keep the session's unlock open.
  */
 export function usePrivateRequests(showHidden: boolean, enabled = true) {
@@ -162,7 +162,7 @@ export function useCreatePrivateRequests() {
 }
 
 /**
- * The member's performer and studio follows (spec 0007 slice 5), with the scenes the weekly cap
+ * The member's performer and studio follows, with the scenes the weekly cap
  * left for them to request. Polling does not keep the unlock open.
  */
 export function usePrivateFollows(enabled = true) {
@@ -196,7 +196,7 @@ export function useUnfollowPrivate() {
 }
 
 /**
- * Undo an unfollow (spec 0008 F8, PRIV-17): the follow comes back as it was, with its original
+ * Undo an unfollow: the follow comes back as it was, with its original
  * cutoff; lists and pages refetch afterwards.
  */
 export function useRestorePrivateFollow() {

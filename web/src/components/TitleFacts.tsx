@@ -6,7 +6,7 @@ import { formatMinutes, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 /**
- * A title's facts in one row (spec 0008 A3, A4): rating · year · runtime, seasons or artist ·
+ * A title's facts in one row (A3, A4): rating · year · runtime, seasons or artist ·
  * certification · genres, numbers in Geist Mono. A card carries rating, year, artist and genres;
  * runtime, seasons and certification come once the title's details are loaded.
  */

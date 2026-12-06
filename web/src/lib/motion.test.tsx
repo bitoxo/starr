@@ -35,7 +35,7 @@ describe('useReducedMotion', () => {
   })
 })
 
-describe('cover lift (MEM-15)', () => {
+describe('cover lift', () => {
   it.each(['group', 'peer'] as const)(
     'moves and scales only with motion allowed (%s)',
     (trigger) => {

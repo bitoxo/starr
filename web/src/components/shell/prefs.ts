@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 /*
- * Per-browser shell preferences (spec 0008 "Sidebar behaviour", F-1). They live in
+ * Per-browser shell preferences. They live in
  * localStorage only, never on the server; every access is guarded because storage can be
  * missing or throw (private windows, blocked site data). Absent means the default.
  */

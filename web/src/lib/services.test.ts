@@ -13,7 +13,7 @@ import {
   serviceStatus,
 } from './services'
 
-describe('exampleUrl (ADM-20)', () => {
+describe('exampleUrl', () => {
   it('gives each type its own address and keeps public defaults', () => {
     expect(exampleUrl('sonarr')).toBe('http://sonarr:8989')
     expect(exampleUrl('navidrome')).toBe('http://navidrome:4533')
@@ -24,7 +24,7 @@ describe('exampleUrl (ADM-20)', () => {
   })
 })
 
-describe('serviceDependencies (ADM-21)', () => {
+describe('serviceDependencies', () => {
   it('lists every role a service has, per category', () => {
     const role = (serviceId: number) => ({ serviceId })
     const categories = [
@@ -82,7 +82,7 @@ describe('serviceErrorKey', () => {
   })
 })
 
-describe('servicesIntro (MEM-22)', () => {
+describe('servicesIntro', () => {
   it('names what the member has to do first, else what the cards wait for', () => {
     expect(servicesIntro([])).toBe('empty')
     expect(servicesIntro(['ready', 'ready'])).toBe('ready')

@@ -29,7 +29,7 @@ export type SecondaryType = components['schemas']['SecondaryType']
 export type SeasonEpisodes = components['schemas']['SeasonEpisodes']
 
 /**
- * A title as the API addresses it (ADR 0012): its kind and its id in the category's catalog,
+ * A title as the API addresses it: its kind and its id in the category's catalog,
  * an opaque string (the TMDB id for movies and series).
  */
 export interface TitleRef {
@@ -67,7 +67,7 @@ export function uniqueCards(pages: TitlePage[] | undefined): TitleCard[] {
 }
 
 /**
- * A list the category pages ask for (spec 0008 slice 2): the Discover lists, plus "On
+ * A list the category pages ask for: the Discover lists, plus "On
  * \<provider\>" (`provider`), one genre (`genre`) and, for series, "On the air".
  */
 export type PageList = DiscoverList | 'on_provider' | 'genre' | 'on_the_air'
@@ -104,7 +104,7 @@ export function useDiscoverList(
 }
 
 /**
- * The hero (spec 0008 A4, Q2 A): up to ten trending movies and series with a backdrop,
+ * The hero (A4): up to ten trending movies and series with a backdrop,
  * interleaved by rank, or one category's top 10 on its page (`category`). Under `discover`, so
  * a request refreshes it like the lanes. Music has none (no backdrops): `enabled` false.
  */
@@ -152,7 +152,7 @@ export function useTitle(ref: TitleRef | null, { staleTime }: { staleTime?: numb
     queryKey: [...TITLES, ref?.kind, ref?.id],
     enabled: ref !== null,
     staleTime,
-    // An unknown title says "not found" at once instead of retrying (MEM-32).
+    // An unknown title says "not found" at once instead of retrying.
     retry: retryUnlessNotFound,
     queryFn: () =>
       unwrap(
@@ -164,7 +164,7 @@ export function useTitle(ref: TitleRef | null, { staleTime }: { staleTime?: numb
 }
 
 /**
- * The episodes of one season, asked for when its "Episodes" disclosure opens (spec 0008 A7).
+ * The episodes of one season, asked for when its "Episodes" disclosure opens (A7).
  * Kept for a day like the server's cache; not under `titles`, so a request does not reload it.
  */
 export function useSeasonEpisodes(seriesId: string, season: number, enabled: boolean) {
@@ -277,7 +277,7 @@ export function useWithdrawRequest() {
   )
 }
 
-/** Cancel what a request still asks for and has not started downloading (spec 0004). */
+/** Cancel what a request still asks for and has not started downloading. */
 export function useCancelRequest() {
   return useMemberRequestMutation((id: number) =>
     unwrap(api.POST('/api/v1/requests/{id}/cancel', { params: { path: { id } } })),

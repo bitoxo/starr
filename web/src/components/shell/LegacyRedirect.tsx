@@ -4,7 +4,7 @@ import { Navigate, useLocation } from 'react-router'
 import { legacyAdminTarget } from './legacyRoutes'
 
 /**
- * An old admin URL (spec 0008 Q22): rendered once, then replaced by its new place, so the old
+ * An old admin URL: rendered once, then replaced by its new place, so the old
  * entry leaves the history whether it came from a bookmark, an email or a link (Back never
  * loops). `children` render for a current URL that shares the path (`/admin/requests`).
  */

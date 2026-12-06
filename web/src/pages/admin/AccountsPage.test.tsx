@@ -278,7 +278,7 @@ describe('Accounts', () => {
     )
   })
 
-  it('asks for the password before the link dialog, not on top of it (ADM-34)', async () => {
+  it('asks for the password before the link dialog, not on top of it', async () => {
     renderWithProviders(<AccountsPage />, {
       path: '/admin/media/accounts',
       me: { kind: 'admin', username: 'root', displayName: 'Root', totpEnabled: false },
@@ -309,7 +309,7 @@ describe('Accounts', () => {
     expect(within(dialog).queryByLabelText('Admin password')).toBeNull()
   })
 
-  it('keeps the member column in view and gives the scan button no gold (ADM-27, ADM-16)', async () => {
+  it('keeps the member column in view and gives the scan button no gold', async () => {
     renderWithProviders(<AccountsPage />, { path: '/admin/media/accounts' })
     const table = await screen.findByRole('table')
     const header = within(table).getAllByRole('columnheader')[0]
@@ -353,7 +353,7 @@ describe('Accounts', () => {
     })
   })
 
-  it('asks for two-factor authentication first and leads there (M10 1)', async () => {
+  it('asks for two-factor authentication first and leads there', async () => {
     plan = { ...planWith(1), adminsWithoutTotp: ['root', 'ops'] }
     renderWithProviders(<AccountsPage />, { path: '/admin/media/accounts?service=2' })
     const goLive = await screen.findByRole('button', { name: 'Go live…' })

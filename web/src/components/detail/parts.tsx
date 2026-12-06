@@ -23,7 +23,7 @@ import type { StateView } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
 /*
- * Building blocks the four detail views share (spec 0008 A7): the header, the tabs, the request
+ * Building blocks the four detail views share (A7): the header, the tabs, the request
  * card with its inline journey, the one follow switch, fact lists and the selection bar.
  */
 
@@ -270,9 +270,9 @@ export function Monogram({ name, className }: { name: string; className?: string
 
 /**
  * The request card (A7): where the title stands as one chip, a sentence, the one Polaris action
- * (Request, Open in …), the journey inline (MEM-08), "Withdraw request" while allowed (MEM-05)
+ * (Request, Open in …), the journey inline, "Withdraw request" while allowed
  * and the follow switch. `cardRef` is where focus goes when the action it was on gives way. The
- * scene page shares it (spec 0008 Q8 A) with its own `withdraw`.
+ * scene page shares it with its own `withdraw`.
  */
 export function RequestCard({
   target,
@@ -373,7 +373,7 @@ export function RequestCard({
   )
 }
 
-/** "Withdraw request" for each of the member's requests still waiting for approval (MEM-05). */
+/** "Withdraw request" for each of the member's requests still waiting for approval. */
 function Withdraw({ target }: { target: TitleRef }) {
   const { t } = useTranslation('member')
   const mine = useMyRequests()
@@ -421,7 +421,7 @@ function Withdraw({ target }: { target: TitleRef }) {
   )
 }
 
-/** The trailer: a ghost link after the request card (MEM-08), leaving for YouTube. */
+/** The trailer: a ghost link after the request card, leaving for YouTube. */
 export function TrailerLink({ url }: { url: string }) {
   const { t } = useTranslation('member')
   return (
@@ -435,7 +435,7 @@ export function TrailerLink({ url }: { url: string }) {
 }
 
 /**
- * The one follow control (MEM-07): a switch for a series' new seasons or an artist's new
+ * The one follow control: a switch for a series' new seasons or an artist's new
  * albums. `ended` softens it: hidden for an ended series nobody follows, a note when followed.
  */
 export function FollowSwitch({
@@ -505,7 +505,7 @@ export function FollowSwitch({
 }
 
 /**
- * The bar under a selectable list (seasons, albums; MEM-06): a hint until something is chosen,
+ * The bar under a selectable list (seasons, albums): a hint until something is chosen,
  * then the gold request action; "Everything is available" when nothing can be chosen. It sticks
  * to the bottom of the view while the list scrolls.
  */

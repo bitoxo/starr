@@ -8,7 +8,7 @@ import SettingsPage from './SettingsPage'
 const api = vi.hoisted(() => ({ GET: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
 
-describe('About (slice 10)', () => {
+describe('About', () => {
   it('lists the data sources with their licences', async () => {
     api.GET.mockResolvedValue(ok({ version: '0.9.0', database: 'ok' }))
     renderWithProviders(<SettingsPage />, { path: '/admin/system/about' })

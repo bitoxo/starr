@@ -21,7 +21,7 @@ function invitation(id: number, extra: object = {}) {
   }
 }
 
-describe('Invitations (ADM-14, ADM-07)', () => {
+describe('Invitations', () => {
   beforeEach(() => vi.resetAllMocks())
 
   it('tells invitations apart by created date and hides the expiry once revoked', async () => {

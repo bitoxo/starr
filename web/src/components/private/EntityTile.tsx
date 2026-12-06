@@ -7,7 +7,7 @@ import { useInPrivateArea } from '@/lib/privateArea'
 import { cn } from '@/lib/utils'
 
 /*
- * People and organisations of the private area (spec 0008 A6, PRIV-22): a performer is round
+ * People and organisations of the private area (A6): a performer is round
  * (portrait or monogram on `night-2`), a studio a 16:9 logo tile on `night-1` with the logo
  * contained, not cropped. Names below; a "Following" chip when followed. Never a category
  * colour. Images only inside `PrivateArea`, through the private source.

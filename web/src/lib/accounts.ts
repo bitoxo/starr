@@ -21,7 +21,7 @@ const TONE: Record<AccountChip, StatusTone> = {
  * server's own flag (locked, disabled or enabled). A server without an off
  * switch (Navidrome) reports every account as enabled; one Starr locked
  * with a random password shows that instead. One derivation for the whole
- * page (lesson 16).
+ * page.
  */
 export function accountChips(
   account: Pick<

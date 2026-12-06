@@ -101,7 +101,7 @@
   ::after {
     border-color: var(--color-line);
     /* The ring's colour is set before focus arrives: otherwise `transition-colors` animates it
-       from currentColor, and every focused control flashes a grey or white ring (ADM-33). */
+       from currentColor, and every focused control flashes a grey or white ring. */
     outline-color: var(--color-polaris);
   }
 
@@ -189,7 +189,7 @@
     }
   }
 
-  /* The login page's poster wall (spec 0008 slice 11): beside the form, never under text; it
+  /* The login page's poster wall: beside the form, never under text; it
      fades into the ground at its inner edge (image blend) and is dimmed by a fixed cap. */
   .login-art {
     mask-image: linear-gradient(to right, transparent, #000 35%);
@@ -222,7 +222,7 @@
       );
   }
 
-  /* A ranked lane's numeral (spec 0008 Q6 A): outlined in text-2, no fill, beside its cover.
+  /* A ranked lane's numeral: outlined in text-2, no fill, beside its cover.
      Decorative (aria-hidden); the rank is in the cover's accessible name. */
   .rank-number {
     color: transparent;
@@ -240,7 +240,7 @@
     background-color: color-mix(in oklch, var(--tint) 22%, var(--color-night-1));
   }
 
-  /* Preview card "Morph" (spec 0008 A3, amendment 2026-11-07). Its backdrop fades into the
+  /* Preview card "Morph" (A3). Its backdrop fades into the
      card's flat tint at its lower edge (image blend, no divider); albums show their cover
      blurred instead of a backdrop. Behind the card the cover glows softly: colour from the
      title, behind the title (A1), no text on it; the opacity is a hard cap. */
@@ -352,7 +352,7 @@
     .detail-stagger > :nth-child(n + 8) {
       animation-delay: 280ms;
     }
-    /* The scene page (spec 0008 Q8 A) enters like the overlay: its image settles, its text
+    /* The scene page enters like the overlay: its image settles, its text
        blocks stagger, and the side column (request card, "More from") rises as one block. */
     .scene-side {
       animation: detail-rise var(--dur-4) var(--ease-out) 80ms both;

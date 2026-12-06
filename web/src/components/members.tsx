@@ -37,7 +37,7 @@ export function CategoryList({
 }: {
   entitlements: Entitlement[]
   empty: string
-  /** Label both request modes, not only "Auto" (admin lists, ADM-25). */
+  /** Label both request modes, not only "Auto" (admin lists). */
   modes?: boolean
 }) {
   const { t } = useTranslation()
@@ -82,7 +82,7 @@ export function EntitlementsEditor({
     const list = CATEGORIES.map((c) =>
       c === next.category ? next : (byCategory.get(c) ?? fallback(c)),
     )
-    // NSFW asks first, in the words of the operator statement (ADM-12).
+    // NSFW asks first, in the words of the operator statement.
     const adultBefore = byCategory.get('adult')?.enabled ?? false
     if (next.category === 'adult' && next.enabled && !adultBefore) setPendingAdult(list)
     else onChange(list)
@@ -183,7 +183,7 @@ function ModeToggle({
   )
 }
 
-/** Shown while no category is switched on (ADM-14): such a member can sign in but not request. */
+/** Shown while no category is switched on: such a member can sign in but not request. */
 export function NoCategoriesWarning({ entitlements }: { entitlements: Entitlement[] }) {
   const { t } = useTranslation('admin')
   if (entitlements.some((e) => e.enabled)) return null
@@ -238,7 +238,7 @@ export function CopyLink({ url, label }: { url: string; label: string }) {
 
 /**
  * Inline error with icon, for failed submits and loads. `focus`: takes focus when it appears, so
- * a failed form submit never leaves focus on the button or `<body>` (spec 0008 F3, AUTH-04).
+ * a failed form submit never leaves focus on the button or `<body>`.
  */
 export function ErrorNotice({ children, focus }: { children: ReactNode; focus?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)

@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { cardState } from '@/lib/states'
 
 /**
- * Info strip (spec 0008 A3, Q3 C; keyboard and touch): under a lane, the lane's current cover
+ * Info strip (A3; keyboard and touch): under a lane, the lane's current cover
  * with its image, title, facts (artist for albums), a two-line synopsis and the same two
  * actions as the preview card, which follow the lane in the tab order: an available title opens
  * in its media server (gold, the strip's one action), else Request or the state chip; then
