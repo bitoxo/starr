@@ -1,7 +1,9 @@
 //! Audiobookshelf as the consume service of podcasts and audiobooks: its
 //! check names a key that is not good enough and old versions, its
 //! libraries map by media type only, its items arrive by `inventory.sync`,
-//! and nothing is ever written to it.
+//! its accounts are read into the matrix but never written (going live is
+//! refused), and nothing is ever written to it.
+use super::common::media::member;
 use super::common::services::{Env, env};
 use super::common::{Req, get, post};
 use axum::http::{Method, StatusCode};
@@ -32,7 +34,11 @@ async fn fake_abs(version: &str, me: Value) -> MockServer {
         .mount(&server)
         .await;
     let bearer = format!("Bearer {KEY}");
-    for (route, body) in [("/api/me", me), ("/api/libraries", fixture("libraries"))] {
+    for (route, body) in [
+        ("/api/me", me),
+        ("/api/libraries", fixture("libraries")),
+        ("/api/users", fixture("users")),
+    ] {
         Mock::given(method("GET"))
             .and(path(route))
             .and(header("authorization", bearer.as_str()))
@@ -114,7 +120,9 @@ async fn the_check_names_keys_that_are_not_good_enough_and_old_versions() {
     let s = service(&env, id).await;
     assert_eq!(s["lastError"], Value::Null, "{s}");
     assert_eq!(s["detectedVersion"], "2.38.0.0");
-    assert_eq!(s["capabilities"], json!(["libraries"]));
+    assert_eq!(s["capabilities"], json!(["libraries", "accounts"]));
+    // Accounts are read, not written: no writes to switch on.
+    assert_eq!(s["writes"]["kind"], "none", "{s}");
     assert_eq!(s["notices"], json!([]));
 
     let old = fake_abs("2.37.2", fixture("me_admin")).await;
@@ -172,7 +180,10 @@ async fn libraries_map_by_media_type_and_their_items_are_synced() {
         assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
         roles[category] = res.body["consumers"][0]["id"].clone();
     }
-    // Adding the roles queued a library sync: the libraries are listed.
+    // With accounts, the account scan lists the libraries (as for
+    // Jellyfin, Emby and Navidrome).
+    env.send(post("/api/v1/jobs/accounts.scan/trigger", json!({})))
+        .await;
     env.drain().await;
     let res = env
         .send(get(&format!("/api/v1/services/{id}/libraries")))
@@ -218,6 +229,183 @@ async fn libraries_map_by_media_type_and_their_items_are_synced() {
     assert_eq!(res.body, json!([]), "{}", res.raw);
 
     // Read only: nothing but GETs, never the key in a URL.
+    for request in server.received_requests().await.unwrap() {
+        assert_eq!(request.method.as_str(), "GET", "{}", request.url);
+        assert!(!request.url.as_str().contains(KEY));
+    }
+}
+
+fn podcasts_entitlement() -> Value {
+    json!([{ "category": "podcasts", "enabled": true, "requestMode": "approval" }])
+}
+
+fn recorded_id(name: &str) -> String {
+    fixture("users")["users"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["username"] == name)
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// The recorded users (root, the key's admin `starr`, a second admin,
+/// `ALICE`, `Bob` and `bob`, a guest, an inactive user, one limited to a
+/// library) in the inventory and the matrix; two members, `alice` and
+/// `bob`. Decisions are kept, going live is refused, nothing is written.
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one story through inventory, matrix and plan
+async fn accounts_are_read_into_the_matrix_and_never_written() {
+    let mut env = env().await;
+    let server = fake_abs("2.38.0", fixture("me_starr")).await;
+    let id = add_abs(&env, &server).await;
+    let res = env
+        .send(Req::new(
+            Method::PATCH,
+            "/api/v1/categories/podcasts",
+            Some(json!({ "enabled": true })),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    // Members from before Audiobookshelf had accounts: undecided there.
+    let alice = member(&env, "alice", podcasts_entitlement()).await;
+    let bob = member(&env, "bob", podcasts_entitlement()).await;
+    let res = env
+        .send(post(
+            "/api/v1/categories/podcasts/roles",
+            json!({ "kind": "consume", "serviceId": id }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let role = res.body["consumers"][0]["id"].clone();
+    env.send(post("/api/v1/jobs/accounts.scan/trigger", json!({})))
+        .await;
+    env.drain().await;
+    let res = env
+        .send(Req::new(
+            Method::PUT,
+            &format!("/api/v1/categories/podcasts/roles/{role}/libraries"),
+            Some(json!({ "libraryIds": [library_id("podcast")] })),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    env.drain().await;
+
+    let inventory = env
+        .send(get(&format!("/api/v1/services/{id}/accounts")))
+        .await;
+    assert_eq!(inventory.status, StatusCode::OK, "{}", inventory.raw);
+    assert_eq!(inventory.body["scanComplete"], true, "{}", inventory.raw);
+    let accounts = inventory.body["accounts"].as_array().unwrap();
+    assert_eq!(accounts.len(), 9);
+    let account = |name: &str| {
+        accounts
+            .iter()
+            .find(|a| a["username"] == name)
+            .unwrap()
+            .clone()
+    };
+    let starr = account("starr");
+    assert_eq!(
+        (&starr["privileged"], &starr["serviceUser"]),
+        (&json!(true), &json!(true))
+    );
+    for name in ["root", "operator"] {
+        let a = account(name);
+        assert_eq!(a["privileged"], true, "{name}");
+        assert_eq!(a["serviceUser"], false, "{name}");
+        assert_eq!(a["suggestedMember"], Value::Null, "{name}");
+    }
+    assert_eq!(account("carol")["enabled"], false);
+    assert_eq!(
+        account("dave")["libraryIds"],
+        json!(["a83fd11b-43fc-4633-87de-60a755633ebf"])
+    );
+    // `ALICE` matches the member `alice` (login ignores case) ...
+    assert_eq!(account("ALICE")["suggestedMember"]["id"], alice.id);
+    // ... `Bob` and `bob` are ambiguous: no suggestion for either.
+    for name in ["Bob", "bob"] {
+        assert_eq!(account(name)["suggestedMember"], Value::Null, "{name}");
+    }
+    // No token in what Starr shows.
+    assert!(!inventory.raw.contains("token"), "{}", inventory.raw);
+
+    let matrix = env.send(get("/api/v1/accounts/matrix")).await;
+    assert_eq!(matrix.status, StatusCode::OK, "{}", matrix.raw);
+    let column = &matrix.body["services"][0];
+    assert_eq!(column["adapterType"], "audiobookshelf");
+    assert_eq!(column["readOnly"], true, "{}", matrix.raw);
+    let cell = |who: i64| {
+        matrix.body["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == who)
+            .unwrap()["cells"][0]
+            .clone()
+    };
+    assert_eq!(
+        cell(alice.id)["suggestion"]["remoteId"],
+        recorded_id("ALICE"),
+        "{}",
+        matrix.raw
+    );
+    assert_eq!(cell(bob.id)["suggestion"], Value::Null, "{}", matrix.raw);
+
+    // Decisions are Starr-side and allowed: `alice` decided "create" meets
+    // the name taken by `ALICE`, never a twin.
+    let res = env
+        .send(Req::new(
+            Method::PUT,
+            &format!("/api/v1/members/{}/service-accounts/{id}", alice.id),
+            Some(json!({ "decision": "create" })),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["state"], "nameTaken", "{}", res.raw);
+    // The privileged service user cannot be adopted.
+    env.elevate().await;
+    let res = env
+        .send(Req::new(
+            Method::PUT,
+            &format!("/api/v1/members/{}/service-accounts/{id}", bob.id),
+            Some(json!({ "decision": "linked", "remoteId": recorded_id("starr") })),
+        ))
+        .await;
+    assert_eq!(res.code(), "accounts.privileged", "{}", res.raw);
+
+    // The plan is shown read-only, and going live is refused.
+    env.enable_totp().await;
+    env.elevate().await;
+    let plan = env
+        .send(get(&format!("/api/v1/services/{id}/account-plan")))
+        .await;
+    assert_eq!(plan.status, StatusCode::OK, "{}", plan.raw);
+    assert_eq!(plan.body["readOnly"], true, "{}", plan.raw);
+    assert_eq!(plan.body["writes"]["mode"], "planOnly");
+    let res = env
+        .send(post(
+            &format!("/api/v1/services/{id}/account-plan/confirm"),
+            json!({ "fingerprint": plan.body["fingerprint"] }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
+    assert_eq!(res.code(), "accounts.read_only");
+    let plan = env
+        .send(get(&format!("/api/v1/services/{id}/account-plan")))
+        .await;
+    assert_eq!(plan.body["writes"]["mode"], "planOnly");
+    env.drain().await;
+    // Members are not told about an account that is never set up yet.
+    let mine = get("/api/v1/me/services")
+        .cookie(&alice.cookie)
+        .send(&env.app)
+        .await;
+    assert_eq!(mine.status, StatusCode::OK, "{}", mine.raw);
+    assert_eq!(mine.body["services"], json!([]), "{}", mine.raw);
+
     for request in server.received_requests().await.unwrap() {
         assert_eq!(request.method.as_str(), "GET", "{}", request.url);
         assert!(!request.url.as_str().contains(KEY));

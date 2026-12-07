@@ -137,6 +137,7 @@ Version 2.38.0 (2026-11-17): accounts, libraries, items and podcast search verif
 
 **Users.** `POST /api/users` (`username`, `password` non-empty), `GET /api/users`, `GET /api/users/:id`, `PATCH /api/users/:id`, `DELETE /api/users/:id`, admin only. An admin may not change or delete root (403) and nobody deletes themselves (400); an admin may change another admin [V 12-06, 2.38.0]. Unknown ID on get, patch or delete → 404 "Not Found"; a second delete → 404 [V 12-06, 2.38.0].
 - `GET /api/users` answers an object `{users: [...]}` (all users, unpaged), not a bare list [V 12-06, 2.38.0].
+- Listed user objects carry `id`, `username`, `type`, `isActive`, `isLocked`, `permissions`, `librariesAccessible`, `itemTagsSelected`, `email`, `hasOpenIDLink`, `createdAt`, `lastSeen`, `seriesHideFromContinueListening` and `token`, but no `mediaProgress` or `bookmarks`; `GET /api/users/:id` adds those two. Case variants (`Bob`, `bob`) are listed as separate users; an inactive user is listed with `isActive: false`; `accessAllLibraries: true` comes with an empty `librariesAccessible` [V 12-07, 2.38.0, recorded].
 - **User objects carry the user's legacy token** (`token`, no expiry) in the create response, `GET /api/users` and `GET /api/users/:id`; for admins the root token is blanked [S+V 12-06, 2.38.0]. A client must never log or store these responses whole.
 - Account types `root`, `admin`, `user`, `guest` [S].
 - **`isActive` defaults to false** on create → login 401 [V 12-06, 2.38.0].

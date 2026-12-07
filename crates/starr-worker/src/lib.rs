@@ -555,6 +555,8 @@ mod account_writes_tests;
 #[cfg(test)]
 mod accounts_tests;
 #[cfg(test)]
+mod audiobookshelf_tests;
+#[cfg(test)]
 mod catalog_tests;
 #[cfg(test)]
 mod inventory_tests;

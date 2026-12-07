@@ -350,9 +350,17 @@ pub fn has_library(type_id: &str) -> bool {
 }
 
 /// Whether adapter type `type_id` implements [`Accounts`] (`accounts.scan`
-/// reads, `accounts.reconcile` writes).
+/// reads, `accounts.reconcile` plans).
 #[must_use]
 pub fn has_accounts(type_id: &str) -> bool {
+    writes_accounts(type_id) || type_id == "audiobookshelf"
+}
+
+/// Whether Starr writes the accounts of adapter type `type_id`: only these
+/// can go live, and only these have an [`AnyAccounts`]. Audiobookshelf's
+/// accounts are read, planned and decided, never written yet.
+#[must_use]
+pub fn writes_accounts(type_id: &str) -> bool {
     matches!(type_id, "jellyfin" | "emby" | "navidrome")
 }
 
@@ -364,14 +372,16 @@ pub fn account_rules(type_id: &str) -> Option<&'static starr_core::accounts::Acc
         "jellyfin" => Some(&starr_adapter_jellyfin::ACCOUNT_RULES),
         "emby" => Some(&starr_adapter_emby::ACCOUNT_RULES),
         "navidrome" => Some(&starr_adapter_navidrome::ACCOUNT_RULES),
+        "audiobookshelf" => Some(&starr_adapter_audiobookshelf::ACCOUNT_RULES),
         _ => None,
     }
 }
 
-/// An [`Accounts`] adapter of one of the known types ([`Accounts`] is not
-/// object safe, so the worker dispatches here). Only the writes a live run
-/// or a password handoff executes are exposed (deletes only with a
-/// `DeletePlan`).
+/// An [`Accounts`] adapter of one of the types Starr writes
+/// ([`writes_accounts`]; [`Accounts`] is not object safe, so the worker
+/// dispatches here). Only the writes a live run or a password handoff
+/// executes are exposed (deletes only with a `DeletePlan`). Audiobookshelf
+/// has no variant: no write path leads there.
 pub(crate) enum AnyAccounts {
     Jellyfin(starr_adapter_jellyfin::Jellyfin),
     Emby(starr_adapter_emby::Emby),
@@ -379,7 +389,8 @@ pub(crate) enum AnyAccounts {
 }
 
 impl AnyAccounts {
-    /// The accounts adapter of type `type_id`; `None` if it has none.
+    /// The accounts adapter of type `type_id`; `None` if Starr does not
+    /// write its accounts.
     pub(crate) fn new(type_id: &str, client: ServiceClient) -> Option<Self> {
         match type_id {
             "jellyfin" => Some(Self::Jellyfin(starr_adapter_jellyfin::Jellyfin::new(
@@ -611,9 +622,28 @@ mod tests {
         }
         assert!(needs_credential("audiobookshelf") && !takes_login("audiobookshelf"));
         assert!(has_library("audiobookshelf"));
-        // Accounts follow in a later release.
-        assert!(!has_accounts("audiobookshelf"));
+        // Accounts: read and planned, never written in this release.
+        assert!(has_accounts("audiobookshelf"));
+        assert!(!writes_accounts("audiobookshelf"));
+        assert!(account_rules("audiobookshelf").is_some_and(|r| !r.password_change_signs_out));
         assert_eq!(default_base_url("audiobookshelf"), None);
+    }
+
+    #[test]
+    fn no_write_path_leads_to_audiobookshelf() {
+        let client = ServiceClient::new(
+            &starr_adapter_audiobookshelf::DESCRIPTOR,
+            starr_adapter_kit::Endpoint {
+                base_url: url::Url::parse("http://abs.invalid").unwrap(),
+                auth: starr_adapter_audiobookshelf::AUTH,
+                credential: SecretString::from("k".to_owned()),
+            },
+        )
+        .unwrap();
+        assert!(AnyAccounts::new("audiobookshelf", client).is_none());
+        for t in ["jellyfin", "emby", "navidrome"] {
+            assert!(writes_accounts(t) && has_accounts(t), "{t}");
+        }
     }
 
     #[test]

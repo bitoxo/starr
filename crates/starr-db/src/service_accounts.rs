@@ -864,6 +864,7 @@ mod tests {
             id,
             &AccountScan {
                 complete: true,
+                service_user: None,
                 observed: accounts,
                 missing: vec![],
             },

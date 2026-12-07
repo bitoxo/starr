@@ -10,6 +10,7 @@ const base: Parameters<typeof accountChips>[0] = {
   lockedByService: false,
   lockedByStarr: false,
   enabled: true,
+  serviceUser: false,
 }
 
 const chips = (overrides: Partial<typeof base> & Record<string, unknown>) =>
@@ -26,6 +27,14 @@ describe('accountChips', () => {
     // Navidrome reports the locked account as enabled.
     expect(chips({ lockedByStarr: true })).toEqual(['lockedByStarr'])
     expect(chips({ privileged: true })).toEqual(['admin', 'enabled'])
+  })
+
+  it("marks Starr's own account before its rights", () => {
+    expect(chips({ serviceUser: true, privileged: true })).toEqual([
+      'serviceUser',
+      'admin',
+      'enabled',
+    ])
   })
 
   it('puts presence and decisions before the flag', () => {

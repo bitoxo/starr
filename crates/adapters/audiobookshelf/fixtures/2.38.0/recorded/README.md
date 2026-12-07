@@ -31,4 +31,19 @@ Requests with the API key of a dedicated `admin` user (`starr`) unless noted:
 | `items_books_page0.json`, `items_books_page1.json`, `items_books_past_end.json` | the same for the book library (three items) |
 | `items_unknown_library.json` | items of an unknown library ID: HTTP 404, body `Library not found` |
 
+User listings were recorded on 2026-12-07 from a second disposable container
+of the same image (so their library IDs differ from `libraries.json`), set up
+headless with an empty podcast and book library and placeholder users only:
+`root`, the key's admin `starr` (every right), a second admin `operator`,
+users `ALICE`, `Bob` and `bob` (case variants), a guest `guest-listener`, an
+inactive user `carol` and a user `dave` limited to the podcast library. All
+passwords were random and never stored.
+
+| File | Request |
+| --- | --- |
+| `users.json` | `GET /api/users`: an object `{users: [...]}`, every user with its legacy `token` (redacted) |
+| `user_dave.json` | `GET /api/users/<dave>` |
+| `user_unknown.json` | `GET /api/users/<unknown ID>`: HTTP 404, body `Not Found` |
+| `me_starr.json` | `GET /api/me` with the key of `starr`, the same container as `users.json` |
+
 Files holding a non-JSON answer are wrapped as `{"status", "body"}`.
