@@ -56,6 +56,9 @@ pub struct MissingAccount {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountScan {
     pub complete: bool,
+    /// The remote ID of the account the instance's credential acts as
+    /// (Starr's own account there); `None` where the service names none.
+    pub service_user: Option<String>,
     pub observed: Vec<ObservedAccount>,
     pub missing: Vec<MissingAccount>,
 }
@@ -67,10 +70,17 @@ pub struct ScanState {
     pub complete: Option<bool>,
     /// Error code of the last scan; `None` when it succeeded.
     pub error: Option<String>,
+    /// Starr's own account there, from the last successful scan.
+    pub service_user: Option<String>,
 }
 
-/// Scanned at, complete, error.
-type ScanStateRow = (Option<DateTime<Utc>>, Option<bool>, Option<String>);
+/// Scanned at, complete, error, service user.
+type ScanStateRow = (
+    Option<DateTime<Utc>>,
+    Option<bool>,
+    Option<String>,
+    Option<String>,
+);
 
 #[derive(sqlx::FromRow)]
 #[allow(clippy::struct_excessive_bools)] // the inventory row's flags
@@ -155,11 +165,12 @@ impl Database {
         let mut tx = self.begin_write().await?;
         let updated = sqlx::query(
             "UPDATE service_instance SET accounts_scanned_at = ?, accounts_scan_complete = ?,
-                 accounts_scan_error = NULL
+                 accounts_scan_error = NULL, accounts_service_user = ?
              WHERE id = ?",
         )
         .bind(ts(now))
         .bind(scan.complete)
+        .bind(&scan.service_user)
         .bind(instance_id)
         .execute(&mut *tx)
         .await?;
@@ -245,17 +256,21 @@ impl Database {
     /// The last scan of an instance; `None` if the instance is unknown.
     pub async fn account_scan_state(&self, instance_id: i64) -> Result<Option<ScanState>, DbError> {
         let row: Option<ScanStateRow> = sqlx::query_as(
-            "SELECT accounts_scanned_at, accounts_scan_complete, accounts_scan_error
+            "SELECT accounts_scanned_at, accounts_scan_complete, accounts_scan_error,
+                 accounts_service_user
              FROM service_instance WHERE id = ?",
         )
         .bind(instance_id)
         .fetch_optional(self.pool())
         .await?;
-        Ok(row.map(|(scanned_at, complete, error)| ScanState {
-            scanned_at,
-            complete,
-            error,
-        }))
+        Ok(
+            row.map(|(scanned_at, complete, error, service_user)| ScanState {
+                scanned_at,
+                complete,
+                error,
+                service_user,
+            }),
+        )
     }
 
     /// Mark an account ignored by `admin` (`Some`) or not ignored (`None`).
@@ -339,6 +354,7 @@ mod tests {
     fn scan(observed: Vec<ObservedAccount>, missing: Vec<MissingAccount>) -> AccountScan {
         AccountScan {
             complete: true,
+            service_user: None,
             observed,
             missing,
         }
@@ -395,6 +411,33 @@ mod tests {
             .unwrap();
         let bo = &db.remote_accounts(id).await.unwrap()[1];
         assert_eq!((bo.gone_since, bo.missing_runs), (None, 0));
+    }
+
+    #[tokio::test]
+    async fn the_service_user_is_kept_from_the_last_successful_scan() {
+        let db = Database::open_in_memory().await.unwrap();
+        let id = instance(&db).await;
+        let state = db.account_scan_state(id).await.unwrap().unwrap();
+        assert_eq!(state.service_user, None);
+        let with_user = AccountScan {
+            service_user: Some("starr-id".to_owned()),
+            ..scan(vec![observed("starr-id", "starr")], vec![])
+        };
+        db.store_account_scan(id, &with_user, t0()).await.unwrap();
+        let state = db.account_scan_state(id).await.unwrap().unwrap();
+        assert_eq!(state.service_user.as_deref(), Some("starr-id"));
+        // A failed scan says nothing about it.
+        db.record_account_scan_failure(id, "unreachable", t0())
+            .await
+            .unwrap();
+        let state = db.account_scan_state(id).await.unwrap().unwrap();
+        assert_eq!(state.service_user.as_deref(), Some("starr-id"));
+        // A scan that names none clears it.
+        db.store_account_scan(id, &scan(vec![], vec![]), t0())
+            .await
+            .unwrap();
+        let state = db.account_scan_state(id).await.unwrap().unwrap();
+        assert_eq!(state.service_user, None);
     }
 
     #[tokio::test]

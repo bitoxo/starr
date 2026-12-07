@@ -236,6 +236,60 @@ describe('Accounts', () => {
     expect(within(mia).queryByText(/locked with a random password/)).toBeNull()
   })
 
+  it('marks a server whose accounts are read-only and offers no way to go live', async () => {
+    const matrix = {
+      services: [{ ...MATRIX.services[0], name: 'Audiobookshelf', readOnly: true }],
+      members: MATRIX.members,
+    }
+    plan = { ...PLAN, readOnly: true }
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(path === '/api/v1/accounts/matrix' ? ok(matrix) : routes(path)),
+    )
+    const { unmount } = renderWithProviders(<AccountsPage />, { path: '/admin/media/accounts' })
+    expect(await screen.findByText(/Audiobookshelf: accounts are read-only for now/)).toBeTruthy()
+    const table = await screen.findByRole('table')
+    expect(within(table).getByText('read-only for now')).toBeTruthy()
+    unmount()
+
+    renderWithProviders(<AccountsPage />, { path: '/admin/media/accounts?service=2' })
+    expect(await screen.findByText(/Accounts on Kino are read-only for now/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Go live/ })).toBeNull()
+    // The plan itself is still shown.
+    expect(screen.getByText('Create “mia”')).toBeTruthy()
+  })
+
+  it("marks Starr's own account in a server's inventory", async () => {
+    const account = {
+      remoteId: 'abs-starr',
+      username: 'starr',
+      enabled: true,
+      privileged: true,
+      lockedByService: false,
+      lockedByStarr: false,
+      serviceUser: true,
+      firstSeen: '2026-11-01T12:00:00Z',
+      lastSeen: '2026-11-01T12:00:00Z',
+      missingRuns: 0,
+    }
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/api/v1/services/{id}/accounts'
+          ? ok({
+              serviceId: 2,
+              scannedAt: '2026-11-01T12:00:00Z',
+              scanComplete: true,
+              accounts: [account],
+            })
+          : routes(path),
+      ),
+    )
+    renderWithProviders(<AccountsPage />, { path: '/admin/media/accounts?service=2' })
+    const table = await screen.findByRole('table')
+    const row = within(table).getAllByText('starr')[0].closest('tr') as HTMLElement
+    expect(within(row).getByText('Starr')).toBeTruthy()
+    expect(within(row).getByText('admin')).toBeTruthy()
+  })
+
   it('confirms the suggestions of a row in one click', async () => {
     api.POST.mockResolvedValue(ok(MATRIX.members[0]))
     renderWithProviders(<AccountsPage />, { path: '/admin/media/accounts' })

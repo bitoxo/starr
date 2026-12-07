@@ -115,7 +115,8 @@ pub(crate) fn kind_of(adapter_type: &str) -> WritesKind {
         .is_some_and(|d| d.capabilities.contains(&Capability::Requests))
     {
         WritesKind::Source
-    } else if adapters::has_accounts(adapter_type) {
+    } else if adapters::writes_accounts(adapter_type) {
+        // Accounts Starr only reads (Audiobookshelf) have no writes.
         WritesKind::Accounts
     } else {
         WritesKind::None

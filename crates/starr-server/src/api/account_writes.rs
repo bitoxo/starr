@@ -10,6 +10,8 @@
 //!
 //! Every instance starts plan only (also after the upgrade); nothing is
 //! written until an admin confirms a complete plan at most an hour old.
+//! Instances whose accounts Starr only reads (Audiobookshelf) stay plan
+//! only: confirming is refused.
 //! Going live, resuming and approving are refused while an active admin
 //! has no TOTP.
 
@@ -191,7 +193,7 @@ pub struct ConfirmPlanRequest {
         (status = 200, body = AccountPlan),
         (status = 404, body = ErrorBody, description = "`services.not_found`"),
         (status = 409, body = ErrorBody, description = "`accounts.plan_changed` (the plan is not the one confirmed; look again), `accounts.totp_required` (an active admin has no TOTP; see `adminsWithoutTotp`)"),
-        (status = 422, body = ErrorBody, description = "`accounts.unsupported`, `accounts.plan_incomplete`, `accounts.plan_stale` (older than an hour; scan again)"),
+        (status = 422, body = ErrorBody, description = "`accounts.unsupported`, `accounts.read_only` (Starr does not write accounts on this service yet: Audiobookshelf), `accounts.plan_incomplete`, `accounts.plan_stale` (older than an hour; scan again)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin), `auth.elevation_required`", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -205,6 +207,10 @@ pub async fn confirm_plan(
     common::require_elevation(&state, &admin.0)?;
     // 404/422 for unknown instances and ones without accounts.
     let current = service_plan(&state, id).await?;
+    // Accounts Starr only reads (Audiobookshelf) never go live.
+    if current.plan.read_only {
+        return Err(ApiError::Validation("accounts.read_only"));
+    }
     let missing = admins_without_totp(&state).await?;
     if !missing.is_empty() {
         common::audit(
@@ -459,13 +465,22 @@ pub(crate) async fn account_attention(state: &AppState) -> Result<AccountAttenti
             continue;
         };
         let accounts = state.db.remote_accounts(id).await?;
+        let read_only = state
+            .db
+            .get_service(id)
+            .await?
+            .is_none_or(|s| !starr_worker::adapters::writes_accounts(&s.adapter_type));
         for entry in &plan.entries {
             let Some(username) = usernames.get(&entry.member_id) else {
                 continue;
             };
             let at = (id, name.as_str(), username.as_str());
             conflicts.extend(conflict_of(at, entry, &accounts));
-            deviations.extend(deviation_of(at, entry));
+            // No live run ever undoes a deviation where Starr only reads
+            // the accounts (Audiobookshelf): nothing to warn about.
+            if !read_only {
+                deviations.extend(deviation_of(at, entry));
+            }
         }
         held.extend(held_plan_of(state, (id, name), &writes, &stored, &plan, now).await?);
     }

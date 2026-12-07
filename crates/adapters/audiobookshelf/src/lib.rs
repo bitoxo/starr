@@ -1,7 +1,8 @@
-//! Audiobookshelf adapter: [`Probe`] and [`Library`] — its `podcast` and
+//! Audiobookshelf adapter: [`Probe`], [`Library`] — its `podcast` and
 //! `book` libraries and their items, keyed by iTunes ID or feed URL
-//! (podcasts) and ASIN or ISBN (audiobooks). Read only: every request is a
-//! `GET`.
+//! (podcasts) and ASIN or ISBN (audiobooks) — and the read half of
+//! [`starr_core::accounts::Accounts`] ([`accounts`]). Read only: every
+//! request is a `GET`; account writes are refused without a request.
 //!
 //! The credential is an API key of a dedicated Audiobookshelf admin user,
 //! sent as `Authorization: Bearer` (never `?token=`). What the key lists
@@ -10,7 +11,7 @@
 //! the probe refuses such a key ([`CheckError::MissingRights`]) and the
 //! library listing is never complete with it.
 //!
-//! User objects (`GET /api/me`, later the user list) carry each user's
+//! User objects (`GET /api/me`, `GET /api/users`) carry each user's
 //! non-expiring legacy token: they are decoded here into the few fields
 //! Starr reads, and their bodies are never logged or quoted, not even when
 //! they do not parse.
@@ -18,6 +19,10 @@
 //! Facts and their evidence: `docs/concept/capabilities.md`, section
 //! "Audiobookshelf"; recorded answers of Audiobookshelf 2.38.0 in
 //! `fixtures/2.38.0/recorded/`.
+
+pub mod accounts;
+
+pub use accounts::{ACCOUNT_RULES, AccountListing, READ_ONLY};
 
 use std::collections::HashSet;
 use std::fmt;
@@ -72,8 +77,8 @@ pub const NOTICE_ACCESS_FIXES: &str = "audiobookshelf_access_fixes";
 pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     type_id: "audiobookshelf",
     display_name: "Audiobookshelf",
-    // Accounts follow in a later release.
-    capabilities: &[Capability::Libraries],
+    // Accounts: the read half only in this release (`accounts`).
+    capabilities: &[Capability::Libraries, Capability::Accounts],
     min_version: MIN_VERSION,
     budgets: Budgets {
         // Audiobookshelf documents no limit for API-key requests (its login
@@ -352,6 +357,18 @@ fn media_item(item: WireItem) -> Option<MediaItem> {
     })
 }
 
+/// `body` decoded; one that does not parse is reported by its error
+/// position only, never quoted (user objects carry tokens).
+fn decode_quiet<T: DeserializeOwned>(path: &str, body: &[u8]) -> Result<T, AdapterError> {
+    serde_json::from_slice(body).map_err(|err| {
+        AdapterError::Unknown(format!(
+            "response of GET {path} is not the expected JSON (line {}, column {})",
+            err.line(),
+            err.column()
+        ))
+    })
+}
+
 #[derive(Debug)]
 pub struct Audiobookshelf {
     client: ServiceClient,
@@ -372,21 +389,29 @@ impl Audiobookshelf {
         path: &str,
         credential: bool,
     ) -> Result<T, AdapterError> {
+        if credential {
+            return self.get_quiet_limited(path, MAX_ME_BODY).await;
+        }
         let accept = Some("application/json");
-        let response = if credential {
-            self.client.get_bytes(path, accept, MAX_ME_BODY).await?
-        } else {
-            self.client
-                .get_bytes_anonymous(path, &[], accept, MAX_STATUS_BODY, |_| false)
-                .await?
-        };
-        serde_json::from_slice(&response.body).map_err(|err| {
-            AdapterError::Unknown(format!(
-                "response of GET {path} is not the expected JSON (line {}, column {})",
-                err.line(),
-                err.column()
-            ))
-        })
+        let response = self
+            .client
+            .get_bytes_anonymous(path, &[], accept, MAX_STATUS_BODY, |_| false)
+            .await?;
+        decode_quiet(path, &response.body)
+    }
+
+    /// `GET` with the credential, at most `max_body` bytes, decoded like
+    /// [`Self::get_quiet`]: a body that does not parse is never quoted.
+    async fn get_quiet_limited<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        max_body: usize,
+    ) -> Result<T, AdapterError> {
+        let response = self
+            .client
+            .get_bytes(path, Some("application/json"), max_body)
+            .await?;
+        decode_quiet(path, &response.body)
     }
 
     /// The key's user's type (at most [`MAX_QUOTED`] characters, as it

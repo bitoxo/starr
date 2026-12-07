@@ -4,7 +4,7 @@
 //! /api/v1/jobs/accounts.scan/trigger`); ignoring an account is a
 //! Starr-side flag and writes nothing to the service.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -68,6 +68,9 @@ pub struct ForeignAccount {
     /// Starr locked the account with a random password (a service without
     /// a disable flag, Navidrome, which still reports it as enabled).
     locked_by_starr: bool,
+    /// Starr's own account in the service: the user its API key acts as
+    /// (Audiobookshelf). Always privileged, never offered for adoption.
+    service_user: bool,
 }
 
 /// The accounts of one consume instance and its last scan.
@@ -95,11 +98,32 @@ pub struct SetIgnored {
     ignored: bool,
 }
 
-fn to_dto(
-    row: RemoteAccountRow,
-    members: &[MemberRecord],
-    owners: &HashMap<String, i64>,
-) -> ForeignAccount {
+/// What the inventory knows besides one account's row.
+struct Context<'a> {
+    members: &'a [MemberRecord],
+    owners: &'a HashMap<String, i64>,
+    service_user: Option<&'a str>,
+    /// Names (trimmed, lower case) listed more than once among accounts
+    /// that are not gone: case variants or twins. A member is suggested
+    /// for neither (which one a login reaches is unknown).
+    ambiguous: HashSet<String>,
+}
+
+fn name_key(name: &str) -> String {
+    name.trim().to_lowercase()
+}
+
+fn ambiguous_names(rows: &[RemoteAccountRow]) -> HashSet<String> {
+    let mut seen = HashSet::new();
+    rows.iter()
+        .filter(|r| r.gone_since.is_none())
+        .map(|r| name_key(&r.username))
+        .filter(|key| !seen.insert(key.clone()))
+        .collect()
+}
+
+fn to_dto(row: RemoteAccountRow, cx: &Context<'_>) -> ForeignAccount {
+    let (members, owners) = (cx.members, cx.owners);
     let linked_member = owners
         .get(&row.remote_id)
         .and_then(|id| members.iter().find(|m| m.id == *id))
@@ -107,10 +131,13 @@ fn to_dto(
             id: m.id,
             username: m.username.clone(),
         });
+    let service_user = cx.service_user == Some(row.remote_id.as_str());
     let hands_off = row.privileged
+        || service_user
         || row.gone_since.is_some()
         || row.ignored_at.is_some()
-        || owners.contains_key(&row.remote_id);
+        || owners.contains_key(&row.remote_id)
+        || cx.ambiguous.contains(&name_key(&row.username));
     let suggested = if hands_off {
         None
     } else {
@@ -138,6 +165,7 @@ fn to_dto(
         suggested_member: suggested,
         linked_member,
         locked_by_starr: row.locked_by_starr,
+        service_user,
     }
 }
 
@@ -189,13 +217,14 @@ pub async fn list_accounts(
         .ok_or(ApiError::NotFound("services.not_found"))?;
     let members = state.db.list_members(MemberFilter::default()).await?;
     let owners = owners(&state, id).await?;
-    let accounts = state
-        .db
-        .remote_accounts(id)
-        .await?
-        .into_iter()
-        .map(|row| to_dto(row, &members, &owners))
-        .collect();
+    let rows = state.db.remote_accounts(id).await?;
+    let cx = Context {
+        members: &members,
+        owners: &owners,
+        service_user: scan.service_user.as_deref(),
+        ambiguous: ambiguous_names(&rows),
+    };
+    let accounts = rows.into_iter().map(|row| to_dto(row, &cx)).collect();
     Ok(Json(AccountInventory {
         service_id: id,
         scanned_at: scan.scanned_at,
@@ -242,8 +271,16 @@ pub async fn set_ignored(
         .await?
         .ok_or(ApiError::NotFound("accounts.not_found"))?;
     let members = state.db.list_members(MemberFilter::default()).await?;
+    let scan = state.db.account_scan_state(id).await?;
+    let rows = state.db.remote_accounts(id).await?;
+    let cx = Context {
+        members: &members,
+        owners: &owners,
+        service_user: scan.as_ref().and_then(|s| s.service_user.as_deref()),
+        ambiguous: ambiguous_names(&rows),
+    };
     if !changed {
-        return Ok(Json(to_dto(row, &members, &owners)));
+        return Ok(Json(to_dto(row, &cx)));
     }
     let action = if body.ignored {
         "accounts.ignore"
@@ -266,5 +303,5 @@ pub async fn set_ignored(
         )
         .await?;
     super::service_accounts::accounts_changed(&state).await?;
-    Ok(Json(to_dto(row, &members, &owners)))
+    Ok(Json(to_dto(row, &cx)))
 }

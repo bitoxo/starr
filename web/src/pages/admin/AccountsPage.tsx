@@ -346,6 +346,8 @@ function chipHint(
   switch (chip) {
     case 'admin':
       return t('accounts.hint.admin')
+    case 'serviceUser':
+      return t('accounts.hint.serviceUser')
     case 'locked':
       return t('accounts.hint.locked')
     case 'missing':

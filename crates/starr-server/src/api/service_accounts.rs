@@ -448,6 +448,10 @@ pub struct MatrixService {
     /// setting a random password, and only the member's next password
     /// enables the account again.
     disables_by_password: bool,
+    /// Starr reads and plans the accounts here but does not write them yet
+    /// (Audiobookshelf): decisions are kept, account writes cannot go
+    /// live.
+    read_only: bool,
 }
 
 /// Members × consume instances with accounts.
@@ -463,6 +467,10 @@ pub struct AccountMatrix {
 #[serde(rename_all = "camelCase")]
 pub struct AccountPlan {
     service_id: i64,
+    /// Starr does not write accounts on this service yet (Audiobookshelf):
+    /// the plan is shown, but confirming it is refused
+    /// (`accounts.read_only`).
+    pub(crate) read_only: bool,
     /// Whether account writes are on and what the next run does.
     writes: AccountWritesDto,
     /// Absent until the instance was planned.
@@ -768,6 +776,7 @@ pub async fn account_matrix(
                 planned_at: v.plan.as_ref().map(|(at, _)| *at),
                 disables_by_password: adapters::account_rules(&v.adapter_type)
                     .is_some_and(|r| r.disable == DisableMode::ScramblePassword),
+                read_only: !adapters::writes_accounts(&v.adapter_type),
             })
             .collect(),
         members: members.iter().map(|m| matrix_member(m, &views)).collect(),
@@ -983,11 +992,13 @@ pub(crate) async fn service_plan(state: &AppState, id: i64) -> Result<ServicePla
         .collect();
     let admins_without_totp = admins_without_totp(state).await?;
     let recent = state.db.recent_destructive_writes(id, now).await?;
+    let read_only = !adapters::writes_accounts(&view.adapter_type);
     let Some((computed_at, plan)) = &view.plan else {
         return Ok(ServicePlan {
             service_name: view.name.clone(),
             plan: AccountPlan {
                 service_id: id,
+                read_only,
                 writes: writes_dto(&account_writes, None, recent, now),
                 computed_at: None,
                 complete: false,
@@ -1031,6 +1042,7 @@ pub(crate) async fn service_plan(state: &AppState, id: i64) -> Result<ServicePla
         service_name: view.name.clone(),
         plan: AccountPlan {
             service_id: id,
+            read_only,
             writes: writes_dto(
                 &account_writes,
                 fingerprint.as_deref().map(|f| (plan, f)),

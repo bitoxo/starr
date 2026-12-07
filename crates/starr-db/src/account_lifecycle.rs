@@ -435,6 +435,7 @@ mod tests {
             id,
             &AccountScan {
                 complete: true,
+                service_user: None,
                 observed,
                 missing: missing
                     .iter()

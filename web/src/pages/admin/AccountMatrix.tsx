@@ -63,6 +63,7 @@ export function AccountMatrixView() {
     .map((service, index) => ({ ...service, index }))
     .sort((a, b) => compareText(a.name, b.name))
   const noOffSwitch = services.filter((s) => s.disablesByPassword).map((s) => s.name)
+  const readOnly = services.filter((s) => s.readOnly).map((s) => s.name)
   return (
     <section aria-labelledby="matrix-title">
       <h2 id="matrix-title" className="type-display mb-1 text-lg font-semibold text-text">
@@ -72,6 +73,11 @@ export function AccountMatrixView() {
       {noOffSwitch.length > 0 && (
         <p className="mb-4 max-w-2xl text-sm text-text-2">
           {t('accounts.matrix.disablesByPassword', { servers: noOffSwitch.join(', ') })}
+        </p>
+      )}
+      {readOnly.length > 0 && (
+        <p className="mb-4 max-w-2xl text-sm text-text-2">
+          {t('accounts.matrix.readOnly', { servers: readOnly.join(', ') })}
         </p>
       )}
       {members.length === 0 ? (
@@ -91,6 +97,12 @@ export function AccountMatrixView() {
                     <div key={s.id}>
                       <dt className="type-data mb-1 text-xs tracking-wide text-text-3 uppercase">
                         {s.name}
+                        {s.readOnly && (
+                          <span className="normal-case">
+                            {' '}
+                            · {t('accounts.matrix.readOnlyShort')}
+                          </span>
+                        )}
                       </dt>
                       <dd>
                         <Cell member={m} service={s} cell={m.cells[s.index]} />
@@ -115,6 +127,11 @@ export function AccountMatrixView() {
                       {s.disablesByPassword && (
                         <span className="block text-text-3 normal-case">
                           {t('accounts.matrix.noOffSwitch')}
+                        </span>
+                      )}
+                      {s.readOnly && (
+                        <span className="block text-text-3 normal-case">
+                          {t('accounts.matrix.readOnlyShort')}
                         </span>
                       )}
                     </th>

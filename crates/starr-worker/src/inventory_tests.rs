@@ -499,7 +499,9 @@ async fn audiobookshelf_libraries_are_read_per_watching_category() {
         ],
         "podcasts only: no category reads the book library yet"
     );
-    // No accounts yet: the sync keeps the library list the admin maps.
+    // With accounts, the library list the admin maps comes from the account
+    // scan (here its account listing fails; the libraries are kept).
+    jobs.run(JobKind::AccountsScan, ctx(&db)).await.unwrap();
     let listed: Vec<_> = db
         .service_libraries(id)
         .await
@@ -602,8 +604,8 @@ async fn audiobookshelf_libraries_stay_listed_when_their_items_fail() {
         matches!(report.expectation(), Expectation::Unmet(_)),
         "{report:?}"
     );
-    // The admin can still map libraries: the list was stored before the
-    // items failed.
+    // The admin can still map libraries: the account scan lists them.
+    jobs.run(JobKind::AccountsScan, ctx(&db)).await.unwrap();
     assert_eq!(db.service_libraries(id).await.unwrap().len(), 2);
     assert_eq!(db.inventory(id).await.unwrap().len(), 0);
 }

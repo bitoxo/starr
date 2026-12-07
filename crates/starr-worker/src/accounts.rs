@@ -1,10 +1,11 @@
 //! `accounts.scan`: read the libraries and accounts of every consume
 //! instance whose adapter implements [`Accounts`] (Jellyfin, Emby,
-//! Navidrome) into the library list (what the admin maps to categories) and
-//! the foreign account inventory. Reads only: the adapters have no write
-//! method yet, and the scan calls nothing but `probe`, `libraries` and
-//! `accounts`. A failed library listing is recorded and does not stop the
-//! account listing.
+//! Navidrome, Audiobookshelf) into the library list (what the admin maps to
+//! categories) and the foreign account inventory. Reads only: the scan
+//! calls nothing but `probe`, `libraries` and `accounts` (Audiobookshelf:
+//! its check and account listing, which also names Starr's own account).
+//! A failed library listing is recorded and does not stop the account
+//! listing.
 //!
 //! "Gone" needs two complete listings in a row
 //! (`starr_core::accounts::presence`); a failed or incomplete listing never
@@ -27,6 +28,9 @@ use crate::{JobContext, JobError, adapters};
 struct Read {
     libraries: Result<Listing<MediaLibrary>, AdapterError>,
     accounts: Result<Listing<RemoteAccount>, AdapterError>,
+    /// The remote ID of the account Starr's credential acts as, where the
+    /// service names one (Audiobookshelf).
+    service_user: Option<String>,
 }
 
 /// Probe first (product and credential; a version below the minimum
@@ -41,6 +45,35 @@ async fn read<A: Accounts + Library>(adapter: &A) -> Result<Read, AdapterError> 
     Ok(Read {
         libraries,
         accounts,
+        service_user: None,
+    })
+}
+
+/// Audiobookshelf: its own check first, where a key missing a library or
+/// content right still lists every user (the library listing is then
+/// incomplete by itself); a key of no admin cannot list users at all.
+async fn read_audiobookshelf(
+    adapter: &starr_adapter_audiobookshelf::Audiobookshelf,
+) -> Result<Read, AdapterError> {
+    use starr_adapter_audiobookshelf::CheckError;
+    match adapter.check().await {
+        Ok(_)
+        | Err(
+            CheckError::MissingRights { .. }
+            | CheckError::Adapter(AdapterError::VersionUnsupported { .. }),
+        ) => {}
+        Err(CheckError::Adapter(err)) => return Err(err),
+        Err(other) => return Err(AdapterError::Rejected(other.to_string())),
+    }
+    let libraries = adapter.libraries().await;
+    let (accounts, service_user) = match adapter.account_listing().await {
+        Ok(listing) => (Ok(listing.accounts), listing.service_user),
+        Err(err) => (Err(err), None),
+    };
+    Ok(Read {
+        libraries,
+        accounts,
+        service_user,
     })
 }
 
@@ -185,6 +218,9 @@ async fn scan_one(
         "jellyfin" => read(&starr_adapter_jellyfin::Jellyfin::new(client)).await,
         "emby" => read(&starr_adapter_emby::Emby::new(client)).await,
         "navidrome" => read(&starr_adapter_navidrome::Navidrome::new(client)).await,
+        "audiobookshelf" => {
+            read_audiobookshelf(&starr_adapter_audiobookshelf::Audiobookshelf::new(client)).await
+        }
         _ => {
             return Ok(Scanned::Skipped {
                 target,
@@ -192,9 +228,9 @@ async fn scan_one(
             });
         }
     };
-    let (libraries, accounts) = match result {
-        Ok(read) => (Some(read.libraries), read.accounts),
-        Err(err) => (None, Err(err)),
+    let (libraries, accounts, service_user) = match result {
+        Ok(read) => (Some(read.libraries), read.accounts, read.service_user),
+        Err(err) => (None, Err(err), None),
     };
     // Without a probe nothing was listed: both listings failed alike.
     let probe_failed = libraries.is_none();
@@ -228,7 +264,8 @@ async fn scan_one(
     };
 
     let previous = db.remote_accounts(id).await?;
-    let (scan, mut counts) = plan(&previous, &listing);
+    let (mut scan, mut counts) = plan(&previous, &listing);
+    scan.service_user = service_user;
     counts.libraries = library_count;
     if !db.store_account_scan(id, &scan, now).await? {
         return Ok(Scanned::Skipped {
@@ -304,6 +341,7 @@ fn plan(previous: &[RemoteAccountRow], listing: &Listing<RemoteAccount>) -> (Acc
     };
     let mut scan = AccountScan {
         complete: listing.complete,
+        service_user: None,
         observed: Vec::new(),
         missing: Vec::new(),
     };

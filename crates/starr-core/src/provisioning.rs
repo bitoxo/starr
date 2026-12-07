@@ -664,20 +664,24 @@ fn same_name(a: &str, b: &str) -> bool {
 
 /// The account suggested for an undecided member: equal name ignoring
 /// case, not privileged, ignored or gone, and not owned by anyone (`owned`
-/// tells whether a remote ID is).
+/// tells whether a remote ID is). None when the name is ambiguous: a
+/// service that creates case variants (Audiobookshelf, `Bob` next to
+/// `bob`) or twins lists more than one account of that name, and which of
+/// them the member's login reaches is unknown.
 #[must_use]
 pub fn suggested_account<'a>(
     username: &str,
     accounts: &'a [Observed],
     owned: impl Fn(&str) -> bool,
 ) -> Option<&'a Observed> {
-    accounts.iter().find(|a| {
-        !a.privileged
-            && !a.ignored
-            && !a.gone
-            && !owned(&a.remote_id)
-            && same_name(&a.username, username)
-    })
+    let mut named = accounts
+        .iter()
+        .filter(|a| !a.gone && same_name(&a.username, username));
+    let only = named.next()?;
+    if named.next().is_some() {
+        return None;
+    }
+    (!only.privileged && !only.ignored && !owned(&only.remote_id)).then_some(only)
 }
 
 /// Plan one instance: one entry per member in `members` (with Starr's link
@@ -1119,6 +1123,50 @@ mod tests {
         assert_eq!(got.entries[0].state, State::Undecided { suggestion: None });
         // r3 is owned by mia: not offered to sam.
         assert_eq!(got.entries[1].state, State::Undecided { suggestion: None });
+    }
+
+    #[test]
+    fn an_ambiguous_name_gets_no_suggestion() {
+        // Case variants (Audiobookshelf) or twins: the login reaches one of
+        // them, Starr cannot tell which.
+        for twin in [
+            account("r2", "alex"),
+            Observed {
+                privileged: true,
+                ..account("r2", "ALEX")
+            },
+            Observed {
+                ignored: true,
+                ..account("r2", "Alex")
+            },
+        ] {
+            let accounts = [account("r1", "Alex"), twin, account("r3", "sam")];
+            let got = plan(
+                &complete(&accounts),
+                &[(wanted(1, "alex"), None), (wanted(2, "sam"), None)],
+            );
+            assert_eq!(got.entries[0].state, State::Undecided { suggestion: None });
+            assert_eq!(
+                got.entries[1].state,
+                State::Undecided {
+                    suggestion: Some("r3".to_owned())
+                }
+            );
+        } // A gone twin is no twin.
+        let accounts = [
+            account("r1", "Alex"),
+            Observed {
+                gone: true,
+                ..account("r2", "alex")
+            },
+        ];
+        let got = plan(&complete(&accounts), &[(wanted(1, "alex"), None)]);
+        assert_eq!(
+            got.entries[0].state,
+            State::Undecided {
+                suggestion: Some("r1".to_owned())
+            }
+        );
     }
 
     #[test]

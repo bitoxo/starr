@@ -620,6 +620,7 @@ mod tests {
             id,
             &AccountScan {
                 complete: true,
+                service_user: None,
                 observed: vec![ObservedAccount {
                     remote_id: "r1".into(),
                     username: "Alex".into(),

@@ -2,12 +2,21 @@ import type { AccountPlan, AccountState, ForeignAccount, PlanStep } from '@/api/
 import type { StatusTone } from '@/components/StatusChip'
 
 export type AccountChip =
-  'gone' | 'missing' | 'ignored' | 'admin' | 'locked' | 'lockedByStarr' | 'disabled' | 'enabled'
+  | 'gone'
+  | 'missing'
+  | 'ignored'
+  | 'serviceUser'
+  | 'admin'
+  | 'locked'
+  | 'lockedByStarr'
+  | 'disabled'
+  | 'enabled'
 
 const TONE: Record<AccountChip, StatusTone> = {
   gone: 'bad',
   missing: 'warn',
   ignored: 'neutral',
+  serviceUser: 'info',
   admin: 'warn',
   locked: 'bad',
   lockedByStarr: 'neutral',
@@ -17,9 +26,10 @@ const TONE: Record<AccountChip, StatusTone> = {
 
 /**
  * The state chips of one account, most important first: presence (gone, missing), the admin's
- * decision (ignored), rights (admin), then the server's own flag (locked, disabled or enabled). A
- * server without an off switch (Navidrome) reports every account as enabled; one Starr locked with
- * a random password shows that instead. One derivation for the whole page.
+ * decision (ignored), Starr's own account (the user its API key belongs to), rights (admin), then
+ * the server's own flag (locked, disabled or enabled). A server without an off switch (Navidrome)
+ * reports every account as enabled; one Starr locked with a random password shows that instead.
+ * One derivation for the whole page.
  */
 export function accountChips(
   account: Pick<
@@ -31,12 +41,14 @@ export function accountChips(
     | 'lockedByService'
     | 'lockedByStarr'
     | 'enabled'
+    | 'serviceUser'
   >,
 ): { chip: AccountChip; tone: StatusTone }[] {
   const chips: AccountChip[] = []
   if (account.goneSince) chips.push('gone')
   else if (account.missingRuns > 0) chips.push('missing')
   if (account.ignoredAt) chips.push('ignored')
+  if (account.serviceUser) chips.push('serviceUser')
   if (account.privileged) chips.push('admin')
   if (!account.goneSince) {
     if (account.lockedByService) chips.push('locked')

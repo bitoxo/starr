@@ -1,4 +1,4 @@
-import { CheckIcon, PauseIcon, PlayIcon, ShieldAlertIcon, ZapIcon } from 'lucide-react'
+import { CheckIcon, EyeIcon, PauseIcon, PlayIcon, ShieldAlertIcon, ZapIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -81,6 +81,19 @@ export function AccountWritesPanel({ plan, service }: { plan: AccountPlan; servi
           ? 'approve'
           : null
   const Icon = action === 'goLive' ? ZapIcon : action === 'resume' ? PlayIcon : CheckIcon
+
+  // Accounts Starr only reads (Audiobookshelf): the plan is shown, nothing can go live.
+  if (plan.readOnly) {
+    return (
+      <div className="flex flex-col gap-1.5 border-b border-line px-4 py-3">
+        <WritesControl service={service} variant="full" action={false} />
+        <p className="flex max-w-2xl items-start gap-2 text-sm text-text-2">
+          <EyeIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-text-3" />
+          {t('accounts.writes.readOnly', { name: serviceName })}
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-3 border-b border-line px-4 py-3 md:flex-row md:items-center md:justify-between">
