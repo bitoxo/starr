@@ -1,0 +1,73 @@
+{
+  "libraries": [
+    {
+      "createdAt": 1796635279655,
+      "displayOrder": 1,
+      "folders": [
+        {
+          "addedAt": 1796635279658,
+          "fullPath": "/podcasts",
+          "id": "675ab2a9-85bd-432e-8797-58e9941a8178",
+          "libraryId": "314239eb-2921-448c-88cc-6d23fddc5123"
+        }
+      ],
+      "icon": "database",
+      "id": "314239eb-2921-448c-88cc-6d23fddc5123",
+      "lastScan": 1796635279799,
+      "lastScanVersion": "2.38.0",
+      "lastUpdate": 1796635279799,
+      "mediaType": "podcast",
+      "name": "Podcasts",
+      "provider": "google",
+      "settings": {
+        "autoScanCronExpression": null,
+        "coverAspectRatio": 1,
+        "disableWatcher": false,
+        "markAsFinishedPercentComplete": null,
+        "markAsFinishedTimeRemaining": 10,
+        "podcastSearchRegion": "us"
+      }
+    },
+    {
+      "createdAt": 1796635279666,
+      "displayOrder": 2,
+      "folders": [
+        {
+          "addedAt": 1796635279669,
+          "fullPath": "/books",
+          "id": "f865ac7c-382b-485a-a1c8-426ce7ba72b5",
+          "libraryId": "cff502e7-2762-4add-8398-4f7c1fec74a9"
+        }
+      ],
+      "icon": "database",
+      "id": "cff502e7-2762-4add-8398-4f7c1fec74a9",
+      "lastScan": 1796635279849,
+      "lastScanVersion": "2.38.0",
+      "lastUpdate": 1796635279849,
+      "mediaType": "book",
+      "name": "Audiobooks",
+      "provider": "google",
+      "settings": {
+        "audiobooksOnly": false,
+        "autoScanCronExpression": null,
+        "coverAspectRatio": 1,
+        "disableWatcher": false,
+        "epubsAllowScriptedContent": false,
+        "hideSingleBookSeries": false,
+        "markAsFinishedPercentComplete": null,
+        "markAsFinishedTimeRemaining": 10,
+        "metadataPrecedence": [
+          "folderStructure",
+          "audioMetatags",
+          "nfoFile",
+          "txtFiles",
+          "opfFile",
+          "absMetadata"
+        ],
+        "onlyShowLaterBooksInContinueSeries": false,
+        "skipMatchingMediaWithAsin": false,
+        "skipMatchingMediaWithIsbn": false
+      }
+    }
+  ]
+}

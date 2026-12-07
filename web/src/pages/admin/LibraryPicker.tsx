@@ -3,10 +3,10 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { useScanAccounts } from '@/api/accounts'
 import type { CategoryName, CategorySettings } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
-import { useServiceLibraries, useSetRoleLibraries } from '@/api/libraries'
+import { useRescanLibraries, useServiceLibraries, useSetRoleLibraries } from '@/api/libraries'
+import { useServiceTypes } from '@/api/services'
 import { CategoryDot } from '@/components/CategoryDot'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/dialog'
 import { formatRelative } from '@/lib/format'
 import { serviceErrorKey } from '@/lib/services'
-import { libraryFits } from '@/lib/libraries'
+import { libraryAllowed, libraryFits } from '@/lib/libraries'
 import { showUndoToast } from '@/lib/undo'
 import { cn } from '@/lib/utils'
 
@@ -101,12 +101,20 @@ function LibraryDialog({
   const listedAt = libraries.data?.listedAt
   if (scanSince !== null && listedAt != null && listedAt > scanSince) setScanSince(null)
   const save = useSetRoleLibraries()
-  const scan = useScanAccounts()
+  const scan = useRescanLibraries()
+  // Services without accounts have their libraries listed by the library sync.
+  const types = useServiceTypes().data
+  const withAccounts = types
+    ?.find((type) => type.typeId === consumer.adapterType)
+    ?.capabilities.includes('accounts')
   const [chosen, setChosen] = useState<Set<string>>(
     () => new Set(consumer.libraries.map((l) => l.id)),
   )
   const [failure, setFailure] = useState<string | null>(null)
-  const list = libraries.data?.libraries ?? []
+  const listed = libraries.data?.libraries ?? []
+  // A podcast library never belongs to another category, and so on: not offered.
+  const list = listed.filter((l) => libraryAllowed(category, l.content))
+  const hidden = listed.length - list.length
   // Mapped earlier but no longer listed: kept unless unticked.
   const gone = consumer.libraries.filter((m) => !list.some((l) => l.id === m.id))
   const toggle = (id: string, on: boolean) =>
@@ -140,8 +148,16 @@ function LibraryDialog({
               })}
             </p>
           )}
-          {libraries.isSuccess && list.length === 0 && gone.length === 0 && (
+          {libraries.isSuccess && listed.length === 0 && gone.length === 0 && (
             <p className="text-sm text-text-3">{t('categories.libraries.notListed')}</p>
+          )}
+          {hidden > 0 && (
+            <p className="text-sm text-text-3">
+              {t('categories.libraries.otherTypes', {
+                count: hidden,
+                category: t(`common:categories.${category}`),
+              })}
+            </p>
           )}
 
           {(list.length > 0 || gone.length > 0) && (
@@ -220,9 +236,9 @@ function LibraryDialog({
             <Button
               variant="ghost"
               size="sm"
-              disabled={scan.isPending || scanSince !== null}
+              disabled={scan.isPending || scanSince !== null || types === undefined}
               onClick={() =>
-                scan.mutate(undefined, {
+                scan.mutate(withAccounts ?? true, {
                   onSuccess: () => {
                     setScanSince(new Date().toISOString())
                     toast(t('categories.libraries.scanQueued'))

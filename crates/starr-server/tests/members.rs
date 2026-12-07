@@ -484,6 +484,32 @@ async fn entitlements_are_per_member_and_admin_only() {
 }
 
 #[tokio::test]
+async fn the_profile_lists_only_categories_with_requests() {
+    let w = world().await;
+    let body = json!({ "entitlements": [
+        { "category": "podcasts", "enabled": true, "requestMode": "approval" },
+        { "category": "audiobooks", "enabled": true, "requestMode": "approval" },
+        { "category": "movies", "enabled": true, "requestMode": "approval" },
+    ]});
+    let res = put(&format!("/api/v1/members/{}/entitlements", w.mia.0), body)
+        .cookie(&w.admin)
+        .send(&w.app)
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let me = get("/api/v1/me").cookie(&w.mia.1).send(&w.app).await;
+    let categories: Vec<_> = me.body["entitlements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["category"].as_str().unwrap())
+        .collect();
+    // "What you can request": podcasts and audiobooks have no requests yet.
+    assert!(categories.contains(&"movies"), "{categories:?}");
+    assert!(!categories.contains(&"podcasts"), "{categories:?}");
+    assert!(!categories.contains(&"audiobooks"), "{categories:?}");
+}
+
+#[tokio::test]
 async fn member_detail_says_since_when_nsfw_is_on() {
     let w = world().await;
     let path = format!("/api/v1/members/{}", w.mia.0);

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { z } from 'zod'
 
+import { useRequestableCategories } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
 import {
   defaultEntitlements,
@@ -59,6 +60,7 @@ function matches(member: Member, query: string) {
 
 export default function MembersPage() {
   const { t } = useTranslation(['admin', 'common'])
+  const requestable = useRequestableCategories()
   const [query, setQuery] = useUrlState('q', z.string(), '')
   const [status, setStatus] = useUrlState<string>('status', z.enum(STATUSES), '')
   const [sort, setSort] = useUrlSort({ column: 'member', direction: 'asc' })
@@ -107,7 +109,12 @@ export default function MembersPage() {
       header: t('members.columns.categories'),
       className: 'min-w-56',
       cell: (m) => (
-        <CategoryList entitlements={m.entitlements} empty={t('members.noCategories')} modes />
+        <CategoryList
+          entitlements={m.entitlements}
+          empty={t('members.noCategories')}
+          modes
+          requestable={requestable}
+        />
       ),
     },
     {

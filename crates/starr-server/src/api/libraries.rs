@@ -44,6 +44,8 @@ pub enum LibraryContentDto {
     Series,
     Music,
     Books,
+    /// Audiobookshelf podcast libraries.
+    Podcasts,
     /// Mixed, home videos, … or a type Starr does not know.
     Other,
 }
@@ -55,6 +57,7 @@ impl From<LibraryContent> for LibraryContentDto {
             LibraryContent::Series => Self::Series,
             LibraryContent::Music => Self::Music,
             LibraryContent::Books => Self::Books,
+            LibraryContent::Podcasts => Self::Podcasts,
             LibraryContent::Other => Self::Other,
         }
     }

@@ -1,6 +1,6 @@
 # Security
 
-Starr holds API keys to your Radarr, Sonarr, Lidarr, Whisparr, Jellyfin, Emby and Navidrome, and it is often reachable from the internet. Security reports are the most useful thing you can send.
+Starr holds API keys to your Radarr, Sonarr, Lidarr, Whisparr, Jellyfin, Emby, Navidrome and Audiobookshelf, and it is often reachable from the internet. Security reports are the most useful thing you can send.
 
 ## Reporting a vulnerability
 
@@ -59,7 +59,7 @@ Starr sends no telemetry, has no update check and no analytics. Outbound connect
 
 | Host | When |
 |---|---|
-| The services you connect (Radarr, Sonarr, Lidarr, Whisparr, Jellyfin, Emby, Navidrome) | At the URLs you enter |
+| The services you connect (Radarr, Sonarr, Lidarr, Whisparr, Jellyfin, Emby, Navidrome, Audiobookshelf) | At the URLs you enter |
 | `api.themoviedb.org` | Movies and series: discover, search, details (with a TMDB token you provide) |
 | `image.tmdb.org` | Posters, backdrops and logos for Starr's image proxy |
 | `musicbrainz.org` | Music catalog, about one request per second at most, as MusicBrainz asks |

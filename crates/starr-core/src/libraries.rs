@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::library::MediaLibrary;
+use crate::library::{LibraryContent, MediaLibrary};
 use crate::members::{Category, Entitlement};
 
 /// One library mapped to a category. Both IDs are kept: `id` is what item
@@ -44,6 +44,8 @@ pub enum MappingError {
     Unknown(String),
     #[error("library {library:?} already belongs to {category:?} on this instance")]
     Overlap { library: String, category: Category },
+    #[error("library {0:?} holds another media type than the category")]
+    TypeMismatch(String),
 }
 
 impl MappingError {
@@ -53,6 +55,22 @@ impl MappingError {
         match self {
             Self::Unknown(_) => "categories.library_unknown",
             Self::Overlap { .. } => "categories.library_overlap",
+            Self::TypeMismatch(_) => "categories.library_type_mismatch",
+        }
+    }
+}
+
+/// Whether a library of type `content` may belong to `category`: podcast
+/// libraries only to podcasts, audiobooks only from book libraries
+/// (Audiobookshelf types its libraries). Other categories keep taking any
+/// other type; the admin UI warns about unlikely pairs.
+#[must_use]
+pub fn library_fits(category: Category, content: LibraryContent) -> bool {
+    match category {
+        Category::Podcasts => content == LibraryContent::Podcasts,
+        Category::Audiobooks => content == LibraryContent::Books,
+        Category::Movies | Category::Series | Category::Music | Category::Adult => {
+            content != LibraryContent::Podcasts
         }
     }
 }
@@ -71,7 +89,8 @@ pub struct RoleLibraries<'a> {
 /// grant ID, which the list supplies; an ID the role already maps but the list no
 /// longer has (renamed in Jellyfin, removed, or missing from an incomplete
 /// listing) may stay. An ID another category maps on the same instance
-/// (`others`) is refused.
+/// (`others`) is refused, and so is a listed library of a type the category
+/// cannot hold ([`library_fits`]).
 pub fn validate_mapping(
     category: Category,
     wanted: &[String],
@@ -86,9 +105,11 @@ pub fn validate_mapping(
         if !seen.insert(id) {
             continue;
         }
-        let mapped = listed
-            .iter()
-            .find(|l| l.id == id)
+        let library = listed.iter().find(|l| l.id == id);
+        if library.is_some_and(|l| !library_fits(category, l.content)) {
+            return Err(MappingError::TypeMismatch(id.to_owned()));
+        }
+        let mapped = library
             .and_then(|l| {
                 Some(MappedLibrary {
                     id: l.id.clone(),
@@ -169,7 +190,6 @@ pub fn desired(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::LibraryContent;
     use crate::members::RequestMode;
 
     fn lib(id: &str, grant: &str) -> MappedLibrary {
@@ -279,6 +299,51 @@ mod tests {
             libraries: &adult,
         }];
         assert!(validate_mapping(Category::Movies, &["12".into()], &emby(), &[], &own).is_ok());
+    }
+
+    #[test]
+    fn podcast_and_book_libraries_map_only_to_their_category() {
+        let abs = vec![
+            MediaLibrary {
+                content: LibraryContent::Podcasts,
+                ..listed("p", "p", "Podcasts")
+            },
+            MediaLibrary {
+                content: LibraryContent::Books,
+                ..listed("b", "b", "Audiobooks")
+            },
+        ];
+        let map = |category, id: &str| validate_mapping(category, &[id.into()], &abs, &[], &[]);
+        assert!(map(Category::Podcasts, "p").is_ok());
+        assert!(map(Category::Audiobooks, "b").is_ok());
+        for (category, id) in [
+            (Category::Podcasts, "b"),
+            (Category::Audiobooks, "p"),
+            (Category::Music, "p"),
+            (Category::Movies, "p"),
+        ] {
+            let err = map(category, id).unwrap_err();
+            assert_eq!(
+                err.code(),
+                "categories.library_type_mismatch",
+                "{category:?} {id}"
+            );
+        }
+        // A movies library is no audiobook library either.
+        assert_eq!(
+            validate_mapping(Category::Audiobooks, &["3".into()], &emby(), &[], &[])
+                .unwrap_err()
+                .code(),
+            "categories.library_type_mismatch"
+        );
+        // A mapped library the listing no longer has keeps its place.
+        let current = [lib("gone", "gone")];
+        assert!(
+            validate_mapping(Category::Podcasts, &["gone".into()], &abs, &current, &[]).is_ok()
+        );
+        assert!(library_fits(Category::Podcasts, LibraryContent::Podcasts));
+        assert!(!library_fits(Category::Podcasts, LibraryContent::Other));
+        assert!(library_fits(Category::Movies, LibraryContent::Books));
     }
 
     #[test]

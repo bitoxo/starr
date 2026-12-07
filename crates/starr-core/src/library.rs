@@ -1,5 +1,5 @@
 //! The `Library` capability: read what a consume service (Jellyfin, Emby,
-//! Navidrome; later Audiobookshelf) has in its libraries, and build "open in"
+//! Navidrome, Audiobookshelf) has in its libraries, and build "open in"
 //! links to its web client.
 //!
 //! Rules every implementation follows:
@@ -24,7 +24,11 @@ pub enum LibraryContent {
     Movies,
     Series,
     Music,
+    /// Books and audiobooks (Audiobookshelf `book` libraries; synced only
+    /// for the audiobooks category).
     Books,
+    /// Podcasts (Audiobookshelf `podcast` libraries).
+    Podcasts,
     /// Mixed, home videos, collections, playlists, … (not synced).
     Other,
 }
@@ -53,6 +57,10 @@ pub enum ItemKind {
     Episode,
     /// A music album; keyed by its release-group MBID.
     Album,
+    /// A podcast; keyed by its iTunes ID, else its normalised feed URL.
+    Podcast,
+    /// An audiobook; keyed by its ASIN, else its ISBN.
+    Audiobook,
 }
 
 impl ItemKind {
@@ -65,6 +73,8 @@ impl ItemKind {
             Self::Season => "season",
             Self::Episode => "episode",
             Self::Album => "album",
+            Self::Podcast => "podcast",
+            Self::Audiobook => "audiobook",
         }
     }
 }
@@ -81,6 +91,16 @@ pub struct ProviderIds {
     pub mb_release_group: Option<Uuid>,
     /// `MusicBrainz` MBID of the (album) artist.
     pub mb_artist: Option<Uuid>,
+    /// Apple's podcast ID (podcasts).
+    pub itunes_podcast: Option<u64>,
+    /// SHA-256 (lower-case hex) of the podcast's normalised feed URL
+    /// ([`normalize_feed_url`]). Never the URL itself: private feeds carry
+    /// a per-subscriber secret in their path or query.
+    pub feed_hash: Option<String>,
+    /// Amazon's ASIN, upper case (audiobooks).
+    pub asin: Option<String>,
+    /// ISBN-13, digits only; ISBN-10s are converted ([`normalize_isbn`]).
+    pub isbn: Option<String>,
 }
 
 impl ProviderIds {
@@ -120,7 +140,98 @@ impl ProviderIds {
             && self.imdb.is_none()
             && self.mb_release_group.is_none()
             && self.mb_artist.is_none()
+            && self.itunes_podcast.is_none()
+            && self.feed_hash.is_none()
+            && self.asin.is_none()
+            && self.isbn.is_none()
     }
+}
+
+/// A podcast feed URL in the form Starr compares and keys it by: `http`
+/// and `https` count as one (the scheme is dropped), the host is lower
+/// case, a trailing slash is dropped; path and query stay as they are.
+/// `None` for anything but an absolute http(s) URL with a host.
+#[must_use]
+pub fn normalize_feed_url(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let lower = raw.get(..8).unwrap_or(raw).to_ascii_lowercase();
+    let rest = if lower.starts_with("https://") {
+        raw.get(8..)?
+    } else if lower.starts_with("http://") {
+        raw.get(7..)?
+    } else {
+        return None;
+    };
+    if rest.chars().any(char::is_whitespace) {
+        return None;
+    }
+    let split = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (host, tail) = rest.split_at(split);
+    // No credentials in a key, and a host is required.
+    if host.is_empty() || host.contains('@') {
+        return None;
+    }
+    let tail = tail.split('#').next().unwrap_or_default();
+    let tail = tail.strip_suffix('/').unwrap_or(tail);
+    Some(format!("{}{tail}", host.to_ascii_lowercase()))
+}
+
+/// An ISBN as ISBN-13 digits: hyphens and spaces are dropped, an ISBN-10
+/// (last character may be `X`) becomes its `978` ISBN-13. `None` unless
+/// the check digit fits.
+#[must_use]
+pub fn normalize_isbn(raw: &str) -> Option<String> {
+    let chars: Vec<char> = raw
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, '-' | ' '))
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    let digit = |c: char| c.to_digit(10);
+    match chars.len() {
+        13 => {
+            let digits: Vec<u32> = chars.iter().copied().map(digit).collect::<Option<_>>()?;
+            let body: [u32; 12] = digits.get(..12)?.try_into().ok()?;
+            (isbn13_check(&body) == *digits.get(12)?).then(|| chars.iter().collect())
+        }
+        10 => {
+            let mut sum = 0;
+            for (i, c) in chars.iter().enumerate() {
+                let value = match (i, c) {
+                    (9, 'X') => 10,
+                    _ => digit(*c)?,
+                };
+                sum += value * (10 - u32::try_from(i).ok()?);
+            }
+            if sum % 11 != 0 {
+                return None;
+            }
+            let mut body = [9, 7, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+            for (slot, c) in body.iter_mut().skip(3).zip(&chars) {
+                *slot = digit(*c)?;
+            }
+            let mut out: String = body.iter().map(ToString::to_string).collect();
+            out.push_str(&isbn13_check(&body).to_string());
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
+fn isbn13_check(body: &[u32; 12]) -> u32 {
+    let sum: u32 = body
+        .iter()
+        .enumerate()
+        .map(|(i, d)| if i % 2 == 0 { *d } else { d * 3 })
+        .sum();
+    (10 - sum % 10) % 10
+}
+
+/// An ASIN: ten ASCII letters or digits, upper case.
+#[must_use]
+pub fn normalize_asin(raw: &str) -> Option<String> {
+    let value = raw.trim().to_ascii_uppercase();
+    (value.len() == 10 && value.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(value)
 }
 
 fn positive(value: &str) -> Option<u32> {
@@ -216,6 +327,23 @@ impl InventoryKey {
                 .or_else(|| ids.tmdb.map(|id| format!("series:tmdb:{id}")))
                 .or_else(|| ids.imdb.as_ref().map(|id| format!("series:imdb:{id}"))),
             ItemKind::Album => ids.mb_release_group.map(|id| format!("album:mbrg:{id}")),
+            ItemKind::Podcast => ids
+                .itunes_podcast
+                .map(|id| format!("podcast:itunes:{id}"))
+                .or_else(|| {
+                    ids.feed_hash
+                        .as_ref()
+                        .map(|hash| format!("podcast:feed:{hash}"))
+                }),
+            ItemKind::Audiobook => ids
+                .asin
+                .as_ref()
+                .map(|asin| format!("audiobook:asin:{asin}"))
+                .or_else(|| {
+                    ids.isbn
+                        .as_ref()
+                        .map(|isbn| format!("audiobook:isbn:{isbn}"))
+                }),
             ItemKind::Season | ItemKind::Episode => None,
         };
         key.map(Self)
@@ -433,6 +561,115 @@ mod tests {
         // Video kinds never key by music ids.
         assert_eq!(InventoryKey::of(ItemKind::Movie, &artist_only), None);
         assert_eq!(ItemKind::Album.as_str(), "album");
+    }
+
+    #[test]
+    fn podcasts_and_audiobooks_are_keyed_by_their_ids() {
+        let key = |kind, ids: &ProviderIds| InventoryKey::of(kind, ids).map(|k| k.to_string());
+        let podcast = ProviderIds {
+            itunes_podcast: Some(1_000_000_001),
+            feed_hash: Some("ab12".into()),
+            ..ProviderIds::default()
+        };
+        assert_eq!(
+            key(ItemKind::Podcast, &podcast).as_deref(),
+            Some("podcast:itunes:1000000001")
+        );
+        let feed_only = ProviderIds {
+            itunes_podcast: None,
+            ..podcast.clone()
+        };
+        assert_eq!(
+            key(ItemKind::Podcast, &feed_only).as_deref(),
+            Some("podcast:feed:ab12")
+        );
+        let book = ProviderIds {
+            asin: Some("B000000001".into()),
+            isbn: Some("9780000000002".into()),
+            ..ProviderIds::default()
+        };
+        assert_eq!(
+            key(ItemKind::Audiobook, &book).as_deref(),
+            Some("audiobook:asin:B000000001")
+        );
+        let isbn_only = ProviderIds {
+            asin: None,
+            ..book.clone()
+        };
+        assert_eq!(
+            key(ItemKind::Audiobook, &isbn_only).as_deref(),
+            Some("audiobook:isbn:9780000000002")
+        );
+        // Never by another kind's IDs, never by title.
+        assert_eq!(key(ItemKind::Podcast, &book), None);
+        assert_eq!(key(ItemKind::Audiobook, &podcast), None);
+        assert_eq!(key(ItemKind::Movie, &podcast), None);
+        assert!(!podcast.is_empty() && !book.is_empty());
+        assert_eq!(ItemKind::Podcast.as_str(), "podcast");
+        assert_eq!(ItemKind::Audiobook.as_str(), "audiobook");
+    }
+
+    #[test]
+    fn feed_urls_are_normalised() {
+        let n = normalize_feed_url;
+        assert_eq!(
+            n(" HTTPS://Feeds.Example.com/Show/feed.xml/ ").as_deref(),
+            Some("feeds.example.com/Show/feed.xml")
+        );
+        assert_eq!(
+            n("http://feeds.example.com/a"),
+            n("https://feeds.example.com/a")
+        );
+        assert_eq!(
+            n("https://feeds.example.com/a?id=7#top").as_deref(),
+            Some("feeds.example.com/a?id=7")
+        );
+        assert_eq!(
+            n("https://FEEDS.example.com").as_deref(),
+            Some("feeds.example.com")
+        );
+        for bad in [
+            "",
+            "feeds.example.com/a",
+            "ftp://x/a",
+            "https://",
+            "https://u:p@x/a",
+            "https://x/a b",
+        ] {
+            assert_eq!(n(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn isbns_and_asins_are_normalised() {
+        assert_eq!(
+            normalize_isbn("978-0-306-40615-7").as_deref(),
+            Some("9780306406157")
+        );
+        // ISBN-10 → ISBN-13 with a new check digit.
+        assert_eq!(
+            normalize_isbn("0-306-40615-2").as_deref(),
+            Some("9780306406157")
+        );
+        assert_eq!(
+            normalize_isbn("0 8044 2957 x").as_deref(),
+            Some("9780804429573")
+        );
+        for bad in [
+            "",
+            "978-0-306-40615-8",
+            "0-306-40615-3",
+            "12345",
+            "97803064061X7",
+        ] {
+            assert_eq!(normalize_isbn(bad), None, "{bad:?}");
+        }
+        assert_eq!(
+            normalize_asin(" b000000001 ").as_deref(),
+            Some("B000000001")
+        );
+        assert_eq!(normalize_asin("B00000001"), None);
+        assert_eq!(normalize_asin("B00000000-"), None);
     }
 
     #[test]

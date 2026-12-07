@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ok, renderWithProviders } from '@/test/render'
+import { CATEGORY_FLOWS, ok, renderWithProviders } from '@/test/render'
 
 import MembersPage from './MembersPage'
 
@@ -37,7 +37,9 @@ function names() {
 describe('Members', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    api.GET.mockResolvedValue(ok(MEMBERS))
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/categories' ? CATEGORY_FLOWS : MEMBERS)),
+    )
   })
 
   it('reads search, status and sort from the URL and clears them in one go', async () => {

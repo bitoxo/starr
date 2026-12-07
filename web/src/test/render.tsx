@@ -47,3 +47,14 @@ export function ok<T>(data: T, status = 200) {
 export function fail(code: string, status: number) {
   return { data: undefined, error: { code }, response: new Response(null, { status }) }
 }
+
+/**
+ * `GET /api/v1/categories` as far as request modes need it: every category, with requests except
+ * podcasts and audiobooks (as the server says today).
+ */
+export const CATEGORY_FLOWS = (
+  ['movies', 'series', 'music', 'adult', 'podcasts', 'audiobooks'] as const
+).map((category) => ({
+  category,
+  requestFlow: category !== 'podcasts' && category !== 'audiobooks',
+}))

@@ -570,6 +570,30 @@ async fn enqueue_now(state: &AppState, kind: JobKind) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Queue `inventory.sync` for one instance only (deduplicated per instance).
+async fn enqueue_instance_sync(state: &AppState, service_id: i64) -> Result<(), ApiError> {
+    let now = chrono::Utc::now();
+    let kind = JobKind::InventorySync;
+    let key = format!("{}:instance:{service_id}", kind.unique_key());
+    let payload = json!({ "instanceId": service_id }).to_string();
+    state
+        .db
+        .enqueue_job(
+            &NewJob {
+                kind: kind.name(),
+                payload: &payload,
+                unique_key: Some(&key),
+                trigger: Trigger::Manual,
+                run_after: now,
+                max_attempts: kind.spec().max_attempts,
+            },
+            now,
+        )
+        .await?;
+    state.wake.notify_one();
+    Ok(())
+}
+
 /// Give a service a role in a category. The first catalog becomes the
 /// default; a second source is refused (switch it with `PUT .../source`).
 #[utoipa::path(post, path = "/api/v1/categories/{category}/roles", tag = "categories",
@@ -615,6 +639,10 @@ pub async fn add_role(
     .await?;
     if kind == RoleKind::Consume {
         super::service_accounts::accounts_changed(&state).await?;
+        // Read what this instance holds for the category now; for services
+        // without accounts this also lists the libraries to map. Its own
+        // job, so a sync already running cannot swallow it.
+        enqueue_instance_sync(&state, body.service_id).await?;
     }
     if kind == RoleKind::Source {
         // Settings kept for this instance come back; its lists check them.
@@ -1115,7 +1143,7 @@ async fn validate_source_settings(
     responses(
         (status = 200, body = CategorySettings),
         (status = 404, body = ErrorBody, description = "`categories.not_found`, `categories.role_not_found`"),
-        (status = 422, body = ErrorBody, description = "`categories.not_a_consumer`, `categories.library_unknown` (not in the instance's last library listing; scan again), `categories.library_overlap` (another category has it on this instance), `validation.too_many`"),
+        (status = 422, body = ErrorBody, description = "`categories.not_a_consumer`, `categories.library_unknown` (not in the instance's last library listing; scan again), `categories.library_overlap` (another category has it on this instance), `categories.library_type_mismatch` (podcast libraries belong to podcasts only, book libraries to audiobooks only), `validation.too_many`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
         (status = 500, body = ErrorBody),

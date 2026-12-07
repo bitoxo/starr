@@ -407,3 +407,203 @@ async fn navidrome_albums_and_libraries_are_read_with_one_login() {
         "{requests:?}"
     );
 }
+
+fn abs_fixture(name: &str) -> Value {
+    let text = std::fs::read_to_string(format!(
+        "{}/../adapters/audiobookshelf/fixtures/2.38.0/recorded/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
+const ABS_KEY: &str = "abs-api-key";
+
+/// An Audiobookshelf answering as recorded, one page per library.
+async fn fake_audiobookshelf() -> MockServer {
+    let server = MockServer::start().await;
+    let bearer = format!("Bearer {ABS_KEY}");
+    Mock::given(path("/status"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(abs_fixture("status")))
+        .mount(&server)
+        .await;
+    for (route, body) in [
+        ("/api/me".to_owned(), abs_fixture("me_admin")),
+        ("/api/libraries".to_owned(), abs_fixture("libraries")),
+    ] {
+        Mock::given(path(route))
+            .and(header("authorization", bearer.as_str()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+    }
+    let libraries = abs_fixture("libraries");
+    for library in libraries["libraries"].as_array().unwrap() {
+        let id = library["id"].as_str().unwrap();
+        let name = if library["mediaType"] == "podcast" {
+            "podcasts"
+        } else {
+            "books"
+        };
+        let mut all = abs_fixture(&format!("items_{name}_page0"));
+        let more = abs_fixture(&format!("items_{name}_page1"))["results"].clone();
+        all["results"]
+            .as_array_mut()
+            .unwrap()
+            .extend(more.as_array().unwrap().iter().cloned());
+        Mock::given(path(format!("/api/libraries/{id}/items")))
+            .and(header("authorization", bearer.as_str()))
+            .and(wiremock::matchers::query_param("page", "0"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(all))
+            .mount(&server)
+            .await;
+    }
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    server
+}
+
+#[tokio::test]
+async fn audiobookshelf_libraries_are_read_per_watching_category() {
+    use starr_core::members::Category;
+    let db = Database::open_in_memory().await.unwrap();
+    let server = fake_audiobookshelf().await;
+    let jobs = SystemJobs::new(CredentialKey::ephemeral());
+    let id = add(&db, &jobs, "audiobookshelf", &server.uri(), ABS_KEY).await;
+
+    watch_for(&db, Category::Podcasts, id).await;
+    let report = jobs.run(JobKind::InventorySync, ctx(&db)).await.unwrap();
+    assert!(
+        matches!(report.expectation(), Expectation::Met(_)),
+        "{report:?}"
+    );
+    let keys = |rows: Vec<starr_db::inventory::InventoryRow>| -> Vec<(String, String)> {
+        rows.into_iter().map(|r| (r.kind, r.natural_key)).collect()
+    };
+    assert_eq!(
+        keys(db.inventory(id).await.unwrap()),
+        [
+            (
+                "podcast".to_owned(),
+                format!(
+                    "podcast:feed:{}",
+                    starr_adapter_audiobookshelf::feed_hash(
+                        "https://feeds.example.com/placeholder-two"
+                    )
+                    .unwrap()
+                )
+            ),
+            ("podcast".to_owned(), "podcast:itunes:1000000001".to_owned()),
+        ],
+        "podcasts only: no category reads the book library yet"
+    );
+    // No accounts yet: the sync keeps the library list the admin maps.
+    let listed: Vec<_> = db
+        .service_libraries(id)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|l| (l.library.name, l.library.content))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (
+                "Audiobooks".to_owned(),
+                starr_core::library::LibraryContent::Books
+            ),
+            (
+                "Podcasts".to_owned(),
+                starr_core::library::LibraryContent::Podcasts
+            ),
+        ]
+    );
+
+    watch_for(&db, Category::Audiobooks, id).await;
+    let report = jobs.run(JobKind::InventorySync, ctx(&db)).await.unwrap();
+    assert!(
+        matches!(report.expectation(), Expectation::Met(_)),
+        "{report:?}"
+    );
+    // The book without ASIN or ISBN is unmatched, never kept by title.
+    assert_eq!(report.counter("unmatched"), Some(1));
+    let rows = db.inventory(id).await.unwrap();
+    let books: Vec<_> = rows
+        .iter()
+        .filter(|r| r.kind == "audiobook")
+        .map(|r| {
+            (
+                r.natural_key.as_str(),
+                r.title.as_str(),
+                r.server_id.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        books,
+        [
+            ("audiobook:asin:B000000001", "Placeholder Book One", None),
+            ("audiobook:isbn:9780000000002", "Placeholder Book Two", None),
+        ]
+    );
+    // Only reads, and never with the key in a URL.
+    for request in server.received_requests().await.unwrap() {
+        assert_eq!(request.method.as_str(), "GET");
+        assert!(!request.url.as_str().contains(ABS_KEY));
+    }
+}
+
+#[tokio::test]
+async fn an_audiobookshelf_key_without_every_right_never_lists_completely() {
+    use starr_core::members::Category;
+    let db = Database::open_in_memory().await.unwrap();
+    let server = MockServer::start().await;
+    let mut me = abs_fixture("me_admin");
+    me["permissions"]["accessExplicitContent"] = json!(false);
+    Mock::given(path("/api/me"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(me))
+        .mount(&server)
+        .await;
+    Mock::given(path("/api/libraries"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"libraries": []})))
+        .mount(&server)
+        .await;
+    let jobs = SystemJobs::new(CredentialKey::ephemeral());
+    let id = add(&db, &jobs, "audiobookshelf", &server.uri(), ABS_KEY).await;
+    watch_for(&db, Category::Podcasts, id).await;
+    let report = jobs.run(JobKind::InventorySync, ctx(&db)).await.unwrap();
+    assert!(
+        matches!(report.expectation(), Expectation::Unmet(_)),
+        "{report:?}"
+    );
+    assert_eq!(report.counter("incomplete"), Some(1));
+}
+
+#[tokio::test]
+async fn audiobookshelf_libraries_stay_listed_when_their_items_fail() {
+    use starr_core::members::Category;
+    let db = Database::open_in_memory().await.unwrap();
+    let server = fake_audiobookshelf().await;
+    Mock::given(wiremock::matchers::path_regex(
+        "^/api/libraries/[^/]+/items$",
+    ))
+    .respond_with(ResponseTemplate::new(500))
+    .with_priority(1)
+    .mount(&server)
+    .await;
+    let jobs = SystemJobs::new(CredentialKey::ephemeral());
+    let id = add(&db, &jobs, "audiobookshelf", &server.uri(), ABS_KEY).await;
+    watch_for(&db, Category::Podcasts, id).await;
+
+    let report = jobs.run(JobKind::InventorySync, ctx(&db)).await.unwrap();
+    assert!(
+        matches!(report.expectation(), Expectation::Unmet(_)),
+        "{report:?}"
+    );
+    // The admin can still map libraries: the list was stored before the
+    // items failed.
+    assert_eq!(db.service_libraries(id).await.unwrap().len(), 2);
+    assert_eq!(db.inventory(id).await.unwrap().len(), 0);
+}

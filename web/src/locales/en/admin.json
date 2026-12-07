@@ -140,6 +140,7 @@
       "baseUrlHintMusicBrainz": "MusicBrainz's address; keep the default unless you run a mirror. Lists come from ListenBrainz, covers from the Cover Art Archive.",
       "noKeyMusicBrainz": "MusicBrainz needs no key. Starr identifies itself as “Starr/version ( https://github.com/bitoxo/starr )” and sends nothing about you; it keeps to one request per second.",
       "apiKeyHintLibrary": "Jellyfin: Dashboard → API Keys. Emby: Settings → API Keys. Starr only reads libraries with it. Stored encrypted; never shown again.",
+      "apiKeyHintAudiobookshelf": "Create an Audiobookshelf user of type Admin for Starr (not root) that can access all libraries, all tags and explicit content, then Settings → API Keys → add an active key for it. The key is shown once. Starr only reads libraries with it for now. Stored encrypted; never shown again.",
       "username": "Admin username",
       "usernameHint": "Navidrome has no API keys: Starr signs in as an administrator (a dedicated “starr” admin is best) and only reads libraries and albums. Stored encrypted.",
       "loginKeep": "Leave username and password empty to keep the current login.",
@@ -212,7 +213,12 @@
       "validation_stashdb_not_read_only": "This StashDB account can do more than read. Use a read-only StashDB account.",
       "validation_api_key_refused": "The service refused this key.",
       "services_check_unavailable": "Starr could not reach the service to check the key. Check the URL and try again.",
-      "validation_credential_required_for_new_origin": "This URL points to another server. Enter its API key (or login) again: Starr never sends the stored one to a new server."
+      "validation_credential_required_for_new_origin": "This URL points to another server. Enter its API key (or login) again: Starr never sends the stored one to a new server.",
+      "key_not_admin": "This API key belongs to a user who is no admin. Create the key for an admin user.",
+      "key_rights_missing": "The key's user cannot see everything, so Starr treats listings as incomplete. Give it access to all libraries, all tags and explicit content."
+    },
+    "notices": {
+      "audiobookshelf_access_fixes": "Update to 2.38.0 or newer: it fixes access-control bugs."
     },
     "capability": {
       "metadata": "metadata",
@@ -529,7 +535,7 @@
       "catalogHint": "Discover, search and metadata. The default is the one members see.",
       "source": "Source",
       "sourceHint": "Approved requests go here. One per category.",
-      "consume": "Watch in",
+      "consume": "Open in",
       "consumeHint": "Where members open what is available.",
       "default": "Default",
       "makeDefault": "Make default",
@@ -541,12 +547,13 @@
       "add": {
         "catalog": "Add a catalog",
         "source": "Set the source",
-        "consume": "Add a service to watch in"
+        "consume": "Add a media server"
       },
       "noCandidates": {
         "catalog": "No further catalog connected. Add TMDB (movies, series) or MusicBrainz (music) under Services.",
         "source": "No suitable source connected. Add Radarr (movies), Sonarr (series), Lidarr (music) or Whisparr v3 (NSFW) under Services.",
-        "consume": "No Jellyfin or Emby connected. Add one under Services to show members where to watch.",
+        "consume": "No suitable media server connected. Add one under Services to show members where to watch or listen.",
+        "consumeOf": "No {{types}} connected. Add one under Services to show members where to watch or listen.",
         "notServedYet": "No service can serve {{category}} yet. You can already switch it on and grant it to members; they see nothing new until a service serves it."
       },
       "noPublicUrl": "No public URL: members get no \"Open in\" link here. Set one under Services."
@@ -715,6 +722,8 @@
       "listedAt": "Listed {{when}}",
       "scan": "Scan again",
       "scanQueued": "Scan queued. The list updates when it is done.",
+      "otherTypes_one": "{{count}} library of another type is not shown: it cannot hold {{category}}.",
+      "otherTypes_other": "{{count}} libraries of another type are not shown: they cannot hold {{category}}.",
       "save": "Save libraries",
       "saved": "Libraries saved",
       "content": {
@@ -722,6 +731,7 @@
         "series": "Shows",
         "music": "Music",
         "books": "Books",
+        "podcasts": "Podcasts",
         "other": "Mixed or other"
       }
     },

@@ -1,0 +1,62 @@
+{
+  "collapseseries": false,
+  "include": "",
+  "limit": 2,
+  "mediaType": "book",
+  "minified": false,
+  "offset": 2,
+  "page": 1,
+  "results": [
+    {
+      "addedAt": 1796635279731,
+      "birthtimeMs": 1796635113753,
+      "ctimeMs": 1796635114977,
+      "folderId": "f865ac7c-382b-485a-a1c8-426ce7ba72b5",
+      "id": "ad3374f6-fa24-43cd-beb9-f0843a219878",
+      "ino": "445",
+      "isFile": false,
+      "isInvalid": false,
+      "isMissing": false,
+      "libraryId": "cff502e7-2762-4add-8398-4f7c1fec74a9",
+      "media": {
+        "coverPath": null,
+        "duration": 3.023991,
+        "id": "7c8b3aad-d64b-446c-b56c-d1c53b73c9ff",
+        "metadata": {
+          "abridged": false,
+          "asin": null,
+          "authorName": "Author C",
+          "authorNameLF": "C, Author",
+          "description": null,
+          "explicit": false,
+          "genres": [],
+          "isbn": null,
+          "language": null,
+          "narratorName": "",
+          "publishedDate": null,
+          "publishedYear": null,
+          "publisher": null,
+          "seriesName": "",
+          "subtitle": null,
+          "title": "Placeholder Book Three",
+          "titleIgnorePrefix": "Placeholder Book Three"
+        },
+        "numAudioFiles": 1,
+        "numChapters": 0,
+        "numTracks": 1,
+        "size": 3269,
+        "tags": []
+      },
+      "mediaType": "book",
+      "mtimeMs": 1796635114977,
+      "numFiles": 1,
+      "oldLibraryItemId": null,
+      "path": "/books/Author C/Placeholder Book Three",
+      "relPath": "Author C/Placeholder Book Three",
+      "size": 3269,
+      "updatedAt": 1796635279731
+    }
+  ],
+  "sortDesc": false,
+  "total": 3
+}

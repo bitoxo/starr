@@ -22,6 +22,12 @@ use crate::{JobContext, JobError, adapters};
 /// Error codes of failures on Starr's side (next to the adapter taxonomy).
 pub const CODE_CREDENTIALS_UNREADABLE: &str = "credentials_unreadable";
 pub const CODE_ADAPTER_UNKNOWN: &str = "adapter_unknown";
+/// The key works, but its user is no admin in the service.
+pub const CODE_KEY_NOT_ADMIN: &str = "key_not_admin";
+/// The key works, but its user lacks rights, so Starr would see only part
+/// of the service's libraries (Audiobookshelf: all libraries, all tags,
+/// explicit content); the detail names the missing ones.
+pub const CODE_KEY_RIGHTS_MISSING: &str = "key_rights_missing";
 
 /// A failed check: taxonomy code, operator detail, version if one was seen.
 pub(crate) struct Failure {
@@ -49,6 +55,23 @@ impl From<AdapterError> for Failure {
         };
         Self {
             code: err.code(),
+            detail: err.to_string(),
+            version,
+        }
+    }
+}
+
+impl From<starr_adapter_audiobookshelf::CheckError> for Failure {
+    fn from(err: starr_adapter_audiobookshelf::CheckError) -> Self {
+        use starr_adapter_audiobookshelf::CheckError;
+        let version = err.version().map(|v| v.to_string());
+        let code = match &err {
+            CheckError::Adapter(adapter) => adapter.code(),
+            CheckError::NotAdmin { .. } => CODE_KEY_NOT_ADMIN,
+            CheckError::MissingRights { .. } => CODE_KEY_RIGHTS_MISSING,
+        };
+        Self {
+            code,
             detail: err.to_string(),
             version,
         }

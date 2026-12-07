@@ -202,6 +202,7 @@ Then use `image: starr:0.5.1`. Expect a few minutes and several GB of build cach
 | Jellyfin | availability, "Open in", accounts | 10.11 |
 | Emby | availability, "Open in", accounts | 4.10 |
 | Navidrome | availability, "Open in", accounts | 0.58 |
+| Audiobookshelf | podcast and audiobook libraries (accounts follow) | 2.26 |
 | TMDB, MusicBrainz, StashDB | catalogs | |
 | Email, Discord, webhooks | notifications | |
 

@@ -10,7 +10,6 @@ import {
   type CategorySettings,
   type RoleKind,
   type SourceSwitchPreview,
-  NOT_SERVED_YET,
   fetchSourceSwitchPreview,
   mediaKindOf,
   useAddRole,
@@ -38,7 +37,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
-import { formatDateTime } from '@/lib/format'
+import { formatDateTime, formatOrList } from '@/lib/format'
 import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
@@ -389,6 +388,12 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
   }
   const pick = (kind: RoleKind, taken: number[]) =>
     candidates(services, types, category, kind, taken)
+  // The kinds of service members could watch or listen in for this category.
+  const consumeTypes = types
+    .filter(
+      (ty) => ty.capabilities.includes(CAPABILITY.consume) && ty.categories.includes(category),
+    )
+    .map((ty) => ty.displayName)
   const source = settings.source
   const serviceOf = (id: number) => services.find((s) => s.id === id)
   const sourceService = source ? serviceOf(source.serviceId) : undefined
@@ -501,9 +506,13 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
         <AddRole
           kind="consume"
           empty={
-            NOT_SERVED_YET.includes(category)
-              ? t('categories.roles.noCandidates.notServedYet', { category: categoryName })
-              : undefined
+            types.length === 0
+              ? undefined
+              : consumeTypes.length === 0
+                ? t('categories.roles.noCandidates.notServedYet', { category: categoryName })
+                : t('categories.roles.noCandidates.consumeOf', {
+                    types: formatOrList(consumeTypes),
+                  })
           }
           hasItems={settings.consumers.length > 0}
           options={pick(

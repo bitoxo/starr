@@ -22,7 +22,8 @@ pub struct Profile {
     username: String,
     display_name: String,
     email: Option<String>,
-    /// What the member may request, one entry per category. Read-only here.
+    /// What the member may request, one entry per category that has
+    /// requests (podcasts and audiobooks have none yet). Read-only here.
     entitlements: Vec<EntitlementDto>,
 }
 
@@ -56,7 +57,10 @@ async fn profile(state: &AppState, session: &Session) -> Result<Profile, ApiErro
         .entitlements(member.id)
         .await?
         .into_iter()
-        .filter(|e| starr_core::categories::category_visible(e.category, adult))
+        .filter(|e| {
+            starr_core::categories::category_visible(e.category, adult)
+                && starr_core::categories::has_request_flow(e.category)
+        })
         .collect();
     Ok(Profile {
         entitlements: to_dtos(entitlements),

@@ -546,6 +546,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn podcasts_and_audiobooks_are_stored_under_their_own_keys() {
+        let db = Database::open_in_memory().await.unwrap();
+        let id = instance(&db).await;
+        let item = |key: &str, kind: &str| InventoryRow {
+            kind: kind.to_owned(),
+            tmdb_id: None,
+            tvdb_id: None,
+            imdb_id: None,
+            seasons: BTreeMap::new(),
+            ..row(key)
+        };
+        let rows = [
+            item("audiobook:asin:B000000001", "audiobook"),
+            item("audiobook:isbn:9780000000002", "audiobook"),
+            item("podcast:feed:0f1e2d", "podcast"),
+            item("podcast:itunes:1000000001", "podcast"),
+        ];
+        assert!(db.store_inventory(id, &rows).await.unwrap());
+        assert_eq!(db.inventory(id).await.unwrap(), rows.to_vec());
+        // A kind only under its own key prefix.
+        for (key, kind) in [
+            ("podcast:itunes:1", "audiobook"),
+            ("audiobook:asin:B000000001", "podcast"),
+            ("movie:tmdb:1", "podcast"),
+        ] {
+            assert!(
+                db.store_inventory(id, &[item(key, kind)]).await.is_err(),
+                "{key} {kind}"
+            );
+        }
+        // Episode or track counts are not stored for them.
+        let counted = InventoryRow {
+            tracks: Some(2),
+            ..item("podcast:itunes:2", "podcast")
+        };
+        assert!(db.store_inventory(id, &[counted]).await.is_err());
+    }
+
+    #[tokio::test]
     async fn rows_of_a_removed_instance_are_not_stored_and_go_with_it() {
         let db = Database::open_in_memory().await.unwrap();
         let id = instance(&db).await;

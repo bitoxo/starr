@@ -4131,7 +4131,7 @@ export interface components {
      * @description What a library holds, as the service reports its type.
      * @enum {string}
      */
-    LibraryContent: 'movies' | 'series' | 'music' | 'books' | 'other'
+    LibraryContent: 'movies' | 'series' | 'music' | 'books' | 'podcasts' | 'other'
     /** @description One library of an instance. */
     LibraryDto: {
       category?: components['schemas']['Category'] | null
@@ -4993,7 +4993,10 @@ export interface components {
     Profile: {
       displayName: string
       email?: string | null
-      /** @description What the member may request, one entry per category. Read-only here. */
+      /**
+       * @description What the member may request, one entry per category that has
+       *     requests (podcasts and audiobooks have none yet). Read-only here.
+       */
       entitlements: components['schemas']['Entitlement'][]
       username: string
     }
@@ -5336,11 +5339,19 @@ export interface components {
       /**
        * @description Error code of the last check (`credentials_invalid`, `transient`,
        *     `throttled`, `not_found`, `rejected`, `version_unsupported`,
-       *     `unknown`, `credentials_unreadable`, `adapter_unknown`); absent when
-       *     it succeeded.
+       *     `unknown`, `credentials_unreadable`, `adapter_unknown`,
+       *     `key_not_admin` (the key's user is no admin there), `key_rights_missing`
+       *     (the key's user cannot see every library, tag or explicit item));
+       *     absent when it succeeded.
        */
       lastError?: string | null
       name: string
+      /**
+       * @description What the admin should know about the detected version, as codes:
+       *     `audiobookshelf_access_fixes` (older than 2.38.0, which fixed access
+       *     control). Empty for most.
+       */
+      notices: string[]
       /**
        * @description Address members reach the service's web client at, for "open in"
        *     links (Jellyfin, Emby); absent: links use `baseUrl`.
@@ -8742,7 +8753,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `categories.not_a_consumer`, `categories.library_unknown` (not in the instance's last library listing; scan again), `categories.library_overlap` (another category has it on this instance), `validation.too_many` */
+      /** @description `categories.not_a_consumer`, `categories.library_unknown` (not in the instance's last library listing; scan again), `categories.library_overlap` (another category has it on this instance), `categories.library_type_mismatch` (podcast libraries belong to podcasts only, book libraries to audiobooks only), `validation.too_many` */
       422: {
         headers: {
           [name: string]: unknown

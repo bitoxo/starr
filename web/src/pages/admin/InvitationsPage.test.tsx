@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ok, renderWithProviders } from '@/test/render'
+import { CATEGORY_FLOWS, ok, renderWithProviders } from '@/test/render'
 
 import InvitationsPage from './InvitationsPage'
 
@@ -55,7 +55,9 @@ describe('Invitations', () => {
   })
 
   it('still warns when only categories without requests are switched on', async () => {
-    api.GET.mockResolvedValue(ok([]))
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/categories' ? CATEGORY_FLOWS : [])),
+    )
     renderWithProviders(<InvitationsPage />, { path: '/admin/people/invitations' })
     fireEvent.click((await screen.findAllByRole('button', { name: 'Create invitation' }))[0])
     const dialog = await screen.findByRole('dialog')

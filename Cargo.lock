@@ -3250,6 +3250,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
+name = "starr-adapter-audiobookshelf"
+version = "0.5.1"
+dependencies = [
+ "secrecy",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "starr-adapter-kit",
+ "starr-core",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "wiremock",
+]
+
+[[package]]
 name = "starr-adapter-emby"
 version = "0.5.1"
 dependencies = [
@@ -3512,6 +3529,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "sqlx",
+ "starr-adapter-audiobookshelf",
  "starr-adapter-emby",
  "starr-adapter-jellyfin",
  "starr-adapter-kit",

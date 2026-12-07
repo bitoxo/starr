@@ -41,6 +41,7 @@ pub const fn content_name(content: LibraryContent) -> &'static str {
         LibraryContent::Series => "series",
         LibraryContent::Music => "music",
         LibraryContent::Books => "books",
+        LibraryContent::Podcasts => "podcasts",
         LibraryContent::Other => "other",
     }
 }
@@ -53,6 +54,7 @@ fn parse_content(raw: &str) -> LibraryContent {
         "series" => LibraryContent::Series,
         "music" => LibraryContent::Music,
         "books" => LibraryContent::Books,
+        "podcasts" => LibraryContent::Podcasts,
         _ => LibraryContent::Other,
     }
 }
@@ -467,7 +469,7 @@ mod tests {
         sqlx::query(
             "INSERT INTO service_library (service_instance_id, library_id, grant_id, name, content,
                  first_seen, last_seen)
-             VALUES (?, '1', 'g', 'Podcasts', 'podcasts', '2026-11-01T00:00:00.000Z',
+             VALUES (?, '1', 'g', 'Comics', 'comics', '2026-11-01T00:00:00.000Z',
                  '2026-11-01T00:00:00.000Z')",
         )
         .bind(id)
