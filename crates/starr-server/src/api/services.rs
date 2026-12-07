@@ -55,9 +55,15 @@ pub struct Service {
     last_check_at: Option<DateTime<Utc>>,
     /// Error code of the last check (`credentials_invalid`, `transient`,
     /// `throttled`, `not_found`, `rejected`, `version_unsupported`,
-    /// `unknown`, `credentials_unreadable`, `adapter_unknown`); absent when
-    /// it succeeded.
+    /// `unknown`, `credentials_unreadable`, `adapter_unknown`,
+    /// `key_not_admin` (the key's user is no admin there), `key_rights_missing`
+    /// (the key's user cannot see every library, tag or explicit item));
+    /// absent when it succeeded.
     last_error: Option<String>,
+    /// What the admin should know about the detected version, as codes:
+    /// `audiobookshelf_access_fixes` (older than 2.38.0, which fixed access
+    /// control). Empty for most.
+    notices: Vec<&'static str>,
     /// What Starr writes there, whether that is on, and what waits for an
     /// admin. Sources: while paused, Starr adds, monitors and searches
     /// nothing there; approved requests wait (held) until the writes are
@@ -100,7 +106,13 @@ impl From<CandidateState> for ServiceCandidate {
 
 impl Service {
     fn new(s: ServiceInstance, writes: ServiceWrites) -> Self {
+        let notices = s
+            .detected_version
+            .as_deref()
+            .map_or(&[][..], |v| adapters::notices(&s.adapter_type, v))
+            .to_vec();
         Self {
+            notices,
             id: s.id,
             adapter_type: s.adapter_type,
             name: s.name,

@@ -1,16 +1,18 @@
 //! `inventory.sync`: read the libraries of every consume instance
 //! (Jellyfin, Emby: movies and series, and the music libraries' albums
-//! where the music category watches there; Navidrome: albums), plan
-//! present/absent per natural key with `starr_core::inventory::plan`, and
-//! store the result. Albums are keyed by their release-group MBID only;
-//! an album without one counts as unmatched.
+//! where the music category watches there; Navidrome: albums;
+//! Audiobookshelf: podcasts and audiobooks where those categories watch),
+//! plan present/absent per natural key with `starr_core::inventory::plan`,
+//! and store the result. Albums are keyed by their release-group MBID
+//! only, podcasts by iTunes ID or feed URL, audiobooks by ASIN or ISBN; an
+//! item without one counts as unmatched (never matched by title).
 //!
 //! Which instances: those at least one category watches in (`consume`
 //! role). Without any, the scheduler does not even enqueue the job
 //! (`SystemJobs::has_work`). For services whose libraries no account scan
-//! lists (a consume service without accounts) the sync also stores the
-//! library listing the admin maps to categories; Jellyfin, Emby and
-//! Navidrome get it from `accounts.scan`.
+//! lists (a consume service without accounts, Audiobookshelf for now) the
+//! sync also stores the library listing the admin maps to categories;
+//! Jellyfin, Emby and Navidrome get it from `accounts.scan`.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -31,7 +33,6 @@ use crate::{JobContext, JobError, adapters};
 /// What one instance listed in this run.
 struct Snapshot {
     server_id: Option<String>,
-    libraries: Listing<MediaLibrary>,
     items: Listing<Listed>,
 }
 
@@ -42,23 +43,90 @@ struct Listed {
     item: MediaItem,
 }
 
-/// The items of all libraries except books, and music libraries only when
-/// `music` (the music category watches in the instance). Complete only if
-/// the library list and every library's items are complete.
-async fn snapshot<L: Library>(library: &L, music: bool) -> Result<Snapshot, AdapterError> {
-    let server_id = library.server_id().await?;
-    let libraries = library.libraries().await?;
+/// The categories that watch in one instance and decide which of its
+/// libraries are read beyond movies and series.
+#[derive(Debug, Clone, Copy, Default)]
+struct Watched {
+    music: bool,
+    podcasts: bool,
+    audiobooks: bool,
+}
+
+impl Watched {
+    async fn of(db: &Database, id: i64) -> Result<Self, JobError> {
+        Ok(Self {
+            music: db.watches_in(Category::Music, id).await?,
+            podcasts: db.watches_in(Category::Podcasts, id).await?,
+            audiobooks: db.watches_in(Category::Audiobooks, id).await?,
+        })
+    }
+
+    /// Whether libraries of type `content` are read: music only for the
+    /// music category, podcasts and books only for theirs (a Jellyfin
+    /// books library never is: Jellyfin serves no audiobooks).
+    const fn reads(self, content: LibraryContent) -> bool {
+        match content {
+            LibraryContent::Music => self.music,
+            LibraryContent::Podcasts => self.podcasts,
+            LibraryContent::Books => self.audiobooks,
+            // Mixed libraries have no collection type (`Other`); the item
+            // query only asks for movies and series there.
+            LibraryContent::Movies | LibraryContent::Series | LibraryContent::Other => true,
+        }
+    }
+}
+
+/// Where the library list goes: services with accounts keep it from
+/// `accounts.scan`; for the others this sync is what lists their libraries,
+/// so it stores the list (or why listing failed) as soon as it has it,
+/// before any item listing can fail.
+struct Keep<'a> {
+    db: &'a Database,
+    id: i64,
+    now: DateTime<Utc>,
+}
+
+/// The items of the libraries `watched` reads. Complete only if the
+/// library list and every read library's items are complete. The outer
+/// error is the database's, the inner one the service's.
+async fn snapshot<L: Library>(
+    library: &L,
+    watched: Watched,
+    keep: Option<Keep<'_>>,
+) -> Result<Result<Snapshot, AdapterError>, JobError> {
+    let server_id = match library.server_id().await {
+        Ok(id) => id,
+        Err(err) => return Ok(Err(err)),
+    };
+    let libraries = match library.libraries().await {
+        Ok(libraries) => libraries,
+        Err(err) => {
+            if let Some(keep) = keep {
+                keep.db
+                    .record_library_listing_failure(keep.id, err.code(), keep.now)
+                    .await?;
+            }
+            return Ok(Err(err));
+        }
+    };
+    if let Some(keep) = keep {
+        keep.db
+            .store_library_listing(keep.id, &libraries, keep.now)
+            .await?;
+    }
+    Ok(read_items(library, watched, server_id, libraries).await)
+}
+
+async fn read_items<L: Library>(
+    library: &L,
+    watched: Watched,
+    server_id: Option<String>,
+    libraries: Listing<MediaLibrary>,
+) -> Result<Snapshot, AdapterError> {
     let mut complete = libraries.complete;
     let mut items = Vec::new();
     for lib in &libraries.items {
-        // Mixed libraries have no collection type (`Other`); the item query
-        // only asks for movies and series there.
-        let skip = match lib.content {
-            LibraryContent::Books => true,
-            LibraryContent::Music => !music,
-            LibraryContent::Movies | LibraryContent::Series | LibraryContent::Other => false,
-        };
-        if skip {
+        if !watched.reads(lib.content) {
             continue;
         }
         let listing = library.items(&lib.id).await?;
@@ -70,7 +138,6 @@ async fn snapshot<L: Library>(library: &L, music: bool) -> Result<Snapshot, Adap
     }
     Ok(Snapshot {
         server_id,
-        libraries,
         items: Listing { items, complete },
     })
 }
@@ -214,11 +281,30 @@ async fn sync_one(
         Ok((_, client)) => client,
         Err(failure) => return Ok(Synced::Failed { target, failure }),
     };
-    let music = db.watches_in(Category::Music, id).await?;
+    let watched = Watched::of(db, id).await?;
+    let keep = (!adapters::has_accounts(&conn.adapter_type)).then_some(Keep { db, id, now });
     let result = match conn.adapter_type.as_str() {
-        "jellyfin" => snapshot(&starr_adapter_jellyfin::Jellyfin::new(client), music).await,
-        "emby" => snapshot(&starr_adapter_emby::Emby::new(client), music).await,
-        "navidrome" => snapshot(&starr_adapter_navidrome::Navidrome::new(client), music).await,
+        "jellyfin" => {
+            snapshot(
+                &starr_adapter_jellyfin::Jellyfin::new(client),
+                watched,
+                keep,
+            )
+            .await?
+        }
+        "emby" => snapshot(&starr_adapter_emby::Emby::new(client), watched, keep).await?,
+        "navidrome" => {
+            snapshot(
+                &starr_adapter_navidrome::Navidrome::new(client),
+                watched,
+                keep,
+            )
+            .await?
+        }
+        "audiobookshelf" => {
+            let abs = starr_adapter_audiobookshelf::Audiobookshelf::new(client);
+            snapshot(&abs, watched, keep).await?
+        }
         _ => {
             return Ok(Synced::Skipped {
                 target,
@@ -237,12 +323,6 @@ async fn sync_one(
         }
     };
 
-    // The admin maps libraries from the last listing; `accounts.scan` keeps
-    // it for services with accounts.
-    if !adapters::has_accounts(&conn.adapter_type) {
-        db.store_library_listing(id, &snapshot.libraries, now)
-            .await?;
-    }
     let previous = db.inventory(id).await?;
     let (rows, counts) = apply(&previous, snapshot, now, AbsencePolicy::DEFAULT);
     let complete = counts.complete;
@@ -332,12 +412,14 @@ fn libraries_of(
 }
 
 /// The key `item` is kept under, for kinds the inventory table holds:
-/// movies, series and albums (by release group only).
+/// movies, series, albums (by release group only), podcasts and audiobooks.
 fn stored_key(item: &MediaItem) -> Option<InventoryKey> {
     match item.kind {
-        ItemKind::Movie | ItemKind::Series | ItemKind::Album => {
-            InventoryKey::of(item.kind, &item.provider_ids)
-        }
+        ItemKind::Movie
+        | ItemKind::Series
+        | ItemKind::Album
+        | ItemKind::Podcast
+        | ItemKind::Audiobook => InventoryKey::of(item.kind, &item.provider_ids),
         ItemKind::Season | ItemKind::Episode => None,
     }
 }
@@ -498,10 +580,6 @@ mod tests {
     fn snap_in(items: Vec<(&str, MediaItem)>, complete: bool) -> Snapshot {
         Snapshot {
             server_id: Some("srv".to_owned()),
-            libraries: Listing {
-                items: Vec::new(),
-                complete: true,
-            },
             items: Listing {
                 items: items
                     .into_iter()

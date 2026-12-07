@@ -21,6 +21,7 @@ const SONARR: Service = {
   capabilities: ['requests'],
   lastCheckAt: '2026-11-02T10:00:00Z',
   lastError: null,
+  notices: [],
   writes: {
     kind: 'source',
     state: 'paused',
@@ -251,5 +252,31 @@ describe('Services: one writes model', () => {
     expect(screen.getByRole('link', { name: 'Open the plan for Jellyfin' })).toBeTruthy()
     expect(screen.getByText('Read only')).toBeTruthy()
     expect(screen.queryByText('Probe only')).toBeNull()
+  })
+})
+
+describe('Services: Audiobookshelf', () => {
+  it('names a key that cannot see everything and an update with access fixes', async () => {
+    const abs: Service = {
+      ...SONARR,
+      id: 5,
+      adapterType: 'audiobookshelf',
+      name: 'Audiobookshelf',
+      detectedVersion: '2.37.2.0',
+      capabilities: [],
+      lastError: 'key_rights_missing',
+      notices: ['audiobookshelf_access_fixes'],
+      writes: { kind: 'none' } as unknown as Service['writes'],
+    }
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/services' ? [abs] : [])),
+    )
+    renderWithProviders(<ServicesPage />)
+    expect(await screen.findByText(/cannot see everything/)).toBeTruthy()
+    expect(
+      screen.getByText('Update to 2.38.0 or newer: it fixes access-control bugs.'),
+    ).toBeTruthy()
+    // The listing still works, only incomplete: attention, not failure.
+    expect(screen.getByText('Needs attention')).toBeTruthy()
   })
 })

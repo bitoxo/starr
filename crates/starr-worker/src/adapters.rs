@@ -14,6 +14,8 @@ use starr_core::source::{
     QualityProfile, RootFolder, Source, WriteReport,
 };
 
+use crate::services::Failure;
+
 struct Entry {
     descriptor: &'static AdapterDescriptor,
     auth: AuthScheme,
@@ -32,7 +34,7 @@ const MEDIA_SERVER_CATEGORIES: &[Category] = &[
     Category::Adult,
 ];
 
-const REGISTRY: [Entry; 10] = [
+const REGISTRY: [Entry; 11] = [
     Entry {
         descriptor: &starr_adapter_radarr::DESCRIPTOR,
         auth: starr_adapter_radarr::AUTH,
@@ -82,6 +84,11 @@ const REGISTRY: [Entry; 10] = [
         descriptor: &starr_adapter_navidrome::DESCRIPTOR,
         auth: starr_adapter_navidrome::AUTH,
         categories: &[Category::Music],
+    },
+    Entry {
+        descriptor: &starr_adapter_audiobookshelf::DESCRIPTOR,
+        auth: starr_adapter_audiobookshelf::AUTH,
+        categories: &[Category::Podcasts, Category::Audiobooks],
     },
 ];
 
@@ -278,11 +285,18 @@ impl AnySource {
     }
 }
 
-/// Run the probe of adapter type `type_id` over `client`.
-pub(crate) async fn probe(
-    type_id: &str,
-    client: ServiceClient,
-) -> Result<ProbeReport, AdapterError> {
+/// Run the probe of adapter type `type_id` over `client`. Audiobookshelf
+/// tells a key that works but is not good enough apart (own codes).
+pub(crate) async fn probe(type_id: &str, client: ServiceClient) -> Result<ProbeReport, Failure> {
+    if type_id == starr_adapter_audiobookshelf::DESCRIPTOR.type_id {
+        return Ok(starr_adapter_audiobookshelf::Audiobookshelf::new(client)
+            .check()
+            .await?);
+    }
+    Ok(adapter_probe(type_id, client).await?)
+}
+
+async fn adapter_probe(type_id: &str, client: ServiceClient) -> Result<ProbeReport, AdapterError> {
     match type_id {
         "radarr" => starr_adapter_radarr::Radarr::new(client).probe().await,
         "sonarr" => starr_adapter_sonarr::Sonarr::new(client).probe().await,
@@ -315,10 +329,24 @@ pub fn has_metadata_profiles(type_id: &str) -> bool {
     type_id == starr_adapter_lidarr::DESCRIPTOR.type_id
 }
 
+/// Admin notices for an instance of adapter type `type_id` at `version`
+/// (the version of its last check): codes the admin UI explains, e.g. an
+/// update that fixes access control. Empty for most.
+#[must_use]
+pub fn notices(type_id: &str, version: &str) -> &'static [&'static str] {
+    match (type_id, version.parse()) {
+        ("audiobookshelf", Ok(version)) => starr_adapter_audiobookshelf::notices(version),
+        _ => &[],
+    }
+}
+
 /// Whether adapter type `type_id` implements [`Library`] (consume read).
 #[must_use]
 pub fn has_library(type_id: &str) -> bool {
-    matches!(type_id, "jellyfin" | "emby" | "navidrome")
+    matches!(
+        type_id,
+        "jellyfin" | "emby" | "navidrome" | "audiobookshelf"
+    )
 }
 
 /// Whether adapter type `type_id` implements [`Accounts`] (`accounts.scan`
@@ -454,6 +482,7 @@ pub fn item_url(type_id: &str, link: &ItemLink<'_>) -> Option<String> {
         "jellyfin" => Some(starr_adapter_jellyfin::Jellyfin::item_url(link)),
         "emby" => Some(starr_adapter_emby::Emby::item_url(link)),
         "navidrome" => Some(starr_adapter_navidrome::Navidrome::item_url(link)),
+        "audiobookshelf" => Some(starr_adapter_audiobookshelf::Audiobookshelf::item_url(link)),
         _ => None,
     }
 }
@@ -553,6 +582,48 @@ mod tests {
             item_url("navidrome", &link).as_deref(),
             Some("https://watch.example.com/app/#/album/1/show")
         );
+        assert_eq!(
+            item_url("audiobookshelf", &link).as_deref(),
+            Some("https://watch.example.com/item/1")
+        );
         assert_eq!(item_url("radarr", &link), None);
+    }
+
+    #[test]
+    fn audiobookshelf_serves_podcasts_and_audiobooks_only() {
+        assert_eq!(
+            categories("audiobookshelf"),
+            [Category::Podcasts, Category::Audiobooks]
+        );
+        for other in [
+            Category::Movies,
+            Category::Series,
+            Category::Music,
+            Category::Adult,
+        ] {
+            assert!(!serves("audiobookshelf", other), "{other:?}");
+        }
+        // Nothing else serves them.
+        for d in descriptors().filter(|d| d.type_id != "audiobookshelf") {
+            for category in [Category::Podcasts, Category::Audiobooks] {
+                assert!(!serves(d.type_id, category), "{} {category:?}", d.type_id);
+            }
+        }
+        assert!(needs_credential("audiobookshelf") && !takes_login("audiobookshelf"));
+        assert!(has_library("audiobookshelf"));
+        // Accounts follow in a later release.
+        assert!(!has_accounts("audiobookshelf"));
+        assert_eq!(default_base_url("audiobookshelf"), None);
+    }
+
+    #[test]
+    fn audiobookshelf_before_the_access_fixes_gets_a_notice() {
+        assert_eq!(
+            notices("audiobookshelf", "2.37.2.0"),
+            ["audiobookshelf_access_fixes"]
+        );
+        assert_eq!(notices("audiobookshelf", "2.38.0.0"), [] as [&str; 0]);
+        assert_eq!(notices("audiobookshelf", "garbage"), [] as [&str; 0]);
+        assert_eq!(notices("jellyfin", "10.0.0.0"), [] as [&str; 0]);
     }
 }

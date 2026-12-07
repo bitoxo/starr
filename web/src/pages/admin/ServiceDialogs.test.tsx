@@ -31,6 +31,7 @@ describe('Editing a source in use', () => {
     publicUrl: null,
     writes: { kind: 'source', state: 'live', automatic: false },
     capabilities: ['requests'],
+    notices: [],
     createdAt: '2026-11-03T10:00:00Z',
     updatedAt: '2026-11-03T10:00:00Z',
   }
@@ -154,6 +155,7 @@ describe('Changing the address of a working service', () => {
     capabilities: ['requests'],
     lastCheckAt: '2026-11-03T10:00:00Z',
     lastError: null,
+    notices: [],
     createdAt: '2026-11-03T10:00:00Z',
     updatedAt: '2026-11-03T10:00:00Z',
   } as unknown as Service
@@ -281,6 +283,7 @@ describe('Adding Navidrome', () => {
           publicUrl: 'https://music.example.com',
           writes: { kind: 'accounts', state: 'planOnly', automatic: false },
           capabilities: ['libraries'],
+          notices: [],
           createdAt: '2026-11-03T10:00:00Z',
           updatedAt: '2026-11-03T10:00:00Z',
         },

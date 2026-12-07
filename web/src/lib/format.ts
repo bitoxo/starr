@@ -117,6 +117,15 @@ export function compareText(a: string, b: string): number {
   ).compare(a, b)
 }
 
+/** Alternatives as one phrase: "Jellyfin, Emby or Navidrome". */
+export function formatOrList(items: string[]): string {
+  return cached(
+    'list',
+    { type: 'disjunction' },
+    (lang) => new Intl.ListFormat(lang, { type: 'disjunction' }),
+  ).format(items)
+}
+
 /** A count or decimal: "12,345.5". */
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
   return numberFormat(options).format(value)

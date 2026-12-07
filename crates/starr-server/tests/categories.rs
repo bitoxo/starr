@@ -13,6 +13,9 @@ mod lidarr;
 // Whisparr as the adult source.
 #[path = "categories/whisparr.rs"]
 mod whisparr;
+// Audiobookshelf libraries for podcasts and audiobooks.
+#[path = "categories/audiobookshelf.rs"]
+mod audiobookshelf;
 
 use axum::http::{Method, StatusCode};
 use common::services::{API_KEY, Env, delete, env, fake_radarr};

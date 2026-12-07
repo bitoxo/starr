@@ -23,7 +23,7 @@ import {
 import { PageHeader } from '@/components/AppShell'
 import { type Column, DataTable } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
-import { ServiceStatusChip } from '@/components/ServiceStatusChip'
+import { ServiceNotices, ServiceStatusChip } from '@/components/ServiceStatusChip'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -122,6 +122,7 @@ export default function ServicesPage() {
                 })}
               </p>
             )}
+            <ServiceNotices service={service} />
             <CandidateNote service={service} />
           </div>
         ),

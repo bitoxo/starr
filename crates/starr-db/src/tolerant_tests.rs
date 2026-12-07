@@ -538,3 +538,121 @@ async fn saving_entitlements_keeps_unknown_categories() {
     .unwrap();
     assert_eq!(kept, 1);
 }
+
+/// A row as 0.5.1 reads it (with `tracks`).
+type ReadV051 = (
+    String,
+    String,
+    Option<i64>,
+    Option<i64>,
+    Option<String>,
+    String,
+    Option<String>,
+    String,
+    Option<i64>,
+    String,
+    Option<String>,
+    String,
+    i64,
+    Option<String>,
+    Option<String>,
+    Option<i64>,
+);
+
+/// 0.5.1 on a database with podcast and audiobook rows: its read decodes
+/// them (`kind` is text) and its upsert keeps working on them.
+#[tokio::test]
+async fn an_older_binary_reads_and_updates_podcast_and_audiobook_rows() {
+    use std::collections::BTreeMap;
+
+    use crate::inventory::InventoryRow;
+
+    let db = Database::open_in_memory().await.unwrap();
+    let abs = service(&db, "Audiobookshelf").await;
+    let item = |key: &str, kind: &str| InventoryRow {
+        natural_key: key.to_owned(),
+        kind: kind.to_owned(),
+        tmdb_id: None,
+        tvdb_id: None,
+        imdb_id: None,
+        remote_id: format!("r-{key}"),
+        server_id: None,
+        title: "Placeholder".to_owned(),
+        year: None,
+        seasons: BTreeMap::new(),
+        present_since: Some(t0()),
+        last_seen: t0(),
+        missing_runs: 0,
+        gone_since: None,
+        library_ids: Some(vec!["lib".to_owned()]),
+        tracks: None,
+    };
+    let rows = [
+        item("audiobook:asin:B000000001", "audiobook"),
+        item("podcast:itunes:1000000001", "podcast"),
+    ];
+    assert!(db.store_inventory(abs, &rows).await.unwrap());
+
+    // 0.5.1's read.
+    let read: Vec<ReadV051> = sqlx::query_as(
+        "SELECT natural_key, kind, tmdb_id, tvdb_id, imdb_id, remote_id, server_id, title,
+                year, seasons, present_since, last_seen, missing_runs, gone_since, library_ids,
+                tracks
+         FROM inventory WHERE service_instance_id = ? ORDER BY natural_key",
+    )
+    .bind(abs)
+    .fetch_all(db.pool())
+    .await
+    .unwrap();
+    let kinds: Vec<&str> = read.iter().map(|r| r.1.as_str()).collect();
+    assert_eq!(kinds, ["audiobook", "podcast"]);
+
+    // 0.5.1's upsert, marking the podcast gone.
+    let at = ts(t0());
+    sqlx::query(
+        "INSERT INTO inventory (service_instance_id, natural_key, kind, tmdb_id, tvdb_id,
+             imdb_id, remote_id, server_id, title, year, seasons, present_since, last_seen,
+             missing_runs, gone_since, library_ids, tracks)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (service_instance_id, natural_key) DO UPDATE SET
+             kind = excluded.kind,
+             tmdb_id = excluded.tmdb_id,
+             tvdb_id = excluded.tvdb_id,
+             imdb_id = excluded.imdb_id,
+             remote_id = excluded.remote_id,
+             server_id = excluded.server_id,
+             title = excluded.title,
+             year = excluded.year,
+             seasons = excluded.seasons,
+             present_since = excluded.present_since,
+             last_seen = excluded.last_seen,
+             missing_runs = excluded.missing_runs,
+             gone_since = excluded.gone_since,
+             library_ids = excluded.library_ids,
+             tracks = excluded.tracks",
+    )
+    .bind(abs)
+    .bind(&read[1].0)
+    .bind(&read[1].1)
+    .bind(None::<i64>)
+    .bind(None::<i64>)
+    .bind(None::<String>)
+    .bind(&read[1].5)
+    .bind(None::<String>)
+    .bind("Placeholder")
+    .bind(None::<i64>)
+    .bind("{}")
+    .bind(None::<String>)
+    .bind(&at)
+    .bind(2)
+    .bind(&at)
+    .bind(r#"["lib"]"#)
+    .bind(None::<i64>)
+    .execute(db.pool())
+    .await
+    .unwrap();
+
+    let after = db.inventory(abs).await.unwrap();
+    assert!(after[1].gone_since.is_some());
+    assert_eq!(after[1].kind, "podcast");
+}

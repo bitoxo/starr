@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ok, renderWithProviders } from '@/test/render'
+import { CATEGORY_FLOWS, ok, renderWithProviders } from '@/test/render'
 
 import MemberDetailPage from './MemberDetailPage'
 
@@ -33,7 +33,13 @@ const BEN = {
 
 function show(member: object) {
   api.GET.mockImplementation((path: string) =>
-    Promise.resolve(path === '/api/v1/members/{id}' ? ok(member) : ok([])),
+    Promise.resolve(
+      path === '/api/v1/members/{id}'
+        ? ok(member)
+        : path === '/api/v1/categories'
+          ? ok(CATEGORY_FLOWS)
+          : ok([]),
+    ),
   )
   renderWithProviders(
     <Routes>
@@ -72,6 +78,7 @@ describe('Member detail', () => {
   it('grants podcasts and audiobooks without a request mode', async () => {
     show(BEN)
     const save = await screen.findByRole('button', { name: 'Save entitlements' })
+    expect(await screen.findByRole('radiogroup', { name: /Movies/ })).toBeTruthy()
     for (const name of ['Podcasts', 'Audiobooks']) {
       expect(screen.getByRole('switch', { name: `${name} enabled` })).toBeTruthy()
       expect(screen.queryByRole('radiogroup', { name: new RegExp(name) })).toBeNull()

@@ -20,13 +20,6 @@ export type SourceSwitchPreview = components['schemas']['SourceSwitchPreview']
 
 const CATEGORIES = ['categories'] as const
 
-/**
- * Categories no connected service can serve yet: they can be switched on and granted, but have no
- * catalog, no source and no requests. Members do not see them in their profile. A category leaves
- * this list with the first service that serves it.
- */
-export const NOT_SERVED_YET: readonly CategoryName[] = ['podcasts', 'audiobooks']
-
 /** The kind a category's catalog lists (music: albums), or null without a catalog. */
 export function mediaKindOf(category: CategoryName): MediaKind | null {
   if (category === 'movies') return 'movie'
@@ -60,6 +53,16 @@ export function useCategories() {
     queryKey: CATEGORIES,
     queryFn: () => unwrap(api.GET('/api/v1/categories')),
   })
+}
+
+/**
+ * The categories members can request in, as the server says (`requestFlow`); the others (podcasts
+ * and audiobooks for now) can be granted, but have no request mode. Undefined while loading.
+ * Admins only.
+ */
+export function useRequestableCategories(): ReadonlySet<CategoryName> | undefined {
+  const data = useCategories().data
+  return data && new Set(data.filter((c) => c.requestFlow).map((c) => c.category))
 }
 
 /** Every category mutation answers with the category; the list is refreshed. */

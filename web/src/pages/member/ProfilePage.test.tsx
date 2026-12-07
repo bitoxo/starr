@@ -74,7 +74,7 @@ describe('Profile', () => {
     expect(await screen.findByRole('heading', { name: 'By email' })).toBeTruthy()
   })
 
-  it('lists only categories with something to request', async () => {
+  it('lists the categories the server names', async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) =>
       path === '/api/v1/me'
         ? Promise.resolve(
@@ -82,17 +82,11 @@ describe('Profile', () => {
               username: 'anna',
               displayName: 'Anna',
               email: 'anna@example.org',
-              entitlements: [
-                { category: 'movies', enabled: true, requestMode: 'approval' },
-                { category: 'podcasts', enabled: true, requestMode: 'approval' },
-                { category: 'audiobooks', enabled: true, requestMode: 'approval' },
-              ],
+              entitlements: [{ category: 'movies', enabled: true, requestMode: 'approval' }],
             }),
           )
         : new Promise(() => {})) as unknown as typeof api.GET)
     renderAt('/profile')
     expect(await screen.findByText('Movies')).toBeTruthy()
-    expect(screen.queryByText('Podcasts')).toBeNull()
-    expect(screen.queryByText('Audiobooks')).toBeNull()
   })
 })

@@ -191,6 +191,91 @@ async fn failed_checks_store_the_taxonomy_code_and_mark_the_report_unmet() {
     assert!(!printed.contains(KEY), "{printed}");
 }
 
+fn abs_fixture(name: &str) -> serde_json::Value {
+    let text = std::fs::read_to_string(format!(
+        "{}/../adapters/audiobookshelf/fixtures/2.38.0/recorded/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
+#[tokio::test]
+async fn audiobookshelf_keys_that_are_not_good_enough_get_their_own_codes() {
+    let jobs = SystemJobs::new(CredentialKey::ephemeral());
+    let mut no_explicit = abs_fixture("me_admin");
+    no_explicit["permissions"]["accessExplicitContent"] = json!(false);
+    for (version, me, code, detail) in [
+        ("2.38.0", abs_fixture("me_admin"), None, "version 2.38.0"),
+        // Older, still supported: works (the notice is the server's).
+        ("2.30.1", abs_fixture("me_admin"), None, "version 2.30.1"),
+        (
+            "2.25.0",
+            abs_fixture("me_admin"),
+            Some("version_unsupported"),
+            "older",
+        ),
+        (
+            "2.38.0",
+            abs_fixture("me_user"),
+            Some("key_not_admin"),
+            "needs an admin",
+        ),
+        (
+            "2.38.0",
+            no_explicit,
+            Some("key_rights_missing"),
+            "accessExplicitContent",
+        ),
+    ] {
+        let db = Database::open_in_memory().await.unwrap();
+        let server = MockServer::start().await;
+        let mut status = abs_fixture("status");
+        status["serverVersion"] = json!(version);
+        Mock::given(path("/status"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(status))
+            .mount(&server)
+            .await;
+        Mock::given(path("/api/me"))
+            .and(header("authorization", format!("Bearer {KEY}").as_str()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(me))
+            .mount(&server)
+            .await;
+        let id = db
+            .create_service(
+                &NewServiceInstance {
+                    adapter_type: "audiobookshelf",
+                    name: "Audiobookshelf",
+                    base_url: &server.uri(),
+                    public_url: None,
+                    credential: &seal(&jobs.credentials, KEY),
+                },
+                Utc::now(),
+            )
+            .await
+            .unwrap()
+            .id;
+        let report = jobs
+            .run(
+                JobKind::ServicesCheck,
+                ctx(&db, json!({ "instanceId": id })),
+            )
+            .await
+            .unwrap();
+        let s = db.get_service(id).await.unwrap().unwrap();
+        assert_eq!(s.last_error.as_deref(), code, "{version} {report:?}");
+        // The version is kept either way, for the admin's notices.
+        assert_eq!(
+            s.detected_version,
+            Some(format!("{version}.0")),
+            "{report:?}"
+        );
+        let printed = format!("{report:?}");
+        assert!(printed.contains(detail), "{printed}");
+        assert!(!printed.contains(KEY), "{printed}");
+    }
+}
+
 #[tokio::test]
 async fn removed_instance_is_skipped_and_empty_runs_are_not_applicable() {
     let db = Database::open_in_memory().await.unwrap();

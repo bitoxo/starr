@@ -25,7 +25,7 @@ import {
 import { ConfirmDialog, EffectList } from '@/components/ConfirmDialog'
 import { FormField } from '@/components/FormField'
 import { TechnicalDetails } from '@/components/TechnicalDetails'
-import { ServiceStatusChip } from '@/components/ServiceStatusChip'
+import { ServiceNotices, ServiceStatusChip } from '@/components/ServiceStatusChip'
 import { useScrollIntoDialogView } from '@/lib/dialogView'
 import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { formatDateTime, formatRelative } from '@/lib/format'
@@ -447,9 +447,11 @@ function ServiceForm({
                             ? t('services.form.apiKeyHintTmdb')
                             : isStashDb
                               ? t('services.form.apiKeyHintStashDb')
-                              : isLibrary
-                                ? t('services.form.apiKeyHintLibrary')
-                                : t('services.form.apiKeyHint')
+                              : adapterType === 'audiobookshelf'
+                                ? t('services.form.apiKeyHintAudiobookshelf')
+                                : isLibrary
+                                  ? t('services.form.apiKeyHintLibrary')
+                                  : t('services.form.apiKeyHint')
                     }
                     error={form.formState.errors.apiKey?.message}
                     type="password"
@@ -544,6 +546,7 @@ function ServiceFacts({
             {t('services.detail.minVersion', { min: type.minVersion })}
           </span>
         )}
+        <ServiceNotices service={service} className="mt-1 font-sans" />
       </dd>
       <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
         {t('services.detail.capabilities')}
@@ -694,6 +697,8 @@ function CheckPhase({
   )
 }
 
+const NO_NOTICES: string[] = []
+
 type CheckOutcome = {
   tone: 'info' | 'ok' | 'warn' | 'bad'
   message: string
@@ -703,6 +708,8 @@ type CheckOutcome = {
   runId: number | null
   /** A changed URL or key failed its check: the previous settings stay. */
   notApplied: boolean
+  /** What the admin should know about the version the check found. */
+  notices: string[]
 }
 
 /**
@@ -733,6 +740,7 @@ function useCheckOutcome({
     extra: null,
     runId: null,
     notApplied: false,
+    notices: NO_NOTICES,
   }
 
   if (finished && run && run.state !== 'succeeded') {
@@ -743,6 +751,7 @@ function useCheckOutcome({
       runId,
       // The change is still waiting: it can be corrected or dropped.
       notApplied: candidate && service?.candidate != null,
+      notices: NO_NOTICES,
     }
   }
   if (!finished || !service) return waiting
@@ -756,6 +765,7 @@ function useCheckOutcome({
       extra,
       runId,
       notApplied: true,
+      notices: NO_NOTICES,
     }
   }
   if (candidate) {
@@ -769,6 +779,7 @@ function useCheckOutcome({
         extra: null,
         runId,
         notApplied: false,
+        notices: NO_NOTICES,
       }
     }
   }
@@ -783,6 +794,7 @@ function useCheckOutcome({
       extra: null,
       runId,
       notApplied: false,
+      notices: service.notices,
     }
   }
   if (!service.lastError) return waiting
@@ -792,6 +804,7 @@ function useCheckOutcome({
     extra,
     runId,
     notApplied: false,
+    notices: service.notices,
   }
 }
 
@@ -832,6 +845,7 @@ export function CheckResult({ outcome }: { outcome: CheckOutcome }) {
       {outcome.notApplied && (
         <p className="pl-6.5 text-sm text-text-2">{t('services.check.notAppliedHint')}</p>
       )}
+      <ServiceNotices service={outcome} className="pl-6.5" />
       {outcome.extra && <TechnicalDetails text={outcome.extra} className="pl-6.5" />}
       {outcome.runId !== null && (
         <Link

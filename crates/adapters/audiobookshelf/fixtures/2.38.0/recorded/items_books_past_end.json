@@ -1,0 +1,12 @@
+{
+  "collapseseries": false,
+  "include": "",
+  "limit": 2,
+  "mediaType": "book",
+  "minified": false,
+  "offset": 10,
+  "page": 5,
+  "results": [],
+  "sortDesc": false,
+  "total": 3
+}

@@ -6,7 +6,8 @@ import type admin from '@/locales/en/admin.json'
 type ServiceErrorKey = keyof (typeof admin)['services']['errors']
 
 /** Error codes that mean "works, but look at it" rather than "broken". */
-const WARNING_CODES = new Set(['version_unsupported', 'throttled'])
+// Still read, but incomplete or read-only: a warning, not a failure.
+const WARNING_CODES = new Set(['version_unsupported', 'throttled', 'key_rights_missing'])
 
 export type ServiceStatus = 'pending' | 'ok' | 'warning' | 'error'
 
@@ -22,7 +23,15 @@ export function serviceName(type: string): string {
   if (type === 'jellyfin') return 'Jellyfin'
   if (type === 'emby') return 'Emby'
   if (type === 'navidrome') return 'Navidrome'
+  if (type === 'audiobookshelf') return 'Audiobookshelf'
   return type
+}
+
+type ServiceNoticeKey = keyof (typeof admin)['services']['notices']
+
+/** Translation key for a service notice code. */
+export function serviceNoticeKey(code: string): `services.notices.${ServiceNoticeKey}` {
+  return `services.notices.${code as ServiceNoticeKey}`
 }
 
 /** Translation key for an API or check error code (dots become underscores). */
@@ -58,6 +67,7 @@ const EXAMPLE_URL: Record<string, string> = {
   jellyfin: 'http://jellyfin:8096',
   emby: 'http://emby:8096',
   navidrome: 'http://navidrome:4533',
+  audiobookshelf: 'http://audiobookshelf:80',
 }
 
 export function exampleUrl(typeId: string, defaultBaseUrl?: string | null): string {

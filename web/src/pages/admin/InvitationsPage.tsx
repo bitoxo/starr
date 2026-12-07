@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { z } from 'zod'
 
+import { useRequestableCategories } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
 import {
   defaultEntitlements,
@@ -71,6 +72,7 @@ function Ending({ invitation }: { invitation: Invitation }) {
 
 export default function InvitationsPage() {
   const { t } = useTranslation('admin')
+  const requestable = useRequestableCategories()
   const invitations = useInvitations()
   const revoke = useRevokeInvitation()
   const errorMessage = useApiErrorMessage()
@@ -127,6 +129,7 @@ export default function InvitationsPage() {
             entitlements={i.presetEntitlements}
             empty={t('members.noCategories')}
             modes
+            requestable={requestable}
           />
           {i.presetAccounts.length > 0 && (
             <div className="mt-1 text-xs text-text-3">

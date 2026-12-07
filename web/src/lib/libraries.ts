@@ -4,12 +4,23 @@ import type { components } from '@/api/schema'
 type LibraryContent = components['schemas']['LibraryContent']
 
 /**
+ * Whether a library may belong to a category at all, as the server enforces it: podcast libraries
+ * only to podcasts, audiobooks only from book libraries (Audiobookshelf types its libraries). The
+ * library picker shows only these.
+ */
+export function libraryAllowed(category: CategoryName, content: LibraryContent): boolean {
+  if (category === 'podcasts') return content === 'podcasts'
+  if (category === 'audiobooks') return content === 'books'
+  return content !== 'podcasts'
+}
+
+/**
  * Whether a media server library's content type fits a category: a books or music library under
- * Movies is almost certainly a mistake. "Other" (mixed or unknown) fits anything; private content
- * usually sits in a movies or mixed library. Podcasts and audiobooks fit no media server content
- * type: their libraries are told apart by the service that serves them.
+ * Movies is almost certainly a mistake (allowed, but warned about). "Other" (mixed or unknown) fits
+ * anything; private content usually sits in a movies or mixed library.
  */
 export function libraryFits(category: CategoryName, content: LibraryContent): boolean {
+  if (!libraryAllowed(category, content)) return false
   if (content === 'other') return true
   switch (category) {
     case 'movies':
@@ -22,6 +33,6 @@ export function libraryFits(category: CategoryName, content: LibraryContent): bo
       return content === 'movies' || content === 'series'
     case 'podcasts':
     case 'audiobooks':
-      return false
+      return true
   }
 }

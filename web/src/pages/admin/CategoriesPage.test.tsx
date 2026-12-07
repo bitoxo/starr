@@ -158,6 +158,72 @@ describe('CategoriesPage', () => {
     )
   })
 
+  it('offers only podcast libraries for podcasts and rescans with the library sync', async () => {
+    const base = api.GET.getMockImplementation()
+    api.GET.mockImplementation((path: string, init: unknown) => {
+      if (path === '/api/v1/categories') {
+        return Promise.resolve(
+          ok([
+            {
+              ...podcasts('podcasts'),
+              consumers: [
+                {
+                  id: 7,
+                  serviceId: 5,
+                  serviceName: 'Audiobookshelf',
+                  adapterType: 'audiobookshelf',
+                  libraries: [],
+                },
+              ],
+            },
+          ]),
+        )
+      }
+      if (path === '/api/v1/service-types') {
+        return Promise.resolve(
+          ok([
+            {
+              typeId: 'audiobookshelf',
+              displayName: 'Audiobookshelf',
+              capabilities: ['libraries'],
+              categories: ['podcasts', 'audiobooks'],
+            },
+          ]),
+        )
+      }
+      if (path === '/api/v1/services/{id}/libraries') {
+        return Promise.resolve(
+          ok({
+            serviceId: 5,
+            listedAt: '2026-12-07T10:00:00Z',
+            complete: true,
+            error: null,
+            libraries: [
+              { id: 'b', name: 'Audiobooks', content: 'books', category: null },
+              { id: 'p', name: 'Podcasts', content: 'podcasts', category: null },
+            ],
+          }),
+        )
+      }
+      return base?.(path, init)
+    })
+    api.POST.mockResolvedValue(ok({ jobId: 3 }))
+    renderCategories('podcasts')
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose libraries' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByRole('checkbox', { name: /^Podcasts/ })).toBeTruthy()
+    expect(within(dialog).queryByRole('checkbox', { name: /^Audiobooks/ })).toBeNull()
+    expect(
+      within(dialog).getByText('1 library of another type is not shown: it cannot hold Podcasts.'),
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Scan again' }))
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/jobs/{kind}/trigger', {
+        params: { path: { kind: 'inventory.sync' } },
+      }),
+    )
+  })
+
   it('switches adult on only with the operator statement', async () => {
     const base = api.GET.getMockImplementation()
     api.GET.mockImplementation((path: string, init: unknown) => {
@@ -359,8 +425,34 @@ describe('CategoriesPage', () => {
     expect(screen.queryByRole('heading', { name: 'Source' })).toBeNull()
     expect(screen.queryByText(/Discover/)).toBeNull()
     expect(screen.queryByText('Requests closed')).toBeNull()
-    expect(screen.getByText(/No service can serve Podcasts yet/)).toBeTruthy()
+    expect(await screen.findByText(/No service can serve Podcasts yet/)).toBeTruthy()
     expect(screen.queryByRole('combobox')).toBeNull()
+  })
+
+  it('names Audiobookshelf as what serves podcasts and audiobooks', async () => {
+    const base = api.GET.getMockImplementation()
+    api.GET.mockImplementation((path: string, init: unknown) => {
+      if (path === '/api/v1/categories') {
+        return Promise.resolve(ok([podcasts('podcasts'), podcasts('audiobooks')]))
+      }
+      if (path === '/api/v1/services') return Promise.resolve(ok([]))
+      if (path === '/api/v1/service-types') {
+        return Promise.resolve(
+          ok([
+            {
+              typeId: 'audiobookshelf',
+              displayName: 'Audiobookshelf',
+              capabilities: ['libraries'],
+              categories: ['podcasts', 'audiobooks'],
+            },
+          ]),
+        )
+      }
+      return base?.(path, init)
+    })
+    renderCategories('audiobooks')
+    expect(await screen.findByText(/No Audiobookshelf connected/)).toBeTruthy()
+    expect(screen.queryByText(/No service can serve/)).toBeNull()
   })
 
   it('keeps catalog and source for movies', async () => {

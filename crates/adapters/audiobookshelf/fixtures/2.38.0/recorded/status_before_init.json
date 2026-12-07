@@ -1,0 +1,14 @@
+{
+  "ConfigPath": "/config",
+  "MetadataPath": "/metadata",
+  "app": "audiobookshelf",
+  "authFormData": {
+    "authLoginCustomMessage": ""
+  },
+  "authMethods": [
+    "local"
+  ],
+  "isInit": false,
+  "language": "en-us",
+  "serverVersion": "2.38.0"
+}

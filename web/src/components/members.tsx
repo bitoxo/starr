@@ -2,7 +2,7 @@ import { CheckIcon, CircleAlertIcon, CopyIcon, TriangleAlertIcon } from 'lucide-
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { NOT_SERVED_YET } from '@/api/categories'
+import { type CategoryName, useRequestableCategories } from '@/api/categories'
 import {
   absoluteUrl,
   CATEGORIES,
@@ -35,11 +35,14 @@ export function CategoryList({
   entitlements,
   empty,
   modes = false,
+  requestable,
 }: {
   entitlements: Entitlement[]
   empty: string
   /** Label both request modes, not only "Auto" (admin lists). */
   modes?: boolean
+  /** Categories with requests; others show no mode. Absent: every category has requests. */
+  requestable?: ReadonlySet<CategoryName>
 }) {
   const { t } = useTranslation()
   const enabled = entitlements.filter((e) => e.enabled)
@@ -50,7 +53,7 @@ export function CategoryList({
         <li key={e.category} className="flex items-center gap-1.5 text-sm text-text-2">
           <CategoryDot category={e.category} />
           {t(`categories.${e.category}`)}
-          {(modes || e.requestMode === 'auto') && !NOT_SERVED_YET.includes(e.category) && (
+          {(modes || e.requestMode === 'auto') && (requestable?.has(e.category) ?? true) && (
             <span className="type-data text-xs text-text-3">
               {t(`requestModes.${e.requestMode}`)}
             </span>
@@ -77,6 +80,7 @@ export function EntitlementsEditor({
   memberName?: string
 }) {
   const { t } = useTranslation(['admin', 'common'])
+  const requestable = useRequestableCategories()
   const [pendingAdult, setPendingAdult] = useState<Entitlement[] | null>(null)
   const byCategory = new Map(value.map((e) => [e.category, e]))
   const update = (next: Entitlement) => {
@@ -124,8 +128,8 @@ export function EntitlementsEditor({
                   <span className="text-sm text-text-3">{adultHint}</span>
                 )}
               </div>
-              {/* Nothing to request there yet: no request mode to pick. */}
-              {!NOT_SERVED_YET.includes(category) && (
+              {/* Nothing to request there (yet): no request mode to pick. */}
+              {requestable?.has(category) && (
                 <ModeToggle
                   value={entitlement.requestMode}
                   disabled={disabled || !entitlement.enabled}
@@ -193,7 +197,10 @@ function ModeToggle({
  */
 export function NoCategoriesWarning({ entitlements }: { entitlements: Entitlement[] }) {
   const { t } = useTranslation('admin')
-  if (entitlements.some((e) => e.enabled && !NOT_SERVED_YET.includes(e.category))) return null
+  const requestable = useRequestableCategories()
+  if (!requestable || entitlements.some((e) => e.enabled && requestable.has(e.category))) {
+    return null
+  }
   return (
     <p
       role="note"
