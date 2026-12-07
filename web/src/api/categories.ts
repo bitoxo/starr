@@ -20,6 +20,13 @@ export type SourceSwitchPreview = components['schemas']['SourceSwitchPreview']
 
 const CATEGORIES = ['categories'] as const
 
+/**
+ * Categories no connected service can serve yet: they can be switched on and granted, but have no
+ * catalog, no source and no requests. Members do not see them in their profile. A category leaves
+ * this list with the first service that serves it.
+ */
+export const NOT_SERVED_YET: readonly CategoryName[] = ['podcasts', 'audiobooks']
+
 /** The kind a category's catalog lists (music: albums), or null without a catalog. */
 export function mediaKindOf(category: CategoryName): MediaKind | null {
   if (category === 'movies') return 'movie'

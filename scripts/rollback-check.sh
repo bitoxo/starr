@@ -3,8 +3,9 @@
 # login on a database migrated by the current build.
 #
 # 1. Starts the current build on a fresh data dir, completes setup through the
-#    API and creates an admin, a member with a password, an invitation and a
-#    Lidarr (unreachable, nothing is contacted) as the music source, a
+#    API and creates an admin, a member with a password, an invitation, podcasts
+#    switched on (granted to the member; audiobooks preset in the invitation),
+#    and a Lidarr (unreachable, nothing is contacted) as the music source, a
 #    Navidrome (unreachable, a login credential) as its consume service, a
 #    Whisparr (unreachable) as the adult source and, written straight into the
 #    database after the current build stopped, adult scene requests (one
@@ -12,7 +13,9 @@
 # 2. Starts the previous release image on that data dir.
 # 3. Fatal: container healthy, health endpoint, admin and member login,
 #    /api/v1/auth/me, the category list with the music source and the
-#    adult source, and the request lists with the adult scene requests
+#    adult source, members, invitations and the member's profile keeping
+#    what the previous release knows while podcasts are on and granted and
+#    audiobooks preset, and the request lists with the adult scene requests
 #    present.
 #    Non-fatal: a few list endpoints, printed as a summary.
 #
@@ -154,7 +157,8 @@ echo "admin created"
 status=$(req POST /members "$admin_jar" \
   "$(jq -nc --arg u "$member_user" '{username: $u, email: ($u + "@example.com"),
     entitlements: [{category: "movies", enabled: true, requestMode: "auto"},
-                   {category: "series", enabled: true, requestMode: "approval"}]}')")
+                   {category: "series", enabled: true, requestMode: "approval"},
+                   {category: "podcasts", enabled: true, requestMode: "approval"}]}')")
 expect 201 "$status" "create member"
 link=$(jq -r '.setPasswordLink.url' "$work/body")
 member_token=${link##*/}
@@ -166,9 +170,16 @@ expect 200 "$status" "set member password"
 echo "member created and password set"
 
 status=$(req POST /invitations "$admin_jar" \
-  '{"entitlements": [{"category": "music", "enabled": true, "requestMode": "approval"}]}')
+  '{"entitlements": [{"category": "music", "enabled": true, "requestMode": "approval"},
+                     {"category": "audiobooks", "enabled": true, "requestMode": "approval"}]}')
 expect 201 "$status" "create invitation"
 echo "invitation created"
+
+# Podcasts switched on: a category row older releases do not know, granted to
+# the member above (the invitation presets audiobooks).
+status=$(req PATCH /categories/podcasts "$admin_jar" '{"enabled": true}')
+expect 200 "$status" "switch podcasts on"
+echo "podcasts switched on"
 
 # A music source: older releases must still list every category with it.
 # The URL points nowhere; its check simply fails.
@@ -324,6 +335,27 @@ echo "ok   GET /categories (music source lidarr)"
 adult_source=$(jq -r '.[] | select(.category == "adult") | .source.adapterType' "$work/body")
 [ "$adult_source" = whisparr ] || fail "GET /categories: adult source missing: $(head -c 500 "$work/body")"
 echo "ok   GET /categories (adult source whisparr)"
+
+# Lists with a category the previous release does not know (podcasts on and
+# granted to the member, audiobooks preset in the invitation): the previous
+# release leaves those entries out and must keep everything it knows.
+status=$(req GET /members "$work/admin-old.jar")
+expect 200 "$status" "admin GET /members with podcast entitlements"
+movies=$(jq -r --arg u "$member_user" \
+  '.[] | select(.username == $u) | .entitlements[] | select(.category == "movies") | .enabled' \
+  "$work/body")
+[ "$movies" = true ] || fail "GET /members: member or movies entitlement missing: $(head -c 500 "$work/body")"
+echo "ok   GET /members (member with movies, podcasts granted)"
+status=$(req GET /invitations "$work/admin-old.jar")
+expect 200 "$status" "admin GET /invitations with an audiobooks preset"
+music=$(jq -r '.[0].presetEntitlements[] | select(.category == "music") | .enabled' "$work/body")
+[ "$music" = true ] || fail "GET /invitations: music preset missing: $(head -c 500 "$work/body")"
+echo "ok   GET /invitations (music preset, audiobooks preset)"
+status=$(req GET /me "$work/member-old.jar")
+expect 200 "$status" "member GET /me with podcast entitlements"
+mode=$(jq -r '.entitlements[] | select(.category == "movies") | .requestMode' "$work/body")
+[ "$mode" = auto ] || fail "GET /me: movies entitlement missing: $(head -c 500 "$work/body")"
+echo "ok   GET /me (movies auto, podcasts granted)"
 
 # The request lists with adult scene requests present:
 # the previous release leaves them out (it has no media kind for scenes) and

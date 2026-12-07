@@ -546,7 +546,8 @@
       "noCandidates": {
         "catalog": "No further catalog connected. Add TMDB (movies, series) or MusicBrainz (music) under Services.",
         "source": "No suitable source connected. Add Radarr (movies), Sonarr (series), Lidarr (music) or Whisparr v3 (NSFW) under Services.",
-        "consume": "No Jellyfin or Emby connected. Add one under Services to show members where to watch."
+        "consume": "No Jellyfin or Emby connected. Add one under Services to show members where to watch.",
+        "notServedYet": "No service can serve {{category}} yet. You can already switch it on and grant it to members; they see nothing new until a service serves it."
       },
       "noPublicUrl": "No public URL: members get no \"Open in\" link here. Set one under Services."
     },

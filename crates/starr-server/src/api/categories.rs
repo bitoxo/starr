@@ -296,7 +296,9 @@ fn default_relevance(category: Category) -> Relevance {
         },
         // Albums and EPs, no secondary types.
         Category::Music => Relevance::music_default(),
-        Category::Movies | Category::Adult => Relevance::default(),
+        Category::Movies | Category::Adult | Category::Podcasts | Category::Audiobooks => {
+            Relevance::default()
+        }
     }
 }
 

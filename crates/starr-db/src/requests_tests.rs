@@ -1388,8 +1388,8 @@ async fn lists_skip_categories_written_by_a_newer_release() {
     write_as_newer_release(
         &f.db,
         &format!(
-            "UPDATE request SET category = 'podcasts' WHERE id = {movie};
-             UPDATE acquisition SET category = 'podcasts' WHERE catalog_item_id = {item};",
+            "UPDATE request SET category = 'comics' WHERE id = {movie};
+             UPDATE acquisition SET category = 'comics' WHERE catalog_item_id = {item};",
             movie = movie.request_id,
             item = f.movie,
         ),
@@ -1430,7 +1430,7 @@ async fn lists_skip_categories_written_by_a_newer_release() {
         HideOutcome::NotFound
     );
     let (acquisition,): (i64,) =
-        sqlx::query_as("SELECT id FROM acquisition WHERE category = 'podcasts'")
+        sqlx::query_as("SELECT id FROM acquisition WHERE category = 'comics'")
             .fetch_one(f.db.pool())
             .await
             .unwrap();

@@ -14,7 +14,7 @@ use axum::Json;
 use axum::extract::State;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use starr_core::categories::has_request_flow;
+use starr_core::categories::{RoleKind, has_request_flow};
 use starr_core::members::Category;
 use starr_core::provisioning::WritesMode;
 use starr_core::requests::AcquisitionState;
@@ -590,9 +590,20 @@ async fn setup(
     items: &mut Vec<AttentionItem>,
 ) -> Result<(), ApiError> {
     let services = !state.db.list_services().await?.is_empty();
+    // A switched-on category counts once it has something to offer: a
+    // request flow or a service to watch or listen in.
     let mut categories = false;
     for category in Category::ALL {
-        categories |= state.db.category_state(category).await?.enabled;
+        if categories || !state.db.category_state(category).await?.enabled {
+            continue;
+        }
+        categories = has_request_flow(category)
+            || state
+                .db
+                .list_roles(Some(category))
+                .await?
+                .iter()
+                .any(|r| r.kind == RoleKind::Consume);
     }
     let two_step = !super::service_accounts::admins_without_totp(state)
         .await?

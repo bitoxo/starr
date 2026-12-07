@@ -10,6 +10,7 @@ import {
   type CategorySettings,
   type RoleKind,
   type SourceSwitchPreview,
+  NOT_SERVED_YET,
   fetchSourceSwitchPreview,
   mediaKindOf,
   useAddRole,
@@ -215,28 +216,30 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
         </p>
       )}
 
-      {/* One section at a time instead of one long page. */}
-      <div
-        role="tablist"
-        aria-label={t('categories.sections.label', { name })}
-        className="inline-flex flex-wrap self-start rounded-full border border-line bg-night-1 p-0.5"
-      >
-        {sections.map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={section === value}
-            onClick={() => setSection(value)}
-            className={cn(
-              'cursor-pointer rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
-              section === value && 'bg-night-2 text-text',
-            )}
-          >
-            {t(`categories.sections.${value}`)}
-          </button>
-        ))}
-      </div>
+      {/* One section at a time instead of one long page; no switcher for a single one. */}
+      {sections.length > 1 && (
+        <div
+          role="tablist"
+          aria-label={t('categories.sections.label', { name })}
+          className="inline-flex flex-wrap self-start rounded-full border border-line bg-night-1 p-0.5"
+        >
+          {sections.map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={section === value}
+              onClick={() => setSection(value)}
+              className={cn(
+                'cursor-pointer rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
+                section === value && 'bg-night-2 text-text',
+              )}
+            >
+              {t(`categories.sections.${value}`)}
+            </button>
+          ))}
+        </div>
+      )}
       {section === 'services' && (
         <Panel title={t('categories.roles.title')} description={t('categories.roles.description')}>
           <RolesEditor settings={settings} />
@@ -497,6 +500,11 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
         ))}
         <AddRole
           kind="consume"
+          empty={
+            NOT_SERVED_YET.includes(category)
+              ? t('categories.roles.noCandidates.notServedYet', { category: categoryName })
+              : undefined
+          }
           hasItems={settings.consumers.length > 0}
           options={pick(
             'consume',
@@ -644,18 +652,21 @@ function AddRole({
   options,
   onAdd,
   hasItems = false,
+  empty,
 }: {
   kind: RoleKind
   options: Service[]
   onAdd: (serviceId: number) => void
   /** The role already has services: "none connected" would contradict them. */
   hasItems?: boolean
+  /** Replaces the "none connected" text where no kind of service fits yet. */
+  empty?: string
 }) {
   const { t } = useTranslation('admin')
   const [choice, setChoice] = useState('')
   if (options.length === 0) {
     return hasItems ? null : (
-      <p className="text-sm text-text-3">{t(`categories.roles.noCandidates.${kind}`)}</p>
+      <p className="text-sm text-text-3">{empty ?? t(`categories.roles.noCandidates.${kind}`)}</p>
     )
   }
   return (

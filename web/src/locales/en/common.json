@@ -107,7 +107,9 @@
     "movies": "Movies",
     "series": "Series",
     "music": "Music",
-    "adult": "NSFW"
+    "adult": "NSFW",
+    "podcasts": "Podcasts",
+    "audiobooks": "Audiobooks"
   },
   "requestModes": {
     "auto": "Auto",

@@ -67,7 +67,9 @@
     "movies": "Movies",
     "series": "Series",
     "music": "Music",
-    "adult": "Private"
+    "adult": "Private",
+    "podcasts": "Podcasts",
+    "audiobooks": "Audiobooks"
   },
   "category": {
     "tagline": {

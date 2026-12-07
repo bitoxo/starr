@@ -21,11 +21,20 @@ pub enum Category {
     Series,
     Music,
     Adult,
+    Podcasts,
+    Audiobooks,
 }
 
 impl Category {
     /// All categories in display order.
-    pub const ALL: [Self; 4] = [Self::Movies, Self::Series, Self::Music, Self::Adult];
+    pub const ALL: [Self; 6] = [
+        Self::Movies,
+        Self::Series,
+        Self::Music,
+        Self::Adult,
+        Self::Podcasts,
+        Self::Audiobooks,
+    ];
 
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -34,6 +43,8 @@ impl Category {
             Self::Series => "series",
             Self::Music => "music",
             Self::Adult => "adult",
+            Self::Podcasts => "podcasts",
+            Self::Audiobooks => "audiobooks",
         }
     }
 
@@ -269,7 +280,9 @@ mod tests {
         for p in [PasswordTokenPurpose::Set, PasswordTokenPurpose::Reset] {
             assert_eq!(PasswordTokenPurpose::parse(p.as_str()), Some(p));
         }
-        assert_eq!(Category::parse("podcasts"), None);
+        assert_eq!(Category::parse("podcasts"), Some(Category::Podcasts));
+        assert_eq!(Category::parse("audiobooks"), Some(Category::Audiobooks));
+        assert_eq!(Category::parse("ebooks"), None);
     }
 
     #[test]

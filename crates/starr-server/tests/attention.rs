@@ -45,6 +45,42 @@ fn assert_counts_agree(attention: &Value) {
     }
 }
 
+/// Podcasts or audiobooks alone (nothing serves them yet) do not finish the
+/// categories step; a category with requests does.
+#[tokio::test]
+async fn categories_step_needs_a_category_with_something_to_offer() {
+    let env = common::services::env().await;
+    let step = |body: &Value| {
+        body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["kind"] == "setup")
+            .and_then(|i| {
+                i["setup"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|s| s["step"] == "categories")
+                    .cloned()
+            })
+            .unwrap()["done"]
+            .clone()
+    };
+    for (category, done) in [("podcasts", false), ("audiobooks", false), ("movies", true)] {
+        let res = env
+            .send(common::Req::new(
+                axum::http::Method::PATCH,
+                &format!("/api/v1/categories/{category}"),
+                Some(json!({ "enabled": true })),
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        let attention = env.send(get("/api/v1/admin/attention")).await;
+        assert_eq!(step(&attention.body), done, "{category}: {}", attention.raw);
+    }
+}
+
 #[tokio::test]
 async fn approvals_held_requests_and_setup_are_counted_once() {
     let s = setup().await;

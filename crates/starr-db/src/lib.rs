@@ -113,7 +113,7 @@ macro_rules! in_role_libraries {
 /// changed by an older binary.
 macro_rules! known_categories {
     () => {
-        "('movies', 'series', 'music', 'adult')"
+        "('movies', 'series', 'music', 'adult', 'podcasts', 'audiobooks')"
     };
 }
 
@@ -709,20 +709,15 @@ mod tests {
         let db = Database::open_with(&dir.db(), &dir.backups(), &before)
             .await
             .unwrap();
-        let t = chrono::DateTime::UNIX_EPOCH;
-        let mia = db
-            .create_member(
-                &crate::members::NewMember {
-                    username: "mia",
-                    email: "mia@example.com",
-                    display_name: "Mia",
-                    password_hash: None,
-                },
-                &[] as &[starr_core::members::Entitlement],
-                t,
-            )
-            .await
-            .unwrap();
+        // Raw SQL: the repository writes entitlements of categories added
+        // after this schema.
+        let (mia,): (i64,) = sqlx::query_as(
+            "INSERT INTO member (username, email, display_name, created_at)
+             VALUES ('mia', 'mia@example.com', 'Mia', 't') RETURNING id",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
         assert_eq!(mia, 1);
         // Raw SQL: the repository reads columns added after this schema.
         let (radarr,): (i64,) = sqlx::query_as(
@@ -1039,6 +1034,117 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(fk, 0);
+    }
+
+    #[tokio::test]
+    async fn podcast_categories_keep_categories_roles_and_entitlements() {
+        const REBUILD: i64 = 20_261_207_075_300;
+        let dir = TempDir::new();
+        let before = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version < REBUILD)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &before)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "UPDATE category SET enabled = 1, statement_at = 's', statement_by = 'root'
+                 WHERE name = 'adult';
+             INSERT INTO member (id, username, email, display_name, created_at)
+             VALUES (1, 'mia', 'mia@example.com', 'Mia', 't');
+             INSERT INTO entitlement (id, member_id, category, enabled, request_mode, updated_at)
+             VALUES (2, 1, 'music', 1, 'auto', 'e');
+             INSERT INTO service_instance (id, adapter_type, name, base_url, credential_sealed,
+                 credential_recipient, credential_class, created_at, updated_at)
+             VALUES (3, 'lidarr', 'Lidarr', 'http://l', x'00', 'age1x', 'service', 't', 't');
+             INSERT INTO service_role (id, category, kind, service_instance_id, settings,
+                 created_at, updated_at, metadata_profile_id)
+             VALUES (4, 'music', 'source', 3, '{}', 't', 't', 7);
+             INSERT INTO kept_source_settings (category, service_instance_id, settings,
+                 metadata_profile_id)
+             VALUES ('music', 3, '{}', 7);",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        db.pool().close().await;
+
+        let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
+        let categories: Vec<(String, bool, Option<String>)> =
+            sqlx::query_as("SELECT name, enabled, statement_by FROM category ORDER BY rowid")
+                .fetch_all(db.pool())
+                .await
+                .unwrap();
+        let row =
+            |name: &str, on: bool, by: Option<&str>| (name.to_owned(), on, by.map(Into::into));
+        assert_eq!(
+            categories,
+            vec![
+                row("movies", false, None),
+                row("series", false, None),
+                row("music", false, None),
+                row("adult", true, Some("root")),
+                row("podcasts", false, None),
+                row("audiobooks", false, None),
+            ]
+        );
+        // Every row is still there, as it was.
+        let kept: (i64, String, bool, String, i64, String, Option<i64>, i64) = sqlx::query_as(
+            "SELECT e.id, e.category, e.enabled, e.updated_at, r.id, r.category,
+                 r.metadata_profile_id, (SELECT count(*) FROM kept_source_settings)
+             FROM entitlement e, service_role r WHERE e.member_id = 1",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        let (music, e) = ("music".to_owned(), "e".to_owned());
+        assert_eq!(kept, (2, music.clone(), true, e, 4, music, Some(7), 1));
+
+        // The new names are allowed, unknown ones still refused, and the
+        // references point at the rebuilt category table.
+        sqlx::raw_sql(
+            "INSERT INTO service_role (category, kind, service_instance_id, created_at, updated_at)
+             VALUES ('podcasts', 'consume', 3, 't', 't');
+             INSERT INTO entitlement (member_id, category, enabled, updated_at)
+             VALUES (1, 'audiobooks', 1, 't');",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        for bad in [
+            "INSERT INTO category (name, updated_at) VALUES ('comics', 't')",
+            "INSERT INTO entitlement (member_id, category, updated_at) VALUES (1, 'comics', 't')",
+            "INSERT INTO service_role (category, kind, service_instance_id, created_at, updated_at)
+             VALUES ('comics', 'consume', 3, 't', 't')",
+            // One source per category, as before.
+            "INSERT INTO service_role (category, kind, service_instance_id, created_at, updated_at)
+             VALUES ('music', 'source', 3, 't', 't')",
+        ] {
+            assert!(
+                sqlx::query(sqlx::AssertSqlSafe(bad.to_owned()))
+                    .execute(db.pool())
+                    .await
+                    .is_err(),
+                "{bad}"
+            );
+        }
+        // Deleting the member and the instance cascades as before.
+        sqlx::raw_sql("DELETE FROM member; DELETE FROM service_instance;")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        let (left,): (i64,) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM entitlement) + (SELECT count(*) FROM service_role)
+                  + (SELECT count(*) FROM kept_source_settings)
+                  + (SELECT count(*) FROM pragma_foreign_key_check)",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(left, 0);
     }
 
     #[tokio::test]

@@ -910,6 +910,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn podcasts_and_audiobooks_take_consume_roles() {
+        const LIBRARIES: &[Capability] = &[Capability::Libraries];
+        let db = Database::open_in_memory().await.unwrap();
+        let shelf = instance(&db, "audiobookshelf", "Shelf").await;
+        for category in [Category::Podcasts, Category::Audiobooks] {
+            assert!(!db.category_state(category).await.unwrap().enabled);
+            assert!(
+                db.set_category_enabled(category, true, t0())
+                    .await
+                    .unwrap()
+                    .enabled
+            );
+            let added = db
+                .add_role(&role(category, RoleKind::Consume, shelf, LIBRARIES), t0())
+                .await
+                .unwrap();
+            assert_eq!(db.get_role(added.id).await.unwrap(), Some(added.clone()));
+            assert_eq!(db.list_roles(Some(category)).await.unwrap(), vec![added]);
+        }
+    }
+
+    #[tokio::test]
     async fn a_second_source_is_refused_and_switching_replaces_it() {
         let db = Database::open_in_memory().await.unwrap();
         let radarr = instance(&db, "radarr", "Radarr").await;

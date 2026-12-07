@@ -1,6 +1,7 @@
+import type { CategoryName } from '@/api/members'
 import { cn } from '@/lib/utils'
 
-export type Category = 'movies' | 'series' | 'music' | 'adult' | 'podcasts'
+export type Category = CategoryName
 
 const COLOR: Record<Category, string> = {
   movies: 'bg-cat-movies',
@@ -8,6 +9,7 @@ const COLOR: Record<Category, string> = {
   music: 'bg-cat-music',
   adult: 'bg-cat-adult',
   podcasts: 'bg-cat-podcasts',
+  audiobooks: 'bg-cat-audiobooks',
 }
 
 /** Small dot in the category colour. Decorative: always pair it with a text label. */

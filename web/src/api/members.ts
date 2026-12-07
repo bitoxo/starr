@@ -15,7 +15,14 @@ export type SessionInfo = components['schemas']['SessionDto']
 export type Invitation = components['schemas']['InvitationDto']
 
 /** Category order everywhere in the UI (matches the server). */
-export const CATEGORIES: CategoryName[] = ['movies', 'series', 'music', 'adult']
+export const CATEGORIES: CategoryName[] = [
+  'movies',
+  'series',
+  'music',
+  'adult',
+  'podcasts',
+  'audiobooks',
+]
 
 /** One entry per category; adult off and approval by default. */
 export function defaultEntitlements(): Entitlement[] {
