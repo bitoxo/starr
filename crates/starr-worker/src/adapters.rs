@@ -23,6 +23,15 @@ struct Entry {
     categories: &'static [Category],
 }
 
+/// What Jellyfin and Emby serve: not podcasts and audiobooks, so their
+/// libraries and account plans never change because of those categories.
+const MEDIA_SERVER_CATEGORIES: &[Category] = &[
+    Category::Movies,
+    Category::Series,
+    Category::Music,
+    Category::Adult,
+];
+
 const REGISTRY: [Entry; 10] = [
     Entry {
         descriptor: &starr_adapter_radarr::DESCRIPTOR,
@@ -62,12 +71,12 @@ const REGISTRY: [Entry; 10] = [
     Entry {
         descriptor: &starr_adapter_jellyfin::DESCRIPTOR,
         auth: starr_adapter_jellyfin::AUTH,
-        categories: &Category::ALL,
+        categories: MEDIA_SERVER_CATEGORIES,
     },
     Entry {
         descriptor: &starr_adapter_emby::DESCRIPTOR,
         auth: starr_adapter_emby::AUTH,
-        categories: &Category::ALL,
+        categories: MEDIA_SERVER_CATEGORIES,
     },
     Entry {
         descriptor: &starr_adapter_navidrome::DESCRIPTOR,

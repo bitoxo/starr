@@ -60,19 +60,19 @@ impl RoleKind {
 }
 
 /// The TMDB media kind a category's catalog and source deal in; `None`
-/// for categories TMDB does not serve (music, adult).
+/// for categories TMDB does not serve (music, adult, podcasts, audiobooks).
 #[must_use]
 pub const fn media_kind(category: Category) -> Option<MediaKind> {
     match category {
         Category::Movies => Some(MediaKind::Movie),
         Category::Series => Some(MediaKind::Series),
-        Category::Music | Category::Adult => None,
+        Category::Music | Category::Adult | Category::Podcasts | Category::Audiobooks => None,
     }
 }
 
 /// The kinds a category's catalog serves: what Discover lists and search
 /// finds there. Music: artists and albums; adult: scenes, performers and
-/// studios (`StashDB`).
+/// studios (`StashDB`). Podcasts and audiobooks have no catalog yet.
 #[must_use]
 pub const fn catalog_kinds(category: Category) -> &'static [MediaKind] {
     match category {
@@ -80,6 +80,7 @@ pub const fn catalog_kinds(category: Category) -> &'static [MediaKind] {
         Category::Series => &[MediaKind::Series],
         Category::Music => &[MediaKind::Artist, MediaKind::Album],
         Category::Adult => &[MediaKind::Scene, MediaKind::Performer, MediaKind::Studio],
+        Category::Podcasts | Category::Audiobooks => &[],
     }
 }
 
@@ -101,11 +102,13 @@ pub const fn has_request_flow(category: Category) -> bool {
 
 /// Whether a source adapter exists for `category`, so the admin can set up its
 /// source (Lidarr for music, Whisparr for adult) before members can request
-/// there ([`has_request_flow`]).
+/// there ([`has_request_flow`]). Podcasts and audiobooks have none yet:
+/// they are switched on with consume roles only.
 #[must_use]
 pub const fn has_source(category: Category) -> bool {
     match category {
         Category::Movies | Category::Series | Category::Music | Category::Adult => true,
+        Category::Podcasts | Category::Audiobooks => false,
     }
 }
 
@@ -524,7 +527,7 @@ mod tests {
     }
 
     #[test]
-    fn every_category_has_its_request_flow_since_spec_0007_slice_4() {
+    fn movies_series_music_and_adult_have_their_request_flow() {
         assert!(has_request_flow(Category::Movies));
         assert!(has_request_flow(Category::Series));
         assert!(has_request_flow(Category::Music));
@@ -549,6 +552,22 @@ mod tests {
         assert!(role_allowed_in(RoleKind::Consume, Category::Adult));
         assert!(role_allowed_in(RoleKind::Catalog, Category::Adult));
         assert!(role_allowed_in(RoleKind::Source, Category::Movies));
+    }
+
+    #[test]
+    fn podcasts_and_audiobooks_have_consume_roles_only() {
+        for category in [Category::Podcasts, Category::Audiobooks] {
+            assert!(!has_catalog(category), "{category:?}");
+            assert!(!has_source(category), "{category:?}");
+            assert!(!has_request_flow(category), "{category:?}");
+            assert!(!is_private(category), "{category:?}");
+            assert!(category_visible(category, false), "{category:?}");
+            assert_eq!(media_kind(category), None);
+            assert_eq!(catalog_kinds(category), &[] as &[MediaKind]);
+            assert!(!role_allowed_in(RoleKind::Catalog, category));
+            assert!(!role_allowed_in(RoleKind::Source, category));
+            assert!(role_allowed_in(RoleKind::Consume, category));
+        }
     }
 
     #[test]

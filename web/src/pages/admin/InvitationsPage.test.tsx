@@ -53,4 +53,17 @@ describe('Invitations', () => {
       }),
     )
   })
+
+  it('still warns when only categories without requests are switched on', async () => {
+    api.GET.mockResolvedValue(ok([]))
+    renderWithProviders(<InvitationsPage />, { path: '/admin/people/invitations' })
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Create invitation' }))[0])
+    const dialog = await screen.findByRole('dialog')
+    const warning = /No category is switched on/
+    expect(within(dialog).getByText(warning)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Podcasts enabled' }))
+    expect(within(dialog).getByText(warning)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Movies enabled' }))
+    await waitFor(() => expect(within(dialog).queryByText(warning)).toBeNull())
+  })
 })

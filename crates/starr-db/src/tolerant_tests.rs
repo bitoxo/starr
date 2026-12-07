@@ -114,13 +114,13 @@ async fn categories_roles_entitlements_and_members_skip_unknown_values() {
     write_as_newer_release(
         &db,
         &format!(
-            "INSERT INTO category (name, enabled, updated_at) VALUES ('podcasts', 1, '{at}');
+            "INSERT INTO category (name, enabled, updated_at) VALUES ('comics', 1, '{at}');
              INSERT INTO service_role (category, kind, service_instance_id, created_at, updated_at)
              VALUES ('movies', 'consume', {jellyfin}, '{at}', '{at}'),
-                    ('podcasts', 'consume', {jellyfin}, '{at}', '{at}'),
+                    ('comics', 'consume', {jellyfin}, '{at}', '{at}'),
                     ('movies', 'mirror', {jellyfin}, '{at}', '{at}');
              INSERT INTO entitlement (member_id, category, enabled, request_mode, updated_at)
-             VALUES ({mia}, 'podcasts', 1, 'auto', '{at}');
+             VALUES ({mia}, 'comics', 1, 'auto', '{at}');
              UPDATE entitlement SET enabled = 1, request_mode = 'instant'
                  WHERE member_id = {mia} AND category = 'movies';
              UPDATE member SET status = 'hibernating' WHERE id = {noah};"
@@ -362,10 +362,10 @@ async fn roles_of_unknown_categories_are_not_found() {
     write_as_newer_release(
         &db,
         &format!(
-            "INSERT INTO category (name, enabled, updated_at) VALUES ('podcasts', 1, '{at}');
+            "INSERT INTO category (name, enabled, updated_at) VALUES ('comics', 1, '{at}');
              INSERT INTO service_role (id, category, kind, service_instance_id, created_at,
                  updated_at)
-             VALUES (7, 'podcasts', 'consume', {jellyfin}, '{at}', '{at}');"
+             VALUES (7, 'comics', 'consume', {jellyfin}, '{at}', '{at}');"
         ),
     )
     .await;
@@ -387,16 +387,16 @@ async fn source_lists_leave_roles_of_unknown_categories_alone() {
     let db = Database::open_in_memory().await.unwrap();
     let sonarr = service(&db, "Sonarr").await;
     let at = ts(t0());
-    let podcast_settings = r#"{"qualityProfileId":9,"rootFolderPath":"/old","feedFolder":"x"}"#;
+    let comics_settings = r#"{"qualityProfileId":9,"rootFolderPath":"/old","feedFolder":"x"}"#;
     write_as_newer_release(
         &db,
         &format!(
-            "INSERT INTO category (name, enabled, updated_at) VALUES ('podcasts', 1, '{at}');
+            "INSERT INTO category (name, enabled, updated_at) VALUES ('comics', 1, '{at}');
              INSERT INTO service_role (category, kind, service_instance_id, settings,
                  created_at, updated_at)
              VALUES ('series', 'source', {sonarr},
                      '{{\"qualityProfileId\":9,\"rootFolderPath\":\"/old\"}}', '{at}', '{at}'),
-                    ('podcasts', 'source', {sonarr}, '{podcast_settings}', '{at}', '{at}');"
+                    ('comics', 'source', {sonarr}, '{comics_settings}', '{at}', '{at}');"
         ),
     )
     .await;
@@ -429,11 +429,11 @@ async fn source_lists_leave_roles_of_unknown_categories_alone() {
         "what the lists no longer offer is cleared"
     );
     let (stored,): (String,) =
-        sqlx::query_as("SELECT settings FROM service_role WHERE category = 'podcasts'")
+        sqlx::query_as("SELECT settings FROM service_role WHERE category = 'comics'")
             .fetch_one(db.pool())
             .await
             .unwrap();
-    assert_eq!(stored, podcast_settings);
+    assert_eq!(stored, comics_settings);
 }
 
 /// An invitation a newer release made with a category this binary does not
@@ -465,7 +465,7 @@ async fn invitations_leave_out_presets_of_unknown_categories() {
             "INSERT INTO invitation (token_hash, created_by, created_at, expires_at,
                  preset_entitlements)
              VALUES (x'0101', {admin}, '{at}', '{expires}',
-                 '[{{\"category\":\"podcasts\",\"enabled\":true,\"requestMode\":\"auto\"}},
+                 '[{{\"category\":\"comics\",\"enabled\":true,\"requestMode\":\"auto\"}},
                    {{\"category\":\"series\",\"enabled\":true,\"requestMode\":\"auto\"}}]');"
         ),
     )
@@ -515,7 +515,7 @@ async fn saving_entitlements_keeps_unknown_categories() {
         &db,
         &format!(
             "INSERT INTO entitlement (member_id, category, enabled, request_mode, updated_at)
-             VALUES ({mia}, 'podcasts', 1, 'auto', '{at}');"
+             VALUES ({mia}, 'comics', 1, 'auto', '{at}');"
         ),
     )
     .await;
@@ -531,7 +531,7 @@ async fn saving_entitlements_keeps_unknown_categories() {
     .await
     .unwrap();
     let (kept,): (i64,) = sqlx::query_as(
-        "SELECT count(*) FROM entitlement WHERE category = 'podcasts' AND enabled = 1",
+        "SELECT count(*) FROM entitlement WHERE category = 'comics' AND enabled = 1",
     )
     .fetch_one(db.pool())
     .await

@@ -3309,7 +3309,7 @@ export interface components {
      * @description Category of media (fixed in code).
      * @enum {string}
      */
-    Category: 'movies' | 'series' | 'music' | 'adult'
+    Category: 'movies' | 'series' | 'music' | 'adult' | 'podcasts' | 'audiobooks'
     /** @description A category with its roles and settings. */
     CategorySettings: {
       /**

@@ -7,7 +7,11 @@ import { api } from '@/api/client'
 import { setShortcutsEnabled } from '@/components/shell/prefs'
 import { ok, renderWithProviders } from '@/test/render'
 
-import ProfilePage, { ProfileNotifications, ProfilePreferences } from './ProfilePage'
+import ProfilePage, {
+  ProfileAccount,
+  ProfileNotifications,
+  ProfilePreferences,
+} from './ProfilePage'
 
 vi.mock('@/api/client', () => ({ api: { GET: vi.fn(() => new Promise(() => {})) } }))
 
@@ -20,6 +24,7 @@ function renderAt(path: string) {
   return renderWithProviders(
     <Routes>
       <Route path="/profile" element={<ProfilePage />}>
+        <Route index element={<ProfileAccount />} />
         <Route path="preferences" element={<ProfilePreferences />} />
         <Route path="notifications" element={<ProfileNotifications />} />
       </Route>
@@ -67,5 +72,27 @@ describe('Profile', () => {
         : new Promise(() => {})) as unknown as typeof api.GET)
     renderAt('/profile/notifications')
     expect(await screen.findByRole('heading', { name: 'By email' })).toBeTruthy()
+  })
+
+  it('lists only categories with something to request', async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) =>
+      path === '/api/v1/me'
+        ? Promise.resolve(
+            ok({
+              username: 'anna',
+              displayName: 'Anna',
+              email: 'anna@example.org',
+              entitlements: [
+                { category: 'movies', enabled: true, requestMode: 'approval' },
+                { category: 'podcasts', enabled: true, requestMode: 'approval' },
+                { category: 'audiobooks', enabled: true, requestMode: 'approval' },
+              ],
+            }),
+          )
+        : new Promise(() => {})) as unknown as typeof api.GET)
+    renderAt('/profile')
+    expect(await screen.findByText('Movies')).toBeTruthy()
+    expect(screen.queryByText('Podcasts')).toBeNull()
+    expect(screen.queryByText('Audiobooks')).toBeNull()
   })
 })

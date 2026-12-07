@@ -216,7 +216,11 @@ async fn roles_follow_capability_category_and_the_one_source_rule() {
     let res = add_role(&env, "music", "catalog", tmdb).await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(res.code(), "categories.adapter_unsuited");
+    // Podcasts have no catalog adapter; an unknown category is not found.
     let res = add_role(&env, "podcasts", "catalog", tmdb).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.code(), "categories.no_request_flow");
+    let res = add_role(&env, "comics", "catalog", tmdb).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
     assert_eq!(res.code(), "categories.not_found");
     let res = add_role(&env, "movies", "catalog", 999).await;
@@ -441,6 +445,85 @@ async fn music_and_adult_get_consume_roles_before_catalog_and_source() {
     assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
 }
 
+/// Podcasts and audiobooks start switched off with consume roles only: no
+/// catalog, no source, no requests, and no media server serves them, so a
+/// member entitled to them gets nothing new.
+#[tokio::test]
+async fn podcasts_and_audiobooks_are_off_and_have_nothing_to_attach() {
+    let env = env().await;
+    let tmdb = service(&env, "tmdb", "TMDB", "http://127.0.0.1:9", TMDB_TOKEN).await;
+    let sonarr = service(&env, "sonarr", "Sonarr", "http://127.0.0.1:9", API_KEY).await;
+    let jellyfin = service(&env, "jellyfin", "Jellyfin", "http://jf:8096", API_KEY).await;
+    let emby = service(&env, "emby", "Emby", "http://emby:8096", API_KEY).await;
+
+    let all = env.send(get("/api/v1/categories")).await;
+    for name in ["podcasts", "audiobooks"] {
+        let c = category(&all.body, name);
+        assert_eq!(c["enabled"], false, "{name}");
+        assert_eq!(c["requestFlow"], false, "{name}");
+        assert_eq!(c["catalogFlow"], false, "{name}");
+        assert_eq!(c["sourceFlow"], false, "{name}");
+        assert_eq!(c["consumers"], json!([]), "{name}");
+
+        let res = env
+            .send(patch(
+                &format!("/api/v1/categories/{name}"),
+                json!({ "enabled": true }),
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert_eq!(res.body["enabled"], true);
+        assert_eq!(res.body["discoverReady"], false);
+        assert_eq!(res.body["requestsReady"], false);
+
+        for (kind, id, code) in [
+            ("catalog", tmdb, "categories.no_request_flow"),
+            ("source", sonarr, "categories.no_request_flow"),
+            // Media servers keep their libraries out of these categories.
+            ("consume", jellyfin, "categories.adapter_unsuited"),
+            ("consume", emby, "categories.adapter_unsuited"),
+        ] {
+            let res = add_role(&env, name, kind, id).await;
+            assert_eq!(
+                res.status,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{name} {kind}"
+            );
+            assert_eq!(res.code(), code, "{name} {kind}");
+        }
+    }
+
+    // An entitled member discovers nothing there and has no new service.
+    let member = member_cookie(&env).await;
+    let members = env.send(get("/api/v1/members")).await;
+    let id = members.body[0]["id"].as_i64().unwrap();
+    let on: Vec<Value> = ["podcasts", "audiobooks"]
+        .iter()
+        .map(|c| json!({ "category": c, "enabled": true, "requestMode": "approval" }))
+        .collect();
+    let res = env
+        .send(put(
+            &format!("/api/v1/members/{id}/entitlements"),
+            json!({ "entitlements": on }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let discover = get("/api/v1/discover").cookie(&member).send(&env.app).await;
+    assert_eq!(discover.status, StatusCode::OK, "{}", discover.raw);
+    assert_eq!(discover.body, json!([]), "{}", discover.raw);
+    let res = get("/api/v1/discover/podcasts/trending")
+        .cookie(&member)
+        .send(&env.app)
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    let services = get("/api/v1/me/services")
+        .cookie(&member)
+        .send(&env.app)
+        .await;
+    assert_eq!(services.status, StatusCode::OK, "{}", services.raw);
+    assert_eq!(services.body["services"], json!([]), "{}", services.raw);
+}
+
 #[tokio::test]
 async fn relevance_is_validated_against_tmdb_and_gates_discover() {
     let env = env().await;
@@ -509,7 +592,7 @@ async fn relevance_is_validated_against_tmdb_and_gates_discover() {
 
     // Series start with Talk, News, Soap and Reality hidden.
     let all = env.send(get("/api/v1/categories")).await;
-    assert_eq!(all.body.as_array().unwrap().len(), 4);
+    assert_eq!(all.body.as_array().unwrap().len(), 6);
     let series = category(&all.body, "series");
     let mut hidden: Vec<u64> = series["defaultRelevance"]["excludedGenres"]
         .as_array()

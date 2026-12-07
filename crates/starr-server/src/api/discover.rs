@@ -89,7 +89,7 @@ pub(crate) const fn lane_kind(category: Category) -> Option<MediaKind> {
         Category::Movies => Some(MediaKind::Movie),
         Category::Series => Some(MediaKind::Series),
         Category::Music => Some(MediaKind::Album),
-        Category::Adult => None,
+        Category::Adult | Category::Podcasts | Category::Audiobooks => None,
     }
 }
 

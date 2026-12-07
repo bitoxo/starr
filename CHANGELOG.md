@@ -4,6 +4,9 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ## Unreleased
 
+### Added
+- Two new categories, Podcasts and Audiobooks, are listed under Categories and in a member's categories, switched off. No service can serve them yet, so members see nothing new; Audiobookshelf support follows.
+
 ## 0.5.1 — 2026-12-07 · Ready for new categories
 
 ### Fixed

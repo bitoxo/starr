@@ -31,6 +31,10 @@ pub enum CategoryDto {
     Music,
     /// Shown as "NSFW". Off by default; only admins can enable it.
     Adult,
+    /// Off by default; consume roles only (no catalog or source yet).
+    Podcasts,
+    /// Off by default; consume roles only (no catalog or source yet).
+    Audiobooks,
 }
 
 impl From<Category> for CategoryDto {
@@ -40,6 +44,8 @@ impl From<Category> for CategoryDto {
             Category::Series => Self::Series,
             Category::Music => Self::Music,
             Category::Adult => Self::Adult,
+            Category::Podcasts => Self::Podcasts,
+            Category::Audiobooks => Self::Audiobooks,
         }
     }
 }
@@ -51,6 +57,8 @@ impl From<CategoryDto> for Category {
             CategoryDto::Series => Self::Series,
             CategoryDto::Music => Self::Music,
             CategoryDto::Adult => Self::Adult,
+            CategoryDto::Podcasts => Self::Podcasts,
+            CategoryDto::Audiobooks => Self::Audiobooks,
         }
     }
 }

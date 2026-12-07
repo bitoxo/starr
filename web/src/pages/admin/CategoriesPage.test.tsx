@@ -53,6 +53,17 @@ function category(name: CategorySettings['category'], requestFlow: boolean): Cat
   }
 }
 
+/** A category without catalog or source: consume roles only. */
+function podcasts(name: CategorySettings['category']): CategorySettings {
+  return {
+    ...category(name, false),
+    enabled: false,
+    catalogFlow: false,
+    sourceFlow: false,
+    consumers: [],
+  }
+}
+
 describe('CategoriesPage', () => {
   beforeEach(() => {
     api.GET.mockImplementation((path: string) => {
@@ -303,6 +314,53 @@ describe('CategoriesPage', () => {
     fireEvent.click(within(tabs).getByRole('tab', { name: 'Source' }))
     expect(await screen.findByText('Set a source under Services first.')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Catalog' })).toBeNull()
+  })
+
+  it('offers podcasts and audiobooks with nothing to attach yet', async () => {
+    const base = api.GET.getMockImplementation()
+    api.GET.mockImplementation((path: string, init: unknown) => {
+      if (path === '/api/v1/categories') {
+        return Promise.resolve(
+          ok([category('movies', true), podcasts('podcasts'), podcasts('audiobooks')]),
+        )
+      }
+      if (path === '/api/v1/services') {
+        return Promise.resolve(
+          ok([{ id: 2, name: 'Jellyfin', adapterType: 'jellyfin', publicUrl: null }]),
+        )
+      }
+      if (path === '/api/v1/service-types') {
+        return Promise.resolve(
+          ok([
+            {
+              typeId: 'jellyfin',
+              displayName: 'Jellyfin',
+              capabilities: ['libraries'],
+              categories: ['movies', 'series', 'music', 'adult'],
+            },
+          ]),
+        )
+      }
+      return base?.(path, init)
+    })
+    renderCategories('podcasts')
+    const tabs = await screen.findByRole('tablist', { name: 'Category' })
+    expect(
+      within(tabs)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent),
+    ).toEqual(['Movies', 'Podcasts', 'Audiobooks'])
+    // Off, no catalog, source, Discover or request sections, and Jellyfin does not fit.
+    expect(screen.getByRole('switch')).toHaveProperty('disabled', false)
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
+    // Services is the only section: no section switcher.
+    expect(screen.queryByRole('tablist', { name: 'Podcasts settings' })).toBeNull()
+    expect(screen.queryByText('Catalog')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Source' })).toBeNull()
+    expect(screen.queryByText(/Discover/)).toBeNull()
+    expect(screen.queryByText('Requests closed')).toBeNull()
+    expect(screen.getByText(/No service can serve Podcasts yet/)).toBeTruthy()
+    expect(screen.queryByRole('combobox')).toBeNull()
   })
 
   it('keeps catalog and source for movies', async () => {

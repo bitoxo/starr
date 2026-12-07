@@ -916,6 +916,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn podcast_and_audiobook_entitlements_are_stored() {
+        let db = Database::open_in_memory().await.unwrap();
+        let (mia, _) = two_members(&db).await;
+        // Off for existing members until an admin switches them on.
+        let defaults = db.entitlements(mia).await.unwrap();
+        for category in [Category::Podcasts, Category::Audiobooks] {
+            assert_eq!(
+                defaults.iter().find(|e| e.category == category),
+                Some(&Entitlement::default_for(category))
+            );
+        }
+        let podcasts = Entitlement {
+            category: Category::Podcasts,
+            enabled: true,
+            request_mode: RequestMode::Approval,
+        };
+        db.replace_entitlements(mia, &[podcasts], t0())
+            .await
+            .unwrap();
+        let stored = db.entitlements(mia).await.unwrap();
+        assert_eq!(stored.len(), Category::ALL.len());
+        assert!(stored.contains(&podcasts));
+        assert!(stored.contains(&Entitlement::default_for(Category::Audiobooks)));
+    }
+
+    #[tokio::test]
     async fn entitlements_belong_to_one_member() {
         let db = Database::open_in_memory().await.unwrap();
         let (mia, noah) = two_members(&db).await;
@@ -933,7 +959,7 @@ mod tests {
 
         assert_eq!(db.entitlements(mia).await.unwrap()[0], movies);
         let noahs = db.entitlements(noah).await.unwrap();
-        assert_eq!(noahs.len(), 4);
+        assert_eq!(noahs.len(), Category::ALL.len());
         assert!(noahs.iter().all(|e| !e.enabled));
     }
 

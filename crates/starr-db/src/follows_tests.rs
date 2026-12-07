@@ -559,7 +559,7 @@ async fn follows_of_unknown_categories_are_left_out() {
     crate::test_support::write_as_newer_release(
         &f.db,
         &format!(
-            "UPDATE follow SET category = 'podcasts' WHERE id = {}",
+            "UPDATE follow SET category = 'comics' WHERE id = {}",
             mia.id
         ),
     )
@@ -725,9 +725,19 @@ async fn requests_made_with_follow_before_the_migration_get_their_follow() {
         .unwrap();
     before.run(&pool).await.unwrap();
     let db = Database { pool };
-    let mia = member(&db, "mia").await;
-    let noah = member(&db, "noah").await;
-    let lea = member(&db, "lea").await;
+    // Raw SQL: the repository writes entitlements of categories added after
+    // this schema.
+    let mut members = Vec::new();
+    for name in ["mia", "noah", "lea"] {
+        let sql = format!(
+            "INSERT INTO member (username, email, display_name, created_at)
+             VALUES ('{name}', '{name}@example.com', '{name}', ?1) RETURNING id"
+        );
+        members.push(scalar(&db, sql).await);
+    }
+    let [mia, noah, lea] = members[..] else {
+        unreachable!()
+    };
     let (series, seasons) = series(&db).await;
     for (member, follow, season, state) in [
         (mia, 1, 1, "pending_approval"),

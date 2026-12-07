@@ -14,6 +14,8 @@ const ENTITLEMENTS = [
   { category: 'series', enabled: false, requestMode: 'approval' },
   { category: 'music', enabled: false, requestMode: 'approval' },
   { category: 'adult', enabled: false, requestMode: 'approval' },
+  { category: 'podcasts', enabled: false, requestMode: 'approval' },
+  { category: 'audiobooks', enabled: false, requestMode: 'approval' },
 ]
 
 const BEN = {
@@ -64,6 +66,18 @@ describe('Member detail', () => {
         name: 'Switch on for this member',
       }),
     )
+    await waitFor(() => expect(save).toHaveProperty('disabled', false))
+  })
+
+  it('grants podcasts and audiobooks without a request mode', async () => {
+    show(BEN)
+    const save = await screen.findByRole('button', { name: 'Save entitlements' })
+    for (const name of ['Podcasts', 'Audiobooks']) {
+      expect(screen.getByRole('switch', { name: `${name} enabled` })).toBeTruthy()
+      expect(screen.queryByRole('radiogroup', { name: new RegExp(name) })).toBeNull()
+    }
+    expect(screen.getByRole('radiogroup', { name: /Movies/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('switch', { name: 'Podcasts enabled' }))
     await waitFor(() => expect(save).toHaveProperty('disabled', false))
   })
 

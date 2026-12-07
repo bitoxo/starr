@@ -7,6 +7,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import type { z } from 'zod'
 
+import { NOT_SERVED_YET } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
 import { useNotificationHistory } from '@/api/notifications'
 import {
@@ -121,7 +122,13 @@ export function ProfileAccount() {
         <DisplayNameForm key={profile.data.displayName} current={profile.data.displayName} />
       </Panel>
       <Panel title={t('profile.entitlements')} description={t('profile.entitlementsDescription')}>
-        <CategoryList entitlements={profile.data.entitlements} empty={t('profile.off')} />
+        {/* Nothing to request or open there yet: not shown to members. */}
+        <CategoryList
+          entitlements={profile.data.entitlements.filter(
+            (e) => !NOT_SERVED_YET.includes(e.category),
+          )}
+          empty={t('profile.off')}
+        />
       </Panel>
       <Panel title={t('profile.password')} description={t('profile.passwordDescription')}>
         <PasswordForm />

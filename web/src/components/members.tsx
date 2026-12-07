@@ -2,6 +2,7 @@ import { CheckIcon, CircleAlertIcon, CopyIcon, TriangleAlertIcon } from 'lucide-
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { NOT_SERVED_YET } from '@/api/categories'
 import {
   absoluteUrl,
   CATEGORIES,
@@ -49,7 +50,7 @@ export function CategoryList({
         <li key={e.category} className="flex items-center gap-1.5 text-sm text-text-2">
           <CategoryDot category={e.category} />
           {t(`categories.${e.category}`)}
-          {(modes || e.requestMode === 'auto') && (
+          {(modes || e.requestMode === 'auto') && !NOT_SERVED_YET.includes(e.category) && (
             <span className="type-data text-xs text-text-3">
               {t(`requestModes.${e.requestMode}`)}
             </span>
@@ -123,12 +124,15 @@ export function EntitlementsEditor({
                   <span className="text-sm text-text-3">{adultHint}</span>
                 )}
               </div>
-              <ModeToggle
-                value={entitlement.requestMode}
-                disabled={disabled || !entitlement.enabled}
-                label={t('admin:memberDetail.modeLabel', { category: label })}
-                onChange={(requestMode) => update({ ...entitlement, requestMode })}
-              />
+              {/* Nothing to request there yet: no request mode to pick. */}
+              {!NOT_SERVED_YET.includes(category) && (
+                <ModeToggle
+                  value={entitlement.requestMode}
+                  disabled={disabled || !entitlement.enabled}
+                  label={t('admin:memberDetail.modeLabel', { category: label })}
+                  onChange={(requestMode) => update({ ...entitlement, requestMode })}
+                />
+              )}
             </li>
           )
         })}
@@ -183,10 +187,13 @@ function ModeToggle({
   )
 }
 
-/** Shown while no category is switched on: such a member can sign in but not request. */
+/**
+ * Shown while no category with something to request is switched on: such a member can sign in
+ * but not request.
+ */
 export function NoCategoriesWarning({ entitlements }: { entitlements: Entitlement[] }) {
   const { t } = useTranslation('admin')
-  if (entitlements.some((e) => e.enabled)) return null
+  if (entitlements.some((e) => e.enabled && !NOT_SERVED_YET.includes(e.category))) return null
   return (
     <p
       role="note"

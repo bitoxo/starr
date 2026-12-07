@@ -33,7 +33,7 @@ Star trails around Polaris: a long exposure where all stars circle the one fixed
 | `text-3` | `#7E8BA1` | captions, table headers (≥ 4.5:1 on all night surfaces) |
 | `polaris` | `#F3C46B` | the accent: primary action, focus ring, logo star |
 | `polaris-ink` | `#1D1505` | text on polaris |
-| `cat-movies` / `cat-series` / `cat-music` / `cat-adult` / `cat-podcasts` | `#E8935A` / `#5FB8C9` / `#E07AA6` / `#D95B55` / `#A99CF2` | category dots and chips only |
+| `cat-movies` / `cat-series` / `cat-music` / `cat-adult` / `cat-podcasts` / `cat-audiobooks` | `#E8935A` / `#5FB8C9` / `#E07AA6` / `#D95B55` / `#A99CF2` / `#B5C46B` | category dots and chips only |
 | `ok` / `info` / `warn` / `bad` | `#5CC08A` / `#6AA8EA` / `#E3A54A` / `#E5645B` | states: available, in progress, needs attention, failed |
 
 Chips: tinted background (`color-mix` 16 %), text 82 % toward white, leading dot in full color.

@@ -123,6 +123,8 @@ async fn admin_creates_member_and_member_sets_password_via_link() {
             { "category": "series", "enabled": false, "requestMode": "approval" },
             { "category": "music", "enabled": false, "requestMode": "approval" },
             { "category": "adult", "enabled": false, "requestMode": "approval" },
+            { "category": "podcasts", "enabled": false, "requestMode": "approval" },
+            { "category": "audiobooks", "enabled": false, "requestMode": "approval" },
         ])
     );
     let link = &res.body["setPasswordLink"];
