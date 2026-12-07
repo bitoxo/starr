@@ -7,6 +7,9 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 ### Added
 - Two new categories, Podcasts and Audiobooks, are listed under Categories and in a member's categories, switched off. No service can serve them yet, so members see nothing new; Audiobookshelf support follows.
 
+### Security
+- serde_json 1.0.157 fixes two advisories (RUSTSEC-2026-0649, RUSTSEC-2026-0650): deeply nested JSON, for example in a reply from a connected service, could overflow the stack while parsing, and a `RawValue` read from a map skipped JSON validation (Starr does not use `RawValue`).
+
 ## 0.5.1 — 2026-12-07 · Ready for new categories
 
 ### Fixed
