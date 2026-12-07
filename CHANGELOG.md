@@ -8,6 +8,9 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 - Two new categories, Podcasts and Audiobooks, are listed under Categories and in a member's categories, switched off. They have no requests yet, so members see nothing new in their profile.
 - Audiobookshelf (2.26 or newer) can be connected under Services for the Podcasts and Audiobooks categories: Starr checks its API key (an admin user that can see all libraries, tags and explicit content, otherwise it says what is missing), suggests updating below 2.38.0 for its access-control fixes, maps its podcast libraries to Podcasts and its book libraries to Audiobooks only, and keeps track of what they hold. Read only for now; member accounts on Audiobookshelf follow.
 
+### Security
+- serde_json 1.0.157 fixes two advisories (RUSTSEC-2026-0649, RUSTSEC-2026-0650): deeply nested JSON, for example in a reply from a connected service, could overflow the stack while parsing, and a `RawValue` read from a map skipped JSON validation (Starr does not use `RawValue`).
+
 ## 0.5.1 — 2026-12-07 · Ready for new categories
 
 ### Fixed
