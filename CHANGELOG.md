@@ -4,6 +4,8 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ## Unreleased
 
+## 0.5.1 — 2026-12-07 · Ready for new categories
+
 ### Fixed
 - After going back from a later version to this one, data in a category this version does not know (such as one the later version added) no longer breaks invitations, held titles or source lists, and saving a member's categories keeps it; this version leaves such data out of sight and untouched.
 
