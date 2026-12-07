@@ -182,10 +182,15 @@ async fn write_entitlements(
     .bind(member_id)
     .fetch_all(&mut **tx)
     .await?;
-    sqlx::query("DELETE FROM entitlement WHERE member_id = ? AND service_instance_id IS NULL")
-        .bind(member_id)
-        .execute(&mut **tx)
-        .await?;
+    // Rows of a category a newer release added stay as they are.
+    sqlx::query(concat!(
+        "DELETE FROM entitlement WHERE member_id = ? AND service_instance_id IS NULL
+         AND category IN ",
+        known_categories!()
+    ))
+    .bind(member_id)
+    .execute(&mut **tx)
+    .await?;
     let now = ts(now);
     for e in complete_entitlements(entitlements) {
         let since = before

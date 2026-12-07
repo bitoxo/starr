@@ -291,7 +291,7 @@ impl Database {
             .bind(id)
             .fetch_optional(self.pool())
             .await?;
-        row.map(TryInto::try_into).transpose()
+        crate::readable_one(row.map(TryInto::try_into))
     }
 
     /// The default catalog of `category`, if it has a catalog.

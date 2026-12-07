@@ -1372,6 +1372,89 @@ async fn lists_skip_states_written_by_a_newer_release() {
     assert!(f.db.synced_acquisitions().await.is_ok());
 }
 
+/// After a rollback, requests and acquisitions in a category a newer
+/// release added are left out of lists, and looking one up finds nothing.
+#[tokio::test]
+async fn lists_skip_categories_written_by_a_newer_release() {
+    let f = fixture().await;
+    let movie = f
+        .request_movie(f.mia, RequestMode::Auto, MIA)
+        .await
+        .unwrap();
+    let series = f
+        .request_seasons(f.noah, RequestMode::Auto, &[1])
+        .await
+        .unwrap();
+    write_as_newer_release(
+        &f.db,
+        &format!(
+            "UPDATE request SET category = 'podcasts' WHERE id = {movie};
+             UPDATE acquisition SET category = 'podcasts' WHERE catalog_item_id = {item};",
+            movie = movie.request_id,
+            item = f.movie,
+        ),
+    )
+    .await;
+
+    let requests = f.db.list_requests(RequestFilter::default()).await.unwrap();
+    assert_eq!(
+        requests.iter().map(|r| r.id).collect::<Vec<_>>(),
+        vec![series.request_id]
+    );
+    assert_eq!(f.db.get_request(movie.request_id).await.unwrap(), None);
+    let acquisitions = f.acquisitions().await;
+    assert_eq!(acquisitions.len(), 1, "{acquisitions:?}");
+    assert_eq!(acquisitions[0].category, Category::Series);
+    let due = f.db.due_submissions(t0()).await.unwrap();
+    assert_eq!(due.len(), 1);
+    assert_eq!(due[0].category, Category::Series);
+    assert!(f.db.synced_acquisitions().await.is_ok());
+    // The unknown one alone gives the submit job no work.
+    sqlx::query("UPDATE acquisition SET state = 'submitted' WHERE category = 'series'")
+        .execute(f.db.pool())
+        .await
+        .unwrap();
+    assert!(!f.db.has_due_submissions(t0()).await.unwrap());
+
+    // Nothing changes it: by id it is not found.
+    assert_eq!(
+        f.db.withdraw_request(f.mia, movie.request_id, MIA, t0())
+            .await
+            .unwrap(),
+        WithdrawOutcome::NotFound
+    );
+    assert_eq!(
+        f.db.hide_request(f.mia, movie.request_id, true, t0())
+            .await
+            .unwrap(),
+        HideOutcome::NotFound
+    );
+    let (acquisition,): (i64,) =
+        sqlx::query_as("SELECT id FROM acquisition WHERE category = 'podcasts'")
+            .fetch_one(f.db.pool())
+            .await
+            .unwrap();
+    sqlx::query("UPDATE acquisition SET state = 'failed', last_error = 'x' WHERE id = ?")
+        .bind(acquisition)
+        .execute(f.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(
+        f.db.retry_acquisition(acquisition, None, ADMIN, t0())
+            .await
+            .unwrap(),
+        RetryOutcome::NotFailed
+    );
+
+    // Held at a paused source: neither counted nor shown, as resuming
+    // would not send it.
+    f.db.set_writes_paused(f.radarr, Some("root"), t0())
+        .await
+        .unwrap();
+    let held = f.db.held_at(f.radarr, 5).await.unwrap();
+    assert_eq!((held.total, held.preview.len()), (0, 0));
+}
+
 #[tokio::test]
 async fn the_metadata_profile_travels_with_the_acquisition() {
     let f = fixture().await;

@@ -543,6 +543,38 @@ async fn follows_of_unknown_kinds_are_left_out_of_lists() {
     assert!(!f.db.has_due_follows(t0()).await.unwrap());
 }
 
+/// A follow in a category a newer release added is left out of lists and
+/// not found on its own.
+#[tokio::test]
+async fn follows_of_unknown_categories_are_left_out() {
+    let f = fixture().await;
+    let (mia, _) =
+        f.db.follow(f.mia, f.series, Category::Series, Cutoff::Seasons(2), t0())
+            .await
+            .unwrap();
+    let (noah, _) =
+        f.db.follow(f.noah, f.series, Category::Series, Cutoff::Seasons(2), t0())
+            .await
+            .unwrap();
+    crate::test_support::write_as_newer_release(
+        &f.db,
+        &format!(
+            "UPDATE follow SET category = 'podcasts' WHERE id = {}",
+            mia.id
+        ),
+    )
+    .await;
+    assert_eq!(f.mine(f.mia).await, Vec::new());
+    assert_eq!(f.db.member_follow(f.mia, mia.id).await.unwrap(), None);
+    let due = f.db.due_follows(t0()).await.unwrap();
+    assert_eq!(due.iter().map(|d| d.id).collect::<Vec<_>>(), vec![noah.id]);
+    // Checked: the unknown one alone gives the job no work.
+    f.db.follow_checked(noah.id, f.noah, None, t0() + TimeDelta::hours(1))
+        .await
+        .unwrap();
+    assert!(!f.db.has_due_follows(t0()).await.unwrap());
+}
+
 #[tokio::test]
 async fn a_request_with_follow_starts_the_follow_in_the_same_transaction() {
     let f = fixture().await;

@@ -475,12 +475,16 @@ impl Database {
     /// `checked_before`, or never (`follows.check` has work).
     pub async fn has_due_follows(&self, checked_before: DateTime<Utc>) -> Result<bool, DbError> {
         let row: Option<(i64,)> = sqlx::query_as(
-            // Only kinds this release checks: a newer release's follows
+            // Only kinds and categories this release checks: a newer release's follows
             // (left out of `due_follows`) would never be noted as checked.
-            "SELECT 1 FROM follow f JOIN catalog_item c ON c.id = f.catalog_item_id
-             WHERE f.ended_at IS NULL AND (f.checked_at IS NULL OR f.checked_at <= ?)
-               AND c.kind IN ('series', 'artist', 'performer', 'studio')
-             LIMIT 1",
+            concat!(
+                "SELECT 1 FROM follow f JOIN catalog_item c ON c.id = f.catalog_item_id
+                 WHERE f.ended_at IS NULL AND (f.checked_at IS NULL OR f.checked_at <= ?)
+                   AND c.kind IN ('series', 'artist', 'performer', 'studio')
+                   AND f.category IN ",
+                known_categories!(),
+                " LIMIT 1"
+            ),
         )
         .bind(ts(checked_before))
         .fetch_optional(self.pool())
