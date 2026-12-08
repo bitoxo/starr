@@ -120,7 +120,11 @@ async fn the_check_names_keys_that_are_not_good_enough_and_old_versions() {
     let s = service(&env, id).await;
     assert_eq!(s["lastError"], Value::Null, "{s}");
     assert_eq!(s["detectedVersion"], "2.38.0.0");
-    assert_eq!(s["capabilities"], json!(["libraries", "accounts"]));
+    // Requests: the podcast source half (no podcast requests yet).
+    assert_eq!(
+        s["capabilities"],
+        json!(["libraries", "accounts", "requests"])
+    );
     // Account writes, plan only until an admin goes live.
     assert_eq!(s["writes"]["kind"], "accounts", "{s}");
     assert_eq!(s["writes"]["state"], "planOnly", "{s}");
@@ -480,5 +484,143 @@ async fn a_key_that_is_not_good_enough_never_goes_live() {
         for request in server.received_requests().await.unwrap() {
             assert_eq!(request.method.as_str(), "GET", "{}", request.url);
         }
+    }
+}
+
+fn put(path: &str, body: Value) -> Req {
+    Req::new(Method::PUT, path, Some(body))
+}
+
+#[tokio::test]
+async fn audiobookshelf_becomes_the_podcast_source_with_library_and_folder() {
+    let env = env().await;
+    let server = fake_abs("2.38.0", fixture("me_admin")).await;
+    let id = add_abs(&env, &server).await;
+    // Its writes stay the account writes: a pause holds both.
+    assert_eq!(service(&env, id).await["writes"]["kind"], "accounts");
+    let categories = env.send(get("/api/v1/categories")).await;
+    let podcasts = categories
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["category"] == "podcasts")
+        .unwrap()
+        .clone();
+    assert_eq!(podcasts["sourceFlow"], true, "{podcasts}");
+    assert_eq!(podcasts["requestFlow"], false, "{podcasts}");
+
+    // The same instance consumes and is the source.
+    let res = env
+        .send(post(
+            "/api/v1/categories/podcasts/roles",
+            json!({ "kind": "consume", "serviceId": id }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let res = env
+        .send(put(
+            "/api/v1/categories/podcasts/source",
+            json!({ "serviceId": id }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["source"]["adapterType"], "audiobookshelf");
+    // Audiobooks have no source (yet).
+    let res = env
+        .send(put(
+            "/api/v1/categories/audiobooks/source",
+            json!({ "serviceId": id }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
+    env.drain().await;
+
+    let lists = env
+        .send(get(&format!("/api/v1/services/{id}/source-lists")))
+        .await;
+    assert_eq!(lists.status, StatusCode::OK, "{}", lists.raw);
+    let podcast_library = library_id("podcast");
+    assert_eq!(
+        lists.body["libraries"],
+        json!([{
+            "id": podcast_library,
+            "name": "Podcasts",
+            "folders": [{ "id": "675ab2a9-85bd-432e-8797-58e9941a8178", "path": "/podcasts" }],
+        }]),
+        "{}",
+        lists.raw
+    );
+    assert_eq!(lists.body["qualityProfiles"], json!([]));
+
+    let settings = |body: Value| env.send(put("/api/v1/categories/podcasts/source/settings", body));
+    // A book library is no podcast library.
+    let res = settings(json!({ "libraryId": library_id("book") })).await;
+    assert_eq!(res.code(), "validation.source_library");
+    // A folder of no (or another) library.
+    let res = settings(json!({ "folderId": "675ab2a9-85bd-432e-8797-58e9941a8178" })).await;
+    assert_eq!(res.code(), "validation.source_folder");
+    let res = settings(json!({
+        "libraryId": podcast_library,
+        "folderId": "f865ac7c-382b-485a-a1c8-426ce7ba72b5",
+    }))
+    .await;
+    assert_eq!(res.code(), "validation.source_folder");
+    // Audiobookshelf has no quality profiles.
+    let res = settings(json!({ "qualityProfileId": 1 })).await;
+    assert_eq!(res.code(), "validation.quality_profile");
+    let res = settings(json!({
+        "libraryId": podcast_library,
+        "folderId": "675ab2a9-85bd-432e-8797-58e9941a8178",
+    }))
+    .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(
+        res.body["source"]["settings"]["libraryId"], podcast_library,
+        "{}",
+        res.raw
+    );
+    assert_eq!(
+        res.body["source"]["settings"]["folderId"],
+        "675ab2a9-85bd-432e-8797-58e9941a8178"
+    );
+    // Requests stay closed for podcasts.
+    assert_eq!(res.body["requestFlow"], false);
+    assert_eq!(res.body["requestsReady"], false);
+
+    // None of this wrote to Audiobookshelf.
+    let writes: Vec<String> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|r| r.method.as_str() != "GET")
+        .map(|r| format!("{} {}", r.method, r.url.path()))
+        .collect();
+    assert_eq!(writes, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn libraries_and_folders_are_for_podcast_sources_only() {
+    let env = env().await;
+    let server = super::common::services::fake_radarr().await;
+    let res = env
+        .create("Radarr", &server.uri(), super::common::services::API_KEY)
+        .await;
+    assert_eq!(res.status, StatusCode::ACCEPTED, "{}", res.raw);
+    let id = res.body["service"]["id"].as_i64().unwrap();
+    env.drain().await;
+    let res = env
+        .send(put(
+            "/api/v1/categories/movies/source",
+            json!({ "serviceId": id }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    for body in [json!({ "libraryId": "x" }), json!({ "folderId": "y" })] {
+        let res = env
+            .send(put("/api/v1/categories/movies/source/settings", body))
+            .await;
+        assert_eq!(res.code(), "validation.source_library_not_offered");
     }
 }

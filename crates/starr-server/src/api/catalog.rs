@@ -567,8 +567,8 @@ pub struct MetadataProfileDto {
     admits_albums_and_eps: bool,
 }
 
-/// Quality profiles, root folders and metadata profiles as last read from
-/// a source.
+/// Quality profiles, root folders, metadata profiles and podcast libraries
+/// as last read from a source.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceListsDto {
@@ -576,12 +576,34 @@ pub struct SourceListsDto {
     root_folders: Vec<RootFolderDto>,
     /// Lidarr only; empty for Radarr and Sonarr.
     metadata_profiles: Vec<MetadataProfileDto>,
+    /// Audiobookshelf only: its `podcast` libraries with their folders;
+    /// empty for every other source.
+    libraries: Vec<SourceLibraryDto>,
     /// Last successful read; absent if none succeeded yet.
     fetched_at: Option<DateTime<Utc>>,
     /// Error code of the last read, if it failed (taxonomy as for checks).
     error: Option<String>,
     /// Last read attempt; absent if none ran yet.
     attempted_at: Option<DateTime<Utc>>,
+}
+
+/// A `podcast` library of a podcast source (Audiobookshelf) with its
+/// folders: where new podcasts are subscribed.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceLibraryDto {
+    id: String,
+    name: String,
+    folders: Vec<LibraryFolderDto>,
+}
+
+/// A folder of a podcast library.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryFolderDto {
+    id: String,
+    /// The folder's path on the Audiobookshelf server.
+    path: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -606,8 +628,8 @@ async fn require_source(state: &AppState, id: i64) -> Result<String, ApiError> {
     Ok(service.name)
 }
 
-/// Quality profiles, root folders and metadata profiles of a source, as
-/// last read.
+/// Quality profiles, root folders, metadata profiles and podcast libraries
+/// of a source, as last read.
 #[utoipa::path(get, path = "/api/v1/services/{id}/source-lists", tag = "catalog",
     params(("id" = i64, Path, description = "Service id of a source")),
     responses(
@@ -655,6 +677,22 @@ pub async fn get_source_lists(
                     secondary_types: p.secondary_types,
                 })
                 .collect(),
+            libraries: l
+                .libraries
+                .into_iter()
+                .map(|lib| SourceLibraryDto {
+                    id: lib.id,
+                    name: lib.name,
+                    folders: lib
+                        .folders
+                        .into_iter()
+                        .map(|f| LibraryFolderDto {
+                            id: f.id,
+                            path: f.path,
+                        })
+                        .collect(),
+                })
+                .collect(),
             fetched_at: l.fetched_at,
             error: l.error,
             attempted_at: Some(l.attempted_at),
@@ -663,6 +701,7 @@ pub async fn get_source_lists(
             quality_profiles: Vec::new(),
             root_folders: Vec::new(),
             metadata_profiles: Vec::new(),
+            libraries: Vec::new(),
             fetched_at: None,
             error: None,
             attempted_at: None,

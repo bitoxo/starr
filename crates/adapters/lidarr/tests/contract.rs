@@ -115,6 +115,7 @@ fn add_request() -> AddRequest {
         search: true,
         minimum_availability: None,
         metadata_profile_id: Some(1),
+        podcast: None,
     }
 }
 
@@ -723,7 +724,7 @@ async fn lookup_reads_the_artist_and_its_albums() {
     let Ok(Lookup::InLibrary(item)) = adapter(&fake).lookup(coldplay()).await else {
         panic!("expected the artist");
     };
-    assert_eq!(item.remote_id, COLDPLAY_ID);
+    assert_eq!(item.remote_id, COLDPLAY_ID.to_string());
     assert_eq!(item.key, coldplay());
     assert_eq!(item.title, "Coldplay");
     assert!(!item.monitored);
@@ -763,7 +764,7 @@ async fn add_creates_the_artist_monitoring_only_the_requested_albums() {
     };
     assert!(report.written);
     assert_eq!(report.deviations, vec![], "exact add must not deviate");
-    assert_eq!(report.item.remote_id, NEW_ARTIST_ID);
+    assert_eq!(report.item.remote_id, NEW_ARTIST_ID.to_string());
     assert!(report.item.unit_monitored(album_unit(OK_COMPUTER)));
     assert!(report.item.unit_monitored(album_unit(KID_A)));
     assert_eq!(report.item.units.len(), 2);
@@ -874,7 +875,7 @@ async fn an_artist_added_meanwhile_is_left_untouched() {
     let Ok(AddOutcome::AlreadyExists(item)) = outcome else {
         panic!("expected AlreadyExists, got {outcome:?}");
     };
-    assert_eq!(item.remote_id, COLDPLAY_ID);
+    assert_eq!(item.remote_id, COLDPLAY_ID.to_string());
     let state = lock(&fake.state);
     assert_eq!(state.album_posts.len(), 1, "the one rejected add");
     assert!(state.monitor_puts.is_empty() && state.forbidden.is_empty());
@@ -1158,7 +1159,7 @@ async fn absent_artists_are_not_found_and_get_no_writes() {
 async fn progress_of_the_recorded_artist_has_no_files_and_an_empty_queue() {
     let fake = start_fake(true, SUPPORTED).await;
     let progress = adapter(&fake).progress(coldplay()).await.unwrap();
-    assert_eq!(progress.item.remote_id, COLDPLAY_ID);
+    assert_eq!(progress.item.remote_id, COLDPLAY_ID.to_string());
     // Unmonitored albums report `trackCount` 0 (recorded), so nothing is
     // expected of them.
     let unit = |rg| UnitProgress {
@@ -1215,7 +1216,7 @@ async fn progress_counts_tracks_per_album_and_maps_the_queue() {
             .unwrap();
     }
     let progress = adapter(&fake).progress(coldplay()).await.unwrap();
-    assert_eq!(progress.item.remote_id, COLDPLAY_ID);
+    assert_eq!(progress.item.remote_id, COLDPLAY_ID.to_string());
     let expected = Files::Units(Listing {
         items: vec![
             UnitProgress {

@@ -109,14 +109,16 @@ pub(crate) fn paused_by_admin(by: Option<&str>) -> (Option<String>, bool) {
     (by.filter(|_| !automatic).map(str::to_owned), automatic)
 }
 
-/// What Starr writes to services of `adapter_type`.
+/// What Starr writes to services of `adapter_type`. Audiobookshelf is a
+/// podcast source as well, but its account writes (plan, live, failures)
+/// are what its writes state shows; a pause holds both.
 pub(crate) fn kind_of(adapter_type: &str) -> WritesKind {
-    if adapters::descriptor(adapter_type)
+    if adapters::has_accounts(adapter_type) {
+        WritesKind::Accounts
+    } else if adapters::descriptor(adapter_type)
         .is_some_and(|d| d.capabilities.contains(&Capability::Requests))
     {
         WritesKind::Source
-    } else if adapters::has_accounts(adapter_type) {
-        WritesKind::Accounts
     } else {
         WritesKind::None
     }

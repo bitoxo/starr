@@ -60,6 +60,7 @@ fn contract(supported: &str) -> SourceContract<Radarr> {
             search: true,
             minimum_availability: None,
             metadata_profile_id: None,
+            podcast: None,
         },
         required_add_fields: &[
             "tmdbId",

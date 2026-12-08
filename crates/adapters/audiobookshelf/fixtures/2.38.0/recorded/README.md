@@ -77,3 +77,32 @@ every `token` is redacted as above.
 | `patch_unknown.json`, `delete_unknown.json` | unknown ID: HTTP 404 |
 | `delete_case_variant.json`, `delete_alice.json` | `DELETE /api/users/<id>` |
 | `user_alice_deleted.json` | `GET` after the delete: HTTP 404 |
+
+Podcast source answers (`podcasts/`) were recorded on 2026-12-08 from a fourth
+disposable container of the same image, removed afterwards, with a `Podcasts`
+library of two folders (`/podcasts`, `/podcasts-two`) and an `Audiobooks`
+library (`libraries_source.json`), the key's admin `starr` (every right;
+`me_starr_source.json`) and a plain user `dave`. The only feed was a
+placeholder RSS file with three placeholder episodes, served from the host
+(`http://host.docker.internal:18381/show-one.xml`); no third-party feed was
+contacted. Feed failures were provoked by taking that file away, with
+`MAX_FAILED_EPISODE_CHECKS=2`. Files without a status wrap are the reply
+bodies; the others are `{status, body}`. Every `token` is redacted as above.
+
+| File | Request |
+| --- | --- |
+| `podcast_create.json` | `POST /api/podcasts {libraryId, folderId, path: "/podcasts/Placeholder Show One", media: {metadata: {title, author, feedUrl, imageUrl, itunesId: 1000000101}, autoDownloadEpisodes: true}}`: the item, `itunesId` as the string `"1000000101"`, no episodes |
+| `podcast_create_path_taken.json` | the same path again: HTTP 400 `Podcast already exists` |
+| `podcast_create_same_feed_other_path.json` | the same feed and iTunes ID at another path: created (no dedupe) |
+| `podcast_create_not_admin.json` | `POST /api/podcasts` with `dave`'s key: HTTP 403 |
+| `items_after_create.json` | `GET /api/libraries/<podcasts>/items` with both twins (`numEpisodes: 0`) |
+| `item_created.json`, `item_unknown.json` | `GET /api/items/<id>`; an unknown ID: HTTP 404 |
+| `podcast_feed.json` | `POST /api/podcasts/feed {rssFeed}`: `{podcast: {metadata, episodes}}`, episodes in feed order |
+| `download_episodes.json` | `POST /api/podcasts/<id>/download-episodes [<newest episode>]`: HTTP 200 `OK` |
+| `downloads_a_running.json`, `downloads_b_queued.json` | `GET /api/podcasts/<id>/downloads` while one podcast downloads and the other waits: the running download is left out |
+| `episode_downloads_library.json`, `episode_downloads_library_idle.json` | `GET /api/libraries/<podcasts>/episode-downloads`: `{currentDownload, queue}`; idle: `{queue: []}` |
+| `item_with_episode.json`, `items_with_episodes.json` | the item and the listing after the download |
+| `item_duplicate_episode.json` | the item after the same episode was asked for again once it was stored: a second file of the same GUID |
+| `patch_media_auto_download_off.json`, `item_auto_download_off.json` | `PATCH /api/items/<id>/media {autoDownloadEpisodes: false}` and the item after it |
+| `patch_media_not_admin.json` | the same with `dave`'s key: HTTP 403 |
+| `item_feed_failing_auto_download_off.json` | the item after two failed feed checks: auto-download turned off by Audiobookshelf |

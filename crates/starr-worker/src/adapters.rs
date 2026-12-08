@@ -11,7 +11,7 @@ use starr_core::library::{ItemLink, Library};
 use starr_core::members::Category;
 use starr_core::source::{
     AddOutcome, AddRequest, Lookup, MetadataProfile, MonitorScope, NaturalKey, Progress,
-    QualityProfile, RootFolder, Source, WriteReport,
+    QualityProfile, RootFolder, Source, SourceLibrary, WriteReport,
 };
 
 use crate::services::Failure;
@@ -184,6 +184,13 @@ pub fn serves(type_id: &str, category: Category) -> bool {
     categories(type_id).contains(&category)
 }
 
+/// Whether a source of adapter type `type_id` takes a library and folder
+/// in its settings (Audiobookshelf: where podcasts are subscribed).
+#[must_use]
+pub fn has_source_libraries(type_id: &str) -> bool {
+    type_id == starr_adapter_audiobookshelf::DESCRIPTOR.type_id
+}
+
 /// What a category's source settings are picked from.
 #[derive(Debug)]
 pub(crate) struct SourceLists {
@@ -191,10 +198,20 @@ pub(crate) struct SourceLists {
     pub(crate) root_folders: Listing<RootFolder>,
     /// Empty for sources without metadata profiles.
     pub(crate) metadata_profiles: Listing<MetadataProfile>,
+    /// Audiobookshelf's `podcast` libraries with their folders; empty for
+    /// every other source.
+    pub(crate) libraries: Listing<SourceLibrary>,
 }
 
-/// Quality profiles, root folders and metadata profiles of a source;
-/// `None` if adapter type `type_id` is no source.
+fn none<T>() -> Listing<T> {
+    Listing {
+        items: Vec::new(),
+        complete: true,
+    }
+}
+
+/// Quality profiles, root folders, metadata profiles and libraries of a
+/// source; `None` if adapter type `type_id` is no source.
 pub(crate) async fn source_lists(
     type_id: &str,
     client: ServiceClient,
@@ -204,6 +221,7 @@ pub(crate) async fn source_lists(
             quality_profiles: source.quality_profiles().await?,
             root_folders: source.root_folders().await?,
             metadata_profiles: source.metadata_profiles().await?,
+            libraries: none(),
         })
     }
     match type_id {
@@ -211,6 +229,17 @@ pub(crate) async fn source_lists(
         "sonarr" => Some(read(starr_adapter_sonarr::Sonarr::new(client)).await),
         "lidarr" => Some(read(starr_adapter_lidarr::Lidarr::new(client)).await),
         "whisparr" => Some(read(starr_adapter_whisparr::Whisparr::new(client)).await),
+        "audiobookshelf" => Some(
+            starr_adapter_audiobookshelf::Audiobookshelf::new(client)
+                .podcast_libraries()
+                .await
+                .map(|libraries| SourceLists {
+                    quality_profiles: none(),
+                    root_folders: none(),
+                    metadata_profiles: none(),
+                    libraries,
+                }),
+        ),
         _ => None,
     }
 }

@@ -32,7 +32,7 @@ struct Movie {
 impl Movie {
     fn into_item(self) -> LibraryItem {
         LibraryItem {
-            remote_id: self.id,
+            remote_id: self.id.to_string(),
             key: NaturalKey::TmdbMovie(self.tmdb_id),
             title: self.title,
             monitored: self.monitored,

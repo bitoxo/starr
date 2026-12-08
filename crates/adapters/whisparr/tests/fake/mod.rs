@@ -109,6 +109,7 @@ pub fn add_request(key: Uuid) -> AddRequest {
         search: true,
         minimum_availability: None,
         metadata_profile_id: None,
+        podcast: None,
     }
 }
 

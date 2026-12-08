@@ -130,7 +130,7 @@ async fn lookup_finds_a_scene_by_its_stashdb_id_only() {
     let adapter = fake.adapter();
     match adapter.lookup(NaturalKey::StashScene(SCENE_A)).await {
         Ok(Lookup::InLibrary(item)) => {
-            assert_eq!(item.remote_id, SCENE_A_ID);
+            assert_eq!(item.remote_id, SCENE_A_ID.to_string());
             assert_eq!(item.key, NaturalKey::StashScene(SCENE_A));
             assert!(!item.monitored);
             assert_eq!(item.quality_profile_id, PROFILE);
@@ -184,7 +184,7 @@ async fn the_recorded_library_states_read_as_recorded() {
             .progress(NaturalKey::StashScene(id))
             .await
             .unwrap();
-        assert_eq!(progress.item.remote_id, remote_id, "{name}");
+        assert_eq!(progress.item.remote_id, remote_id.to_string(), "{name}");
         assert_eq!(progress.item.monitored, *monitored, "{name}");
         assert_eq!(progress.item.quality_profile_id, PROFILE, "{name}");
         assert_eq!(
@@ -285,7 +285,7 @@ async fn add_posts_exactly_the_scene_and_reads_it_back() {
         Ok(AddOutcome::Added(report)) => {
             assert!(report.written);
             assert_eq!(report.deviations, vec![]);
-            assert_eq!(report.item.remote_id, SCENE_B_ID);
+            assert_eq!(report.item.remote_id, SCENE_B_ID.to_string());
             assert_eq!(report.item.key, NaturalKey::StashScene(SCENE_B));
             assert!(report.item.monitored);
             assert_eq!(report.item.quality_profile_id, PROFILE);
@@ -336,7 +336,7 @@ async fn add_of_a_scene_in_the_library_changes_nothing() {
     let fake = whisparr().await;
     match fake.adapter().add(&add_request(SCENE_A)).await {
         Ok(AddOutcome::AlreadyExists(item)) => {
-            assert_eq!(item.remote_id, SCENE_A_ID);
+            assert_eq!(item.remote_id, SCENE_A_ID.to_string());
             assert!(!item.monitored, "left as it is");
         }
         other => panic!("expected AlreadyExists, got {other:?}"),
@@ -377,7 +377,7 @@ async fn the_duplicate_answer_means_already_exists() {
         state.hidden = true;
     }
     match fake.adapter().add(&add_request(SCENE_B)).await {
-        Ok(AddOutcome::AlreadyExists(item)) => assert_eq!(item.remote_id, SCENE_B_ID),
+        Ok(AddOutcome::AlreadyExists(item)) => assert_eq!(item.remote_id, SCENE_B_ID.to_string()),
         other => panic!("expected AlreadyExists, got {other:?}"),
     }
     let state = fake.state();
@@ -618,7 +618,7 @@ async fn progress_maps_queue_and_files() {
         .progress(NaturalKey::StashScene(SCENE_A))
         .await
         .unwrap();
-    assert_eq!(progress.item.remote_id, SCENE_A_ID);
+    assert_eq!(progress.item.remote_id, SCENE_A_ID.to_string());
     assert_eq!(progress.files, Files::Movie { has_file: false });
     assert_eq!(
         progress.queue,
@@ -819,7 +819,7 @@ async fn a_library_listed_whole_is_filtered_by_foreign_id() {
         .extend_monitoring(NaturalKey::StashScene(SCENE_A), &MonitorScope::Item, false)
         .await
         .unwrap();
-    assert_eq!(report.item.remote_id, SCENE_A_ID);
+    assert_eq!(report.item.remote_id, SCENE_A_ID.to_string());
     assert_eq!(report.deviations, vec![]);
     let state = fake.state();
     assert_eq!(state.puts.len(), 1);

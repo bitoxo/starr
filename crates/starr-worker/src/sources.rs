@@ -1,11 +1,15 @@
-//! `sources.lists`: read the quality profiles, root folders and (Lidarr)
-//! metadata profiles of one source instance for the category settings and store
-//! them, or the error, in `source_lists`. Service credentials are opened here,
+//! `sources.lists`: read the quality profiles, root folders, (Lidarr)
+//! metadata profiles and (Audiobookshelf) podcast libraries with their folders
+//! of one source instance for the category settings and store them, or the
+//! error, in `source_lists`. Service credentials are opened here,
 //! in the worker.
 
 use chrono::Utc;
+use starr_core::adapters::Listing;
 use starr_core::jobs::{Expectation, ItemOutcome, JobKind, Report, ReportItem, Trigger};
+use starr_core::source::{MetadataProfile, QualityProfile, RootFolder, SourceLibrary};
 use starr_db::jobs::NewJob;
+use starr_db::source_lists::ListsRead;
 use starr_db::{Database, DbError};
 
 use crate::services::{CODE_ADAPTER_UNKNOWN, Failure, Openers, instance_client};
@@ -30,6 +34,38 @@ pub async fn enqueue_lists(db: &Database, id: i64) -> Result<i64, DbError> {
         now,
     )
     .await
+}
+
+/// What a successful read found, for the run report. Counted, not named:
+/// a run report never names the private category.
+fn read_detail(
+    profiles: &Listing<QualityProfile>,
+    folders: &Listing<RootFolder>,
+    metadata: &Listing<MetadataProfile>,
+    libraries: &Listing<SourceLibrary>,
+    cleared: usize,
+) -> String {
+    let cleared_detail = match cleared {
+        0 => String::new(),
+        n => format!("; settings of {n} categories cleared (not offered here)"),
+    };
+    if !libraries.items.is_empty() {
+        let folders: usize = libraries.items.iter().map(|l| l.folders.len()).sum();
+        return format!(
+            "{} podcast libraries, {folders} folders{cleared_detail}",
+            libraries.items.len()
+        );
+    }
+    let metadata_detail = if metadata.items.is_empty() {
+        String::new()
+    } else {
+        format!(", {} metadata profiles", metadata.items.len())
+    };
+    format!(
+        "{} quality profiles, {} root folders{metadata_detail}{cleared_detail}",
+        profiles.items.len(),
+        folders.items.len()
+    )
 }
 
 pub(crate) async fn lists(ctx: &JobContext, openers: Openers<'_>) -> Result<Report, JobError> {
@@ -71,40 +107,34 @@ pub(crate) async fn lists(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
             quality_profiles: profiles,
             root_folders: folders,
             metadata_profiles: metadata,
+            libraries,
         }) => {
             // Settings the lists no longer offer are cleared: the
             // address now leads to another server.
             let cleared = ctx
                 .db
-                .store_source_listing(
+                .store_source_read(
                     id,
-                    &profiles.items,
-                    &folders.items,
-                    &metadata.items,
-                    profiles.complete && folders.complete && metadata.complete,
+                    &ListsRead {
+                        quality_profiles: &profiles.items,
+                        root_folders: &folders.items,
+                        metadata_profiles: &metadata.items,
+                        libraries: &libraries.items,
+                    },
+                    profiles.complete
+                        && folders.complete
+                        && metadata.complete
+                        && libraries.complete,
                     now,
                 )
                 .await?;
-            let metadata_detail = if metadata.items.is_empty() {
-                String::new()
-            } else {
-                format!(", {} metadata profiles", metadata.items.len())
-            };
-            // Counted, not named: a run report never names the private category.
-            let cleared_detail = match cleared.len() {
-                0 => String::new(),
-                n => format!("; settings of {n} categories cleared (not offered here)"),
-            };
-            let detail = format!(
-                "{} quality profiles, {} root folders{metadata_detail}{cleared_detail}",
-                profiles.items.len(),
-                folders.items.len()
-            );
+            let detail = read_detail(&profiles, &folders, &metadata, &libraries, cleared.len());
             Ok(
                 Report::new(1, 1, 0, 0, Expectation::Met("lists read".to_owned()))?
                     .with_counter("quality_profiles", profiles.items.len() as u64)
                     .with_counter("root_folders", folders.items.len() as u64)
                     .with_counter("metadata_profiles", metadata.items.len() as u64)
+                    .with_counter("libraries", libraries.items.len() as u64)
                     .with_counter("settings_cleared", cleared.len() as u64)
                     .with_item(ReportItem {
                         target,

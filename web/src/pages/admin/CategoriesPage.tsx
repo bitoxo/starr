@@ -444,7 +444,15 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
         </RoleRow>
       )}
       {settings.sourceFlow && (
-        <RoleRow label={t('categories.roles.source')} hint={t('categories.roles.sourceHint')}>
+        <RoleRow
+          label={t('categories.roles.source')}
+          // No requests yet (podcasts): nothing goes there so far.
+          hint={t(
+            settings.requestFlow
+              ? 'categories.roles.sourceHint'
+              : 'categories.roles.sourceHintLater',
+          )}
+        >
           {source ? (
             <RoleItem
               name={source.serviceName}

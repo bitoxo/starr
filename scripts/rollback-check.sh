@@ -8,14 +8,16 @@
 #    and a Lidarr (unreachable, nothing is contacted) as the music source, a
 #    Navidrome (unreachable, a login credential) as its consume service, a
 #    Whisparr (unreachable) as the adult source, the podcast directory
-#    (unreachable) as the podcasts catalog with a country and, written straight
-#    into the database after the current build stopped, adult scene requests
-#    (one waiting, one approved with its acquisition) and a podcast keyed by
-#    its iTunes id and feed hash (neutral placeholders only).
+#    (unreachable) as the podcasts catalog with a country, an Audiobookshelf
+#    (unreachable) as the podcasts source and, written straight into the
+#    database after the current build stopped, that source's library and
+#    folder, adult scene requests (one waiting, one approved with its
+#    acquisition) and a podcast keyed by its iTunes id and feed hash (neutral
+#    placeholders only).
 # 2. Starts the previous release image on that data dir.
 # 3. Fatal: container healthy, health endpoint, admin and member login,
 #    /api/v1/auth/me, the category list with the music source and the
-#    adult source, members, invitations and the member's profile keeping
+#    adult source (and the podcasts source among the categories), members, invitations and the member's profile keeping
 #    what the previous release knows while podcasts are on and granted and
 #    audiobooks preset, and the request lists with the adult scene requests
 #    present.
@@ -237,6 +239,19 @@ status=$(req PUT "/categories/podcasts/roles/$itunes_role/relevance" "$admin_jar
 expect 200 "$status" "set the podcast country"
 echo "podcast directory set as the podcasts catalog (country GB)"
 
+# Audiobookshelf as the podcasts source: a source role in a category older
+# releases have no source for, of a type they may not know. Points nowhere;
+# its library and folder are written into the database below (the settings
+# endpoint only takes what the source's lists offer).
+status=$(req POST /services "$admin_jar" \
+  '{"adapterType": "audiobookshelf", "name": "Rollback Audiobookshelf", "baseUrl": "http://127.0.0.1:9", "apiKey": "rollback-abs-key-0123456789"}')
+expect 202 "$status" "create Audiobookshelf"
+abs_id=$(jq -r '.service.id' "$work/body")
+status=$(req PUT /categories/podcasts/source "$admin_jar" \
+  "$(jq -nc --argjson id "$abs_id" '{serviceId: $id}')")
+expect 200 "$status" "set the podcasts source"
+echo "Audiobookshelf set as the podcasts source"
+
 log "stopping the current build"
 kill "$server_pid"
 wait "$server_pid" 2>/dev/null || true
@@ -247,11 +262,11 @@ ls "$data"
 # a scene keyed by its StashDB UUID, the member's waiting request and an
 # approved one with its acquisition at the Whisparr above. Written directly:
 # requesting through the API would need a StashDB, and nothing is contacted.
-log "adding adult scene requests and a podcast"
-python3 - "$data/starr.db" "$member_user" "$whisparr_id" <<'PY'
+log "adding adult scene requests, a podcast and the podcast source's library"
+python3 - "$data/starr.db" "$member_user" "$whisparr_id" "$abs_id" <<'PY'
 import sqlite3, sys
 
-db, member, whisparr = sys.argv[1], sys.argv[2], int(sys.argv[3])
+db, member, whisparr, abs_id = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 at = "2026-11-01T11:00:00.000Z"
 con = sqlite3.connect(db)
 cur = con.cursor()
@@ -309,9 +324,16 @@ cur.executemany(
     "INSERT INTO catalog_key (catalog_item_id, scheme, value) VALUES (?, ?, ?)",
     [(item, "itunes_podcast", "1000000001"), (item, "podcast_feed", "ab" * 32)],
 )
+# The podcast source's library and folder (placeholder ids).
+cur.execute(
+    "UPDATE service_role SET source_library_id = ?, source_folder_id = ?"
+    " WHERE service_instance_id = ? AND kind = 'source' AND category = 'podcasts'",
+    ("00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000f1", abs_id),
+)
+assert cur.rowcount == 1, "no podcasts source role"
 con.commit()
 con.close()
-print("two adult scene requests and a podcast added")
+print("two adult scene requests, a podcast and the podcast source's library added")
 PY
 
 # --- 2. previous release on the migrated database --------------------------

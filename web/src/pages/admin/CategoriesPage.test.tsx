@@ -459,6 +459,46 @@ describe('CategoriesPage', () => {
     expect(screen.queryByText(/No service can serve/)).toBeNull()
   })
 
+  it('offers a podcast source before podcasts take requests', async () => {
+    const base = api.GET.getMockImplementation()
+    api.GET.mockImplementation((path: string, init: unknown) => {
+      if (path === '/api/v1/categories') {
+        return Promise.resolve(
+          ok([{ ...podcasts('podcasts'), catalogFlow: true, sourceFlow: true }]),
+        )
+      }
+      if (path === '/api/v1/services') {
+        return Promise.resolve(
+          ok([{ id: 6, name: 'Audiobookshelf', adapterType: 'audiobookshelf', publicUrl: null }]),
+        )
+      }
+      if (path === '/api/v1/service-types') {
+        return Promise.resolve(
+          ok([
+            {
+              typeId: 'audiobookshelf',
+              displayName: 'Audiobookshelf',
+              capabilities: ['libraries', 'accounts', 'requests'],
+              categories: ['podcasts', 'audiobooks'],
+            },
+          ]),
+        )
+      }
+      return base?.(path, init)
+    })
+    renderCategories('podcasts')
+    const sections = await screen.findByRole('tablist', { name: 'Podcasts settings' })
+    expect(
+      within(sections)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent),
+    ).toEqual(['Services', 'Discover', 'Source'])
+    expect(screen.getByRole('heading', { name: 'Source' })).toBeTruthy()
+    expect(screen.getByText(/will go here once this category takes requests/)).toBeTruthy()
+    expect(screen.queryByText(/Approved requests go here/)).toBeNull()
+    expect(screen.queryByText('Requests closed')).toBeNull()
+  })
+
   it('keeps catalog and source for movies', async () => {
     renderCategories('movies')
     expect(await screen.findByText('Catalog')).toBeTruthy()

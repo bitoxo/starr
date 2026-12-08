@@ -1,0 +1,92 @@
+{
+  "podcast": {
+    "episodes": [
+      {
+        "author": "",
+        "chapters": [],
+        "chaptersType": null,
+        "chaptersUrl": null,
+        "description": "",
+        "descriptionPlain": "",
+        "duration": "3",
+        "durationSeconds": 3,
+        "enclosure": {
+          "length": "12000",
+          "type": "audio/mpeg",
+          "url": "http://host.docker.internal:18381/ep1.mp3?f=show-one"
+        },
+        "episode": "",
+        "episodeType": "",
+        "explicit": "",
+        "guid": "placeholder-show-one-ep1",
+        "pubDate": "Mon, 02 Nov 2026 10:00:00 GMT",
+        "publishedAt": 1793613600000,
+        "season": "",
+        "subtitle": "",
+        "title": "Episode 1"
+      },
+      {
+        "author": "",
+        "chapters": [],
+        "chaptersType": null,
+        "chaptersUrl": null,
+        "description": "",
+        "descriptionPlain": "",
+        "duration": "3",
+        "durationSeconds": 3,
+        "enclosure": {
+          "length": "12000",
+          "type": "audio/mpeg",
+          "url": "http://host.docker.internal:18381/ep3.mp3?f=show-one"
+        },
+        "episode": "",
+        "episodeType": "",
+        "explicit": "",
+        "guid": "placeholder-show-one-ep3",
+        "pubDate": "Mon, 16 Nov 2026 10:00:00 GMT",
+        "publishedAt": 1794823200000,
+        "season": "",
+        "subtitle": "",
+        "title": "Episode 3"
+      },
+      {
+        "author": "",
+        "chapters": [],
+        "chaptersType": null,
+        "chaptersUrl": null,
+        "description": "",
+        "descriptionPlain": "",
+        "duration": "3",
+        "durationSeconds": 3,
+        "enclosure": {
+          "length": "12000",
+          "type": "audio/mpeg",
+          "url": "http://host.docker.internal:18381/ep2.mp3?f=show-one"
+        },
+        "episode": "",
+        "episodeType": "",
+        "explicit": "",
+        "guid": "placeholder-show-one-ep2",
+        "pubDate": "Mon, 09 Nov 2026 10:00:00 GMT",
+        "publishedAt": 1794218400000,
+        "season": "",
+        "subtitle": "",
+        "title": "Episode 2"
+      }
+    ],
+    "metadata": {
+      "author": "Placeholder Host",
+      "categories": [],
+      "description": "Placeholder feed for a disposable test.",
+      "descriptionPlain": "Placeholder feed for a disposable test.",
+      "explicit": null,
+      "feedUrl": "http://host.docker.internal:18381/show-one.xml",
+      "image": null,
+      "language": "en",
+      "link": "http://host.docker.internal:18381/",
+      "pubDate": null,
+      "title": "Placeholder Show One",
+      "type": null
+    }
+  }
+}

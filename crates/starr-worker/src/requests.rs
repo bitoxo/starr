@@ -384,6 +384,7 @@ async fn write_title(
                 search: true,
                 minimum_availability: first.minimum_availability,
                 metadata_profile_id: first.metadata_profile_id,
+                podcast: None,
             };
             match source.add(&request).await? {
                 AddOutcome::Added(report) => Ok((report, None)),
@@ -601,7 +602,7 @@ async fn scene_with_file(
     source: &AnySource,
     key: NaturalKey,
     lookup: &Lookup,
-) -> Result<Result<Option<i64>, AdapterError>, JobError> {
+) -> Result<Result<Option<String>, AdapterError>, JobError> {
     let (NaturalKey::StashScene(_), Lookup::InLibrary(item)) = (key, lookup) else {
         return Ok(Ok(None));
     };
@@ -609,7 +610,7 @@ async fn scene_with_file(
         result = source.progress(key) => result,
         () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
     };
-    Ok(progress.map(|p| (p.files.state() == FileState::Complete).then_some(item.remote_id)))
+    Ok(progress.map(|p| (p.files.state() == FileState::Complete).then(|| item.remote_id.clone())))
 }
 
 /// Record units the source has with their files already (a scene in
@@ -619,11 +620,10 @@ async fn record_present(
     ctx: &JobContext,
     source_name: &str,
     group: &[SubmitUnit],
-    remote_id: i64,
+    remote_id: String,
     tally: &mut Tally,
 ) -> Result<(), JobError> {
     let now = Utc::now();
-    let remote_id = remote_id.to_string();
     let available = Observed {
         state: AcquisitionState::Available,
         progress: Some(1.0),
@@ -683,7 +683,7 @@ async fn record_written(
     tally: &mut Tally,
 ) -> Result<(), JobError> {
     let now = Utc::now();
-    let remote_id = report.item.remote_id.to_string();
+    let remote_id = report.item.remote_id.clone();
     if let Some(first) = group.first() {
         ctx.db
             .confirm_external_ref(

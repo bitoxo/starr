@@ -405,7 +405,7 @@ async fn lookup_absent_and_present<A: Source>(c: &SourceContract<A>) {
     match adapter.lookup(c.key).await {
         Ok(Lookup::InLibrary(item)) => {
             assert_eq!(item.key, c.key);
-            assert_eq!(item.remote_id, c.existing_id());
+            assert_eq!(item.remote_id, c.existing_id().to_string());
         }
         other => panic!("expected the existing item, got {other:?}"),
     }
@@ -493,7 +493,9 @@ async fn duplicate_answer_means_already_exists<A: Source>(c: &SourceContract<A>)
     lock(&fake.state).hidden = true;
     let adapter = c.adapter(c.client(&fake.server));
     match adapter.add(&c.add).await {
-        Ok(AddOutcome::AlreadyExists(item)) => assert_eq!(item.remote_id, c.existing_id()),
+        Ok(AddOutcome::AlreadyExists(item)) => {
+            assert_eq!(item.remote_id, c.existing_id().to_string());
+        }
         other => panic!(
             "expected AlreadyExists after HTTP {}, got {other:?}",
             c.duplicate.status
@@ -617,7 +619,7 @@ async fn progress_maps_queue_and_files<A: Source>(c: &SourceContract<A>) {
         .progress(c.key)
         .await
         .unwrap_or_else(|e| panic!("progress failed: {e}"));
-    assert_eq!(progress.item.remote_id, c.existing_id());
+    assert_eq!(progress.item.remote_id, c.existing_id().to_string());
     assert_eq!(progress.files, c.expected_files);
     assert_eq!(
         progress.queue,

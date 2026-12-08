@@ -58,6 +58,10 @@ pub struct ServiceRole {
     /// Sources only: the metadata profile for new artists (Lidarr), kept
     /// beside `settings` for older releases (see [`SourceSettings`]).
     pub metadata_profile_id: Option<i64>,
+    /// Sources only: the library and folder new podcasts go into
+    /// (Audiobookshelf), kept beside `settings` for older releases.
+    pub source_library_id: Option<String>,
+    pub source_folder_id: Option<String>,
     /// Catalogs of the private category only: the weekly cap of a follow's
     /// automatic requests, kept beside `settings` for older releases;
     /// `None` until set (the default applies).
@@ -83,6 +87,8 @@ impl ServiceRole {
         };
         if self.kind == RoleKind::Source {
             settings.metadata_profile_id = self.metadata_profile_id;
+            settings.library_id.clone_from(&self.source_library_id);
+            settings.folder_id.clone_from(&self.source_folder_id);
         }
         Ok(settings)
     }
@@ -118,6 +124,8 @@ struct RoleRow {
     is_default: bool,
     settings: Option<String>,
     metadata_profile_id: Option<i64>,
+    source_library_id: Option<String>,
+    source_folder_id: Option<String>,
     follow_cap_per_week: Option<i64>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -127,7 +135,7 @@ macro_rules! role_select {
     () => {
         "SELECT r.id, r.category, r.kind, r.service_instance_id, s.name AS service_name,
                 s.adapter_type, r.is_default, r.settings, r.metadata_profile_id,
-                r.follow_cap_per_week, r.created_at, r.updated_at
+                r.source_library_id, r.source_folder_id, r.follow_cap_per_week, r.created_at, r.updated_at
          FROM service_role r JOIN service_instance s ON s.id = r.service_instance_id"
     };
 }
@@ -151,6 +159,8 @@ impl TryFrom<RoleRow> for ServiceRole {
             is_default: row.is_default,
             settings: row.settings,
             metadata_profile_id: row.metadata_profile_id,
+            source_library_id: row.source_library_id,
+            source_folder_id: row.source_folder_id,
             follow_cap_per_week: row.follow_cap_per_week.and_then(|n| u32::try_from(n).ok()),
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -560,11 +570,14 @@ impl Database {
     ) -> Result<Option<ServiceRole>, DbError> {
         let json = serde_json::to_string(settings)?;
         let res = sqlx::query(
-            "UPDATE service_role SET settings = ?, metadata_profile_id = ?, updated_at = ?
+            "UPDATE service_role SET settings = ?, metadata_profile_id = ?,
+                 source_library_id = ?, source_folder_id = ?, updated_at = ?
              WHERE id = ? AND kind = 'source'",
         )
         .bind(json)
         .bind(settings.metadata_profile_id)
+        .bind(settings.library_id.as_deref())
+        .bind(settings.folder_id.as_deref())
         .bind(ts(now))
         .bind(id)
         .execute(self.pool())
@@ -627,14 +640,19 @@ async fn keep_source_settings(
 ) -> Result<(), DbError> {
     sqlx::query(
         "INSERT INTO kept_source_settings
-             (category, service_instance_id, settings, metadata_profile_id)
-         SELECT category, service_instance_id, settings, metadata_profile_id
+             (category, service_instance_id, settings, metadata_profile_id,
+              source_library_id, source_folder_id)
+         SELECT category, service_instance_id, settings, metadata_profile_id,
+                source_library_id, source_folder_id
          FROM service_role
          WHERE category = ? AND kind = 'source'
-           AND (settings IS NOT NULL OR metadata_profile_id IS NOT NULL)
+           AND (settings IS NOT NULL OR metadata_profile_id IS NOT NULL
+                OR source_library_id IS NOT NULL OR source_folder_id IS NOT NULL)
          ON CONFLICT (category, service_instance_id) DO UPDATE SET
              settings = excluded.settings,
-             metadata_profile_id = excluded.metadata_profile_id",
+             metadata_profile_id = excluded.metadata_profile_id,
+             source_library_id = excluded.source_library_id,
+             source_folder_id = excluded.source_folder_id",
     )
     .bind(category.as_str())
     .execute(&mut **tx)
@@ -650,21 +668,28 @@ async fn restore_source_settings(
     category: Category,
     instance_id: i64,
 ) -> Result<(), DbError> {
-    let kept: Option<(Option<String>, Option<i64>)> = sqlx::query_as(
+    type Kept = (Option<String>, Option<i64>, Option<String>, Option<String>);
+    let kept: Option<Kept> = sqlx::query_as(
         "DELETE FROM kept_source_settings WHERE category = ? AND service_instance_id = ?
-         RETURNING settings, metadata_profile_id",
+         RETURNING settings, metadata_profile_id, source_library_id, source_folder_id",
     )
     .bind(category.as_str())
     .bind(instance_id)
     .fetch_optional(&mut **tx)
     .await?;
-    if let Some((settings, metadata_profile_id)) = kept {
-        sqlx::query("UPDATE service_role SET settings = ?, metadata_profile_id = ? WHERE id = ?")
-            .bind(settings)
-            .bind(metadata_profile_id)
-            .bind(role_id)
-            .execute(&mut **tx)
-            .await?;
+    if let Some((settings, metadata_profile_id, library_id, folder_id)) = kept {
+        sqlx::query(
+            "UPDATE service_role SET settings = ?, metadata_profile_id = ?,
+                 source_library_id = ?, source_folder_id = ?
+             WHERE id = ?",
+        )
+        .bind(settings)
+        .bind(metadata_profile_id)
+        .bind(library_id)
+        .bind(folder_id)
+        .bind(role_id)
+        .execute(&mut **tx)
+        .await?;
     }
     Ok(())
 }
@@ -820,6 +845,8 @@ mod tests {
             root_folder_path: Some("/movies/".into()),
             minimum_availability: Some(starr_core::categories::MinimumAvailability::Released),
             metadata_profile_id: None,
+            library_id: None,
+            folder_id: None,
         };
         db.set_source_settings(source.id, &chosen, t0())
             .await
@@ -1123,6 +1150,8 @@ mod tests {
             root_folder_path: Some("/music/".into()),
             minimum_availability: None,
             metadata_profile_id: None,
+            library_id: None,
+            folder_id: None,
         };
         db.set_source_settings(source.id, &partial, t0())
             .await
@@ -1231,6 +1260,89 @@ mod tests {
                 .await
                 .unwrap(),
             None
+        );
+    }
+
+    #[tokio::test]
+    async fn podcast_sources_keep_library_and_folder_beside_the_settings() {
+        use crate::source_lists::ListsRead;
+        use starr_core::source::{LibraryFolder, SourceLibrary};
+        let db = Database::open_in_memory().await.unwrap();
+        let abs = instance(&db, "audiobookshelf", "Audiobookshelf").await;
+        let new = role(Category::Podcasts, RoleKind::Source, abs, REQ);
+        let source = db.add_role(&new, t0()).await.unwrap();
+        let chosen = SourceSettings {
+            library_id: Some("lib-podcasts".into()),
+            folder_id: Some("folder-1".into()),
+            ..SourceSettings::default()
+        };
+        let stored = db
+            .set_source_settings(source.id, &chosen, t0())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.source_settings().unwrap(), chosen);
+        assert_eq!(stored.source_library_id.as_deref(), Some("lib-podcasts"));
+        // The JSON keeps the shape older releases read.
+        let json = stored.settings.as_deref().unwrap();
+        assert!(!json.contains("lib-") && !json.contains("folder"), "{json}");
+        // Podcast requests stay closed in this release, whatever is set.
+        assert_eq!(db.source_target(Category::Podcasts).await.unwrap(), None);
+
+        // Removing the source keeps both; the same instance gets them back.
+        db.remove_role(source.id).await.unwrap();
+        let again = db.add_role(&new, t0()).await.unwrap();
+        assert_eq!(again.source_settings().unwrap(), chosen);
+
+        // The libraries read from the instance decide what stays.
+        let library = |folder: &str| SourceLibrary {
+            id: "lib-podcasts".into(),
+            name: "Podcasts".into(),
+            folders: vec![LibraryFolder {
+                id: folder.into(),
+                path: "/podcasts".into(),
+            }],
+        };
+        let listed = [library("folder-1")];
+        let read = ListsRead {
+            libraries: &listed,
+            ..ListsRead::default()
+        };
+        assert_eq!(
+            db.store_source_read(abs, &read, true, t0()).await.unwrap(),
+            vec![]
+        );
+        let lists = db.source_lists(abs).await.unwrap().unwrap();
+        assert_eq!(lists.libraries, listed);
+        // An incomplete read clears nothing.
+        let moved = [library("folder-2")];
+        let read = ListsRead {
+            libraries: &moved,
+            ..ListsRead::default()
+        };
+        assert_eq!(
+            db.store_source_read(abs, &read, false, t0()).await.unwrap(),
+            vec![]
+        );
+        assert_eq!(
+            db.store_source_read(abs, &read, true, t0()).await.unwrap(),
+            vec![Category::Podcasts]
+        );
+        let reset = db.get_role(again.id).await.unwrap().unwrap();
+        assert_eq!(
+            reset.source_settings().unwrap(),
+            SourceSettings {
+                folder_id: None,
+                ..chosen
+            }
+        );
+        // Lists stored the older way have no libraries.
+        db.store_source_lists(abs, &[], &[], &[], t0())
+            .await
+            .unwrap();
+        assert_eq!(
+            db.source_lists(abs).await.unwrap().unwrap().libraries,
+            vec![]
         );
     }
 

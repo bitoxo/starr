@@ -134,7 +134,7 @@ struct InLidarr {
 impl InLidarr {
     fn item(&self, mbid: Uuid) -> LibraryItem {
         LibraryItem {
-            remote_id: self.artist.id,
+            remote_id: self.artist.id.to_string(),
             key: NaturalKey::MbArtist(mbid),
             title: self.artist.name.clone(),
             monitored: self.artist.monitored,
@@ -646,6 +646,7 @@ mod tests {
             search: true,
             minimum_availability: None,
             metadata_profile_id: Some(5),
+            podcast: None,
         };
         let metadata: Map<String, Value> = serde_json::from_value(json!({
             "artistName": "Radiohead",

@@ -2495,8 +2495,8 @@ export interface paths {
       cookie?: never
     }
     /**
-     * Quality profiles, root folders and metadata profiles of a source, as
-     *     last read.
+     * Quality profiles, root folders, metadata profiles and podcast libraries
+     *     of a source, as last read.
      */
     get: operations['get_source_lists']
     put?: never
@@ -4174,6 +4174,12 @@ export interface components {
       ignoredBy?: string | null
       name: string
     }
+    /** @description A folder of a podcast library. */
+    LibraryFolderDto: {
+      id: string
+      /** @description The folder's path on the Audiobookshelf server. */
+      path: string
+    }
     /** @description A one-time link to show to an admin. */
     LinkDto: {
       /** Format: date-time */
@@ -5639,8 +5645,17 @@ export interface components {
      */
     SmtpSecurity: 'starttls' | 'tls' | 'none'
     /**
-     * @description Quality profiles, root folders and metadata profiles as last read from
-     *     a source.
+     * @description A `podcast` library of a podcast source (Audiobookshelf) with its
+     *     folders: where new podcasts are subscribed.
+     */
+    SourceLibraryDto: {
+      folders: components['schemas']['LibraryFolderDto'][]
+      id: string
+      name: string
+    }
+    /**
+     * @description Quality profiles, root folders, metadata profiles and podcast libraries
+     *     as last read from a source.
      */
     SourceListsDto: {
       /**
@@ -5655,6 +5670,11 @@ export interface components {
        * @description Last successful read; absent if none succeeded yet.
        */
       fetchedAt?: string | null
+      /**
+       * @description Audiobookshelf only: its `podcast` libraries with their folders;
+       *     empty for every other source.
+       */
+      libraries: components['schemas']['SourceLibraryDto'][]
       /** @description Lidarr only; empty for Radarr and Sonarr. */
       metadataProfiles: components['schemas']['MetadataProfileDto'][]
       qualityProfiles: components['schemas']['QualityProfileDto'][]
@@ -5672,9 +5692,20 @@ export interface components {
     }
     /**
      * @description Quality profile, root folder, (movies) minimum availability and (music)
-     *     metadata profile of a category's source.
+     *     metadata profile of a category's source; for a podcast source
+     *     (Audiobookshelf) its library and folder instead.
      */
     SourceSettingsDto: {
+      /**
+       * @description Podcasts only: id of a folder of that library, where new podcasts
+       *     get their folder.
+       */
+      folderId?: string | null
+      /**
+       * @description Podcasts only: id of a `podcast` library from the source's
+       *     libraries (`/source-lists`), where new podcasts are subscribed.
+       */
+      libraryId?: string | null
       /**
        * Format: int64
        * @description Music only: id from the source's metadata profiles
@@ -9110,7 +9141,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `validation.quality_profile`, `validation.root_folder`, `validation.metadata_profile` (not in the source's lists; refresh them), `validation.minimum_availability` (movies only), `validation.metadata_profile_not_offered` (a metadata profile for a source without them) */
+      /** @description `validation.quality_profile`, `validation.root_folder`, `validation.metadata_profile` (not in the source's lists; refresh them), `validation.minimum_availability` (movies only), `validation.metadata_profile_not_offered` (a metadata profile for a source without them), `validation.source_library` (not a podcast library in the source's lists), `validation.source_folder` (not a folder of that library; a folder needs a library), `validation.source_library_not_offered` (a library or folder for a source without them) */
       422: {
         headers: {
           [name: string]: unknown

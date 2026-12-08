@@ -1,0 +1,79 @@
+{
+  "libraries": [
+    {
+      "createdAt": 1796756511546,
+      "displayOrder": 1,
+      "folders": [
+        {
+          "addedAt": 1796756511550,
+          "fullPath": "/podcasts",
+          "id": "5e359911-5f7f-4b45-be9f-5ff27a35b47c",
+          "libraryId": "c4bd49eb-03f3-4f74-8517-a53933553195"
+        },
+        {
+          "addedAt": 1796756511550,
+          "fullPath": "/podcasts-two",
+          "id": "8ff4cd70-db3c-4f5a-a432-15bb972a4245",
+          "libraryId": "c4bd49eb-03f3-4f74-8517-a53933553195"
+        }
+      ],
+      "icon": "database",
+      "id": "c4bd49eb-03f3-4f74-8517-a53933553195",
+      "lastScan": null,
+      "lastScanVersion": null,
+      "lastUpdate": 1796756511546,
+      "mediaType": "podcast",
+      "name": "Podcasts",
+      "provider": "itunes",
+      "settings": {
+        "autoScanCronExpression": null,
+        "coverAspectRatio": 1,
+        "disableWatcher": false,
+        "markAsFinishedPercentComplete": null,
+        "markAsFinishedTimeRemaining": 10,
+        "podcastSearchRegion": "us"
+      }
+    },
+    {
+      "createdAt": 1796756511561,
+      "displayOrder": 2,
+      "folders": [
+        {
+          "addedAt": 1796756511564,
+          "fullPath": "/books",
+          "id": "3d1f9398-1673-49b5-9301-eec3dcf344d4",
+          "libraryId": "ba9c333c-56a4-4b22-8061-021351400ce5"
+        }
+      ],
+      "icon": "database",
+      "id": "ba9c333c-56a4-4b22-8061-021351400ce5",
+      "lastScan": null,
+      "lastScanVersion": null,
+      "lastUpdate": 1796756511561,
+      "mediaType": "book",
+      "name": "Audiobooks",
+      "provider": "google",
+      "settings": {
+        "audiobooksOnly": false,
+        "autoScanCronExpression": null,
+        "coverAspectRatio": 1,
+        "disableWatcher": false,
+        "epubsAllowScriptedContent": false,
+        "hideSingleBookSeries": false,
+        "markAsFinishedPercentComplete": null,
+        "markAsFinishedTimeRemaining": 10,
+        "metadataPrecedence": [
+          "folderStructure",
+          "audioMetatags",
+          "nfoFile",
+          "txtFiles",
+          "opfFile",
+          "absMetadata"
+        ],
+        "onlyShowLaterBooksInContinueSeries": false,
+        "skipMatchingMediaWithAsin": false,
+        "skipMatchingMediaWithIsbn": false
+      }
+    }
+  ]
+}

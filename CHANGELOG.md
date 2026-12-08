@@ -12,6 +12,7 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 - A member is no longer suggested for an account when the server has two accounts of that name differing only in case.
 - The libraries and accounts of a media server appear right after it is assigned to a category, without a manual scan; "Scan again" in the library picker now scans only that server.
 - Members can discover and search podcasts: connect the Apple Podcasts directory under Services (no key needed) as the Podcasts catalog, pick its country, and Discover shows that country's top podcasts, search finds podcasts, and a podcast's page shows its publisher, genre, episodes, a link to Apple Podcasts and whether it is already in your Audiobookshelf library. Artwork goes through Starr's image proxy. Requests for podcasts follow in a later release.
+- Admins can set Audiobookshelf as the source of the Podcasts category and pick the podcast library and folder where Starr will subscribe podcasts. The same Audiobookshelf can serve as source and media server. Podcast requests follow in a later release; until then Starr writes nothing to it. A podcast in Audiobookshelf now counts as available only once it has a downloaded episode.
 
 ### Security
 - serde_json 1.0.157 fixes two advisories (RUSTSEC-2026-0649, RUSTSEC-2026-0650): deeply nested JSON, for example in a reply from a connected service, could overflow the stack while parsing, and a `RawValue` read from a map skipped JSON validation (Starr does not use `RawValue`).
