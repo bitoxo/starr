@@ -29,6 +29,7 @@ use utoipa::{IntoParams, ToSchema};
 use super::catalog::{RelevanceDto, adapter_error, open_catalog};
 use super::common::{CategoryDto, ConfirmRequired, Effect};
 use super::error::{ApiError, ErrorBody};
+use super::jobs::enqueue_for_instance;
 use crate::AppState;
 use crate::auth::AdminSession;
 
@@ -423,17 +424,24 @@ async fn audit(
     Ok(())
 }
 
+/// A service that may take a role, as [`role_candidate`] found it.
+struct Candidate {
+    offered: &'static [starr_core::adapters::Capability],
+    name: String,
+    adapter_type: String,
+}
+
 /// Check that service `id` may take `kind` in `category`: the category may
 /// have the role (catalogs need a catalog adapter, sources the request
 /// flow), the service exists, its adapter serves the category, and
 /// (checked again by the repository) it has the capability. Returns the
-/// adapter's declared capabilities.
+/// adapter's declared capabilities with the service's name and type.
 async fn role_candidate(
     state: &AppState,
     category: Category,
     kind: RoleKind,
     id: i64,
-) -> Result<(&'static [starr_core::adapters::Capability], String), ApiError> {
+) -> Result<Candidate, ApiError> {
     if !role_allowed_in(kind, category) {
         return Err(ApiError::Validation("categories.no_request_flow"));
     }
@@ -450,7 +458,11 @@ async fn role_candidate(
     if !adapters::serves(&service.adapter_type, category) {
         return Err(ApiError::Validation("categories.adapter_unsuited"));
     }
-    Ok((descriptor.capabilities, service.name))
+    Ok(Candidate {
+        offered: descriptor.capabilities,
+        name: service.name,
+        adapter_type: service.adapter_type,
+    })
 }
 
 async fn load_role(state: &AppState, category: Category, id: i64) -> Result<ServiceRole, ApiError> {
@@ -570,30 +582,6 @@ async fn enqueue_now(state: &AppState, kind: JobKind) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// Queue `inventory.sync` for one instance only (deduplicated per instance).
-async fn enqueue_instance_sync(state: &AppState, service_id: i64) -> Result<(), ApiError> {
-    let now = chrono::Utc::now();
-    let kind = JobKind::InventorySync;
-    let key = format!("{}:instance:{service_id}", kind.unique_key());
-    let payload = json!({ "instanceId": service_id }).to_string();
-    state
-        .db
-        .enqueue_job(
-            &NewJob {
-                kind: kind.name(),
-                payload: &payload,
-                unique_key: Some(&key),
-                trigger: Trigger::Manual,
-                run_after: now,
-                max_attempts: kind.spec().max_attempts,
-            },
-            now,
-        )
-        .await?;
-    state.wake.notify_one();
-    Ok(())
-}
-
 /// Give a service a role in a category. The first catalog becomes the
 /// default; a second source is refused (switch it with `PUT .../source`).
 #[utoipa::path(post, path = "/api/v1/categories/{category}/roles", tag = "categories",
@@ -616,7 +604,7 @@ pub async fn add_role(
 ) -> Result<(StatusCode, Json<CategorySettings>), ApiError> {
     let category = parse_category(&category)?;
     let kind = RoleKind::from(body.kind);
-    let (offered, name) = role_candidate(&state, category, kind, body.service_id).await?;
+    let candidate = role_candidate(&state, category, kind, body.service_id).await?;
     let role = state
         .db
         .add_role(
@@ -624,7 +612,7 @@ pub async fn add_role(
                 category,
                 kind,
                 service_instance_id: body.service_id,
-                offered,
+                offered: candidate.offered,
             },
             state.clock.now(),
         )
@@ -634,7 +622,7 @@ pub async fn add_role(
         &admin,
         "categories.role_add",
         category,
-        &json!({ "roleId": role.id, "kind": kind.as_str(), "serviceId": body.service_id, "serviceName": name }),
+        &json!({ "roleId": role.id, "kind": kind.as_str(), "serviceId": body.service_id, "serviceName": candidate.name }),
     )
     .await?;
     if kind == RoleKind::Consume {
@@ -642,7 +630,13 @@ pub async fn add_role(
         // Read what this instance holds for the category now; for services
         // without accounts this also lists the libraries to map. Its own
         // job, so a sync already running cannot swallow it.
-        enqueue_instance_sync(&state, body.service_id).await?;
+        enqueue_for_instance(&state, JobKind::InventorySync, body.service_id).await?;
+        // Media servers with accounts list their libraries with the account
+        // scan: scan this one now, so the library picker and the account
+        // matrix fill without a manual scan. Reads only.
+        if adapters::has_accounts(&candidate.adapter_type) {
+            enqueue_for_instance(&state, JobKind::AccountsScan, body.service_id).await?;
+        }
     }
     if kind == RoleKind::Source {
         // Settings kept for this instance come back; its lists check them.
@@ -803,7 +797,9 @@ pub async fn preview_source_switch(
     Query(query): Query<SwitchQuery>,
 ) -> Result<Json<SourceSwitchPreview>, ApiError> {
     let category = parse_category(&category)?;
-    let (_, name) = role_candidate(&state, category, RoleKind::Source, query.service_id).await?;
+    let name = role_candidate(&state, category, RoleKind::Source, query.service_id)
+        .await?
+        .name;
     let current = state.db.category_source(category).await?;
     let affected_requests = match &current {
         Some(role) => {
@@ -844,7 +840,7 @@ pub async fn set_source(
     Json(body): Json<SetSource>,
 ) -> Result<Json<CategorySettings>, ApiError> {
     let category = parse_category(&category)?;
-    let (offered, name) =
+    let Candidate { offered, name, .. } =
         role_candidate(&state, category, RoleKind::Source, body.service_id).await?;
     let previous = state.db.category_source(category).await?;
     if previous

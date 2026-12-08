@@ -9,11 +9,13 @@ use axum::http::{Request, StatusCode, header};
 use chrono::{TimeDelta, Utc};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use starr_core::adapters::SecretClass;
 use starr_core::jobs::{Expectation, JobKind, Report, Trigger};
 use starr_db::Database;
 use starr_db::auth::NewAdmin;
 use starr_db::jobs::NewJob;
 use starr_db::runs::RunEnd;
+use starr_db::services::{NewServiceInstance, StoredCredential};
 use starr_server::{AppState, HttpSettings, app};
 use tower::ServiceExt;
 use url::Url;
@@ -232,6 +234,78 @@ async fn trigger_enqueues_once_per_kind() {
         .unwrap();
     assert_eq!(job.id, job_id);
     assert_eq!(job.trigger, Trigger::Manual);
+}
+
+#[tokio::test]
+async fn trigger_with_an_instance_id_queues_a_scan_of_that_instance_only() {
+    let db = Database::open_in_memory().await.unwrap();
+    let id = db
+        .create_service(
+            &NewServiceInstance {
+                adapter_type: "jellyfin",
+                name: "Jellyfin",
+                base_url: "http://jellyfin:8096",
+                public_url: None,
+                credential: &StoredCredential {
+                    ciphertext: b"sealed".to_vec(),
+                    recipient: "age1test".to_owned(),
+                    class: SecretClass::ServiceCredential,
+                },
+            },
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .id;
+    // A scan of every instance is running already: the scoped one is queued
+    // beside it, not swallowed by it.
+    let (_, all) = call(&db, "POST", "/api/v1/jobs/accounts.scan/trigger").await;
+    db.claim_job(
+        "elsewhere",
+        &[JobKind::AccountsScan.name()],
+        Utc::now(),
+        Duration::from_secs(600),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    for kind in ["accounts.scan", "inventory.sync"] {
+        let (status, body) = call(
+            &db,
+            "POST",
+            &format!("/api/v1/jobs/{kind}/trigger?instanceId={id}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+        assert_ne!(body["jobId"], all["jobId"]);
+        let (key, payload): (String, String) =
+            sqlx::query_as("SELECT unique_key, payload FROM job WHERE id = ?")
+                .bind(body["jobId"].as_i64().unwrap())
+                .fetch_one(db.pool())
+                .await
+                .unwrap();
+        assert_eq!(key, format!("kind:{kind}:instance:{id}"));
+        assert_eq!(payload, json!({ "instanceId": id }).to_string());
+    }
+
+    // Other kinds read no instance id.
+    let (status, body) = call(
+        &db,
+        "POST",
+        &format!("/api/v1/jobs/system.noop/trigger?instanceId={id}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["code"], "jobs.instance_unsupported");
+    // An instance that does not exist is not queued.
+    let (status, body) = call(
+        &db,
+        "POST",
+        "/api/v1/jobs/accounts.scan/trigger?instanceId=999",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["code"], "services.not_found");
 }
 
 #[tokio::test]

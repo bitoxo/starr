@@ -1,8 +1,10 @@
 //! Libraries per category, admins only and read-only towards the
 //! services:
 //! - `/api/v1/services/{id}/libraries`: an instance's libraries as last
-//!   listed by `accounts.scan` (refresh: `POST /api/v1/jobs/accounts.scan/trigger`),
-//!   with the category each belongs to;
+//!   listed by `accounts.scan` (refresh: `POST
+//!   /api/v1/jobs/accounts.scan/trigger?instanceId={id}`; queued by itself
+//!   when the instance gets a consume role), with the category each
+//!   belongs to;
 //! - `/api/v1/libraries/unmapped`: libraries no category maps and no admin
 //!   ignored ("needs you");
 //! - `/api/v1/members/{id}/libraries`: which libraries a member would get

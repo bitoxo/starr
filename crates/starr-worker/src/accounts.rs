@@ -1,7 +1,8 @@
 //! `accounts.scan`: read the libraries and accounts of every consume
-//! instance whose adapter implements [`Accounts`] (Jellyfin, Emby,
-//! Navidrome, Audiobookshelf) into the library list (what the admin maps to
-//! categories) and the foreign account inventory. Reads only: the scan
+//! instance (or only the payload's `instanceId`) whose adapter implements
+//! [`Accounts`] (Jellyfin, Emby, Navidrome, Audiobookshelf) into the
+//! library list (what the admin maps to categories) and the foreign
+//! account inventory. Reads only: the scan
 //! calls nothing but `probe`, `libraries` and `accounts` (Audiobookshelf:
 //! its check and account listing, which also names Starr's own account).
 //! A failed library listing is recorded and does not stop the account
@@ -78,8 +79,9 @@ async fn read_audiobookshelf(
 }
 
 pub(crate) async fn scan(ctx: &JobContext, openers: Openers<'_>) -> Result<Report, JobError> {
-    // Every consume instance; those without accounts are skipped.
-    let ids = ctx.db.consume_instance_ids().await?;
+    // Every consume instance (or the one in the payload); those without
+    // accounts are skipped.
+    let ids = ctx.consume_instances().await?;
     let mut items = Vec::with_capacity(ids.len());
     let mut totals = Counts::default();
     let (mut ok, mut failed, mut skipped, mut incomplete) = (0u64, 0u64, 0u64, 0u64);

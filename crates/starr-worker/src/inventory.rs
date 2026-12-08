@@ -142,21 +142,8 @@ async fn read_items<L: Library>(
     })
 }
 
-/// Instance IDs the job syncs: every consume instance, or only the one in
-/// the payload (if it is a consume instance).
-async fn consume_instances(ctx: &JobContext) -> Result<Vec<i64>, JobError> {
-    let mut ids = ctx.db.consume_instance_ids().await?;
-    if let Some(id) = ctx.payload.get("instanceId") {
-        let id = id
-            .as_i64()
-            .ok_or_else(|| JobError::Failed("instanceId must be an integer".to_owned()))?;
-        ids.retain(|known| *known == id);
-    }
-    Ok(ids)
-}
-
 pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Report, JobError> {
-    let ids = consume_instances(ctx).await?;
+    let ids = ctx.consume_instances().await?;
     let mut items = Vec::with_capacity(ids.len());
     let mut counters: HashMap<&'static str, u64> = HashMap::new();
     let (mut ok, mut failed, mut skipped, mut incomplete) = (0u64, 0u64, 0u64, 0u64);

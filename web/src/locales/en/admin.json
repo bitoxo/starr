@@ -717,7 +717,7 @@
       "dialogTitle": "{{category}} in {{service}}",
       "dialogDescription": "Members entitled to this category get exactly these libraries, never all of them. A library belongs to one category per server.",
       "takenBy": "in {{category}}",
-      "notListed": "No libraries listed yet. Scan the server to read them.",
+      "notListed": "No libraries listed yet. The server is scanned when it joins a category; scan again if none appear.",
       "listFailed": "The last library listing failed: {{reason}} The list shows the last successful one.",
       "listedAt": "Listed {{when}}",
       "scan": "Scan again",

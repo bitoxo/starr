@@ -97,15 +97,24 @@ export function useMemberLibraries(memberId: number) {
 }
 
 /**
- * Read a media server's libraries again: the account scan lists them for services with accounts,
- * the library sync for the others (Audiobookshelf for now).
+ * Read one media server's libraries again: the account scan lists them for services with accounts,
+ * the library sync for the others.
  */
 export function useRescanLibraries() {
   return useMutation({
-    mutationFn: async (withAccounts: boolean) => {
+    mutationFn: async ({
+      serviceId,
+      withAccounts,
+    }: {
+      serviceId: number
+      withAccounts: boolean
+    }) => {
       const data = await unwrap(
         api.POST('/api/v1/jobs/{kind}/trigger', {
-          params: { path: { kind: withAccounts ? 'accounts.scan' : 'inventory.sync' } },
+          params: {
+            path: { kind: withAccounts ? 'accounts.scan' : 'inventory.sync' },
+            query: { instanceId: serviceId },
+          },
         }),
       )
       return data.jobId

@@ -56,6 +56,22 @@ pub struct JobContext {
     pub cancel: CancellationToken,
 }
 
+impl JobContext {
+    /// Consume instances the job reads (`inventory.sync`,
+    /// `accounts.scan`): every one, or only the one in the payload's
+    /// `instanceId` (if it is a consume instance).
+    pub(crate) async fn consume_instances(&self) -> Result<Vec<i64>, JobError> {
+        let mut ids = self.db.consume_instance_ids().await?;
+        if let Some(id) = self.payload.get("instanceId") {
+            let id = id
+                .as_i64()
+                .ok_or_else(|| JobError::Failed("instanceId must be an integer".to_owned()))?;
+            ids.retain(|known| *known == id);
+        }
+        Ok(ids)
+    }
+}
+
 /// Why a handler did not produce a report.
 #[derive(Debug, thiserror::Error)]
 pub enum JobError {

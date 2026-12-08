@@ -329,3 +329,105 @@ async fn only_consume_roles_of_library_services_take_libraries() {
     let res = env.send(get("/api/v1/services/999/libraries")).await;
     assert_eq!(res.code(), "services.not_found");
 }
+
+/// `accounts.scan` jobs on the queue: (unique key, payload, leased).
+async fn account_scans(env: &Env) -> Vec<(String, String, bool)> {
+    sqlx::query_as(
+        "SELECT unique_key, payload, lease_owner IS NOT NULL FROM job
+         WHERE kind = 'accounts.scan' ORDER BY id",
+    )
+    .fetch_all(env.app.state.db.pool())
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_media_server_joining_a_category_is_scanned_at_once() {
+    let env = env().await;
+    let server = fake_emby().await;
+    let res = env
+        .send(post(
+            "/api/v1/services",
+            json!({ "adapterType": "emby", "name": "Emby", "baseUrl": server.uri(), "apiKey": KEY }),
+        ))
+        .await;
+    let id = res.body["service"]["id"].as_i64().unwrap();
+    let res = env
+        .send(post(
+            "/api/v1/services",
+            json!({ "adapterType": "radarr", "name": "Radarr", "baseUrl": "http://radarr:7878", "apiKey": "k" }),
+        ))
+        .await;
+    let radarr = res.body["service"]["id"].as_i64().unwrap();
+    for category in ["movies", "series"] {
+        let res = env
+            .send(patch(
+                &format!("/api/v1/categories/{category}"),
+                json!({ "enabled": true }),
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    }
+
+    // A source has no accounts to scan.
+    let res = env
+        .send(post(
+            "/api/v1/categories/movies/roles",
+            json!({ "kind": "source", "serviceId": radarr }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(account_scans(&env).await, []);
+
+    // A scan of every instance already running cannot swallow this one.
+    env.send(post("/api/v1/jobs/accounts.scan/trigger", json!({})))
+        .await;
+    let claimed = env
+        .app
+        .state
+        .db
+        .claim_job(
+            "elsewhere",
+            &["accounts.scan"],
+            chrono::Utc::now(),
+            std::time::Duration::from_secs(600),
+        )
+        .await
+        .unwrap();
+    assert!(claimed.is_some());
+
+    for category in ["movies", "series"] {
+        let res = env
+            .send(post(
+                &format!("/api/v1/categories/{category}/roles"),
+                json!({ "kind": "consume", "serviceId": id }),
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    }
+    // One queued scan of this instance, however many categories it joined.
+    assert_eq!(
+        account_scans(&env).await,
+        [
+            ("kind:accounts.scan".to_owned(), "{}".to_owned(), true),
+            (
+                format!("kind:accounts.scan:instance:{id}"),
+                json!({ "instanceId": id }).to_string(),
+                false
+            ),
+        ]
+    );
+
+    // Its libraries and accounts arrive without a manual scan; read only.
+    env.drain().await;
+    let res = env
+        .send(get(&format!("/api/v1/services/{id}/libraries")))
+        .await;
+    assert_eq!(res.body["complete"], true, "{}", res.raw);
+    assert_eq!(res.body["libraries"].as_array().unwrap().len(), 3);
+    let res = env
+        .send(get(&format!("/api/v1/services/{id}/accounts")))
+        .await;
+    assert_eq!(res.body["scanComplete"], true, "{}", res.raw);
+    assert_eq!(non_get_requests(&server).await, Vec::<String>::new());
+}
