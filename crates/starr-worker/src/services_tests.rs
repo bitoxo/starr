@@ -601,6 +601,8 @@ async fn source_lists_are_read_and_stored_and_failures_recorded() {
         root_folder_path: Some("/movies/".into()),
         minimum_availability: None,
         metadata_profile_id: None,
+        library_id: None,
+        folder_id: None,
     };
     db.set_source_settings(role.id, &chosen, chrono::Utc::now())
         .await

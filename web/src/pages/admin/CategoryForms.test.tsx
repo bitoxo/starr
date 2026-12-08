@@ -185,6 +185,7 @@ const LISTS = {
     { path: '/offline/', accessible: false, freeSpaceBytes: null },
   ],
   metadataProfiles: [],
+  libraries: [],
   fetchedAt: '2026-11-01T12:00:00Z',
   error: null,
   attemptedAt: '2026-11-01T12:00:00Z',
@@ -529,5 +530,137 @@ describe('adult source settings (Whisparr)', () => {
         body: { qualityProfileId: 3, rootFolderPath: '/data/private', minimumAvailability: null },
       }),
     )
+  })
+})
+
+const PODCAST_LISTS = {
+  ...LISTS,
+  qualityProfiles: [],
+  rootFolders: [],
+  libraries: [
+    {
+      id: 'lib-podcasts',
+      name: 'Podcasts',
+      folders: [
+        { id: 'folder-main', path: '/podcasts' },
+        { id: 'folder-two', path: '/podcasts-two' },
+      ],
+    },
+    { id: 'lib-shows', name: 'Shows', folders: [{ id: 'folder-shows', path: '/shows' }] },
+  ],
+}
+
+const ABS = {
+  ...SOURCE,
+  serviceName: 'Audiobookshelf',
+  adapterType: 'audiobookshelf',
+}
+
+describe('podcast source settings (Audiobookshelf)', () => {
+  beforeEach(() => {
+    api.GET.mockReset().mockResolvedValue(ok(PODCAST_LISTS))
+    api.POST.mockReset().mockResolvedValue(ok({ jobId: 1 }, 202))
+    api.PUT.mockReset()
+  })
+
+  it('picks a podcast library and one of its folders, and says requests follow later', async () => {
+    api.PUT.mockResolvedValueOnce(ok({}))
+    renderWithProviders(
+      <SourceSettingsForm
+        category="podcasts"
+        source={ABS}
+        requestFlow={false}
+        requestsReady={false}
+      />,
+    )
+    const library = await screen.findByLabelText('Podcast library')
+    await within(library).findByRole('option', { name: 'Podcasts' })
+    // No quality profiles or root folders: Audiobookshelf has neither.
+    expect(screen.queryByLabelText('Quality profile')).toBeNull()
+    expect(screen.queryByLabelText('Root folder')).toBeNull()
+    expect((await screen.findByRole('note')).textContent).toContain('Podcast requests follow')
+    const folder = screen.getByLabelText('Folder') as HTMLSelectElement
+    // No library, no folder to pick.
+    expect(folder.disabled).toBe(true)
+    fireEvent.change(library, { target: { value: 'lib-shows' } })
+    fireEvent.change(folder, { target: { value: 'folder-shows' } })
+    // Another library: its folders only, and the earlier folder is gone.
+    fireEvent.change(library, { target: { value: 'lib-podcasts' } })
+    expect(within(folder).queryByRole('option', { name: '/shows' })).toBeNull()
+    expect(folder.value).toBe('')
+    fireEvent.change(folder, { target: { value: 'folder-two' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save source settings' }))
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/categories/{category}/source/settings', {
+        params: { path: { category: 'podcasts' } },
+        body: { libraryId: 'lib-podcasts', folderId: 'folder-two' },
+      }),
+    )
+  })
+
+  it('preselects the only library and its only folder of the fresh read', async () => {
+    const single = {
+      ...PODCAST_LISTS,
+      libraries: [
+        {
+          id: 'lib-podcasts',
+          name: 'Podcasts',
+          folders: [{ id: 'folder-main', path: '/podcasts' }],
+        },
+      ],
+    }
+    api.GET.mockReset()
+      .mockResolvedValueOnce(ok(single))
+      .mockResolvedValue(ok({ ...single, attemptedAt: '2026-11-02T12:00:00Z' }))
+    renderWithProviders(
+      <SourceSettingsForm
+        category="podcasts"
+        source={ABS}
+        requestFlow={false}
+        requestsReady={false}
+      />,
+    )
+    const library = (await screen.findByLabelText('Podcast library')) as HTMLSelectElement
+    await waitFor(() => expect(library.value).toBe('lib-podcasts'), { timeout: 3_000 })
+    expect((screen.getByLabelText('Folder') as HTMLSelectElement).value).toBe('folder-main')
+  })
+
+  it('names a saved library that is gone and fills in the only folder of a saved one', async () => {
+    const { unmount } = renderWithProviders(
+      <SourceSettingsForm
+        category="podcasts"
+        source={{ ...ABS, settings: { ...ABS.settings, libraryId: 'gone', folderId: null } }}
+        requestFlow={false}
+        requestsReady={false}
+      />,
+    )
+    expect((await screen.findByRole('alert')).textContent).toContain('saved library is gone')
+    unmount()
+    api.GET.mockReset()
+      .mockResolvedValueOnce(ok(PODCAST_LISTS))
+      .mockResolvedValue(ok({ ...PODCAST_LISTS, attemptedAt: '2026-11-02T12:00:00Z' }))
+    renderWithProviders(
+      <SourceSettingsForm
+        category="podcasts"
+        source={{ ...ABS, settings: { ...ABS.settings, libraryId: 'lib-shows', folderId: null } }}
+        requestFlow={false}
+        requestsReady={false}
+      />,
+    )
+    const folder = (await screen.findByLabelText('Folder')) as HTMLSelectElement
+    await waitFor(() => expect(folder.value).toBe('folder-shows'), { timeout: 3_000 })
+  })
+
+  it('says when the source offers no podcast library', async () => {
+    api.GET.mockReset().mockResolvedValue(ok({ ...PODCAST_LISTS, libraries: [] }))
+    renderWithProviders(
+      <SourceSettingsForm
+        category="podcasts"
+        source={{ ...ABS, settings: { ...ABS.settings, libraryId: 'gone', folderId: null } }}
+        requestFlow={false}
+        requestsReady={false}
+      />,
+    )
+    expect(await screen.findByText(/no podcast library/i)).toBeTruthy()
   })
 })

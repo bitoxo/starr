@@ -134,6 +134,62 @@ pub struct RootFolder {
     pub free_space_bytes: Option<u64>,
 }
 
+/// A library a source keeps new items in, with its folders
+/// (Audiobookshelf `podcast` libraries): what a category's source settings
+/// pick from where the source has no root folders of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceLibrary {
+    pub id: String,
+    pub name: String,
+    pub folders: Vec<LibraryFolder>,
+}
+
+/// A folder of a [`SourceLibrary`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryFolder {
+    pub id: String,
+    pub path: String,
+}
+
+/// A podcast's feed URL. Private feeds carry secrets in their URL, so it
+/// never shows in `Debug` output and has no `Display`; Starr stores and
+/// compares only its hash.
+#[derive(Clone, PartialEq, Eq)]
+pub struct FeedUrl(String);
+
+impl FeedUrl {
+    #[must_use]
+    pub const fn new(url: String) -> Self {
+        Self(url)
+    }
+
+    /// The URL itself, for the request that needs it.
+    #[must_use]
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for FeedUrl {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("FeedUrl([withheld])")
+    }
+}
+
+/// What a podcast source (Audiobookshelf) needs to subscribe a podcast
+/// that is not in its library: where it goes and what the directory says
+/// about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PodcastAdd {
+    /// The folder of the source's library the podcast is created in.
+    pub folder_id: String,
+    pub title: String,
+    pub feed_url: FeedUrl,
+    /// Artwork, https only (the source downloads it as the cover).
+    pub image_url: Option<String>,
+    pub author: Option<String>,
+}
+
 /// What to monitor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MonitorScope {
@@ -166,6 +222,9 @@ pub struct AddRequest {
     /// Music: the metadata profile a new artist gets; required by
     /// Lidarr, ignored by Radarr and Sonarr.
     pub metadata_profile_id: Option<i64>,
+    /// Podcasts: where and what to subscribe; required by
+    /// Audiobookshelf, ignored by every other source.
+    pub podcast: Option<PodcastAdd>,
 }
 
 /// Monitoring of one unit (season, album) as the source reports it.
@@ -178,8 +237,9 @@ pub struct UnitMonitoring {
 /// An item as it is in the source's library.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryItem {
-    /// The source's own ID; a cache, revalidated through `key`.
-    pub remote_id: i64,
+    /// The source's own ID (a number in the *arr family, a UUID in
+    /// Audiobookshelf); a cache, revalidated through `key`.
+    pub remote_id: String,
     pub key: NaturalKey,
     pub title: String,
     pub monitored: bool,
@@ -668,7 +728,7 @@ mod tests {
 
     fn series(seasons: &[(u32, bool)]) -> LibraryItem {
         LibraryItem {
-            remote_id: 7,
+            remote_id: "7".into(),
             key: NaturalKey::TvdbSeries(81189),
             title: "Breaking Bad".into(),
             monitored: true,
@@ -694,6 +754,7 @@ mod tests {
             search: false,
             minimum_availability: None,
             metadata_profile_id: None,
+            podcast: None,
         };
         let exact = series(&[(0, false), (1, true), (2, true), (3, false)]);
         assert_eq!(check_added(&request, &exact), vec![]);
@@ -763,7 +824,7 @@ mod tests {
         );
 
         let movie = |monitored| LibraryItem {
-            remote_id: 1,
+            remote_id: "1".into(),
             key: NaturalKey::TmdbMovie(603),
             title: "The Matrix".into(),
             monitored,
@@ -805,6 +866,26 @@ mod tests {
         assert_eq!(
             NaturalKey::MbArtist(mbid).to_string(),
             "mbartist:5b11f4ce-a62d-471e-81fc-a69a8278c7da"
+        );
+    }
+
+    #[test]
+    fn feed_urls_never_show_in_debug_output() {
+        let add = PodcastAdd {
+            folder_id: "f".into(),
+            title: "Show".into(),
+            feed_url: FeedUrl::new("https://feeds.example.com/private?key=s3cret".into()),
+            image_url: None,
+            author: None,
+        };
+        let shown = format!("{add:?}");
+        assert!(
+            !shown.contains("s3cret") && !shown.contains("example"),
+            "{shown}"
+        );
+        assert_eq!(
+            add.feed_url.expose(),
+            "https://feeds.example.com/private?key=s3cret"
         );
     }
 

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::adapters::Capability;
 use crate::catalog::{CatalogConfiguration, MediaKind, Relevance, WatchProvider};
 use crate::members::Category;
-use crate::source::{MetadataProfile, QualityProfile, RootFolder};
+use crate::source::{MetadataProfile, QualityProfile, RootFolder, SourceLibrary};
 
 /// What a service instance does for a category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -99,18 +99,24 @@ pub const fn has_catalog(category: Category) -> bool {
 /// so has adult (scenes: `StashDB` + Whisparr, behind the privacy gate).
 #[must_use]
 pub const fn has_request_flow(category: Category) -> bool {
-    has_catalog(category) && has_source(category)
+    // Podcasts: Audiobookshelf can be set up as the source already; the
+    // request journey (subscribe, newest episode, removal) is not wired yet.
+    !matches!(category, Category::Podcasts) && has_catalog(category) && has_source(category)
 }
 
 /// Whether a source adapter exists for `category`, so the admin can set up its
-/// source (Lidarr for music, Whisparr for adult) before members can request
-/// there ([`has_request_flow`]). Podcasts and audiobooks have none yet:
-/// podcasts can be discovered (their catalog) but not requested.
+/// source (Lidarr for music, Whisparr for adult, Audiobookshelf for
+/// podcasts) before members can request there ([`has_request_flow`]).
+/// Audiobooks have none.
 #[must_use]
 pub const fn has_source(category: Category) -> bool {
     match category {
-        Category::Movies | Category::Series | Category::Music | Category::Adult => true,
-        Category::Podcasts | Category::Audiobooks => false,
+        Category::Movies
+        | Category::Series
+        | Category::Music
+        | Category::Adult
+        | Category::Podcasts => true,
+        Category::Audiobooks => false,
     }
 }
 
@@ -197,6 +203,14 @@ pub struct SourceSettings {
     /// Music only (Lidarr); `None` for movies and series.
     #[serde(skip)]
     pub metadata_profile_id: Option<i64>,
+    /// Podcasts only (Audiobookshelf): the `podcast` library new podcasts
+    /// go into. Stored in a column of its own, like the metadata profile.
+    #[serde(skip)]
+    pub library_id: Option<String>,
+    /// Podcasts only: the folder of [`Self::library_id`] new podcasts are
+    /// created in. Stored in a column of its own.
+    #[serde(skip)]
+    pub folder_id: Option<String>,
 }
 
 impl SourceSettings {
@@ -208,6 +222,7 @@ impl SourceSettings {
         profiles: &[QualityProfile],
         folders: &[RootFolder],
         metadata_profiles: &[MetadataProfile],
+        libraries: &[SourceLibrary],
     ) -> bool {
         let mut cleared = false;
         if self
@@ -230,6 +245,22 @@ impl SourceSettings {
             .is_some_and(|id| !metadata_profiles.iter().any(|p| p.id == id))
         {
             self.metadata_profile_id = None;
+            cleared = true;
+        }
+        let library = self
+            .library_id
+            .as_ref()
+            .and_then(|id| libraries.iter().find(|l| &l.id == id));
+        if self.library_id.is_some() && library.is_none() {
+            self.library_id = None;
+            cleared = true;
+        }
+        if self
+            .folder_id
+            .as_ref()
+            .is_some_and(|id| !library.is_some_and(|l| l.folders.iter().any(|f| &f.id == id)))
+        {
+            self.folder_id = None;
             cleared = true;
         }
         cleared
@@ -442,6 +473,51 @@ pub fn validate_podcast_relevance(
 mod tests {
     use super::*;
     use crate::catalog::{Genre, Language, Region};
+    use crate::source::LibraryFolder;
+
+    fn podcast_library() -> SourceLibrary {
+        SourceLibrary {
+            id: "lib-1".into(),
+            name: "Podcasts".into(),
+            folders: vec![LibraryFolder {
+                id: "folder-1".into(),
+                path: "/podcasts".into(),
+            }],
+        }
+    }
+
+    #[test]
+    fn podcast_source_settings_keep_a_listed_library_and_its_own_folder() {
+        let chosen = SourceSettings {
+            library_id: Some("lib-1".into()),
+            folder_id: Some("folder-1".into()),
+            ..SourceSettings::default()
+        };
+        let mut same = chosen.clone();
+        assert!(!same.retain_listed(&[], &[], &[], &[podcast_library()]));
+        assert_eq!(same, chosen);
+        // The folder moved to another library: the folder goes, the
+        // library stays.
+        let mut moved = SourceSettings {
+            folder_id: Some("folder-2".into()),
+            ..chosen.clone()
+        };
+        assert!(moved.retain_listed(&[], &[], &[], &[podcast_library()]));
+        assert_eq!(moved.library_id.as_deref(), Some("lib-1"));
+        assert_eq!(moved.folder_id, None);
+        // Another server: both go.
+        let mut other = chosen.clone();
+        assert!(other.retain_listed(&[], &[], &[], &[]));
+        assert_eq!(other, SourceSettings::default());
+        // Neither is ever part of the stored JSON (older releases refuse
+        // unknown fields).
+        let json = serde_json::to_string(&chosen).unwrap();
+        assert!(
+            !json.contains("lib-1") && !json.contains("folder"),
+            "{json}"
+        );
+        serde_json::from_str::<SourceSettingsV0_3>(&json).unwrap();
+    }
 
     #[test]
     fn source_settings_keep_what_the_lists_still_offer() {
@@ -466,14 +542,15 @@ mod tests {
             root_folder_path: Some("/music/".into()),
             minimum_availability: None,
             metadata_profile_id: Some(2),
+            ..SourceSettings::default()
         };
         // The same server: nothing changes.
         let mut same = chosen.clone();
-        assert!(!same.retain_listed(&profiles, &folders, &metadata));
+        assert!(!same.retain_listed(&profiles, &folders, &metadata, &[]));
         assert_eq!(same, chosen);
         // Another server: only what it lacks goes.
         let mut other = chosen.clone();
-        assert!(other.retain_listed(&profiles, &[], &[]));
+        assert!(other.retain_listed(&profiles, &[], &[], &[]));
         assert_eq!(
             other,
             SourceSettings {
@@ -483,7 +560,7 @@ mod tests {
             }
         );
         // Nothing chosen: nothing to clear.
-        assert!(!SourceSettings::default().retain_listed(&[], &[], &[]));
+        assert!(!SourceSettings::default().retain_listed(&[], &[], &[], &[]));
     }
 
     #[test]
@@ -603,15 +680,16 @@ mod tests {
     }
 
     #[test]
-    fn podcasts_have_a_catalog_but_no_requests_yet() {
+    fn podcasts_have_a_catalog_and_a_source_but_no_requests_yet() {
         let podcasts = Category::Podcasts;
         assert!(has_catalog(podcasts));
         assert_eq!(catalog_kinds(podcasts), [MediaKind::Podcast]);
         assert!(role_allowed_in(RoleKind::Catalog, podcasts));
-        // No source until Audiobookshelf subscribes: no request flow.
-        assert!(!has_source(podcasts));
+        // Audiobookshelf can be set up as the source; requests stay off
+        // until the podcast journey is wired.
+        assert!(has_source(podcasts));
         assert!(!has_request_flow(podcasts));
-        assert!(!role_allowed_in(RoleKind::Source, podcasts));
+        assert!(role_allowed_in(RoleKind::Source, podcasts));
         assert!(role_allowed_in(RoleKind::Consume, podcasts));
         assert!(!is_private(podcasts));
         assert!(category_visible(podcasts, false));
@@ -847,6 +925,7 @@ mod tests {
             root_folder_path: Some("/music".into()),
             minimum_availability: None,
             metadata_profile_id: Some(3),
+            ..SourceSettings::default()
         };
         let json = serde_json::to_string(&music).unwrap();
         assert!(!json.contains("metadata"), "{json}");

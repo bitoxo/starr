@@ -1,9 +1,11 @@
 //! Audiobookshelf adapter: [`Probe`], [`Library`] — its `podcast` and
 //! `book` libraries and their items, keyed by iTunes ID or feed URL
-//! (podcasts) and ASIN or ISBN (audiobooks) — and
+//! (podcasts) and ASIN or ISBN (audiobooks) —,
 //! [`starr_core::accounts::Accounts`] ([`accounts`]): users created,
-//! enabled and disabled, given libraries and passwords, and deleted.
-//! Everything but account writes is a `GET`.
+//! enabled and disabled, given libraries and passwords, and deleted — and
+//! [`starr_core::source::Source`] for podcasts ([`source`]): podcasts
+//! subscribed, their newest episode downloaded once, auto-download turned
+//! off again. Everything but account and podcast writes is a `GET`.
 //!
 //! The credential is an API key of a dedicated Audiobookshelf admin user,
 //! sent as `Authorization: Bearer` (never `?token=`). What the key lists
@@ -22,8 +24,10 @@
 //! `fixtures/2.38.0/recorded/`.
 
 pub mod accounts;
+pub mod source;
 
 pub use accounts::{ACCOUNT_RULES, AccountListing};
+pub use source::PodcastSource;
 
 use std::collections::HashSet;
 use std::fmt;
@@ -50,7 +54,7 @@ pub const AUTH: AuthScheme = AuthScheme::Bearer;
 pub const PAGE_SIZE: usize = 100;
 /// Upper bound on pages for one listing, against a server that never
 /// reaches its total.
-const MAX_PAGES: usize = 10_000;
+pub(crate) const MAX_PAGES: usize = 10_000;
 /// Largest `/status` answer read.
 const MAX_STATUS_BODY: usize = 1024 * 1024;
 /// Largest `/api/me` answer read: it carries the user's listening progress
@@ -77,7 +81,11 @@ pub const NOTICE_ACCESS_FIXES: &str = "audiobookshelf_access_fixes";
 pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     type_id: "audiobookshelf",
     display_name: "Audiobookshelf",
-    capabilities: &[Capability::Libraries, Capability::Accounts],
+    capabilities: &[
+        Capability::Libraries,
+        Capability::Accounts,
+        Capability::Requests,
+    ],
     min_version: MIN_VERSION,
     budgets: Budgets {
         // Audiobookshelf documents no limit for API-key requests (its login
@@ -227,6 +235,17 @@ struct WireLibrary {
     name: String,
     #[serde(default)]
     media_type: String,
+    #[serde(default)]
+    folders: Vec<WireFolder>,
+}
+
+/// One folder of a library.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WireFolder {
+    id: String,
+    #[serde(default)]
+    full_path: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -257,9 +276,13 @@ struct WireItem {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct WireMedia {
     #[serde(default)]
     metadata: WireMetadata,
+    /// Podcasts: episodes downloaded.
+    #[serde(default)]
+    num_episodes: Option<u64>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -487,7 +510,8 @@ impl Library for Audiobookshelf {
     /// The items of one library, page by page from page 0: complete only
     /// when every page reported the same total and exactly that many
     /// distinct items arrived. Missing or invalid items (their folder is
-    /// gone) are counted, not listed.
+    /// gone) and podcasts without a downloaded episode are counted, not
+    /// listed.
     async fn items(&self, library_id: &str) -> Result<Listing<MediaItem>, AdapterError> {
         let path = format!("api/libraries/{}/items", encode_component(library_id));
         let mut items = Vec::new();
@@ -508,6 +532,12 @@ impl Library for Audiobookshelf {
             let before = seen.len();
             for item in reply.results {
                 if !seen.insert(item.id.clone()) || item.is_missing || item.is_invalid {
+                    continue;
+                }
+                // A podcast is available once an episode is downloaded:
+                // a fresh subscription (Starr's own, before its first
+                // episode arrived) is not listed yet.
+                if item.media_type == "podcast" && item.media.num_episodes == Some(0) {
                     continue;
                 }
                 match media_item(item) {

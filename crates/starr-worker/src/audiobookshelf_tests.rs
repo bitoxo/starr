@@ -401,3 +401,64 @@ async fn an_unreadable_reply_fails_the_scan_and_keeps_every_account() {
             .all(|r| r.missing_runs == 0 && r.gone_since.is_none())
     );
 }
+
+#[tokio::test]
+async fn source_lists_store_the_podcast_libraries_with_their_folders() {
+    let abs = setup().await;
+    let source = abs
+        .db
+        .add_role(
+            &starr_db::categories::NewRole {
+                category: Category::Podcasts,
+                kind: starr_core::categories::RoleKind::Source,
+                service_instance_id: abs.id,
+                offered: starr_adapter_audiobookshelf::DESCRIPTOR.capabilities,
+            },
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+    // A folder this server does not have (another Audiobookshelf behind a
+    // changed address) is cleared; the library stays.
+    let library = "314239eb-2921-448c-88cc-6d23fddc5123";
+    let chosen = starr_core::categories::SourceSettings {
+        library_id: Some(library.to_owned()),
+        folder_id: Some("gone".to_owned()),
+        ..starr_core::categories::SourceSettings::default()
+    };
+    abs.db
+        .set_source_settings(source.id, &chosen, Utc::now())
+        .await
+        .unwrap();
+    let report = abs
+        .jobs
+        .run(
+            JobKind::SourcesLists,
+            crate::JobContext {
+                payload: json!({ "instanceId": abs.id }),
+                ..ctx(&abs.db)
+            },
+        )
+        .await
+        .unwrap();
+    assert!(
+        matches!(report.expectation(), starr_core::jobs::Expectation::Met(_)),
+        "{report:?}"
+    );
+    assert_eq!(report.counter("libraries"), Some(1), "books are not listed");
+    assert_eq!(report.counter("settings_cleared"), Some(1));
+    let lists = abs.db.source_lists(abs.id).await.unwrap().unwrap();
+    assert_eq!(lists.libraries.len(), 1);
+    assert_eq!(lists.libraries[0].id, library);
+    assert_eq!(lists.libraries[0].folders[0].path, "/podcasts");
+    assert!(lists.quality_profiles.is_empty() && lists.root_folders.is_empty());
+    let kept = abs.db.get_role(source.id).await.unwrap().unwrap();
+    assert_eq!(
+        kept.source_settings().unwrap(),
+        starr_core::categories::SourceSettings {
+            folder_id: None,
+            ..chosen
+        }
+    );
+    assert_eq!(abs.writes().await, Vec::<String>::new());
+}

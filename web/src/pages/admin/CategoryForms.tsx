@@ -1,4 +1,4 @@
-import { LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react'
+import { InfoIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -600,7 +600,9 @@ const AVAILABILITY: MinimumAvailability[] = ['announced', 'inCinemas', 'released
  * form asks for a fresh read. The only option of a list is preselected while nothing is chosen;
  * until everything is saved (`requestsReady`, the server's rule) requests stay closed. A metadata
  * profile that drops albums or EPs is flagged: Lidarr could remove a requested album on its next
- * refresh.
+ * refresh. A podcast source (Audiobookshelf) has neither profiles nor root folders: the admin picks
+ * the podcast library and one of its folders where new podcasts are subscribed; podcast requests
+ * follow later, so nothing is written to it yet.
  */
 export function SourceSettingsForm({
   category,
@@ -627,8 +629,11 @@ export function SourceSettingsForm({
     source.settings.minimumAvailability ?? 'released',
   )
   const [metadata, setMetadata] = useState(source.settings.metadataProfileId?.toString() ?? '')
+  const [library, setLibrary] = useState(source.settings.libraryId ?? '')
+  const [libraryFolder, setLibraryFolder] = useState(source.settings.folderId ?? '')
   const [failure, setFailure] = useState<string | null>(null)
   const isMovies = category === 'movies'
+  const isPodcasts = category === 'podcasts'
   const requested = useRef(false)
   // The read asked for on opening has come back (or timed out).
   const [fresh, setFresh] = useState(false)
@@ -686,7 +691,24 @@ export function SourceSettingsForm({
     if (onlyMetadata && otherMetadata.length === 0) {
       setMetadata((current) => current || onlyMetadata.id.toString())
     }
+    // The only library, and the only folder of the library then chosen.
+    const [onlyLibrary, ...otherLibraries] = data.libraries
+    const libraryId = library || (otherLibraries.length === 0 ? (onlyLibrary?.id ?? '') : '')
+    if (libraryId) setLibrary(libraryId)
+    const folders = data.libraries.find((l) => l.id === libraryId)?.folders ?? []
+    const [onlyIn, ...otherIn] = folders
+    if (onlyIn && otherIn.length === 0) setLibraryFolder((current) => current || onlyIn.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, fresh])
+  const chosenLibrary = data?.libraries.find((l) => l.id === library)
+  const chooseLibrary = (id: string) => {
+    setLibrary(id)
+    // A folder belongs to one library: another library, another folder.
+    const folders = data?.libraries.find((l) => l.id === id)?.folders ?? []
+    setLibraryFolder((current) =>
+      folders.some((f) => f.id === current) ? current : folders.length === 1 ? folders[0].id : '',
+    )
+  }
   // Only Lidarr has metadata profiles; the picker shows only for it.
   const hasMetadata = (data?.metadataProfiles.length ?? 0) > 0 || metadata !== ''
   const chosenMetadata = data?.metadataProfiles.find((p) => p.id.toString() === metadata)
@@ -694,13 +716,17 @@ export function SourceSettingsForm({
   const onSave = async () => {
     setFailure(null)
     try {
-      await save.mutateAsync({
-        qualityProfileId: profile ? Number(profile) : null,
-        rootFolderPath: folder || null,
-        minimumAvailability: isMovies ? availability : null,
-        // Lidarr only: Radarr and Sonarr refuse a metadata profile.
-        ...(hasMetadata ? { metadataProfileId: metadata ? Number(metadata) : null } : {}),
-      })
+      await save.mutateAsync(
+        isPodcasts
+          ? { libraryId: library || null, folderId: libraryFolder || null }
+          : {
+              qualityProfileId: profile ? Number(profile) : null,
+              rootFolderPath: folder || null,
+              minimumAvailability: isMovies ? availability : null,
+              // Lidarr only: Radarr and Sonarr refuse a metadata profile.
+              ...(hasMetadata ? { metadataProfileId: metadata ? Number(metadata) : null } : {}),
+            },
+      )
       toast(t('categories.source.saved'))
     } catch (err) {
       setFailure(errorMessage(err))
@@ -735,7 +761,7 @@ export function SourceSettingsForm({
           {t('categories.source.reread')}
         </Button>
       </div>
-      {/* Every category has its request flow: no roadmap text. */}
+      {/* Podcasts say below that requests follow; no other roadmap text. */}
       {requestFlow && !requestsReady && (
         <p role="note" className="flex items-start gap-2 text-sm text-warn">
           <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -746,78 +772,128 @@ export function SourceSettingsForm({
           )}
         </p>
       )}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <SelectField
-          label={t('categories.source.qualityProfile')}
-          value={profile}
-          onChange={setProfile}
-          disabled={!data?.qualityProfiles.length}
-        >
-          <option value="">{t('categories.source.choose')}</option>
-          {data?.qualityProfiles.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          label={t('categories.source.rootFolder')}
-          value={folder}
-          onChange={setFolder}
-          disabled={!data?.rootFolders.length}
-        >
-          <option value="">{t('categories.source.choose')}</option>
-          {data?.rootFolders.map((f) => (
-            <option key={f.path} value={f.path} disabled={!f.accessible}>
-              {f.path}
-              {f.freeSpaceBytes != null
-                ? ` · ${t('categories.source.free', { size: formatBytes(f.freeSpaceBytes) })}`
-                : ''}
-              {!f.accessible ? ` · ${t('categories.source.unreachable')}` : ''}
-            </option>
-          ))}
-        </SelectField>
-        {hasMetadata && (
+      {isPodcasts && (
+        <p role="note" className="flex items-start gap-2 text-sm text-text-2">
+          <InfoIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-text-3" />
+          {t('categories.source.podcastRequestsLater')}
+        </p>
+      )}
+      {isPodcasts ? (
+        <div className="grid gap-4 sm:grid-cols-2">
           <SelectField
-            label={t('categories.source.metadataProfile')}
-            value={metadata}
-            onChange={setMetadata}
-            disabled={!data?.metadataProfiles.length}
+            label={t('categories.source.podcastLibrary')}
+            value={library}
+            onChange={chooseLibrary}
+            disabled={!data?.libraries.length}
             hint={
-              chosenMetadata && !chosenMetadata.admitsAlbumsAndEps ? (
+              data?.fetchedAt && data.libraries.length === 0 ? (
+                t('categories.source.noPodcastLibrary')
+              ) : library && data?.fetchedAt && !chosenLibrary ? (
                 <span role="alert" className="flex items-start gap-1.5 text-warn">
                   <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-                  {t('categories.source.metadataProfileExcludes')}
+                  {t('categories.source.podcastLibraryGone')}
                 </span>
               ) : (
-                t('categories.source.metadataProfileHint')
+                t('categories.source.podcastLibraryHint')
               )
             }
           >
             <option value="">{t('categories.source.choose')}</option>
-            {data?.metadataProfiles.map((p) => (
+            {data?.libraries.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label={t('categories.source.podcastFolder')}
+            value={libraryFolder}
+            onChange={setLibraryFolder}
+            disabled={!chosenLibrary?.folders.length}
+            hint={t('categories.source.podcastFolderHint')}
+          >
+            <option value="">{t('categories.source.choose')}</option>
+            {chosenLibrary?.folders.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.path}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField
+            label={t('categories.source.qualityProfile')}
+            value={profile}
+            onChange={setProfile}
+            disabled={!data?.qualityProfiles.length}
+          >
+            <option value="">{t('categories.source.choose')}</option>
+            {data?.qualityProfiles.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
-                {p.admitsAlbumsAndEps ? '' : ` · ${t('categories.source.metadataProfileNarrow')}`}
               </option>
             ))}
           </SelectField>
-        )}
-        {isMovies && (
           <SelectField
-            label={t('categories.source.minimumAvailability')}
-            value={availability}
-            onChange={(v) => setAvailability(v as MinimumAvailability)}
-            hint={t('categories.source.minimumAvailabilityHint')}
+            label={t('categories.source.rootFolder')}
+            value={folder}
+            onChange={setFolder}
+            disabled={!data?.rootFolders.length}
           >
-            {AVAILABILITY.map((a) => (
-              <option key={a} value={a}>
-                {t(`categories.source.availability.${a}`)}
+            <option value="">{t('categories.source.choose')}</option>
+            {data?.rootFolders.map((f) => (
+              <option key={f.path} value={f.path} disabled={!f.accessible}>
+                {f.path}
+                {f.freeSpaceBytes != null
+                  ? ` · ${t('categories.source.free', { size: formatBytes(f.freeSpaceBytes) })}`
+                  : ''}
+                {!f.accessible ? ` · ${t('categories.source.unreachable')}` : ''}
               </option>
             ))}
           </SelectField>
-        )}
-      </div>
+          {hasMetadata && (
+            <SelectField
+              label={t('categories.source.metadataProfile')}
+              value={metadata}
+              onChange={setMetadata}
+              disabled={!data?.metadataProfiles.length}
+              hint={
+                chosenMetadata && !chosenMetadata.admitsAlbumsAndEps ? (
+                  <span role="alert" className="flex items-start gap-1.5 text-warn">
+                    <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                    {t('categories.source.metadataProfileExcludes')}
+                  </span>
+                ) : (
+                  t('categories.source.metadataProfileHint')
+                )
+              }
+            >
+              <option value="">{t('categories.source.choose')}</option>
+              {data?.metadataProfiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.admitsAlbumsAndEps ? '' : ` · ${t('categories.source.metadataProfileNarrow')}`}
+                </option>
+              ))}
+            </SelectField>
+          )}
+          {isMovies && (
+            <SelectField
+              label={t('categories.source.minimumAvailability')}
+              value={availability}
+              onChange={(v) => setAvailability(v as MinimumAvailability)}
+              hint={t('categories.source.minimumAvailabilityHint')}
+            >
+              {AVAILABILITY.map((a) => (
+                <option key={a} value={a}>
+                  {t(`categories.source.availability.${a}`)}
+                </option>
+              ))}
+            </SelectField>
+          )}
+        </div>
+      )}
       {failure && (
         <p role="alert" className="text-sm text-bad">
           {failure}

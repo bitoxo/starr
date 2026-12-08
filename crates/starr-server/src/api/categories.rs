@@ -85,7 +85,8 @@ impl From<MinimumAvailability> for MinimumAvailabilityDto {
 }
 
 /// Quality profile, root folder, (movies) minimum availability and (music)
-/// metadata profile of a category's source.
+/// metadata profile of a category's source; for a podcast source
+/// (Audiobookshelf) its library and folder instead.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SourceSettingsDto {
@@ -102,6 +103,14 @@ pub struct SourceSettingsDto {
     /// (`/source-lists`), the profile Lidarr gives a new artist.
     #[serde(default)]
     metadata_profile_id: Option<i64>,
+    /// Podcasts only: id of a `podcast` library from the source's
+    /// libraries (`/source-lists`), where new podcasts are subscribed.
+    #[serde(default)]
+    library_id: Option<String>,
+    /// Podcasts only: id of a folder of that library, where new podcasts
+    /// get their folder.
+    #[serde(default)]
+    folder_id: Option<String>,
 }
 
 /// A service in a role.
@@ -344,6 +353,8 @@ async fn settings_of(state: &AppState, category: Category) -> Result<CategorySet
                         root_folder_path: s.root_folder_path,
                         minimum_availability: s.minimum_availability.map(Into::into),
                         metadata_profile_id: s.metadata_profile_id,
+                        library_id: s.library_id,
+                        folder_id: s.folder_id,
                     },
                 });
             }
@@ -1046,7 +1057,7 @@ async fn tmdb_relevance(
     responses(
         (status = 200, body = CategorySettings),
         (status = 404, body = ErrorBody, description = "`categories.not_found`, `categories.no_source`"),
-        (status = 422, body = ErrorBody, description = "`validation.quality_profile`, `validation.root_folder`, `validation.metadata_profile` (not in the source's lists; refresh them), `validation.minimum_availability` (movies only), `validation.metadata_profile_not_offered` (a metadata profile for a source without them)"),
+        (status = 422, body = ErrorBody, description = "`validation.quality_profile`, `validation.root_folder`, `validation.metadata_profile` (not in the source's lists; refresh them), `validation.minimum_availability` (movies only), `validation.metadata_profile_not_offered` (a metadata profile for a source without them), `validation.source_library` (not a podcast library in the source's lists), `validation.source_folder` (not a folder of that library; a folder needs a library), `validation.source_library_not_offered` (a library or folder for a source without them)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -1074,7 +1085,13 @@ pub async fn set_source_settings(
         &admin,
         "categories.source_settings",
         category,
-        &json!({ "roleId": source.id, "settings": settings, "metadataProfileId": settings.metadata_profile_id }),
+        &json!({
+            "roleId": source.id,
+            "settings": settings,
+            "metadataProfileId": settings.metadata_profile_id,
+            "libraryId": settings.library_id,
+            "folderId": settings.folder_id,
+        }),
     )
     .await?;
     Ok(Json(settings_of(&state, category).await?))
@@ -1083,7 +1100,8 @@ pub async fn set_source_settings(
 /// Profiles and folder must be in the lists last read from the source
 /// (read, not remembered); minimum availability is Radarr's, so movies
 /// only (default `released`); a metadata profile only for a source that
-/// has them (Lidarr).
+/// has them (Lidarr); library and folder only for a podcast source
+/// (Audiobookshelf), the folder one of that library.
 async fn validate_source_settings(
     state: &AppState,
     category: Category,
@@ -1106,6 +1124,26 @@ async fn validate_source_settings(
         }
         if !metadata_profiles.iter().any(|p| p.id == id) {
             return Err(ApiError::Validation("validation.metadata_profile"));
+        }
+    }
+    let libraries = lists.as_ref().map_or_default(|l| l.libraries.as_slice());
+    if body.library_id.is_some() || body.folder_id.is_some() {
+        if !adapters::has_source_libraries(&source.adapter_type) {
+            return Err(ApiError::Validation(
+                "validation.source_library_not_offered",
+            ));
+        }
+        let library = body
+            .library_id
+            .as_deref()
+            .and_then(|id| libraries.iter().find(|l| l.id == id));
+        if body.library_id.is_some() && library.is_none() {
+            return Err(ApiError::Validation("validation.source_library"));
+        }
+        if let Some(folder) = body.folder_id.as_deref()
+            && !library.is_some_and(|l| l.folders.iter().any(|f| f.id == folder))
+        {
+            return Err(ApiError::Validation("validation.source_folder"));
         }
     }
     if let Some(id) = body.quality_profile_id
@@ -1131,6 +1169,8 @@ async fn validate_source_settings(
         root_folder_path,
         minimum_availability,
         metadata_profile_id: body.metadata_profile_id,
+        library_id: body.library_id,
+        folder_id: body.folder_id,
     })
 }
 

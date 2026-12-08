@@ -25,6 +25,36 @@
 //!   ([`AbsFake::login_works`]); a password change ends no session (only
 //!   refresh tokens, which the fake does not model).
 //!
+//! Podcasts (verified on 2.38.0 in a disposable container,
+//! `PodcastController`/`PodcastManager` read in source):
+//! - `GET /api/libraries/{id}/items?limit=&page=` pages the library's items
+//!   from page 0 (`{results, total, limit, page}`); `GET /api/items/{id}`
+//!   answers one item with its episodes (404 `Not Found`);
+//! - `POST /api/podcasts` is admin only (403); it needs `media.metadata`
+//!   (400), a known library (404 `Library not found`) and folder (404
+//!   `Folder not found`) and a `path` inside that folder (400), and it
+//!   dedupes **only by path**, across every library (400 `Podcast already
+//!   exists`): the same feed or iTunes ID at another path is a second
+//!   podcast. Numbers in `itunesId` are stored as text. A new podcast has
+//!   no episode: subscribing downloads nothing;
+//! - `POST /api/podcasts/feed {rssFeed}` (admin) answers the feed parsed
+//!   ([`AbsFake::serve_feed`]), in feed order; an unknown feed 404;
+//! - `POST /api/podcasts/{id}/download-episodes` (admin) queues the given
+//!   episodes; it skips one whose enclosure URL is already queued or
+//!   downloading for that item, but **not** one already downloaded (a
+//!   second copy is stored); [`AbsFake::finish_downloads`] completes the
+//!   queue;
+//! - `GET /api/libraries/{id}/episode-downloads` answers
+//!   `{currentDownload?, queue}` (the first queued entry is the current
+//!   download; the key is absent while nothing downloads);
+//! - `PATCH /api/items/{id}/media` sets `autoDownloadEpisodes` (403 without
+//!   the update right); Audiobookshelf turning it off after failed feed
+//!   checks is [`AbsFake::edit_item`];
+//! - every podcast reply carries the feed URL (`media.metadata.feedUrl`),
+//!   and error replies may echo it ([`AbsFake::echo_feed_in_errors`]): a
+//!   test asserts it never reaches logs or errors. The fake panics on any
+//!   write that sets `maxEpisodesToKeep` or deletes an item or episode.
+//!
 //! Passwords are kept in the fake only to answer logins; they are never
 //! part of a user object. Every request is kept (wiremock), so tests assert
 //! the exact writes.
@@ -71,6 +101,20 @@ struct State {
     /// `POST /api/users` creates the user, then answers 502 (the answer is
     /// lost on the way back).
     lose_create_answer: bool,
+    /// Library items (podcasts and books) with their episodes.
+    items: Vec<Value>,
+    /// Parsed feeds by URL: what `POST /api/podcasts/feed` answers.
+    feeds: HashMap<String, Value>,
+    /// Episode downloads in order; the first is the current one.
+    downloads: Vec<Value>,
+    /// Error replies of podcast writes quote the feed URL (as a broken
+    /// proxy or a future version might).
+    echo_feed_in_errors: bool,
+    /// `POST /api/podcasts` creates the podcast, then answers 502.
+    lose_podcast_answer: bool,
+    /// Item pages report one item more than there is (a listing that never
+    /// completes).
+    overcount_items: bool,
 }
 
 fn text(status: u16, body: &str) -> ResponseTemplate {
@@ -108,7 +152,263 @@ fn id_list(value: Option<&Value>) -> Option<Vec<Value>> {
     list.iter().all(Value::is_string).then(|| list.clone())
 }
 
+/// A feed URL echoed into an error reply, when the fake is asked to.
+fn echoing(state: &State, status: u16, body: &str, feed: &str) -> ResponseTemplate {
+    if state.echo_feed_in_errors {
+        text(status, &format!("{body} ({feed})"))
+    } else {
+        text(status, body)
+    }
+}
+
+fn is_admin(user: &Value) -> bool {
+    matches!(user["type"].as_str(), Some("admin" | "root"))
+}
+
+/// The text form Audiobookshelf stores for `itunesId` (numbers become text).
+fn itunes_text(value: &Value) -> Value {
+    match value {
+        Value::Number(n) => Value::String(n.to_string()),
+        Value::String(_) => value.clone(),
+        _ => Value::Null,
+    }
+}
+
 impl State {
+    fn key_user_value(&self) -> Option<&Value> {
+        self.key_index().map(|i| &self.users[i])
+    }
+
+    fn key_is_admin(&self) -> bool {
+        self.key_user_value().is_some_and(is_admin)
+    }
+
+    fn item_index(&self, id: &str) -> Option<usize> {
+        self.items.iter().position(|i| i["id"] == id)
+    }
+
+    fn library(&self, id: &str) -> Option<&Value> {
+        self.libraries.iter().find(|l| l["id"] == id)
+    }
+
+    fn items_page(&self, library: &str, query: &HashMap<String, String>) -> ResponseTemplate {
+        if self.library(library).is_none() {
+            return text(404, "Library not found");
+        }
+        let all: Vec<&Value> = self
+            .items
+            .iter()
+            .filter(|i| i["libraryId"] == library)
+            .collect();
+        let limit: usize = query.get("limit").and_then(|l| l.parse().ok()).unwrap_or(0);
+        let page: usize = query.get("page").and_then(|p| p.parse().ok()).unwrap_or(0);
+        let results: Vec<Value> = if limit == 0 {
+            all.iter().map(|i| (*i).clone()).collect()
+        } else {
+            all.iter()
+                .skip(page * limit)
+                .take(limit)
+                .map(|i| (*i).clone())
+                .collect()
+        };
+        json_reply(&json!({
+            "results": results,
+            "total": all.len() + usize::from(self.overcount_items),
+            "limit": limit, "page": page,
+            "mediaType": "podcast", "minified": false,
+        }))
+    }
+
+    fn create_podcast(&mut self, body: &Value) -> ResponseTemplate {
+        if !self.key_is_admin() {
+            return text(403, "Forbidden");
+        }
+        let feed = body["media"]["metadata"]["feedUrl"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        if !body["media"]["metadata"].is_object() {
+            return text(
+                400,
+                "Invalid request body. \"media\" and \"media.metadata\" are required",
+            );
+        }
+        let library_id = body["libraryId"].as_str().unwrap_or_default().to_owned();
+        let Some(library) = self.library(&library_id).cloned() else {
+            return text(404, "Library not found");
+        };
+        let folder_id = body["folderId"].as_str().unwrap_or_default();
+        let Some(folder) = library["folders"]
+            .as_array()
+            .and_then(|f| f.iter().find(|f| f["id"] == folder_id))
+            .cloned()
+        else {
+            return text(404, "Folder not found");
+        };
+        let path = body["path"].as_str().unwrap_or_default().trim().to_owned();
+        if path.is_empty() {
+            return text(
+                400,
+                "Invalid request body. \"path\" must be a non-empty string",
+            );
+        }
+        let base = folder["fullPath"].as_str().unwrap_or_default();
+        if !path.starts_with(&format!("{}/", base.trim_end_matches('/'))) {
+            return text(
+                400,
+                "Podcast path must be inside the selected library folder",
+            );
+        }
+        // Deduped by path only, across every library.
+        if self.items.iter().any(|i| i["path"] == path.as_str()) {
+            return echoing(self, 400, "Podcast already exists", &feed);
+        }
+        let metadata = &body["media"]["metadata"];
+        self.next += 1;
+        let id = format!("pod-{}", self.next);
+        let item = json!({
+            "id": id, "libraryId": library_id, "folderId": folder_id, "path": path,
+            "relPath": path.rsplit('/').next().unwrap_or_default(),
+            "addedAt": 1_796_756_000_000_i64 + self.next * 1000, "mediaType": "podcast",
+            "isFile": false, "isMissing": false, "isInvalid": false,
+            "media": {
+                "id": format!("media-{}", self.next), "libraryItemId": id,
+                "autoDownloadEpisodes": body["media"]["autoDownloadEpisodes"].as_bool().unwrap_or(false),
+                "autoDownloadSchedule": "0 * * * *", "maxEpisodesToKeep": 0,
+                "maxNewEpisodesToDownload": 3, "lastEpisodeCheck": null, "coverPath": null, "tags": [],
+                "metadata": {
+                    "title": metadata["title"], "author": metadata["author"],
+                    "feedUrl": metadata["feedUrl"], "imageUrl": metadata["imageUrl"],
+                    "itunesId": itunes_text(&metadata["itunesId"]),
+                    "itunesPageUrl": null, "itunesArtistId": null, "description": null,
+                    "explicit": false, "genres": [], "language": null, "releaseDate": null,
+                    "type": null,
+                },
+                "episodes": [], "numEpisodes": 0, "size": 0,
+            },
+        });
+        self.items.push(item.clone());
+        if self.lose_podcast_answer {
+            return text(502, "Bad Gateway");
+        }
+        json_reply(&item)
+    }
+
+    fn feed(&self, body: &Value) -> ResponseTemplate {
+        if !self.key_is_admin() {
+            return text(403, "Forbidden");
+        }
+        let url = body["rssFeed"].as_str().unwrap_or_default();
+        match self.feeds.get(url) {
+            Some(podcast) => json_reply(&json!({ "podcast": podcast })),
+            None => echoing(
+                self,
+                404,
+                "Podcast RSS feed request failed or invalid response data",
+                url,
+            ),
+        }
+    }
+
+    fn download_episodes(&mut self, id: &str, body: &Value) -> ResponseTemplate {
+        if !self.key_is_admin() {
+            return text(403, "Forbidden");
+        }
+        let Some(i) = self.item_index(id) else {
+            return text(404, "Not Found");
+        };
+        let Some(episodes) = body.as_array().filter(|e| !e.is_empty()) else {
+            return text(400, "Bad Request");
+        };
+        let library = self.items[i]["libraryId"].clone();
+        for episode in episodes {
+            let url = episode["enclosure"]["url"].clone();
+            // Skipped only while queued or downloading for this item.
+            if self
+                .downloads
+                .iter()
+                .any(|d| d["url"] == url && d["libraryItemId"] == id)
+            {
+                continue;
+            }
+            self.next += 1;
+            self.downloads.push(json!({
+                "id": format!("dl-{}", self.next), "libraryItemId": id, "libraryId": library,
+                "url": url, "guid": episode["guid"], "episodeDisplayTitle": episode["title"],
+                "publishedAt": episode["publishedAt"], "isFinished": false, "failed": false,
+                "podcastTitle": self.items[i]["media"]["metadata"]["title"],
+                "episode": episode.clone(),
+            }));
+        }
+        text(200, "OK")
+    }
+
+    fn episode_downloads(&self, library: &str) -> ResponseTemplate {
+        if self.library(library).is_none() {
+            return text(404, "Not Found");
+        }
+        let shown = |d: &Value| {
+            let mut d = d.clone();
+            if let Some(map) = d.as_object_mut() {
+                map.remove("episode");
+            }
+            d
+        };
+        let mut reply = Map::new();
+        if let Some(current) = self.downloads.first().filter(|d| d["libraryId"] == library) {
+            reply.insert("currentDownload".to_owned(), shown(current));
+        }
+        let queue: Vec<Value> = self
+            .downloads
+            .iter()
+            .skip(1)
+            .filter(|d| d["libraryId"] == library)
+            .map(shown)
+            .collect();
+        reply.insert("queue".to_owned(), Value::Array(queue));
+        json_reply(&Value::Object(reply))
+    }
+
+    fn update_media(&mut self, id: &str, body: &Value) -> ResponseTemplate {
+        let may_update = self
+            .key_user_value()
+            .is_some_and(|u| is_admin(u) || u["permissions"]["update"] == true);
+        if !may_update {
+            return text(403, "Forbidden");
+        }
+        let Some(i) = self.item_index(id) else {
+            return text(404, "Not Found");
+        };
+        if let Some(on) = body.get("autoDownloadEpisodes").and_then(Value::as_bool) {
+            self.items[i]["media"]["autoDownloadEpisodes"] = Value::Bool(on);
+        }
+        json_reply(&json!({ "updated": true, "libraryItem": self.items[i].clone() }))
+    }
+
+    fn finish_downloads(&mut self) {
+        for download in std::mem::take(&mut self.downloads) {
+            let id = download["libraryItemId"].as_str().unwrap_or_default();
+            let Some(i) = self.item_index(id) else {
+                continue;
+            };
+            self.next += 1;
+            let episode = &download["episode"];
+            let stored = json!({
+                "id": format!("ep-{}", self.next), "libraryItemId": id,
+                "guid": episode["guid"], "title": episode["title"],
+                "publishedAt": episode["publishedAt"], "pubDate": episode["pubDate"],
+                "enclosure": episode["enclosure"],
+                "audioFile": { "metadata": { "filename": format!("episode-{}.mp3", self.next) } },
+            });
+            let media = &mut self.items[i]["media"];
+            if let Some(episodes) = media["episodes"].as_array_mut() {
+                episodes.push(stored);
+                let count = episodes.len();
+                media["numEpisodes"] = json!(count);
+            }
+        }
+    }
+
     fn index(&self, id: &str) -> Option<usize> {
         self.users.iter().position(|u| u["id"] == id)
     }
@@ -272,6 +572,17 @@ impl Respond for Responder {
             !request.url.query().unwrap_or_default().contains("token"),
             "Starr never sends ?token="
         );
+        assert!(
+            request.method.as_str() == "GET"
+                || !String::from_utf8_lossy(&request.body).contains("maxEpisodesToKeep"),
+            "Starr never sets maxEpisodesToKeep"
+        );
+        assert!(
+            !(request.method.as_str() == "DELETE"
+                && (request.url.path().starts_with("/api/items/")
+                    || request.url.path().starts_with("/api/podcasts/"))),
+            "Starr never deletes podcasts or episodes"
+        );
         if request.url.path() == "/status" {
             // Without credentials, as recorded.
             return json_reply(&json!({
@@ -290,6 +601,10 @@ impl Respond for Responder {
         let path = request.url.path().to_owned();
         let method = request.method.as_str();
         let body: Value = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
+        let query: HashMap<String, String> = request.url.query_pairs().into_owned().collect();
+        if let Some(reply) = podcast_route(&mut state, method, &path, &query, &body) {
+            return reply;
+        }
         match (method, path.as_str()) {
             ("GET", "/api/me") => match state.key_index() {
                 Some(i) => json_reply(&state.shown(i)),
@@ -317,6 +632,30 @@ impl Respond for Responder {
             },
         }
     }
+}
+
+/// The podcast routes; `None` for every other request.
+fn podcast_route(
+    state: &mut State,
+    method: &str,
+    path: &str,
+    query: &HashMap<String, String>,
+    body: &Value,
+) -> Option<ResponseTemplate> {
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    Some(match (method, parts.as_slice()) {
+        ("GET", ["api", "libraries", id, "items"]) => state.items_page(id, query),
+        ("GET", ["api", "libraries", id, "episode-downloads"]) => state.episode_downloads(id),
+        ("GET", ["api", "items", id]) => match state.item_index(id) {
+            Some(i) => json_reply(&state.items[i]),
+            None => text(404, "Not Found"),
+        },
+        ("PATCH", ["api", "items", id, "media"]) => state.update_media(id, body),
+        ("POST", ["api", "podcasts"]) => state.create_podcast(body),
+        ("POST", ["api", "podcasts", "feed"]) => state.feed(body),
+        ("POST", ["api", "podcasts", id, "download-episodes"]) => state.download_episodes(id, body),
+        _ => return None,
+    })
 }
 
 /// The fake service.
@@ -508,6 +847,89 @@ impl AbsFake {
     /// Create users, then answer 502 instead of the new user.
     pub fn lose_create_answer(&self) {
         self.lock().lose_create_answer = true;
+    }
+
+    /// Add library items as a recorded items page lists them
+    /// (`{results: [...]}`); podcasts without an `episodes` list get an
+    /// empty one.
+    ///
+    /// # Panics
+    /// If the fixture does not parse (test code).
+    pub fn seed_items(&self, page: &str) {
+        let page: Value =
+            serde_json::from_str(page).unwrap_or_else(|e| panic!("items fixture: {e}"));
+        let mut state = self.lock();
+        for mut item in page["results"].as_array().cloned().unwrap_or_default() {
+            if item["media"]["episodes"].is_null() {
+                item["media"]["episodes"] = json!([]);
+            }
+            state.items.push(item);
+        }
+    }
+
+    /// Answer `POST /api/podcasts/feed` for `url` with this parsed feed
+    /// (`{metadata, episodes}` as Audiobookshelf answers it).
+    pub fn serve_feed(&self, url: &str, podcast: Value) {
+        self.lock().feeds.insert(url.to_owned(), podcast);
+    }
+
+    /// The library items (with episodes), in order.
+    #[must_use]
+    pub fn items(&self) -> Vec<Value> {
+        self.lock().items.clone()
+    }
+
+    /// The item with this ID.
+    ///
+    /// # Panics
+    /// If there is none (test code).
+    #[must_use]
+    pub fn item(&self, id: &str) -> Value {
+        let state = self.lock();
+        let i = state
+            .item_index(id)
+            .unwrap_or_else(|| panic!("no item {id:?}"));
+        state.items[i].clone()
+    }
+
+    /// Change one library item in place (Audiobookshelf turning
+    /// auto-download off after failed feed checks, an operator's change).
+    ///
+    /// # Panics
+    /// If there is no such item (test code).
+    pub fn edit_item(&self, id: &str, edit: impl FnOnce(&mut Value)) {
+        let mut state = self.lock();
+        let i = state
+            .item_index(id)
+            .unwrap_or_else(|| panic!("no item {id:?}"));
+        edit(&mut state.items[i]);
+    }
+
+    /// The episode downloads queued or running, in order.
+    #[must_use]
+    pub fn downloads(&self) -> Vec<Value> {
+        self.lock().downloads.clone()
+    }
+
+    /// Complete every queued download: each becomes an episode of its
+    /// podcast (a second copy if one is there already).
+    pub fn finish_downloads(&self) {
+        self.lock().finish_downloads();
+    }
+
+    /// Quote the feed URL in error replies of podcast writes.
+    pub fn echo_feed_in_errors(&self) {
+        self.lock().echo_feed_in_errors = true;
+    }
+
+    /// Create podcasts, then answer 502 instead of the new item.
+    pub fn lose_podcast_answer(&self) {
+        self.lock().lose_podcast_answer = true;
+    }
+
+    /// Report one item more than there is on every items page.
+    pub fn overcount_items(&self) {
+        self.lock().overcount_items = true;
     }
 
     /// Every request other than `GET`, in order.

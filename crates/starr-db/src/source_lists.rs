@@ -1,13 +1,15 @@
-//! Quality profiles, root folders and (Lidarr) metadata profiles of source
-//! instances as last read by the `sources.lists` job. The admin picks a
-//! category's profile and folder from these; the API validates against
-//! them.
+//! Quality profiles, root folders, (Lidarr) metadata profiles and
+//! (Audiobookshelf) libraries with their folders of source instances as last
+//! read by the `sources.lists` job. The admin picks a category's profile and
+//! folder from these; the API validates against them.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use starr_core::categories::SourceSettings;
 use starr_core::members::Category;
-use starr_core::source::{MetadataProfile, QualityProfile, RootFolder};
+use starr_core::source::{
+    LibraryFolder, MetadataProfile, QualityProfile, RootFolder, SourceLibrary,
+};
 
 use crate::{Database, DbError, ts};
 
@@ -18,6 +20,9 @@ pub struct SourceLists {
     pub root_folders: Vec<RootFolder>,
     /// Empty for sources without metadata profiles (Radarr, Sonarr).
     pub metadata_profiles: Vec<MetadataProfile>,
+    /// Libraries new items go into, with their folders (Audiobookshelf's
+    /// `podcast` libraries); empty for every other source.
+    pub libraries: Vec<SourceLibrary>,
     /// Last successful read; `None` if none succeeded yet.
     pub fetched_at: Option<DateTime<Utc>>,
     /// Error code of the last read, if it failed (the lists of the last
@@ -26,11 +31,12 @@ pub struct SourceLists {
     pub attempted_at: DateTime<Utc>,
 }
 
-/// Profiles JSON, folders JSON, metadata profiles JSON, fetched at, error,
-/// attempted at.
+/// Profiles JSON, folders JSON, metadata profiles JSON, libraries JSON,
+/// fetched at, error, attempted at.
 type ListsRow = (
     String,
     String,
+    Option<String>,
     Option<String>,
     Option<DateTime<Utc>>,
     Option<String>,
@@ -53,6 +59,28 @@ struct MetadataProfileJson {
 }
 
 #[derive(Serialize, Deserialize)]
+struct LibraryJson {
+    id: String,
+    name: String,
+    folders: Vec<LibraryFolderJson>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct LibraryFolderJson {
+    id: String,
+    path: String,
+}
+
+/// One successful read of a source's lists, to store.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ListsRead<'a> {
+    pub quality_profiles: &'a [QualityProfile],
+    pub root_folders: &'a [RootFolder],
+    pub metadata_profiles: &'a [MetadataProfile],
+    pub libraries: &'a [SourceLibrary],
+}
+
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct FolderJson {
     id: i64,
@@ -64,18 +92,24 @@ struct FolderJson {
 impl Database {
     pub async fn source_lists(&self, instance_id: i64) -> Result<Option<SourceLists>, DbError> {
         let row: Option<ListsRow> = sqlx::query_as(
-            "SELECT quality_profiles, root_folders, metadata_profiles, fetched_at, error, attempted_at
+            "SELECT quality_profiles, root_folders, metadata_profiles, libraries, fetched_at,
+                    error, attempted_at
              FROM source_lists WHERE service_instance_id = ?",
         )
         .bind(instance_id)
         .fetch_optional(self.pool())
         .await?;
-        let Some((profiles, folders, metadata, fetched_at, error, attempted_at)) = row else {
+        let Some((profiles, folders, metadata, libraries, fetched_at, error, attempted_at)) = row
+        else {
             return Ok(None);
         };
         let profiles: Vec<ProfileJson> = serde_json::from_str(&profiles)?;
         let folders: Vec<FolderJson> = serde_json::from_str(&folders)?;
         let metadata: Vec<MetadataProfileJson> = match metadata {
+            Some(json) => serde_json::from_str(&json)?,
+            None => Vec::new(),
+        };
+        let libraries: Vec<LibraryJson> = match libraries {
             Some(json) => serde_json::from_str(&json)?,
             None => Vec::new(),
         };
@@ -103,6 +137,21 @@ impl Database {
                     name: p.name,
                     primary_types: p.primary_types,
                     secondary_types: p.secondary_types,
+                })
+                .collect(),
+            libraries: libraries
+                .into_iter()
+                .map(|l| SourceLibrary {
+                    id: l.id,
+                    name: l.name,
+                    folders: l
+                        .folders
+                        .into_iter()
+                        .map(|f| LibraryFolder {
+                            id: f.id,
+                            path: f.path,
+                        })
+                        .collect(),
                 })
                 .collect(),
             fetched_at,
@@ -144,7 +193,48 @@ impl Database {
         complete: bool,
         now: DateTime<Utc>,
     ) -> Result<Vec<Category>, DbError> {
-        let lists = (profiles, folders, metadata_profiles);
+        let lists = ListsRead {
+            quality_profiles: profiles,
+            root_folders: folders,
+            metadata_profiles,
+            libraries: &[],
+        };
+        self.store_source_read(instance_id, &lists, complete, now)
+            .await
+    }
+
+    /// [`Self::store_source_listing`] with every list a source can have
+    /// (Audiobookshelf: libraries with their folders).
+    pub async fn store_source_read(
+        &self,
+        instance_id: i64,
+        lists: &ListsRead<'_>,
+        complete: bool,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<Category>, DbError> {
+        let ListsRead {
+            quality_profiles: profiles,
+            root_folders: folders,
+            metadata_profiles,
+            libraries,
+        } = *lists;
+        let libraries = serde_json::to_string(
+            &libraries
+                .iter()
+                .map(|l| LibraryJson {
+                    id: l.id.clone(),
+                    name: l.name.clone(),
+                    folders: l
+                        .folders
+                        .iter()
+                        .map(|f| LibraryFolderJson {
+                            id: f.id.clone(),
+                            path: f.path.clone(),
+                        })
+                        .collect(),
+                })
+                .collect::<Vec<_>>(),
+        )?;
         let profiles = serde_json::to_string(
             &profiles
                 .iter()
@@ -178,12 +268,13 @@ impl Database {
         )?;
         let mut tx = self.begin_write().await?;
         sqlx::query(
-            "INSERT INTO source_lists (service_instance_id, quality_profiles, root_folders, metadata_profiles, fetched_at, error, attempted_at)
-             SELECT ?1, ?2, ?3, ?5, ?4, NULL, ?4 WHERE EXISTS (SELECT 1 FROM service_instance WHERE id = ?1)
+            "INSERT INTO source_lists (service_instance_id, quality_profiles, root_folders, metadata_profiles, libraries, fetched_at, error, attempted_at)
+             SELECT ?1, ?2, ?3, ?5, ?6, ?4, NULL, ?4 WHERE EXISTS (SELECT 1 FROM service_instance WHERE id = ?1)
              ON CONFLICT (service_instance_id) DO UPDATE SET
                  quality_profiles = excluded.quality_profiles,
                  root_folders = excluded.root_folders,
                  metadata_profiles = excluded.metadata_profiles,
+                 libraries = excluded.libraries,
                  fetched_at = excluded.fetched_at,
                  error = NULL,
                  attempted_at = excluded.attempted_at",
@@ -193,6 +284,7 @@ impl Database {
         .bind(folders)
         .bind(ts(now))
         .bind(metadata_profiles)
+        .bind(libraries)
         .execute(&mut *tx)
         .await?;
         let cleared = if complete {
@@ -222,11 +314,12 @@ impl Database {
         let cleared = clear_unlisted(
             &mut tx,
             instance_id,
-            (
-                &lists.quality_profiles,
-                &lists.root_folders,
-                &lists.metadata_profiles,
-            ),
+            &ListsRead {
+                quality_profiles: &lists.quality_profiles,
+                root_folders: &lists.root_folders,
+                metadata_profiles: &lists.metadata_profiles,
+                libraries: &lists.libraries,
+            },
             now,
         )
         .await?;
@@ -261,18 +354,27 @@ impl Database {
 async fn clear_unlisted(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     instance_id: i64,
-    lists: (&[QualityProfile], &[RootFolder], &[MetadataProfile]),
+    lists: &ListsRead<'_>,
     now: DateTime<Utc>,
 ) -> Result<Vec<Category>, DbError> {
-    let roles: Vec<(i64, String, Option<String>, Option<i64>)> = sqlx::query_as(
-        "SELECT id, category, settings, metadata_profile_id FROM service_role
+    type Role = (
+        i64,
+        String,
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+    );
+    let roles: Vec<Role> = sqlx::query_as(
+        "SELECT id, category, settings, metadata_profile_id, source_library_id, source_folder_id
+         FROM service_role
          WHERE service_instance_id = ? AND kind = 'source' ORDER BY category",
     )
     .bind(instance_id)
     .fetch_all(&mut **tx)
     .await?;
     let mut cleared = Vec::new();
-    for (id, category, settings, metadata_profile_id) in roles {
+    for (id, category, settings, metadata_profile_id, library_id, folder_id) in roles {
         // A category a newer release added: its settings stay as they are.
         let Some(category) = Category::parse(&category) else {
             tracing::warn!(
@@ -287,15 +389,25 @@ async fn clear_unlisted(
             None => SourceSettings::default(),
         };
         stored.metadata_profile_id = metadata_profile_id;
-        if !stored.retain_listed(lists.0, lists.1, lists.2) {
+        stored.library_id = library_id;
+        stored.folder_id = folder_id;
+        if !stored.retain_listed(
+            lists.quality_profiles,
+            lists.root_folders,
+            lists.metadata_profiles,
+            lists.libraries,
+        ) {
             continue;
         }
         sqlx::query(
-            "UPDATE service_role SET settings = ?, metadata_profile_id = ?, updated_at = ?
-         WHERE id = ?",
+            "UPDATE service_role SET settings = ?, metadata_profile_id = ?,
+                 source_library_id = ?, source_folder_id = ?, updated_at = ?
+             WHERE id = ?",
         )
         .bind(serde_json::to_string(&stored)?)
         .bind(stored.metadata_profile_id)
+        .bind(stored.library_id.as_deref())
+        .bind(stored.folder_id.as_deref())
         .bind(ts(now))
         .bind(id)
         .execute(&mut **tx)

@@ -538,6 +538,7 @@
       "catalogHint": "Discover, search and metadata. The default is the one members see.",
       "source": "Source",
       "sourceHint": "Approved requests go here. One per category.",
+      "sourceHintLater": "Approved requests will go here once this category takes requests. One per category.",
       "consume": "Open in",
       "consumeHint": "Where members open what is available.",
       "default": "Default",
@@ -661,7 +662,14 @@
       "metadataProfile": "Metadata profile",
       "metadataProfileHint": "Which release types Lidarr keeps for an artist Starr adds. Starr only monitors the albums members request.",
       "metadataProfileExcludes": "This profile drops albums or EPs: Lidarr may remove a requested album again on its next refresh. Pick one that allows Album, EP and Studio.",
-      "metadataProfileNarrow": "drops albums or EPs"
+      "metadataProfileNarrow": "drops albums or EPs",
+      "podcastLibrary": "Podcast library",
+      "podcastLibraryHint": "Where Starr will subscribe podcasts members request.",
+      "noPodcastLibrary": "Audiobookshelf has no podcast library this key can see. Create one there, then read again.",
+      "podcastLibraryGone": "The saved library is gone from Audiobookshelf. Pick another one.",
+      "podcastFolder": "Folder",
+      "podcastFolderHint": "Each new podcast gets its own folder in here.",
+      "podcastRequestsLater": "Podcast requests follow in a later version. Until then Starr writes nothing to Audiobookshelf."
     },
     "switch": {
       "title": "Switch source",

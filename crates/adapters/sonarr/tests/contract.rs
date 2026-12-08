@@ -88,6 +88,7 @@ fn source_contract() -> SourceContract<Sonarr> {
             search: true,
             minimum_availability: None,
             metadata_profile_id: None,
+            podcast: None,
         },
         required_add_fields: &[
             "tvdbId",

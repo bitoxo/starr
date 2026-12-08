@@ -64,7 +64,7 @@ impl Scene {
     /// the comparison never needs the title, so it is left out.
     fn snapshot(&self, key: Uuid) -> LibraryItem {
         LibraryItem {
-            remote_id: self.id,
+            remote_id: self.id.to_string(),
             key: NaturalKey::StashScene(key),
             title: String::new(),
             monitored: self.monitored,
@@ -76,7 +76,7 @@ impl Scene {
 
     fn into_item(self, key: Uuid) -> LibraryItem {
         LibraryItem {
-            remote_id: self.id,
+            remote_id: self.id.to_string(),
             key: NaturalKey::StashScene(key),
             title: self.title,
             monitored: self.monitored,
@@ -305,7 +305,7 @@ impl Source for Whisparr {
         };
         // The reply is not the result: read it back.
         let item = self.read_back(id).await?;
-        if created.get("id").and_then(Value::as_i64) != Some(item.remote_id) {
+        if created.get("id").and_then(Value::as_i64) != item.remote_id.parse().ok() {
             return Err(AdapterError::Unknown(
                 "Whisparr lists another entry than the one it just added".to_owned(),
             ));

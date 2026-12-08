@@ -452,10 +452,11 @@ async fn music_and_adult_get_consume_roles_before_catalog_and_source() {
     assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
 }
 
-/// Podcasts and audiobooks start switched off: no source, no requests, and
-/// no media server serves them, so a member entitled to them gets nothing
-/// new. Podcasts take a catalog (the iTunes directory, `podcasts.rs`),
-/// audiobooks none.
+/// Podcasts and audiobooks start switched off: no requests, and no media
+/// server serves them, so a member entitled to them gets nothing new.
+/// Podcasts take a catalog (the iTunes directory, `podcasts.rs`) and a
+/// source (Audiobookshelf, `categories/audiobookshelf.rs`), audiobooks
+/// neither.
 #[tokio::test]
 async fn podcasts_and_audiobooks_are_off_and_have_nothing_to_attach() {
     let env = env().await;
@@ -470,7 +471,7 @@ async fn podcasts_and_audiobooks_are_off_and_have_nothing_to_attach() {
         assert_eq!(c["enabled"], false, "{name}");
         assert_eq!(c["requestFlow"], false, "{name}");
         assert_eq!(c["catalogFlow"], name == "podcasts", "{name}");
-        assert_eq!(c["sourceFlow"], false, "{name}");
+        assert_eq!(c["sourceFlow"], name == "podcasts", "{name}");
         assert_eq!(c["consumers"], json!([]), "{name}");
 
         let res = env
@@ -484,14 +485,14 @@ async fn podcasts_and_audiobooks_are_off_and_have_nothing_to_attach() {
         assert_eq!(res.body["discoverReady"], false);
         assert_eq!(res.body["requestsReady"], false);
 
-        let catalog_code = if name == "podcasts" {
+        let unsuited_or_none = if name == "podcasts" {
             "categories.adapter_unsuited"
         } else {
             "categories.no_request_flow"
         };
         for (kind, id, code) in [
-            ("catalog", tmdb, catalog_code),
-            ("source", sonarr, "categories.no_request_flow"),
+            ("catalog", tmdb, unsuited_or_none),
+            ("source", sonarr, unsuited_or_none),
             // Media servers keep their libraries out of these categories.
             ("consume", jellyfin, "categories.adapter_unsuited"),
             ("consume", emby, "categories.adapter_unsuited"),

@@ -43,7 +43,7 @@ struct Series {
 impl Series {
     fn into_item(self) -> LibraryItem {
         LibraryItem {
-            remote_id: self.id,
+            remote_id: self.id.to_string(),
             key: NaturalKey::TvdbSeries(self.tvdb_id),
             title: self.title,
             monitored: self.monitored,

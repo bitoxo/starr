@@ -22,5 +22,6 @@ tracing = "0.1"
 [dev-dependencies]
 starr-adapter-kit = { path = "../../starr-adapter-kit", features = ["contract"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tracing-subscriber = { version = "0.3", features = ["fmt"] }
 url = "2.5.9"
 wiremock = "0.6.5"
