@@ -3256,7 +3256,6 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
- "sha2 0.11.1",
  "starr-adapter-kit",
  "starr-core",
  "thiserror 2.0.21",
@@ -3271,6 +3270,22 @@ name = "starr-adapter-emby"
 version = "0.5.1"
 dependencies = [
  "secrecy",
+ "starr-adapter-kit",
+ "starr-core",
+ "tokio",
+ "url",
+ "wiremock",
+]
+
+[[package]]
+name = "starr-adapter-itunes"
+version = "0.5.1"
+dependencies = [
+ "chrono",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
  "starr-adapter-kit",
  "starr-core",
  "tokio",
@@ -3300,6 +3315,7 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "starr-core",
  "tokio",
  "tracing",
@@ -3494,6 +3510,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "sqlx",
+ "starr-adapter-itunes",
  "starr-adapter-kit",
  "starr-adapter-musicbrainz",
  "starr-adapter-stashdb",
@@ -3531,6 +3548,7 @@ dependencies = [
  "sqlx",
  "starr-adapter-audiobookshelf",
  "starr-adapter-emby",
+ "starr-adapter-itunes",
  "starr-adapter-jellyfin",
  "starr-adapter-kit",
  "starr-adapter-lidarr",

@@ -27,13 +27,12 @@ pub use accounts::{ACCOUNT_RULES, AccountListing};
 
 use std::collections::HashSet;
 use std::fmt;
-use std::fmt::Write as _;
 use std::future::Future;
 use std::time::Duration;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use sha2::{Digest, Sha256};
+pub use starr_adapter_kit::feed_hash;
 use starr_adapter_kit::{AuthScheme, ServiceClient};
 use starr_core::adapters::{
     AdapterDescriptor, AdapterError, Budgets, Capability, IdentityRule, Listing, Probe,
@@ -41,7 +40,7 @@ use starr_core::adapters::{
 };
 use starr_core::library::{
     ItemKind, ItemLink, Library, LibraryContent, MediaItem, MediaLibrary, ProviderIds, UnitCounts,
-    encode_component, normalize_asin, normalize_feed_url, normalize_isbn,
+    encode_component, normalize_asin, normalize_isbn,
 };
 
 /// The API key travels as `Authorization: Bearer`.
@@ -96,20 +95,6 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     secret_class: SecretClass::ServiceCredential,
     lists: &[],
 };
-
-/// What a feed-only podcast is keyed by: the SHA-256 (lower-case hex) of
-/// its normalised feed URL. The URL itself is never stored: private feeds
-/// carry a per-subscriber secret in their path or query. `None` when the
-/// URL is not an absolute http(s) URL.
-#[must_use]
-pub fn feed_hash(raw: &str) -> Option<String> {
-    let normalized = normalize_feed_url(raw)?;
-    let digest = Sha256::digest(normalized.as_bytes());
-    Some(digest.iter().fold(String::with_capacity(64), |mut hex, b| {
-        let _ = write!(hex, "{b:02x}");
-        hex
-    }))
-}
 
 /// Admin notices for an instance at `version` (empty when none applies).
 #[must_use]
@@ -569,25 +554,6 @@ mod tests {
         assert_eq!(shortened("user"), "user");
         assert_eq!(shortened(&"x".repeat(10_000)).len(), MAX_QUOTED);
         assert_eq!(shortened("äöü"), "äöü");
-    }
-
-    #[test]
-    fn a_private_feed_never_ends_up_in_its_key() {
-        let url = "https://www.example.com/rss/show?auth=SECRET-TOKEN";
-        let hash = feed_hash(url).unwrap();
-        assert_eq!(hash.len(), 64);
-        assert!(hash.bytes().all(|b| b.is_ascii_hexdigit()));
-        assert!(!hash.contains("SECRET"));
-        // Same feed, same key: scheme, host case and a trailing slash do not count.
-        assert_eq!(
-            feed_hash("HTTP://Feeds.Example.com/one/"),
-            feed_hash("https://feeds.example.com/one")
-        );
-        assert_ne!(
-            feed_hash("https://feeds.example.com/one"),
-            feed_hash("https://feeds.example.com/two")
-        );
-        assert_eq!(feed_hash("ftp://feeds.example.com/one"), None);
     }
 
     #[test]

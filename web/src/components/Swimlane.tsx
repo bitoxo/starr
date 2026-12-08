@@ -13,7 +13,8 @@ import { Link } from 'react-router'
 import { z } from 'zod'
 
 import type { DiscoverCategory, DiscoverList, TitleCard } from '@/api/discover'
-import { useDiscoverList } from '@/api/discover'
+import { listKey, useDiscoverList } from '@/api/discover'
+import { isSquare } from '@/api/categories'
 import { CategoryDot } from '@/components/CategoryDot'
 import { DatedCard } from '@/components/DatedCard'
 import { InfoStrip } from '@/components/InfoStrip'
@@ -367,12 +368,14 @@ function Lane({
  * anyway).
  */
 function ListTabs({
+  category,
   lists,
   chosen,
   label,
   panel,
   onChoose,
 }: {
+  category: string
   lists: DiscoverList[]
   chosen: DiscoverList
   label: string
@@ -449,7 +452,7 @@ function ListTabs({
                 : 'hover:bg-night-1',
             )}
           >
-            {t(`discover.lists.${l}`)}
+            {t(listKey(category, l))}
           </button>
         ))}
       </div>
@@ -539,6 +542,7 @@ export function Swimlane({
           {name}
         </h2>
         <ListTabs
+          category={category.category}
           lists={category.lists}
           chosen={list}
           label={t('discover.listsLabel', { category: name })}
@@ -547,20 +551,28 @@ export function Swimlane({
         />
         <SeeAllLink
           to={`/discover/${category.category}/${list}`}
-          lane={t('discover.laneLabel', { category: name, list: t(`discover.lists.${list}`) })}
+          lane={t('discover.laneLabel', {
+            category: name,
+            list: t(listKey(category.category, list)),
+          })}
           className="ml-auto"
         />
       </div>
       {!category.requestable && (
-        <p className="text-sm text-text-3">{t('discover.requestsClosed')}</p>
+        <p className="text-sm text-text-3">
+          {t(category.category === 'podcasts' ? 'discover.browseOnly' : 'discover.requestsClosed')}
+        </p>
       )}
       <div id={panelId} role="tabpanel" aria-labelledby={headingId}>
         <Lane
           key={list}
           category={category.category}
-          label={t('discover.laneLabel', { category: name, list: t(`discover.lists.${list}`) })}
+          label={t('discover.laneLabel', {
+            category: name,
+            list: t(listKey(category.category, list)),
+          })}
           list={list}
-          square={category.kind === 'album'}
+          square={isSquare(category.kind)}
           requestable={category.requestable}
           onOpen={onOpen}
         />

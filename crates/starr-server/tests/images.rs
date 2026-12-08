@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use axum::http::StatusCode;
 use common::{Req, TestApp, get, post, setup_admin, test_app};
 use serde_json::{Value, json};
+use starr_adapter_itunes::artwork::ArtworkCdn;
 use starr_adapter_musicbrainz::covers::CoverArchive;
 use starr_adapter_tmdb::images::ImageCdn;
 use starr_server::{ImageProxy, app};
@@ -47,19 +48,22 @@ struct World {
     admin: String,
     cdn: MockServer,
     caa: MockServer,
+    apple: MockServer,
     dir: CacheDir,
 }
 
 async fn world() -> World {
     let cdn = MockServer::start().await;
     let caa = MockServer::start().await;
+    let apple = MockServer::start().await;
     let dir = CacheDir::new();
     let mut t = test_app().await;
     let proxy = ImageProxy::new(
         ImageCdn::with_base(Url::parse(&format!("{}/t/p/", cdn.uri())).unwrap()).unwrap(),
         CoverArchive::with_base(Url::parse(&caa.uri()).unwrap()).unwrap(),
         ImageCache::new(dir.0.clone()),
-    );
+    )
+    .with_artwork(ArtworkCdn::with_base(Url::parse(&apple.uri()).unwrap()));
     t.state = t.state.clone().with_images(proxy);
     t.router = app(t.state.clone());
     let admin = setup_admin(&t).await;
@@ -68,6 +72,7 @@ async fn world() -> World {
         admin,
         cdn,
         caa,
+        apple,
         dir,
     }
 }
@@ -170,6 +175,114 @@ async fn cover_paths_are_validated_before_any_request() {
         .await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
     assert!(w.caa.received_requests().await.unwrap().is_empty());
+}
+
+const ARTWORK: &str = "is1-ssl~Podcasts221~v4~da~c1~8e~dac18e58-b4c2-525a-2322-b4ec96ee5008~mza_3318470252564262999.jpg";
+
+/// Podcast artwork: rebuilt from the reference on Apple's CDN path, fetched
+/// once with Starr's agent, cached under a hash of the reference.
+#[tokio::test]
+async fn podcast_artwork_is_fetched_once_from_the_cdn_path_and_cached() {
+    let w = world().await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/image/thumb/Podcasts221/v4/da/c1/8e/dac18e58-b4c2-525a-2322-b4ec96ee5008/mza_3318470252564262999.jpg/500x500bb.jpg",
+        ))
+        .and(wiremock::matchers::header(
+            "user-agent",
+            starr_adapter_kit::USER_AGENT,
+        ))
+        .respond_with(image("image/jpeg", "ARTWORK"))
+        .expect(1)
+        .mount(&w.apple)
+        .await;
+    let member = member_cookie(&w.app, &w.admin).await;
+    for _ in 0..2 {
+        let res = get(&format!("/api/v1/images/itunes/500/{ARTWORK}"))
+            .cookie(&member)
+            .send(&w.app)
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert_eq!(res.raw, "ARTWORK");
+        assert_eq!(res.headers["content-type"], "image/jpeg");
+        assert_eq!(
+            res.headers["cache-control"],
+            "private, max-age=31536000, immutable"
+        );
+    }
+    let stem = starr_adapter_itunes::artwork::cache_stem(ARTWORK);
+    assert!(w.dir.0.join(format!("itunes/500/{stem}.jpg")).exists());
+    w.apple.verify().await;
+}
+
+/// Artwork Apple does not have is remembered for a day (no second request),
+/// and an answer that is no image is not passed on.
+#[tokio::test]
+async fn missing_podcast_artwork_is_remembered_and_odd_answers_refused() {
+    let w = world().await;
+    Mock::given(method("GET"))
+        .and(path("/image/thumb/Podcasts1/gone.jpg/250x250bb.jpg"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
+        .mount(&w.apple)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/image/thumb/Podcasts1/page.jpg/250x250bb.jpg"))
+        .respond_with(image("text/html", "<html>"))
+        .mount(&w.apple)
+        .await;
+    let member = member_cookie(&w.app, &w.admin).await;
+    for _ in 0..2 {
+        let res = get("/api/v1/images/itunes/250/is1-ssl~Podcasts1~gone.jpg")
+            .cookie(&member)
+            .send(&w.app)
+            .await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    }
+    let res = get("/api/v1/images/itunes/250/is1-ssl~Podcasts1~page.jpg")
+        .cookie(&member)
+        .send(&w.app)
+        .await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    w.apple.verify().await;
+}
+
+/// Anything but a reference Starr makes from an Apple artwork URL is
+/// refused before a request: other hosts, schemes, traversal, sizes.
+#[tokio::test]
+async fn podcast_artwork_refuses_other_hosts_schemes_and_paths() {
+    let w = world().await;
+    let member = member_cookie(&w.app, &w.admin).await;
+    for bad in [
+        format!("/api/v1/images/itunes/600/{ARTWORK}"),
+        format!("/api/v1/images/itunes/w500/{ARTWORK}"),
+        "/api/v1/images/itunes/500/evil.example~a.jpg".to_owned(),
+        "/api/v1/images/itunes/500/is1-ssl.evil.example~a.jpg".to_owned(),
+        "/api/v1/images/itunes/500/https:~~evil.example~a.jpg".to_owned(),
+        "/api/v1/images/itunes/500/is1-ssl~..~..~etc".to_owned(),
+        "/api/v1/images/itunes/500/is1-ssl~a%2F..%2Fb.jpg".to_owned(),
+        "/api/v1/images/itunes/500/..%2F..%2Fetc".to_owned(),
+        "/api/v1/images/itunes/500/is1-ssl".to_owned(),
+        // Made-up hosts under Apple's domain are refused too.
+        "/api/v1/images/itunes/500/aaaa~x.jpg".to_owned(),
+        "/api/v1/images/itunes/500/is10-ssl~x.jpg".to_owned(),
+    ] {
+        let res = get(&bad).cookie(&member).send(&w.app).await;
+        assert!(
+            matches!(
+                res.status,
+                StatusCode::UNPROCESSABLE_ENTITY | StatusCode::NOT_FOUND
+            ),
+            "{bad}: {}",
+            res.status
+        );
+    }
+    let res = get(&format!("/api/v1/images/itunes/500/{ARTWORK}"))
+        .send(&w.app)
+        .await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert!(w.apple.received_requests().await.unwrap().is_empty());
+    assert!(!w.dir.0.join("itunes").exists());
 }
 
 fn image(content_type: &str, body: &str) -> ResponseTemplate {

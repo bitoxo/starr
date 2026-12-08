@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 
-import { categoryOfKind, isMusic, tmdbImage } from '@/api/categories'
+import { categoryOfKind, isSquare, tmdbImage } from '@/api/categories'
 import type { TitleCard } from '@/api/discover'
 import { CoverFallback } from '@/components/CoverFallback'
 import { Cover, type RovingProps } from '@/components/Poster'
@@ -29,7 +29,7 @@ export function DatedCard({
   const { t } = useTranslation('member')
   const state = cardState(card)
   const day = card.releaseDate ? formatUpcomingDay(card.releaseDate) : null
-  const music = isMusic(card.kind)
+  const music = isSquare(card.kind)
   const lift = coverLift('peer')
   const name = [card.title, card.artist, day, state && stateLabel(state)].filter(Boolean).join(', ')
   const sub = card.artist ?? card.genres.join(', ')

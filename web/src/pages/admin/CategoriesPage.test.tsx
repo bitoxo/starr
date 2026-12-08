@@ -416,14 +416,18 @@ describe('CategoriesPage', () => {
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
     ).toEqual(['Movies', 'Podcasts', 'Audiobooks'])
-    // Off, no catalog, source, Discover or request sections, and Jellyfin does not fit.
+    // Off, no catalog, source or request sections, and Jellyfin does not fit.
     expect(screen.getByRole('switch')).toHaveProperty('disabled', false)
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
-    // Services is the only section: no section switcher.
-    expect(screen.queryByRole('tablist', { name: 'Podcasts settings' })).toBeNull()
+    // Podcasts have a Discover (the directory) but no source: Services and Discover only.
+    const sections = screen.getByRole('tablist', { name: 'Podcasts settings' })
+    expect(
+      within(sections)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent),
+    ).toEqual(['Services', 'Discover'])
     expect(screen.queryByText('Catalog')).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Source' })).toBeNull()
-    expect(screen.queryByText(/Discover/)).toBeNull()
     expect(screen.queryByText('Requests closed')).toBeNull()
     expect(await screen.findByText(/No service can serve Podcasts yet/)).toBeTruthy()
     expect(screen.queryByRole('combobox')).toBeNull()

@@ -36,6 +36,8 @@ pub enum NaturalKey {
     /// `StashDB` scene UUID, Whisparr v3's `foreignId`. Scenes have no
     /// units (read like a movie).
     StashScene(Uuid),
+    /// Apple's podcast ID (Audiobookshelf as podcast source).
+    ItunesPodcast(u64),
 }
 
 impl fmt::Display for NaturalKey {
@@ -47,6 +49,7 @@ impl fmt::Display for NaturalKey {
             // Never printed with its UUID: a scene key names private content
             // (server logs).
             Self::StashScene(_) => f.write_str("stash:[private]"),
+            Self::ItunesPodcast(id) => write!(f, "itunes:{id}"),
         }
     }
 }

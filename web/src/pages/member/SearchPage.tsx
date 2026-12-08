@@ -23,7 +23,7 @@ const GRID =
   'grid grid-cols-2 gap-x-4 gap-y-7 min-[480px]:grid-cols-3 md:grid-cols-4 xl:grid-cols-5'
 
 type Filter = BrowseCategory | 'all'
-const FILTER = z.enum(['all', 'movies', 'series', 'music'])
+const FILTER = z.enum(['all', 'movies', 'series', 'music', 'podcasts'])
 
 function inCategory(card: TitleCard, filter: Filter): boolean {
   switch (filter) {
@@ -35,6 +35,8 @@ function inCategory(card: TitleCard, filter: Filter): boolean {
       return card.kind === 'series'
     case 'music':
       return card.kind === 'artist' || card.kind === 'album'
+    case 'podcasts':
+      return card.kind === 'podcast'
   }
 }
 
@@ -81,7 +83,7 @@ export default function SearchPage() {
   const all = uniqueCards(pages)
   const cards = all.filter((card) => inCategory(card, filter))
   const groups = searchGroups(cards)
-  // Headings only once music is in the results.
+  // Headings only once music or podcasts are in the results.
   const headed = groups.some(([g]) => g !== 'video')
   // After a failed page, wait for "Try again" instead of asking in a loop.
   // A filter that matches nothing loaded yet does not page through the whole search by

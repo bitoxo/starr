@@ -1,4 +1,4 @@
-import { isMusic } from '@/api/categories'
+import { isSquare } from '@/api/categories'
 import { type TitleCard, uniqueCards, type useDiscoverList } from '@/api/discover'
 
 /**
@@ -58,5 +58,5 @@ export function fixedSource(
 
 /** A dated card's width in its lane: 16:9 for movies and series, a square cover for albums. */
 export function datedWidth(card: Pick<TitleCard, 'kind'>): string {
-  return isMusic(card.kind) ? 'w-32 sm:w-36 lg:w-44' : 'w-64 sm:w-72'
+  return isSquare(card.kind) ? 'w-32 sm:w-36 lg:w-44' : 'w-64 sm:w-72'
 }

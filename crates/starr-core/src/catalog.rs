@@ -29,10 +29,12 @@ pub enum MediaKind {
     Performer,
     /// An adult studio (followed, never requested).
     Studio,
+    /// A podcast (iTunes), the unit of a podcast request.
+    Podcast,
 }
 
 impl MediaKind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Movie,
         Self::Series,
         Self::Artist,
@@ -40,6 +42,7 @@ impl MediaKind {
         Self::Scene,
         Self::Performer,
         Self::Studio,
+        Self::Podcast,
     ];
 
     /// Stable name used in the database and the API.
@@ -53,6 +56,7 @@ impl MediaKind {
             Self::Scene => "scene",
             Self::Performer => "performer",
             Self::Studio => "studio",
+            Self::Podcast => "podcast",
         }
     }
 }
@@ -110,6 +114,12 @@ pub enum ExternalId {
     StashScene(uuid::Uuid),
     StashPerformer(uuid::Uuid),
     StashStudio(uuid::Uuid),
+    /// Apple's podcast ID (iTunes `collectionId`).
+    ItunesPodcast(u64),
+    /// A podcast's feed, as the SHA-256 (lower-case hex) of its normalised
+    /// URL ([`crate::library::normalize_feed_url`]): the key inventory
+    /// uses too, never the URL itself.
+    PodcastFeed(String),
 }
 
 /// A title as it appears in lists and search results. Text fields are in
@@ -136,6 +146,31 @@ pub struct CatalogEntry {
     /// Scenes only: what the adult catalog says beyond the common
     /// fields.
     pub scene: Option<SceneFacts>,
+    /// Podcasts only: what the podcast directory says beyond the common
+    /// fields.
+    pub podcast: Option<PodcastFacts>,
+}
+
+/// What a podcast directory (iTunes) knows about a podcast beyond
+/// [`CatalogEntry`]. `release_date` of the entry is the newest episode's
+/// date.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PodcastFacts {
+    /// Who makes it, as the directory prints it.
+    pub author: String,
+    /// Genre names, primary first; the directory's own "Podcasts" left
+    /// out.
+    pub genres: Vec<String>,
+    /// Episodes the directory counts, if it says.
+    pub episode_count: Option<u32>,
+    /// The podcast's page in the directory (Apple Podcasts), https only.
+    pub store_url: Option<String>,
+    /// The directory marks it explicit.
+    pub explicit: bool,
+    /// The feed's key: SHA-256 (lower-case hex) of its normalised URL, as
+    /// inventory keys feed-only podcasts; never the URL. Charts carry no
+    /// feed.
+    pub feed_hash: Option<String>,
 }
 
 /// A named title another entry points at: a scene's studio or performers.
@@ -568,6 +603,11 @@ pub struct Relevance {
     pub release_types: Vec<ReleaseType>,
     /// Music: albums with any of these secondary types are left out.
     pub excluded_secondary_types: Vec<SecondaryType>,
+    /// Podcasts: the storefront country (ISO 3166-1, upper case) whose
+    /// charts and search results are shown. Left out of the stored JSON
+    /// when unset, so other catalogs' relevances stay as they were.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
 }
 
 impl Relevance {
@@ -578,6 +618,16 @@ impl Relevance {
         Self {
             release_types: vec![ReleaseType::Album, ReleaseType::Ep],
             excluded_secondary_types: SecondaryType::ALL.to_vec(),
+            ..Self::default()
+        }
+    }
+
+    /// Where a podcast catalog's relevance starts: the United States
+    /// storefront (Apple's largest chart).
+    #[must_use]
+    pub fn podcast_default() -> Self {
+        Self {
+            country: Some(PODCAST_DEFAULT_COUNTRY.to_owned()),
             ..Self::default()
         }
     }
@@ -594,6 +644,9 @@ impl Relevance {
                 .any(|s| self.excluded_secondary_types.contains(s))
     }
 }
+
+/// The storefront a podcast catalog uses when its relevance names none.
+pub const PODCAST_DEFAULT_COUNTRY: &str = "US";
 
 /// A genre as the catalog keys it: TMDB by numeric id, `MusicBrainz` by
 /// name.
@@ -799,7 +852,8 @@ mod tests {
                 "album",
                 "scene",
                 "performer",
-                "studio"
+                "studio",
+                "podcast"
             ]
         );
         assert_eq!(ListKind::New.as_str(), "new");
@@ -843,6 +897,7 @@ mod tests {
             vote_count: 0,
             album: None,
             scene: None,
+            podcast: None,
         }
     }
 
@@ -880,6 +935,14 @@ mod tests {
         .unwrap();
         assert_eq!(music.release_types, [ReleaseType::Album, ReleaseType::Ep]);
         assert_eq!(music.excluded_secondary_types, [SecondaryType::Live]);
+        // Older stored relevances have no country; newer ones keep it.
+        assert_eq!(music.country, None);
+        let podcasts: Relevance = serde_json::from_str(r#"{"country":"DE"}"#).unwrap();
+        assert_eq!(podcasts.country.as_deref(), Some("DE"));
+        assert_eq!(
+            serde_json::to_value(Relevance::podcast_default()).unwrap()["country"],
+            "US"
+        );
     }
 
     #[test]

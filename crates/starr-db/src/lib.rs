@@ -1036,6 +1036,189 @@ mod tests {
         assert_eq!(fk, 0);
     }
 
+    /// Every row of `table`, each value `quote()`d, in rowid order.
+    async fn dump(db: &Database, table: &str) -> Vec<String> {
+        let columns: Vec<(String,)> = sqlx::query_as("SELECT name FROM pragma_table_info(?)")
+            .bind(table)
+            .fetch_all(db.pool())
+            .await
+            .unwrap();
+        let row = columns
+            .iter()
+            .map(|(c,)| format!("quote(\"{c}\")"))
+            .collect::<Vec<_>>()
+            .join(" || ',' || ");
+        let rows: Vec<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {row} FROM \"{table}\" ORDER BY rowid"
+        )))
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        rows.into_iter().map(|(r,)| r).collect()
+    }
+
+    #[allow(clippy::too_many_lines)] // one migration story
+    #[tokio::test]
+    async fn podcast_catalog_keeps_every_row_and_index() {
+        const REBUILD: i64 = 20_261_208_163_949;
+        const TABLES: [&str; 8] = [
+            "catalog_item",
+            "catalog_key",
+            "external_ref",
+            "acquisition",
+            "follow",
+            "request",
+            "request_item",
+            "request_event",
+        ];
+        let dir = TempDir::new();
+        let before = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version < REBUILD)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &before)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO member (id, username, email, display_name, created_at)
+             VALUES (1, 'mia', 'mia@example.com', 'Mia', 't');
+             INSERT INTO service_instance (id, adapter_type, name, base_url, credential_sealed,
+                 credential_recipient, credential_class, created_at, updated_at)
+             VALUES (3, 'sonarr', 'Sonarr', 'http://s', x'00', 'age1x', 'service', 't', 't');
+             INSERT INTO catalog_item (id, kind, tmdb_id, tvdb_id, imdb_id, title, year,
+                 poster_path, metadata, metadata_source, metadata_instance_id,
+                 metadata_fetched_at, metadata_expires_at, created_at, updated_at)
+             VALUES (10, 'series', 1399, 121361, 'tt0944947', 'Series', 2011, '/p.jpg',
+                 '{\"a\":1}', 'tmdb', 3, '2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z', 'c', 'u');
+             INSERT INTO catalog_item (id, kind, parent_id, season_number, title, created_at,
+                 updated_at)
+             VALUES (11, 'season', 10, 1, 'Season 1', 'c', 'u');
+             INSERT INTO catalog_item (id, kind, title, created_at, updated_at)
+             VALUES (12, 'artist', 'Artist', 'c', 'u');
+             INSERT INTO catalog_item (id, kind, parent_id, title, created_at, updated_at)
+             VALUES (13, 'album', 12, 'Album', 'c', 'u');
+             INSERT INTO catalog_key (catalog_item_id, scheme, value)
+             VALUES (10, 'tmdb_tv', '1399'), (10, 'tvdb', '121361'), (10, 'imdb', 'tt0944947'),
+                 (12, 'mb_artist', 'a74b1b7f-71a5-4011-9441-d0b5e4122711');
+             INSERT INTO external_ref (catalog_item_id, service_instance_id, remote_id,
+                 confirmed_at)
+             VALUES (10, 3, '42', 'c');
+             INSERT INTO acquisition (id, catalog_item_id, service_instance_id, category, state,
+                 quality_profile_id, root_folder_path, progress, remote_id, submitted_at,
+                 created_at, updated_at, download_stage, download_stage_since, starr_added,
+                 starr_monitored, metadata_profile_id, file_missing_since)
+             VALUES (20, 10, 3, 'series', 'downloading', 4, '/tv', 0.5, '42', 's', 'c', 'u',
+                 'importing', 'd', 1, 1, 9, 'f');
+             INSERT INTO follow (id, member_id, catalog_item_id, category, seasons_through,
+                 known_through, created_at, checked_at, capped_scenes)
+             VALUES (30, 1, 10, 'series', 1, '2026-01-01', 'c', 'k', 3);
+             INSERT INTO request (id, member_id, catalog_item_id, category, state, follow,
+                 created_at, updated_at, hidden_at, follow_id)
+             VALUES (40, 1, 10, 'series', 'in_progress', 1, 'c', 'u', 'h', 30);
+             INSERT INTO request_item (id, request_id, member_id, catalog_item_id,
+                 season_number, decision, acquisition_id, decided_at)
+             VALUES (50, 40, 1, 11, 1, 'approved', 20, 'd');
+             INSERT INTO request_event (id, request_id, at, from_state, to_state, trigger,
+                 actor, detail)
+             VALUES (60, 40, 'a', 'approved', 'in_progress', 'system', NULL, 'x');",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let mut rows = Vec::new();
+        for table in TABLES {
+            rows.push(dump(&db, table).await);
+        }
+        let indexes = "SELECT name, tbl_name, sql FROM sqlite_master
+                       WHERE type = 'index' AND sql IS NOT NULL ORDER BY name";
+        let indexes_before: Vec<(String, String, String)> =
+            sqlx::query_as(indexes).fetch_all(db.pool()).await.unwrap();
+        db.pool().close().await;
+
+        let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
+        for (table, before) in TABLES.into_iter().zip(rows) {
+            assert!(!before.is_empty(), "{table}");
+            assert_eq!(dump(&db, table).await, before, "{table}");
+        }
+        let indexes_after: Vec<(String, String, String)> =
+            sqlx::query_as(indexes).fetch_all(db.pool()).await.unwrap();
+        assert_eq!(indexes_after, indexes_before);
+        let (fk,): (i64,) = sqlx::query_as("SELECT count(*) FROM pragma_foreign_key_check")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(fk, 0);
+        let (leftover,): (i64,) =
+            sqlx::query_as("SELECT count(*) FROM sqlite_master WHERE name GLOB '*_new'")
+                .fetch_one(db.pool())
+                .await
+                .unwrap();
+        assert_eq!(leftover, 0);
+
+        // Podcasts and their keys are allowed; malformed keys still refused.
+        let feed = "ab".repeat(32);
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO catalog_item (id, kind, title, created_at, updated_at)
+             VALUES (14, 'podcast', 'Podcast', 'c', 'u');
+             INSERT INTO catalog_key (catalog_item_id, scheme, value)
+             VALUES (14, 'itunes_podcast', '1451109634'), (14, 'podcast_feed', '{feed}');
+             INSERT INTO follow (member_id, catalog_item_id, category, known_through, created_at)
+             VALUES (1, 14, 'podcasts', '2026-01-01', 'c');
+             INSERT INTO request (member_id, catalog_item_id, category, state, created_at,
+                 updated_at)
+             VALUES (1, 14, 'podcasts', 'pending_approval', 'c', 'u');
+             INSERT INTO acquisition (catalog_item_id, category, state, quality_profile_id,
+                 root_folder_path, created_at, updated_at)
+             VALUES (14, 'audiobooks', 'pending', 1, '/b', 'c', 'u');"
+        )))
+        .execute(db.pool())
+        .await
+        .unwrap();
+        for bad in [
+            "INSERT INTO catalog_item (kind, title, created_at, updated_at)
+             VALUES ('episode', 'E', 'c', 'u')"
+                .to_owned(),
+            "INSERT INTO catalog_key VALUES (13, 'itunes_podcast', '0145')".to_owned(),
+            "INSERT INTO catalog_key VALUES (13, 'itunes_podcast', '14a')".to_owned(),
+            format!(
+                "INSERT INTO catalog_key VALUES (13, 'podcast_feed', '{}')",
+                "AB".repeat(32)
+            ),
+            format!(
+                "INSERT INTO catalog_key VALUES (13, 'podcast_feed', '{}')",
+                "ab".repeat(31)
+            ),
+            "INSERT INTO request (member_id, catalog_item_id, category, state, created_at,
+                 updated_at)
+             VALUES (1, 14, 'comics', 'pending_approval', 'c', 'u')"
+                .to_owned(),
+        ] {
+            assert!(
+                sqlx::query(sqlx::AssertSqlSafe(bad.clone()))
+                    .execute(db.pool())
+                    .await
+                    .is_err(),
+                "{bad}"
+            );
+        }
+        // Deleting the artist cascades into its album and keys as before.
+        sqlx::raw_sql("DELETE FROM catalog_item WHERE id = 12")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        let (left,): (i64,) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM catalog_item WHERE id IN (12, 13))
+                  + (SELECT count(*) FROM catalog_key WHERE catalog_item_id = 12)",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(left, 0);
+    }
+
     #[tokio::test]
     async fn podcast_categories_keep_categories_roles_and_entitlements() {
         const REBUILD: i64 = 20_261_207_075_300;

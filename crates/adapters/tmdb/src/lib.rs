@@ -188,6 +188,7 @@ impl Tmdb {
             vote_count: 0,
             album: None,
             scene: None,
+            podcast: None,
         };
         Ok(CatalogDetails {
             entry,

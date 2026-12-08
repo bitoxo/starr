@@ -821,7 +821,8 @@ impl Catalog for MusicBrainz {
             | MediaKind::Series
             | MediaKind::Scene
             | MediaKind::Performer
-            | MediaKind::Studio => Err(AdapterError::NotFound(format!(
+            | MediaKind::Studio
+            | MediaKind::Podcast => Err(AdapterError::NotFound(format!(
                 "not a MusicBrainz kind: {}",
                 item.kind.as_str()
             ))),

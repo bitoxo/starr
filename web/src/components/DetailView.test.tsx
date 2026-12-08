@@ -8,6 +8,7 @@ import type {
   ArtistDetails,
   DiscographyAlbum,
   MyRequest,
+  PodcastDetails,
   TitleDetails,
   TitleRef,
 } from '@/api/discover'
@@ -219,17 +220,43 @@ const ALBUM: AlbumDetails = {
   attributions: ARTIST.attributions,
 }
 
+const PODCAST: PodcastDetails = {
+  id: '1200361736',
+  category: 'podcasts',
+  title: 'The Daily',
+  author: 'The New York Times',
+  poster: 'is1-ssl~Podcasts~daily.jpg',
+  genres: ['Daily News', 'News'],
+  episodeCount: 2847,
+  releaseDate: '2026-12-08',
+  explicit: false,
+  storeUrl: 'https://podcasts.apple.com/us/podcast/the-daily/id1200361736',
+  inLibrary: false,
+  openIn: [],
+  attributions: [{ data: 'podcast_directory', source: 'Apple', url: 'https://podcasts.apple.com' }],
+}
+
 type Routes = {
   title?: TitleDetails
+  podcast?: PodcastDetails
   album?: AlbumDetails
   artist?: ArtistDetails
   follows?: Follow[]
   mine?: MyRequest[]
 }
 
-function serve({ title, album = ALBUM, artist = ARTIST, follows = [], mine = [] }: Routes) {
+function serve({
+  title,
+  podcast = PODCAST,
+  album = ALBUM,
+  artist = ARTIST,
+  follows = [],
+  mine = [],
+}: Routes) {
   api.GET.mockImplementation((path: string) => {
     switch (path) {
+      case '/api/v1/podcasts/{id}':
+        return Promise.resolve(ok(podcast))
       case '/api/v1/follows':
         return Promise.resolve(ok(follows))
       case '/api/v1/requests':
@@ -622,6 +649,62 @@ describe('DetailView: music', () => {
       within(back).getByRole('checkbox', { name: 'Choose Kid A' }).getAttribute('data-state'),
     ).toBe('checked')
     expect(within(back).getByRole('button', { name: 'Show fewer' })).toBeTruthy()
+  })
+})
+
+describe('DetailView: podcast', () => {
+  it('shows the directory facts and Apple as the one way on, without a request', async () => {
+    serve({})
+    host('/?title=podcast-1200361736')
+    const dialog = await screen.findByRole('dialog', { name: 'The Daily' })
+    expect(api.GET).toHaveBeenCalledWith('/api/v1/podcasts/{id}', {
+      params: { path: { id: '1200361736' } },
+    })
+    expect(within(dialog).getAllByText('The New York Times').length).toBeGreaterThan(0)
+    expect(within(dialog).getAllByText('2,847 episodes').length).toBeGreaterThan(0)
+    expect(within(dialog).getByText('Not in your library.')).toBeTruthy()
+    const apple = within(dialog).getByRole('link', { name: 'View in Apple Podcasts' })
+    expect(apple.getAttribute('href')).toBe(
+      'https://podcasts.apple.com/us/podcast/the-daily/id1200361736',
+    )
+    expect(apple.className).toContain('bg-polaris')
+    expect(within(dialog).queryByRole('button', { name: /request/i })).toBeNull()
+    expect(within(dialog).queryByText(/request/i)).toBeNull()
+    expect(
+      within(dialog).getByRole('link', {
+        name: 'Podcast directory data and artwork from Apple',
+      }),
+    ).toBeTruthy()
+    const cover = dialog.querySelector('img')
+    expect(cover?.getAttribute('src')).toBe('/api/v1/images/itunes/500/is1-ssl~Podcasts~daily.jpg')
+  })
+
+  it('opens it in the library when Audiobookshelf has it; Apple steps back', async () => {
+    serve({
+      podcast: {
+        ...PODCAST,
+        inLibrary: true,
+        openIn: [
+          {
+            service: 'audiobookshelf',
+            name: 'Shelf',
+            url: 'https://listen.example.com/item/li_1',
+          },
+        ],
+      },
+    })
+    host('/?title=podcast-1200361736')
+    const dialog = await screen.findByRole('dialog', { name: 'The Daily' })
+    expect(within(dialog).getAllByText('Available').length).toBeGreaterThan(0)
+    expect(
+      within(dialog)
+        .getByRole('link', { name: /Open in Audiobookshelf/ })
+        .getAttribute('href'),
+    ).toBe('https://listen.example.com/item/li_1')
+    expect(
+      within(dialog).getByRole('link', { name: 'View in Apple Podcasts' }).className,
+    ).not.toContain('bg-polaris')
+    expect(within(dialog).queryByText('Not in your library.')).toBeNull()
   })
 })
 

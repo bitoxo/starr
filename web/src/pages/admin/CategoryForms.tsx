@@ -10,8 +10,9 @@ import {
   type MinimumAvailability,
   type PreviewItem,
   type Relevance,
-  coverImage,
   isMusic,
+  isSquare,
+  squareImage,
   tmdbImage,
   useCatalogReference,
   useProviders,
@@ -399,6 +400,96 @@ export function MusicRelevanceEditor({
   )
 }
 
+/**
+ * Relevance of the podcast directory: the country whose charts fill "Top podcasts" and whose
+ * store search answers. Starts at the United States.
+ */
+export function PodcastRelevanceEditor({
+  category,
+  catalog,
+  defaults,
+}: {
+  category: CategoryName
+  catalog: CatalogRole
+  defaults: Relevance
+}) {
+  const { t } = useTranslation('admin')
+  const errorMessage = useApiErrorMessage()
+  const reference = useCatalogReference(catalog.serviceId)
+  const saved = catalog.relevance?.country ?? null
+  const [country, setCountry] = useState(saved ?? defaults.country ?? 'US')
+  const save = useSaveRelevance(category)
+  const [failure, setFailure] = useState<string | null>(null)
+  const dirty = country !== saved
+
+  const onSave = async () => {
+    setFailure(null)
+    try {
+      await save.mutateAsync({ roleId: catalog.id, relevance: { ...EMPTY, country } })
+      toast(t('categories.relevance.saved'))
+    } catch (err) {
+      setFailure(errorMessage(err))
+    }
+  }
+
+  if (reference.isError) {
+    return (
+      <p role="alert" className="text-bad">
+        {errorMessage(reference.error)}
+      </p>
+    )
+  }
+
+  return (
+    <div className="max-w-[26rem]">
+      <UnsavedChangesGuard when={dirty} />
+      <form
+        className="flex flex-col gap-5"
+        aria-label={t('categories.relevance.title')}
+        onSubmit={(e) => {
+          e.preventDefault()
+          void onSave()
+        }}
+      >
+        <SelectField
+          label={t('categories.relevance.podcasts.country')}
+          value={country}
+          onChange={setCountry}
+          disabled={!reference.data}
+          hint={t('categories.relevance.podcasts.countryHint')}
+        >
+          {reference.data?.countries.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.name}
+            </option>
+          ))}
+        </SelectField>
+        {failure && (
+          <p role="alert" className="text-sm text-bad">
+            {failure}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" variant="primary" disabled={save.isPending}>
+            {save.isPending && (
+              <LoaderCircleIcon aria-hidden className="motion-safe:animate-spin" />
+            )}
+            {saved ? t('categories.relevance.save') : t('categories.relevance.saveFirst')}
+          </Button>
+          {dirty && saved && (
+            <Button type="button" variant="ghost" onClick={() => setCountry(saved)}>
+              {t('categories.relevance.reset')}
+            </Button>
+          )}
+          {!saved && (
+            <span className="text-sm text-text-3">{t('categories.relevance.notSaved')}</span>
+          )}
+        </div>
+      </form>
+    </div>
+  )
+}
+
 /** First page of the Trending lane for `relevance`, refreshed as it changes. */
 export function TrendingPreview({
   serviceId,
@@ -460,7 +551,7 @@ export function TrendingPreview({
 }
 
 function PreviewPoster({ item }: { item: PreviewItem }) {
-  const music = isMusic(item.kind)
+  const music = isSquare(item.kind)
   const [failed, setFailed] = useState(false)
   return (
     <li className="flex min-w-0 flex-col gap-1.5">
@@ -473,7 +564,9 @@ function PreviewPoster({ item }: { item: PreviewItem }) {
         {item.poster && !failed ? (
           <img
             onError={() => setFailed(true)}
-            src={music ? coverImage(item.poster, '250') : tmdbImage(item.poster, 'w342')}
+            src={
+              music ? squareImage(item.kind, item.poster, '250') : tmdbImage(item.poster, 'w342')
+            }
             alt=""
             loading="lazy"
             className="size-full object-cover"

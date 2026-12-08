@@ -389,9 +389,11 @@ function ServiceForm({
                       ? t('services.form.baseUrlHintTmdb')
                       : isMusicBrainz
                         ? t('services.form.baseUrlHintMusicBrainz')
-                        : isStashDb
-                          ? t('services.form.baseUrlHintStashDb')
-                          : t('services.form.baseUrlHint', { example: exampleUrl(adapterType) })
+                        : adapterType === 'itunes'
+                          ? t('services.form.baseUrlHintItunes')
+                          : isStashDb
+                            ? t('services.form.baseUrlHintStashDb')
+                            : t('services.form.baseUrlHint', { example: exampleUrl(adapterType) })
                   }
                   error={form.formState.errors.baseUrl?.message}
                   placeholder={exampleUrl(adapterType, fixedUrl)}

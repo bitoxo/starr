@@ -429,7 +429,8 @@ fn wanted_albums(body: &CreateRequest) -> Result<Vec<CatalogRef>, ApiError> {
         | MediaKind::Series
         | MediaKind::Scene
         | MediaKind::Performer
-        | MediaKind::Studio => Err(ApiError::Validation("requests.albums_unexpected")),
+        | MediaKind::Studio
+        | MediaKind::Podcast => Err(ApiError::Validation("requests.albums_unexpected")),
     }
 }
 

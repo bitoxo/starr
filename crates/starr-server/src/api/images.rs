@@ -7,6 +7,12 @@
 //! the network: the TMDB CDN resolves `..`. An album without a cover is
 //! remembered for a day, so the archive is not asked on every view.
 //!
+//! Podcast artwork (`itunes`) comes from Apple's CDN: `ref` is a reference
+//! the iTunes adapter made from an artwork URL (host label under
+//! `mzstatic.com` and path segments, see
+//! `starr_adapter_itunes::artwork`), so only `https://*.mzstatic.com` can
+//! ever be asked; sizes as for covers.
+//!
 //! The private category's source `stashdb` (`ref` is a `StashDB` image id)
 //! is different in every way: the privacy gate comes first (closed: 404
 //! before any cache or upstream is touched), the files live in their own
@@ -19,6 +25,7 @@ use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use starr_adapter_itunes::artwork::{self, ArtworkCdn};
 use starr_adapter_musicbrainz::covers::{self, CoverArchive};
 use starr_adapter_tmdb::images::{ImageCdn, valid_file, valid_size};
 use starr_core::adapters::AdapterError;
@@ -34,6 +41,8 @@ use crate::auth::{AnySession, Session};
 const SOURCE: &str = "tmdb";
 /// Cache directory name of Cover Art Archive covers.
 const CAA: &str = "caa";
+/// Cache directory name of podcast artwork (Apple's CDN).
+const ITUNES: &str = "itunes";
 /// How long "this album has no cover" is believed.
 const MISSING_FOR: std::time::Duration = std::time::Duration::from_hours(24);
 /// Concurrent CDN fetches; TMDB's CDN allows ~20 connections per IP.
@@ -52,6 +61,7 @@ const ADULT_BROWSER_CACHE: &str = "private, no-store";
 pub struct ImageProxy {
     cdn: ImageCdn,
     covers: CoverArchive,
+    artwork: ArtworkCdn,
     cache: ImageCache,
     /// The adult image cache (its own tree).
     adult: ImageCache,
@@ -61,6 +71,8 @@ pub struct ImageProxy {
     cover_fetches: Semaphore,
     /// Adult fetches wait for `StashDB`'s budget; their own permits too.
     adult_fetches: Semaphore,
+    /// Podcast artwork fetches; their own permits too.
+    artwork_fetches: Semaphore,
 }
 
 impl ImageProxy {
@@ -69,12 +81,22 @@ impl ImageProxy {
         Self {
             cdn,
             covers,
+            artwork: ArtworkCdn::new(),
             adult: cache.adult(),
             cache,
             fetches: Semaphore::new(MAX_FETCHES),
             cover_fetches: Semaphore::new(MAX_FETCHES),
             adult_fetches: Semaphore::new(MAX_FETCHES),
+            artwork_fetches: Semaphore::new(MAX_FETCHES),
         }
+    }
+
+    /// Fetch podcast artwork from `artwork` instead of Apple's CDN (tests,
+    /// development fakes).
+    #[must_use]
+    pub fn with_artwork(mut self, artwork: ArtworkCdn) -> Self {
+        self.artwork = artwork;
+        self
     }
 
     /// Delete every cached adult image (the category was switched off).
@@ -197,9 +219,9 @@ fn not_modified_response(etag: &str) -> Response {
 /// own validator. Prefers WebP when the browser accepts it.
 #[utoipa::path(get, path = "/api/v1/images/{source}/{size}/{ref}", tag = "images",
     params(
-        ("source" = String, Path, description = "Image source: `tmdb`, `caa` (Cover Art Archive) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`)"),
-        ("size" = String, Path, description = "Image size of the source; TMDB: from its configuration, e.g. `w500`; CAA: `250`, `500` or `1200`; StashDB: `300`, `600` or `1280`"),
-        ("ref" = String, Path, description = "Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; StashDB: image UUID in lower case"),
+        ("source" = String, Path, description = "Image source: `tmdb`, `caa` (Cover Art Archive), `itunes` (podcast artwork from Apple's CDN) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`)"),
+        ("size" = String, Path, description = "Image size of the source; TMDB: from its configuration, e.g. `w500`; CAA and iTunes: `250`, `500` or `1200`; StashDB: `300`, `600` or `1280`"),
+        ("ref" = String, Path, description = "Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; iTunes: the artwork reference of a podcast's `poster` (after `itunes:`); StashDB: image UUID in lower case"),
     ),
     responses(
         (status = 200, description = "The image (`image/webp`, `image/jpeg` or `image/png`)", content_type = "image/*"),
@@ -218,6 +240,7 @@ pub async fn image(
     match source.as_str() {
         SOURCE => tmdb_image(&state, &size, &file, &headers).await,
         CAA => cover(&state, &size, &file, &headers).await,
+        ITUNES => podcast_artwork(&state, &size, &file, &headers).await,
         STASHDB => Ok(private_no_store(
             adult_image(&state, &session, &size, &file)
                 .await
@@ -375,7 +398,7 @@ async fn cover(
     if let Some(res) = from_cache(&proxy, CAA, size, &stem, &formats, headers).await? {
         return Ok(res);
     }
-    if is_missing(&proxy, size, &stem).await? {
+    if is_missing(&proxy, CAA, size, &stem).await? {
         return Err(ApiError::NotFound("images.not_found"));
     }
     let _permit = proxy
@@ -386,7 +409,7 @@ async fn cover(
     if let Some(res) = from_cache(&proxy, CAA, size, &stem, &formats, headers).await? {
         return Ok(res);
     }
-    if is_missing(&proxy, size, &stem).await? {
+    if is_missing(&proxy, CAA, size, &stem).await? {
         return Err(ApiError::NotFound("images.not_found"));
     }
     let fetched = match proxy.covers.front(size, mbid).await {
@@ -429,11 +452,94 @@ async fn cover(
     Ok(respond(body, format, &tag))
 }
 
-/// Whether the archive said "no cover" for this album within a day.
-async fn is_missing(proxy: &Arc<ImageProxy>, size: &str, stem: &str) -> Result<bool, ApiError> {
+/// Podcast artwork: `reference` names an image on Apple's CDN
+/// (`starr_adapter_itunes::artwork`); validated before the disk or the
+/// network is touched.
+async fn podcast_artwork(
+    state: &AppState,
+    size: &str,
+    reference: &str,
+    headers: &HeaderMap,
+) -> Result<Response, ApiError> {
+    if !artwork::valid_size(size) || !artwork::valid_ref(reference) {
+        return Err(ApiError::Validation("validation.image_path"));
+    }
+    // Cache names are letters and digits only.
+    let stem = artwork::cache_stem(reference);
+    let proxy = state
+        .images
+        .clone()
+        .ok_or(ApiError::Unavailable("images.unavailable"))?;
+    let formats = [ImageFormat::Jpeg, ImageFormat::Png];
+    if let Some(res) = from_cache(&proxy, ITUNES, size, &stem, &formats, headers).await? {
+        return Ok(res);
+    }
+    if is_missing(&proxy, ITUNES, size, &stem).await? {
+        return Err(ApiError::NotFound("images.not_found"));
+    }
+    let _permit = proxy
+        .artwork_fetches
+        .acquire()
+        .await
+        .map_err(|_| ApiError::Internal)?;
+    if let Some(res) = from_cache(&proxy, ITUNES, size, &stem, &formats, headers).await? {
+        return Ok(res);
+    }
+    if is_missing(&proxy, ITUNES, size, &stem).await? {
+        return Err(ApiError::NotFound("images.not_found"));
+    }
+    let fetched = match proxy.artwork.fetch(size, reference).await {
+        Ok(fetched) => fetched,
+        Err(AdapterError::NotFound(_)) => {
+            // Remembered for a day: members cannot make Starr ask Apple
+            // again and again for artwork it does not have.
+            let cache = proxy.cache.clone();
+            let (s, st) = (size.to_owned(), stem.clone());
+            let marked =
+                tokio::task::spawn_blocking(move || cache.mark_missing(ITUNES, &s, &st)).await?;
+            if let Err(err) = marked {
+                tracing::warn!(error = %err, "remembering missing podcast artwork failed");
+            }
+            return Err(ApiError::NotFound("images.not_found"));
+        }
+        Err(other) => {
+            tracing::warn!(error = %other, %size, "fetching podcast artwork from Apple failed");
+            return Err(ApiError::Unavailable("images.upstream_unavailable"));
+        }
+    };
+    let Some(format) = fetched
+        .content_type
+        .as_deref()
+        .and_then(ImageFormat::from_content_type)
+        .filter(|f| formats.contains(f))
+    else {
+        tracing::warn!(content_type = ?fetched.content_type, %size, "Apple answered artwork with an unexpected type");
+        return Err(ApiError::Unavailable("images.upstream_unavailable"));
+    };
+    let tag = etag(ITUNES, size, &stem, format);
+    let cache = proxy.cache.clone();
+    let (s, body) = (size.to_owned(), fetched.body);
+    let (body, stored) = tokio::task::spawn_blocking(move || {
+        let stored = cache.store(ITUNES, &s, &stem, format, &body);
+        (body, stored)
+    })
+    .await?;
+    if let Err(err) = stored {
+        tracing::warn!(error = %err, "storing podcast artwork in the cache failed");
+    }
+    Ok(respond(body, format, &tag))
+}
+
+/// Whether `source` said "no image" for this one within a day.
+async fn is_missing(
+    proxy: &Arc<ImageProxy>,
+    source: &'static str,
+    size: &str,
+    stem: &str,
+) -> Result<bool, ApiError> {
     let cache = proxy.cache.clone();
     let (s, st) = (size.to_owned(), stem.to_owned());
-    tokio::task::spawn_blocking(move || cache.is_missing(CAA, &s, &st, MISSING_FOR))
+    tokio::task::spawn_blocking(move || cache.is_missing(source, &s, &st, MISSING_FOR))
         .await?
         .map_err(|err| {
             tracing::warn!(error = %err, "image cache lookup failed");

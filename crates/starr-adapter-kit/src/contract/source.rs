@@ -111,7 +111,7 @@ fn key_value(key: NaturalKey) -> u32 {
         NaturalKey::TmdbMovie(id) | NaturalKey::TvdbSeries(id) => id,
         // Test harness (feature `contract`): a music key here is a mistake in
         // the calling test, not a runtime case.
-        NaturalKey::MbArtist(_) | NaturalKey::StashScene(_) => {
+        NaturalKey::MbArtist(_) | NaturalKey::StashScene(_) | NaturalKey::ItunesPodcast(_) => {
             panic!("this suite fakes Radarr and Sonarr, keyed by numbers")
         }
     }

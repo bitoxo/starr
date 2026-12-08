@@ -25,10 +25,10 @@ export function mediaKindOf(category: CategoryName): MediaKind | null {
   if (category === 'movies') return 'movie'
   if (category === 'series') return 'series'
   if (category === 'music') return 'album'
+  if (category === 'podcasts') return 'podcast'
   return null
 }
 
-/** Artists and albums: square covers from the Cover Art Archive. */
 /** The category a media kind belongs to. */
 export function categoryOfKind(kind: MediaKind): CategoryName {
   switch (kind) {
@@ -41,11 +41,24 @@ export function categoryOfKind(kind: MediaKind): CategoryName {
     case 'album':
     case 'artist':
       return 'music'
+    case 'podcast':
+      return 'podcasts'
   }
 }
 
+/** Artists and albums: square covers from the Cover Art Archive. */
 export function isMusic(kind: MediaKind): boolean {
   return kind === 'artist' || kind === 'album'
+}
+
+/** Square (1:1) covers: music and podcasts. */
+export function isSquare(kind: MediaKind): boolean {
+  return isMusic(kind) || kind === 'podcast'
+}
+
+/** URL of a square cover of `kind` through Starr's proxy: podcast artwork or an album cover. */
+export function squareImage(kind: MediaKind, ref: string, size: CoverSize) {
+  return kind === 'podcast' ? itunesImage(ref, size) : coverImage(ref, size)
 }
 
 export function useCategories() {
@@ -282,4 +295,12 @@ export type CoverSize = '250' | '500' | '1200'
  */
 export function coverImage(mbid: string, size: CoverSize) {
   return `/api/v1/images/caa/${size}/${mbid}`
+}
+
+/**
+ * URL of podcast artwork (Apple's artwork reference) through Starr's proxy; the browser never
+ * contacts Apple.
+ */
+export function itunesImage(ref: string, size: CoverSize) {
+  return `/api/v1/images/itunes/${size}/${ref}`
 }

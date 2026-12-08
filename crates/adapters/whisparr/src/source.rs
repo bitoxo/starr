@@ -119,9 +119,12 @@ fn is_scene(raw: &str, id: Uuid) -> bool {
 fn scene_id(key: NaturalKey) -> Result<Uuid, AdapterError> {
     match key {
         NaturalKey::StashScene(id) => Ok(id),
-        NaturalKey::TmdbMovie(_) | NaturalKey::TvdbSeries(_) | NaturalKey::MbArtist(_) => Err(
-            AdapterError::Rejected(format!("Whisparr keeps scenes by StashDB ID, not {key}")),
-        ),
+        NaturalKey::TmdbMovie(_)
+        | NaturalKey::TvdbSeries(_)
+        | NaturalKey::MbArtist(_)
+        | NaturalKey::ItunesPodcast(_) => Err(AdapterError::Rejected(format!(
+            "Whisparr keeps scenes by StashDB ID, not {key}"
+        ))),
     }
 }
 

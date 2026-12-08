@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { uniqueCards, type TitleCard } from './discover'
+import { isSquare, squareImage } from './categories'
+import { listKey, uniqueCards, type TitleCard } from './discover'
 
 function card(kind: TitleCard['kind'], id: number): TitleCard {
   return {
@@ -27,5 +28,21 @@ describe('uniqueCards', () => {
       'movie-3',
     ])
     expect(uniqueCards(undefined)).toEqual([])
+  })
+})
+
+describe('podcasts', () => {
+  it('names the directory chart "Top podcasts" and keeps other lists', () => {
+    expect(listKey('podcasts', 'popular')).toBe('discover.lists.top_podcasts')
+    expect(listKey('music', 'popular')).toBe('discover.lists.popular')
+  })
+
+  it('shows square artwork through the proxy, never from Apple', () => {
+    expect(isSquare('podcast')).toBe(true)
+    expect(isSquare('movie')).toBe(false)
+    expect(squareImage('podcast', 'is1-ssl~a~b.jpg', '250')).toBe(
+      '/api/v1/images/itunes/250/is1-ssl~a~b.jpg',
+    )
+    expect(squareImage('album', 'mbid', '250')).toBe('/api/v1/images/caa/250/mbid')
   })
 })

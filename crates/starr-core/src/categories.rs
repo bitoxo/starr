@@ -72,7 +72,8 @@ pub const fn media_kind(category: Category) -> Option<MediaKind> {
 
 /// The kinds a category's catalog serves: what Discover lists and search
 /// finds there. Music: artists and albums; adult: scenes, performers and
-/// studios (`StashDB`). Podcasts and audiobooks have no catalog yet.
+/// studios (`StashDB`); podcasts: podcasts (iTunes). Audiobooks have no
+/// catalog.
 #[must_use]
 pub const fn catalog_kinds(category: Category) -> &'static [MediaKind] {
     match category {
@@ -80,7 +81,8 @@ pub const fn catalog_kinds(category: Category) -> &'static [MediaKind] {
         Category::Series => &[MediaKind::Series],
         Category::Music => &[MediaKind::Artist, MediaKind::Album],
         Category::Adult => &[MediaKind::Scene, MediaKind::Performer, MediaKind::Studio],
-        Category::Podcasts | Category::Audiobooks => &[],
+        Category::Podcasts => &[MediaKind::Podcast],
+        Category::Audiobooks => &[],
     }
 }
 
@@ -103,7 +105,7 @@ pub const fn has_request_flow(category: Category) -> bool {
 /// Whether a source adapter exists for `category`, so the admin can set up its
 /// source (Lidarr for music, Whisparr for adult) before members can request
 /// there ([`has_request_flow`]). Podcasts and audiobooks have none yet:
-/// they are switched on with consume roles only.
+/// podcasts can be discovered (their catalog) but not requested.
 #[must_use]
 pub const fn has_source(category: Category) -> bool {
     match category {
@@ -254,6 +256,8 @@ pub enum RelevanceError {
     Provider(u64),
     #[error("unknown genre {0}")]
     Genre(u64),
+    #[error("unknown storefront country {0:?}")]
+    Country(String),
     #[error("too many entries")]
     TooMany,
     /// A field the category's catalog does not use (e.g. release types
@@ -272,6 +276,7 @@ impl RelevanceError {
             Self::ProviderRegion(_) => "validation.relevance_provider_region",
             Self::ProvidersWithoutRegion | Self::Provider(_) => "validation.relevance_provider",
             Self::Genre(_) => "validation.relevance_genre",
+            Self::Country(_) => "validation.relevance_country",
             Self::TooMany => "validation.relevance_too_many",
             Self::NotOffered => "validation.relevance_not_offered",
         }
@@ -318,7 +323,10 @@ pub fn validate_relevance(
     {
         return Err(RelevanceError::TooMany);
     }
-    if !input.release_types.is_empty() || !input.excluded_secondary_types.is_empty() {
+    if !input.release_types.is_empty()
+        || !input.excluded_secondary_types.is_empty()
+        || !blank(input.country.as_ref())
+    {
         return Err(RelevanceError::NotOffered);
     }
 
@@ -361,19 +369,25 @@ pub fn validate_relevance(
         excluded_genres,
         release_types: Vec::new(),
         excluded_secondary_types: Vec::new(),
+        country: None,
     })
+}
+
+/// Whether an optional code is unset or blank.
+fn blank(code: Option<&String>) -> bool {
+    code.is_none_or(|c| c.trim().is_empty())
 }
 
 /// Check a music catalog's relevance: only release types and excluded
 /// secondary types; the movie and series fields are not offered.
 /// Duplicates are removed, the order is the types' own.
 pub fn validate_music_relevance(input: Relevance) -> Result<Relevance, RelevanceError> {
-    let blank = |r: &Option<String>| r.as_deref().is_none_or(|r| r.trim().is_empty());
     if !input.original_languages.is_empty()
-        || !blank(&input.provider_region)
+        || !blank(input.provider_region.as_ref())
         || !input.providers.is_empty()
-        || !blank(&input.release_region)
+        || !blank(input.release_region.as_ref())
         || !input.excluded_genres.is_empty()
+        || !blank(input.country.as_ref())
     {
         return Err(RelevanceError::NotOffered);
     }
@@ -386,6 +400,40 @@ pub fn validate_music_relevance(input: Relevance) -> Result<Relevance, Relevance
     Ok(Relevance {
         release_types,
         excluded_secondary_types,
+        ..Relevance::default()
+    })
+}
+
+/// Check a podcast catalog's relevance: only the storefront country,
+/// one of the catalog's own countries (an unknown one would make every
+/// directory call fail); none means the default storefront. Codes are
+/// trimmed and upper case.
+pub fn validate_podcast_relevance(
+    input: Relevance,
+    config: &CatalogConfiguration,
+) -> Result<Relevance, RelevanceError> {
+    if !input.original_languages.is_empty()
+        || !blank(input.provider_region.as_ref())
+        || !input.providers.is_empty()
+        || !blank(input.release_region.as_ref())
+        || !input.excluded_genres.is_empty()
+        || !input.release_types.is_empty()
+        || !input.excluded_secondary_types.is_empty()
+    {
+        return Err(RelevanceError::NotOffered);
+    }
+    let Some(country) = input
+        .country
+        .map(|c| c.trim().to_ascii_uppercase())
+        .filter(|c| !c.is_empty())
+    else {
+        return Ok(Relevance::podcast_default());
+    };
+    if !config.countries.iter().any(|c| c.code == country) {
+        return Err(RelevanceError::Country(country));
+    }
+    Ok(Relevance {
+        country: Some(country),
         ..Relevance::default()
     })
 }
@@ -555,19 +603,103 @@ mod tests {
     }
 
     #[test]
-    fn podcasts_and_audiobooks_have_consume_roles_only() {
-        for category in [Category::Podcasts, Category::Audiobooks] {
-            assert!(!has_catalog(category), "{category:?}");
-            assert!(!has_source(category), "{category:?}");
-            assert!(!has_request_flow(category), "{category:?}");
-            assert!(!is_private(category), "{category:?}");
-            assert!(category_visible(category, false), "{category:?}");
-            assert_eq!(media_kind(category), None);
-            assert_eq!(catalog_kinds(category), &[] as &[MediaKind]);
-            assert!(!role_allowed_in(RoleKind::Catalog, category));
-            assert!(!role_allowed_in(RoleKind::Source, category));
-            assert!(role_allowed_in(RoleKind::Consume, category));
+    fn podcasts_have_a_catalog_but_no_requests_yet() {
+        let podcasts = Category::Podcasts;
+        assert!(has_catalog(podcasts));
+        assert_eq!(catalog_kinds(podcasts), [MediaKind::Podcast]);
+        assert!(role_allowed_in(RoleKind::Catalog, podcasts));
+        // No source until Audiobookshelf subscribes: no request flow.
+        assert!(!has_source(podcasts));
+        assert!(!has_request_flow(podcasts));
+        assert!(!role_allowed_in(RoleKind::Source, podcasts));
+        assert!(role_allowed_in(RoleKind::Consume, podcasts));
+        assert!(!is_private(podcasts));
+        assert!(category_visible(podcasts, false));
+        assert_eq!(media_kind(podcasts), None);
+    }
+
+    #[test]
+    fn audiobooks_have_consume_roles_only() {
+        let audiobooks = Category::Audiobooks;
+        assert!(!has_catalog(audiobooks));
+        assert!(!has_source(audiobooks));
+        assert!(!has_request_flow(audiobooks));
+        assert!(!is_private(audiobooks));
+        assert!(category_visible(audiobooks, false));
+        assert_eq!(media_kind(audiobooks), None);
+        assert_eq!(catalog_kinds(audiobooks), &[] as &[MediaKind]);
+        assert!(!role_allowed_in(RoleKind::Catalog, audiobooks));
+        assert!(!role_allowed_in(RoleKind::Source, audiobooks));
+        assert!(role_allowed_in(RoleKind::Consume, audiobooks));
+    }
+
+    fn storefronts() -> CatalogConfiguration {
+        let region = |code: &str| Region {
+            code: code.into(),
+            english_name: code.into(),
+            native_name: String::new(),
+        };
+        CatalogConfiguration {
+            countries: vec![region("DE"), region("US")],
+            ..CatalogConfiguration::default()
         }
+    }
+
+    #[test]
+    fn podcast_relevance_takes_a_known_country_only() {
+        let check = |r| validate_podcast_relevance(r, &storefronts());
+        let out = check(Relevance {
+            country: Some(" de ".into()),
+            ..Relevance::default()
+        })
+        .unwrap();
+        assert_eq!(out.country.as_deref(), Some("DE"));
+        // No country: the default storefront.
+        assert_eq!(
+            check(Relevance::default()).unwrap(),
+            Relevance::podcast_default()
+        );
+        assert_eq!(
+            check(Relevance {
+                country: Some("XX".into()),
+                ..Relevance::default()
+            }),
+            Err(RelevanceError::Country("XX".into()))
+        );
+        assert_eq!(
+            RelevanceError::Country("XX".into()).code(),
+            "validation.relevance_country"
+        );
+        // Nothing of the other catalogs.
+        for other in [
+            Relevance {
+                original_languages: vec!["en".into()],
+                ..Relevance::default()
+            },
+            Relevance {
+                release_region: Some("US".into()),
+                ..Relevance::default()
+            },
+            Relevance {
+                release_types: vec![crate::catalog::ReleaseType::Album],
+                ..Relevance::default()
+            },
+        ] {
+            assert_eq!(check(other), Err(RelevanceError::NotOffered));
+        }
+        // And the other catalogs take no country.
+        let with_country = Relevance {
+            country: Some("US".into()),
+            ..Relevance::default()
+        };
+        assert_eq!(
+            validate_music_relevance(with_country.clone()),
+            Err(RelevanceError::NotOffered)
+        );
+        assert_eq!(
+            validate_relevance(MediaKind::Movie, with_country, &config(), &[]),
+            Err(RelevanceError::NotOffered)
+        );
     }
 
     #[test]

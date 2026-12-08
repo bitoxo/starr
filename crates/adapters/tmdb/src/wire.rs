@@ -112,6 +112,7 @@ impl ItemWire {
             vote_count: self.vote_count,
             album: None,
             scene: None,
+            podcast: None,
         }
     }
 }

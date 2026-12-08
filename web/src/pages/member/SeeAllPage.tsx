@@ -4,10 +4,12 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { z } from 'zod'
 
+import { isSquare } from '@/api/categories'
 import {
   type DiscoverCategory,
   type ListSort,
   type PageList,
+  listKey,
   uniqueCards,
   useDiscoverCategories,
   useDiscoverList,
@@ -110,7 +112,7 @@ function SeeAllGrid({ category, list }: { category: DiscoverCategory; list: Page
   const pages = query.data?.pages ?? []
   const cards = uniqueCards(pages)
   const roving = useRovingFocus<HTMLButtonElement>(cards.length, { grid: true })
-  const square = category.kind === 'album'
+  const square = isSquare(category.kind)
   const name = t(`common:categories.${category.category}`)
   const providerName = category.providers.find((p) => p.id === chosen.provider)?.name
   const genreName = category.genres.find((g) => g.id === chosen.genre)?.name
@@ -121,7 +123,7 @@ function SeeAllGrid({ category, list }: { category: DiscoverCategory; list: Page
         ? (genreName ?? '')
         : list === 'on_the_air'
           ? t('category.onTheAir')
-          : t(`discover.lists.${list}`)
+          : t(listKey(category.category, list))
   const filtered =
     (list !== 'on_provider' && chosen.provider > 0) ||
     (list !== 'genre' && chosen.genre !== '') ||

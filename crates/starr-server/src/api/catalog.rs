@@ -42,6 +42,9 @@ pub enum MediaKindDto {
     /// behind the privacy gate; global Discover, search and title routes
     /// never name one.
     Scene,
+    /// A podcast (iTunes directory): Discover, search and its own detail
+    /// page; no requests yet.
+    Podcast,
 }
 
 impl From<MediaKindDto> for MediaKind {
@@ -52,6 +55,7 @@ impl From<MediaKindDto> for MediaKind {
             MediaKindDto::Artist => Self::Artist,
             MediaKindDto::Album => Self::Album,
             MediaKindDto::Scene => Self::Scene,
+            MediaKindDto::Podcast => Self::Podcast,
         }
     }
 }
@@ -65,6 +69,7 @@ impl MediaKindDto {
             MediaKind::Series => Some(Self::Series),
             MediaKind::Artist => Some(Self::Artist),
             MediaKind::Album => Some(Self::Album),
+            MediaKind::Podcast => Some(Self::Podcast),
             MediaKind::Scene | MediaKind::Performer | MediaKind::Studio => None,
         }
     }
@@ -175,7 +180,7 @@ impl From<SecondaryType> for SecondaryTypeDto {
 /// Which titles are relevant for a category. Empty lists mean no
 /// restriction. Movie and series catalogs (TMDB) use the language,
 /// region, provider and genre fields; music catalogs (`MusicBrainz`) only
-/// the release types. A field the catalog does not use is refused with
+/// the release types; podcast directories (iTunes) only the country. A field the catalog does not use is refused with
 /// `validation.relevance_not_offered`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -204,6 +209,10 @@ pub struct RelevanceDto {
     /// (default: all of them).
     #[serde(default)]
     pub excluded_secondary_types: Vec<SecondaryTypeDto>,
+    /// Podcasts: the Apple storefront (ISO 3166-1) whose charts and search
+    /// the category shows (default `US`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
 }
 
 impl From<RelevanceDto> for Relevance {
@@ -220,6 +229,7 @@ impl From<RelevanceDto> for Relevance {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            country: r.country,
         }
     }
 }
@@ -238,6 +248,7 @@ impl From<Relevance> for RelevanceDto {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            country: r.country,
         }
     }
 }
@@ -323,6 +334,7 @@ pub(crate) fn file_name(path: Option<String>) -> Option<String> {
         match p
             .strip_prefix("caa:")
             .or_else(|| p.strip_prefix("stashdb:"))
+            .or_else(|| p.strip_prefix("itunes:"))
         {
             Some(id) => id.to_owned(),
             None => p.trim_start_matches('/').to_owned(),

@@ -56,6 +56,7 @@ describe('title reference in the URL', () => {
     expect(parseTitleRef('series-<script>')).toBeNull()
     expect(parseTitleRef(`album-${mbid}`)).toEqual({ kind: 'album', id: mbid })
     expect(parseTitleRef(`artist-${mbid}`)).toEqual({ kind: 'artist', id: mbid })
+    expect(parseTitleRef('podcast-1200361736')).toEqual({ kind: 'podcast', id: '1200361736' })
     expect(parseTitleRef('person-1')).toBeNull()
     expect(parseTitleRef('movie-')).toBeNull()
     expect(parseTitleRef(null)).toBeNull()

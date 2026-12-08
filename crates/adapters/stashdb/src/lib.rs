@@ -731,9 +731,11 @@ impl Catalog for StashDb {
         match item.kind {
             MediaKind::Scene => self.scene(id).await,
             MediaKind::Performer | MediaKind::Studio => self.entity(item.kind, id).await,
-            MediaKind::Movie | MediaKind::Series | MediaKind::Artist | MediaKind::Album => {
-                Err(not_found())
-            }
+            MediaKind::Movie
+            | MediaKind::Series
+            | MediaKind::Artist
+            | MediaKind::Album
+            | MediaKind::Podcast => Err(not_found()),
         }
     }
 }

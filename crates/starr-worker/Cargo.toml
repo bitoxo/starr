@@ -22,6 +22,7 @@ starr-adapter-emby = { path = "../adapters/emby" }
 starr-adapter-jellyfin = { path = "../adapters/jellyfin" }
 starr-adapter-kit = { path = "../starr-adapter-kit" }
 starr-adapter-lidarr = { path = "../adapters/lidarr" }
+starr-adapter-itunes = { path = "../adapters/itunes" }
 starr-adapter-musicbrainz = { path = "../adapters/musicbrainz" }
 starr-adapter-navidrome = { path = "../adapters/navidrome" }
 starr-adapter-radarr = { path = "../adapters/radarr" }

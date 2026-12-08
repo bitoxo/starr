@@ -27,7 +27,8 @@ pub(crate) const CARD_GENRES: usize = 3;
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Attribution {
-    /// What is credited: `watch_providers` or `genres`.
+    /// What is credited: `watch_providers`, `genres` or
+    /// `podcast_directory`.
     pub(crate) data: AttributedData,
     /// Who provides it (`JustWatch`, `MusicBrainz`).
     pub(crate) source: String,
@@ -42,6 +43,8 @@ pub struct Attribution {
 pub enum AttributedData {
     WatchProviders,
     Genres,
+    /// Podcast titles, facts and artwork (the Apple Podcasts directory).
+    PodcastDirectory,
 }
 
 impl Attribution {
@@ -51,6 +54,16 @@ impl Attribution {
             source: "JustWatch".to_owned(),
             licence: None,
             url: "https://www.justwatch.com".to_owned(),
+        }
+    }
+
+    /// "Podcast directory data and artwork from Apple".
+    pub(crate) fn apple_podcasts() -> Self {
+        Self {
+            data: AttributedData::PodcastDirectory,
+            source: "Apple".to_owned(),
+            licence: None,
+            url: "https://podcasts.apple.com".to_owned(),
         }
     }
 

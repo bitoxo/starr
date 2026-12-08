@@ -44,6 +44,7 @@ import { cn } from '@/lib/utils'
 import {
   FollowCapForm,
   MusicRelevanceEditor,
+  PodcastRelevanceEditor,
   RelevanceEditor,
   SourceSettingsForm,
 } from './CategoryForms'
@@ -252,6 +253,13 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
         >
           {defaultCatalog?.adapterType === 'musicbrainz' ? (
             <MusicRelevanceEditor
+              key={defaultCatalog.id}
+              category={category}
+              catalog={defaultCatalog}
+              defaults={settings.defaultRelevance}
+            />
+          ) : defaultCatalog?.adapterType === 'itunes' ? (
+            <PodcastRelevanceEditor
               key={defaultCatalog.id}
               category={category}
               catalog={defaultCatalog}

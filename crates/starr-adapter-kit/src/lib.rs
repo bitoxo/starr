@@ -23,6 +23,7 @@ mod redact;
 pub mod servarr;
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -35,11 +36,28 @@ use reqwest::{Method, StatusCode};
 use secrecy::{ExposeSecret, SecretString};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use sha2::{Digest, Sha256};
 use starr_core::adapters::{AdapterDescriptor, AdapterError, RateLimit};
+use starr_core::library::normalize_feed_url;
 use url::Url;
 
 pub use cache::{BoxFuture, CachePolicy, ResponseCache, cache_ttl};
 pub use redact::Redactor;
+
+/// What a podcast feed is keyed by, in the catalog and in inventory alike:
+/// the SHA-256 (lower-case hex) of its normalised URL
+/// ([`normalize_feed_url`]). The URL itself is never stored: private feeds
+/// carry a per-subscriber secret in their path or query. `None` when the
+/// URL is not an absolute http(s) URL.
+#[must_use]
+pub fn feed_hash(raw: &str) -> Option<String> {
+    let normalized = normalize_feed_url(raw)?;
+    let digest = Sha256::digest(normalized.as_bytes());
+    Some(digest.iter().fold(String::with_capacity(64), |mut hex, b| {
+        let _ = write!(hex, "{b:02x}");
+        hex
+    }))
+}
 
 /// A random password nobody knows (64 hex characters): what Starr writes
 /// to leave an account unusable (Starr's younger twin, an unfinished
@@ -47,7 +65,6 @@ pub use redact::Redactor;
 /// stored, never logged.
 #[must_use]
 pub fn random_password() -> SecretString {
-    use std::fmt::Write as _;
     let mut bytes = [0u8; 32];
     rand::fill(&mut bytes[..]);
     let hex = bytes.iter().fold(String::with_capacity(64), |mut hex, b| {
@@ -1669,6 +1686,25 @@ impl ClientPool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_private_feed_never_ends_up_in_its_key() {
+        let url = "https://www.example.com/rss/show?auth=SECRET-TOKEN";
+        let hash = feed_hash(url).unwrap();
+        assert_eq!(hash.len(), 64);
+        assert!(hash.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert!(!hash.contains("SECRET"));
+        // Same feed, same key: scheme, host case and a trailing slash do not count.
+        assert_eq!(
+            feed_hash("HTTP://Feeds.Example.com/one/"),
+            feed_hash("https://feeds.example.com/one")
+        );
+        assert_ne!(
+            feed_hash("https://feeds.example.com/one"),
+            feed_hash("https://feeds.example.com/two")
+        );
+        assert_eq!(feed_hash("ftp://feeds.example.com/one"), None);
+    }
 
     fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
         let mut map = HeaderMap::new();

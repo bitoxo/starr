@@ -134,6 +134,7 @@ impl ArtistWire {
             vote_count: 0,
             album: None,
             scene: None,
+            podcast: None,
         })
     }
 }
@@ -385,6 +386,7 @@ impl ReleaseGroupWire {
                 ..AlbumFacts::default()
             }),
             scene: None,
+            podcast: None,
         })
     }
 }
@@ -527,6 +529,7 @@ fn lb_entry(
             ..AlbumFacts::default()
         }),
         scene: None,
+        podcast: None,
     }
 }
 

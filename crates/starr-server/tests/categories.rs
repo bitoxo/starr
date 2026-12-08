@@ -219,8 +219,12 @@ async fn roles_follow_capability_category_and_the_one_source_rule() {
     let res = add_role(&env, "music", "catalog", tmdb).await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(res.code(), "categories.adapter_unsuited");
-    // Podcasts have no catalog adapter; an unknown category is not found.
+    // Podcasts' catalog is the iTunes directory, audiobooks have none; an
+    // unknown category is not found.
     let res = add_role(&env, "podcasts", "catalog", tmdb).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.code(), "categories.adapter_unsuited");
+    let res = add_role(&env, "audiobooks", "catalog", tmdb).await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(res.code(), "categories.no_request_flow");
     let res = add_role(&env, "comics", "catalog", tmdb).await;
@@ -448,9 +452,10 @@ async fn music_and_adult_get_consume_roles_before_catalog_and_source() {
     assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
 }
 
-/// Podcasts and audiobooks start switched off with consume roles only: no
-/// catalog, no source, no requests, and no media server serves them, so a
-/// member entitled to them gets nothing new.
+/// Podcasts and audiobooks start switched off: no source, no requests, and
+/// no media server serves them, so a member entitled to them gets nothing
+/// new. Podcasts take a catalog (the iTunes directory, `podcasts.rs`),
+/// audiobooks none.
 #[tokio::test]
 async fn podcasts_and_audiobooks_are_off_and_have_nothing_to_attach() {
     let env = env().await;
@@ -464,7 +469,7 @@ async fn podcasts_and_audiobooks_are_off_and_have_nothing_to_attach() {
         let c = category(&all.body, name);
         assert_eq!(c["enabled"], false, "{name}");
         assert_eq!(c["requestFlow"], false, "{name}");
-        assert_eq!(c["catalogFlow"], false, "{name}");
+        assert_eq!(c["catalogFlow"], name == "podcasts", "{name}");
         assert_eq!(c["sourceFlow"], false, "{name}");
         assert_eq!(c["consumers"], json!([]), "{name}");
 
@@ -479,8 +484,13 @@ async fn podcasts_and_audiobooks_are_off_and_have_nothing_to_attach() {
         assert_eq!(res.body["discoverReady"], false);
         assert_eq!(res.body["requestsReady"], false);
 
+        let catalog_code = if name == "podcasts" {
+            "categories.adapter_unsuited"
+        } else {
+            "categories.no_request_flow"
+        };
         for (kind, id, code) in [
-            ("catalog", tmdb, "categories.no_request_flow"),
+            ("catalog", tmdb, catalog_code),
             ("source", sonarr, "categories.no_request_flow"),
             // Media servers keep their libraries out of these categories.
             ("consume", jellyfin, "categories.adapter_unsuited"),
@@ -513,7 +523,21 @@ async fn podcasts_and_audiobooks_are_off_and_have_nothing_to_attach() {
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     let discover = get("/api/v1/discover").cookie(&member).send(&env.app).await;
     assert_eq!(discover.status, StatusCode::OK, "{}", discover.raw);
-    assert_eq!(discover.body, json!([]), "{}", discover.raw);
+    // Podcasts are listed (they can have a catalog) but not ready without
+    // one; audiobooks are not listed at all.
+    let listed: Vec<(&str, bool)> = discover
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            (
+                c["category"].as_str().unwrap(),
+                c["discoverReady"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(listed, [("podcasts", false)], "{}", discover.raw);
     let res = get("/api/v1/discover/podcasts/trending")
         .cookie(&member)
         .send(&env.app)

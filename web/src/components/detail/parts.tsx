@@ -288,6 +288,7 @@ export function RequestCard({
   openInPrimary = false,
   outcome,
   cardRef,
+  heading,
   children,
 }: {
   /** The title whose waiting requests the card offers to withdraw (member requests). */
@@ -309,6 +310,8 @@ export function RequestCard({
   /** What the last request did, announced politely. */
   outcome?: ReactNode
   cardRef: Ref<HTMLElement>
+  /** The card's hidden heading; "Request and status" by default. */
+  heading?: string
   children?: ReactNode
 }) {
   const { t } = useTranslation('member')
@@ -322,7 +325,7 @@ export function RequestCard({
       className="flex flex-col gap-4 rounded-panel border border-line bg-night-0/60 p-5 outline-none [&>[data-follow]:nth-child(3)]:border-t-0 [&>[data-follow]:nth-child(3)]:pt-0"
     >
       <Heading id={headingId} className="sr-only">
-        {t('detail.requestCard')}
+        {heading ?? t('detail.requestCard')}
       </Heading>
       {(state || note) && (
         <div className="flex flex-col items-start gap-2">

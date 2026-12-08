@@ -5,6 +5,7 @@ use std::time::Duration;
 use anyhow::Context;
 use clap::Parser;
 use secrecy::ExposeSecret;
+use starr_adapter_itunes::artwork::ArtworkCdn;
 use starr_adapter_musicbrainz::covers::CoverArchive;
 use starr_adapter_tmdb::images::ImageCdn;
 use starr_db::Database;
@@ -162,14 +163,19 @@ fn load_credentials(config: &Config) -> anyhow::Result<CredentialKey> {
 /// (100 alone, web 70 and worker 30 when split).
 fn catalog_access(key: CatalogTokenKey, percent: u32) -> anyhow::Result<CatalogAccess> {
     let access = CatalogAccess::new(key).with_budget_share(percent);
-    Ok(match dev_url("STARR_DEV_LISTENBRAINZ_URL")? {
+    let access = match dev_url("STARR_DEV_LISTENBRAINZ_URL")? {
         Some(url) => access.with_listenbrainz_base(&url),
+        None => access,
+    };
+    Ok(match dev_url("STARR_DEV_ITUNES_CHARTS_URL")? {
+        Some(url) => access.with_itunes_charts_base(&url),
         None => access,
     })
 }
 
 /// Development builds only: a fake's URL instead of a public service that
-/// is not an operator setting (`ListenBrainz`, the Cover Art Archive), so
+/// is not an operator setting (`ListenBrainz`, the Cover Art Archive,
+/// Apple's podcast charts and artwork CDN), so
 /// local runs and end-to-end tests never contact the real one. Release
 /// builds ignore these variables.
 fn dev_url(name: &str) -> anyhow::Result<Option<url::Url>> {
@@ -218,6 +224,10 @@ async fn start_web(
         covers,
         ImageCache::new(config.image_cache_dir()),
     );
+    let images = match dev_url("STARR_DEV_ITUNES_ARTWORK_URL")? {
+        Some(url) => images.with_artwork(ArtworkCdn::with_base(url)),
+        None => images,
+    };
     let state = AppState::new(db, http_settings(config))
         .with_totp_key(totp_key)
         .with_catalog(Arc::new(catalog))

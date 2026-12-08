@@ -301,7 +301,7 @@ pub(crate) fn media(kind: ItemKind) -> Option<MediaKindDto> {
         ItemKind::Artist => Some(MediaKindDto::Artist),
         ItemKind::Album => Some(MediaKindDto::Album),
         ItemKind::Scene => Some(MediaKindDto::Scene),
-        ItemKind::Performer | ItemKind::Studio => None,
+        ItemKind::Performer | ItemKind::Studio | ItemKind::Podcast => None,
     }
 }
 
@@ -428,6 +428,7 @@ pub(crate) fn category_of(kind: MediaKind) -> Category {
         MediaKind::Series => Category::Series,
         MediaKind::Artist | MediaKind::Album => Category::Music,
         MediaKind::Scene | MediaKind::Performer | MediaKind::Studio => Category::Adult,
+        MediaKind::Podcast => Category::Podcasts,
     }
 }
 
@@ -522,6 +523,12 @@ pub(crate) fn title_ref(kind: MediaKind, id: &str) -> Option<CatalogRef> {
         MediaKind::Scene | MediaKind::Performer | MediaKind::Studio => {
             uuid::Uuid::parse_str(id).is_ok_and(|v| v.hyphenated().to_string() == id)
         }
+        // iTunes collection ids.
+        MediaKind::Podcast => id
+            .parse::<u64>()
+            .ok()
+            .filter(|v| *v > 0)
+            .is_some_and(|v| v.to_string() == id),
     };
     canonical.then(|| CatalogRef {
         kind,
@@ -555,6 +562,7 @@ pub(crate) fn natural_key(title: &CatalogRef) -> Option<ExternalId> {
         MediaKind::Studio => uuid::Uuid::parse_str(&title.id)
             .ok()
             .map(ExternalId::StashStudio),
+        MediaKind::Podcast => title.id.parse().ok().map(ExternalId::ItunesPodcast),
     }
 }
 
@@ -719,8 +727,9 @@ async fn units_of(
         MediaKind::Artist | MediaKind::Album => {
             return Err(ApiError::Validation("requests.albums_required"));
         }
-        // Scenes are requested through the private area's own route.
-        MediaKind::Scene | MediaKind::Performer | MediaKind::Studio => {
+        // Scenes are requested through the private area's own route;
+        // podcasts have no request flow yet (refused before this).
+        MediaKind::Scene | MediaKind::Performer | MediaKind::Studio | MediaKind::Podcast => {
             return Err(ApiError::NotFound("catalog.not_found"));
         }
     })
@@ -856,6 +865,34 @@ pub(crate) async fn my_requests(
         .collect())
 }
 
+/// The seasons a movie or series request asks for (none for a movie).
+fn wanted_seasons(
+    kind: MediaKind,
+    seasons: Option<Vec<u32>>,
+    follow: bool,
+) -> Result<BTreeSet<u32>, ApiError> {
+    Ok(match (kind, seasons) {
+        (MediaKind::Movie, Some(_)) => {
+            return Err(ApiError::Validation("requests.seasons_unexpected"));
+        }
+        (MediaKind::Movie, None) if follow => {
+            return Err(ApiError::Validation("requests.follow_movie"));
+        }
+        (MediaKind::Movie, None) => BTreeSet::new(),
+        (MediaKind::Series, Some(seasons)) if !seasons.is_empty() => seasons.into_iter().collect(),
+        (MediaKind::Series, _) => return Err(ApiError::Validation("requests.seasons_required")),
+        // Music went its own way above.
+        (MediaKind::Artist | MediaKind::Album, _) => {
+            return Err(ApiError::Validation("requests.albums_required"));
+        }
+        // Refused above: the private area has its own route; podcasts
+        // have no request flow yet.
+        (MediaKind::Scene | MediaKind::Performer | MediaKind::Studio | MediaKind::Podcast, _) => {
+            return Err(ApiError::NotFound("catalog.not_found"));
+        }
+    })
+}
+
 /// Request a movie, chosen seasons of a series, or albums (`artist` with
 /// `albums` from the artist page, or one `album`; the request is the
 /// artist's, one item per album). With request mode `auto`, or when the
@@ -868,7 +905,7 @@ pub(crate) async fn my_requests(
     responses(
         (status = 201, body = CreatedRequest),
         (status = 404, body = ErrorBody, description = "`catalog.not_found` (also for `kind=scene`: scenes are requested at `/api/v1/private/requests`)"),
-        (status = 409, body = ErrorBody, description = "`requests.category_not_ready`, `requests.already_requested`, `requests.already_available` (with `follow`, the series or artist is followed even then)"),
+        (status = 409, body = ErrorBody, description = "`requests.category_not_ready` (also for `kind=podcast`: podcasts have no requests yet), `requests.already_requested`, `requests.already_available` (with `follow`, the series or artist is followed even then)"),
         (status = 422, body = ErrorBody, description = "`requests.not_entitled`, `requests.seasons_required`, `requests.seasons_unexpected`, `requests.unknown_season`, `requests.follow_movie`, `requests.no_tvdb_id`, `requests.albums_required`, `requests.albums_unexpected`, `requests.unknown_album`"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
@@ -887,6 +924,10 @@ pub async fn create_request(
     if is_private(category) {
         return Err(ApiError::NotFound("catalog.not_found"));
     }
+    // Podcasts can be discovered, not requested yet.
+    if !starr_core::categories::has_request_flow(category) {
+        return Err(ApiError::Conflict("requests.category_not_ready"));
+    }
     let member_id = session.subject.id;
     let mode = entitled(&state, member_id, category).await?;
     if category == Category::Music {
@@ -894,25 +935,7 @@ pub async fn create_request(
             .await
             .map(|created| (StatusCode::CREATED, Json(created)));
     }
-    let wanted: BTreeSet<u32> = match (kind, body.seasons) {
-        (MediaKind::Movie, Some(_)) => {
-            return Err(ApiError::Validation("requests.seasons_unexpected"));
-        }
-        (MediaKind::Movie, None) if body.follow => {
-            return Err(ApiError::Validation("requests.follow_movie"));
-        }
-        (MediaKind::Movie, None) => BTreeSet::new(),
-        (MediaKind::Series, Some(seasons)) if !seasons.is_empty() => seasons.into_iter().collect(),
-        (MediaKind::Series, _) => return Err(ApiError::Validation("requests.seasons_required")),
-        // Music went its own way above.
-        (MediaKind::Artist | MediaKind::Album, _) => {
-            return Err(ApiError::Validation("requests.albums_required"));
-        }
-        // Refused above: the private area has its own route.
-        (MediaKind::Scene | MediaKind::Performer | MediaKind::Studio, _) => {
-            return Err(ApiError::NotFound("catalog.not_found"));
-        }
-    };
+    let wanted = wanted_seasons(kind, body.seasons, body.follow)?;
     if body.albums.is_some() {
         return Err(ApiError::Validation("requests.albums_unexpected"));
     }
@@ -1263,8 +1286,9 @@ pub(crate) async fn member_title_status(
         MediaKind::Album => {
             return super::music::album_status(state, member_id, title, None).await;
         }
-        // Scenes have their status in the private area only.
-        MediaKind::Scene | MediaKind::Performer | MediaKind::Studio => {
+        // Scenes have their status in the private area only; podcasts
+        // theirs on the podcast page.
+        MediaKind::Scene | MediaKind::Performer | MediaKind::Studio | MediaKind::Podcast => {
             return Err(ApiError::NotFound("catalog.not_found"));
         }
     };

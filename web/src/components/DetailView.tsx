@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { TitleRef } from '@/api/discover'
 import { Ambient } from '@/components/Ambient'
 import { AlbumDetail, ArtistDetail } from '@/components/detail/MusicDetail'
+import { PodcastDetail } from '@/components/detail/PodcastDetail'
 import { NotFound } from '@/components/detail/states'
 import { TitleDetail } from '@/components/detail/TitleDetail'
 import { type DetailStage, DetailStageContext } from '@/lib/detailStage'
@@ -15,7 +16,7 @@ import { useTitleSheet } from '@/lib/useTitleSheet'
 import { cn } from '@/lib/utils'
 
 /*
- * The detail overlay (A7): one modal dialog for movies, series, albums and artists, opened by
+ * The detail overlay (A7): one modal dialog for movies, series, albums, artists and podcasts, opened by
  * `?title=<kind>-<id>` over whatever page is showing. Back or Esc closes it and focus goes back to
  * the poster that opened it (the page heading after a deep link). Below 1024 px it fills the
  * screen. The page underneath keeps its scroll and lanes.
@@ -111,6 +112,8 @@ function DetailBody({ titleRef }: { titleRef: TitleRef }) {
       return <AlbumDetail id={titleRef.id} />
     case 'artist':
       return <ArtistDetail id={titleRef.id} />
+    case 'podcast':
+      return <PodcastDetail id={titleRef.id} />
     default:
       return <TitleDetail titleRef={titleRef} />
   }

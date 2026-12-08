@@ -11,7 +11,7 @@ import {
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
-import { coverImage, isMusic, tmdbImage } from '@/api/categories'
+import { isSquare, squareImage, tmdbImage } from '@/api/categories'
 import { type TitleCard, useOpenIn } from '@/api/discover'
 import { Cover } from '@/components/Poster'
 import { QuickRequest } from '@/components/QuickRequest'
@@ -114,7 +114,7 @@ export function PreviewCard({
   const { t } = useTranslation('member')
   const reduced = useReducedMotion()
   const { card, el, keyboard } = anchor
-  const square = isMusic(card.kind)
+  const square = isSquare(card.kind)
   const geo = geometry(square)
   // From the cover the lane already loaded: its tint (in memory only, design README A1) and its
   // picture, so the flying poster is the same image from the cache.
@@ -331,7 +331,7 @@ export function PreviewCard({
     ? tmdbImage(card.backdrop, 'w780')
     : card.poster
       ? square
-        ? coverImage(card.poster, '500')
+        ? squareImage(card.kind, card.poster, '500')
         : tmdbImage(card.poster, 'w342')
       : null
 
