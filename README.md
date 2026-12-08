@@ -202,7 +202,7 @@ Then use `image: starr:0.5.1`. Expect a few minutes and several GB of build cach
 | Jellyfin | availability, "Open in", accounts | 10.11 |
 | Emby | availability, "Open in", accounts | 4.10 |
 | Navidrome | availability, "Open in", accounts | 0.58 |
-| Audiobookshelf | podcast and audiobook libraries (accounts follow) | 2.26 |
+| Audiobookshelf | podcast and audiobook libraries, accounts | 2.26 |
 | TMDB, MusicBrainz, StashDB | catalogs | |
 | Email, Discord, webhooks | notifications | |
 
@@ -263,7 +263,7 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 <details>
 <summary><a id="roadmap"></a><b>Roadmap</b>: Audiobookshelf next, then what you vote for</summary>
 
-Next: **podcasts and audiobooks ([Audiobookshelf](https://github.com/bitoxo/starr/issues/12))**: requests and accounts, like the other services.
+Next: **podcast and audiobook requests ([Audiobookshelf](https://github.com/bitoxo/starr/issues/12))**: its libraries and accounts are in, requests follow like for the other services.
 
 Then, in the order you vote for them: more UI languages · request quotas · more personal settings · "Open in" your own app (Infuse, Arpeggi, …) · quick trailers · kids accounts · a richer listening profile · your own logo and colours · announcements to members · a nerd corner with uptimes and read-only SQL · a second music metadata source · an iOS app · opt-in AI: requests from listening history, a monthly "new for you" letter.
 

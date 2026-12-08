@@ -313,11 +313,14 @@ function PasswordDialog({ asking, onClose }: { asking: Asking | null; onClose: (
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            {asking?.kind === 'switch' && asking.service.passwordChangeSignsOut && (
-              <p className="chip rounded-card px-4 py-3 text-sm [--chip:var(--color-warn)]">
-                {t('services.switchSignsOut', { name })}
-              </p>
-            )}
+            {asking?.kind === 'switch' &&
+              (asking.service.passwordChangeSignsOut ? (
+                <p className="chip rounded-card px-4 py-3 text-sm [--chip:var(--color-warn)]">
+                  {t('services.switchSignsOut', { name })}
+                </p>
+              ) : (
+                <p className="text-sm text-text-2">{t('services.switchKeepsSessions', { name })}</p>
+              ))}
             {errors.root?.message && <ErrorNotice>{errors.root.message}</ErrorNotice>}
             <FormField
               label={t('services.password')}

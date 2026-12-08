@@ -234,7 +234,8 @@ async fn still_owned(
         .any(|a| a.remote_id == remote_id && a.ignored_at.is_none() && !a.privileged))
 }
 
-/// The accounts adapter of instance `instance`.
+/// The accounts adapter of instance `instance`, if Starr may write there
+/// now ([`AnyAccounts::ready`]).
 pub(crate) async fn open(
     db: &Database,
     openers: Openers<'_>,
@@ -250,12 +251,16 @@ pub(crate) async fn open(
         Ok((_, client)) => client,
         Err(failure) => return Ok(Err(NotExecuted::Unavailable(failure))),
     };
-    Ok(AnyAccounts::new(&conn.adapter_type, client).ok_or_else(|| {
-        NotExecuted::Unavailable(Failure::starr(
+    let Some(adapter) = AnyAccounts::new(&conn.adapter_type, client) else {
+        return Ok(Err(NotExecuted::Unavailable(Failure::starr(
             "unsupported",
             "this service type has no accounts".to_owned(),
-        ))
-    }))
+        ))));
+    };
+    if let Err(failure) = adapter.ready().await {
+        return Ok(Err(NotExecuted::Unavailable(failure)));
+    }
+    Ok(Ok(adapter))
 }
 
 /// Execute the executable steps of `plan` on instance `instance`

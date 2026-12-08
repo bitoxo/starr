@@ -1,0 +1,28 @@
+{
+  "bookmarks": [],
+  "createdAt": 1796731162826,
+  "email": null,
+  "hasOpenIDLink": false,
+  "id": "25c09a5a-b7e6-416a-b7c6-2ba3674a66e3",
+  "isActive": true,
+  "isLocked": false,
+  "itemTagsSelected": [],
+  "lastSeen": null,
+  "librariesAccessible": [],
+  "mediaProgress": [],
+  "permissions": {
+    "accessAllLibraries": true,
+    "accessAllTags": true,
+    "accessExplicitContent": true,
+    "createEreader": true,
+    "delete": false,
+    "download": true,
+    "selectedTagsNotAccessible": false,
+    "update": true,
+    "upload": true
+  },
+  "seriesHideFromContinueListening": [],
+  "token": "<redacted>",
+  "type": "admin",
+  "username": "starr"
+}

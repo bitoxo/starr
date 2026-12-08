@@ -2799,12 +2799,6 @@ export interface components {
       entries: components['schemas']['PlanEntryDto'][]
       /** @description Names exactly this plan; confirming it sends it back. */
       fingerprint?: string | null
-      /**
-       * @description Starr does not write accounts on this service yet (Audiobookshelf):
-       *     the plan is shown, but confirming it is refused
-       *     (`accounts.read_only`).
-       */
-      readOnly: boolean
       /** Format: int64 */
       serviceId: number
       /** @description Whether account writes are on and what the next run does. */
@@ -4257,12 +4251,6 @@ export interface components {
        * @description When the stored plan was computed; absent: none yet.
        */
       plannedAt?: string | null
-      /**
-       * @description Starr reads and plans the accounts here but does not write them yet
-       *     (Audiobookshelf): decisions are kept, account writes cannot go
-       *     live.
-       */
-      readOnly: boolean
       scanComplete?: boolean | null
       /** Format: date-time */
       scannedAt?: string | null
@@ -13242,7 +13230,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `accounts.unsupported`, `accounts.read_only` (Starr does not write accounts on this service yet: Audiobookshelf), `accounts.plan_incomplete`, `accounts.plan_stale` (older than an hour; scan again) */
+      /** @description `accounts.unsupported`, `accounts.key_not_admin` (the last check found the key's user is no admin there), `accounts.key_rights_missing` (the last check found the key's user cannot see every library, tag or explicit item; Audiobookshelf), `accounts.plan_incomplete`, `accounts.plan_stale` (older than an hour; scan again) */
       422: {
         headers: {
           [name: string]: unknown

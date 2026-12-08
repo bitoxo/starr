@@ -11,6 +11,7 @@
 
 pub mod account_writes;
 pub mod accounts;
+pub mod audiobookshelf;
 pub mod library;
 pub mod media_server;
 pub mod navidrome;

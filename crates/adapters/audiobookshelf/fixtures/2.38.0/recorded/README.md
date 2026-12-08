@@ -47,3 +47,33 @@ passwords were random and never stored.
 | `me_starr.json` | `GET /api/me` with the key of `starr`, the same container as `users.json` |
 
 Files holding a non-JSON answer are wrapped as `{"status", "body"}`.
+
+Write answers (`writes/`) were recorded on 2026-12-08 from a third disposable
+container of the same image, removed afterwards, set up headless with three
+empty libraries (`Podcasts`, `Audiobooks`, `Kids`; `libraries_accounts.json`)
+and only placeholder users: `root`, the key's admin `starr` (every right),
+`alice`, `ALICE` and `dora`. All passwords were random and never stored;
+every `token` is redacted as above.
+
+| File | Request |
+| --- | --- |
+| `libraries_accounts.json`, `me_starr_accounts.json` | `GET /api/libraries`, `GET /api/me` |
+| `create_alice.json` | `POST /api/users {username, password, type: "user", isActive: false, permissions: {accessAllLibraries: false, librariesAccessible: [<podcasts>]}}` |
+| `user_alice_created.json` | `GET /api/users/<alice>` right after |
+| `patch_alice_activate.json` | `PATCH {isActive: true}` |
+| `patch_alice_libraries_top_level.json` | `PATCH {librariesAccessible: [...]}` outside `permissions`: 200, nothing changed |
+| `patch_alice_libraries.json` | `PATCH {permissions: {accessAllLibraries: false, librariesAccessible: [<podcasts>, <audiobooks>]}}` |
+| `patch_alice_unknown_library.json` | the same with an unknown library ID: accepted |
+| `patch_alice_empty_password.json` | `PATCH {password: ""}`: 200, the old password still logs in |
+| `patch_alice_password.json` | `PATCH {password}` |
+| `patch_alice_suspend.json` | `PATCH {isActive: false}` |
+| `patch_alice_is_locked.json` | `PATCH {isLocked: true}`: 200, `isLocked` stays false |
+| `user_dora_locked.json` | `GET /api/users/<dora>` after setting `isLocked` in the database |
+| `create_case_variant.json` | `POST /api/users` for `ALICE` while `alice` exists: created |
+| `create_name_taken.json` | `POST /api/users` for `alice` again: HTTP 400 |
+| `users_after_create.json` | `GET /api/users` |
+| `patch_root.json`, `delete_root.json` | `PATCH`/`DELETE` root with the admin key: HTTP 403 |
+| `delete_self.json` | `DELETE` the key's own user: HTTP 400 |
+| `patch_unknown.json`, `delete_unknown.json` | unknown ID: HTTP 404 |
+| `delete_case_variant.json`, `delete_alice.json` | `DELETE /api/users/<id>` |
+| `user_alice_deleted.json` | `GET` after the delete: HTTP 404 |

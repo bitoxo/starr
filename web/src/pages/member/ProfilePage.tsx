@@ -264,15 +264,20 @@ function PasswordForm() {
     }
   })
   // Say which services sign the member's devices out.
-  const signsOut = (useMyServices().data?.services ?? [])
-    .filter((s) => s.usesStarrPassword && s.passwordChangeSignsOut)
-    .map((s) => s.name)
+  const starrPassword = (useMyServices().data?.services ?? []).filter((s) => s.usesStarrPassword)
+  const signsOut = starrPassword.filter((s) => s.passwordChangeSignsOut).map((s) => s.name)
+  const keepsSessions = starrPassword.filter((s) => !s.passwordChangeSignsOut).map((s) => s.name)
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4 sm:max-w-sm">
       {change.isError && <ErrorNotice>{errorMessage(change.error)}</ErrorNotice>}
       {signsOut.length > 0 && (
         <p className="chip rounded-card px-4 py-3 text-sm [--chip:var(--color-warn)]">
           {t('profile.passwordServices', { names: signsOut.join(', ') })}
+        </p>
+      )}
+      {keepsSessions.length > 0 && (
+        <p className="text-sm text-text-2">
+          {t('profile.passwordKeepsSessions', { names: keepsSessions.join(', ') })}
         </p>
       )}
       <FormField

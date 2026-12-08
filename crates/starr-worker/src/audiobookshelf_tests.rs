@@ -1,9 +1,8 @@
-//! Audiobookshelf accounts in the worker, read half: against a local replay
-//! of the recorded 2.38.0 answers (never a real Audiobookshelf). The scan
-//! stores every user with privileged and enabled flags and Starr's own
-//! service user; the planner sees a case variant as the name taken; and
-//! nothing is ever written to Audiobookshelf, not even with the writes
-//! forced live in the database.
+//! Audiobookshelf accounts in the worker, reads and plans: against a local
+//! replay of the recorded 2.38.0 answers (never a real Audiobookshelf). The
+//! scan stores every user with privileged and enabled flags and Starr's own
+//! service user; the planner sees a case variant as the name taken. Writes:
+//! `audiobookshelf_writes_tests`.
 #![allow(clippy::unwrap_used)]
 
 use chrono::Utc;
@@ -13,7 +12,6 @@ use starr_core::jobs::{JobKind, Report};
 use starr_core::members::{Category, Entitlement, RequestMode};
 use starr_core::provisioning::{Action, Conflict, Plan, State};
 use starr_db::Database;
-use starr_db::account_writes::ConfirmOutcome;
 use starr_db::members::NewMember;
 use starr_db::service_accounts::DecisionChange;
 use starr_db::services::{NewServiceInstance, StoredCredential};
@@ -402,57 +400,4 @@ async fn an_unreadable_reply_fails_the_scan_and_keeps_every_account() {
         rows.iter()
             .all(|r| r.missing_runs == 0 && r.gone_since.is_none())
     );
-}
-
-/// Even with the writes forced live in the database (the API refuses to go
-/// live for Audiobookshelf), a planned create and a suspension write
-/// nothing: Starr has no write path to Audiobookshelf yet.
-#[tokio::test]
-async fn no_write_reaches_audiobookshelf_even_when_forced_live() {
-    let abs = setup().await;
-    let users = users();
-    let eve = abs.member("eve").await;
-    let bob = abs.member("bob").await;
-    abs.decide(eve, DecisionChange::Create).await;
-    abs.decide(
-        bob,
-        DecisionChange::Link {
-            remote_id: &id_of(&users, "bob"),
-        },
-    )
-    .await;
-    abs.db.suspend_member(bob).await.unwrap();
-    abs.run(JobKind::AccountsReconcile).await;
-    let fp = abs
-        .db
-        .account_plan(abs.id)
-        .await
-        .unwrap()
-        .unwrap()
-        .fingerprint;
-    let outcome = abs
-        .db
-        .confirm_account_plan(abs.id, &fp, "root", Utc::now())
-        .await
-        .unwrap();
-    assert!(
-        matches!(outcome, Some(ConfirmOutcome::Confirmed { .. })),
-        "{outcome:?}"
-    );
-    abs.run(JobKind::AccountsReconcile).await;
-    abs.run(JobKind::AccountsPassword).await;
-    assert_eq!(abs.writes().await, Vec::<String>::new());
-    // Nothing the service sent is stored with a token.
-    let rows: Vec<(String,)> = sqlx::query_as(
-        "SELECT username || coalesce(libraries, '') FROM remote_account
-         UNION ALL SELECT plan FROM account_plan
-         UNION ALL SELECT coalesce(last_error_detail, '') FROM service_account
-         UNION ALL SELECT coalesce(report, '') FROM run",
-    )
-    .fetch_all(abs.db.pool())
-    .await
-    .unwrap();
-    for (text,) in rows {
-        assert!(!text.contains(TOKEN) && !text.contains("eyJ"), "{text}");
-    }
 }

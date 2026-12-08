@@ -305,7 +305,9 @@
       "plan_incomplete": "The plan rests on an incomplete scan; scan again first.",
       "plan_stale": "The plan is older than an hour. Scan again, then confirm the fresh plan.",
       "not_live": "Account writes for this server are not live.",
-      "totp_required": "Every active admin needs two-factor authentication before account writes can go live, resume or be approved."
+      "totp_required": "Every active admin needs two-factor authentication before account writes can go live, resume or be approved.",
+      "key_not_admin": "The server's API key does not belong to an admin user. Use an admin's key, check the server again, then confirm.",
+      "key_rights_missing": "The server's API key cannot access all libraries, all tags and explicit content. Allow them for its user, check the server again, then confirm."
     },
     "invitations": {
       "accounts_duplicate_service": "Name at most one account per server.",

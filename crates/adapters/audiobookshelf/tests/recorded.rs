@@ -505,8 +505,24 @@ async fn an_unknown_library_is_not_found() {
 
 #[test]
 fn the_fixtures_carry_no_token() {
-    for entry in std::fs::read_dir(RECORDED).unwrap() {
-        let path = entry.unwrap().path();
+    let mut dirs = vec![std::path::PathBuf::from(RECORDED)];
+    let mut files = Vec::new();
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                files.push(path);
+            }
+        }
+    }
+    assert!(
+        files
+            .iter()
+            .any(|f| f.starts_with(format!("{RECORDED}/writes")))
+    );
+    for path in files {
         let text = std::fs::read_to_string(&path).unwrap();
         // JWTs start with a base64 `{"`.
         assert!(!text.contains("eyJ"), "{}", path.display());
@@ -522,8 +538,9 @@ fn check_tokens(value: &Value, file: &str) {
         Value::Object(map) => {
             for (key, value) in map {
                 if key.to_ascii_lowercase().contains("token") {
+                    // `isOldToken` is a flag, no token.
                     assert!(
-                        value.is_null() || value == "<redacted>",
+                        value.is_null() || value.is_boolean() || value == "<redacted>",
                         "{file}: {key} = {value}"
                     );
                 }

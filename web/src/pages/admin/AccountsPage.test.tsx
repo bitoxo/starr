@@ -236,26 +236,24 @@ describe('Accounts', () => {
     expect(within(mia).queryByText(/locked with a random password/)).toBeNull()
   })
 
-  it('marks a server whose accounts are read-only and offers no way to go live', async () => {
+  it('explains what suspension and passwords do on Audiobookshelf, which can go live', async () => {
     const matrix = {
-      services: [{ ...MATRIX.services[0], name: 'Audiobookshelf', readOnly: true }],
+      services: [{ ...MATRIX.services[0], name: 'Shelf', adapterType: 'audiobookshelf' }],
       members: MATRIX.members,
     }
-    plan = { ...PLAN, readOnly: true }
     api.GET.mockImplementation((path: string) =>
       Promise.resolve(path === '/api/v1/accounts/matrix' ? ok(matrix) : routes(path)),
     )
     const { unmount } = renderWithProviders(<AccountsPage />, { path: '/admin/media/accounts' })
-    expect(await screen.findByText(/Audiobookshelf: accounts are read-only for now/)).toBeTruthy()
-    const table = await screen.findByRole('table')
-    expect(within(table).getByText('read-only for now')).toBeTruthy()
+    expect(
+      await screen.findByText(/Shelf: suspending a member locks their account out at once/),
+    ).toBeTruthy()
+    expect(screen.getByText(/explicit/)).toBeTruthy()
+    expect(screen.queryByText(/read-only/)).toBeNull()
     unmount()
 
     renderWithProviders(<AccountsPage />, { path: '/admin/media/accounts?service=2' })
-    expect(await screen.findByText(/Accounts on Kino are read-only for now/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Go live/ })).toBeNull()
-    // The plan itself is still shown.
-    expect(screen.getByText('Create “mia”')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /Go live/ })).toBeTruthy()
   })
 
   it("marks Starr's own account in a server's inventory", async () => {

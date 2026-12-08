@@ -156,6 +156,31 @@ describe('My services', () => {
     )
   })
 
+  it('says devices stay signed in where a password change ends no session', async () => {
+    api.GET.mockResolvedValue(
+      ok({
+        services: [
+          service({
+            serviceId: 4,
+            name: 'Shelf',
+            state: 'oldPassword',
+            usesStarrPassword: false,
+            passwordChangeSignsOut: false,
+          }),
+        ],
+      }),
+    )
+    renderWithProviders(<MyServicesPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Use my Starr password here' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Use your Starr password in Shelf?' })
+    expect(
+      within(dialog).getByText(
+        'Devices already signed in to Shelf stay signed in. Sign in with your Starr password on new devices.',
+      ),
+    ).toBeTruthy()
+    expect(within(dialog).queryByText(/will be signed out/)).toBeNull()
+  })
+
   it('gives focus back to the opener when the dialog closes', async () => {
     renderWithProviders(<MyServicesPage />)
     const opener = await screen.findByRole('button', { name: 'Use my Starr password here' })

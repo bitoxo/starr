@@ -74,6 +74,39 @@ describe('Profile', () => {
     expect(await screen.findByRole('heading', { name: 'By email' })).toBeTruthy()
   })
 
+  it('says which services sign devices out on a new password and which keep them', async () => {
+    const svc = (name: string, passwordChangeSignsOut: boolean) => ({
+      serviceId: name.length,
+      name,
+      state: 'ready',
+      username: null,
+      serverAddress: null,
+      usesStarrPassword: true,
+      passwordChangeSignsOut,
+      acceptsPassword: true,
+      lockedByStarr: false,
+    })
+    vi.mocked(api.GET).mockImplementation(((path: string) =>
+      path === '/api/v1/me/services'
+        ? Promise.resolve(ok({ services: [svc('Kino', true), svc('Shelf', false)] }))
+        : path === '/api/v1/me'
+          ? Promise.resolve(
+              ok({ username: 'anna', displayName: 'Anna', email: null, entitlements: [] }),
+            )
+          : new Promise(() => {})) as unknown as typeof api.GET)
+    renderAt('/profile')
+    expect(
+      await screen.findByText(
+        'Your new password also goes to Kino. Every device signed in there is signed out and needs the new password.',
+      ),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Your new password also goes to Shelf. Devices already signed in there stay signed in.',
+      ),
+    ).toBeTruthy()
+  })
+
   it('lists the categories the server names', async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) =>
       path === '/api/v1/me'

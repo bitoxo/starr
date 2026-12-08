@@ -10,8 +10,9 @@
 //!
 //! Every instance starts plan only (also after the upgrade); nothing is
 //! written until an admin confirms a complete plan at most an hour old.
-//! Instances whose accounts Starr only reads (Audiobookshelf) stay plan
-//! only: confirming is refused.
+//! An instance whose last check found its key not good enough for writes
+//! (no admin, or an Audiobookshelf admin without access to every library,
+//! tag and explicit content) cannot go live, resume or approve.
 //! Going live, resuming and approving are refused while an active admin
 //! has no TOTP.
 
@@ -193,7 +194,7 @@ pub struct ConfirmPlanRequest {
         (status = 200, body = AccountPlan),
         (status = 404, body = ErrorBody, description = "`services.not_found`"),
         (status = 409, body = ErrorBody, description = "`accounts.plan_changed` (the plan is not the one confirmed; look again), `accounts.totp_required` (an active admin has no TOTP; see `adminsWithoutTotp`)"),
-        (status = 422, body = ErrorBody, description = "`accounts.unsupported`, `accounts.read_only` (Starr does not write accounts on this service yet: Audiobookshelf), `accounts.plan_incomplete`, `accounts.plan_stale` (older than an hour; scan again)"),
+        (status = 422, body = ErrorBody, description = "`accounts.unsupported`, `accounts.key_not_admin` (the last check found the key's user is no admin there), `accounts.key_rights_missing` (the last check found the key's user cannot see every library, tag or explicit item; Audiobookshelf), `accounts.plan_incomplete`, `accounts.plan_stale` (older than an hour; scan again)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin), `auth.elevation_required`", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -207,9 +208,18 @@ pub async fn confirm_plan(
     common::require_elevation(&state, &admin.0)?;
     // 404/422 for unknown instances and ones without accounts.
     let current = service_plan(&state, id).await?;
-    // Accounts Starr only reads (Audiobookshelf) never go live.
-    if current.plan.read_only {
-        return Err(ApiError::Validation("accounts.read_only"));
+    // A key that cannot see or manage everything never goes live: its
+    // listings would look complete while they are not.
+    if let Some(code) = key_not_good_enough(&state, id).await? {
+        common::audit(
+            &state,
+            &admin.0.subject,
+            "accounts.confirm_refused",
+            Some(&current.service_name),
+            Some(json!({ "serviceId": id, "reason": code.trim_start_matches("accounts.") })),
+        )
+        .await?;
+        return Err(ApiError::Validation(code));
     }
     let missing = admins_without_totp(&state).await?;
     if !missing.is_empty() {
@@ -264,6 +274,21 @@ pub async fn confirm_plan(
     .await?;
     accounts_changed(&state).await?;
     Ok(Json(service_plan(&state, id).await?.plan))
+}
+
+/// The refusal code when the instance's last check found its key not good
+/// enough for account writes (`key_not_admin`, `key_rights_missing`).
+async fn key_not_good_enough(state: &AppState, id: i64) -> Result<Option<&'static str>, ApiError> {
+    let service = state
+        .db
+        .get_service(id)
+        .await?
+        .ok_or(ApiError::NotFound("services.not_found"))?;
+    Ok(match service.last_error.as_deref() {
+        Some(starr_worker::CODE_KEY_NOT_ADMIN) => Some("accounts.key_not_admin"),
+        Some(starr_worker::CODE_KEY_RIGHTS_MISSING) => Some("accounts.key_rights_missing"),
+        _ => None,
+    })
 }
 
 /// Pause the account writes of a live instance: plans keep being computed
@@ -465,22 +490,13 @@ pub(crate) async fn account_attention(state: &AppState) -> Result<AccountAttenti
             continue;
         };
         let accounts = state.db.remote_accounts(id).await?;
-        let read_only = state
-            .db
-            .get_service(id)
-            .await?
-            .is_none_or(|s| !starr_worker::adapters::writes_accounts(&s.adapter_type));
         for entry in &plan.entries {
             let Some(username) = usernames.get(&entry.member_id) else {
                 continue;
             };
             let at = (id, name.as_str(), username.as_str());
             conflicts.extend(conflict_of(at, entry, &accounts));
-            // No live run ever undoes a deviation where Starr only reads
-            // the accounts (Audiobookshelf): nothing to warn about.
-            if !read_only {
-                deviations.extend(deviation_of(at, entry));
-            }
+            deviations.extend(deviation_of(at, entry));
         }
         held.extend(held_plan_of(state, (id, name), &writes, &stored, &plan, now).await?);
     }
