@@ -9855,7 +9855,13 @@ export interface operations {
   }
   trigger_job: {
     parameters: {
-      query?: never
+      query?: {
+        /**
+         * @description Run for this service instance only (`accounts.scan` and
+         *     `inventory.sync`); without it every instance.
+         */
+        instanceId?: number
+      }
       header?: never
       path: {
         /** @description Job kind, e.g. `system.housekeeping` */
@@ -9891,8 +9897,17 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `jobs.unknown_kind` */
+      /** @description `jobs.unknown_kind`, `services.not_found` (no instance `instanceId`) */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `jobs.instance_unsupported` (the kind runs for every instance only) */
+      422: {
         headers: {
           [name: string]: unknown
         }

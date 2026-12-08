@@ -686,3 +686,43 @@ async fn a_scan_queues_reconcile_and_plans_go_with_their_role() {
     assert!(matches!(report.expectation(), Expectation::NotApplicable));
     assert_eq!(db.account_plan(id).await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn a_scan_with_an_instance_id_reads_only_that_instance() {
+    let db = Database::open_in_memory().await.unwrap();
+    let (one, two) = (fake_jellyfin().await, fake_jellyfin().await);
+    let jobs = SystemJobs::new(CredentialKey::ephemeral());
+    let first = add(&db, &jobs, "jellyfin", &one.server.uri(), KEY).await;
+    let second = add(&db, &jobs, "jellyfin", &two.server.uri(), KEY).await;
+    watch_in(&db, first).await;
+    watch_in(&db, second).await;
+    let scoped = |payload: Value| JobContext {
+        db: db.clone(),
+        payload,
+        cancel: CancellationToken::new(),
+    };
+
+    let report = jobs
+        .run(
+            JobKind::AccountsScan,
+            scoped(json!({ "instanceId": second })),
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.items().len(), 1, "{report:?}");
+    assert_eq!(db.remote_accounts(first).await.unwrap().len(), 0);
+    assert_eq!(db.remote_accounts(second).await.unwrap().len(), 7);
+    assert!(one.server.received_requests().await.unwrap().is_empty());
+
+    // An instance that watches nowhere is not read; a malformed id fails.
+    let report = jobs
+        .run(JobKind::AccountsScan, scoped(json!({ "instanceId": 4242 })))
+        .await
+        .unwrap();
+    assert_eq!(report.items(), &[]);
+    assert!(
+        jobs.run(JobKind::AccountsScan, scoped(json!({ "instanceId": "x" })))
+            .await
+            .is_err()
+    );
+}

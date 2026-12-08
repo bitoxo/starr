@@ -238,13 +238,16 @@ function LibraryDialog({
               size="sm"
               disabled={scan.isPending || scanSince !== null || types === undefined}
               onClick={() =>
-                scan.mutate(withAccounts ?? true, {
-                  onSuccess: () => {
-                    setScanSince(new Date().toISOString())
-                    toast(t('categories.libraries.scanQueued'))
+                scan.mutate(
+                  { serviceId: consumer.serviceId, withAccounts: withAccounts ?? true },
+                  {
+                    onSuccess: () => {
+                      setScanSince(new Date().toISOString())
+                      toast(t('categories.libraries.scanQueued'))
+                    },
+                    onError: (error) => toast.error(errorMessage(error)),
                   },
-                  onError: (error) => toast.error(errorMessage(error)),
-                })
+                )
               }
             >
               <RefreshCwIcon aria-hidden />

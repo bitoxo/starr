@@ -219,7 +219,7 @@ describe('CategoriesPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Scan again' }))
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith('/api/v1/jobs/{kind}/trigger', {
-        params: { path: { kind: 'inventory.sync' } },
+        params: { path: { kind: 'inventory.sync' }, query: { instanceId: 5 } },
       }),
     )
   })
