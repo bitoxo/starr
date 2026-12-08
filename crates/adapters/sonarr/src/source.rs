@@ -119,9 +119,12 @@ fn season_progress(
 fn tvdb_id(key: NaturalKey) -> Result<u32, AdapterError> {
     match key {
         NaturalKey::TvdbSeries(id) => Ok(id),
-        NaturalKey::TmdbMovie(_) | NaturalKey::MbArtist(_) | NaturalKey::StashScene(_) => Err(
-            AdapterError::Rejected(format!("Sonarr keeps series by TVDB ID, not {key}")),
-        ),
+        NaturalKey::TmdbMovie(_)
+        | NaturalKey::MbArtist(_)
+        | NaturalKey::StashScene(_)
+        | NaturalKey::ItunesPodcast(_) => Err(AdapterError::Rejected(format!(
+            "Sonarr keeps series by TVDB ID, not {key}"
+        ))),
     }
 }
 

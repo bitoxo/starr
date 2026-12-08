@@ -1777,6 +1777,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/podcasts/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * A podcast from the directory with whether it is in a podcasts library.
+     *     Side effect: opening it records it in the shared catalog cache.
+     */
+    get: operations['podcast_details']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/private': {
     parameters: {
       query?: never
@@ -3248,14 +3268,17 @@ export interface components {
      */
     AttentionSection: 'decide' | 'fix' | 'paused' | 'setup'
     /** @enum {string} */
-    AttributedData: 'watch_providers' | 'genres'
+    AttributedData: 'watch_providers' | 'genres' | 'podcast_directory'
     /**
      * @description Data that must be credited where it is shown: watch providers
      *     (`JustWatch`, TMDB terms) and `MusicBrainz` genres (CC
      *     BY-NC-SA).
      */
     Attribution: {
-      /** @description What is credited: `watch_providers` or `genres`. */
+      /**
+       * @description What is credited: `watch_providers`, `genres` or
+       *     `podcast_directory`.
+       */
       data: components['schemas']['AttributedData']
       /** @description The licence of the data, where it has one. */
       licence?: string | null
@@ -4284,7 +4307,7 @@ export interface components {
      *     music has its request flow.
      * @enum {string}
      */
-    MediaKind: 'movie' | 'series' | 'artist' | 'album' | 'scene'
+    MediaKind: 'movie' | 'series' | 'artist' | 'album' | 'scene' | 'podcast'
     /** @description One instance in a member's plan. */
     MemberAccountPlan: {
       cell: components['schemas']['AccountCell']
@@ -4742,6 +4765,39 @@ export interface components {
       /** @description `create`: the name the account gets. */
       username?: string | null
     }
+    /** @description A podcast as its page shows it. */
+    PodcastDetails: {
+      /** @description Credits for what is shown (the directory's data and artwork). */
+      attributions: components['schemas']['Attribution'][]
+      /** @description Who publishes it, as the directory names them. */
+      author: string
+      category: components['schemas']['Category']
+      /**
+       * Format: int32
+       * @description Episodes the directory lists.
+       */
+      episodeCount?: number | null
+      /** @description The directory marks it explicit. */
+      explicit: boolean
+      /** @description Genre names as the directory files it (without "Podcasts"). */
+      genres: string[]
+      /** @description The iTunes id, as in `TitleCard.id`. */
+      id: string
+      /** @description In a library mapped to podcasts (Audiobookshelf). */
+      inLibrary: boolean
+      /** @description Where it can be opened (consume services with a public URL). */
+      openIn: components['schemas']['OpenInLink'][]
+      /** @description Artwork reference for `/api/v1/images/itunes/{size}/{ref}`. */
+      poster?: string | null
+      /**
+       * Format: date
+       * @description The newest episode's date.
+       */
+      releaseDate?: string | null
+      /** @description The podcast's Apple Podcasts page (https on `apple.com` only). */
+      storeUrl?: string | null
+      title: string
+    }
     /** @description An existing account an invitation names. */
     PresetAccountDto: {
       /** @description The service's account ID. */
@@ -5049,10 +5105,15 @@ export interface components {
      * @description Which titles are relevant for a category. Empty lists mean no
      *     restriction. Movie and series catalogs (TMDB) use the language,
      *     region, provider and genre fields; music catalogs (`MusicBrainz`) only
-     *     the release types. A field the catalog does not use is refused with
+     *     the release types; podcast directories (iTunes) only the country. A field the catalog does not use is refused with
      *     `validation.relevance_not_offered`.
      */
     Relevance: {
+      /**
+       * @description Podcasts: the Apple storefront (ISO 3166-1) whose charts and search
+       *     the category shows (default `US`).
+       */
+      country?: string | null
       /** @description Genre ids to hide. */
       excludedGenres?: number[]
       /**
@@ -5687,7 +5748,7 @@ export interface components {
     }
     /** @description A title in a list or search result, with the member's view of it. */
     TitleCard: {
-      /** @description Albums: the artist credit (e.g. `A & B`). */
+      /** @description Albums: the artist credit (e.g. `A & B`); podcasts: the author. */
       artist?: string | null
       /** @description Backdrop file for the image proxy (movies, series). */
       backdrop?: string | null
@@ -5709,8 +5770,9 @@ export interface components {
       /**
        * @description Image reference for the proxy: a TMDB file for
        *     `/api/v1/images/tmdb/{size}/{ref}` (movies, series) or a release
-       *     group MBID for `/api/v1/images/caa/{size}/{ref}` (albums). Albums
-       *     without a cover answer 404 there.
+       *     group MBID for `/api/v1/images/caa/{size}/{ref}` (albums), or an
+       *     artwork reference for `/api/v1/images/itunes/{size}/{ref}`
+       *     (podcasts). Albums without a cover answer 404 there.
        */
       poster?: string | null
       /**
@@ -8830,7 +8892,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `categories.no_request_flow`, `categories.not_a_catalog`, `validation.relevance_language`, `validation.relevance_release_region`, `validation.relevance_provider_region`, `validation.relevance_provider`, `validation.relevance_genre`, `validation.relevance_too_many`, `validation.relevance_not_offered` (a field the catalog does not use) */
+      /** @description `categories.no_request_flow`, `categories.not_a_catalog`, `validation.relevance_language`, `validation.relevance_release_region`, `validation.relevance_provider_region`, `validation.relevance_provider`, `validation.relevance_genre`, `validation.relevance_too_many`, `validation.relevance_country` (podcasts: not a storefront of the directory), `validation.relevance_not_offered` (a field the catalog does not use) */
       422: {
         headers: {
           [name: string]: unknown
@@ -9513,11 +9575,11 @@ export interface operations {
       query?: never
       header?: never
       path: {
-        /** @description Image source: `tmdb`, `caa` (Cover Art Archive) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`) */
+        /** @description Image source: `tmdb`, `caa` (Cover Art Archive), `itunes` (podcast artwork from Apple's CDN) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`) */
         source: string
-        /** @description Image size of the source; TMDB: from its configuration, e.g. `w500`; CAA: `250`, `500` or `1200`; StashDB: `300`, `600` or `1280` */
+        /** @description Image size of the source; TMDB: from its configuration, e.g. `w500`; CAA and iTunes: `250`, `500` or `1200`; StashDB: `300`, `600` or `1280` */
         size: string
-        /** @description Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; StashDB: image UUID in lower case */
+        /** @description Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; iTunes: the artwork reference of a podcast's `poster` (after `itunes:`); StashDB: image UUID in lower case */
         ref: string
       }
       cookie?: never
@@ -11386,6 +11448,72 @@ export interface operations {
       }
     }
   }
+  podcast_details: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The podcast's iTunes id, as in `TitleCard.id` */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PodcastDetails']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.unavailable` (not entitled to podcasts, or Discover not ready), `catalog.not_found` (no podcast with that id) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `catalog.unavailable` (also while the directory asks Starr to slow down) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
   private_area: {
     parameters: {
       query?: never
@@ -12247,7 +12375,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `requests.category_not_ready`, `requests.already_requested`, `requests.already_available` (with `follow`, the series or artist is followed even then) */
+      /** @description `requests.category_not_ready` (also for `kind=podcast`: podcasts have no requests yet), `requests.already_requested`, `requests.already_available` (with `follow`, the series or artist is followed even then) */
       409: {
         headers: {
           [name: string]: unknown
@@ -12866,7 +12994,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `services.name_taken`, `services.musicbrainz_exists` (one MusicBrainz per Starr: its budget is per IP), `services.stashdb_exists` (one StashDB per Starr: its budget is per host) */
+      /** @description `services.name_taken`, `services.musicbrainz_exists` (one MusicBrainz per Starr: its budget is per IP), `services.stashdb_exists` (one StashDB per Starr: its budget is per host), `services.itunes_exists` (one iTunes directory per Starr: its budget is per IP) */
       409: {
         headers: {
           [name: string]: unknown

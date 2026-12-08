@@ -661,7 +661,7 @@ pub async fn get_service(
     request_body = CreateService,
     responses(
         (status = 202, body = ServiceWithCheck, description = "Stored; the check runs in the background"),
-        (status = 409, body = ErrorBody, description = "`services.name_taken`, `services.musicbrainz_exists` (one MusicBrainz per Starr: its budget is per IP), `services.stashdb_exists` (one StashDB per Starr: its budget is per host)"),
+        (status = 409, body = ErrorBody, description = "`services.name_taken`, `services.musicbrainz_exists` (one MusicBrainz per Starr: its budget is per IP), `services.stashdb_exists` (one StashDB per Starr: its budget is per host), `services.itunes_exists` (one iTunes directory per Starr: its budget is per IP)"),
         (status = 422, body = ErrorBody, description = "`validation.adapter_type`, `validation.service_name`, `validation.base_url`, `validation.api_key` (missing, invalid, or given for a type that takes none), `validation.tmdb_read_token` (a TMDB v3 API key instead of the read access token), `validation.tmdb_base_url` (a TMDB URL with a path), `validation.public_url` (invalid, or the type builds no links), `validation.api_key_refused` (StashDB refused the key), `validation.stashdb_not_read_only` (the StashDB account can do more than read)"),
         (status = 503, body = ErrorBody, description = "`services.secrets_unavailable` (worker has not initialised the key yet), `services.check_unavailable` (StashDB could not be asked to check the key)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
@@ -699,6 +699,17 @@ pub async fn create_service(
         return Err(ApiError::Conflict("services.musicbrainz_exists"));
     }
     refuse_second_stashdb(&state, descriptor.type_id).await?;
+    // The iTunes directory's budget is per source IP too.
+    if descriptor.type_id == starr_adapter_itunes::DESCRIPTOR.type_id
+        && state
+            .db
+            .list_services()
+            .await?
+            .iter()
+            .any(|s| s.adapter_type == descriptor.type_id)
+    {
+        return Err(ApiError::Conflict("services.itunes_exists"));
+    }
     if descriptor.type_id == starr_adapter_stashdb::DESCRIPTOR.type_id {
         check_stashdb_key(&state, &base_url, &api_key).await?;
     }

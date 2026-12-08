@@ -15,6 +15,7 @@ import {
   MailIcon,
   MegaphoneIcon,
   MusicIcon,
+  PodcastIcon,
   SearchIcon,
   ServerIcon,
   ShieldIcon,
@@ -53,10 +54,11 @@ export function isActive(entry: NavEntry, pathname: string): boolean {
   return !entry.end && pathname.startsWith(`${entry.to}/`)
 }
 
-const CATEGORY_ICON: Record<'movies' | 'series' | 'music', LucideIcon> = {
+const CATEGORY_ICON: Record<'movies' | 'series' | 'music' | 'podcasts', LucideIcon> = {
   movies: FilmIcon,
   series: TvIcon,
   music: MusicIcon,
+  podcasts: PodcastIcon,
 }
 
 export type BrowseCategory = keyof typeof CATEGORY_ICON

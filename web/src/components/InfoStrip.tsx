@@ -2,7 +2,7 @@ import { PlayIcon } from 'lucide-react'
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { categoryOfKind, coverImage, isMusic, tmdbImage } from '@/api/categories'
+import { categoryOfKind, isSquare, squareImage, tmdbImage } from '@/api/categories'
 import { type TitleCard, useOpenIn } from '@/api/discover'
 import { CoverFallback } from '@/components/CoverFallback'
 import { QuickRequest } from '@/components/QuickRequest'
@@ -33,8 +33,8 @@ export function InfoStrip({
   const image = card.backdrop
     ? tmdbImage(card.backdrop, 'w300')
     : card.poster
-      ? isMusic(card.kind)
-        ? coverImage(card.poster, '250')
+      ? isSquare(card.kind)
+        ? squareImage(card.kind, card.poster, '250')
         : tmdbImage(card.poster, 'w185')
       : null
   return (

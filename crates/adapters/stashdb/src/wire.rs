@@ -316,6 +316,7 @@ fn entry(item: CatalogRef, title: String) -> CatalogEntry {
         vote_count: 0,
         album: None,
         scene: None,
+        podcast: None,
     }
 }
 

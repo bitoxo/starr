@@ -77,7 +77,8 @@ function Licence({ href, children }: { href: string; children: string }) {
 /**
  * Where Starr's catalog data comes from and under which terms: TMDB's notice and logo (less
  * prominent than Starr's own), JustWatch for streaming offers, MusicBrainz core data (CC0) and
- * genres (CC BY-NC-SA, displayed and cached only), ListenBrainz listens.
+ * genres (CC BY-NC-SA, displayed and cached only), ListenBrainz listens, Apple's podcast
+ * directory.
  */
 function Attribution() {
   const { t } = useTranslation('admin')
@@ -115,6 +116,9 @@ function Attribution() {
           <p>
             {t('settings.attribution.listenbrainzText')} <Licence href={CC0}>CC0 1.0</Licence>
           </p>
+        </li>
+        <li className="px-5 py-4">
+          <p>{t('settings.attribution.apple')}</p>
         </li>
       </ul>
     </Card>

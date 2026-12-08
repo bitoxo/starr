@@ -13,7 +13,8 @@
       "upcoming": "Upcoming",
       "on_services": "On your services",
       "top_rated": "Top rated",
-      "fresh_releases": "Fresh releases"
+      "fresh_releases": "Fresh releases",
+      "top_podcasts": "Top podcasts"
     },
     "listEmpty": "Nothing in this list right now.",
     "listError": "This list couldn't load.",
@@ -46,7 +47,8 @@
       "series": "Series",
       "artist": "Artist",
       "album": "Album",
-      "scene": "Scene"
+      "scene": "Scene",
+      "podcast": "Podcast"
     },
     "card": {
       "details": "Details",
@@ -61,7 +63,8 @@
       "certification": "Rated {{rating}}",
       "about": "About {{title}}",
       "stateIn": "{{state}} in {{service}}"
-    }
+    },
+    "browseOnly": "Browse what people listen to and see what is already in your library."
   },
   "categories": {
     "movies": "Movies",
@@ -75,7 +78,8 @@
     "tagline": {
       "movies": "What's trending, where it streams, and what's coming to cinemas.",
       "series": "New episodes, where they stream, and what starts soon.",
-      "music": "New records, the artists you follow, and genres worth a listen."
+      "music": "New records, the artists you follow, and genres worth a listen.",
+      "podcasts": "The most-listened podcasts, and which ones are already in your library."
     },
     "onThisPage": "On this page",
     "lane": "{{category}}: {{lane}}",
@@ -100,7 +104,8 @@
     "dateUnknown": "Date to be announced",
     "credit": {
       "genres": "Genres from {{source}} (CC BY-NC-SA)",
-      "providers": "Streaming data by {{source}}"
+      "providers": "Streaming data by {{source}}",
+      "podcasts": "Podcast directory data and artwork from {{source}}"
     },
     "grid": {
       "back": "{{category}}",
@@ -227,8 +232,8 @@
     }
   },
   "search": {
-    "label": "Search movies, series and music",
-    "placeholder": "Search movies, series and music",
+    "label": "Search movies, series, music and podcasts",
+    "placeholder": "Search movies, series, music and podcasts",
     "clear": "Clear search",
     "title": "Search",
     "resultsFor": "Results for “{{query}}”",
@@ -237,7 +242,8 @@
     "groups": {
       "video": "Movies and series",
       "artist": "Artists",
-      "album": "Albums"
+      "album": "Albums",
+      "podcast": "Podcasts"
     },
     "noResultsTitle": "No matches",
     "noResultsDescription": "Nothing found for “{{query}}”. Check the spelling or try the original title.",
@@ -251,6 +257,7 @@
     "filteredEmptyTitle_movies": "No movies for “{{query}}”",
     "filteredEmptyTitle_series": "No series for “{{query}}”",
     "filteredEmptyTitle_music": "No music for “{{query}}”",
+    "filteredEmptyTitle_podcasts": "No podcasts for “{{query}}”",
     "filteredEmptyMore": "Nothing in this category among the results loaded so far.",
     "loadMore": "Load more results"
   },
@@ -719,5 +726,18 @@
     "cancelled": "Scene request cancelled",
     "withdrawn": "Scene request withdrawn",
     "hidden": "Scene request hidden"
+  },
+  "podcast": {
+    "episodes_one": "{{number}} episode",
+    "episodes_other": "{{number}} episodes",
+    "explicit": "Explicit",
+    "notInLibrary": "Not in your library.",
+    "inLibraryNoLink": "In your library. Open it in your podcast app.",
+    "viewInApple": "View in Apple Podcasts",
+    "credit": "Podcast directory data and artwork from {{source}}",
+    "latestEpisode": "Latest episode",
+    "author": "Published by",
+    "episodesLabel": "Episodes",
+    "availability": "In your library"
   }
 }

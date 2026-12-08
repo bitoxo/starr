@@ -1,0 +1,98 @@
+//! The podcast page for members: what the podcast directory (iTunes) says
+//! about a podcast, a link to its Apple Podcasts page, and whether it is in
+//! a podcasts library (Audiobookshelf), matched by iTunes id or the hash of
+//! its feed URL; never by name. Podcasts have no requests yet.
+//!
+//! Details come from the podcasts category's default catalog in the web
+//! process and are recorded in the shared catalog (by iTunes id and feed
+//! hash; the feed URL itself is not kept or shown). Artwork is a reference
+//! for `/api/v1/images/itunes/{size}/{ref}`.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use chrono::NaiveDate;
+use serde::Serialize;
+use starr_core::catalog::MediaKind;
+use starr_core::members::Category;
+use utoipa::ToSchema;
+
+use super::catalog::file_name;
+use super::common::{CategoryDto, OpenInLink, open_in_links};
+use super::discover::{browsable, podcast_keys};
+use super::error::{ApiError, ErrorBody};
+use super::requests::{Record, record_title, title_ref_or_404};
+use super::title_facts::Attribution;
+use crate::AppState;
+use crate::auth::MemberSession;
+
+/// A podcast as its page shows it.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PodcastDetails {
+    /// The iTunes id, as in `TitleCard.id`.
+    id: String,
+    category: CategoryDto,
+    title: String,
+    /// Who publishes it, as the directory names them.
+    author: String,
+    /// Artwork reference for `/api/v1/images/itunes/{size}/{ref}`.
+    poster: Option<String>,
+    /// Genre names as the directory files it (without "Podcasts").
+    genres: Vec<String>,
+    /// Episodes the directory lists.
+    episode_count: Option<u32>,
+    /// The newest episode's date.
+    release_date: Option<NaiveDate>,
+    /// The directory marks it explicit.
+    explicit: bool,
+    /// The podcast's Apple Podcasts page (https on `apple.com` only).
+    store_url: Option<String>,
+    /// In a library mapped to podcasts (Audiobookshelf).
+    in_library: bool,
+    /// Where it can be opened (consume services with a public URL).
+    open_in: Vec<OpenInLink>,
+    /// Credits for what is shown (the directory's data and artwork).
+    attributions: Vec<Attribution>,
+}
+
+/// A podcast from the directory with whether it is in a podcasts library.
+/// Side effect: opening it records it in the shared catalog cache.
+#[utoipa::path(get, path = "/api/v1/podcasts/{id}", tag = "discover",
+    params(("id" = String, Path, description = "The podcast's iTunes id, as in `TitleCard.id`")),
+    responses(
+        (status = 200, body = PodcastDetails),
+        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to podcasts, or Discover not ready), `catalog.not_found` (no podcast with that id)"),
+        (status = 503, body = ErrorBody, description = "`catalog.unavailable` (also while the directory asks Starr to slow down)"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn podcast_details(
+    MemberSession(session): MemberSession,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<PodcastDetails>, ApiError> {
+    let title = title_ref_or_404(MediaKind::Podcast, &id)?;
+    browsable(&state, session.subject.id, Category::Podcasts).await?;
+    let (details, _) = record_title(&state, Category::Podcasts, &title, Record::IfStale).await?;
+    let entry = details.entry;
+    let keys = podcast_keys(&entry);
+    let in_library = !state.db.podcasts_present(&keys).await?.is_empty();
+    let open_in = open_in_links(state.db.podcast_links(&keys).await?);
+    let podcast = entry.podcast.unwrap_or_default();
+    Ok(Json(PodcastDetails {
+        id: title.id,
+        category: Category::Podcasts.into(),
+        title: entry.title,
+        author: podcast.author,
+        poster: file_name(entry.poster),
+        genres: podcast.genres,
+        episode_count: podcast.episode_count,
+        release_date: entry.release_date,
+        explicit: podcast.explicit,
+        store_url: podcast.store_url,
+        in_library,
+        open_in,
+        attributions: vec![Attribution::apple_podcasts()],
+    }))
+}

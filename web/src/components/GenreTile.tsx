@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
-import { coverImage, isMusic, tmdbImage } from '@/api/categories'
+import { isSquare, squareImage, tmdbImage } from '@/api/categories'
 import { type DiscoverCategory, type DiscoverGenre, useDiscoverList } from '@/api/discover'
 import { sampleCoverTint } from '@/lib/tint'
 import { cn } from '@/lib/utils'
@@ -45,10 +45,10 @@ export function GenreTile({
   const list = useDiscoverList(category.category, 'genre', { genre: genre.id }, { enabled: seen })
   const first = list.data?.pages[0]?.items.find((c) => c.poster)
   const [tint, setTint] = useState<string | null>(null)
-  const music = isMusic(category.kind)
+  const music = isSquare(category.kind)
   const src = first?.poster
     ? music
-      ? coverImage(first.poster, '250')
+      ? squareImage(category.kind, first.poster, '250')
       : tmdbImage(first.poster, 'w185')
     : null
   return (

@@ -186,6 +186,7 @@ mod tests {
                 ..AlbumFacts::default()
             }),
             scene: None,
+            podcast: None,
         }
     }
 

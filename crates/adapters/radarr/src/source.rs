@@ -46,9 +46,12 @@ impl Movie {
 fn tmdb_id(key: NaturalKey) -> Result<u32, AdapterError> {
     match key {
         NaturalKey::TmdbMovie(id) => Ok(id),
-        NaturalKey::TvdbSeries(_) | NaturalKey::MbArtist(_) | NaturalKey::StashScene(_) => Err(
-            AdapterError::Rejected(format!("Radarr keeps movies by TMDB ID, not {key}")),
-        ),
+        NaturalKey::TvdbSeries(_)
+        | NaturalKey::MbArtist(_)
+        | NaturalKey::StashScene(_)
+        | NaturalKey::ItunesPodcast(_) => Err(AdapterError::Rejected(format!(
+            "Radarr keeps movies by TMDB ID, not {key}"
+        ))),
     }
 }
 

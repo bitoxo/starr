@@ -7,9 +7,11 @@
 #    switched on (granted to the member; audiobooks preset in the invitation),
 #    and a Lidarr (unreachable, nothing is contacted) as the music source, a
 #    Navidrome (unreachable, a login credential) as its consume service, a
-#    Whisparr (unreachable) as the adult source and, written straight into the
-#    database after the current build stopped, adult scene requests (one
-#    waiting, one approved with its acquisition; neutral placeholders only).
+#    Whisparr (unreachable) as the adult source, the podcast directory
+#    (unreachable) as the podcasts catalog with a country and, written straight
+#    into the database after the current build stopped, adult scene requests
+#    (one waiting, one approved with its acquisition) and a podcast keyed by
+#    its iTunes id and feed hash (neutral placeholders only).
 # 2. Starts the previous release image on that data dir.
 # 3. Fatal: container healthy, health endpoint, admin and member login,
 #    /api/v1/auth/me, the category list with the music source and the
@@ -218,6 +220,23 @@ status=$(req PUT /categories/adult/source/settings "$admin_jar" '{}')
 expect 200 "$status" "save adult source settings"
 echo "Whisparr set as the adult source"
 
+# The Apple Podcasts directory as the podcasts catalog, with a country as its
+# relevance: a type and a catalog category older releases do not know. Points
+# nowhere: nothing is contacted.
+status=$(req POST /services "$admin_jar" \
+  '{"adapterType": "itunes", "name": "Rollback Podcasts", "baseUrl": "http://127.0.0.1:9"}')
+expect 202 "$status" "create the podcast directory"
+itunes_id=$(jq -r '.service.id' "$work/body")
+status=$(req POST /categories/podcasts/roles "$admin_jar" \
+  "$(jq -nc --argjson id "$itunes_id" '{kind: "catalog", serviceId: $id}')")
+expect 201 "$status" "set the podcast directory as podcasts catalog"
+itunes_role=$(jq -r --argjson id "$itunes_id" \
+  '.catalogs[] | select(.serviceId == $id) | .id' "$work/body")
+status=$(req PUT "/categories/podcasts/roles/$itunes_role/relevance" "$admin_jar" \
+  '{"originalLanguages": [], "providerRegion": null, "providers": [], "releaseRegion": null, "excludedGenres": [], "country": "GB"}')
+expect 200 "$status" "set the podcast country"
+echo "podcast directory set as the podcasts catalog (country GB)"
+
 log "stopping the current build"
 kill "$server_pid"
 wait "$server_pid" 2>/dev/null || true
@@ -228,7 +247,7 @@ ls "$data"
 # a scene keyed by its StashDB UUID, the member's waiting request and an
 # approved one with its acquisition at the Whisparr above. Written directly:
 # requesting through the API would need a StashDB, and nothing is contacted.
-log "adding adult scene requests"
+log "adding adult scene requests and a podcast"
 python3 - "$data/starr.db" "$member_user" "$whisparr_id" <<'PY'
 import sqlite3, sys
 
@@ -276,9 +295,23 @@ for n, (title, state) in enumerate([("Scene A", "pending_approval"), ("Scene B",
         " VALUES (?, ?, ?, 'member', ?)",
         (request, at, state, member),
     )
+# A podcast as the current build records it from the directory: kind
+# `podcast`, keyed by its iTunes id and its feed hash (placeholders).
+cur.execute(
+    "INSERT INTO catalog_item (kind, title, poster_path, metadata, metadata_source,"
+    " metadata_fetched_at, metadata_expires_at, created_at, updated_at)"
+    " VALUES ('podcast', 'Podcast A', 'itunes:is1-ssl~Podcasts~a.jpg',"
+    " '{\"author\":\"Publisher A\",\"episodeCount\":12}', 'itunes', ?, ?, ?, ?)",
+    (at, "2026-11-02T11:00:00.000Z", at, at),
+)
+item = cur.lastrowid
+cur.executemany(
+    "INSERT INTO catalog_key (catalog_item_id, scheme, value) VALUES (?, ?, ?)",
+    [(item, "itunes_podcast", "1000000001"), (item, "podcast_feed", "ab" * 32)],
+)
 con.commit()
 con.close()
-print("two adult scene requests added")
+print("two adult scene requests and a podcast added")
 PY
 
 # --- 2. previous release on the migrated database --------------------------

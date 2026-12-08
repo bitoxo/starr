@@ -61,7 +61,11 @@ impl PrivateKindDto {
             MediaKind::Scene => Some(Self::Scene),
             MediaKind::Performer => Some(Self::Performer),
             MediaKind::Studio => Some(Self::Studio),
-            MediaKind::Movie | MediaKind::Series | MediaKind::Artist | MediaKind::Album => None,
+            MediaKind::Movie
+            | MediaKind::Series
+            | MediaKind::Artist
+            | MediaKind::Album
+            | MediaKind::Podcast => None,
         }
     }
 }
@@ -365,7 +369,7 @@ pub(crate) async fn private_catalog(state: &AppState) -> Result<Option<StashDb>,
     }
     match open_catalog(state, role.service_instance_id).await? {
         AnyCatalog::StashDb(catalog) => Ok(Some(catalog)),
-        AnyCatalog::Tmdb(_) | AnyCatalog::MusicBrainz(_) => Ok(None),
+        AnyCatalog::Tmdb(_) | AnyCatalog::MusicBrainz(_) | AnyCatalog::Itunes(_) => Ok(None),
     }
 }
 

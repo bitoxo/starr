@@ -2,7 +2,7 @@
 //! come from the pure planner in `starr_core::inventory`; this module
 //! only stores and loads rows.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use starr_core::members::Category;
@@ -458,6 +458,95 @@ impl Database {
         }
         Ok(out)
     }
+
+    /// Which of the podcast inventory keys `keys` ([`podcast_keys`]) are
+    /// present in a library mapped to the podcasts category. Gone rows do
+    /// not count; without a podcasts consume role nothing is present.
+    pub async fn podcasts_present(&self, keys: &[String]) -> Result<BTreeSet<String>, DbError> {
+        if keys.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        let rows: Vec<(String,)> = sqlx::query_as(concat!(
+            "SELECT DISTINCT i.natural_key FROM inventory i
+             JOIN service_role r ON r.service_instance_id = i.service_instance_id
+                  AND r.kind = 'consume' AND r.category = 'podcasts'
+             WHERE i.kind = 'podcast' AND i.present_since IS NOT NULL
+               AND i.natural_key IN (SELECT value FROM json_each(?1))
+               AND ",
+            in_role_libraries!("r", "i")
+        ))
+        .bind(serde_json::to_string(keys)?)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows.into_iter().map(|(key,)| key).collect())
+    }
+
+    /// "Open in" targets of a podcast by its inventory keys
+    /// ([`podcast_keys`]): one per podcasts consume instance with a public
+    /// URL that has it in a mapped library.
+    pub async fn podcast_links(&self, keys: &[String]) -> Result<Vec<TitleLink>, DbError> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows: Vec<LinkRow> = sqlx::query_as(concat!(
+            "SELECT s.id, s.adapter_type, s.name, s.public_url,
+                    i.server_id, i.remote_id, min(i.natural_key)
+             FROM inventory i
+             JOIN service_role r ON r.service_instance_id = i.service_instance_id
+                  AND r.kind = 'consume' AND r.category = 'podcasts'
+             JOIN service_instance s ON s.id = i.service_instance_id
+             WHERE i.kind = 'podcast' AND i.present_since IS NOT NULL
+               AND s.public_url IS NOT NULL
+               AND i.natural_key IN (SELECT value FROM json_each(?1))
+               AND ",
+            in_role_libraries!("r", "i"),
+            " GROUP BY s.id ORDER BY s.name, s.id"
+        ))
+        .bind(serde_json::to_string(keys)?)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(
+                |(
+                    service_instance_id,
+                    adapter_type,
+                    service_name,
+                    web_url,
+                    server_id,
+                    remote_id,
+                    _,
+                )| {
+                    TitleLink {
+                        service_instance_id,
+                        adapter_type,
+                        service_name,
+                        web_url,
+                        server_id,
+                        remote_id,
+                    }
+                },
+            )
+            .collect())
+    }
+}
+
+/// The inventory keys a podcast can be stored under: `podcast:itunes:<id>`
+/// and `podcast:feed:<sha256>` (inventory keeps one per podcast, the
+/// iTunes id when Audiobookshelf knows it). A feed hash that is not 64
+/// lower-case hex digits gives no key.
+#[must_use]
+pub fn podcast_keys(itunes_id: Option<u64>, feed_hash: Option<&str>) -> Vec<String> {
+    let mut keys = Vec::with_capacity(2);
+    if let Some(id) = itunes_id.filter(|id| *id > 0) {
+        keys.push(format!("podcast:itunes:{id}"));
+    }
+    if let Some(hash) = feed_hash
+        .filter(|h| h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+    {
+        keys.push(format!("podcast:feed:{hash}"));
+    }
+    keys
 }
 
 /// The inventory key of an album: `album:mbrg:<uuid>`.
@@ -582,6 +671,130 @@ mod tests {
             ..item("podcast:itunes:2", "podcast")
         };
         assert!(db.store_inventory(id, &[counted]).await.is_err());
+    }
+
+    #[allow(clippy::too_many_lines)] // one presence story
+    #[tokio::test]
+    async fn podcasts_are_in_the_library_by_itunes_id_or_feed_hash() {
+        use crate::categories::NewRole;
+        use crate::services::NewServiceInstance;
+        use starr_core::adapters::Capability;
+        use starr_core::categories::RoleKind;
+        use starr_core::libraries::{ConsumeSettings, MappedLibrary};
+        use starr_core::members::Category;
+
+        let db = Database::open_in_memory().await.unwrap();
+        let abs = db
+            .create_service(
+                &NewServiceInstance {
+                    adapter_type: "audiobookshelf",
+                    name: "Shelf",
+                    base_url: "http://abs:80",
+                    public_url: Some("https://listen.example.com"),
+                    credential: &crate::services::StoredCredential {
+                        ciphertext: b"sealed".to_vec(),
+                        recipient: "age1test".to_owned(),
+                        class: starr_core::adapters::SecretClass::ServiceCredential,
+                    },
+                },
+                t0(),
+            )
+            .await
+            .unwrap()
+            .id;
+        let feed = "ab".repeat(32);
+        let podcast = |key: &str, remote: &str, library: &str| InventoryRow {
+            kind: "podcast".to_owned(),
+            tmdb_id: None,
+            tvdb_id: None,
+            imdb_id: None,
+            seasons: BTreeMap::new(),
+            remote_id: remote.to_owned(),
+            server_id: None,
+            library_ids: Some(vec![library.to_owned()]),
+            ..row(key)
+        };
+        db.store_inventory(
+            abs,
+            &[
+                podcast("podcast:itunes:1451109634", "p1", "pods"),
+                podcast(&format!("podcast:feed:{feed}"), "p2", "pods"),
+                podcast("podcast:itunes:7", "p3", "other"),
+                InventoryRow {
+                    present_since: None,
+                    gone_since: Some(t0()),
+                    ..podcast("podcast:itunes:8", "p4", "pods")
+                },
+            ],
+        )
+        .await
+        .unwrap();
+        let keys = |itunes: u64, feed: Option<&str>| podcast_keys(Some(itunes), feed);
+        // No podcasts consume role: nothing is in the library.
+        assert!(
+            db.podcasts_present(&keys(1_451_109_634, None))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        let role = db
+            .add_role(
+                &NewRole {
+                    category: Category::Podcasts,
+                    kind: RoleKind::Consume,
+                    service_instance_id: abs,
+                    offered: &[Capability::Libraries],
+                },
+                t0(),
+            )
+            .await
+            .unwrap();
+        db.set_consume_libraries(
+            role.id,
+            &ConsumeSettings {
+                libraries: vec![MappedLibrary {
+                    id: "pods".to_owned(),
+                    grant_id: "pods".to_owned(),
+                }],
+            },
+            t0(),
+        )
+        .await
+        .unwrap();
+
+        let present = |found: &[&str]| -> BTreeSet<String> {
+            found.iter().map(|k| (*k).to_owned()).collect()
+        };
+        // By iTunes id.
+        assert_eq!(
+            db.podcasts_present(&keys(1_451_109_634, None))
+                .await
+                .unwrap(),
+            present(&["podcast:itunes:1451109634"])
+        );
+        // By feed hash, when Audiobookshelf knows no iTunes id.
+        let by_feed = keys(99, Some(&feed));
+        assert_eq!(
+            db.podcasts_present(&by_feed).await.unwrap(),
+            present(&[&format!("podcast:feed:{feed}")])
+        );
+        // Not in a mapped library, gone, or unknown: absent.
+        for id in [7, 8, 9] {
+            assert!(
+                db.podcasts_present(&keys(id, None))
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+        // A malformed feed hash is no key at all.
+        assert_eq!(podcast_keys(None, Some("../x")), Vec::<String>::new());
+
+        let links = db.podcast_links(&by_feed).await.unwrap();
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].adapter_type, "audiobookshelf");
+        assert_eq!(links[0].remote_id, "p2");
+        assert_eq!(links[0].web_url, "https://listen.example.com");
     }
 
     #[tokio::test]

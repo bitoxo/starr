@@ -24,16 +24,16 @@ export function discographyGroups(
   ]).filter(([, items]) => items.length > 0)
 }
 
-export type SearchGroup = 'video' | 'artist' | 'album'
+export type SearchGroup = 'video' | 'artist' | 'album' | 'podcast'
 
 /**
- * Search results by kind: movies and series together, then artists, then albums. Empty groups are
- * left out.
+ * Search results by kind: movies and series together, then artists, then albums, then podcasts.
+ * Empty groups are left out.
  */
 export function searchGroups(cards: TitleCard[]): [SearchGroup, TitleCard[]][] {
   const groupOf = (card: TitleCard): SearchGroup =>
-    card.kind === 'artist' || card.kind === 'album' ? card.kind : 'video'
-  return (['video', 'artist', 'album'] as const)
+    card.kind === 'artist' || card.kind === 'album' || card.kind === 'podcast' ? card.kind : 'video'
+  return (['video', 'artist', 'album', 'podcast'] as const)
     .map((g): [SearchGroup, TitleCard[]] => [g, cards.filter((c) => groupOf(c) === g)])
     .filter(([, items]) => items.length > 0)
 }

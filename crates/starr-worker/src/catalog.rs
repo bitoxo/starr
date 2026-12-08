@@ -1,5 +1,5 @@
-//! Catalog access: the catalog adapter of a service instance (TMDB or
-//! `MusicBrainz`) over the instance's shared client, with responses cached
+//! Catalog access: the catalog adapter of a service instance (TMDB,
+//! `MusicBrainz`, `StashDB` or the iTunes podcast directory) over the instance's shared client, with responses cached
 //! in the `catalog_cache` table.
 //!
 //! Catalog read tokens are sealed to the web-held key, so [`CatalogAccess`]
@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use secrecy::SecretString;
+use starr_adapter_itunes::ITunes;
 use starr_adapter_kit::{BoxFuture, ClientPool, ResponseCache, ServiceClient};
 use starr_adapter_musicbrainz::{GENRES, MusicBrainz};
 use starr_adapter_stashdb::StashDb;
@@ -125,6 +126,8 @@ pub enum AnyCatalog {
     /// The private category's catalog: only ever opened by code paths
     /// behind the privacy gate.
     StashDb(StashDb),
+    /// The podcasts category's directory.
+    Itunes(ITunes),
 }
 
 impl Probe for AnyCatalog {
@@ -133,6 +136,7 @@ impl Probe for AnyCatalog {
             Self::Tmdb(c) => c.descriptor(),
             Self::MusicBrainz(c) => c.descriptor(),
             Self::StashDb(c) => c.descriptor(),
+            Self::Itunes(c) => c.descriptor(),
         }
     }
 
@@ -141,6 +145,7 @@ impl Probe for AnyCatalog {
             Self::Tmdb(c) => c.probe().await,
             Self::MusicBrainz(c) => c.probe().await,
             Self::StashDb(c) => c.probe().await,
+            Self::Itunes(c) => c.probe().await,
         }
     }
 }
@@ -151,6 +156,7 @@ impl Catalog for AnyCatalog {
             Self::Tmdb(c) => c.configuration().await,
             Self::MusicBrainz(c) => c.configuration().await,
             Self::StashDb(c) => c.configuration().await,
+            Self::Itunes(c) => c.configuration().await,
         }
     }
 
@@ -163,6 +169,7 @@ impl Catalog for AnyCatalog {
             Self::Tmdb(c) => c.providers(kind, region).await,
             Self::MusicBrainz(c) => c.providers(kind, region).await,
             Self::StashDb(c) => c.providers(kind, region).await,
+            Self::Itunes(c) => c.providers(kind, region).await,
         }
     }
 
@@ -171,6 +178,7 @@ impl Catalog for AnyCatalog {
             Self::Tmdb(c) => c.search(query).await,
             Self::MusicBrainz(c) => c.search(query).await,
             Self::StashDb(c) => c.search(query).await,
+            Self::Itunes(c) => c.search(query).await,
         }
     }
 
@@ -179,6 +187,7 @@ impl Catalog for AnyCatalog {
             Self::Tmdb(c) => c.list(query).await,
             Self::MusicBrainz(c) => c.list(query).await,
             Self::StashDb(c) => c.list(query).await,
+            Self::Itunes(c) => c.list(query).await,
         }
     }
 
@@ -191,6 +200,7 @@ impl Catalog for AnyCatalog {
             Self::Tmdb(c) => c.details(item, language).await,
             Self::MusicBrainz(c) => c.details(item, language).await,
             Self::StashDb(c) => c.details(item, language).await,
+            Self::Itunes(c) => c.details(item, language).await,
         }
     }
 }
@@ -207,6 +217,8 @@ pub struct CatalogAccess {
     percent: u32,
     listenbrainz_base: String,
     listenbrainz: Mutex<Option<ServiceClient>>,
+    itunes_charts_base: String,
+    itunes_charts: Mutex<Option<ServiceClient>>,
 }
 
 /// The web process's share of the `MusicBrainz` budget in split mode.
@@ -227,6 +239,8 @@ impl CatalogAccess {
             percent: FULL_SHARE,
             listenbrainz_base: starr_adapter_musicbrainz::LISTENBRAINZ_BASE.to_owned(),
             listenbrainz: Mutex::new(None),
+            itunes_charts_base: starr_adapter_itunes::CHARTS_BASE.to_owned(),
+            itunes_charts: Mutex::new(None),
         }
     }
 
@@ -243,6 +257,33 @@ impl CatalogAccess {
     pub fn with_listenbrainz_base(mut self, base: &Url) -> Self {
         base.as_str().clone_into(&mut self.listenbrainz_base);
         self
+    }
+
+    /// Read Apple's podcast charts from `base` instead (tests and
+    /// development fakes).
+    #[must_use]
+    pub fn with_itunes_charts_base(mut self, base: &Url) -> Self {
+        base.as_str().clone_into(&mut self.itunes_charts_base);
+        self
+    }
+
+    /// The process's client for Apple's podcast charts, built once.
+    fn itunes_charts(&self) -> Result<ServiceClient, Failure> {
+        let mut client = self
+            .itunes_charts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(client) = client.as_ref() {
+            return Ok(client.clone());
+        }
+        let base = Url::parse(&self.itunes_charts_base).map_err(|err| {
+            Failure::from(AdapterError::Unknown(format!(
+                "invalid iTunes charts base URL: {err}"
+            )))
+        })?;
+        let built = starr_adapter_itunes::charts_client(base, self.percent)?;
+        *client = Some(built.clone());
+        Ok(built)
     }
 
     /// The process's `ListenBrainz` client, built once.
@@ -374,7 +415,8 @@ impl CatalogAccess {
         let is_tmdb = conn.adapter_type == starr_adapter_tmdb::DESCRIPTOR.type_id;
         let is_musicbrainz = conn.adapter_type == starr_adapter_musicbrainz::DESCRIPTOR.type_id;
         let is_stashdb = conn.adapter_type == starr_adapter_stashdb::DESCRIPTOR.type_id;
-        if !is_tmdb && !is_musicbrainz && !is_stashdb {
+        let is_itunes = conn.adapter_type == starr_adapter_itunes::DESCRIPTOR.type_id;
+        if !is_tmdb && !is_musicbrainz && !is_stashdb && !is_itunes {
             return Err(CatalogOpenError::NotACatalog {
                 id: instance_id,
                 adapter_type: conn.adapter_type,
@@ -386,6 +428,14 @@ impl CatalogAccess {
             AnyCatalog::Tmdb(Tmdb::new(client).with_cache(cache))
         } else if is_stashdb {
             AnyCatalog::StashDb(StashDb::new(client).with_cache(cache))
+        } else if is_itunes {
+            let country = podcast_country(db, instance_id).await?;
+            AnyCatalog::Itunes(
+                ITunes::new(client)
+                    .with_charts(self.itunes_charts()?)
+                    .with_country(&country)
+                    .with_cache(cache),
+            )
         } else {
             AnyCatalog::MusicBrainz(
                 MusicBrainz::new(client)
@@ -394,6 +444,23 @@ impl CatalogAccess {
             )
         })
     }
+}
+
+/// The storefront country the podcasts category set for directory
+/// instance `instance_id` (its catalog role's relevance), or the default.
+async fn podcast_country(db: &Database, instance_id: i64) -> Result<String, DbError> {
+    let roles = db.list_roles(Some(Category::Podcasts)).await?;
+    let country = roles
+        .iter()
+        .find(|role| {
+            role.kind == starr_core::categories::RoleKind::Catalog
+                && role.service_instance_id == instance_id
+        })
+        .map(starr_db::categories::ServiceRole::relevance)
+        .transpose()?
+        .flatten()
+        .and_then(|relevance| relevance.country);
+    Ok(country.unwrap_or_else(|| starr_core::catalog::PODCAST_DEFAULT_COUNTRY.to_owned()))
 }
 
 /// The music category's default catalog when it is a `MusicBrainz` whose

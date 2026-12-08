@@ -54,8 +54,9 @@ describe('music helpers', () => {
     expect(discographyGroups(albums, true).map(([g]) => g)).toEqual(['album', 'ep', 'secondary'])
   })
 
-  it('splits search results into movies and series, artists, albums', () => {
+  it('splits search results into movies and series, artists, albums, podcasts', () => {
     const groups = searchGroups([
+      card('podcast', 'p'),
       card('album', 'a'),
       card('movie', 'm'),
       card('artist', 'r'),
@@ -65,6 +66,7 @@ describe('music helpers', () => {
       ['video', ['m', 's']],
       ['artist', ['r']],
       ['album', ['a']],
+      ['podcast', ['p']],
     ])
     expect(searchGroups([card('movie', 'm')]).map(([g]) => g)).toEqual(['video'])
   })

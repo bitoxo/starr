@@ -157,6 +157,8 @@
       "relevance_provider": "Pick streaming services offered in the chosen region.",
       "relevance_genre": "Pick genres of this category.",
       "relevance_too_many": "That's too many entries.",
+      "relevance_country": "Pick a country from the Apple Podcasts list.",
+      "relevance_not_offered": "This catalog has no such setting.",
       "quality_profile": "Pick a quality profile the source offers. Read the lists again if it is missing.",
       "root_folder": "Pick a root folder the source offers. Read the lists again if it is missing.",
       "minimum_availability": "Minimum availability applies to movies only.",
@@ -478,7 +480,8 @@
       "failed": "failed",
       "ended": "ended"
     },
-    "scene": "Scene"
+    "scene": "Scene",
+    "podcast": "Podcast"
   },
   "elevation": {
     "title": "Confirm it's you",

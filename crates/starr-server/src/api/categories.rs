@@ -15,7 +15,8 @@ use serde_json::json;
 use starr_core::catalog::{Catalog, Relevance};
 use starr_core::categories::{
     MinimumAvailability, RoleKind, SourceSettings, has_catalog, has_request_flow, has_source,
-    is_private, media_kind, role_allowed_in, validate_music_relevance, validate_relevance,
+    is_private, media_kind, role_allowed_in, validate_music_relevance, validate_podcast_relevance,
+    validate_relevance,
 };
 use starr_core::jobs::{JobKind, Trigger};
 use starr_core::libraries::{ConsumeSettings, RoleLibraries, validate_mapping};
@@ -297,9 +298,9 @@ fn default_relevance(category: Category) -> Relevance {
         },
         // Albums and EPs, no secondary types.
         Category::Music => Relevance::music_default(),
-        Category::Movies | Category::Adult | Category::Podcasts | Category::Audiobooks => {
-            Relevance::default()
-        }
+        // The US storefront.
+        Category::Podcasts => Relevance::podcast_default(),
+        Category::Movies | Category::Adult | Category::Audiobooks => Relevance::default(),
     }
 }
 
@@ -889,7 +890,7 @@ pub async fn set_source(
     responses(
         (status = 200, body = CategorySettings),
         (status = 404, body = ErrorBody, description = "`categories.not_found`, `categories.role_not_found`"),
-        (status = 422, body = ErrorBody, description = "`categories.no_request_flow`, `categories.not_a_catalog`, `validation.relevance_language`, `validation.relevance_release_region`, `validation.relevance_provider_region`, `validation.relevance_provider`, `validation.relevance_genre`, `validation.relevance_too_many`, `validation.relevance_not_offered` (a field the catalog does not use)"),
+        (status = 422, body = ErrorBody, description = "`categories.no_request_flow`, `categories.not_a_catalog`, `validation.relevance_language`, `validation.relevance_release_region`, `validation.relevance_provider_region`, `validation.relevance_provider`, `validation.relevance_genre`, `validation.relevance_too_many`, `validation.relevance_country` (podcasts: not a storefront of the directory), `validation.relevance_not_offered` (a field the catalog does not use)"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid` (reference data could not be read)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
@@ -912,6 +913,13 @@ pub async fn set_relevance(
     let relevance = if role.adapter_type == starr_adapter_musicbrainz::DESCRIPTOR.type_id {
         validate_music_relevance(Relevance::from(body))
             .map_err(|e| ApiError::Validation(e.code()))?
+    } else if role.adapter_type == starr_adapter_itunes::DESCRIPTOR.type_id {
+        // The storefront country, from the directory's fixed list.
+        validate_podcast_relevance(
+            Relevance::from(body),
+            &starr_adapter_itunes::directory_configuration(),
+        )
+        .map_err(|e| ApiError::Validation(e.code()))?
     } else if role.adapter_type == starr_adapter_stashdb::DESCRIPTOR.type_id {
         // StashDB has nothing to restrict (its weekly follow cap has its
         // own route and column): saving the empty relevance readies the

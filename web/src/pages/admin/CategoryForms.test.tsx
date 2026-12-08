@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CategorySettings } from '@/api/categories'
 import { fail, ok, renderWithProviders } from '@/test/render'
 
-import { RelevanceEditor, SourceSettingsForm } from './CategoryForms'
+import { PodcastRelevanceEditor, RelevanceEditor, SourceSettingsForm } from './CategoryForms'
 
 const api = vi.hoisted(() => ({
   GET: vi.fn(),
@@ -197,6 +197,66 @@ const SOURCE = {
   adapterType: 'radarr',
   settings: { qualityProfileId: null, rootFolderPath: null, minimumAvailability: null },
 }
+
+describe('podcast relevance (the directory country)', () => {
+  const DIRECTORY: CategorySettings['catalogs'][number] = {
+    ...CATALOG,
+    serviceName: 'Apple Podcasts',
+    adapterType: 'itunes',
+  }
+  const DEFAULTS = { ...SERIES_DEFAULTS, excludedGenres: [], country: 'US' }
+
+  beforeEach(() => {
+    api.GET.mockReset().mockImplementation((path: string) =>
+      path === '/api/v1/services/{id}/catalog/reference'
+        ? Promise.resolve(
+            ok({
+              languages: [],
+              countries: [
+                { code: 'GB', name: 'United Kingdom' },
+                { code: 'US', name: 'United States' },
+              ],
+              providerRegions: [],
+              genres: [],
+            }),
+          )
+        : Promise.reject(new Error(`unexpected GET ${path}`)),
+    )
+    api.POST.mockReset()
+    api.PUT.mockReset()
+  })
+
+  it('starts at the United States and saves the chosen country only', async () => {
+    api.PUT.mockResolvedValueOnce(ok(settingsWith(DEFAULTS)))
+    renderWithProviders(
+      <PodcastRelevanceEditor category="podcasts" catalog={DIRECTORY} defaults={DEFAULTS} />,
+    )
+    const country = await screen.findByLabelText('Country')
+    await waitFor(() => expect((country as HTMLSelectElement).value).toBe('US'))
+    fireEvent.change(country, { target: { value: 'GB' } })
+    fireEvent.click(await enabledButton('Save and turn on Discover'))
+    await waitFor(() => expect(api.PUT).toHaveBeenCalled())
+    expect(api.PUT).toHaveBeenCalledWith('/api/v1/categories/{category}/roles/{id}/relevance', {
+      params: { path: { category: 'podcasts', id: 7 } },
+      body: { ...SERIES_DEFAULTS, excludedGenres: [], country: 'GB' },
+    })
+    // No preview: the chart is not asked for while editing.
+    expect(api.POST).not.toHaveBeenCalled()
+  })
+
+  it('shows why the server refused the country', async () => {
+    api.PUT.mockResolvedValueOnce(fail('validation.relevance_country', 422))
+    renderWithProviders(
+      <PodcastRelevanceEditor
+        category="podcasts"
+        catalog={{ ...DIRECTORY, relevance: DEFAULTS }}
+        defaults={DEFAULTS}
+      />,
+    )
+    fireEvent.click(await enabledButton('Save relevance'))
+    expect((await screen.findByRole('alert')).textContent).toContain('Pick a country')
+  })
+})
 
 describe('source settings', () => {
   beforeEach(() => {

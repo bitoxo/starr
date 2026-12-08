@@ -167,9 +167,12 @@ impl InLidarr {
 fn mb_artist(key: NaturalKey) -> Result<Uuid, AdapterError> {
     match key {
         NaturalKey::MbArtist(id) => Ok(id),
-        NaturalKey::TmdbMovie(_) | NaturalKey::TvdbSeries(_) | NaturalKey::StashScene(_) => Err(
-            AdapterError::Rejected(format!("Lidarr keeps artists by MusicBrainz ID, not {key}")),
-        ),
+        NaturalKey::TmdbMovie(_)
+        | NaturalKey::TvdbSeries(_)
+        | NaturalKey::StashScene(_)
+        | NaturalKey::ItunesPodcast(_) => Err(AdapterError::Rejected(format!(
+            "Lidarr keeps artists by MusicBrainz ID, not {key}"
+        ))),
     }
 }
 

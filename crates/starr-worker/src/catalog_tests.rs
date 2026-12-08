@@ -812,3 +812,78 @@ async fn refresh_lists_stops_at_a_503_and_keeps_the_cached_lanes() {
     assert!(web.cached_genre_lane("indie").await.is_some());
     assert!(web.cached_genre_lane("jazz").await.is_none());
 }
+
+/// The iTunes directory opens without a credential, searches in the
+/// country the podcasts category set and reads the charts from their own
+/// host.
+#[tokio::test]
+async fn itunes_searches_in_the_podcast_country_and_reads_charts_from_their_host() {
+    let db = Database::open_in_memory().await.unwrap();
+    let apple = MockServer::start().await;
+    let charts = MockServer::start().await;
+    Mock::given(path("/search"))
+        .and(wiremock::matchers::query_param("country", "de"))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(r#"{"resultCount":0,"results":[]}"#),
+        )
+        .expect(1)
+        .mount(&apple)
+        .await;
+    Mock::given(path("/api/v2/de/podcasts/top/100/podcasts.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"feed":{"results":[]}}"#))
+        .expect(1)
+        .mount(&charts)
+        .await;
+    let access = CatalogAccess::new(CatalogTokenKey::generate())
+        .with_itunes_charts_base(&url::Url::parse(&charts.uri()).unwrap());
+    let credential = seal_catalog(&access, "");
+    let id = insert(&db, "itunes", &apple.uri(), &credential).await;
+    let role = db
+        .add_role(
+            &starr_db::categories::NewRole {
+                category: starr_core::members::Category::Podcasts,
+                kind: starr_core::categories::RoleKind::Catalog,
+                service_instance_id: id,
+                offered: &[starr_core::adapters::Capability::Metadata],
+            },
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+    db.set_role_settings(role.id, r#"{"country":"DE"}"#, Utc::now())
+        .await
+        .unwrap();
+
+    let AnyCatalog::Itunes(itunes) = access.catalog(&db, id).await.unwrap() else {
+        panic!("not iTunes");
+    };
+    let found = itunes
+        .search(&starr_core::catalog::SearchQuery {
+            text: "history",
+            kinds: &[MediaKind::Podcast],
+            page: 1,
+            language: "en-US",
+        })
+        .await
+        .unwrap();
+    assert_eq!(found.items.len(), 0);
+    let relevance = starr_core::catalog::Relevance {
+        country: Some("DE".to_owned()),
+        ..starr_core::catalog::Relevance::default()
+    };
+    let top = itunes
+        .list(&starr_core::catalog::ListQuery {
+            kind: MediaKind::Podcast,
+            list: starr_core::catalog::ListKind::Popular,
+            page: 1,
+            language: "en-US",
+            relevance: &relevance,
+            filter: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(top.items.len(), 0);
+    apple.verify().await;
+    charts.verify().await;
+}

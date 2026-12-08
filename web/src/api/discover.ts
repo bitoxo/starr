@@ -27,6 +27,7 @@ export type DiscographyAlbum = components['schemas']['DiscographyAlbum']
 export type ReleaseType = components['schemas']['ReleaseType']
 export type SecondaryType = components['schemas']['SecondaryType']
 export type SeasonEpisodes = components['schemas']['SeasonEpisodes']
+export type PodcastDetails = components['schemas']['PodcastDetails']
 
 /**
  * A title as the API addresses it: its kind and its id in the category's catalog, an opaque string
@@ -71,6 +72,18 @@ export function uniqueCards(pages: TitlePage[] | undefined): TitleCard[] {
  * genre (`genre`) and, for series, "On the air".
  */
 export type PageList = DiscoverList | 'on_provider' | 'genre' | 'on_the_air'
+
+/**
+ * The name key of a list: the podcast directory's Popular is its chart, "Top podcasts".
+ */
+export function listKey(
+  category: string,
+  list: DiscoverList,
+): `discover.lists.${DiscoverList | 'top_podcasts'}` {
+  return category === 'podcasts' && list === 'popular'
+    ? 'discover.lists.top_podcasts'
+    : `discover.lists.${list}`
+}
 
 export type ListSort = 'popularity' | 'rating' | 'release_date'
 
@@ -203,6 +216,17 @@ export function useAlbum(id: string | null, { staleTime }: { staleTime?: number 
   })
 }
 
+/** A podcast from the directory, with whether it is in a podcasts library. */
+export function usePodcast(id: string | null, { staleTime }: { staleTime?: number } = {}) {
+  return useQuery({
+    queryKey: [...TITLES, 'podcast', id],
+    enabled: id !== null,
+    staleTime,
+    retry: retryUnlessNotFound,
+    queryFn: () => unwrap(api.GET('/api/v1/podcasts/{id}', { params: { path: { id: id ?? '' } } })),
+  })
+}
+
 /** Details are only asked for their "Open in" link here; covers are passed by often. */
 const OPEN_IN_STALE = 10 * 60_000
 
@@ -219,10 +243,14 @@ export function useOpenIn(card: Pick<TitleCard, 'kind' | 'id'>, enabled: boolean
   const album = useAlbum(enabled && card.kind === 'album' ? card.id : null, {
     staleTime: OPEN_IN_STALE,
   })
-  const query = video ? title : album
+  const podcast = usePodcast(enabled && card.kind === 'podcast' ? card.id : null, {
+    staleTime: OPEN_IN_STALE,
+  })
+  const query = video ? title : card.kind === 'podcast' ? podcast : album
   return {
     link: enabled ? query.data?.openIn[0] : undefined,
-    pending: enabled && (video || card.kind === 'album') && query.isPending,
+    pending:
+      enabled && (video || card.kind === 'album' || card.kind === 'podcast') && query.isPending,
   }
 }
 

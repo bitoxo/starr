@@ -34,7 +34,7 @@ const MEDIA_SERVER_CATEGORIES: &[Category] = &[
     Category::Adult,
 ];
 
-const REGISTRY: [Entry; 11] = [
+const REGISTRY: [Entry; 12] = [
     Entry {
         descriptor: &starr_adapter_radarr::DESCRIPTOR,
         auth: starr_adapter_radarr::AUTH,
@@ -69,6 +69,11 @@ const REGISTRY: [Entry; 11] = [
         descriptor: &starr_adapter_stashdb::DESCRIPTOR,
         auth: starr_adapter_stashdb::AUTH,
         categories: &[Category::Adult],
+    },
+    Entry {
+        descriptor: &starr_adapter_itunes::DESCRIPTOR,
+        auth: starr_adapter_itunes::AUTH,
+        categories: &[Category::Podcasts],
     },
     Entry {
         descriptor: &starr_adapter_jellyfin::DESCRIPTOR,
@@ -141,20 +146,23 @@ pub fn default_base_url(type_id: &str) -> Option<&'static str> {
         "tmdb" => Some(starr_adapter_tmdb::API_BASE),
         "musicbrainz" => Some(starr_adapter_musicbrainz::API_BASE),
         "stashdb" => Some(starr_adapter_stashdb::API_BASE),
+        "itunes" => Some(starr_adapter_itunes::API_BASE),
         _ => None,
     }
 }
 
 /// How the client of an instance of `type_id` is built in a process that
-/// holds `percent` of the host's budget for it: `MusicBrainz` and `StashDB`
-/// split their per-host budget between web and worker in split mode and
-/// read 503 as "slow down"; `StashDB` and Whisparr hold private content (no
-/// paths or service words in logs and errors); every other adapter keeps
-/// its descriptor's budget whole.
+/// holds `percent` of the host's budget for it: `MusicBrainz`, `StashDB`
+/// and the iTunes directory split their per-host budget between web and
+/// worker in split mode (`MusicBrainz` and `StashDB` read 503 as "slow
+/// down"); `StashDB` and Whisparr hold private content (no paths or
+/// service words in logs and errors); every other adapter keeps its
+/// descriptor's budget whole.
 pub(crate) fn client_options(descriptor: &AdapterDescriptor, percent: u32) -> ClientOptions {
     match descriptor.type_id {
         "musicbrainz" => starr_adapter_musicbrainz::client_options(percent),
         "stashdb" => starr_adapter_stashdb::client_options(percent),
+        "itunes" => starr_adapter_itunes::client_options(percent),
         "whisparr" => starr_adapter_whisparr::client_options(),
         _ => ClientOptions::of(descriptor),
     }
@@ -309,6 +317,7 @@ async fn adapter_probe(type_id: &str, client: ServiceClient) -> Result<ProbeRepo
                 .await
         }
         "stashdb" => starr_adapter_stashdb::StashDb::new(client).probe().await,
+        "itunes" => starr_adapter_itunes::ITunes::new(client).probe().await,
         "jellyfin" => starr_adapter_jellyfin::Jellyfin::new(client).probe().await,
         "emby" => starr_adapter_emby::Emby::new(client).probe().await,
         "navidrome" => {
@@ -554,6 +563,27 @@ mod tests {
     }
 
     #[test]
+    fn itunes_is_a_public_podcast_catalog_with_a_split_budget() {
+        assert!(serves("itunes", Category::Podcasts));
+        for other in [
+            Category::Movies,
+            Category::Series,
+            Category::Music,
+            Category::Adult,
+            Category::Audiobooks,
+        ] {
+            assert!(!serves("itunes", other), "{other:?}");
+        }
+        assert!(!needs_credential("itunes") && !takes_login("itunes"));
+        assert_eq!(default_base_url("itunes"), Some("https://itunes.apple.com"));
+        let itunes = descriptor("itunes").unwrap();
+        assert_eq!(
+            client_options(itunes, 30),
+            starr_adapter_itunes::client_options(30)
+        );
+    }
+
+    #[test]
     fn only_musicbrainz_splits_its_budget_and_throttles_on_503() {
         let mb = client_options(&starr_adapter_musicbrainz::DESCRIPTOR, 70);
         assert!(mb.unavailable_is_throttle);
@@ -630,8 +660,8 @@ mod tests {
         ] {
             assert!(!serves("audiobookshelf", other), "{other:?}");
         }
-        // Nothing else serves them.
-        for d in descriptors().filter(|d| d.type_id != "audiobookshelf") {
+        // Nothing else serves them, but the podcast directory (a catalog).
+        for d in descriptors().filter(|d| !matches!(d.type_id, "audiobookshelf" | "itunes")) {
             for category in [Category::Podcasts, Category::Audiobooks] {
                 assert!(!serves(d.type_id, category), "{} {category:?}", d.type_id);
             }

@@ -138,6 +138,7 @@
       "apiKeyHintTmdb": "TMDB: Settings → API → “API Read Access Token” (the long one, not the 32-character API key). Stored encrypted; never shown again.",
       "baseUrlHintTmdb": "TMDB's API address; keep the default.",
       "baseUrlHintMusicBrainz": "MusicBrainz's address; keep the default unless you run a mirror. Lists come from ListenBrainz, covers from the Cover Art Archive.",
+      "baseUrlHintItunes": "Apple's directory address; keep the default. It takes no key. Charts come from Apple's marketing feed, artwork from Apple's image servers through Starr.",
       "noKeyMusicBrainz": "MusicBrainz needs no key. Starr identifies itself as “Starr/version ( https://github.com/bitoxo/starr )” and sends nothing about you; it keeps to one request per second.",
       "apiKeyHintLibrary": "Jellyfin: Dashboard → API Keys. Emby: Settings → API Keys. Starr only reads libraries with it. Stored encrypted; never shown again.",
       "apiKeyHintAudiobookshelf": "Create an Audiobookshelf user of type Admin for Starr (not root) that can access all libraries, all tags and explicit content, then Settings → API Keys → add an active key for it. The key is shown once. Starr reads libraries and manages member accounts with it. Stored encrypted; never shown again.",
@@ -197,6 +198,7 @@
       "adapter_unknown": "This Starr version does not support this service type.",
       "services_name_taken": "A service with this name already exists.",
       "services_musicbrainz_exists": "MusicBrainz is connected already. Starr talks to it through one connection only, to stay within its limit of one request per second.",
+      "services_itunes_exists": "The Apple Podcasts directory is connected already. Starr uses one connection to stay within Apple's request limit.",
       "services_not_found": "This service no longer exists.",
       "services_secrets_unavailable": "The background worker has not initialised the secret key yet. Try again shortly.",
       "validation_adapter_type": "Choose a supported service type.",
@@ -346,7 +348,8 @@
       "musicbrainzGenres": "Genres of albums and artists, and the music genre lanes, are MusicBrainz supplementary data under",
       "musicbrainzShareAlike": "Starr only shows and caches these genres; it never exports them, and anything that passes them on carries the same licence.",
       "listenbrainz": "ListenBrainz",
-      "listenbrainzText": "Fresh releases and the order of the music genre lanes come from ListenBrainz listens, data under"
+      "listenbrainzText": "Fresh releases and the order of the music genre lanes come from ListenBrainz listens, data under",
+      "apple": "Podcast directory data and artwork from Apple."
     }
   },
   "memberDetail": {
@@ -616,6 +619,10 @@
           "demo": "Demos",
           "field_recording": "Field recordings"
         }
+      },
+      "podcasts": {
+        "country": "Country",
+        "countryHint": "Top podcasts shows this country's Apple Podcasts chart, and search answers from its store."
       }
     },
     "preview": {

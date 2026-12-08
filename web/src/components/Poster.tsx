@@ -1,7 +1,13 @@
 import { type Ref, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { type CategoryName, categoryOfKind, coverImage, isMusic, tmdbImage } from '@/api/categories'
+import {
+  type CategoryName,
+  categoryOfKind,
+  isSquare,
+  squareImage,
+  tmdbImage,
+} from '@/api/categories'
 import { privateImage } from '@/api/private'
 import type { MediaKind, TitleCard } from '@/api/discover'
 import { CategoryDot } from '@/components/CategoryDot'
@@ -17,7 +23,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * A cover through Starr's image proxy in its category's format: 2:3 for movies and series (TMDB),
- * 1:1 for albums and artists (Cover Art Archive; artists round), 16:9 for the private category (its
+ * 1:1 for albums and artists (Cover Art Archive; artists round) and podcasts (Apple's artwork), 16:9 for the private category (its
  * own proxy source, only inside `PrivateArea`). The one fallback tile stands in while there is
  * none, also when the archive has no cover for an album.
  */
@@ -38,7 +44,7 @@ export function Cover({
   category?: CategoryName
   className?: string
 }) {
-  const music = isMusic(kind)
+  const music = isSquare(kind)
   const inPrivateArea = useInPrivateArea()
   // The archive answers 404 for albums without a cover; remember it per file.
   const [failed, setFailed] = useState<string | null>(null)
@@ -75,8 +81,8 @@ export function Cover({
         ]
       : music
         ? [
-            coverImage(file, '500'),
-            `${coverImage(file, '250')} 250w, ${coverImage(file, '500')} 500w`,
+            squareImage(kind, file, '500'),
+            `${squareImage(kind, file, '250')} 250w, ${squareImage(kind, file, '500')} 500w`,
           ]
         : [
             tmdbImage(file, 'w342'),
@@ -201,7 +207,7 @@ export function Poster({
         <span
           className={cn(
             'pointer-events-none absolute inset-x-0 top-0',
-            isMusic(card.kind) ? 'aspect-square' : 'aspect-2/3',
+            isSquare(card.kind) ? 'aspect-square' : 'aspect-2/3',
             lift,
           )}
         >

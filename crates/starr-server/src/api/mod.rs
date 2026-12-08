@@ -25,6 +25,7 @@ mod music;
 mod my_services;
 mod notifications;
 mod password_tokens;
+mod podcasts;
 pub(crate) mod privacy;
 pub(crate) mod private_catalog;
 pub(crate) mod private_follows;
@@ -211,6 +212,7 @@ fn discover_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(discover::season_episodes))
         .routes(routes!(music::artist_details))
         .routes(routes!(music::album_details))
+        .routes(routes!(podcasts::podcast_details))
 }
 
 /// The private category's own area (`private`).

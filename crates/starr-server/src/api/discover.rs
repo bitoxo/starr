@@ -12,7 +12,7 @@
 //! `MusicBrainz` for music. Music has no request flow yet, so its titles
 //! always show as new; its details live in `music.rs`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -83,13 +83,14 @@ impl ListKindDto {
 }
 
 /// The kind a category's Discover lanes show: albums for music (artists
-/// are found by search and through their albums).
+/// are found by search and through their albums), podcasts for podcasts.
 pub(crate) const fn lane_kind(category: Category) -> Option<MediaKind> {
     match category {
         Category::Movies => Some(MediaKind::Movie),
         Category::Series => Some(MediaKind::Series),
         Category::Music => Some(MediaKind::Album),
-        Category::Adult | Category::Podcasts | Category::Audiobooks => None,
+        Category::Podcasts => Some(MediaKind::Podcast),
+        Category::Adult | Category::Audiobooks => None,
     }
 }
 
@@ -154,10 +155,11 @@ pub struct TitleCard {
     year: Option<i32>,
     /// Image reference for the proxy: a TMDB file for
     /// `/api/v1/images/tmdb/{size}/{ref}` (movies, series) or a release
-    /// group MBID for `/api/v1/images/caa/{size}/{ref}` (albums). Albums
-    /// without a cover answer 404 there.
+    /// group MBID for `/api/v1/images/caa/{size}/{ref}` (albums), or an
+    /// artwork reference for `/api/v1/images/itunes/{size}/{ref}`
+    /// (podcasts). Albums without a cover answer 404 there.
     poster: Option<String>,
-    /// Albums: the artist credit (e.g. `A & B`).
+    /// Albums: the artist credit (e.g. `A & B`); podcasts: the author.
     artist: Option<String>,
     /// Albums: album, EP, single, ...
     release_type: Option<ReleaseTypeDto>,
@@ -458,13 +460,98 @@ async fn cards(
     genres: &GenreNames,
 ) -> Result<Vec<TitleCard>, ApiError> {
     let mine = MemberRequests::load(state, member_id, None).await?;
+    let entries = with_recorded_feeds(state, entries).await?;
+    let in_library = podcasts_in_library(state, &entries).await?;
     let mut out = Vec::with_capacity(entries.len());
     for entry in entries {
+        if entry.item.kind == MediaKind::Podcast {
+            out.extend(podcast_card(entry, &in_library));
+            continue;
+        }
         if let Some(card) = card(state, member_id, &mine, entry, genres).await? {
             out.push(card);
         }
     }
     Ok(out)
+}
+
+/// Podcasts without a feed (chart entries) get the feed recorded for their
+/// iTunes id, so a podcast Audiobookshelf knows by its feed only is in the
+/// library on its card as on its page, once its page was opened.
+async fn with_recorded_feeds(
+    state: &AppState,
+    mut entries: Vec<CatalogEntry>,
+) -> Result<Vec<CatalogEntry>, ApiError> {
+    let without: Vec<u64> = entries
+        .iter()
+        .filter(|e| e.item.kind == MediaKind::Podcast)
+        .filter(|e| e.podcast.as_ref().is_none_or(|p| p.feed_hash.is_none()))
+        .filter_map(|e| e.item.id.parse().ok())
+        .collect();
+    if without.is_empty() {
+        return Ok(entries);
+    }
+    let mut feeds = state.db.podcast_feeds(&without).await?;
+    for entry in &mut entries {
+        if let Some(feed) = entry.item.id.parse().ok().and_then(|id| feeds.remove(&id)) {
+            entry.podcast.get_or_insert_with(Default::default).feed_hash = Some(feed);
+        }
+    }
+    Ok(entries)
+}
+
+/// The inventory keys of the podcasts among `entries` that are in a
+/// podcasts library (Audiobookshelf), in one query.
+async fn podcasts_in_library(
+    state: &AppState,
+    entries: &[CatalogEntry],
+) -> Result<BTreeSet<String>, ApiError> {
+    let keys: Vec<String> = entries
+        .iter()
+        .filter(|e| e.item.kind == MediaKind::Podcast)
+        .flat_map(podcast_keys)
+        .collect();
+    Ok(state.db.podcasts_present(&keys).await?)
+}
+
+/// The inventory keys of a podcast entry: its iTunes id, and its feed's
+/// hash when the directory named the feed.
+pub(crate) fn podcast_keys(entry: &CatalogEntry) -> Vec<String> {
+    starr_db::inventory::podcast_keys(
+        entry.item.id.parse().ok(),
+        entry.podcast.as_ref().and_then(|p| p.feed_hash.as_deref()),
+    )
+}
+
+/// The card of a podcast: available when it is in a podcasts library,
+/// else new (podcasts are never requested yet); `None` for an id without
+/// an API.
+fn podcast_card(entry: CatalogEntry, in_library: &BTreeSet<String>) -> Option<TitleCard> {
+    let title = title_ref(MediaKind::Podcast, &entry.item.id)?;
+    let available = podcast_keys(&entry).iter().any(|k| in_library.contains(k));
+    let podcast = entry.podcast.unwrap_or_default();
+    let status = if available {
+        starr_core::requests::Availability::Available
+    } else {
+        starr_core::requests::Availability::New
+    };
+    Some(TitleCard {
+        kind: MediaKindDto::Podcast,
+        id: title.id,
+        title: entry.title,
+        year: entry.release_date.map(|d| d.year()),
+        poster: file_name(entry.poster),
+        artist: Some(podcast.author).filter(|a| !a.is_empty()),
+        release_type: None,
+        status: status.into(),
+        requested_by_me: false,
+        journeys: Vec::new(),
+        backdrop: None,
+        overview: None,
+        genres: podcast.genres.into_iter().take(CARD_GENRES).collect(),
+        rating: None,
+        release_date: entry.release_date,
+    })
 }
 
 /// The card of one entry; `None` for kinds and ids without an API.
@@ -528,6 +615,11 @@ async fn page_data(
     catalog: &BrowsableCatalog,
 ) -> (Vec<ProviderDto>, Vec<DiscoverGenre>, Vec<Attribution>) {
     let mut attributions = Vec::new();
+    // The podcast directory: no genres or providers to browse by.
+    if catalog.descriptor.type_id == starr_adapter_itunes::DESCRIPTOR.type_id {
+        attributions.push(Attribution::apple_podcasts());
+        return (Vec::new(), Vec::new(), attributions);
+    }
     if catalog.descriptor.type_id == starr_adapter_musicbrainz::DESCRIPTOR.type_id {
         attributions.push(Attribution::musicbrainz_genres());
         let genres = starr_adapter_musicbrainz::GENRES
@@ -1101,11 +1193,11 @@ pub async fn title_details(
     Path((api_kind, id)): Path<(MediaKindDto, String)>,
 ) -> Result<Json<TitleDetails>, ApiError> {
     let kind: MediaKind = api_kind.into();
-    // Artists and albums have their own views (`/artists`, `/albums`),
-    // scenes only the private area.
+    // Artists, albums and podcasts have their own views (`/artists`,
+    // `/albums`, `/podcasts`), scenes only the private area.
     if matches!(
         kind,
-        MediaKind::Artist | MediaKind::Album | MediaKind::Scene
+        MediaKind::Artist | MediaKind::Album | MediaKind::Scene | MediaKind::Podcast
     ) {
         return Err(ApiError::NotFound("catalog.not_found"));
     }

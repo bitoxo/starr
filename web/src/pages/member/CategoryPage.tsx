@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { z } from 'zod'
 
-import { tmdbImage } from '@/api/categories'
+import { isSquare, tmdbImage } from '@/api/categories'
 import {
   type DiscoverCategory,
   type Highlight,
   type TitleCard,
+  listKey,
   uniqueCards,
   useArtist,
   useDiscoverCategories,
@@ -108,7 +109,8 @@ function Section({
  * spotlight, genre tiles in their covers' tint (A1), then Top rated, "New episodes this week"
  * (series) and Upcoming with exact days; for music the trending top 10 with ranks, "From artists
  * you follow" with an artist switcher, a lane per genre, genre tiles, fresh releases, "Out soon"
- * with exact days, and the MusicBrainz credit.
+ * with exact days, and the MusicBrainz credit; for podcasts the directory's top podcasts and
+ * Apple's credit.
  */
 function CategoryView({ category }: { category: DiscoverCategory }) {
   const { t } = useTranslation(['member', 'common'])
@@ -127,7 +129,7 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
   const lane = (title: string) => t('category.lane', { category: name, lane: title })
   const props = {
     category,
-    square: category.kind === 'album',
+    square: isSquare(category.kind),
     requestable: category.requestable,
     onOpen: open,
   }
@@ -180,7 +182,8 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
       node: <ProviderSection {...props} provider={provider} onChoose={setProvider} />,
     })
   }
-  if (!tmdb) {
+  const music = category.kind === 'album'
+  if (music) {
     sections.push({
       id: 'artists',
       title: t('category.followedArtists'),
@@ -242,7 +245,7 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
     })
   }
   if (!tmdb && has('popular')) {
-    const title = t('discover.lists.popular')
+    const title = t(listKey(category.category, 'popular'))
     sections.push({
       id: 'popular',
       title,
@@ -281,7 +284,9 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
             {name}
           </h1>
           <p className="max-w-[60ch] text-base text-text-2">
-            {t(`category.tagline.${category.category as 'movies' | 'series' | 'music'}`)}
+            {t(
+              `category.tagline.${category.category as 'movies' | 'series' | 'music' | 'podcasts'}`,
+            )}
           </p>
         </header>
       )}
@@ -302,7 +307,8 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
           </a>
         ))}
       </nav>
-      {!category.requestable && (
+      {/* Podcasts say what they offer in their tagline: no requests to promise. */}
+      {!category.requestable && category.category !== 'podcasts' && (
         <p className="mt-4 text-sm text-text-3">{t('discover.requestsClosed')}</p>
       )}
       <div className="mt-10 flex flex-col gap-12">
@@ -683,7 +689,9 @@ function Credits({ category }: { category: DiscoverCategory }) {
         >
           {a.data === 'genres'
             ? t('category.credit.genres', { source: a.source })
-            : t('category.credit.providers', { source: a.source })}
+            : a.data === 'podcast_directory'
+              ? t('category.credit.podcasts', { source: a.source })
+              : t('category.credit.providers', { source: a.source })}
         </a>
       ))}
     </footer>

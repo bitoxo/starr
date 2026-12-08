@@ -32,10 +32,11 @@ pub enum ItemKind {
     Scene,
     Performer,
     Studio,
+    Podcast,
 }
 
 impl ItemKind {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Movie,
         Self::Series,
         Self::Season,
@@ -44,6 +45,7 @@ impl ItemKind {
         Self::Scene,
         Self::Performer,
         Self::Studio,
+        Self::Podcast,
     ];
 
     #[must_use]
@@ -57,6 +59,7 @@ impl ItemKind {
             Self::Scene => "scene",
             Self::Performer => "performer",
             Self::Studio => "studio",
+            Self::Podcast => "podcast",
         }
     }
 
@@ -80,6 +83,7 @@ impl From<MediaKind> for ItemKind {
             MediaKind::Scene => Self::Scene,
             MediaKind::Performer => Self::Performer,
             MediaKind::Studio => Self::Studio,
+            MediaKind::Podcast => Self::Podcast,
         }
     }
 }
@@ -226,6 +230,14 @@ fn key_of(kind: ItemKind, id: &ExternalId) -> Option<Key> {
             ("stashdb_performer", u.to_string())
         }
         (ItemKind::Studio, ExternalId::StashStudio(u)) => ("stashdb_studio", u.to_string()),
+        (ItemKind::Podcast, ExternalId::ItunesPodcast(v)) if in_range(*v) => {
+            ("itunes_podcast", v.to_string())
+        }
+        (ItemKind::Podcast, ExternalId::PodcastFeed(h))
+            if h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) =>
+        {
+            ("podcast_feed", h.clone())
+        }
         _ => return None,
     };
     Some(Key { scheme, value })
@@ -277,13 +289,20 @@ impl Keys {
     }
 }
 
-/// Find an item of `kind` by any natural key, trying them in order.
+/// Find an item of `kind` by any natural key, trying them in order (a
+/// podcast's feed only when it has no iTunes id).
 async fn find_by_keys(
     conn: &mut sqlx::SqliteConnection,
     kind: ItemKind,
     keys: &Keys,
 ) -> Result<Option<i64>, DbError> {
+    // A podcast with an iTunes id is that id: directory entries sharing a
+    // feed stay apart (the feed key stays with the first one).
+    let by_itunes = keys.value(&["itunes_podcast"]).is_some();
     for key in &keys.0 {
+        if by_itunes && key.scheme == "podcast_feed" {
+            continue;
+        }
         let row: Option<(i64,)> = sqlx::query_as(
             "SELECT k.catalog_item_id FROM catalog_key k
              JOIN catalog_item i ON i.id = k.catalog_item_id
@@ -384,6 +403,9 @@ fn capped(p: &Provenance<'_>) -> DateTime<Utc> {
 
 fn title_metadata(details: &CatalogDetails) -> String {
     let e = &details.entry;
+    if let Some(podcast) = &e.podcast {
+        return podcast_metadata(e, podcast);
+    }
     json!({
         "originalTitle": e.original_title,
         "originalLanguage": e.original_language,
@@ -394,6 +416,19 @@ fn title_metadata(details: &CatalogDetails) -> String {
         "rating": e.rating,
         "voteCount": e.vote_count,
         "trailer": details.trailer.as_ref().map(|t| json!({ "site": t.site, "key": t.key })),
+    })
+    .to_string()
+}
+
+/// A podcast's directory facts (never its feed URL; the hash is a key).
+fn podcast_metadata(entry: &CatalogEntry, podcast: &starr_core::catalog::PodcastFacts) -> String {
+    json!({
+        "releaseDate": entry.release_date.map(|d| d.to_string()),
+        "author": podcast.author,
+        "genres": podcast.genres,
+        "episodeCount": podcast.episode_count,
+        "storeUrl": podcast.store_url,
+        "explicit": podcast.explicit,
     })
     .to_string()
 }
@@ -461,6 +496,34 @@ async fn upsert_seasons(
 }
 
 impl Database {
+    /// The feed hashes recorded for podcasts by iTunes id (chart entries
+    /// name no feed; an item recorded from the directory does). Ids
+    /// without a recorded feed are left out.
+    pub async fn podcast_feeds(
+        &self,
+        itunes_ids: &[u64],
+    ) -> Result<std::collections::HashMap<u64, String>, DbError> {
+        if itunes_ids.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let ids: Vec<String> = itunes_ids.iter().map(u64::to_string).collect();
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id_key.value, feed.value
+             FROM catalog_key id_key
+             JOIN catalog_key feed ON feed.catalog_item_id = id_key.catalog_item_id
+                  AND feed.scheme = 'podcast_feed'
+             WHERE id_key.scheme = 'itunes_podcast'
+               AND id_key.value IN (SELECT value FROM json_each(?1))",
+        )
+        .bind(serde_json::to_string(&ids)?)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(id, feed)| Some((id.parse().ok()?, feed)))
+            .collect())
+    }
+
     /// Insert or update the item described by catalog `details` (and, for a
     /// series, its seasons), matched by natural key. Idempotent: the same
     /// details twice give the same item and no duplicates. Seasons the
@@ -867,6 +930,7 @@ mod tests {
                 vote_count: 15000,
                 album: None,
                 scene: None,
+                podcast: None,
             },
             external_ids: ids,
             genres: vec![Genre {
@@ -1006,6 +1070,7 @@ mod tests {
                 ..starr_core::catalog::AlbumFacts::default()
             }),
             scene: None,
+            podcast: None,
         }
     }
 
@@ -1092,6 +1157,106 @@ mod tests {
                 .await,
             Err(DbError::InvalidData(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn podcasts_are_stored_by_itunes_id_and_feed_hash() {
+        let db = Database::open_in_memory().await.unwrap();
+        let itunes = instance(&db, "itunes", "Apple").await;
+        let feed = "ab".repeat(32);
+        let mut details = series("1451109634", "Throughline", vec![], &[]);
+        details.entry.item.kind = MediaKind::Podcast;
+        details.entry.poster = Some("itunes:is1-ssl~a~mza_1.jpg".into());
+        details.entry.podcast = Some(starr_core::catalog::PodcastFacts {
+            author: "NPR".into(),
+            genres: vec!["History".into()],
+            episode_count: Some(521),
+            store_url: Some("https://podcasts.apple.com/us/podcast/x/id1451109634".into()),
+            explicit: false,
+            feed_hash: Some(feed.clone()),
+        });
+        details.genres = vec![];
+        details.external_ids = vec![
+            ExternalId::ItunesPodcast(1_451_109_634),
+            ExternalId::PodcastFeed(feed.clone()),
+            // Not podcast keys: dropped.
+            ExternalId::Tvdb(81189),
+            ExternalId::PodcastFeed("../etc".into()),
+        ];
+        let provenance = Provenance {
+            adapter_type: "itunes",
+            ..provenance(itunes)
+        };
+        let item = db
+            .upsert_catalog_item(&details, &provenance, t0())
+            .await
+            .unwrap();
+        assert_eq!(item.kind, ItemKind::Podcast);
+        assert_eq!(item.tmdb_id, None);
+        assert_eq!(
+            item.poster_path.as_deref(),
+            Some("itunes:is1-ssl~a~mza_1.jpg")
+        );
+        let metadata: serde_json::Value =
+            serde_json::from_str(item.metadata.as_deref().unwrap()).unwrap();
+        assert_eq!(metadata["author"], "NPR");
+        assert_eq!(metadata["episodeCount"], 521);
+        let keys: Vec<(String, String)> = sqlx::query_as(
+            "SELECT scheme, value FROM catalog_key WHERE catalog_item_id = ? ORDER BY scheme",
+        )
+        .bind(item.id)
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(
+            keys,
+            [
+                ("itunes_podcast".to_owned(), "1451109634".to_owned()),
+                ("podcast_feed".to_owned(), feed.clone())
+            ]
+        );
+        // The same podcast again, or by its feed alone, is the same item.
+        details.external_ids = vec![ExternalId::PodcastFeed(feed)];
+        let again = db
+            .upsert_catalog_item(&details, &provenance, t0())
+            .await
+            .unwrap();
+        assert_eq!(again.id, item.id);
+        assert_eq!(count(&db).await, 1);
+
+        // Another directory entry with the same feed is its own podcast: the
+        // iTunes id decides, and the feed stays with the first one.
+        details.entry.item.id = "1000000002".into();
+        details.entry.title = "Throughline (copy)".into();
+        details.external_ids = vec![
+            ExternalId::ItunesPodcast(1_000_000_002),
+            ExternalId::PodcastFeed("ab".repeat(32)),
+        ];
+        let copy = db
+            .upsert_catalog_item(&details, &provenance, t0())
+            .await
+            .unwrap();
+        assert_ne!(copy.id, item.id);
+        assert_eq!(count(&db).await, 2);
+        let first: Vec<(String, String)> = sqlx::query_as(
+            "SELECT scheme, value FROM catalog_key WHERE catalog_item_id = ? ORDER BY scheme",
+        )
+        .bind(item.id)
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(first, keys);
+
+        // The feed recorded for an iTunes id, for chart entries that name
+        // none: the first podcast's, none for the copy.
+        let feeds = db
+            .podcast_feeds(&[1_451_109_634, 1_000_000_002, 42])
+            .await
+            .unwrap();
+        assert_eq!(
+            feeds,
+            std::collections::HashMap::from([(1_451_109_634, "ab".repeat(32))])
+        );
     }
 
     #[tokio::test]
