@@ -1,8 +1,9 @@
 //! Audiobookshelf adapter: [`Probe`], [`Library`] — its `podcast` and
 //! `book` libraries and their items, keyed by iTunes ID or feed URL
-//! (podcasts) and ASIN or ISBN (audiobooks) — and the read half of
-//! [`starr_core::accounts::Accounts`] ([`accounts`]). Read only: every
-//! request is a `GET`; account writes are refused without a request.
+//! (podcasts) and ASIN or ISBN (audiobooks) — and
+//! [`starr_core::accounts::Accounts`] ([`accounts`]): users created,
+//! enabled and disabled, given libraries and passwords, and deleted.
+//! Everything but account writes is a `GET`.
 //!
 //! The credential is an API key of a dedicated Audiobookshelf admin user,
 //! sent as `Authorization: Bearer` (never `?token=`). What the key lists
@@ -22,7 +23,7 @@
 
 pub mod accounts;
 
-pub use accounts::{ACCOUNT_RULES, AccountListing, READ_ONLY};
+pub use accounts::{ACCOUNT_RULES, AccountListing};
 
 use std::collections::HashSet;
 use std::fmt;
@@ -77,7 +78,6 @@ pub const NOTICE_ACCESS_FIXES: &str = "audiobookshelf_access_fixes";
 pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     type_id: "audiobookshelf",
     display_name: "Audiobookshelf",
-    // Accounts: the read half only in this release (`accounts`).
     capabilities: &[Capability::Libraries, Capability::Accounts],
     min_version: MIN_VERSION,
     budgets: Budgets {

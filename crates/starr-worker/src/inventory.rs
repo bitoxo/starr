@@ -10,9 +10,9 @@
 //! Which instances: those at least one category watches in (`consume`
 //! role). Without any, the scheduler does not even enqueue the job
 //! (`SystemJobs::has_work`). For services whose libraries no account scan
-//! lists (a consume service without accounts, Audiobookshelf for now) the
-//! sync also stores the library listing the admin maps to categories;
-//! Jellyfin, Emby and Navidrome get it from `accounts.scan`.
+//! lists (a consume service without accounts) the sync also stores the
+//! library listing the admin maps to categories; Jellyfin, Emby, Navidrome
+//! and Audiobookshelf get it from `accounts.scan`.
 
 use std::collections::{BTreeSet, HashMap};
 

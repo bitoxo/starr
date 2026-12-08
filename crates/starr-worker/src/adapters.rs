@@ -350,18 +350,13 @@ pub fn has_library(type_id: &str) -> bool {
 }
 
 /// Whether adapter type `type_id` implements [`Accounts`] (`accounts.scan`
-/// reads, `accounts.reconcile` plans).
+/// reads, `accounts.reconcile` writes).
 #[must_use]
 pub fn has_accounts(type_id: &str) -> bool {
-    writes_accounts(type_id) || type_id == "audiobookshelf"
-}
-
-/// Whether Starr writes the accounts of adapter type `type_id`: only these
-/// can go live, and only these have an [`AnyAccounts`]. Audiobookshelf's
-/// accounts are read, planned and decided, never written yet.
-#[must_use]
-pub fn writes_accounts(type_id: &str) -> bool {
-    matches!(type_id, "jellyfin" | "emby" | "navidrome")
+    matches!(
+        type_id,
+        "jellyfin" | "emby" | "navidrome" | "audiobookshelf"
+    )
 }
 
 /// The static account rules of adapter type `type_id`; `None` if it has no
@@ -377,20 +372,19 @@ pub fn account_rules(type_id: &str) -> Option<&'static starr_core::accounts::Acc
     }
 }
 
-/// An [`Accounts`] adapter of one of the types Starr writes
-/// ([`writes_accounts`]; [`Accounts`] is not object safe, so the worker
-/// dispatches here). Only the writes a live run or a password handoff
-/// executes are exposed (deletes only with a `DeletePlan`). Audiobookshelf
-/// has no variant: no write path leads there.
+/// An [`Accounts`] adapter of one of the known types ([`Accounts`] is not
+/// object safe, so the worker dispatches here). Only the writes a live run
+/// or a password handoff executes are exposed (deletes only with a
+/// `DeletePlan`).
 pub(crate) enum AnyAccounts {
     Jellyfin(starr_adapter_jellyfin::Jellyfin),
     Emby(starr_adapter_emby::Emby),
     Navidrome(starr_adapter_navidrome::Navidrome),
+    Audiobookshelf(starr_adapter_audiobookshelf::Audiobookshelf),
 }
 
 impl AnyAccounts {
-    /// The accounts adapter of type `type_id`; `None` if Starr does not
-    /// write its accounts.
+    /// The accounts adapter of type `type_id`; `None` if it has none.
     pub(crate) fn new(type_id: &str, client: ServiceClient) -> Option<Self> {
         match type_id {
             "jellyfin" => Some(Self::Jellyfin(starr_adapter_jellyfin::Jellyfin::new(
@@ -400,7 +394,22 @@ impl AnyAccounts {
             "navidrome" => Some(Self::Navidrome(starr_adapter_navidrome::Navidrome::new(
                 client,
             ))),
+            "audiobookshelf" => Some(Self::Audiobookshelf(
+                starr_adapter_audiobookshelf::Audiobookshelf::new(client),
+            )),
             _ => None,
+        }
+    }
+
+    /// Whether Starr may write here at all, checked right before a run's
+    /// writes. Audiobookshelf: the key's user must be an admin (or root)
+    /// with access to every library, every tag and explicit content, else
+    /// listings are silently short; the failure names what is missing.
+    /// The others: nothing to check beyond the writes' own read-back.
+    pub(crate) async fn ready(&self) -> Result<(), Failure> {
+        match self {
+            Self::Audiobookshelf(a) => a.check().await.map(|_| ()).map_err(Failure::from),
+            Self::Jellyfin(_) | Self::Emby(_) | Self::Navidrome(_) => Ok(()),
         }
     }
 
@@ -410,6 +419,7 @@ impl AnyAccounts {
             Self::Jellyfin(a) => a.account_rules(),
             Self::Emby(a) => a.account_rules(),
             Self::Navidrome(a) => a.account_rules(),
+            Self::Audiobookshelf(a) => a.account_rules(),
         }
     }
 
@@ -422,6 +432,7 @@ impl AnyAccounts {
             Self::Jellyfin(a) => a.set_enabled(remote_id, enabled).await,
             Self::Emby(a) => a.set_enabled(remote_id, enabled).await,
             Self::Navidrome(a) => a.set_enabled(remote_id, enabled).await,
+            Self::Audiobookshelf(a) => a.set_enabled(remote_id, enabled).await,
         }
     }
 
@@ -434,6 +445,7 @@ impl AnyAccounts {
             Self::Jellyfin(a) => a.set_libraries(remote_id, libraries).await,
             Self::Emby(a) => a.set_libraries(remote_id, libraries).await,
             Self::Navidrome(a) => a.set_libraries(remote_id, libraries).await,
+            Self::Audiobookshelf(a) => a.set_libraries(remote_id, libraries).await,
         }
     }
 
@@ -442,6 +454,7 @@ impl AnyAccounts {
             Self::Jellyfin(a) => a.account(remote_id).await,
             Self::Emby(a) => a.account(remote_id).await,
             Self::Navidrome(a) => a.account(remote_id).await,
+            Self::Audiobookshelf(a) => a.account(remote_id).await,
         }
     }
 
@@ -455,6 +468,7 @@ impl AnyAccounts {
             Self::Jellyfin(a) => a.set_password(remote_id, password).await,
             Self::Emby(a) => a.set_password(remote_id, password).await,
             Self::Navidrome(a) => a.set_password(remote_id, password).await,
+            Self::Audiobookshelf(a) => a.set_password(remote_id, password).await,
         }
     }
 
@@ -468,6 +482,7 @@ impl AnyAccounts {
             Self::Jellyfin(a) => a.delete_account(remote_id, plan).await,
             Self::Emby(a) => a.delete_account(remote_id, plan).await,
             Self::Navidrome(a) => a.delete_account(remote_id, plan).await,
+            Self::Audiobookshelf(a) => a.delete_account(remote_id, plan).await,
         }
     }
 
@@ -480,6 +495,7 @@ impl AnyAccounts {
             Self::Jellyfin(a) => a.create_account(new).await,
             Self::Emby(a) => a.create_account(new).await,
             Self::Navidrome(a) => a.create_account(new).await,
+            Self::Audiobookshelf(a) => a.create_account(new).await,
         }
     }
 }
@@ -622,15 +638,13 @@ mod tests {
         }
         assert!(needs_credential("audiobookshelf") && !takes_login("audiobookshelf"));
         assert!(has_library("audiobookshelf"));
-        // Accounts: read and planned, never written in this release.
         assert!(has_accounts("audiobookshelf"));
-        assert!(!writes_accounts("audiobookshelf"));
         assert!(account_rules("audiobookshelf").is_some_and(|r| !r.password_change_signs_out));
         assert_eq!(default_base_url("audiobookshelf"), None);
     }
 
     #[test]
-    fn no_write_path_leads_to_audiobookshelf() {
+    fn audiobookshelf_has_a_write_adapter() {
         let client = ServiceClient::new(
             &starr_adapter_audiobookshelf::DESCRIPTOR,
             starr_adapter_kit::Endpoint {
@@ -640,10 +654,8 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(AnyAccounts::new("audiobookshelf", client).is_none());
-        for t in ["jellyfin", "emby", "navidrome"] {
-            assert!(writes_accounts(t) && has_accounts(t), "{t}");
-        }
+        let abs = AnyAccounts::new("audiobookshelf", client).unwrap();
+        assert_eq!(abs.rules(), &starr_adapter_audiobookshelf::ACCOUNT_RULES);
     }
 
     #[test]

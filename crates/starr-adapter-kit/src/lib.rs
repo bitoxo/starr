@@ -969,6 +969,33 @@ impl ServiceClient {
         Ok(())
     }
 
+    /// `PATCH` `body` as JSON to a path relative to the base URL. The reply
+    /// body is ignored (and never quoted): callers verify writes by reading
+    /// back. With `sensitive` the body carries a secret (a password): an
+    /// error reply is neither logged nor quoted in the error, since it might
+    /// echo the body.
+    pub async fn patch_json_sensitive<B: Serialize + ?Sized>(
+        &self,
+        path: &str,
+        body: &B,
+        sensitive: bool,
+    ) -> Result<(), AdapterError> {
+        self.request_with(
+            Method::PATCH,
+            path,
+            &[],
+            Some(encode(body)?),
+            None,
+            MAX_JSON_BODY,
+            Extra {
+                sensitive,
+                ..Extra::default()
+            },
+        )
+        .await?;
+        Ok(())
+    }
+
     /// `POST` `body` as JSON to a path relative to the base URL, with query
     /// parameters. The reply body is ignored: callers verify writes by
     /// reading back. With `sensitive` the body carries a secret (a

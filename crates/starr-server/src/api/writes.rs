@@ -115,8 +115,7 @@ pub(crate) fn kind_of(adapter_type: &str) -> WritesKind {
         .is_some_and(|d| d.capabilities.contains(&Capability::Requests))
     {
         WritesKind::Source
-    } else if adapters::writes_accounts(adapter_type) {
-        // Accounts Starr only reads (Audiobookshelf) have no writes.
+    } else if adapters::has_accounts(adapter_type) {
         WritesKind::Accounts
     } else {
         WritesKind::None
@@ -388,6 +387,7 @@ mod tests {
         assert_eq!(kind_of("lidarr"), WritesKind::Source);
         assert_eq!(kind_of("jellyfin"), WritesKind::Accounts);
         assert_eq!(kind_of("navidrome"), WritesKind::Accounts);
+        assert_eq!(kind_of("audiobookshelf"), WritesKind::Accounts);
         assert_eq!(kind_of("tmdb"), WritesKind::None);
         assert_eq!(kind_of("musicbrainz"), WritesKind::None);
         assert_eq!(kind_of("stashdb"), WritesKind::None);

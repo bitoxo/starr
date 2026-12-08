@@ -140,7 +140,7 @@
       "baseUrlHintMusicBrainz": "MusicBrainz's address; keep the default unless you run a mirror. Lists come from ListenBrainz, covers from the Cover Art Archive.",
       "noKeyMusicBrainz": "MusicBrainz needs no key. Starr identifies itself as “Starr/version ( https://github.com/bitoxo/starr )” and sends nothing about you; it keeps to one request per second.",
       "apiKeyHintLibrary": "Jellyfin: Dashboard → API Keys. Emby: Settings → API Keys. Starr only reads libraries with it. Stored encrypted; never shown again.",
-      "apiKeyHintAudiobookshelf": "Create an Audiobookshelf user of type Admin for Starr (not root) that can access all libraries, all tags and explicit content, then Settings → API Keys → add an active key for it. The key is shown once. Starr only reads libraries with it for now. Stored encrypted; never shown again.",
+      "apiKeyHintAudiobookshelf": "Create an Audiobookshelf user of type Admin for Starr (not root) that can access all libraries, all tags and explicit content, then Settings → API Keys → add an active key for it. The key is shown once. Starr reads libraries and manages member accounts with it. Stored encrypted; never shown again.",
       "username": "Admin username",
       "usernameHint": "Navidrome has no API keys: Starr signs in as an administrator (a dedicated “starr” admin is best) and only reads libraries and albums. Stored encrypted.",
       "loginKeep": "Leave username and password empty to keep the current login.",
@@ -1276,8 +1276,7 @@
       "lockedByStarr": "locked with a random password; the member's password unlocks it",
       "disablesByPassword": "{{servers}} has no off switch for accounts. Starr disables an account there by setting a random password nobody knows, and enables it again only with the member's next password (they are asked to activate in My services).",
       "noOffSwitch": "no off switch",
-      "readOnly": "{{servers}}: accounts are read-only for now. Starr lists them and keeps your decisions, but writes nothing there yet.",
-      "readOnlyShort": "read-only for now"
+      "keepsSessions": "{{servers}}: suspending a member locks their account out at once, but devices signed in before get back in when you reactivate them, and \"use my Starr password\" signs no device out. Only deleting the account there ends an old device's access. New accounts cannot see podcasts marked explicit unless you allow it there."
     },
     "link": {
       "title": "Link an account in {{server}}",
@@ -1295,7 +1294,6 @@
         "others": "Going live, resuming and approving need two-factor authentication for every active admin. Still without it: {{names}}.",
         "setUp": "Set up two-factor authentication"
       },
-      "readOnly": "Accounts on {{name}} are read-only for now. Starr lists them and keeps your decisions as a plan, but writes nothing there yet, so this server cannot go live.",
       "next": {
         "planOnly": "Nothing is written to {{name}}. Go live once the plan below is what you want.",
         "paused": "Paused: plans keep updating, nothing is written to {{name}} until you resume.",

@@ -44,6 +44,7 @@ use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 pub use handlers::{DEFAULT_IMAGE_CACHE_BYTES, SystemJobs};
+pub use services::{CODE_KEY_NOT_ADMIN, CODE_KEY_RIGHTS_MISSING};
 
 /// Everything a handler gets for one execution.
 #[derive(Debug, Clone)]
@@ -572,6 +573,8 @@ mod account_writes_tests;
 mod accounts_tests;
 #[cfg(test)]
 mod audiobookshelf_tests;
+#[cfg(test)]
+mod audiobookshelf_writes_tests;
 #[cfg(test)]
 mod catalog_tests;
 #[cfg(test)]

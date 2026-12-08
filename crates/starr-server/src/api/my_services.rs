@@ -254,11 +254,6 @@ async fn my_services(state: &AppState, member_id: i64) -> Result<MyServices, Api
         let Some(service) = state.db.get_service(id).await? else {
             continue;
         };
-        // Accounts Starr only reads (Audiobookshelf) are never set up for a
-        // member yet: not listed, so no member waits for them.
-        if !starr_worker::adapters::writes_accounts(&service.adapter_type) {
-            continue;
-        }
         let Some(stored) = state.db.account_plan(id).await? else {
             continue;
         };

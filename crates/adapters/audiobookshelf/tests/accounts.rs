@@ -1,4 +1,4 @@
-//! Audiobookshelf's accounts (read half) against its own answers, recorded
+//! Audiobookshelf's account reads against its own answers, recorded
 //! read-only from a disposable Audiobookshelf 2.38.0 container with
 //! placeholder users (`fixtures/2.38.0/recorded/`, README there): root, the
 //! key's admin `starr`, a second admin, users with case variants, a guest,
@@ -9,12 +9,12 @@
 use secrecy::SecretString;
 use serde_json::{Value, json};
 use starr_adapter_audiobookshelf::{
-    ACCOUNT_RULES, AUTH, AccountListing, Audiobookshelf, DESCRIPTOR, READ_ONLY,
+    ACCOUNT_RULES, AUTH, AccountListing, Audiobookshelf, DESCRIPTOR,
 };
 use starr_adapter_kit::{Endpoint, ServiceClient};
 use starr_core::accounts::{
-    AccountRules, Accounts, DisableMode, LibraryGrant, NameMatching, NewAccount, NonEmpty,
-    RemoteAccount, VisibilityGranularity,
+    AccountRules, Accounts, DisableMode, LibraryGrant, NameMatching, RemoteAccount,
+    VisibilityGranularity,
 };
 use starr_core::adapters::{AdapterError, Capability};
 use url::Url;
@@ -288,31 +288,4 @@ fn the_recorded_single_user_reads_like_the_listed_one() {
         listed["permissions"]["accessAllLibraries"]
     );
     assert_eq!(recorded("user_unknown")["status"], 404);
-}
-
-#[tokio::test]
-async fn every_write_is_refused_without_a_request() {
-    let users = recorded("users");
-    let (server, abs) = serve(users.clone()).await;
-    let alice = id_of(&users, "ALICE");
-    let password = SecretString::from("a member password".to_owned());
-    let libraries = NonEmpty::new(vec!["a83fd11b-43fc-4633-87de-60a755633ebf".to_owned()]).unwrap();
-    let refused = |r: Result<(), AdapterError>| {
-        assert_eq!(r, Err(AdapterError::Rejected(READ_ONLY.to_owned())));
-    };
-    refused(
-        abs.create_account(&NewAccount {
-            username: "alice",
-            password: &password,
-            libraries: &libraries,
-        })
-        .await
-        .map(|_| ()),
-    );
-    refused(abs.set_enabled(&alice, false).await.map(|_| ()));
-    refused(abs.set_libraries(&alice, &libraries).await.map(|_| ()));
-    refused(abs.set_password(&alice, &password).await);
-    // A `DeletePlan` only comes from the planner; the remaining write
-    // methods already showed that nothing goes out.
-    assert!(server.received_requests().await.unwrap().is_empty());
 }

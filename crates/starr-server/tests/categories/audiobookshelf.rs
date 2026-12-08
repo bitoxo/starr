@@ -1,8 +1,8 @@
 //! Audiobookshelf as the consume service of podcasts and audiobooks: its
 //! check names a key that is not good enough and old versions, its
 //! libraries map by media type only, its items arrive by `inventory.sync`,
-//! its accounts are read into the matrix but never written (going live is
-//! refused), and nothing is ever written to it.
+//! its accounts are read into the matrix and go live like those of the other
+//! media servers, unless the key cannot see or manage everything.
 use super::common::media::member;
 use super::common::services::{Env, env};
 use super::common::{Req, get, post};
@@ -121,8 +121,9 @@ async fn the_check_names_keys_that_are_not_good_enough_and_old_versions() {
     assert_eq!(s["lastError"], Value::Null, "{s}");
     assert_eq!(s["detectedVersion"], "2.38.0.0");
     assert_eq!(s["capabilities"], json!(["libraries", "accounts"]));
-    // Accounts are read, not written: no writes to switch on.
-    assert_eq!(s["writes"]["kind"], "none", "{s}");
+    // Account writes, plan only until an admin goes live.
+    assert_eq!(s["writes"]["kind"], "accounts", "{s}");
+    assert_eq!(s["writes"]["state"], "planOnly", "{s}");
     assert_eq!(s["notices"], json!([]));
 
     let old = fake_abs("2.37.2", fixture("me_admin")).await;
@@ -254,10 +255,11 @@ fn recorded_id(name: &str) -> String {
 /// The recorded users (root, the key's admin `starr`, a second admin,
 /// `ALICE`, `Bob` and `bob`, a guest, an inactive user, one limited to a
 /// library) in the inventory and the matrix; two members, `alice` and
-/// `bob`. Decisions are kept, going live is refused, nothing is written.
+/// `bob`. Decisions are kept, the plan goes live; nothing is written until a
+/// member's password arrives.
 #[tokio::test]
 #[allow(clippy::too_many_lines)] // one story through inventory, matrix and plan
-async fn accounts_are_read_into_the_matrix_and_never_written() {
+async fn accounts_are_read_into_the_matrix_and_go_live() {
     let mut env = env().await;
     let server = fake_abs("2.38.0", fixture("me_starr")).await;
     let id = add_abs(&env, &server).await;
@@ -336,7 +338,7 @@ async fn accounts_are_read_into_the_matrix_and_never_written() {
     assert_eq!(matrix.status, StatusCode::OK, "{}", matrix.raw);
     let column = &matrix.body["services"][0];
     assert_eq!(column["adapterType"], "audiobookshelf");
-    assert_eq!(column["readOnly"], true, "{}", matrix.raw);
+    assert!(column.get("readOnly").is_none(), "{}", matrix.raw);
     let cell = |who: i64| {
         matrix.body["members"]
             .as_array()
@@ -376,14 +378,26 @@ async fn accounts_are_read_into_the_matrix_and_never_written() {
         .await;
     assert_eq!(res.code(), "accounts.privileged", "{}", res.raw);
 
-    // The plan is shown read-only, and going live is refused.
+    // `bob` gets a new account (created with his password).
+    let res = env
+        .send(Req::new(
+            Method::PUT,
+            &format!("/api/v1/members/{}/service-accounts/{id}", bob.id),
+            Some(json!({ "decision": "create" })),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    env.drain().await;
+
+    // Account writes like any media server: probe (plan only), then live.
+    assert_eq!(service(&env, id).await["writes"]["kind"], "accounts");
     env.enable_totp().await;
     env.elevate().await;
     let plan = env
         .send(get(&format!("/api/v1/services/{id}/account-plan")))
         .await;
     assert_eq!(plan.status, StatusCode::OK, "{}", plan.raw);
-    assert_eq!(plan.body["readOnly"], true, "{}", plan.raw);
+    assert!(plan.body.get("readOnly").is_none(), "{}", plan.raw);
     assert_eq!(plan.body["writes"]["mode"], "planOnly");
     let res = env
         .send(post(
@@ -391,23 +405,80 @@ async fn accounts_are_read_into_the_matrix_and_never_written() {
             json!({ "fingerprint": plan.body["fingerprint"] }),
         ))
         .await;
-    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
-    assert_eq!(res.code(), "accounts.read_only");
-    let plan = env
-        .send(get(&format!("/api/v1/services/{id}/account-plan")))
-        .await;
-    assert_eq!(plan.body["writes"]["mode"], "planOnly");
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["writes"]["mode"], "live", "{}", res.raw);
     env.drain().await;
-    // Members are not told about an account that is never set up yet.
+    // Members see Audiobookshelf in My services like the other servers.
     let mine = get("/api/v1/me/services")
-        .cookie(&alice.cookie)
+        .cookie(&bob.cookie)
         .send(&env.app)
         .await;
     assert_eq!(mine.status, StatusCode::OK, "{}", mine.raw);
-    assert_eq!(mine.body["services"], json!([]), "{}", mine.raw);
+    let listed = mine.body["services"].as_array().unwrap();
+    assert_eq!(listed.len(), 1, "{}", mine.raw);
+    assert_eq!(listed[0]["serviceId"], id, "{}", mine.raw);
 
     for request in server.received_requests().await.unwrap() {
         assert_eq!(request.method.as_str(), "GET", "{}", request.url);
         assert!(!request.url.as_str().contains(KEY));
+    }
+}
+
+/// A key whose user is no admin, or an admin that cannot see every library,
+/// tag and explicit item: the check says so, and going live is refused
+/// with the reason (listings would look complete while they are not).
+#[tokio::test]
+async fn a_key_that_is_not_good_enough_never_goes_live() {
+    for (me, code) in [
+        ("me_restricted_admin", "accounts.key_rights_missing"),
+        ("me_user", "accounts.key_not_admin"),
+    ] {
+        let mut env = env().await;
+        let server = fake_abs("2.38.0", fixture(me)).await;
+        let id = add_abs(&env, &server).await;
+        let res = env
+            .send(Req::new(
+                Method::PATCH,
+                "/api/v1/categories/podcasts",
+                Some(json!({ "enabled": true })),
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        let res = env
+            .send(post(
+                "/api/v1/categories/podcasts/roles",
+                json!({ "kind": "consume", "serviceId": id }),
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+        env.send(post("/api/v1/jobs/accounts.scan/trigger", json!({})))
+            .await;
+        env.drain().await;
+        env.enable_totp().await;
+        env.elevate().await;
+        let plan = env
+            .send(get(&format!("/api/v1/services/{id}/account-plan")))
+            .await;
+        assert_eq!(plan.status, StatusCode::OK, "{}", plan.raw);
+        let res = env
+            .send(post(
+                &format!("/api/v1/services/{id}/account-plan/confirm"),
+                json!({ "fingerprint": plan.body["fingerprint"] }),
+            ))
+            .await;
+        assert_eq!(
+            res.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{me}: {}",
+            res.raw
+        );
+        assert_eq!(res.code(), code, "{me}");
+        let plan = env
+            .send(get(&format!("/api/v1/services/{id}/account-plan")))
+            .await;
+        assert_eq!(plan.body["writes"]["mode"], "planOnly", "{me}");
+        for request in server.received_requests().await.unwrap() {
+            assert_eq!(request.method.as_str(), "GET", "{}", request.url);
+        }
     }
 }
