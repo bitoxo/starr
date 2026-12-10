@@ -16,6 +16,7 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 - Members can request podcasts from a podcast's page. Requests work as for movies: one per podcast, approved per member and category, shared when two members ask for the same one. After approval Starr subscribes the podcast in Audiobookshelf with auto-download on and downloads its newest episode once; the request is ready to listen to as soon as an episode is there. A podcast already in Audiobookshelf is not subscribed again, and removing a request only turns off the auto-download Starr turned on itself; Starr never deletes podcasts or episodes. If Audiobookshelf stops downloading a podcast because its feed keeps failing, admins are told. Podcast writes wait while Audiobookshelf's writes are paused and show as held.
 
 ### Security
+- lettre 0.11.26 fixes five advisories (RUSTSEC-2026-0665 to RUSTSEC-2026-0669) in the mail library Starr sends notification e-mails with: header and SMTP command injection through line breaks, a quadratic line-ending conversion and two issues in parts Starr does not use (the file transport, WebAssembly boundaries). serde 1.0.229, which was yanked, is replaced by 1.0.230.
 - serde_json 1.0.157 fixes two advisories (RUSTSEC-2026-0649, RUSTSEC-2026-0650): deeply nested JSON, for example in a reply from a connected service, could overflow the stack while parsing, and a `RawValue` read from a map skipped JSON validation (Starr does not use `RawValue`).
 
 ## 0.5.1 — 2026-12-07 · Ready for new categories
