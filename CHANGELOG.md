@@ -2,7 +2,9 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
-## Unreleased
+## 0.6.0 — 2026-12-10 · Podcasts
+
+For admins: Starr now speaks to Audiobookshelf. Two new categories, Podcasts and Audiobooks, arrive switched off. Connect Audiobookshelf (2.26 or newer) to map its libraries, manage member accounts as on Jellyfin, Emby and Navidrome, and take podcast requests: members discover podcasts through the Apple Podcasts directory (no key), request them, and after your approval Starr subscribes them in Audiobookshelf and downloads the newest episode. Starr never deletes podcasts or episodes. Audiobooks get accounts and availability; audiobook requests are not part of this release. The update migrates the database; 0.5.1 still starts on it if you need to roll back.
 
 ### Added
 - Two new categories, Podcasts and Audiobooks, are listed under Categories and in a member's categories, switched off.
