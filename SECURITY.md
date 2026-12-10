@@ -62,7 +62,7 @@ Starr sends no telemetry, has no update check and no analytics. Outbound connect
 | The services you connect (Radarr, Sonarr, Lidarr, Whisparr, Jellyfin, Emby, Navidrome, Audiobookshelf) | At the URLs you enter |
 | `api.themoviedb.org` | Movies and series: discover, search, details (with a TMDB token you provide) |
 | `image.tmdb.org` | Posters, backdrops and logos for Starr's image proxy |
-| `musicbrainz.org` | Music catalog, about one request per second at most, as MusicBrainz asks |
+| `musicbrainz.org`, or your own mirror instead | Music catalog, about one request per second at most, as MusicBrainz asks (more to your own mirror, see [the mirror guide](docs/musicbrainz-mirror.md)) |
 | `coverartarchive.org`, `archive.org` and its storage hosts | Album covers |
 | `api.listenbrainz.org` | Music charts and genre ranking on Discover |
 | Your stash-box (`stashdb.org` and its subdomains by default) | Only if you switch on the private category, with your own key |

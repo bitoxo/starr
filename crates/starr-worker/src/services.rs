@@ -447,6 +447,7 @@ pub(crate) fn build_client(
     fingerprint.push(0);
     fingerprint.extend_from_slice(&conn.credential.ciphertext);
     let client = clients.get_or_build(conn.id, &fingerprint, || {
+        let options = adapters::client_options(descriptor, &base_url, percent);
         ServiceClient::with_options(
             descriptor,
             Endpoint {
@@ -454,7 +455,7 @@ pub(crate) fn build_client(
                 auth,
                 credential,
             },
-            adapters::client_options(descriptor, percent),
+            options,
         )
     })?;
     Ok((descriptor, client))
