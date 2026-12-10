@@ -2,7 +2,7 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
-## Unreleased
+## 0.6.1 — 2026-12-10 · Security updates
 
 ### Security
 - The database uses SQLite 3.54.1 (was 3.51.3; libsqlite3-sys 0.40.0 via sqlx 0.9.1), fixing RUSTSEC-2026-0459: a crafted write-ahead log (`-wal`) file next to the database could make SQLite return stale bytes from memory. Only someone who can already write files in `/config` could plant one.
