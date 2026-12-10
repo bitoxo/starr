@@ -137,7 +137,7 @@
       "apiKeyTmdb": "API Read Access Token",
       "apiKeyHintTmdb": "TMDB: Settings → API → “API Read Access Token” (the long one, not the 32-character API key). Stored encrypted; never shown again.",
       "baseUrlHintTmdb": "TMDB's API address; keep the default.",
-      "baseUrlHintMusicBrainz": "MusicBrainz's address; keep the default unless you run a mirror. Lists come from ListenBrainz, covers from the Cover Art Archive.",
+      "baseUrlHintMusicBrainz": "MusicBrainz's address; keep the default unless you run your own mirror. Starr sends musicbrainz.org about one request per second and any other host (your mirror) up to ten. Lists come from ListenBrainz, covers from the Cover Art Archive.",
       "baseUrlHintItunes": "Apple's directory address; keep the default. It takes no key. Charts come from Apple's marketing feed, artwork from Apple's image servers through Starr.",
       "noKeyMusicBrainz": "MusicBrainz needs no key. Starr identifies itself as “Starr/version ( https://github.com/bitoxo/starr )” and sends nothing about you; it keeps to one request per second.",
       "apiKeyHintLibrary": "Jellyfin: Dashboard → API Keys. Emby: Settings → API Keys. Starr only reads libraries with it. Stored encrypted; never shown again.",

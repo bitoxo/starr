@@ -1,0 +1,35 @@
+# Faster music with your own MusicBrainz mirror
+
+Starr gets albums, artists and discographies from MusicBrainz. The public server at `musicbrainz.org` allows about one request per second per IP address, and Starr keeps to that: an artist page or a search that isn't cached yet costs a few requests, so a member waits a second or more for each one. If you run your own MusicBrainz mirror, Starr lifts that limit towards it, and searches, artist and album pages no longer wait for it.
+
+## What Starr contacts for music
+
+| Service | Host | What for |
+|---|---|---|
+| MusicBrainz | `musicbrainz.org`, or your mirror | Search, album and artist details, discographies, genre lanes on Discover |
+| ListenBrainz | `api.listenbrainz.org` | The Trending, Popular and Fresh releases lanes, and the order of the genre lanes by listens |
+| Cover Art Archive | `coverartarchive.org`, `archive.org` and its storage hosts | Album covers, through Starr's image proxy |
+| Your Lidarr | the URL you enter | Album requests |
+| Your Navidrome, Jellyfin or Emby | the URLs you enter | What you already have, "Open in" |
+
+Every request carries Starr's User-Agent, `Starr/<version> ( https://github.com/bitoxo/starr )`, and nothing about you or your members. A mirror replaces only the first row: ListenBrainz and the Cover Art Archive stay public and keep their limits, so with a mirror they become the slowest part.
+
+## What a mirror costs
+
+MetaBrainz publishes the official setup as [musicbrainz-docker](https://github.com/metabrainz/musicbrainz-docker). Its README (read December 2026) recommends:
+
+- with search indexes: 16 CPU threads, 16 GB RAM, 350 GB disk
+- without search indexes: 2 threads, 4 GB RAM, 100 GB disk
+
+Starr needs the search indexes: album and artist search, the genre lanes, artist pages (the albums and EPs shown first) and the daily check of followed artists use MusicBrainz's search. Keeping the database current needs a MetaBrainz access token for replication (by default once a day). Search indexes are not part of replication; the README describes live indexing as not stable yet, so rebuild the indexes now and then or newer albums show up late in Starr's search, on artist pages and for followed artists. Check the README for the current numbers and steps before you size a machine.
+
+## Point Starr at it
+
+1. Set up the mirror as the musicbrainz-docker README describes and make sure Starr's container can reach it. By default it listens on port 5000, so the address is something like `http://musicbrainz:5000` (no `/ws/2`).
+2. In Starr, open **Services**, edit **MusicBrainz** and enter that address as the URL. Starr's connection check reads one artist from it.
+
+That's all: there is no setting to switch on. Any address whose host is not `musicbrainz.org` or one of its subdomains (such as `beta.musicbrainz.org`) counts as your own mirror, and Starr sends it up to 10 requests per second instead of one. In a split web/worker setup the two processes share that budget the same way they share the public one. If the mirror answers "busy" (HTTP 503), Starr still pauses for a moment, as it does with the public server.
+
+Don't point the URL at `musicbrainz.org`'s IP address or at a host name of your own that forwards to it: Starr would treat it as a mirror and send more than the public server allows, and MusicBrainz blocks addresses that do.
+
+To go back, set the URL to `https://musicbrainz.org` again.
