@@ -15,7 +15,8 @@ use std::time::Duration;
 use chrono::Utc;
 use secrecy::SecretString;
 use starr_adapter_itunes::ITunes;
-use starr_adapter_kit::{BoxFuture, ClientPool, ResponseCache, ServiceClient};
+use starr_adapter_kit::{AgedBody, BoxFuture, ClientPool, ResponseCache, ServiceClient};
+pub use starr_adapter_musicbrainz::DiscographyRead;
 use starr_adapter_musicbrainz::{GENRES, MusicBrainz};
 use starr_adapter_stashdb::StashDb;
 use starr_adapter_tmdb::Tmdb;
@@ -72,6 +73,22 @@ impl ResponseCache for DbResponseCache {
                 .await
             {
                 Ok(hit) => hit,
+                Err(err) => {
+                    tracing::warn!(service = self.instance_id, error = %err, "catalog cache read failed");
+                    None
+                }
+            }
+        })
+    }
+
+    fn get_with_age<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Option<AgedBody>> {
+        Box::pin(async move {
+            match self
+                .db
+                .catalog_cache_get_aged(self.instance_id, key, Utc::now())
+                .await
+            {
+                Ok(hit) => hit.map(|(body, age)| AgedBody { body, age }),
                 Err(err) => {
                     tracing::warn!(service = self.instance_id, error = %err, "catalog cache read failed");
                     None
@@ -218,18 +235,23 @@ pub enum Discography<'a> {
 }
 
 impl AnyCatalog {
-    /// Artist `item` with the albums `discography` names. Catalogs without
-    /// a cheaper read for the relevant albums answer with their details.
+    /// Artist `item` with the albums `discography` names, its stored
+    /// discography read as `read` says (`MusicBrainz`: the web serves a
+    /// stale copy and refreshes it in the background, `follows.check`
+    /// takes only a fresh one). Catalogs without a cheaper read for the
+    /// relevant albums answer with their details.
     pub async fn artist(
         &self,
         item: &CatalogRef,
         discography: Discography<'_>,
+        read: DiscographyRead,
         language: &str,
     ) -> Result<CatalogDetails, AdapterError> {
         match (self, discography) {
             (Self::MusicBrainz(c), Discography::Relevant(relevance)) => {
-                c.artist_default_view(item, relevance).await
+                c.artist_default_view(item, relevance, read).await
             }
+            (Self::MusicBrainz(c), Discography::All) => c.artist_discography(item, read).await,
             (_, Discography::Relevant(_) | Discography::All) => self.details(item, language).await,
         }
     }

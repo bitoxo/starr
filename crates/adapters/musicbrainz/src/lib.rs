@@ -89,8 +89,9 @@ pub const RATE_LIMIT: RateLimit = RateLimit {
 
 /// Cache lifetimes: search 1 day (raised from 1 h: each search costs two
 /// requests of the 1 req/s budget, and results barely change in a day), album
-/// details 7 days, discography 1 day, `ListenBrainz` lists by their headers
-/// within 1 h to 1 day. `MusicBrainz` sends no useful lifetimes, so min = max.
+/// details 7 days, discography kept 30 days and fresh for 1 day
+/// ([`DISCOGRAPHY_FRESH`]), `ListenBrainz` lists by their headers within 1 h
+/// to 1 day. `MusicBrainz` sends no useful lifetimes, so min = max.
 pub const SEARCH_CACHE: CachePolicy = CachePolicy {
     min_ttl: Duration::from_hours(24),
     max_ttl: Duration::from_hours(24),
@@ -99,10 +100,22 @@ pub const DETAILS_CACHE: CachePolicy = CachePolicy {
     min_ttl: Duration::from_hours(7 * 24),
     max_ttl: Duration::from_hours(7 * 24),
 };
+/// An artist's discography (the default view and "Show all") is kept a
+/// month: a repeat artist page answers from it at once, however old, and
+/// refreshes it in the background once it is no longer fresh.
 pub const DISCOGRAPHY_CACHE: CachePolicy = CachePolicy {
-    min_ttl: Duration::from_hours(24),
-    max_ttl: Duration::from_hours(24),
+    min_ttl: Duration::from_hours(30 * 24),
+    max_ttl: Duration::from_hours(30 * 24),
 };
+/// How long a stored discography counts as fresh (by when it was
+/// fetched): new albums show within about a day, and `follows.check`
+/// takes nothing older ([`DiscographyRead::FreshOnly`]).
+pub const DISCOGRAPHY_FRESH: Duration = Duration::from_hours(24);
+/// Marks the cache keys of discography pages (the request key follows).
+/// Releases up to 0.6.1 read cached bodies until they expire: under their
+/// keys a month-long entry would be taken for fresh after a rollback, so
+/// these entries live under keys those releases never ask for.
+pub const DISCOGRAPHY_KEY_PREFIX: &str = "swr:";
 pub const LIST_CACHE: CachePolicy = CachePolicy {
     min_ttl: Duration::from_hours(1),
     max_ttl: Duration::from_hours(24),
@@ -133,6 +146,27 @@ enum LaneRead {
     Cached,
     /// The worker's refresh: fetched now, replacing the cached answer.
     Refresh,
+}
+
+/// How an artist's discography may be read from the cache.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiscographyRead {
+    /// The web process: any stored copy (up to [`DISCOGRAPHY_CACHE`] old)
+    /// is used at once; one older than [`DISCOGRAPHY_FRESH`] is refetched
+    /// in the background, once per discography at a time.
+    ServeStale,
+    /// `follows.check`: only a copy younger than [`DISCOGRAPHY_FRESH`];
+    /// otherwise fetched now (and stored for the web).
+    FreshOnly,
+}
+
+/// Which release groups of an artist a discography read asks for.
+#[derive(Debug, Clone)]
+enum DiscographyRequest {
+    /// The relevance-built search (the default view).
+    Search(String),
+    /// The unfiltered browse ("Show all").
+    Browse,
 }
 
 /// An album search whose `ListenBrainz` order failed (down, 429, paused,
@@ -654,83 +688,133 @@ impl MusicBrainz {
     }
 
     /// An artist with its whole discography as the browse lists it, at
-    /// most [`DISCOGRAPHY_PAGES`] pages ("Show all").
-    async fn artist(&self, id: Uuid) -> Result<CatalogDetails, AdapterError> {
+    /// most [`DISCOGRAPHY_PAGES`] pages ("Show all"), read from the cache as
+    /// `read` says.
+    pub async fn artist_discography(
+        &self,
+        item: &CatalogRef,
+        read: DiscographyRead,
+    ) -> Result<CatalogDetails, AdapterError> {
+        let id = parse_artist(item)?;
+        self.artist(id, read).await
+    }
+
+    async fn artist(
+        &self,
+        id: Uuid,
+        read: DiscographyRead,
+    ) -> Result<CatalogDetails, AdapterError> {
         let (entry, genres) = self.artist_lookup(id).await?;
-        let mut albums = Vec::new();
-        for page in 0..DISCOGRAPHY_PAGES {
-            let wire: wire::ReleaseGroupBrowseWire = self
-                .ws(
-                    "release-group",
-                    vec![
-                        ("artist", mbid_text(id)),
-                        ("limit", BROWSE_LIMIT.to_string()),
-                        ("offset", (page * BROWSE_LIMIT).to_string()),
-                    ],
-                    DISCOGRAPHY_CACHE,
-                )
-                .await?;
-            let more = wire::has_more(wire.offset, wire.release_groups.len(), wire.count);
-            albums.extend(
-                wire.release_groups
-                    .into_iter()
-                    .filter_map(|rg| rg.into_entry(Some((&entry.title, id)))),
-            );
-            if !more || albums.is_empty() {
-                break;
-            }
-        }
+        let albums = self
+            .discography(id, &entry.title, &DiscographyRequest::Browse, read)
+            .await?;
         Ok(self.artist_details(id, entry, genres, albums))
     }
 
     /// An artist with the albums `relevance` admits (the artist page's
     /// default view, and what `follows.check` reads): one release-group
     /// search built from the relevance's types instead of the unfiltered
-    /// browse, paged at 100 up to [`DISCOGRAPHY_PAGES`] pages and cached
-    /// for a day like the browse, under its own key. Release groups the
-    /// search returns that the relevance does not admit are dropped.
+    /// browse, paged at 100 up to [`DISCOGRAPHY_PAGES`] pages and stored
+    /// like the browse, under its own key, read from the cache as `read`
+    /// says. Release groups the search returns that the relevance does not
+    /// admit are dropped.
     pub async fn artist_default_view(
         &self,
         item: &CatalogRef,
         relevance: &Relevance,
+        read: DiscographyRead,
     ) -> Result<CatalogDetails, AdapterError> {
-        if item.kind != MediaKind::Artist {
-            return Err(AdapterError::NotFound(format!(
-                "not an artist: {}",
-                item.kind.as_str()
-            )));
-        }
-        let id = parse_mbid(item)?;
+        let id = parse_artist(item)?;
         let (entry, genres) = self.artist_lookup(id).await?;
-        let query = default_view_query(id, relevance);
+        let request = DiscographyRequest::Search(default_view_query(id, relevance));
+        let albums = self
+            .discography(id, &entry.title, &request, read)
+            .await?
+            .into_iter()
+            .filter(|a| admitted(relevance, a))
+            .collect();
+        Ok(self.artist_details(id, entry, genres, albums))
+    }
+
+    /// The release groups `request` lists for artist `id` (named
+    /// `artist`), paged at 100 up to [`DISCOGRAPHY_PAGES`] pages, each page
+    /// read from the cache as `read` says. A page served stale starts one
+    /// background refresh of the whole discography ([`Self::refresh`]). A
+    /// release group on two pages appears once. Pages may come from
+    /// different fetches (one refreshed while another is not yet); for a
+    /// big discography a release group can then be missing until the next
+    /// read, which is accepted.
+    async fn discography(
+        &self,
+        id: Uuid,
+        artist: &str,
+        request: &DiscographyRequest,
+        read: DiscographyRead,
+    ) -> Result<Vec<CatalogEntry>, AdapterError> {
         let mut seen = std::collections::HashSet::new();
         let mut albums = Vec::new();
+        let mut stale = false;
         for page in 0..DISCOGRAPHY_PAGES {
-            let wire: wire::ReleaseGroupSearchWire = self
-                .ws(
-                    "release-group",
-                    vec![
-                        ("query", query.clone()),
-                        ("limit", BROWSE_LIMIT.to_string()),
-                        ("offset", (page * BROWSE_LIMIT).to_string()),
-                    ],
-                    DISCOGRAPHY_CACHE,
-                )
+            let (wire, page_stale) = self
+                .discography_page(&discography_query(id, request, page), read)
                 .await?;
+            stale |= page_stale;
             let more = wire::has_more(wire.offset, wire.release_groups.len(), wire.count);
             let empty = wire.release_groups.is_empty();
             albums.extend(
                 wire.release_groups
                     .into_iter()
-                    .filter_map(|rg| rg.into_entry(Some((&entry.title, id))))
-                    .filter(|a| admitted(relevance, a))
+                    .filter_map(|rg| rg.into_entry(Some((artist, id))))
                     .filter(|a| seen.insert(a.item.id.clone())),
             );
             if !more || empty {
                 break;
             }
         }
-        Ok(self.artist_details(id, entry, genres, albums))
+        if stale {
+            self.refresh(id, artist, request);
+        }
+        Ok(albums)
+    }
+
+    /// One discography page and whether it was served stale. Without a
+    /// cache it is fetched.
+    async fn discography_page(
+        &self,
+        query: &[(&str, String)],
+        read: DiscographyRead,
+    ) -> Result<(wire::ReleaseGroupSearchWire, bool), AdapterError> {
+        const PATH: &str = "ws/2/release-group";
+        let Some(cache) = self.cache.as_deref() else {
+            return Ok((self.client.get_json_cached(PATH, query, None).await?, false));
+        };
+        let key = discography_key(query);
+        if let Some((page, age)) = self.client.get_json_cached_with_age(&key, cache).await {
+            let stale = age >= DISCOGRAPHY_FRESH;
+            if !stale || read == DiscographyRead::ServeStale {
+                return Ok((page, stale));
+            }
+        }
+        let page = self
+            .client
+            .get_json_stored(PATH, query, &key, (cache, DISCOGRAPHY_CACHE))
+            .await?;
+        Ok((page, false))
+    }
+
+    /// Refetch artist `id`'s discography `request` in the background and
+    /// store it fresh, unless it is being refreshed already (keyed by its
+    /// first page, on the shared client: once per process at a time). The
+    /// page that found it stale has answered from the stored copy; a
+    /// failing refresh keeps that copy.
+    fn refresh(&self, id: Uuid, artist: &str, request: &DiscographyRequest) {
+        let key = discography_key(&discography_query(id, request, 0));
+        let (this, artist, request) = (self.clone(), artist.to_owned(), request.clone());
+        self.client.refresh_once(&key, async move {
+            this.discography(id, &artist, &request, DiscographyRead::FreshOnly)
+                .await
+                .map(drop)
+        });
     }
 
     /// The artist itself with its genres (cached 7 days).
@@ -1085,6 +1169,45 @@ fn default_view_query(artist: Uuid, relevance: &Relevance) -> String {
     clauses.join(" ")
 }
 
+/// The query of page `page` (from 0) of artist `id`'s discography
+/// `request`.
+fn discography_query(
+    id: Uuid,
+    request: &DiscographyRequest,
+    page: u32,
+) -> Vec<(&'static str, String)> {
+    let mut query = match request {
+        DiscographyRequest::Search(search) => vec![("query", search.clone())],
+        DiscographyRequest::Browse => vec![("artist", mbid_text(id))],
+    };
+    query.extend([
+        ("limit", BROWSE_LIMIT.to_string()),
+        ("offset", (page * BROWSE_LIMIT).to_string()),
+        ("fmt", "json".to_owned()),
+    ]);
+    query
+}
+
+/// The cache key of a discography page: the request's, marked
+/// ([`DISCOGRAPHY_KEY_PREFIX`]).
+fn discography_key(query: &[(&str, String)]) -> String {
+    format!(
+        "{DISCOGRAPHY_KEY_PREFIX}{}",
+        starr_adapter_kit::cache_key("ws/2/release-group", query)
+    )
+}
+
+/// The MBID of an artist reference; anything else is not found.
+fn parse_artist(item: &CatalogRef) -> Result<Uuid, AdapterError> {
+    if item.kind != MediaKind::Artist {
+        return Err(AdapterError::NotFound(format!(
+            "not an artist: {}",
+            item.kind.as_str()
+        )));
+    }
+    parse_mbid(item)
+}
+
 /// Whether `relevance` admits an album entry by its types.
 fn admitted(relevance: &Relevance, entry: &CatalogEntry) -> bool {
     entry
@@ -1243,7 +1366,7 @@ impl Catalog for MusicBrainz {
         let id = parse_mbid(item)?;
         match item.kind {
             MediaKind::Album => self.album(id).await,
-            MediaKind::Artist => self.artist(id).await,
+            MediaKind::Artist => self.artist(id, DiscographyRead::FreshOnly).await,
             MediaKind::Movie
             | MediaKind::Series
             | MediaKind::Scene

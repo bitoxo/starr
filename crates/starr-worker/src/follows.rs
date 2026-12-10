@@ -65,7 +65,7 @@ use starr_db::requests::{
 use starr_db::{Database, DbError};
 use uuid::Uuid;
 
-use crate::catalog::{CatalogOpenError, Discography};
+use crate::catalog::{CatalogOpenError, Discography, DiscographyRead};
 use crate::handlers::SystemJobs;
 use crate::{JobContext, JobError};
 
@@ -789,7 +789,12 @@ async fn read_title(
     let read = async {
         if reference.kind == MediaKind::Artist {
             catalog
-                .artist(reference, Discography::Relevant(&ready.relevance), LANGUAGE)
+                .artist(
+                    reference,
+                    Discography::Relevant(&ready.relevance),
+                    DiscographyRead::FreshOnly,
+                    LANGUAGE,
+                )
                 .await
         } else {
             catalog.details(reference, LANGUAGE).await

@@ -106,8 +106,14 @@ impl Setup {
 
     /// From now on `MusicBrainz` lists Radiohead's discography as OK
     /// Computer (1997) and, announced for 2099, a new album, a live album,
-    /// a single and a compilation, plus an EP without a date.
+    /// a single and a compilation, plus an EP without a date; a day later.
     async fn announced(&self) {
+        self.announce().await;
+        self.a_day_later().await;
+    }
+
+    /// [`Self::announced`] without the day passing.
+    async fn announce(&self) {
         let rg = |id: &str, title: &str, date: Option<&str>, primary: &str, secondary: &[&str]| {
             json!({
                 "id": id, "title": title, "first-release-date": date,
@@ -159,7 +165,6 @@ impl Setup {
             .with_priority(1)
             .mount(&self.m.mb)
             .await;
-        self.a_day_later().await;
     }
 
     /// How many requests the `MusicBrainz` fake has answered so far.
@@ -522,9 +527,38 @@ async fn only_series_and_artists_of_an_entitled_member_can_be_followed() {
     assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
 }
 
+/// The artist page keeps a stored discography for a month, but the daily
+/// check never takes one fetched more than a day ago: an album announced
+/// since is found even though the stale copy is still stored.
+#[tokio::test]
+async fn the_daily_check_never_reads_a_stale_discography() {
+    let s = setup().await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    assert_eq!(s.follow(&s.noah).await.status, StatusCode::CREATED);
+    s.announce().await;
+    let db = s.m.env.app.state.db.pool();
+    sqlx::query(
+        "UPDATE catalog_cache SET fetched_at = strftime('%Y-%m-%dT%H:%M:%fZ', fetched_at, '-25 hours')
+         WHERE request LIKE '%release-group%'",
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE follow SET checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', checked_at, '-1 day')
+         WHERE checked_at IS NOT NULL",
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    let report = s.check().await;
+    assert_eq!(report["counters"]["albums_requested"], 2, "{report}");
+    assert_eq!(album_ids(&s.requests(&s.noah).await[0]), [MOON_SHAPED_POOL]);
+}
+
 /// The cost of artist follows towards `MusicBrainz` per daily check: the
 /// artist page's default view, one search per 100 relevant release groups
-/// (cached for a day, shared by every follower and the artist page), and
+/// (fresh for a day, shared by every follower and the artist page), and
 /// the artist itself at most weekly (cached for seven days).
 #[tokio::test]
 async fn a_daily_check_reads_the_discography_once_for_every_follower() {
@@ -553,12 +587,16 @@ async fn a_daily_check_reads_the_discography_once_for_every_follower() {
     assert_eq!(report["total"], 2, "{report}");
     assert_eq!(s.musicbrainz_requests().await, followed);
 
-    // A day later the default view has expired, the artist has not: one
+    // A day later the stored default view is stale (still kept for the
+    // artist page, not fresh enough for follows), the artist is not: one
     // search, once for both followers.
-    sqlx::query("DELETE FROM catalog_cache WHERE request LIKE '%release-group%'")
-        .execute(s.m.env.app.state.db.pool())
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE catalog_cache SET fetched_at = strftime('%Y-%m-%dT%H:%M:%fZ', fetched_at, '-25 hours')
+         WHERE request LIKE '%release-group%'",
+    )
+    .execute(s.m.env.app.state.db.pool())
+    .await
+    .unwrap();
     sqlx::query(
         "UPDATE follow SET checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', checked_at, '-1 day')",
     )

@@ -31,7 +31,7 @@ use starr_core::requests::{self as rules, Availability};
 use starr_db::catalog::{CatalogItem, Provenance};
 use starr_db::categories::ServiceRole;
 use starr_db::requests::{NewRequest, RequestFollow, TitlePresence, Unit};
-use starr_worker::catalog::{AnyCatalog, Discography};
+use starr_worker::catalog::{AnyCatalog, Discography, DiscographyRead};
 use utoipa::{IntoParams, ToSchema};
 
 use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, adapter_error, file_name, open_catalog};
@@ -155,13 +155,15 @@ pub struct AlbumDetails {
     attributions: Vec<Attribution>,
 }
 
+/// Artist `title` with `discography`, as the web reads it: a stored copy
+/// at once, however old, refreshed in the background once it is a day old.
 async fn read_artist(
     catalog: &AnyCatalog,
     title: &CatalogRef,
     discography: Discography<'_>,
 ) -> Result<CatalogDetails, ApiError> {
     catalog
-        .artist(title, discography, LANGUAGE)
+        .artist(title, discography, DiscographyRead::ServeStale, LANGUAGE)
         .await
         .map_err(|e| adapter_error(&e))
 }

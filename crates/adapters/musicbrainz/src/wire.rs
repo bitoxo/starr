@@ -158,10 +158,13 @@ impl ArtistWire {
     }
 }
 
-/// `GET /ws/2/release-group?query=`.
+/// `GET /ws/2/release-group?query=`, and the browse
+/// (`?artist=`), which names `count` and `offset` after the entity.
 #[derive(Debug, Deserialize)]
 pub struct ReleaseGroupSearchWire {
+    #[serde(alias = "release-group-count")]
     pub count: u64,
+    #[serde(alias = "release-group-offset")]
     pub offset: u64,
     #[serde(rename = "release-groups")]
     pub release_groups: Vec<ReleaseGroupWire>,
@@ -217,17 +220,6 @@ pub struct PopularityWire {
     pub release_group_mbid: String,
     #[serde(default)]
     pub total_listen_count: Option<u64>,
-}
-
-/// `GET /ws/2/release-group?artist=` (browse).
-#[derive(Debug, Deserialize)]
-pub struct ReleaseGroupBrowseWire {
-    #[serde(rename = "release-group-count")]
-    pub count: u64,
-    #[serde(rename = "release-group-offset")]
-    pub offset: u64,
-    #[serde(rename = "release-groups")]
-    pub release_groups: Vec<ReleaseGroupWire>,
 }
 
 /// A release group (album): search result, browse result or lookup.

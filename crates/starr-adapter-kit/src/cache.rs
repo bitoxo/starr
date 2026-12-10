@@ -19,8 +19,23 @@ pub trait ResponseCache: Send + Sync + fmt::Debug {
     /// The stored body for `key` if it has not expired.
     fn get<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Option<Vec<u8>>>;
 
+    /// [`Self::get`] with the body's age (since it was stored), for reads
+    /// that decide freshness themselves (stale-while-revalidate: a copy is
+    /// kept long and counts as fresh for less). A cache that does not know
+    /// when it stored a body answers `None`, so such reads fetch.
+    fn get_with_age<'a>(&'a self, _key: &'a str) -> BoxFuture<'a, Option<AgedBody>> {
+        Box::pin(async { None })
+    }
+
     /// Store `body` for `key` for `ttl`.
     fn put<'a>(&'a self, key: &'a str, body: &'a [u8], ttl: Duration) -> BoxFuture<'a, ()>;
+}
+
+/// A stored body and how long ago it was stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgedBody {
+    pub body: Vec<u8>,
+    pub age: Duration,
 }
 
 /// Bounds for cache lifetimes, set by the adapter from the service's

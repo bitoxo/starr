@@ -13,7 +13,8 @@
 //! - HTTP failures mapped to the [`AdapterError`] taxonomy,
 //! - optional response caching that honours `Cache-Control` within bounds
 //!   the adapter sets ([`ResponseCache`], [`CachePolicy`]),
-//! - per-key serialization of writes ([`ServiceClient::serialize`]).
+//! - per-key serialization of writes ([`ServiceClient::serialize`]),
+//! - one background refresh per key at a time ([`ServiceClient::refresh_once`]).
 
 mod cache;
 #[cfg(feature = "contract")]
@@ -22,7 +23,7 @@ pub mod mediabrowser;
 mod redact;
 pub mod servarr;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -41,7 +42,7 @@ use starr_core::adapters::{AdapterDescriptor, AdapterError, RateLimit};
 use starr_core::library::normalize_feed_url;
 use url::Url;
 
-pub use cache::{BoxFuture, CachePolicy, ResponseCache, cache_ttl};
+pub use cache::{AgedBody, BoxFuture, CachePolicy, ResponseCache, cache_ttl};
 pub use redact::Redactor;
 
 /// What a podcast feed is keyed by, in the catalog and in inventory alike:
@@ -280,6 +281,8 @@ struct Inner {
     redactor: Redactor,
     service: &'static str,
     serial: KeyedLocks,
+    /// Keys with a background refresh running ([`ServiceClient::refresh_once`]).
+    refreshing: Mutex<HashSet<String>>,
     /// The base URL is itself a credential (webhooks): never shown.
     secret_base: bool,
     /// 503 means "slow down" ([`ClientOptions::unavailable_is_throttle`]).
@@ -309,6 +312,24 @@ impl KeyedLocks {
         SerialGuard {
             _guard: lock.lock_owned().await,
         }
+    }
+}
+
+/// A key's running background refresh ([`ServiceClient::refresh_once`]);
+/// dropping it (also when the refresh panics) frees the key.
+struct RefreshClaim {
+    client: ServiceClient,
+    key: String,
+}
+
+impl Drop for RefreshClaim {
+    fn drop(&mut self) {
+        self.client
+            .inner
+            .refreshing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.key);
     }
 }
 
@@ -569,6 +590,7 @@ impl ServiceClient {
                 redactor,
                 service,
                 serial: KeyedLocks::default(),
+                refreshing: Mutex::default(),
                 secret_base,
                 unavailable_is_throttle: options.unavailable_is_throttle,
                 max_wait: options.max_wait,
@@ -664,6 +686,77 @@ impl ServiceClient {
     ) -> Option<T> {
         let body = cache.get(&request_key(path, query)).await?;
         serde_json::from_slice(&body).ok()
+    }
+
+    /// The body cached under `key`, decoded, with its age, without any
+    /// request: `None` when nothing unexpired is cached under it, the cache
+    /// does not know ages, or the body does not decode. For reads that
+    /// keep a copy long and decide themselves whether it is fresh enough
+    /// ([`Self::get_json_stored`] writes it).
+    pub async fn get_json_cached_with_age<T: DeserializeOwned>(
+        &self,
+        key: &str,
+        cache: &dyn ResponseCache,
+    ) -> Option<(T, Duration)> {
+        let AgedBody { body, age } = cache.get_with_age(key).await?;
+        match serde_json::from_slice(&body) {
+            Ok(value) => Some((value, age)),
+            Err(err) => {
+                tracing::debug!(service = self.inner.service, error = %self.log_text(&err.to_string()), "cached body does not decode; fetching again");
+                None
+            }
+        }
+    }
+
+    /// `GET` `path` with `query` now and store the body under `key` (the
+    /// adapter's, e.g. the request key with a marker so an older Starr
+    /// never reads the entry) for the policy's lifetime.
+    pub async fn get_json_stored<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        key: &str,
+        cache: (&dyn ResponseCache, CachePolicy),
+    ) -> Result<T, AdapterError> {
+        self.fetch_and_cache(path, query, key, Some(cache)).await
+    }
+
+    /// Run `refresh` in the background unless a refresh of `key` is
+    /// already running on this client (shared by the process's callers of
+    /// the instance): a stale copy read by many at once is refreshed once.
+    /// A failing refresh is logged and leaves the stored copy as it is.
+    /// Returns whether this call started one. Needs a Tokio runtime.
+    pub fn refresh_once<F>(&self, key: &str, refresh: F) -> bool
+    where
+        F: std::future::Future<Output = Result<(), AdapterError>> + Send + 'static,
+    {
+        let claimed = self
+            .inner
+            .refreshing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key.to_owned());
+        if !claimed {
+            return false;
+        }
+        let claim = RefreshClaim {
+            client: self.clone(),
+            key: key.to_owned(),
+        };
+        tokio::spawn(async move {
+            match refresh.await {
+                Ok(()) => {}
+                // Busy or paused: the next stale read tries again.
+                Err(err @ (AdapterError::Throttled { .. } | AdapterError::Transient(_))) => {
+                    tracing::debug!(service = claim.client.inner.service, error = %claim.client.log_text(&err.to_string()), "background refresh failed; the stored copy stays");
+                }
+                Err(err) => {
+                    tracing::warn!(service = claim.client.inner.service, error = %claim.client.log_text(&err.to_string()), "background refresh failed; the stored copy stays");
+                }
+            }
+            drop(claim);
+        });
+        true
     }
 
     async fn fetch_and_cache<T: DeserializeOwned>(

@@ -436,6 +436,95 @@ async fn a_cold_artist_page_costs_the_artist_and_one_search() {
     assert_eq!(view(&res).len(), 4);
 }
 
+/// The `MusicBrainz` default-view searches the fake received so far.
+async fn default_view_searches(mb: &wiremock::MockServer) -> usize {
+    mb_requests(mb)
+        .await
+        .iter()
+        .filter(|r| r.contains("query=arid%3A"))
+        .count()
+}
+
+/// A repeat artist page whose stored discography is more than a day old
+/// answers from it at once, while several members open it; the copy is
+/// refreshed once in the background, and the page after that reads the
+/// refreshed copy without a request.
+#[tokio::test]
+async fn a_stale_artist_page_answers_at_once_and_is_refreshed_once() {
+    let m = music(Some(json!({
+        "releaseTypes": ["album", "ep"],
+        "excludedSecondaryTypes": [
+            "compilation", "soundtrack", "spokenword", "interview", "audiobook",
+            "audio_drama", "live", "remix", "dj_mix", "mixtape", "demo", "field_recording",
+        ],
+    })))
+    .await;
+    let page = format!("/api/v1/artists/{RADIOHEAD}");
+    let res = m.mia(get(&page)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let warm = mb_requests(&m.mb).await.len();
+    assert_eq!(default_view_searches(&m.mb).await, 1);
+    let db = m.env.app.state.db.pool();
+    sqlx::query(
+        "UPDATE catalog_cache SET fetched_at = strftime('%Y-%m-%dT%H:%M:%fZ', fetched_at, '-25 hours')
+         WHERE request LIKE '%release-group%'",
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    // `MusicBrainz` takes its time with the refresh.
+    Mock::given(path("/ws/2/release-group"))
+        .and(wiremock::matchers::query_param_contains("query", "arid:"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(common::music::fixture(
+                    "ws2/search_release_group_default_view_radiohead.json",
+                ))
+                .set_delay(std::time::Duration::from_secs(2)),
+        )
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    let started = std::time::Instant::now();
+    let (a, b, c) = tokio::join!(m.mia(get(&page)), m.mia(get(&page)), m.mia(get(&page)));
+    assert!(
+        started.elapsed() < std::time::Duration::from_millis(1500),
+        "waited for the refresh: {:?}",
+        started.elapsed()
+    );
+    for res in [a, b, c] {
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert_eq!(view(&res).len(), 4);
+    }
+    // At most the refresh went out while the pages answered.
+    let during: Vec<String> = mb_requests(&m.mb).await.split_off(warm);
+    assert!(
+        during.iter().all(|r| r.contains("query=arid%3A")) && during.len() <= 1,
+        "{during:#?}"
+    );
+    // Exactly one refresh for three readers, stored fresh.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let (fresh,): (bool,) = sqlx::query_as(
+            "SELECT fetched_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')
+             FROM catalog_cache WHERE request LIKE '%query=arid%'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        if fresh {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "never refreshed");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(default_view_searches(&m.mb).await, 2);
+    assert_eq!(mb_requests(&m.mb).await.len(), warm + 1);
+    let res = m.mia(get(&page)).await;
+    assert_eq!(view(&res).len(), 4);
+    assert_eq!(mb_requests(&m.mb).await.len(), warm + 1, "fresh again");
+}
+
 /// `ListenBrainz` failing or slow never fails or holds up the artist page:
 /// it answers without listens, after at most the bounded wait.
 #[tokio::test]

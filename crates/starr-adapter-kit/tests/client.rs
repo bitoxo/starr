@@ -527,3 +527,203 @@ async fn only_requests_to_the_clients_own_origin_take_from_its_budget() {
     ));
     assert_eq!(storage.received_requests().await.unwrap().len(), 3);
 }
+
+// ------------------------------------------------- stale-while-revalidate
+
+/// A cache that knows how old its bodies are (`age` for every body).
+#[derive(Debug, Default)]
+struct AgedCache {
+    entries: std::sync::Mutex<std::collections::HashMap<String, (Vec<u8>, Duration)>>,
+    age: std::sync::Mutex<Duration>,
+}
+
+impl starr_adapter_kit::ResponseCache for AgedCache {
+    fn get<'a>(&'a self, key: &'a str) -> starr_adapter_kit::BoxFuture<'a, Option<Vec<u8>>> {
+        let hit = self
+            .entries
+            .lock()
+            .unwrap()
+            .get(key)
+            .map(|(b, _)| b.clone());
+        Box::pin(async move { hit })
+    }
+
+    fn get_with_age<'a>(
+        &'a self,
+        key: &'a str,
+    ) -> starr_adapter_kit::BoxFuture<'a, Option<starr_adapter_kit::AgedBody>> {
+        let age = *self.age.lock().unwrap();
+        let hit =
+            self.entries
+                .lock()
+                .unwrap()
+                .get(key)
+                .map(|(body, _)| starr_adapter_kit::AgedBody {
+                    body: body.clone(),
+                    age,
+                });
+        Box::pin(async move { hit })
+    }
+
+    fn put<'a>(
+        &'a self,
+        key: &'a str,
+        body: &'a [u8],
+        ttl: Duration,
+    ) -> starr_adapter_kit::BoxFuture<'a, ()> {
+        self.entries
+            .lock()
+            .unwrap()
+            .insert(key.to_owned(), (body.to_vec(), ttl));
+        Box::pin(async {})
+    }
+}
+
+/// A cache that does not know when it stored a body (only `get`).
+#[derive(Debug, Default)]
+struct AgelessCache(std::sync::Mutex<Option<Vec<u8>>>);
+
+impl starr_adapter_kit::ResponseCache for AgelessCache {
+    fn get<'a>(&'a self, _key: &'a str) -> starr_adapter_kit::BoxFuture<'a, Option<Vec<u8>>> {
+        let hit = self.0.lock().unwrap().clone();
+        Box::pin(async move { hit })
+    }
+
+    fn put<'a>(
+        &'a self,
+        _key: &'a str,
+        body: &'a [u8],
+        _ttl: Duration,
+    ) -> starr_adapter_kit::BoxFuture<'a, ()> {
+        *self.0.lock().unwrap() = Some(body.to_vec());
+        Box::pin(async {})
+    }
+}
+
+const MONTH: starr_adapter_kit::CachePolicy = starr_adapter_kit::CachePolicy {
+    min_ttl: Duration::from_hours(30 * 24),
+    max_ttl: Duration::from_hours(30 * 24),
+};
+
+/// A body stored under the caller's key (not the request's) is read back
+/// with its age; a cache that does not know ages answers no aged read (so
+/// such reads fetch).
+#[tokio::test]
+async fn bodies_stored_under_a_key_are_read_back_with_their_age() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/ws/2/release-group"))
+        .and(query_param("artist", "x"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"n": 1}"#))
+        .expect(2)
+        .mount(&server)
+        .await;
+    let client = no_credential(&server.uri(), true);
+    let query = [("artist", "x".to_owned())];
+    let cache = AgedCache::default();
+    let fetched: serde_json::Value = client
+        .get_json_stored("ws/2/release-group", &query, "swr:rg", (&cache, MONTH))
+        .await
+        .unwrap();
+    assert_eq!(fetched["n"], 1);
+    {
+        let entries = cache.entries.lock().unwrap();
+        assert_eq!(entries.keys().collect::<Vec<_>>(), ["swr:rg"]);
+        assert_eq!(entries["swr:rg"].1, MONTH.max_ttl);
+    }
+    *cache.age.lock().unwrap() = Duration::from_hours(36);
+    let (value, age) = client
+        .get_json_cached_with_age::<serde_json::Value>("swr:rg", &cache)
+        .await
+        .unwrap();
+    assert_eq!(
+        (value["n"].as_u64(), age),
+        (Some(1), Duration::from_hours(36))
+    );
+    assert!(
+        client
+            .get_json_cached_with_age::<serde_json::Value>("swr:other", &cache)
+            .await
+            .is_none()
+    );
+    // A body of another shape reads as nothing.
+    assert!(
+        client
+            .get_json_cached_with_age::<Vec<u8>>("swr:rg", &cache)
+            .await
+            .is_none()
+    );
+    let ageless = AgelessCache::default();
+    let _: serde_json::Value = client
+        .get_json_stored("ws/2/release-group", &query, "swr:rg", (&ageless, MONTH))
+        .await
+        .unwrap();
+    assert!(
+        starr_adapter_kit::ResponseCache::get(&ageless, "swr:rg")
+            .await
+            .is_some()
+    );
+    assert!(
+        client
+            .get_json_cached_with_age::<serde_json::Value>("swr:rg", &ageless)
+            .await
+            .is_none()
+    );
+}
+
+/// However many readers find a copy stale at once, one refresh runs per
+/// key; another key refreshes on its own, and once a refresh ended (also
+/// by failing) the key can be refreshed again.
+#[tokio::test]
+async fn a_key_is_refreshed_once_at_a_time() {
+    let client = no_credential("http://127.0.0.1:9", true);
+    let runs = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (release, gate) = tokio::sync::watch::channel(false);
+    let refresh = |fail: bool| {
+        let runs = std::sync::Arc::clone(&runs);
+        let mut gate = gate.clone();
+        async move {
+            runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            gate.wait_for(|open| *open).await.unwrap();
+            if fail {
+                Err(AdapterError::Transient("down".to_owned()))
+            } else {
+                Ok(())
+            }
+        }
+    };
+    let started: Vec<bool> = (0..5)
+        .map(|_| client.refresh_once("swr:a", refresh(true)))
+        .collect();
+    assert_eq!(started, [true, false, false, false, false]);
+    assert!(client.refresh_once("swr:b", refresh(false)));
+    release.send(true).unwrap();
+    // Both ended: the failed one leaves its key free again.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !client.refresh_once("swr:a", refresh(false)) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the key stays claimed"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    while runs.load(std::sync::atomic::Ordering::SeqCst) < 3 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 3);
+}
+
+/// A refresh that panics frees its key too.
+#[tokio::test]
+async fn a_panicking_refresh_frees_its_key() {
+    let client = no_credential("http://127.0.0.1:9", true);
+    assert!(client.refresh_once("swr:a", async { panic!("refresh panicked") }));
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !client.refresh_once("swr:a", async { Ok(()) }) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the key stays claimed"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
