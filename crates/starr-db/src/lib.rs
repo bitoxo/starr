@@ -85,6 +85,20 @@ macro_rules! stash_scene_key {
     };
 }
 
+/// SQL: item `$item`'s iTunes podcast ID (digits, as text).
+macro_rules! itunes_podcast_key {
+    ($item:literal) => {
+        key_value!($item, "'itunes_podcast'")
+    };
+}
+
+/// SQL: item `$item`'s feed hash (podcasts; the feed URL is never stored).
+macro_rules! podcast_feed_key {
+    ($item:literal) => {
+        key_value!($item, "'podcast_feed'")
+    };
+}
+
 /// SQL condition: inventory row `$item` counts for consume role `$role`. A role
 /// that maps libraries counts only items listed in one of them. A role without
 /// a mapping keeps the behaviour from before libraries were mapped (every item

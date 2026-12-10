@@ -4791,6 +4791,8 @@ export interface components {
       id: string
       /** @description In a library mapped to podcasts (Audiobookshelf). */
       inLibrary: boolean
+      /** @description The journeys of the member's open requests for it (one unit). */
+      journeys: components['schemas']['UnitJourney'][]
       /** @description Where it can be opened (consume services with a public URL). */
       openIn: components['schemas']['OpenInLink'][]
       /** @description Artwork reference for `/api/v1/images/itunes/{size}/{ref}`. */
@@ -4800,6 +4802,14 @@ export interface components {
        * @description The newest episode's date.
        */
       releaseDate?: string | null
+      /** @description Requests can be made in the podcasts category right now. */
+      requestable: boolean
+      requestedByMe: boolean
+      /**
+       * @description For the member: new, requested, available (in the library or the
+       *     request is ready to listen to).
+       */
+      status: components['schemas']['Availability']
       /** @description The podcast's Apple Podcasts page (https on `apple.com` only). */
       storeUrl?: string | null
       title: string
@@ -12406,7 +12416,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `requests.category_not_ready` (also for `kind=podcast`: podcasts have no requests yet), `requests.already_requested`, `requests.already_available` (with `follow`, the series or artist is followed even then) */
+      /** @description `requests.category_not_ready`, `requests.already_requested`, `requests.already_available` (with `follow`, the series or artist is followed even then) */
       409: {
         headers: {
           [name: string]: unknown
@@ -12415,7 +12425,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `requests.not_entitled`, `requests.seasons_required`, `requests.seasons_unexpected`, `requests.unknown_season`, `requests.follow_movie`, `requests.no_tvdb_id`, `requests.albums_required`, `requests.albums_unexpected`, `requests.unknown_album` */
+      /** @description `requests.not_entitled`, `requests.seasons_required`, `requests.seasons_unexpected`, `requests.unknown_season`, `requests.follow_movie`, `requests.follow_podcast`, `requests.no_tvdb_id`, `requests.albums_required`, `requests.albums_unexpected`, `requests.unknown_album` */
       422: {
         headers: {
           [name: string]: unknown

@@ -198,6 +198,9 @@ pub struct JourneyFacts<'a> {
     pub source: Option<&'a str>,
     /// The category's media servers by name.
     pub library: Option<&'a str>,
+    /// The source is the library too (podcasts in Audiobookshelf): there
+    /// is no arriving in a media server after getting it.
+    pub direct: bool,
 }
 
 /// Where an approved item stands.
@@ -261,6 +264,9 @@ pub fn journey(facts: &JourneyFacts<'_>) -> Journey {
     };
     if approved {
         acquisition_steps(facts, &phase, &mut steps);
+    }
+    if facts.direct {
+        steps.retain(|s| s.step != Step::Arriving);
     }
     let library = facts.library.map(str::to_owned);
     Journey {
@@ -607,6 +613,7 @@ mod tests {
             acquisition,
             source: Some("Radarr"),
             library: Some("Jellyfin"),
+            direct: false,
         }
     }
 
@@ -622,6 +629,21 @@ mod tests {
 
     fn approved_by_admin() -> RequestFacts<'static> {
         request(Decision::Approved, Some(t(30)))
+    }
+
+    #[test]
+    fn a_direct_source_has_no_arriving_step() {
+        // Podcasts: Audiobookshelf is source and library in one.
+        for acquisition in [None, Some(acquisition(A::Submitted))] {
+            let mut f = facts(Audience::Member, Some(auto()), acquisition);
+            f.direct = true;
+            assert!(
+                journey(&f).steps.iter().all(|s| s.step != Arriving),
+                "{acquisition:?}"
+            );
+            f.direct = false;
+            assert!(journey(&f).steps.iter().any(|s| s.step == Arriving));
+        }
     }
 
     #[test]

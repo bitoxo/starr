@@ -48,8 +48,9 @@ pub enum WritesState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum WaitingReason {
-    /// Sources: approved titles and stops held while the writes are paused
-    /// (`count`: titles and stops, as the Inbox's held item lists them).
+    /// Sources (and Audiobookshelf's podcasts): approved titles and stops
+    /// held while the writes are paused (`count`: titles and stops, as the
+    /// Inbox's held item lists them).
     Held,
     /// Media servers: a live plan waits for an admin's approval (more
     /// destructive steps than the cap, or no recent live run). `count`
@@ -95,7 +96,7 @@ pub(crate) struct WritesFacts<'a> {
     pub paused_by: Option<&'a str>,
     /// Media servers: the account writes were switched live once.
     pub accounts_live: bool,
-    /// Sources: titles and stops held there.
+    /// Sources (Audiobookshelf too): titles and stops held there.
     pub held: u32,
     /// Media servers: a live plan waits for approval.
     pub plan_held: bool,
@@ -115,13 +116,18 @@ pub(crate) fn paused_by_admin(by: Option<&str>) -> (Option<String>, bool) {
 pub(crate) fn kind_of(adapter_type: &str) -> WritesKind {
     if adapters::has_accounts(adapter_type) {
         WritesKind::Accounts
-    } else if adapters::descriptor(adapter_type)
-        .is_some_and(|d| d.capabilities.contains(&Capability::Requests))
-    {
+    } else if is_source(adapter_type) {
         WritesKind::Source
     } else {
         WritesKind::None
     }
+}
+
+/// Whether services of `adapter_type` take requests (add and monitor),
+/// whatever else they do.
+pub(crate) fn is_source(adapter_type: &str) -> bool {
+    adapters::descriptor(adapter_type)
+        .is_some_and(|d| d.capabilities.contains(&Capability::Requests))
 }
 
 /// The writes of one service from its facts.
@@ -148,11 +154,17 @@ pub(crate) fn derive(facts: &WritesFacts<'_>) -> ServiceWrites {
                 (true, true) => WritesState::Paused,
                 (true, false) => WritesState::Live,
             };
-            let count = u32::from(facts.plan_held).saturating_add(facts.failed);
+            // Audiobookshelf's podcasts held by the shared pause count too.
+            let held = if paused { facts.held } else { 0 };
+            let count = u32::from(facts.plan_held)
+                .saturating_add(facts.failed)
+                .saturating_add(held);
             let reason = if facts.plan_held {
                 WaitingReason::PlanHeld
-            } else {
+            } else if facts.failed > 0 {
                 WaitingReason::WriteFailed
+            } else {
+                WaitingReason::Held
             };
             (
                 Some(state),
@@ -241,6 +253,12 @@ pub(crate) async fn writes_of(
                 .is_some_and(|w| w.mode() != WritesMode::PlanOnly);
             facts.plan_held = accounts.plan_held.contains(&s.id);
             facts.failed = accounts.failed.get(&s.id).copied().unwrap_or(0);
+            // A media server that is a source too (Audiobookshelf's
+            // podcasts): what its pause holds.
+            if s.writes_paused_at.is_some() && is_source(&s.adapter_type) {
+                let held = state.db.held_at(s.id, 0).await?;
+                facts.held = held.total.saturating_add(held.stops);
+            }
         }
         WritesKind::Source | WritesKind::None => {}
     }
@@ -381,6 +399,59 @@ mod tests {
                 reason: WaitingReason::PlanHeld
             })
         );
+    }
+
+    #[test]
+    fn podcasts_held_at_a_paused_audiobookshelf_wait_as_held() {
+        // Audiobookshelf: account writes and podcast writes share the pause.
+        let held = derive(&WritesFacts {
+            accounts_live: true,
+            paused_at: Some(at()),
+            paused_by: Some("root"),
+            held: 2,
+            ..facts(WritesKind::Accounts)
+        });
+        assert_eq!(held.state, Some(WritesState::Paused));
+        assert_eq!(
+            held.waiting,
+            Some(WritesWaiting {
+                count: 2,
+                reason: WaitingReason::Held
+            })
+        );
+        // Still plan-only for accounts: the podcasts wait all the same.
+        let plan_only = derive(&WritesFacts {
+            paused_at: Some(at()),
+            held: 1,
+            ..facts(WritesKind::Accounts)
+        });
+        assert_eq!(
+            plan_only.waiting.map(|w| w.reason),
+            Some(WaitingReason::Held)
+        );
+        // A held plan or failed write comes first; every item counts.
+        let all = derive(&WritesFacts {
+            accounts_live: true,
+            paused_at: Some(at()),
+            plan_held: true,
+            failed: 1,
+            held: 2,
+            ..facts(WritesKind::Accounts)
+        });
+        assert_eq!(
+            all.waiting,
+            Some(WritesWaiting {
+                count: 4,
+                reason: WaitingReason::PlanHeld
+            })
+        );
+        // Not paused: nothing held counts.
+        let live = derive(&WritesFacts {
+            accounts_live: true,
+            held: 2,
+            ..facts(WritesKind::Accounts)
+        });
+        assert_eq!(live.waiting, None);
     }
 
     #[test]

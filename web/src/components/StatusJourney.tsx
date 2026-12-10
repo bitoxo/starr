@@ -55,6 +55,7 @@ export function JourneyChip({
   admin = false,
   openIn = [],
   albums = {},
+  listen = false,
 }: {
   /** The status chip. */
   children: ReactNode
@@ -65,6 +66,8 @@ export function JourneyChip({
   openIn?: OpenInLink[]
   /** Music: album titles by release-group id, heading each album's track. */
   albums?: Record<string, string>
+  /** Listened to, not watched (a podcast; albums say so themselves). */
+  listen?: boolean
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -192,7 +195,14 @@ export function JourneyChip({
             'data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
           )}
         >
-          <JourneyCard title={title} units={units} admin={admin} openIn={openIn} albums={albums} />
+          <JourneyCard
+            title={title}
+            units={units}
+            admin={admin}
+            openIn={openIn}
+            albums={albums}
+            listen={listen}
+          />
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>
@@ -218,6 +228,7 @@ export function JourneyCard({
   albums = {},
   layout = 'row',
   heading = true,
+  listen = false,
 }: {
   title: string
   units: JourneyUnit[]
@@ -228,6 +239,8 @@ export function JourneyCard({
   layout?: 'row' | 'column'
   /** Show `title` on top (the request card has its own heading). */
   heading?: boolean
+  /** Listened to, not watched (a podcast; albums say so themselves). */
+  listen?: boolean
 }) {
   const { t } = useTranslation()
   const byFollow = units.some((u) => u.journey.steps[0]?.note === 'by_follow')
@@ -265,7 +278,7 @@ export function JourneyCard({
               <Track journey={unit.journey} admin={admin} />
             )}
             {(single || hasNews(unit.journey)) && (
-              <Now journey={unit.journey} admin={admin} music={album != null} />
+              <Now journey={unit.journey} admin={admin} music={album != null || listen} />
             )}
             {!single && openIn.length === 0 && isWatchable(unit.journey) && (
               <OpenInLinks links={unit.openIn ?? []} />
@@ -500,7 +513,7 @@ function Now({
 }: {
   journey: Journey
   admin: boolean
-  /** An album: listened to; ready in the music library, or from the source's files without one. */
+  /** An album or a podcast: listened to; ready in its library, or from the source's files without one. */
   music?: boolean
 }) {
   const { t } = useTranslation()

@@ -251,9 +251,23 @@ pub(crate) enum AnySource {
     Sonarr(starr_adapter_sonarr::Sonarr),
     Lidarr(starr_adapter_lidarr::Lidarr),
     Whisparr(starr_adapter_whisparr::Whisparr),
+    Audiobookshelf(starr_adapter_audiobookshelf::PodcastSource),
 }
 
 impl AnySource {
+    /// Audiobookshelf as the podcast source in library `library_id`,
+    /// finding a podcast by `feed_hash` too.
+    pub(crate) fn podcasts(
+        client: ServiceClient,
+        library_id: String,
+        feed_hash: Option<String>,
+    ) -> Self {
+        Self::Audiobookshelf(
+            starr_adapter_audiobookshelf::Audiobookshelf::new(client)
+                .podcast_source(library_id, feed_hash),
+        )
+    }
+
     /// The source adapter of type `type_id`; `None` if it is no source.
     pub(crate) fn new(type_id: &str, client: ServiceClient) -> Option<Self> {
         match type_id {
@@ -273,6 +287,7 @@ impl AnySource {
             Self::Sonarr(s) => s.lookup(key).await,
             Self::Lidarr(s) => s.lookup(key).await,
             Self::Whisparr(s) => s.lookup(key).await,
+            Self::Audiobookshelf(s) => s.lookup(key).await,
         }
     }
 
@@ -282,6 +297,7 @@ impl AnySource {
             Self::Sonarr(s) => s.add(request).await,
             Self::Lidarr(s) => s.add(request).await,
             Self::Whisparr(s) => s.add(request).await,
+            Self::Audiobookshelf(s) => s.add(request).await,
         }
     }
 
@@ -296,6 +312,7 @@ impl AnySource {
             Self::Sonarr(s) => s.extend_monitoring(key, scope, search).await,
             Self::Lidarr(s) => s.extend_monitoring(key, scope, search).await,
             Self::Whisparr(s) => s.extend_monitoring(key, scope, search).await,
+            Self::Audiobookshelf(s) => s.extend_monitoring(key, scope, search).await,
         }
     }
 
@@ -309,6 +326,7 @@ impl AnySource {
             Self::Sonarr(s) => s.stop_monitoring(key, scope).await,
             Self::Lidarr(s) => s.stop_monitoring(key, scope).await,
             Self::Whisparr(s) => s.stop_monitoring(key, scope).await,
+            Self::Audiobookshelf(s) => s.stop_monitoring(key, scope).await,
         }
     }
 
@@ -318,6 +336,7 @@ impl AnySource {
             Self::Sonarr(s) => s.progress(key).await,
             Self::Lidarr(s) => s.progress(key).await,
             Self::Whisparr(s) => s.progress(key).await,
+            Self::Audiobookshelf(s) => s.progress(key).await,
         }
     }
 }

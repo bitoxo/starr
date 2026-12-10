@@ -284,6 +284,10 @@ pub enum Deviation {
         expected: String,
         found: Option<String>,
     },
+    /// Podcasts: subscribed, but the newest episode could not be asked for
+    /// (the feed did not answer, or is larger than Starr reads); new
+    /// episodes still arrive by auto-download.
+    NewestEpisodeNotRequested,
 }
 
 /// What a write left behind, according to the read-back.

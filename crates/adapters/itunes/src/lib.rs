@@ -31,6 +31,7 @@ use starr_core::catalog::{
     ListKind, ListQuery, MediaKind, PODCAST_DEFAULT_COUNTRY, Page, Region, SearchQuery, TitleFacts,
     WatchProvider,
 };
+use starr_core::source::FeedUrl;
 use url::Url;
 
 /// The directory needs no credential.
@@ -297,6 +298,44 @@ impl ITunes {
             items: entries.into_iter().skip(start).take(size).collect(),
             next: more.then_some(page + 1),
         })
+    }
+}
+
+/// What subscribing a podcast at a source needs from the directory: read
+/// fresh by [`ITunes::podcast_feed`], never cached. The feed URL may carry
+/// a secret: it shows in no `Debug` output.
+#[derive(Debug, Clone)]
+pub struct PodcastFeed {
+    pub title: String,
+    pub author: Option<String>,
+    pub feed_url: FeedUrl,
+    /// The artwork on Apple's CDN (https only), for the source to fetch.
+    pub image_url: Option<String>,
+}
+
+/// Largest lookup answer read when subscribing (one podcast's result).
+const MAX_LOOKUP_BODY: usize = 1024 * 1024;
+
+impl ITunes {
+    /// The feed of podcast `id` for subscribing it at a source: looked up
+    /// now (a feed moves), not cached (the URL is kept nowhere), and an
+    /// answer that does not parse is reported by position only (it would
+    /// quote the URL). Not found without a feed.
+    pub async fn podcast_feed(&self, id: u64) -> Result<PodcastFeed, AdapterError> {
+        let path = format!("lookup?id={id}&country={}", self.country);
+        let response = self.client.get_bytes(&path, None, MAX_LOOKUP_BODY).await?;
+        let wire: wire::ResultsWire = serde_json::from_slice(&response.body).map_err(|err| {
+            AdapterError::Unknown(format!(
+                "the lookup of podcast {id} is not the expected JSON (line {}, column {})",
+                err.line(),
+                err.column()
+            ))
+        })?;
+        wire.results
+            .into_iter()
+            .find(|r| r.is_podcast() && r.collection_id == Some(id))
+            .and_then(wire::ResultWire::into_feed)
+            .ok_or_else(|| AdapterError::NotFound(format!("no podcast {id} with a feed")))
     }
 }
 

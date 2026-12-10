@@ -218,7 +218,11 @@ export function Poster({
                 <StateChip state={state} className="text-xs" />
               </span>
             ) : (
-              <JourneyChip title={journeyTitle(card.title, card.kind)} units={card.journeys}>
+              <JourneyChip
+                title={journeyTitle(card.title, card.kind)}
+                units={card.journeys}
+                listen={card.kind === 'podcast'}
+              >
                 <AvailabilityChip
                   units={card.journeys}
                   status={card.status}

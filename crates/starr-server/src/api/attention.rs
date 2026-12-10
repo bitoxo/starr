@@ -140,7 +140,8 @@ pub struct PausedWrites {
     /// The reason is gone: an admin may resume (account writes need every
     /// active admin to have two-step verification).
     can_resume: bool,
-    /// Sources: what resuming sends out.
+    /// Sources (and Audiobookshelf as the podcast source): what resuming
+    /// sends out.
     held: Option<HeldAcquisitions>,
 }
 
@@ -543,10 +544,24 @@ async fn paused_writes(
                 .await?
                 .is_some_and(|w| w.mode() == WritesMode::Paused)
         {
+            // Audiobookshelf is a podcast source too: what the pause holds
+            // there is listed like a source's.
+            let held = if super::writes::is_source(&service.adapter_type) {
+                Some(held_acquisitions(state, service.id, adult).await?)
+                    .filter(|h| h.total > 0 || h.stop_total > 0)
+            } else {
+                None
+            };
+            let kind = if held.is_some() {
+                AttentionKind::Held
+            } else {
+                AttentionKind::WritesPaused
+            };
+            let redacted = held.as_ref().is_some_and(HeldAcquisitions::redacted);
             (
-                AttentionKind::WritesPaused,
+                kind,
                 (
-                    false,
+                    redacted,
                     PausedWrites {
                         service_id: service.id,
                         service_name: service.name,
@@ -557,7 +572,7 @@ async fn paused_writes(
                         automatic,
                         admins_without_totp: missing.clone(),
                         can_resume: missing.is_empty(),
-                        held: None,
+                        held,
                     },
                 ),
             )

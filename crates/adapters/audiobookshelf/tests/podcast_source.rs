@@ -16,8 +16,8 @@ use starr_adapter_kit::contract::media_server::Write;
 use starr_core::adapters::AdapterError;
 use starr_core::library::Library;
 use starr_core::source::{
-    AddOutcome, AddRequest, FeedUrl, Files, Lookup, MonitorScope, NaturalKey, PodcastAdd,
-    QueueState, Source, UnitId,
+    AddOutcome, AddRequest, Deviation, FeedUrl, Files, Lookup, MonitorScope, NaturalKey,
+    PodcastAdd, QueueState, Source, UnitId,
 };
 
 const RECORDED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/2.38.0/recorded");
@@ -683,4 +683,81 @@ async fn a_created_podcast_is_added_even_when_its_feed_cannot_be_read() {
         .await
         .unwrap();
     assert_eq!(fake.downloads().len(), 1);
+}
+
+#[tokio::test]
+async fn a_feed_larger_than_starr_reads_subscribes_and_says_so() {
+    let fake = fake().await;
+    fake.oversize_feeds();
+    let abs = source(&fake, None);
+    let AddOutcome::Added(report) = abs.add(&add_request(FOLDER)).await.unwrap() else {
+        panic!("not added");
+    };
+    // Subscribed (a stop must revert it), the newest episode not asked for.
+    assert!(report.written && report.item.monitored);
+    assert_eq!(
+        report.deviations,
+        vec![Deviation::NewestEpisodeNotRequested]
+    );
+    assert_eq!(fake.downloads(), Vec::<Value>::new());
+    // Asking again reports the same, and still succeeds.
+    let again = abs
+        .extend_monitoring(key(), &MonitorScope::Item, true)
+        .await
+        .unwrap();
+    assert!(!again.written);
+    assert_eq!(again.deviations, vec![Deviation::NewestEpisodeNotRequested]);
+}
+
+#[tokio::test]
+async fn turning_auto_download_on_is_reported_even_when_the_download_fails() {
+    let fake = fake().await;
+    fake.seed_items(&read("podcasts/items_after_create.json"));
+    let id = fake.items()[0]["id"].as_str().unwrap().to_owned();
+    fake.edit_item(&id, |i| {
+        i["media"]["autoDownloadEpisodes"] = Value::Bool(false);
+    });
+    fake.oversize_feeds();
+    let report = source(&fake, None)
+        .extend_monitoring(key(), &MonitorScope::Item, true)
+        .await
+        .unwrap();
+    // Starr turned it on: the report must say so, or a stop would leave it.
+    assert!(report.written && report.item.monitored);
+    assert_eq!(
+        report.deviations,
+        vec![Deviation::NewestEpisodeNotRequested]
+    );
+}
+
+#[tokio::test]
+async fn podcast_writes_wait_for_a_verified_version() {
+    // 2.26.0 is the oldest version the podcast writes were verified on.
+    let fake = fake().await;
+    fake.seed_items(&read("podcasts/items_after_create.json"));
+    fake.serve_version("2.25.1");
+    let abs = source(&fake, None);
+    let refused =
+        |r: &Result<_, AdapterError>| matches!(r, Err(AdapterError::VersionUnsupported { .. }));
+    let mut other = add_request(FOLDER);
+    other.key = NaturalKey::ItunesPodcast(77);
+    other.podcast.as_mut().unwrap().feed_url = FeedUrl::new(SHOW_TWO_FEED.to_owned());
+    assert!(refused(&abs.add(&other).await.map(|_| ())));
+    assert!(refused(
+        &abs.extend_monitoring(key(), &MonitorScope::Item, true)
+            .await
+            .map(|_| ())
+    ));
+    assert!(refused(
+        &abs.stop_monitoring(key(), &MonitorScope::Item)
+            .await
+            .map(|_| ())
+    ));
+    assert_eq!(fake.writes().await, vec![]);
+    // The oldest verified version writes.
+    fake.serve_version("2.26.0");
+    abs.stop_monitoring(key(), &MonitorScope::Item)
+        .await
+        .unwrap();
+    assert_eq!(fake.writes().await.len(), 1);
 }

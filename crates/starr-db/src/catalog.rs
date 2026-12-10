@@ -524,6 +524,24 @@ impl Database {
             .collect())
     }
 
+    /// The inventory keys of podcast item `item_id`
+    /// ([`crate::inventory::podcast_keys`]): by its iTunes id and its feed
+    /// hash, as far as they are recorded.
+    pub async fn podcast_item_keys(&self, item_id: i64) -> Result<Vec<String>, DbError> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT scheme, value FROM catalog_key
+             WHERE catalog_item_id = ? AND scheme IN ('itunes_podcast', 'podcast_feed')",
+        )
+        .bind(item_id)
+        .fetch_all(self.pool())
+        .await?;
+        let value = |scheme: &str| rows.iter().find(|(s, _)| s == scheme).map(|(_, v)| v);
+        Ok(crate::inventory::podcast_keys(
+            value("itunes_podcast").and_then(|v| v.parse().ok()),
+            value("podcast_feed").map(String::as_str),
+        ))
+    }
+
     /// Insert or update the item described by catalog `details` (and, for a
     /// series, its seasons), matched by natural key. Idempotent: the same
     /// details twice give the same item and no duplicates. Seasons the

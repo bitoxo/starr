@@ -446,7 +446,7 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
       {settings.sourceFlow && (
         <RoleRow
           label={t('categories.roles.source')}
-          // No requests yet (podcasts): nothing goes there so far.
+          // A source without requests in its category: nothing goes there so far.
           hint={t(
             settings.requestFlow
               ? 'categories.roles.sourceHint'

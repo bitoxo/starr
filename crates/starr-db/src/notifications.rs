@@ -586,6 +586,37 @@ pub(crate) async fn acquisition_failed(
     Ok(())
 }
 
+/// Tell the admins that the feed of available podcast acquisition `id`
+/// fails (`reason`); once per acquisition, however often the sync sees it
+/// again (as long as the notification is kept).
+pub(crate) async fn feed_failing(
+    conn: &mut SqliteConnection,
+    id: i64,
+    reason: &str,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    let key = format!("acquisition:{id}:feed_failing");
+    let reported: Option<(i64,)> =
+        sqlx::query_as("SELECT 1 FROM notification WHERE member_id IS NULL AND dedup_key = ?")
+            .bind(&key)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if reported.is_some() {
+        return Ok(());
+    }
+    let payload = acquisition_payload(conn, id, reason).await?;
+    insert(
+        conn,
+        None,
+        NotificationKind::AcquisitionFailed,
+        &payload,
+        &key,
+        now,
+    )
+    .await?;
+    Ok(())
+}
+
 /// Tell the admins that the source blocked the import of acquisition `id`
 /// with `message`. Called in the transaction that records the observation;
 /// once per acquisition, however often the sync sees it blocked again (as

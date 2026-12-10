@@ -1869,3 +1869,6 @@ async fn undo_approval_is_refused_for_ready_titles_and_automatic_approvals() {
             .unwrap()
     );
 }
+
+#[path = "podcast_requests_tests.rs"]
+mod podcasts;

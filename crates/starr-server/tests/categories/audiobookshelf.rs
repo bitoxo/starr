@@ -120,7 +120,7 @@ async fn the_check_names_keys_that_are_not_good_enough_and_old_versions() {
     let s = service(&env, id).await;
     assert_eq!(s["lastError"], Value::Null, "{s}");
     assert_eq!(s["detectedVersion"], "2.38.0.0");
-    // Requests: the podcast source half (no podcast requests yet).
+    // Requests: the podcast source.
     assert_eq!(
         s["capabilities"],
         json!(["libraries", "accounts", "requests"])
@@ -508,7 +508,7 @@ async fn audiobookshelf_becomes_the_podcast_source_with_library_and_folder() {
         .unwrap()
         .clone();
     assert_eq!(podcasts["sourceFlow"], true, "{podcasts}");
-    assert_eq!(podcasts["requestFlow"], false, "{podcasts}");
+    assert_eq!(podcasts["requestFlow"], true, "{podcasts}");
 
     // The same instance consumes and is the source.
     let res = env
@@ -584,9 +584,9 @@ async fn audiobookshelf_becomes_the_podcast_source_with_library_and_folder() {
         res.body["source"]["settings"]["folderId"],
         "675ab2a9-85bd-432e-8797-58e9941a8178"
     );
-    // Requests stay closed for podcasts.
-    assert_eq!(res.body["requestFlow"], false);
-    assert_eq!(res.body["requestsReady"], false);
+    // With library and folder picked, podcast requests are ready.
+    assert_eq!(res.body["requestFlow"], true);
+    assert_eq!(res.body["requestsReady"], true, "{}", res.raw);
 
     // None of this wrote to Audiobookshelf.
     let writes: Vec<String> = server

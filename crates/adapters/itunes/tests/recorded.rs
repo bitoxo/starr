@@ -496,3 +496,61 @@ async fn artwork_comes_from_the_cdn_path_of_a_valid_reference_only() {
     }
     assert_eq!(requests(&cdn_server).await, 1);
 }
+
+#[tokio::test]
+async fn subscribing_reads_the_feed_fresh_and_never_caches_or_quotes_it() {
+    let w = world().await;
+    Mock::given(method("GET"))
+        .and(path("/lookup"))
+        .and(header("user-agent", USER_AGENT))
+        .and(query_param("id", "1451109634"))
+        .and(query_param("country", "us"))
+        .respond_with(recorded("lookup_podcast_1451109634.json"))
+        .expect(2)
+        .mount(&w.apple)
+        .await;
+    let feed = w.itunes.podcast_feed(1_451_109_634).await.unwrap();
+    assert_eq!(feed.title, "Throughline");
+    assert_eq!(feed.author.as_deref(), Some("NPR"));
+    assert_eq!(
+        feed.feed_url.expose(),
+        "https://feeds.npr.org/510333/podcast.xml"
+    );
+    // Only artwork on Apple's CDN over https goes to Audiobookshelf.
+    let image = feed.image_url.as_deref().unwrap();
+    assert!(
+        image.starts_with("https://is1-ssl.mzstatic.com/image/thumb/"),
+        "{image}"
+    );
+    // The URL never shows in Debug output, and nothing is cached.
+    assert!(!format!("{feed:?}").contains("feeds.npr.org"));
+    w.itunes.podcast_feed(1_451_109_634).await.unwrap();
+    assert_eq!(w.cache.ttls(), [] as [Duration; 0]);
+}
+
+#[tokio::test]
+async fn a_lookup_that_does_not_parse_never_quotes_the_feed() {
+    let w = world().await;
+    Mock::given(method("GET"))
+        .and(path("/lookup"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"results":[{"kind":"podcast","collectionId":"x","feedUrl":"https://f.example/s3cret/x.xml"}]}"#,
+        ))
+        .mount(&w.apple)
+        .await;
+    let err = w.itunes.podcast_feed(7).await.unwrap_err();
+    assert!(!format!("{err:?}").contains("s3cret"), "{err:?}");
+    // A podcast without a feed cannot be subscribed.
+    let w = world().await;
+    Mock::given(method("GET"))
+        .and(path("/lookup"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"results":[{"kind":"podcast","collectionId":7,"collectionName":"Show"}]}"#,
+        ))
+        .mount(&w.apple)
+        .await;
+    assert!(matches!(
+        w.itunes.podcast_feed(7).await,
+        Err(AdapterError::NotFound(_))
+    ));
+}

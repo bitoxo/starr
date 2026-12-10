@@ -519,8 +519,14 @@ impl Library for Audiobookshelf {
         let mut total: Option<u64> = None;
         let mut unread = false;
         for page in 0..MAX_PAGES {
-            let query = [("limit", PAGE_SIZE.to_string()), ("page", page.to_string())];
-            let reply: ItemPage = self.client.get_json_cached(&path, &query, None).await?;
+            // Quietly decoded: podcast items carry their feed URL, which
+            // may hold a secret and must never be quoted in an error.
+            let page_path = format!("{path}?limit={PAGE_SIZE}&page={page}");
+            let response = self
+                .client
+                .get_bytes(&page_path, Some("application/json"), source::MAX_BODY)
+                .await?;
+            let reply: ItemPage = decode_quiet(&path, &response.body)?;
             if total.is_some_and(|t| t != reply.total) {
                 return Ok(Listing {
                     items,

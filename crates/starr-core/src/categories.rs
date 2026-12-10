@@ -95,13 +95,12 @@ pub const fn has_catalog(category: Category) -> bool {
 
 /// Whether catalog and source adapters exist for `category`, so members can
 /// request there. Every category can be switched on and watched in (consume
-/// roles) regardless; music has its request flow (`MusicBrainz` + Lidarr), and
-/// so has adult (scenes: `StashDB` + Whisparr, behind the privacy gate).
+/// roles) regardless; music has its request flow (`MusicBrainz` + Lidarr),
+/// so has adult (scenes: `StashDB` + Whisparr, behind the privacy gate) and
+/// so have podcasts (the iTunes directory + Audiobookshelf).
 #[must_use]
 pub const fn has_request_flow(category: Category) -> bool {
-    // Podcasts: Audiobookshelf can be set up as the source already; the
-    // request journey (subscribe, newest episode, removal) is not wired yet.
-    !matches!(category, Category::Podcasts) && has_catalog(category) && has_source(category)
+    has_catalog(category) && has_source(category)
 }
 
 /// Whether a source adapter exists for `category`, so the admin can set up its
@@ -680,15 +679,14 @@ mod tests {
     }
 
     #[test]
-    fn podcasts_have_a_catalog_and_a_source_but_no_requests_yet() {
+    fn podcasts_have_a_catalog_a_source_and_requests() {
         let podcasts = Category::Podcasts;
         assert!(has_catalog(podcasts));
         assert_eq!(catalog_kinds(podcasts), [MediaKind::Podcast]);
         assert!(role_allowed_in(RoleKind::Catalog, podcasts));
-        // Audiobookshelf can be set up as the source; requests stay off
-        // until the podcast journey is wired.
+        // iTunes directory and Audiobookshelf as the source.
         assert!(has_source(podcasts));
-        assert!(!has_request_flow(podcasts));
+        assert!(has_request_flow(podcasts));
         assert!(role_allowed_in(RoleKind::Source, podcasts));
         assert!(role_allowed_in(RoleKind::Consume, podcasts));
         assert!(!is_private(podcasts));

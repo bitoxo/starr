@@ -301,7 +301,8 @@ pub(crate) fn media(kind: ItemKind) -> Option<MediaKindDto> {
         ItemKind::Artist => Some(MediaKindDto::Artist),
         ItemKind::Album => Some(MediaKindDto::Album),
         ItemKind::Scene => Some(MediaKindDto::Scene),
-        ItemKind::Performer | ItemKind::Studio | ItemKind::Podcast => None,
+        ItemKind::Podcast => Some(MediaKindDto::Podcast),
+        ItemKind::Performer | ItemKind::Studio => None,
     }
 }
 
@@ -572,6 +573,7 @@ pub(crate) fn title_id_of(r: &RequestRecord) -> Option<String> {
     match r.kind {
         ItemKind::Artist => r.mb_artist.map(|id| id.hyphenated().to_string()),
         ItemKind::Scene => r.stash_scene.map(|id| id.hyphenated().to_string()),
+        ItemKind::Podcast => r.itunes_podcast.map(|v| v.to_string()),
         _ => r.tmdb_id.map(|v| v.to_string()),
     }
 }
@@ -639,6 +641,10 @@ async fn presence_of(
         let albums: Vec<uuid::Uuid> = facts.iter().filter_map(|f| f.release_group).collect();
         return Ok(state.db.album_presence(category, &albums).await?);
     }
+    if item.kind == ItemKind::Podcast {
+        let keys = state.db.podcast_item_keys(item.id).await?;
+        return Ok(podcast_presence(state, &keys).await?);
+    }
     Ok(state
         .db
         .title_presence(
@@ -649,6 +655,20 @@ async fn presence_of(
             item.imdb_id.as_deref(),
         )
         .await?)
+}
+
+/// Whether a podcasts library (Audiobookshelf) has the podcast with
+/// inventory `keys`, with an episode: present, else no consume service
+/// can tell (Audiobookshelf is the source too; its episodes decide).
+async fn podcast_presence(
+    state: &AppState,
+    keys: &[String],
+) -> Result<TitlePresence, starr_db::DbError> {
+    Ok(if state.db.podcasts_present(keys).await?.is_empty() {
+        TitlePresence::NoService
+    } else {
+        TitlePresence::Present(std::collections::BTreeMap::new())
+    })
 }
 
 /// A unit's download stage as members see it: only while it shows as
@@ -700,7 +720,8 @@ async fn units_of(
     wanted: &BTreeSet<u32>,
 ) -> Result<Vec<Unit>, ApiError> {
     Ok(match kind {
-        MediaKind::Movie => vec![Unit {
+        // A podcast is one unit: no seasons, no back-catalogue choices.
+        MediaKind::Movie | MediaKind::Podcast => vec![Unit {
             catalog_item_id: title.id,
             season_number: None,
         }],
@@ -727,9 +748,8 @@ async fn units_of(
         MediaKind::Artist | MediaKind::Album => {
             return Err(ApiError::Validation("requests.albums_required"));
         }
-        // Scenes are requested through the private area's own route;
-        // podcasts have no request flow yet (refused before this).
-        MediaKind::Scene | MediaKind::Performer | MediaKind::Studio | MediaKind::Podcast => {
+        // Scenes are requested through the private area's own route.
+        MediaKind::Scene | MediaKind::Performer | MediaKind::Studio => {
             return Err(ApiError::NotFound("catalog.not_found"));
         }
     })
@@ -865,29 +885,34 @@ pub(crate) async fn my_requests(
         .collect())
 }
 
-/// The seasons a movie or series request asks for (none for a movie).
+/// The seasons a movie or series request asks for (none for a movie or a
+/// podcast).
 fn wanted_seasons(
     kind: MediaKind,
     seasons: Option<Vec<u32>>,
     follow: bool,
 ) -> Result<BTreeSet<u32>, ApiError> {
     Ok(match (kind, seasons) {
-        (MediaKind::Movie, Some(_)) => {
+        (MediaKind::Movie | MediaKind::Podcast, Some(_)) => {
             return Err(ApiError::Validation("requests.seasons_unexpected"));
         }
         (MediaKind::Movie, None) if follow => {
             return Err(ApiError::Validation("requests.follow_movie"));
         }
-        (MediaKind::Movie, None) => BTreeSet::new(),
+        // A podcast is followed by its source's auto-download: no follow
+        // of Starr's own.
+        (MediaKind::Podcast, None) if follow => {
+            return Err(ApiError::Validation("requests.follow_podcast"));
+        }
+        (MediaKind::Movie | MediaKind::Podcast, None) => BTreeSet::new(),
         (MediaKind::Series, Some(seasons)) if !seasons.is_empty() => seasons.into_iter().collect(),
         (MediaKind::Series, _) => return Err(ApiError::Validation("requests.seasons_required")),
         // Music went its own way above.
         (MediaKind::Artist | MediaKind::Album, _) => {
             return Err(ApiError::Validation("requests.albums_required"));
         }
-        // Refused above: the private area has its own route; podcasts
-        // have no request flow yet.
-        (MediaKind::Scene | MediaKind::Performer | MediaKind::Studio | MediaKind::Podcast, _) => {
+        // Refused above: the private area has its own route.
+        (MediaKind::Scene | MediaKind::Performer | MediaKind::Studio, _) => {
             return Err(ApiError::NotFound("catalog.not_found"));
         }
     })
@@ -905,8 +930,8 @@ fn wanted_seasons(
     responses(
         (status = 201, body = CreatedRequest),
         (status = 404, body = ErrorBody, description = "`catalog.not_found` (also for `kind=scene`: scenes are requested at `/api/v1/private/requests`)"),
-        (status = 409, body = ErrorBody, description = "`requests.category_not_ready` (also for `kind=podcast`: podcasts have no requests yet), `requests.already_requested`, `requests.already_available` (with `follow`, the series or artist is followed even then)"),
-        (status = 422, body = ErrorBody, description = "`requests.not_entitled`, `requests.seasons_required`, `requests.seasons_unexpected`, `requests.unknown_season`, `requests.follow_movie`, `requests.no_tvdb_id`, `requests.albums_required`, `requests.albums_unexpected`, `requests.unknown_album`"),
+        (status = 409, body = ErrorBody, description = "`requests.category_not_ready`, `requests.already_requested`, `requests.already_available` (with `follow`, the series or artist is followed even then)"),
+        (status = 422, body = ErrorBody, description = "`requests.not_entitled`, `requests.seasons_required`, `requests.seasons_unexpected`, `requests.unknown_season`, `requests.follow_movie`, `requests.follow_podcast`, `requests.no_tvdb_id`, `requests.albums_required`, `requests.albums_unexpected`, `requests.unknown_album`"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
@@ -924,7 +949,7 @@ pub async fn create_request(
     if is_private(category) {
         return Err(ApiError::NotFound("catalog.not_found"));
     }
-    // Podcasts can be discovered, not requested yet.
+    // Categories without requests (audiobooks) are refused.
     if !starr_core::categories::has_request_flow(category) {
         return Err(ApiError::Conflict("requests.category_not_ready"));
     }
@@ -1280,15 +1305,14 @@ pub(crate) async fn member_title_status(
 ) -> Result<MemberTitleStatus, ApiError> {
     let kind = title.kind;
     let series = match kind {
-        MediaKind::Movie => false,
+        MediaKind::Movie | MediaKind::Podcast => false,
         MediaKind::Series | MediaKind::Artist => true,
         // An album is a unit of its artist.
         MediaKind::Album => {
             return super::music::album_status(state, member_id, title, None).await;
         }
-        // Scenes have their status in the private area only; podcasts
-        // theirs on the podcast page.
-        MediaKind::Scene | MediaKind::Performer | MediaKind::Studio | MediaKind::Podcast => {
+        // Scenes have their status in the private area only.
+        MediaKind::Scene | MediaKind::Performer | MediaKind::Studio => {
             return Err(ApiError::NotFound("catalog.not_found"));
         }
     };
@@ -1300,6 +1324,9 @@ pub(crate) async fn member_title_status(
         // artist's albums are looked up by the artist view).
         let presence = if kind == MediaKind::Artist {
             TitlePresence::Absent
+        } else if kind == MediaKind::Podcast {
+            let keys = starr_db::inventory::podcast_keys(title.id.parse().ok(), None);
+            podcast_presence(state, &keys).await?
         } else {
             state
                 .db
@@ -1307,7 +1334,9 @@ pub(crate) async fn member_title_status(
                 .await?
         };
         let status = match (presence, kind) {
-            (TitlePresence::Present(_), MediaKind::Movie) => Availability::Available,
+            (TitlePresence::Present(_), MediaKind::Movie | MediaKind::Podcast) => {
+                Availability::Available
+            }
             (TitlePresence::Present(_), MediaKind::Series) => Availability::PartiallyAvailable,
             _ => Availability::New,
         };

@@ -1,7 +1,9 @@
 //! Podcasts: the iTunes directory as a catalog without a credential, the
 //! podcast category's country, the "Top podcasts" lane, search, the
 //! podcast page with "In your library" from Audiobookshelf's inventory
-//! (by iTunes id or feed hash), and no requests. Apple is a `wiremock`
+//! (by iTunes id or feed hash), and requests once Audiobookshelf is the
+//! podcast source (one unit, shared demand, the existing approval model,
+//! held while its writes are paused). Apple is a `wiremock`
 //! fake replaying the adapter's recorded fixtures; nothing real is
 //! contacted.
 #![allow(clippy::unwrap_used)]
@@ -198,7 +200,7 @@ async fn the_country_is_the_podcast_relevance() {
         .find(|c| c["category"] == "podcasts")
         .unwrap();
     assert_eq!(podcasts["catalogFlow"], true);
-    assert_eq!(podcasts["requestFlow"], false);
+    assert_eq!(podcasts["requestFlow"], true);
     assert_eq!(podcasts["requestsReady"], false);
     assert_eq!(podcasts["discoverReady"], false);
     assert_eq!(podcasts["defaultRelevance"]["country"], "US");
@@ -247,7 +249,7 @@ async fn the_country_is_the_podcast_relevance() {
 }
 
 #[tokio::test]
-async fn members_discover_top_podcasts_without_requests() {
+async fn members_discover_top_podcasts_without_a_source() {
     let p = podcasts(Some(json!({ "country": "US" }))).await;
     let discover = p.mia(get("/api/v1/discover")).await;
     assert_eq!(discover.status, StatusCode::OK, "{}", discover.raw);
@@ -293,7 +295,7 @@ async fn members_discover_top_podcasts_without_requests() {
             .all(|i| i["kind"] == "podcast")
     );
 
-    // No requests for podcasts yet.
+    // No source yet: not requestable.
     let res = p
         .mia(post(
             "/api/v1/requests",
@@ -505,4 +507,180 @@ async fn other_ids_are_no_podcast_page() {
         assert_eq!(res.status, StatusCode::NOT_FOUND, "{id}: {}", res.raw);
         assert_eq!(res.code(), code, "{id}");
     }
+}
+
+/// Audiobookshelf `abs` becomes the podcast source with its library `pods`
+/// and folder `fold`.
+async fn podcast_source(db: &starr_db::Database, abs: i64) {
+    sqlx::query(
+        "INSERT INTO service_role (category, kind, service_instance_id, source_library_id,
+             source_folder_id, created_at, updated_at)
+         VALUES ('podcasts', 'source', ?, 'pods', 'fold', '2026-12-01T00:00:00.000Z',
+             '2026-12-01T00:00:00.000Z')",
+    )
+    .bind(abs)
+    .execute(db.pool())
+    .await
+    .unwrap();
+}
+
+fn request_podcast() -> common::Req {
+    post(
+        "/api/v1/requests",
+        json!({ "kind": "podcast", "titleId": THROUGHLINE }),
+    )
+}
+
+/// A podcast is one unit: no seasons, no follow.
+async fn refuses_seasons_and_follow(p: &Podcasts) {
+    for (body, code) in [
+        (
+            json!({ "kind": "podcast", "titleId": THROUGHLINE, "seasons": [1] }),
+            "requests.seasons_unexpected",
+        ),
+        (
+            json!({ "kind": "podcast", "titleId": THROUGHLINE, "follow": true }),
+            "requests.follow_podcast",
+        ),
+    ] {
+        let res = p.mia(post("/api/v1/requests", body)).await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
+        assert_eq!(res.code(), code);
+    }
+}
+
+#[tokio::test]
+async fn members_request_a_podcast_once_audiobookshelf_is_the_source() {
+    let p = podcasts(Some(json!({}))).await;
+    let db = &p.env.app.state.db;
+    let abs = audiobookshelf(db).await;
+    podcast_source(db, abs).await;
+    let categories = p.admin(get("/api/v1/categories")).await;
+    let podcasts = categories
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["category"] == "podcasts")
+        .unwrap()
+        .clone();
+    assert_eq!(podcasts["requestsReady"], true, "{podcasts}");
+
+    let url = format!("/api/v1/podcasts/{THROUGHLINE}");
+    let page = p.mia(get(&url)).await;
+    assert_eq!(page.body["requestable"], true, "{}", page.raw);
+    assert_eq!(page.body["status"], "new");
+
+    refuses_seasons_and_follow(&p).await;
+
+    let res = p.mia(request_podcast()).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let request = &res.body["request"];
+    assert_eq!(request["kind"], "podcast");
+    assert_eq!(request["titleId"], THROUGHLINE);
+    assert_eq!(request["state"], "pending_approval");
+    assert!(request["poster"].as_str().unwrap().starts_with("is1-ssl~"));
+    // The feed URL shows nowhere.
+    assert!(!res.raw.contains("feeds.npr.org"), "{}", res.raw);
+    let again = p.mia(request_podcast()).await;
+    assert_eq!(again.status, StatusCode::CONFLICT, "{}", again.raw);
+    assert_eq!(again.code(), "requests.already_requested");
+
+    // The page shows it requested, with its journey (no arriving step:
+    // Audiobookshelf is the library too).
+    let page = p.mia(get(&url)).await;
+    assert_eq!(page.body["status"], "requested", "{}", page.raw);
+    assert_eq!(page.body["requestedByMe"], true);
+    let steps: Vec<&str> = page.body["journeys"][0]["journey"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["step"].as_str().unwrap())
+        .collect();
+    assert!(steps.contains(&"awaiting_approval"), "{steps:?}");
+    assert!(!steps.contains(&"arriving"), "{steps:?}");
+    let mine = p.mia(get("/api/v1/requests")).await;
+    assert_eq!(mine.body[0]["kind"], "podcast", "{}", mine.raw);
+
+    // Noah asks too, in auto mode: approved, and Mia's decision is still
+    // the admin's. Approving Mia's links her to the same acquisition.
+    let noah = member(
+        &p.env,
+        "noah",
+        json!([{ "category": "podcasts", "enabled": true, "requestMode": "auto" }]),
+    )
+    .await;
+    let res = request_podcast()
+        .cookie(&noah.cookie)
+        .send(&p.env.app)
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["request"]["state"], "approved");
+    let mia_request = request["id"].as_i64().unwrap();
+    let res = p
+        .admin(post(
+            "/api/v1/admin/approvals/approve",
+            json!({ "requests": [{ "id": mia_request, "memberId": p.mia.id }] }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let acquisitions = db.list_acquisitions(None, None).await.unwrap();
+    assert_eq!(acquisitions.len(), 1);
+    assert_eq!(acquisitions[0].requests, 2);
+
+    // Paused writes at Audiobookshelf hold it: the services list says so.
+    sqlx::query(
+        "UPDATE service_instance SET accounts_live_since = '2026-12-01T00:00:00.000Z',
+             writes_paused_at = '2026-12-02T00:00:00.000Z', writes_paused_by = 'root'
+         WHERE id = ?",
+    )
+    .bind(abs)
+    .execute(db.pool())
+    .await
+    .unwrap();
+    let services = p.admin(get("/api/v1/services")).await;
+    let shelf = services
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == abs)
+        .unwrap()
+        .clone();
+    assert_eq!(shelf["writes"]["state"], "paused", "{shelf}");
+    assert_eq!(
+        shelf["writes"]["waiting"],
+        json!({ "count": 1, "reason": "held" })
+    );
+    // The Inbox lists the held podcast at the paused Audiobookshelf.
+    let attention = p.admin(get("/api/v1/admin/attention")).await;
+    assert_eq!(attention.status, StatusCode::OK, "{}", attention.raw);
+    let held = attention.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["kind"] == "held")
+        .unwrap_or_else(|| panic!("{}", attention.raw))
+        .clone();
+    assert_eq!(held["writes"]["kind"], "accounts", "{held}");
+    assert_eq!(held["writes"]["held"]["total"], 1, "{held}");
+}
+
+#[tokio::test]
+async fn a_podcast_in_the_library_is_not_requested_again() {
+    let p = podcasts(Some(json!({}))).await;
+    let db = &p.env.app.state.db;
+    let abs = audiobookshelf(db).await;
+    podcast_source(db, abs).await;
+    shelf_has(
+        db,
+        abs,
+        format!("podcast:itunes:{THROUGHLINE}"),
+        "li_1",
+        "Throughline",
+    )
+    .await;
+    let res = p.mia(request_podcast()).await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.code(), "requests.already_available");
 }

@@ -558,7 +558,7 @@ pub(crate) async fn refresh_lists(ctx: &JobContext, jobs: &SystemJobs) -> Result
     Ok(report)
 }
 
-fn open_error_code(err: &CatalogOpenError) -> &'static str {
+pub(crate) fn open_error_code(err: &CatalogOpenError) -> &'static str {
     match err {
         CatalogOpenError::Unavailable { code, .. } => code,
         CatalogOpenError::Missing(_) | CatalogOpenError::NotACatalog { .. } => "not_a_catalog",

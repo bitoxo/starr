@@ -62,7 +62,13 @@ import { ReasonDialog } from './ReasonDialog'
  * URL outside `/private`.
  */
 
-const CATEGORIES = ['movies', 'series', 'music', 'adult'] as const satisfies CategoryName[]
+const CATEGORIES = [
+  'movies',
+  'series',
+  'music',
+  'podcasts',
+  'adult',
+] as const satisfies CategoryName[]
 
 /**
  * The table's search text: in the URL while the private category is locked (a locked admin
@@ -155,6 +161,7 @@ function FilterSelect({
 
 /** What an acquisition's title is: the movie, the season's series or the album's artist. */
 function acquisitionKind(acquisition: Acquisition): MediaKind {
+  if (acquisition.category === 'podcasts') return 'podcast'
   if (acquisition.album) return 'artist'
   return acquisition.season != null ? 'series' : 'movie'
 }
@@ -824,6 +831,7 @@ function RequestDetailPanel({
               title={journeyTitle(request.title, request.kind)}
               units={request.items}
               albums={albumTitles(request.items)}
+              listen={request.kind === 'podcast'}
               admin
             />
           </div>
@@ -1219,6 +1227,7 @@ function AcquisitionDetailPanel({ acquisition }: { acquisition: Acquisition }) {
               acquisition.album?.title,
             )}
             units={[acquisition]}
+            listen={acquisition.category === 'podcasts'}
             admin
           />
         </div>

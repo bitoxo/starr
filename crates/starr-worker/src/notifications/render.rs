@@ -111,13 +111,14 @@ fn shown_reason(payload: &Payload) -> Option<String> {
     }
 }
 
-/// Verb, followed unit and followed thing of a category: music is listened
-/// to, and its follows are artists bringing albums.
+/// Verb, followed unit and followed thing of a category: music and
+/// podcasts are listened to, music's follows are artists bringing albums
+/// (podcasts have no follows of Starr's own).
 fn wording(category: &str) -> (&'static str, &'static str, &'static str) {
-    if category == "music" {
-        ("listen to", "album", "artist")
-    } else {
-        ("watch", "season", "series")
+    match category {
+        "music" => ("listen to", "album", "artist"),
+        "podcasts" => ("listen to", "episode", "podcast"),
+        _ => ("watch", "season", "series"),
     }
 }
 
@@ -489,6 +490,16 @@ mod tests {
         assert_eq!(partly.headline, "Partly ready to listen to");
         let movie = render(NotificationKind::RequestAvailable, &payload("Heat"), None);
         assert_eq!(movie.headline, "Ready to watch");
+    }
+
+    #[test]
+    fn podcasts_are_ready_to_listen_to() {
+        let mut p = payload("Placeholder Show");
+        p.year = None;
+        p.category = "podcasts".into();
+        let ready = render(NotificationKind::RequestAvailable, &p, None);
+        assert_eq!(ready.headline, "Ready to listen to");
+        assert_eq!(ready.body, "Placeholder Show is ready to listen to.");
     }
 
     #[test]

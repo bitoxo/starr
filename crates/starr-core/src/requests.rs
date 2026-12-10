@@ -263,6 +263,25 @@ impl AcquisitionState {
             ) => Unwanted::Keep,
         }
     }
+
+    /// [`Self::when_unwanted`] for a source that keeps fetching on its own
+    /// once followed (a podcast's auto-download): episodes being there
+    /// does not end it, so whatever Starr turned on is turned off again in
+    /// every state the source has it in.
+    #[must_use]
+    pub const fn when_unwanted_ongoing(self, starr_monitored: bool) -> Unwanted {
+        match self {
+            Self::Submitted | Self::Downloading | Self::PartiallyAvailable | Self::Available
+                if starr_monitored =>
+            {
+                Unwanted::Stop
+            }
+            Self::Pending | Self::Failed | Self::Submitted => Unwanted::Cancel,
+            Self::Cancelled | Self::Downloading | Self::PartiallyAvailable | Self::Available => {
+                Unwanted::Keep
+            }
+        }
+    }
 }
 
 /// What [`AcquisitionState::when_unwanted`] does with an acquisition that
@@ -946,6 +965,30 @@ mod tests {
         assert_eq!(A::Downloading.when_unwanted(Some(Arriving), true), Keep);
         for state in [A::PartiallyAvailable, A::Available, A::Cancelled] {
             assert_eq!(state.when_unwanted(None, true), Keep, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn unwanted_podcasts_stop_what_starr_turned_on_even_with_episodes() {
+        use Unwanted::{Cancel, Keep, Stop};
+        // Auto-download keeps fetching new episodes: whatever is there,
+        // Starr turns off what it turned on, never more.
+        for monitored in [false, true] {
+            assert_eq!(A::Pending.when_unwanted_ongoing(monitored), Cancel);
+            assert_eq!(A::Failed.when_unwanted_ongoing(monitored), Cancel);
+            assert_eq!(A::Cancelled.when_unwanted_ongoing(monitored), Keep);
+        }
+        for state in [
+            A::Submitted,
+            A::Downloading,
+            A::PartiallyAvailable,
+            A::Available,
+        ] {
+            assert_eq!(state.when_unwanted_ongoing(true), Stop, "{state:?}");
+        }
+        assert_eq!(A::Submitted.when_unwanted_ongoing(false), Cancel);
+        for state in [A::Downloading, A::PartiallyAvailable, A::Available] {
+            assert_eq!(state.when_unwanted_ongoing(false), Keep, "{state:?}");
         }
     }
 

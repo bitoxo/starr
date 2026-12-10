@@ -1,13 +1,13 @@
 import { LockIcon } from 'lucide-react'
 
-import { coverImage, tmdbImage } from '@/api/categories'
+import { coverImage, itunesImage, tmdbImage } from '@/api/categories'
 import { privateImage } from '@/api/private'
 import type { CategoryName } from '@/api/requests'
 import { cn } from '@/lib/utils'
 
 /**
  * A small cover for dense admin tables, through Starr's image proxy: 2:3 from TMDB, 1:1 from the
- * Cover Art Archive for music, and 16:9 from the private catalog for a private title the session
+ * Cover Art Archive for music, 1:1 from Apple's CDN for podcasts, and 16:9 from the private catalog for a private title the session
  * has unlocked (never a TMDB URL with a private reference). A neutral private row has no file and
  * shows a lock instead.
  */
@@ -31,7 +31,8 @@ export function PosterThumb({
   className?: string
 }) {
   const adult = category === 'adult'
-  const isMusic = music || category === 'music'
+  const podcast = category === 'podcasts'
+  const isMusic = music || category === 'music' || podcast
   const width = fill ? 'w-full' : adult ? 'w-14' : 'w-9'
   const shape = cn(
     adult ? (fill && !file ? 'h-full' : 'aspect-video') : isMusic ? 'aspect-square' : 'aspect-2/3',
@@ -54,9 +55,11 @@ export function PosterThumb({
   }
   const src = adult
     ? privateImage(file, '300')
-    : isMusic
-      ? coverImage(file, '250')
-      : tmdbImage(file, 'w92')
+    : podcast
+      ? itunesImage(file, '250')
+      : isMusic
+        ? coverImage(file, '250')
+        : tmdbImage(file, 'w92')
   return (
     <img
       src={src}

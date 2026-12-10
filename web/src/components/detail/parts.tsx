@@ -289,6 +289,7 @@ export function RequestCard({
   outcome,
   cardRef,
   heading,
+  listen = false,
   children,
 }: {
   /** The title whose waiting requests the card offers to withdraw (member requests). */
@@ -312,6 +313,8 @@ export function RequestCard({
   cardRef: Ref<HTMLElement>
   /** The card's hidden heading; "Request and status" by default. */
   heading?: string
+  /** Listened to, not watched (a podcast). */
+  listen?: boolean
   children?: ReactNode
 }) {
   const { t } = useTranslation('member')
@@ -367,6 +370,7 @@ export function RequestCard({
             albums={albums}
             layout="column"
             heading={false}
+            listen={listen}
           />
         </div>
       )}

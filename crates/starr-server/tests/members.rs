@@ -503,9 +503,9 @@ async fn the_profile_lists_only_categories_with_requests() {
         .iter()
         .map(|e| e["category"].as_str().unwrap())
         .collect();
-    // "What you can request": podcasts and audiobooks have no requests yet.
+    // "What you can request": audiobooks have no requests yet.
     assert!(categories.contains(&"movies"), "{categories:?}");
-    assert!(!categories.contains(&"podcasts"), "{categories:?}");
+    assert!(categories.contains(&"podcasts"), "{categories:?}");
     assert!(!categories.contains(&"audiobooks"), "{categories:?}");
 }
 

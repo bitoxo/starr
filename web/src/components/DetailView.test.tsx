@@ -232,6 +232,10 @@ const PODCAST: PodcastDetails = {
   explicit: false,
   storeUrl: 'https://podcasts.apple.com/us/podcast/the-daily/id1200361736',
   inLibrary: false,
+  status: 'new',
+  requestedByMe: false,
+  journeys: [],
+  requestable: false,
   openIn: [],
   attributions: [{ data: 'podcast_directory', source: 'Apple', url: 'https://podcasts.apple.com' }],
 }
@@ -668,8 +672,8 @@ describe('DetailView: podcast', () => {
       'https://podcasts.apple.com/us/podcast/the-daily/id1200361736',
     )
     expect(apple.className).toContain('bg-polaris')
+    // Without a podcast source: nothing to request.
     expect(within(dialog).queryByRole('button', { name: /request/i })).toBeNull()
-    expect(within(dialog).queryByText(/request/i)).toBeNull()
     expect(
       within(dialog).getByRole('link', {
         name: 'Podcast directory data and artwork from Apple',
@@ -684,6 +688,8 @@ describe('DetailView: podcast', () => {
       podcast: {
         ...PODCAST,
         inLibrary: true,
+        status: 'available',
+        requestable: true,
         openIn: [
           {
             service: 'audiobookshelf',
@@ -705,6 +711,71 @@ describe('DetailView: podcast', () => {
       within(dialog).getByRole('link', { name: 'View in Apple Podcasts' }).className,
     ).not.toContain('bg-polaris')
     expect(within(dialog).queryByText('Not in your library.')).toBeNull()
+    // In the library: not requested again.
+    expect(within(dialog).queryByRole('button', { name: 'Request podcast' })).toBeNull()
+  })
+
+  it('requests it with the one gold button; Apple steps back', async () => {
+    serve({ podcast: { ...PODCAST, requestable: true } })
+    api.POST.mockResolvedValueOnce(
+      ok(
+        {
+          request: myRequest({
+            kind: 'podcast',
+            titleId: '1200361736',
+            title: 'The Daily',
+            category: 'podcasts',
+            items: [],
+          }),
+          skipped: [],
+        },
+        201,
+      ),
+    )
+    host('/?title=podcast-1200361736')
+    const dialog = await screen.findByRole('dialog', { name: 'The Daily' })
+    const button = within(dialog).getByRole('button', { name: 'Request podcast' })
+    expect(button.className).toContain('bg-polaris')
+    expect(
+      within(dialog).getByRole('link', { name: 'View in Apple Podcasts' }).className,
+    ).not.toContain('bg-polaris')
+    expect(within(dialog).getByText(/Starr subscribes it in your podcast library/)).toBeTruthy()
+    fireEvent.click(button)
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/requests', {
+        body: { kind: 'podcast', titleId: '1200361736' },
+      }),
+    )
+  })
+
+  it('shows the journey and reads "listen" once it is ready', async () => {
+    const ready = {
+      library: 'Audiobookshelf',
+      steps: [
+        { step: 'requested' as const, status: 'done' as const },
+        { step: 'approved_automatically' as const, status: 'done' as const },
+        { step: 'getting_it' as const, status: 'done' as const },
+        { step: 'ready' as const, status: 'done' as const },
+      ],
+    }
+    serve({
+      podcast: {
+        ...PODCAST,
+        requestable: true,
+        status: 'available',
+        requestedByMe: true,
+        journeys: [{ journey: ready }],
+      },
+    })
+    host('/?title=podcast-1200361736')
+    const dialog = await screen.findByRole('dialog', { name: 'The Daily' })
+    const card = within(dialog).getByRole('region', { name: 'Request and status' })
+    expect(within(card).getByText('Ready to listen to in Audiobookshelf.')).toBeTruthy()
+    expect(within(card).queryByRole('button', { name: 'Request podcast' })).toBeNull()
+    // The journey leads: Apple steps back.
+    expect(
+      within(dialog).getByRole('link', { name: 'View in Apple Podcasts' }).className,
+    ).not.toContain('bg-polaris')
   })
 })
 
