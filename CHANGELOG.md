@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Changed
+- Music is faster with your own MusicBrainz mirror: when the MusicBrainz service's URL points at any host other than `musicbrainz.org` or its subdomains, Starr sends it up to 10 requests per second (burst 5) instead of one, shared between web and worker in a split setup. `musicbrainz.org`, ListenBrainz and the Cover Art Archive keep their limits. There is nothing to switch on; the new guide [docs/musicbrainz-mirror.md](docs/musicbrainz-mirror.md) explains the mirror setup and lists every service Starr contacts for music.
+
 ## 0.6.1 — 2026-12-10 · Security updates
 
 ### Security

@@ -6,7 +6,9 @@
 //! Both services want one request per second at most and a User-Agent with a
 //! contact; Starr sends [`starr_adapter_kit::USER_AGENT`] (the project URL,
 //! nothing about the operator) and keeps the budget per host and process
-//! ([`client_options`]). `MusicBrainz` answers overload with 503, which pauses
+//! ([`client_options`]). An operator's own `MusicBrainz` mirror (any host
+//! but `musicbrainz.org` and its subdomains) gets a higher budget
+//! ([`service_options`]). `MusicBrainz` answers overload with 503, which pauses
 //! every caller ([`AdapterError::Throttled`]). Responses are cached long:
 //! `MusicBrainz` asks clients not to poll.
 //!
@@ -161,9 +163,11 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     ],
 };
 
-/// Client options for `MusicBrainz` and `ListenBrainz` in a process that
-/// holds `percent` of the host's budget (100 in single-process mode; web
-/// 70, worker 30 in split mode). 503 pauses every caller.
+/// Client options at the public budget, for `ListenBrainz` and the public
+/// `MusicBrainz` servers, in a process that holds `percent` of the host's
+/// budget (100 in single-process mode; web 70, worker 30 in split mode).
+/// 503 pauses every caller. The `MusicBrainz` service's client is built
+/// with [`service_options`], which lifts the budget for a mirror.
 #[must_use]
 pub fn client_options(percent: u32) -> ClientOptions {
     ClientOptions {
@@ -171,6 +175,58 @@ pub fn client_options(percent: u32) -> ClientOptions {
         unavailable_is_throttle: true,
         max_wait: Some(MAX_WAIT),
         private_content: false,
+    }
+}
+
+/// The budget towards the operator's own `MusicBrainz` mirror: 10 requests
+/// per second with a burst of 5 (5 requests per 500 ms; the limiter spreads
+/// them one every 100 ms). Fixed in code, no setting: far below what a
+/// mirror serves, and enough for every page to answer without waiting.
+pub const MIRROR_RATE_LIMIT: RateLimit = RateLimit {
+    requests: 5,
+    per: Duration::from_millis(500),
+};
+
+/// The public `MusicBrainz` servers: `musicbrainz.org` and its subdomains
+/// (`beta.`, `test.`).
+const PUBLIC_HOST: &str = "musicbrainz.org";
+
+/// Whether `base` points at a public `MusicBrainz` server (its host is
+/// `musicbrainz.org` or a subdomain of it, case and trailing dots ignored)
+/// rather than an operator's own mirror. Any other host, IP literals
+/// included, is a mirror. A URL without a host counts as public, the
+/// cautious side.
+#[must_use]
+pub fn is_public_host(base: &Url) -> bool {
+    match base.host() {
+        Some(url::Host::Domain(domain)) => {
+            let domain = domain.trim_end_matches('.').to_ascii_lowercase();
+            domain == PUBLIC_HOST
+                || domain
+                    .strip_suffix(PUBLIC_HOST)
+                    .is_some_and(|rest| rest.ends_with('.'))
+        }
+        Some(url::Host::Ipv4(_) | url::Host::Ipv6(_)) => false,
+        None => true,
+    }
+}
+
+/// Client options for the operator's `MusicBrainz` service at `base` in a
+/// process that holds `percent` of the host's budget: the public budget
+/// ([`client_options`]) for `musicbrainz.org` and its subdomains, the
+/// [`MIRROR_RATE_LIMIT`] for any other host ([`is_public_host`]). Split
+/// mode shares either budget the same way (web 70, worker 30); 503 pauses
+/// every caller and [`MAX_WAIT`] holds for both.
+#[must_use]
+pub fn service_options(base: &Url, percent: u32) -> ClientOptions {
+    let public = client_options(percent);
+    if is_public_host(base) {
+        public
+    } else {
+        ClientOptions {
+            rate_limit: starr_adapter_kit::share_of(MIRROR_RATE_LIMIT, percent),
+            ..public
+        }
     }
 }
 

@@ -252,6 +252,8 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 
 **Locked out?** `docker exec -it starr starr admin recover <username>` (split setup: `starr-web`) prints a set-password link valid for 7 days; the old password works until it's used. `--reset-totp` also turns TOTP off and ends all sessions; `--create` with a new name makes a fresh admin (removed admins stay removed). Every recovery lands in the audit log.
 
+**Music pages are slow.** The public MusicBrainz server allows about one request per second, and Starr keeps to it, so uncached artist pages and searches take a few seconds. With your own MusicBrainz mirror Starr lifts that limit: [Faster music with your own MusicBrainz mirror](docs/musicbrainz-mirror.md), which also lists every service Starr contacts for music.
+
 **An album I have looks requestable.** Music availability matches by MusicBrainz ID. Untagged albums aren't recognised; Lidarr with "Write Audio Tags" tags them.
 
 **API?** The OpenAPI description is at `/api/openapi.json`.

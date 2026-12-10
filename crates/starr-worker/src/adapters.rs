@@ -14,6 +14,8 @@ use starr_core::source::{
     QualityProfile, RootFolder, Source, SourceLibrary, WriteReport,
 };
 
+use url::Url;
+
 use crate::services::Failure;
 
 struct Entry {
@@ -151,16 +153,21 @@ pub fn default_base_url(type_id: &str) -> Option<&'static str> {
     }
 }
 
-/// How the client of an instance of `type_id` is built in a process that
-/// holds `percent` of the host's budget for it: `MusicBrainz`, `StashDB`
-/// and the iTunes directory split their per-host budget between web and
-/// worker in split mode (`MusicBrainz` and `StashDB` read 503 as "slow
-/// down"); `StashDB` and Whisparr hold private content (no paths or
-/// service words in logs and errors); every other adapter keeps its
-/// descriptor's budget whole.
-pub(crate) fn client_options(descriptor: &AdapterDescriptor, percent: u32) -> ClientOptions {
+/// How the client of an instance of `type_id` at `base_url` is built in a
+/// process that holds `percent` of the host's budget for it: `MusicBrainz`,
+/// `StashDB` and the iTunes directory split their per-host budget between
+/// web and worker in split mode (`MusicBrainz` and `StashDB` read 503 as
+/// "slow down"; a `MusicBrainz` mirror, any host but `musicbrainz.org` and
+/// its subdomains, gets the higher mirror budget); `StashDB` and Whisparr
+/// hold private content (no paths or service words in logs and errors);
+/// every other adapter keeps its descriptor's budget whole.
+pub(crate) fn client_options(
+    descriptor: &AdapterDescriptor,
+    base_url: &Url,
+    percent: u32,
+) -> ClientOptions {
     match descriptor.type_id {
-        "musicbrainz" => starr_adapter_musicbrainz::client_options(percent),
+        "musicbrainz" => starr_adapter_musicbrainz::service_options(base_url, percent),
         "stashdb" => starr_adapter_stashdb::client_options(percent),
         "itunes" => starr_adapter_itunes::client_options(percent),
         "whisparr" => starr_adapter_whisparr::client_options(),
@@ -625,19 +632,37 @@ mod tests {
         assert!(!needs_credential("itunes") && !takes_login("itunes"));
         assert_eq!(default_base_url("itunes"), Some("https://itunes.apple.com"));
         let itunes = descriptor("itunes").unwrap();
+        let base = Url::parse("https://itunes.apple.com").unwrap();
         assert_eq!(
-            client_options(itunes, 30),
+            client_options(itunes, &base, 30),
             starr_adapter_itunes::client_options(30)
         );
     }
 
     #[test]
     fn only_musicbrainz_splits_its_budget_and_throttles_on_503() {
-        let mb = client_options(&starr_adapter_musicbrainz::DESCRIPTOR, 70);
+        let public = Url::parse("https://musicbrainz.org").unwrap();
+        let mb = client_options(&starr_adapter_musicbrainz::DESCRIPTOR, &public, 70);
         assert!(mb.unavailable_is_throttle);
         assert!(mb.rate_limit.per > std::time::Duration::from_secs(1));
-        let tmdb = client_options(&starr_adapter_tmdb::DESCRIPTOR, 70);
+        let tmdb_base = Url::parse("https://api.themoviedb.org").unwrap();
+        let tmdb = client_options(&starr_adapter_tmdb::DESCRIPTOR, &tmdb_base, 70);
         assert_eq!(tmdb, ClientOptions::of(&starr_adapter_tmdb::DESCRIPTOR));
+    }
+
+    #[test]
+    fn a_musicbrainz_mirror_gets_the_mirror_budget_in_both_process_modes() {
+        // The host rule and the budgets are tested in the adapter; here only
+        // that the worker builds the MusicBrainz client by its URL.
+        for base in ["http://musicbrainz:5000", "https://musicbrainz.org"] {
+            let base = Url::parse(base).unwrap();
+            for percent in [100, 70, 30] {
+                assert_eq!(
+                    client_options(&starr_adapter_musicbrainz::DESCRIPTOR, &base, percent),
+                    starr_adapter_musicbrainz::service_options(&base, percent)
+                );
+            }
+        }
     }
 
     #[test]
@@ -649,13 +674,14 @@ mod tests {
         assert!(needs_credential("whisparr") && !takes_login("whisparr"));
         assert!(!has_metadata_profiles("whisparr"));
         let whisparr = descriptor("whisparr").unwrap();
+        let base = Url::parse("http://whisparr:6969").unwrap();
         // Every process builds it the same way, whatever its share.
         for percent in [30, 70, 100] {
-            assert!(client_options(whisparr, percent).private_content);
+            assert!(client_options(whisparr, &base, percent).private_content);
         }
         // No other source is private.
         for other in ["radarr", "sonarr", "lidarr"] {
-            assert!(!client_options(descriptor(other).unwrap(), 100).private_content);
+            assert!(!client_options(descriptor(other).unwrap(), &base, 100).private_content);
         }
     }
 
@@ -726,7 +752,7 @@ mod tests {
         let client = ServiceClient::new(
             &starr_adapter_audiobookshelf::DESCRIPTOR,
             starr_adapter_kit::Endpoint {
-                base_url: url::Url::parse("http://abs.invalid").unwrap(),
+                base_url: Url::parse("http://abs.invalid").unwrap(),
                 auth: starr_adapter_audiobookshelf::AUTH,
                 credential: SecretString::from("k".to_owned()),
             },
