@@ -140,6 +140,13 @@ impl AppState {
         self
     }
 
+    /// The image proxy's Cover Art Archive client, for a worker in the same
+    /// process (one budget).
+    #[must_use]
+    pub fn cover_archive(&self) -> Option<starr_adapter_musicbrainz::covers::CoverArchive> {
+        self.images.as_ref().map(|proxy| proxy.covers().clone())
+    }
+
     /// Use `key` (from `<data_dir>/web.key`) for TOTP secrets. Its recipient
     /// is recorded in `app_meta`; a different key while sealed TOTP secrets
     /// exist (lost or swapped `web.key`) is refused, instead of failing every

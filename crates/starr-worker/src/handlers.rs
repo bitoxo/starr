@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use chrono::{TimeDelta, Utc};
 use starr_adapter_kit::ClientPool;
+use starr_adapter_musicbrainz::covers::CoverArchive;
 use starr_core::jobs::{Expectation, JobKind, Report};
 use starr_db::audit::{ActorKind, AuditEntry};
 use starr_db::{Database, DbError};
@@ -42,8 +43,12 @@ pub struct SystemJobs {
     /// without `web.key`.
     pub(crate) catalog: Option<Arc<CatalogAccess>>,
     /// The image proxy's disk cache and its size limit, kept by
-    /// housekeeping.
-    image_cache: Option<(ImageCache, u64)>,
+    /// housekeeping; `catalog.refresh-lists` warms lane covers into it.
+    pub(crate) image_cache: Option<(ImageCache, u64)>,
+    /// The Cover Art Archive client lane covers are warmed with: the web
+    /// side's own in single-process mode (one budget), the worker's share
+    /// in split mode. `None`: covers are left to the web process.
+    pub(crate) covers: Option<CoverArchive>,
     /// Size limit of the adult image cache next to it
     /// (`STARR_ADULT_IMAGE_CACHE_MB`).
     adult_image_bytes: u64,
@@ -59,6 +64,7 @@ impl SystemJobs {
             clients: ClientPool::new(),
             catalog: None,
             image_cache: None,
+            covers: None,
             adult_image_bytes: ADULT_IMAGE_CACHE_DEFAULT_BYTES,
             public_url: None,
         }
@@ -69,6 +75,14 @@ impl SystemJobs {
     #[must_use]
     pub fn with_image_cache(mut self, cache: ImageCache, max_bytes: u64) -> Self {
         self.image_cache = Some((cache, max_bytes));
+        self
+    }
+
+    /// Warm the music lanes' covers into the image cache through
+    /// `covers` (`catalog.refresh-lists`).
+    #[must_use]
+    pub fn with_covers(mut self, covers: CoverArchive) -> Self {
+        self.covers = Some(covers);
         self
     }
 

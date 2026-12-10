@@ -60,7 +60,7 @@ async fn world() -> World {
     let mut t = test_app().await;
     let proxy = ImageProxy::new(
         ImageCdn::with_base(Url::parse(&format!("{}/t/p/", cdn.uri())).unwrap()).unwrap(),
-        CoverArchive::with_base(Url::parse(&caa.uri()).unwrap()).unwrap(),
+        CoverArchive::with_base(Url::parse(&caa.uri()).unwrap(), 100).unwrap(),
         ImageCache::new(dir.0.clone()),
     )
     .with_artwork(ArtworkCdn::with_base(Url::parse(&apple.uri()).unwrap()));

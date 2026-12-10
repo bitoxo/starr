@@ -26,9 +26,10 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use starr_adapter_itunes::artwork::{self, ArtworkCdn};
-use starr_adapter_musicbrainz::covers::{self, CoverArchive};
+use starr_adapter_musicbrainz::covers::{self as caa, CoverArchive};
 use starr_adapter_tmdb::images::{ImageCdn, valid_file, valid_size};
 use starr_core::adapters::AdapterError;
+use starr_worker::covers;
 use starr_worker::image_cache::{ImageCache, ImageFormat};
 use tokio::sync::Semaphore;
 
@@ -39,11 +40,9 @@ use crate::auth::{AnySession, Session};
 
 /// Cache directory name of TMDB images.
 const SOURCE: &str = "tmdb";
-/// Cache directory name of Cover Art Archive covers.
-const CAA: &str = "caa";
 /// Cache directory name of podcast artwork (Apple's CDN).
 const ITUNES: &str = "itunes";
-/// How long "this album has no cover" is believed.
+/// How long "this podcast has no artwork" is believed.
 const MISSING_FOR: std::time::Duration = std::time::Duration::from_hours(24);
 /// Concurrent CDN fetches; TMDB's CDN allows ~20 connections per IP.
 const MAX_FETCHES: usize = 8;
@@ -97,6 +96,13 @@ impl ImageProxy {
     pub fn with_artwork(mut self, artwork: ArtworkCdn) -> Self {
         self.artwork = artwork;
         self
+    }
+
+    /// The Cover Art Archive client (shared with a worker in the same
+    /// process: one budget).
+    #[must_use]
+    pub fn covers(&self) -> &CoverArchive {
+        &self.covers
     }
 
     /// Delete every cached adult image (the category was switched off).
@@ -239,7 +245,7 @@ pub async fn image(
 ) -> Result<Response, ApiError> {
     match source.as_str() {
         SOURCE => tmdb_image(&state, &size, &file, &headers).await,
-        CAA => cover(&state, &size, &file, &headers).await,
+        covers::SOURCE => cover(&state, &size, &file, &headers).await,
         ITUNES => podcast_artwork(&state, &size, &file, &headers).await,
         STASHDB => Ok(private_no_store(
             adult_image(&state, &session, &size, &file)
@@ -377,28 +383,28 @@ fn private_no_store(mut res: Response) -> Response {
     res
 }
 
-/// A Cover Art Archive front cover: `mbid` is a release-group MBID.
+/// A Cover Art Archive front cover: `mbid` is a release-group MBID. Named,
+/// fetched and stored as the worker's lane warm-up does
+/// (`starr_worker::covers`), so covers it warmed are served from disk.
 async fn cover(
     state: &AppState,
     size: &str,
     mbid: &str,
     headers: &HeaderMap,
 ) -> Result<Response, ApiError> {
-    if !covers::valid_size(size) || !covers::valid_ref(mbid) {
+    if !caa::valid_size(size) || !caa::valid_ref(mbid) {
         return Err(ApiError::Validation("validation.image_path"));
     }
-    // Cache names are letters and digits only.
-    let stem = mbid.replace('-', "");
+    let stem = covers::stem(mbid);
     let proxy = state
         .images
         .clone()
         .ok_or(ApiError::Unavailable("images.unavailable"))?;
-    // The archive serves JPEG thumbnails; PNG is kept as it came.
-    let formats = [ImageFormat::Jpeg, ImageFormat::Png];
-    if let Some(res) = from_cache(&proxy, CAA, size, &stem, &formats, headers).await? {
+    let formats = covers::FORMATS;
+    if let Some(res) = from_cache(&proxy, covers::SOURCE, size, &stem, &formats, headers).await? {
         return Ok(res);
     }
-    if is_missing(&proxy, CAA, size, &stem).await? {
+    if cover_missing(&proxy, size, mbid).await? {
         return Err(ApiError::NotFound("images.not_found"));
     }
     let _permit = proxy
@@ -406,50 +412,37 @@ async fn cover(
         .acquire()
         .await
         .map_err(|_| ApiError::Internal)?;
-    if let Some(res) = from_cache(&proxy, CAA, size, &stem, &formats, headers).await? {
+    if let Some(res) = from_cache(&proxy, covers::SOURCE, size, &stem, &formats, headers).await? {
         return Ok(res);
     }
-    if is_missing(&proxy, CAA, size, &stem).await? {
+    if cover_missing(&proxy, size, mbid).await? {
         return Err(ApiError::NotFound("images.not_found"));
     }
-    let fetched = match proxy.covers.front(size, mbid).await {
-        Ok(fetched) => fetched,
-        Err(AdapterError::NotFound(_)) => {
-            let cache = proxy.cache.clone();
-            let (s, st) = (size.to_owned(), stem.clone());
-            let marked =
-                tokio::task::spawn_blocking(move || cache.mark_missing(CAA, &s, &st)).await?;
-            if let Err(err) = marked {
-                tracing::warn!(error = %err, "remembering a missing cover failed");
-            }
-            return Err(ApiError::NotFound("images.not_found"));
+    match covers::fetch(&proxy.covers, &proxy.cache, size, mbid).await {
+        Ok(covers::Fetched::Cover { body, format }) => Ok(respond(
+            body,
+            format,
+            &etag(covers::SOURCE, size, &stem, format),
+        )),
+        Ok(covers::Fetched::Missing) => Err(ApiError::NotFound("images.not_found")),
+        Err(covers::FetchError::Task(err)) => Err(err.into()),
+        Err(err) => {
+            tracing::warn!(error = %err, %size, %mbid, "fetching a cover from the Cover Art Archive failed");
+            Err(ApiError::Unavailable("images.upstream_unavailable"))
         }
-        Err(other) => {
-            tracing::warn!(error = %other, %size, %mbid, "fetching a cover from the Cover Art Archive failed");
-            return Err(ApiError::Unavailable("images.upstream_unavailable"));
-        }
-    };
-    let Some(format) = fetched
-        .content_type
-        .as_deref()
-        .and_then(ImageFormat::from_content_type)
-        .filter(|f| formats.contains(f))
-    else {
-        tracing::warn!(content_type = ?fetched.content_type, %size, %mbid, "the Cover Art Archive answered with an unexpected type");
-        return Err(ApiError::Unavailable("images.upstream_unavailable"));
-    };
-    let tag = etag(CAA, size, &stem, format);
-    let cache = proxy.cache.clone();
-    let (s, st, body) = (size.to_owned(), stem, fetched.body);
-    let (body, stored) = tokio::task::spawn_blocking(move || {
-        let stored = cache.store(CAA, &s, &st, format, &body);
-        (body, stored)
-    })
-    .await?;
-    if let Err(err) = stored {
-        tracing::warn!(error = %err, "storing a cover in the cache failed");
     }
-    Ok(respond(body, format, &tag))
+}
+
+/// Whether the archive said "no cover" for this one within a day.
+async fn cover_missing(proxy: &Arc<ImageProxy>, size: &str, mbid: &str) -> Result<bool, ApiError> {
+    let cache = proxy.cache.clone();
+    let (s, m) = (size.to_owned(), mbid.to_owned());
+    tokio::task::spawn_blocking(move || covers::is_missing(&cache, &s, &m))
+        .await?
+        .map_err(|err| {
+            tracing::warn!(error = %err, "image cache lookup failed");
+            ApiError::Internal
+        })
 }
 
 /// Podcast artwork: `reference` names an image on Apple's CDN
