@@ -3,7 +3,8 @@
 //! a real Audiobookshelf), the feed from a fake iTunes directory. Two
 //! members share one subscription; a retry after a lost answer creates no
 //! twin and downloads nothing twice; a podcast already there is available
-//! without a write; a stop turns off only what Starr turned on; a feed
+//! without a write; a stop turns off only what Starr turned on, and a new
+//! request turns it back on (never what someone else turned off); a feed
 //! Audiobookshelf gave up on reaches the admins.
 #![allow(clippy::unwrap_used)]
 
@@ -240,6 +241,10 @@ impl World {
     }
 
     async fn request(&self, member: i64) -> i64 {
+        self.try_request(member).await.unwrap()
+    }
+
+    async fn try_request(&self, member: i64) -> Result<i64, starr_db::DbError> {
         let source = self.db.source_target(Category::Podcasts).await.unwrap();
         assert_eq!(
             source,
@@ -272,8 +277,7 @@ impl World {
                 Utc::now(),
             )
             .await
-            .unwrap()
-            .request_id
+            .map(|created| created.request_id)
     }
 
     async fn acquisition(&self) -> starr_db::requests::AcquisitionRecord {
@@ -474,6 +478,117 @@ async fn auto_download_starr_turned_on_is_turned_off_again_and_nothing_deleted()
         item["media"]["numEpisodes"].as_u64().unwrap() > 0,
         "nothing deleted"
     );
+}
+
+/// Starr's own flags on the podcast's acquisition.
+async fn starr_flags(db: &Database) -> (bool, bool) {
+    sqlx::query_as("SELECT starr_added, starr_monitored FROM acquisition")
+        .fetch_one(db.pool())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_new_request_turns_back_on_the_auto_download_starr_turned_off() {
+    let w = world().await;
+    w.abs
+        .seed_items(&recorded("podcasts/items_with_episodes.json"));
+    w.abs.edit_item(SHOW_ONE_ID, |i| {
+        i["media"]["autoDownloadEpisodes"] = Value::Bool(false);
+    });
+    let items = w.abs.items().len();
+    let mia = member(&w.db, "mia").await;
+    let noah = member(&w.db, "noah").await;
+    let first = w.request(mia).await;
+    w.run(JobKind::RequestsSubmit).await;
+    w.run(JobKind::AcquisitionsSync).await;
+    w.revoke(first, mia).await;
+    w.run(JobKind::RequestsSubmit).await;
+    let patch = format!("PATCH /api/items/{SHOW_ONE_ID}/media");
+    assert_eq!(w.writes().await, [patch.clone(), patch.clone()]);
+    assert_eq!(
+        w.abs.item(SHOW_ONE_ID)["media"]["autoDownloadEpisodes"],
+        false
+    );
+
+    // Noah asks for it again: a request like any other, and its submit
+    // turns the auto-download back on with one write, remembered as
+    // Starr's.
+    let second = w.try_request(noah).await.expect("requestable again");
+    let report = w.run(JobKind::RequestsSubmit).await;
+    assert_eq!(report.failed(), 0, "{report:?}");
+    assert_eq!(w.writes().await.len(), 3, "{:?}", w.writes().await);
+    assert_eq!(
+        w.abs.item(SHOW_ONE_ID)["media"]["autoDownloadEpisodes"],
+        true
+    );
+    assert_eq!(starr_flags(&w.db).await, (false, true));
+    assert_eq!(w.acquisition().await.stopped_at, None);
+    w.run(JobKind::AcquisitionsSync).await;
+    assert_eq!(w.acquisition().await.state, AcquisitionState::Available);
+    assert_eq!(w.state(second).await, RequestState::Available);
+    assert_eq!(w.abs.items().len(), items, "no new subscription");
+
+    // So its stop turns it off again.
+    w.revoke(second, noah).await;
+    w.run(JobKind::RequestsSubmit).await;
+    assert_eq!(w.writes().await.len(), 4);
+    assert_eq!(
+        w.abs.item(SHOW_ONE_ID)["media"]["autoDownloadEpisodes"],
+        false
+    );
+}
+
+#[tokio::test]
+async fn auto_download_someone_else_turned_off_stays_off() {
+    let w = world().await;
+    w.abs
+        .seed_items(&recorded("podcasts/items_with_episodes.json"));
+    let mia = member(&w.db, "mia").await;
+    let noah = member(&w.db, "noah").await;
+    let first = w.request(mia).await;
+    w.run(JobKind::RequestsSubmit).await;
+    w.revoke(first, mia).await;
+    w.run(JobKind::RequestsSubmit).await;
+    // An admin turns it off in Audiobookshelf: their choice, not Starr's.
+    w.abs.edit_item(SHOW_ONE_ID, |i| {
+        i["media"]["autoDownloadEpisodes"] = Value::Bool(false);
+    });
+    assert!(matches!(
+        w.try_request(noah).await,
+        Err(starr_db::DbError::AlreadyAvailable)
+    ));
+    w.run(JobKind::RequestsSubmit).await;
+    assert_eq!(w.writes().await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn auto_download_turned_off_after_starr_turned_it_on_stays_off() {
+    let w = world().await;
+    w.abs
+        .seed_items(&recorded("podcasts/items_with_episodes.json"));
+    w.abs.edit_item(SHOW_ONE_ID, |i| {
+        i["media"]["autoDownloadEpisodes"] = Value::Bool(false);
+    });
+    let mia = member(&w.db, "mia").await;
+    let noah = member(&w.db, "noah").await;
+    let first = w.request(mia).await;
+    w.run(JobKind::RequestsSubmit).await;
+    w.run(JobKind::AcquisitionsSync).await;
+    assert_eq!(w.acquisition().await.state, AcquisitionState::Available);
+    // An admin turns it off again in Audiobookshelf before the stop.
+    w.abs.edit_item(SHOW_ONE_ID, |i| {
+        i["media"]["autoDownloadEpisodes"] = Value::Bool(false);
+    });
+    w.revoke(first, mia).await;
+    w.run(JobKind::RequestsSubmit).await;
+    assert_eq!(w.writes().await.len(), 1, "the stop had nothing to write");
+    assert!(matches!(
+        w.try_request(noah).await,
+        Err(starr_db::DbError::AlreadyAvailable)
+    ));
+    w.run(JobKind::RequestsSubmit).await;
+    assert_eq!(w.writes().await.len(), 1);
 }
 
 #[tokio::test]

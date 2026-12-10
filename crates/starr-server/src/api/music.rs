@@ -373,6 +373,7 @@ pub(crate) async fn album_status(
         requested_by_me: false,
         stage: None,
         seasons: Vec::new(),
+        fetch_stopped: false,
     };
     let Some(item) = state
         .db
@@ -393,6 +394,7 @@ pub(crate) async fn album_status(
         requested_by_me: fact.mine,
         stage: unit_stage(fact, &presence),
         seasons: Vec::new(),
+        fetch_stopped: false,
     })
 }
 

@@ -1078,7 +1078,11 @@ async fn record_stops(
             .await?;
             continue;
         }
-        let restarted = ctx.db.record_stopped(unit.acquisition_id, now).await?;
+        let written = report.is_some_and(|r| r.written);
+        let restarted = ctx
+            .db
+            .record_stopped(unit.acquisition_id, written, now)
+            .await?;
         tally.stopped += 1;
         let detail = match (report, restarted) {
             (_, true) => format!("stopped monitoring in {source_name}; wanted again, resubmitting"),

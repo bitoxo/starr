@@ -680,12 +680,18 @@ pub(crate) fn unit_stage(facts: &UnitFacts, presence: &TitlePresence) -> Option<
 }
 
 pub(crate) fn availability(facts: &UnitFacts, presence: &TitlePresence) -> Availability {
-    rules::unit_availability(
+    let found = rules::unit_availability(
         facts.acquisition,
         facts.open_requests,
         presence.unit(facts.season_number, facts.release_group),
         facts.expected_episodes,
-    )
+    );
+    // A podcast whose auto-download Starr turned off: its episodes are
+    // there, new ones no longer come, so it can be requested again.
+    if facts.fetch_stopped && found == Availability::Available {
+        return Availability::PartiallyAvailable;
+    }
+    found
 }
 
 /// Enqueue `requests.submit` (deduplicated with a pending or running one)
@@ -1294,6 +1300,9 @@ pub(crate) struct MemberTitleStatus {
     /// Series: per season, known once the title was opened or requested;
     /// artists: per album someone requested.
     pub seasons: Vec<UnitStatus>,
+    /// Podcasts: Starr turned off the auto-download it had turned on, so
+    /// being in the library does not make it available.
+    pub fetch_stopped: bool,
 }
 
 /// Availability of a title for `member_id`: from the consume services,
@@ -1345,6 +1354,7 @@ pub(crate) async fn member_title_status(
             requested_by_me: false,
             stage: None,
             seasons: Vec::new(),
+            fetch_stopped: false,
         });
     };
     let facts = state.db.unit_facts(item.id, member_id).await?;
@@ -1390,6 +1400,7 @@ pub(crate) async fn member_title_status(
         requested_by_me,
         stage: movie_stage,
         seasons,
+        fetch_stopped: facts.first().is_some_and(|f| f.fetch_stopped),
     })
 }
 

@@ -8,6 +8,11 @@ use super::*;
 /// SHA-256 hex of a placeholder feed URL (only the hash is ever stored).
 const FEED: &str = "5d41402abc4b2a76b9719d911017c592aa0c3d6f2f6e8b4b7b3b6c2a1d0e9f80";
 
+const STARR_MONITORED: SourceChange = SourceChange {
+    added: false,
+    monitored: true,
+};
+
 struct Podcast {
     abs: i64,
     item: i64,
@@ -343,4 +348,104 @@ async fn a_check_racing_starrs_own_stop_tells_nobody() {
         .await
         .unwrap();
     assert_eq!(n, 0);
+}
+
+#[tokio::test]
+async fn a_request_after_starrs_own_stop_asks_for_the_auto_download_again() {
+    let f = fixture().await;
+    let p = f.podcast().await;
+    let id = available_podcast(&f, &p).await;
+    let first = f.db.list_requests(RequestFilter::default()).await.unwrap()[0].id;
+    f.db.revoke_requests(
+        &[DecisionTarget {
+            request_id: first,
+            member_id: f.mia,
+        }],
+        "not now",
+        ADMIN,
+        t0(),
+    )
+    .await
+    .unwrap();
+    assert!(f.acquisitions().await[0].stop_pending);
+    assert!(f.db.unit_facts(p.item, f.noah).await.unwrap()[0].fetch_stopped);
+    assert!(!f.db.record_stopped(id, true, t0()).await.unwrap());
+    let facts = f.db.unit_facts(p.item, f.noah).await.unwrap();
+    assert!(facts[0].fetch_stopped, "{facts:?}");
+
+    // Noah asks: his mode decides, and the approval starts it over.
+    let noah = f
+        .request_podcast(&p, f.noah, RequestMode::Approval, NOAH)
+        .await
+        .unwrap();
+    assert_eq!(noah.state, RequestState::PendingApproval);
+    assert!(f.approve_podcast(&p, noah.request_id, f.noah).await.submit);
+    let acquisition = &f.acquisitions().await[0];
+    assert_eq!(acquisition.id, id);
+    assert_eq!(acquisition.state, AcquisitionState::Pending);
+    // Starr's until a submit turned the auto-download back on.
+    assert!(acquisition.stopped_at.is_some());
+    f.db.record_submitted(id, Some("li-1"), STARR_MONITORED, SYSTEM, t0())
+        .await
+        .unwrap();
+    assert_eq!(f.acquisitions().await[0].stopped_at, None);
+    assert!(!f.db.unit_facts(p.item, f.noah).await.unwrap()[0].fetch_stopped);
+}
+
+#[tokio::test]
+async fn a_stop_that_found_the_auto_download_off_leaves_it_to_whoever_did_that() {
+    let f = fixture().await;
+    let p = f.podcast().await;
+    let id = available_podcast(&f, &p).await;
+    let first = f.db.list_requests(RequestFilter::default()).await.unwrap()[0].id;
+    f.db.revoke_requests(
+        &[DecisionTarget {
+            request_id: first,
+            member_id: f.mia,
+        }],
+        "not now",
+        ADMIN,
+        t0(),
+    )
+    .await
+    .unwrap();
+    assert!(!f.db.record_stopped(id, false, t0()).await.unwrap());
+    let acquisition = &f.acquisitions().await[0];
+    assert_eq!(acquisition.stopped_at, None);
+    assert!(!f.db.unit_facts(p.item, f.noah).await.unwrap()[0].fetch_stopped);
+    assert!(matches!(
+        f.request_podcast(&p, f.noah, RequestMode::Auto, NOAH).await,
+        Err(DbError::AlreadyAvailable)
+    ));
+}
+
+#[tokio::test]
+async fn an_approval_racing_starrs_own_stop_turns_the_auto_download_back_on() {
+    let f = fixture().await;
+    let p = f.podcast().await;
+    let id = available_podcast(&f, &p).await;
+    let first = f.db.list_requests(RequestFilter::default()).await.unwrap()[0].id;
+    f.db.revoke_requests(
+        &[DecisionTarget {
+            request_id: first,
+            member_id: f.mia,
+        }],
+        "not now",
+        ADMIN,
+        t0(),
+    )
+    .await
+    .unwrap();
+    // The stop is on its way when Noah's request is approved: it stays
+    // available (nothing to submit) and the stop is called off...
+    let noah = f
+        .request_podcast(&p, f.noah, RequestMode::Auto, NOAH)
+        .await
+        .unwrap();
+    assert_eq!(noah.state, RequestState::Available);
+    // ...but it went out anyway: the auto-download is turned on again.
+    assert!(f.db.record_stopped(id, true, t0()).await.unwrap());
+    let acquisition = &f.acquisitions().await[0];
+    assert_eq!(acquisition.state, AcquisitionState::Pending);
+    assert_eq!(f.db.due_submissions(t0()).await.unwrap().len(), 1);
 }
