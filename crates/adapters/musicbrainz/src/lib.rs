@@ -1,7 +1,7 @@
 //! `MusicBrainz` catalog adapter: [`Probe`] and [`Catalog`] over
 //! `MusicBrainz` `/ws/2` (search, details, discography) and
-//! `ListenBrainz` (the Trending, Fresh releases and Popular lanes, and the
-//! listens on artist pages), plus
+//! `ListenBrainz` (the Trending, Fresh releases and Popular lanes, the
+//! listens on artist pages and the order of album search results), plus
 //! the Cover Art Archive client for Starr's image proxy ([`covers`]).
 //!
 //! Both services want one request per second at most and a User-Agent with a
@@ -114,7 +114,19 @@ pub const GENRE_LANE_CACHE: CachePolicy = CachePolicy {
     max_ttl: Duration::from_hours(24),
 };
 
-/// `ListenBrainz`'s popularity lookup by release group (genre lanes).
+/// An album search whose `ListenBrainz` order failed (down, 429, paused,
+/// too slow) is cached this long in `MusicBrainz` order, instead of
+/// [`SEARCH_CACHE`]'s day: repeats and paging cost nothing for a while,
+/// and the order is tried again soon after.
+pub const UNRANKED_SEARCH_TTL: Duration = Duration::from_hours(1);
+
+/// Longest an album search waits for its `ListenBrainz` order (the
+/// request itself takes about 0.3 s; a busy budget up to a second more).
+/// Past it the search answers in `MusicBrainz` order.
+pub const SEARCH_LISTENS_WAIT: Duration = Duration::from_secs(2);
+
+/// `ListenBrainz`'s popularity lookup by release group (genre lanes and
+/// the album search order).
 const POPULARITY_PATH: &str = "1/popularity/release-group";
 
 /// `ListenBrainz`'s release groups of an artist with their listens (the
@@ -355,22 +367,80 @@ impl MusicBrainz {
         ))
     }
 
+    /// One page of the album search, ordered by `ListenBrainz` listens
+    /// (most first; ties and albums without listens keep the `MusicBrainz`
+    /// order behind) and cached in that order under the search's own key
+    /// for [`SEARCH_CACHE`], in the search's shape (an older Starr reads it
+    /// as a plain search). Only the page's release-group MBIDs go to
+    /// `ListenBrainz`, never the search text. When the order fails (see
+    /// [`Self::search_listens`]) the search answers in `MusicBrainz` order,
+    /// cached for [`UNRANKED_SEARCH_TTL`] only; it never fails for
+    /// `ListenBrainz`.
     async fn search_albums(
         &self,
         text: &str,
         offset: u32,
     ) -> Result<(Vec<CatalogEntry>, bool), AdapterError> {
-        let wire: wire::ReleaseGroupSearchWire = self
-            .ws("release-group", search_query(text, offset), SEARCH_CACHE)
-            .await?;
+        let path = "ws/2/release-group";
+        let mut query = search_query(text, offset);
+        query.push(("fmt", "json".to_owned()));
+        let cache = self.cache.as_deref();
+        if let Some(cache) = cache
+            && let Some(cached) = self
+                .client
+                .get_json_cache_only::<wire::ReleaseGroupSearchWire>(path, &query, cache)
+                .await
+        {
+            return Ok(Self::album_hits(cached));
+        }
+        let raw: serde_json::Value = self.client.get_json_cached(path, &query, None).await?;
+        // Every release group must read as the cache's readers will read
+        // it, before ListenBrainz is asked or anything is stored.
+        wire::ReleaseGroupSearchWire::deserialize(&raw)
+            .map_err(|e| AdapterError::Unknown(format!("album search: {e}")))?;
+        let mut found = wire::RawSearchWire::deserialize(&raw)
+            .map_err(|e| AdapterError::Unknown(format!("album search: {e}")))?;
+        let ttl = match self.search_listens(&found.release_groups).await {
+            Ok(listens) => {
+                found.order_by(&listens);
+                SEARCH_CACHE.min_ttl
+            }
+            Err(_) => UNRANKED_SEARCH_TTL,
+        };
+        let body = serde_json::to_vec(&found).map_err(|e| AdapterError::Unknown(e.to_string()))?;
+        let wire: wire::ReleaseGroupSearchWire =
+            serde_json::from_slice(&body).map_err(|e| AdapterError::Unknown(e.to_string()))?;
+        if let Some(cache) = cache {
+            cache
+                .put(&starr_adapter_kit::cache_key(path, &query), &body, ttl)
+                .await;
+        }
+        Ok(Self::album_hits(wire))
+    }
+
+    fn album_hits(wire: wire::ReleaseGroupSearchWire) -> (Vec<CatalogEntry>, bool) {
         let more = wire::has_more(wire.offset, wire.release_groups.len(), wire.count);
-        Ok((
+        (
             wire.release_groups
                 .into_iter()
                 .filter_map(|rg| rg.into_entry(None))
                 .collect(),
             more,
-        ))
+        )
+    }
+
+    /// The listens of an album search's release groups: one popularity
+    /// lookup, waited for at most [`SEARCH_LISTENS_WAIT`]. Fails when
+    /// `ListenBrainz` is down, refuses (429) or answers in another shape,
+    /// and at once, without a request, while it pauses (the client's own
+    /// gate).
+    async fn search_listens(
+        &self,
+        release_groups: &[serde_json::Value],
+    ) -> Result<std::collections::HashMap<String, u64>, AdapterError> {
+        tokio::time::timeout(SEARCH_LISTENS_WAIT, self.listens(release_groups))
+            .await
+            .map_err(|_| AdapterError::Transient("ListenBrainz answered too late".to_owned()))?
     }
 
     /// A sitewide release-group statistic (`week` or `month`), one page.
@@ -1022,7 +1092,8 @@ impl Catalog for MusicBrainz {
     }
 
     /// Artists, then albums: one `MusicBrainz` search per requested kind
-    /// and page.
+    /// and page; albums ordered by `ListenBrainz` listens
+    /// ([`Self::search_albums`]).
     async fn search(&self, query: &SearchQuery<'_>) -> Result<Page<CatalogEntry>, AdapterError> {
         let text = query.text.trim();
         if text.is_empty() || !(1..=PAGE_CAP).contains(&query.page) {
