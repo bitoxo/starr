@@ -11,7 +11,7 @@ mod common;
 use axum::http::StatusCode;
 use common::lidarr::{FakeLidarr, MOON_SHAPED_POOL, OK_COMPUTER, RADIOHEAD, fake_lidarr};
 use common::media::{Member, member, put};
-use common::music::{Music, music};
+use common::music::{DiscographySearch, Music, mount_discography_search, music};
 use common::services::{API_KEY, delete};
 use common::{TestResponse, get, post};
 use serde_json::{Value, json};
@@ -146,6 +146,8 @@ impl Setup {
                 &[],
             ),
         ];
+        // The default view's search answers from the same discography.
+        mount_discography_search(&self.m.mb, DiscographySearch(groups.to_vec()), 1).await;
         Mock::given(path("/ws/2/release-group"))
             .and(query_param("artist", RADIOHEAD))
             .and(query_param("offset", "0"))
@@ -520,27 +522,39 @@ async fn only_series_and_artists_of_an_entitled_member_can_be_followed() {
     assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
 }
 
-/// The cost of artist follows towards `MusicBrainz` per daily check: one
-/// discography page per 100 release groups (cached for a day, shared by
-/// every follower and the artist page) and the artist itself at most
-/// weekly (cached for seven days).
+/// The cost of artist follows towards `MusicBrainz` per daily check: the
+/// artist page's default view, one search per 100 relevant release groups
+/// (cached for a day, shared by every follower and the artist page), and
+/// the artist itself at most weekly (cached for seven days).
 #[tokio::test]
 async fn a_daily_check_reads_the_discography_once_for_every_follower() {
     let s = setup().await;
     let at_start = s.musicbrainz_requests().await;
     assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
     assert_eq!(s.follow(&s.noah).await.status, StatusCode::CREATED);
-    // Following read the artist and its discography (103 release groups:
-    // two pages), once for both.
+    // Following read the artist and its default view (one search; the
+    // unfiltered discography has 103 release groups, two browse pages),
+    // once for both.
     let followed = s.musicbrainz_requests().await;
-    assert_eq!(followed - at_start, 3, "artist and two discography pages");
+    assert_eq!(
+        followed - at_start,
+        2,
+        "artist and the default view's search"
+    );
+    let requests = s.m.mb.received_requests().await.unwrap();
+    assert!(
+        requests[at_start..]
+            .iter()
+            .all(|r| !r.url.query().unwrap_or("").contains("artist=")),
+        "no browse"
+    );
     // The first check right after reads from the cache.
     let report = s.check().await;
     assert_eq!(report["total"], 2, "{report}");
     assert_eq!(s.musicbrainz_requests().await, followed);
 
-    // A day later the discography has expired, the artist has not: two
-    // pages, once for both followers.
+    // A day later the default view has expired, the artist has not: one
+    // search, once for both followers.
     sqlx::query("DELETE FROM catalog_cache WHERE request LIKE '%release-group%'")
         .execute(s.m.env.app.state.db.pool())
         .await
@@ -553,5 +567,5 @@ async fn a_daily_check_reads_the_discography_once_for_every_follower() {
     .unwrap();
     let report = s.check().await;
     assert_eq!(report["total"], 2, "{report}");
-    assert_eq!(s.musicbrainz_requests().await - followed, 2);
+    assert_eq!(s.musicbrainz_requests().await - followed, 1);
 }

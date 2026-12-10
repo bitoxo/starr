@@ -27,3 +27,12 @@ Addition for the duplicate-album fix (after 0.4.2):
 `listenbrainz/sitewide_release_groups_week.json` holds a made-up second row
 of the same release group under another artist credit (fewer listens),
 which the adapter drops; not observed live.
+
+Addition for the artist page's default view (2026-12-10):
+`ws2/search_release_group_default_view_radiohead.json` is the release-group
+search `arid:<mbid> AND (primarytype:album OR primarytype:ep) NOT
+secondarytype:*` over the browse fixtures' release groups (the albums and
+EPs without secondary types), in the search shape. Live checks (read-only,
+2026-12-10): that query returned Radiohead's studio albums and EPs and
+nothing with a secondary type; `NOT secondarytype:"compilation" NOT
+secondarytype:"live"` left out exactly those two types.

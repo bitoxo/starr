@@ -242,6 +242,114 @@ async fn search_finds_artists_and_albums() {
     assert_eq!(res.body["next"], 2);
 }
 
+/// Title and "in the default view" of each album of an artist view.
+fn view(res: &TestResponse) -> Vec<(&str, bool)> {
+    res.body["albums"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| {
+            (
+                a["title"].as_str().unwrap(),
+                a["inDefaultView"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+/// The `MusicBrainz` requests the fake received so far, as path and query.
+async fn mb_requests(mb: &wiremock::MockServer) -> Vec<String> {
+    mb.received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| {
+            let url = &r.url;
+            format!("{}?{}", url.path(), url.query().unwrap_or(""))
+        })
+        .collect()
+}
+
+/// A cold artist page asks `MusicBrainz` twice: the artist and one search
+/// built from the relevance (0.6.0: the artist and up to three browse
+/// pages, here two). A warm page asks nothing; "Show all" adds only the
+/// browse pages, once.
+#[tokio::test]
+async fn a_cold_artist_page_costs_the_artist_and_one_search() {
+    let m = music(Some(json!({
+        "releaseTypes": ["album", "ep"],
+        "excludedSecondaryTypes": [
+            "compilation", "soundtrack", "spokenword", "interview", "audiobook",
+            "audio_drama", "live", "remix", "dj_mix", "mixtape", "demo", "field_recording",
+        ],
+    })))
+    .await;
+    let page = format!("/api/v1/artists/{RADIOHEAD}");
+    let start = mb_requests(&m.mb).await.len();
+    let res = m.mia(get(&page)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let cold: Vec<String> = mb_requests(&m.mb).await.split_off(start);
+    assert_eq!(cold.len(), 2, "{cold:#?}");
+    assert!(
+        cold[0].starts_with(&format!("/ws/2/artist/{RADIOHEAD}?")),
+        "{cold:#?}"
+    );
+    assert!(cold[1].contains("query=arid%3A"), "{cold:#?}");
+    assert!(
+        cold.iter().all(|r| !r.contains("artist=")),
+        "no browse: {cold:#?}"
+    );
+    assert_eq!(view(&res).len(), 4);
+    // Warm: from the cache.
+    m.mia(get(&page)).await;
+    assert_eq!(mb_requests(&m.mb).await.len(), start + 2);
+    // "Show all": the two browse pages (103 release groups), then cached.
+    for _ in 0..2 {
+        let res = m.mia(get(&format!("{page}?all=true"))).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert_eq!(view(&res).len(), 6);
+    }
+    let all: Vec<String> = mb_requests(&m.mb).await.split_off(start + 2);
+    assert_eq!(all.len(), 2, "{all:#?}");
+    assert!(
+        all.iter()
+            .all(|r| r.contains(&format!("artist={RADIOHEAD}"))),
+        "{all:#?}"
+    );
+    // `all=false` is the default view.
+    let res = m.mia(get(&format!("{page}?all=false"))).await;
+    assert_eq!(view(&res).len(), 4);
+}
+
+/// An artist with nothing of the category's release types (only singles,
+/// compilations and the like) would show an empty page: the default view
+/// then falls back to the whole discography, every album outside the
+/// default view, so the member sees what there is and "Show all" costs
+/// nothing more.
+#[tokio::test]
+async fn an_artist_without_default_releases_shows_the_whole_discography() {
+    let m = music(Some(
+        json!({ "releaseTypes": ["broadcast"], "excludedSecondaryTypes": [] }),
+    ))
+    .await;
+    let page = format!("/api/v1/artists/{RADIOHEAD}");
+    let start = mb_requests(&m.mb).await.len();
+    let res = m.mia(get(&page)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let shown = view(&res);
+    assert_eq!(shown.len(), 6, "{shown:?}");
+    assert!(shown.iter().all(|(_, default)| !default), "{shown:?}");
+    // The artist, the empty search, the two browse pages.
+    assert_eq!(mb_requests(&m.mb).await.len(), start + 4);
+    let res = m.mia(get(&format!("{page}?all=true"))).await;
+    assert_eq!(view(&res).len(), 6);
+    assert_eq!(
+        mb_requests(&m.mb).await.len(),
+        start + 4,
+        "all from the cache"
+    );
+}
+
 #[tokio::test]
 async fn artist_and_album_views_show_the_discography_and_album_facts() {
     let m = music(Some(
@@ -255,18 +363,26 @@ async fn artist_and_album_views_show_the_discography_and_album_facts() {
     assert_eq!(artist.body["requestable"], false);
     // The newest released album or EP stands in for an artist picture.
     assert_eq!(artist.body["cover"], "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f");
-    let albums = artist.body["albums"].as_array().unwrap();
-    let view: Vec<(&str, bool)> = albums
-        .iter()
-        .map(|a| {
-            (
-                a["title"].as_str().unwrap(),
-                a["inDefaultView"].as_bool().unwrap(),
-            )
-        })
-        .collect();
+    // By default only the category's release types (album and EP, no live
+    // albums here).
     assert_eq!(
-        view,
+        view(&artist),
+        [
+            ("Next Album", true),
+            ("A Moon Shaped Pool", true),
+            ("OK Computer", true),
+            ("Undated EP", true),
+        ]
+    );
+    // "Show all": the whole discography in the same shape.
+    let all = m
+        .mia(get(&format!("/api/v1/artists/{RADIOHEAD}?all=true")))
+        .await;
+    assert_eq!(all.status, StatusCode::OK, "{}", all.raw);
+    assert_eq!(all.body["name"], "Radiohead");
+    assert_eq!(all.body["cover"], artist.body["cover"]);
+    assert_eq!(
+        view(&all),
         [
             ("Next Album", true),
             ("Live at the Astoria", false),
@@ -276,6 +392,7 @@ async fn artist_and_album_views_show_the_discography_and_album_facts() {
             ("Undated EP", true),
         ]
     );
+    let albums = all.body["albums"].as_array().unwrap();
     assert_eq!(albums[1]["secondaryTypes"], json!(["live"]));
     assert_eq!(albums[3]["releaseType"], "single");
 

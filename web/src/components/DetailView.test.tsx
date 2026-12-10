@@ -185,6 +185,12 @@ const ARTIST: ArtistDetails = {
   ],
 }
 
+/** The artist page's default view: only what the category's release types admit. */
+const ARTIST_DEFAULT: ArtistDetails = {
+  ...ARTIST,
+  albums: ARTIST.albums.filter((a) => a.inDefaultView),
+}
+
 const ALBUM: AlbumDetails = {
   id: OK_COMPUTER,
   category: 'music',
@@ -244,7 +250,10 @@ type Routes = {
   title?: TitleDetails
   podcast?: PodcastDetails
   album?: AlbumDetails
+  /** The default view (`/api/v1/artists/{id}`). */
   artist?: ArtistDetails
+  /** "Show all" (`?all=true`); a string fails with that error code. */
+  artistAll?: ArtistDetails | string
   follows?: Follow[]
   mine?: MyRequest[]
 }
@@ -253,11 +262,12 @@ function serve({
   title,
   podcast = PODCAST,
   album = ALBUM,
-  artist = ARTIST,
+  artist = ARTIST_DEFAULT,
+  artistAll = ARTIST,
   follows = [],
   mine = [],
 }: Routes) {
-  api.GET.mockImplementation((path: string) => {
+  api.GET.mockImplementation((path: string, init?: { params?: { query?: { all?: boolean } } }) => {
     switch (path) {
       case '/api/v1/podcasts/{id}':
         return Promise.resolve(ok(podcast))
@@ -268,7 +278,8 @@ function serve({
       case '/api/v1/albums/{id}':
         return Promise.resolve(ok(album))
       case '/api/v1/artists/{id}':
-        return Promise.resolve(ok(artist))
+        if (!init?.params?.query?.all) return Promise.resolve(ok(artist))
+        return Promise.resolve(typeof artistAll === 'string' ? fail(artistAll, 503) : ok(artistAll))
       case '/api/v1/titles/series/{id}/seasons/{number}':
         return Promise.resolve(
           ok({
@@ -632,6 +643,59 @@ describe('DetailView: music', () => {
         body: { kind: 'album', titleId: OK_COMPUTER },
       }),
     )
+  })
+
+  it('loads the whole discography only when "Show all" is pressed', async () => {
+    serve({})
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    // The default view alone: albums and EPs, nothing else asked for.
+    expect(api.GET).toHaveBeenCalledWith('/api/v1/artists/{id}', {
+      params: { path: { id: RADIOHEAD } },
+    })
+    expect(api.GET).not.toHaveBeenCalledWith('/api/v1/artists/{id}', {
+      params: { path: { id: RADIOHEAD }, query: { all: true } },
+    })
+    expect(within(dialog).queryByRole('button', { name: /^Live/ })).toBeNull()
+    const showAll = within(dialog).getByRole('button', { name: 'Show all releases' })
+    expect(showAll.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(showAll)
+    expect(await within(dialog).findByRole('button', { name: /^Live/ })).toBeTruthy()
+    expect(api.GET).toHaveBeenCalledWith('/api/v1/artists/{id}', {
+      params: { path: { id: RADIOHEAD }, query: { all: true } },
+    })
+    const fewer = within(dialog).getByRole('button', { name: 'Show fewer' })
+    expect(fewer.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(fewer)
+    expect(within(dialog).queryByRole('button', { name: /^Live/ })).toBeNull()
+    expect(within(dialog).getByRole('button', { name: 'Show all releases' })).toBeTruthy()
+  })
+
+  it('keeps the default view when "Show all" fails, with a way to try again', async () => {
+    serve({ artistAll: 'catalog.unavailable' })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show all releases' }))
+    expect(await within(dialog).findByText('The other releases couldn’t be loaded.')).toBeTruthy()
+    // The default view stays.
+    expect(within(dialog).getByRole('button', { name: /OK Computer/ })).toBeTruthy()
+    serve({})
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }))
+    expect(await within(dialog).findByRole('button', { name: /^Live/ })).toBeTruthy()
+  })
+
+  it('shows every release at once when the artist has no albums or EPs', async () => {
+    // The server sends the whole discography then, none of it in the default view.
+    const singles = {
+      ...ARTIST,
+      albums: [disc(KID_A, 'Creep', { releaseType: 'single', inDefaultView: false })],
+    }
+    serve({ artist: singles })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(within(dialog).getByRole('button', { name: /Creep/ })).toBeTruthy()
+    // Nothing more to show or hide.
+    expect(within(dialog).queryByRole('button', { name: /Show all|Show fewer/ })).toBeNull()
   })
 
   it('keeps an artist’s ticks and "Show all" after visiting an album', async () => {

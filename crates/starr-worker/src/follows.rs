@@ -14,7 +14,10 @@
 //!   handled, together with the request, so a season is acted on once.
 //! - An artist: the release groups of the category's release types (album
 //!   and EP without secondary types by default) first released after the
-//!   follow date. Albums the member has asked for before (whatever became
+//!   follow date, read as the artist page's default view (one
+//!   `MusicBrainz` search, shared through the cache). The search index
+//!   trails the database by hours at most: an album entered today is
+//!   found by a later daily check, still after the date cutoff. Albums the member has asked for before (whatever became
 //!   of that) and albums available already are left out; the date stays,
 //!   so an album announced later with an earlier date than another is
 //!   still found. Albums are stored under the artist when they are
@@ -62,7 +65,7 @@ use starr_db::requests::{
 use starr_db::{Database, DbError};
 use uuid::Uuid;
 
-use crate::catalog::CatalogOpenError;
+use crate::catalog::{CatalogOpenError, Discography};
 use crate::handlers::SystemJobs;
 use crate::{JobContext, JobError};
 
@@ -781,8 +784,19 @@ async fn read_title(
             }));
         }
     };
+    // An artist: only the albums of the category's release types, the
+    // artist page's default view (and its cache entry).
+    let read = async {
+        if reference.kind == MediaKind::Artist {
+            catalog
+                .artist(reference, Discography::Relevant(&ready.relevance), LANGUAGE)
+                .await
+        } else {
+            catalog.details(reference, LANGUAGE).await
+        }
+    };
     let details = tokio::select! {
-        result = catalog.details(reference, LANGUAGE) => result,
+        result = read => result,
         () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
     };
     Ok(details.map_err(|err| Outcome::Failed {

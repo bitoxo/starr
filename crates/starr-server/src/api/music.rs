@@ -18,19 +18,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use chrono::{Datelike, NaiveDate};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use starr_core::adapters::AdapterError;
 use starr_core::catalog::{
-    Catalog, CatalogEntry, CatalogRef, Child, ExternalId, MediaKind, Relevance,
+    Catalog, CatalogDetails, CatalogEntry, CatalogRef, Child, ExternalId, MediaKind, Relevance,
 };
 use starr_core::members::{Category, RequestMode};
 use starr_core::requests::{self as rules, Availability};
 use starr_db::catalog::{CatalogItem, Provenance};
+use starr_db::categories::ServiceRole;
 use starr_db::requests::{NewRequest, RequestFollow, TitlePresence, Unit};
-use utoipa::ToSchema;
+use starr_worker::catalog::{AnyCatalog, Discography};
+use utoipa::{IntoParams, ToSchema};
 
 use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, adapter_error, file_name, open_catalog};
 use super::common::{CategoryDto, OpenInLink, audit_session, open_in_links};
@@ -70,7 +72,9 @@ pub struct DiscographyAlbum {
     /// Release-group MBID for `/api/v1/images/caa/{size}/{ref}`.
     cover: Option<String>,
     /// Shown without "Show all": the category's release types (album and
-    /// EP without secondary types by default).
+    /// EP without secondary types by default). Without `all` every album
+    /// is, except for an artist with none (then the whole discography
+    /// comes, every album outside the default view).
     in_default_view: bool,
     status: AvailabilityDto,
     /// The member has an open request for it.
@@ -90,7 +94,8 @@ pub struct ArtistDetails {
     /// The newest released album's cover (no artist pictures in
     /// `MusicBrainz`).
     cover: Option<String>,
-    /// Newest first, undated last.
+    /// Newest first, undated last. Without `all` the default view (up to
+    /// 300), or the whole discography for an artist with nothing in it.
     albums: Vec<DiscographyAlbum>,
     /// Requests can be made in the category right now (the music source is
     /// set up completely).
@@ -147,6 +152,46 @@ pub struct AlbumDetails {
     attributions: Vec<Attribution>,
 }
 
+async fn read_artist(
+    catalog: &AnyCatalog,
+    title: &CatalogRef,
+    discography: Discography<'_>,
+) -> Result<CatalogDetails, ApiError> {
+    catalog
+        .artist(title, discography, LANGUAGE)
+        .await
+        .map_err(|e| adapter_error(&e))
+}
+
+/// Artist `title` with its default view under `relevance`. An artist with
+/// no album of the relevance's types (only singles or compilations, say)
+/// would show an empty page: then the whole discography, so the member
+/// sees what there is ("Show all" then reads the same cache entries).
+async fn default_view(
+    catalog: &AnyCatalog,
+    title: &CatalogRef,
+    relevance: &Relevance,
+) -> Result<CatalogDetails, ApiError> {
+    let details = read_artist(catalog, title, Discography::Relevant(relevance)).await?;
+    if details.albums().next().is_some() {
+        return Ok(details);
+    }
+    read_artist(catalog, title, Discography::All).await
+}
+
+/// The music relevance of catalog `role`: album and EP without secondary
+/// types until an admin saves one, and if the saved one cannot be read
+/// (as `follows.check` does, which logs and goes on).
+pub(crate) fn music_relevance(role: &ServiceRole) -> Relevance {
+    match role.relevance() {
+        Ok(relevance) => relevance.unwrap_or_else(Relevance::music_default),
+        Err(err) => {
+            tracing::error!(error = %err, "the music relevance cannot be read");
+            Relevance::music_default()
+        }
+    }
+}
+
 fn discography_album(
     entry: CatalogEntry,
     relevance: &Relevance,
@@ -173,11 +218,23 @@ fn discography_album(
     }
 }
 
-/// An artist and their discography, grouped by the client; albums outside
-/// the category's release types are marked for "Show all". Each album has
-/// the member's status (available, requested by anyone, new).
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistQuery {
+    /// "Show all": the whole discography (up to 300 release groups) instead
+    /// of the default view.
+    #[serde(default)]
+    all: bool,
+}
+
+/// An artist and their discography, grouped by the client. By default only
+/// the albums of the category's release types (the default view, one
+/// `MusicBrainz` search); `all=true` loads the whole discography for "Show
+/// all", albums outside the release types marked. Each album has the
+/// member's status (available, requested by anyone, new).
 #[utoipa::path(get, path = "/api/v1/artists/{id}", tag = "discover",
-    params(("id" = String, Path, description = "Artist MBID (lower case), as in `TitleCard.id`")),
+    params(("id" = String, Path, description = "Artist MBID (lower case), as in `TitleCard.id`"), ArtistQuery),
     responses(
         (status = 200, body = ArtistDetails),
         (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found`"),
@@ -190,15 +247,17 @@ pub async fn artist_details(
     MemberSession(session): MemberSession,
     State(state): State<AppState>,
     Path(id): Path<String>,
+    Query(query): Query<ArtistQuery>,
 ) -> Result<Json<ArtistDetails>, ApiError> {
     let member_id = session.subject.id;
     let title = title_ref_or_404(MediaKind::Artist, &id)?;
     let catalog = browsable(&state, member_id, Category::Music).await?;
-    let details = open_catalog(&state, catalog.instance_id)
-        .await?
-        .details(&title, LANGUAGE)
-        .await
-        .map_err(|e| adapter_error(&e))?;
+    let reader = open_catalog(&state, catalog.instance_id).await?;
+    let details = if query.all {
+        read_artist(&reader, &title, Discography::All).await?
+    } else {
+        default_view(&reader, &title, &catalog.relevance).await?
+    };
     let mut known: BTreeMap<String, (Availability, bool)> =
         member_title_status(&state, member_id, &title)
             .await?
@@ -474,22 +533,27 @@ async fn record_albums(
         _ => title.clone(),
     };
     let artist_mbid = uuid::Uuid::parse_str(&artist_ref.id).map_err(|_| unknown_album())?;
-    let artist = catalog
-        .details(&artist_ref, LANGUAGE)
-        .await
-        .map_err(|e| adapter_error(&e))?;
+    // The default view, as the artist page read it (cached); "Show all"
+    // only if an album is not in it (cached too once the member saw it).
+    let relevance = music_relevance(&role);
+    let artist = default_view(&catalog, &artist_ref, &relevance).await?;
+    let in_view = |details: &CatalogDetails, id: &str| details.albums().any(|a| a.item.id == id);
+    let all = if wanted
+        .iter()
+        .all(|w| in_view(&artist, &w.id) || read.iter().any(|e| e.item.id == w.id))
+    {
+        None
+    } else {
+        Some(read_artist(&catalog, &artist_ref, Discography::All).await?)
+    };
     let mut entries = Vec::with_capacity(wanted.len());
     for want in wanted {
         let known = read
             .iter()
+            .chain(artist.albums())
+            .chain(all.iter().flat_map(CatalogDetails::albums))
             .find(|e| e.item.id == want.id)
-            .cloned()
-            .or_else(|| {
-                artist.children.iter().find_map(|child| match child {
-                    Child::Album(album) if album.item.id == want.id => Some((**album).clone()),
-                    _ => None,
-                })
-            });
+            .cloned();
         if let Some(entry) = known {
             entries.push(entry);
             continue;

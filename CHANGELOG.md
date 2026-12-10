@@ -2,6 +2,12 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Changed
+- Artist pages load faster and show albums and EPs first: Starr asks MusicBrainz once for the releases of your music category's types instead of reading up to 300 release groups, and "Show all releases" loads the rest only when pressed. Following an artist and the daily check for new albums use the same cheaper read. An artist with no albums or EPs shows all its releases right away.
+- `GET /api/v1/artists/{id}` returns only the releases of the music category's types (all releases for an artist without any); `?all=true` returns the whole discography as before.
+
 ## 0.6.1 — 2026-12-10 · Security updates
 
 ### Security

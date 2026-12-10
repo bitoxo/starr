@@ -137,6 +137,58 @@ fn album_titles(request: &Value) -> Vec<&str> {
         .collect()
 }
 
+/// The `MusicBrainz` requests the fake received after the first `skip`.
+async fn mb_requests_since(s: &Setup, skip: usize) -> Vec<String> {
+    s.m.mb
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .skip(skip)
+        .map(|r| format!("{}?{}", r.url.path(), r.url.query().unwrap_or("")))
+        .collect()
+}
+
+/// Requesting from the artist page reads what the page read: albums of the
+/// default view cost nothing more; an album only "Show all" lists (a live
+/// album) costs the browse pages once, never a lookup of its own.
+#[tokio::test]
+async fn album_requests_read_the_default_view_and_show_all_only_when_needed() {
+    let s = setup().await;
+    // Album and EP without live albums.
+    let res = s
+        .admin(put(
+            &format!(
+                "/api/v1/categories/music/roles/{}/relevance",
+                s.m.catalog_role
+            ),
+            json!({ "releaseTypes": ["album", "ep"], "excludedSecondaryTypes": ["live"] }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let page = s
+        .as_member(&s.m.mia, get(&format!("/api/v1/artists/{RADIOHEAD}")))
+        .await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.raw);
+    let start = s.m.mb.received_requests().await.unwrap().len();
+    let res = s.request(&s.m.mia, &[OK_COMPUTER]).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let seen = mb_requests_since(&s, start).await;
+    assert!(seen.is_empty(), "all from the cache: {seen:#?}");
+
+    let live = "1f0b6c3a-2e4d-4a5b-8c9d-0e1f2a3b4c5d";
+    let res = s.request(&s.noah, &[live]).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(album_titles(&res.body["request"]), ["Live at the Astoria"]);
+    let seen = mb_requests_since(&s, start).await;
+    assert_eq!(seen.len(), 2, "{seen:#?}");
+    assert!(
+        seen.iter()
+            .all(|r| r.contains(&format!("artist={RADIOHEAD}"))),
+        "the browse pages only: {seen:#?}"
+    );
+}
+
 #[tokio::test]
 #[allow(clippy::too_many_lines)] // one story, request to available
 async fn two_albums_of_a_new_artist_reach_lidarr_after_approval() {
