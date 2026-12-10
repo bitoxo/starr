@@ -118,6 +118,26 @@ impl Env {
         );
     }
 
+    /// The worker also warms the music lanes' covers into `images` through
+    /// `covers` (the web side's archive client in one process), opening
+    /// catalogs with the web side's access; it keeps its credential key.
+    pub fn worker_covers(
+        &mut self,
+        images: starr_worker::image_cache::ImageCache,
+        covers: starr_adapter_musicbrainz::covers::CoverArchive,
+    ) {
+        let key = CredentialKey::load(&self.keys.0.join("secret.key")).unwrap();
+        self.worker = Worker::new(
+            self.app.state.db.clone(),
+            SystemJobs::new(key)
+                .with_catalog(Arc::clone(&self.app.state.catalog))
+                .with_image_cache(images, u64::MAX)
+                .with_covers(covers),
+            Arc::clone(&self.app.state.wake),
+            WorkerConfig::default(),
+        );
+    }
+
     /// Execute queued jobs until the queue is empty.
     pub async fn drain(&self) {
         while self.worker.tick(&CancellationToken::new()).await.unwrap() {}

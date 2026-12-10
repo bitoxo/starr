@@ -264,12 +264,7 @@ async fn refresh_lists_fetches_every_genre_lane_into_the_cache() {
     let mb = MockServer::start().await;
     let lb = MockServer::start().await;
     // Each lane is ranked by one ListenBrainz popularity lookup.
-    Mock::given(path("/1/popularity/release-group"))
-        .respond_with(ResponseTemplate::new(200).set_body_string(
-            r#"[{"release_group_mbid":"b1392450-e666-3926-a536-22c65f834433","total_listen_count":5,"total_user_count":1}]"#,
-        ))
-        .mount(&lb)
-        .await;
+    mount_listenbrainz_lanes(&lb).await;
     Mock::given(path("/ws/2/release-group"))
         .and(header("user-agent", starr_adapter_kit::USER_AGENT))
         .respond_with(ResponseTemplate::new(200).set_body_string(
@@ -338,7 +333,10 @@ async fn refresh_lists_fetches_every_genre_lane_into_the_cache() {
         "{:?}",
         started.elapsed()
     );
-    assert_eq!(report.items().len(), genres);
+    // The genre lanes, then the three ListenBrainz lanes.
+    assert_eq!(report.items().len(), genres + 3);
+    // Without an archive client the covers are left to the web process.
+    assert_eq!(report.counter("covers_fetched"), None);
     assert_eq!(mb.received_requests().await.unwrap().len(), genres);
     // The web side reads every lane from the cache, sending nothing.
     let AnyCatalog::MusicBrainz(web) = access.catalog(&db, id).await.unwrap() else {
@@ -729,12 +727,7 @@ async fn refresh_lists_stops_at_a_503_and_keeps_the_cached_lanes() {
     let mb = MockServer::start().await;
     let lb = MockServer::start().await;
     // Each lane is ranked by one ListenBrainz popularity lookup.
-    Mock::given(path("/1/popularity/release-group"))
-        .respond_with(ResponseTemplate::new(200).set_body_string(
-            r#"[{"release_group_mbid":"b1392450-e666-3926-a536-22c65f834433","total_listen_count":5,"total_user_count":1}]"#,
-        ))
-        .mount(&lb)
-        .await;
+    mount_listenbrainz_lanes(&lb).await;
     Mock::given(path("/ws/2/release-group"))
         .and(wiremock::matchers::query_param_contains(
             "query",
@@ -798,12 +791,14 @@ async fn refresh_lists_stops_at_a_503_and_keeps_the_cached_lanes() {
             (ItemOutcome::Failed, Some("throttled")),
         ]
     );
+    let genres = starr_adapter_musicbrainz::GENRES.len();
     assert!(
-        outcomes[3..]
+        outcomes[3..genres]
             .iter()
             .all(|o| *o == (ItemOutcome::Skipped, Some("throttled")))
     );
-    assert_eq!(outcomes.len(), starr_adapter_musicbrainz::GENRES.len());
+    // ListenBrainz is another host: its lanes are refreshed all the same.
+    assert_eq!(outcomes[genres..], [(ItemOutcome::Succeeded, None); 3]);
     // No request after the 503.
     assert_eq!(mb.received_requests().await.unwrap().len(), 3);
     let AnyCatalog::MusicBrainz(web) = access.catalog(&db, id).await.unwrap() else {
@@ -811,6 +806,178 @@ async fn refresh_lists_stops_at_a_503_and_keeps_the_cached_lanes() {
     };
     assert!(web.cached_genre_lane("indie").await.is_some());
     assert!(web.cached_genre_lane("jazz").await.is_none());
+}
+
+/// The `ListenBrainz` answers of `catalog.refresh-lists`: the popularity
+/// lookup ranking the genre lanes (only OK Computer has listens) and
+/// page 1 of Trending, Popular and Fresh releases.
+async fn mount_listenbrainz_lanes(lb: &MockServer) {
+    Mock::given(path("/1/popularity/release-group"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"[{"release_group_mbid":"b1392450-e666-3926-a536-22c65f834433","total_listen_count":5,"total_user_count":1}]"#,
+        ))
+        .mount(lb)
+        .await;
+    for (route, file) in [
+        (
+            "/1/stats/sitewide/release-groups",
+            "sitewide_release_groups_week.json",
+        ),
+        ("/1/explore/fresh-releases/", "fresh_releases.json"),
+    ] {
+        Mock::given(path(route))
+            .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_string(
+                    std::fs::read_to_string(format!(
+                        "{}/../adapters/musicbrainz/fixtures/listenbrainz/{file}",
+                        env!("CARGO_MANIFEST_DIR")
+                    ))
+                    .unwrap(),
+                ),
+            )
+            .mount(lb)
+            .await;
+    }
+}
+
+/// The Cover Art Archive: every cover in the lane sizes is a JPEG.
+async fn mount_covers(caa: &MockServer) {
+    Mock::given(wiremock::matchers::path_regex(
+        "^/release-group/[0-9a-f-]{36}/front-(250|500)$",
+    ))
+    .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+    .respond_with(
+        ResponseTemplate::new(200)
+            .insert_header("content-type", "image/jpeg")
+            .set_body_bytes(b"JPEG".to_vec()),
+    )
+    .mount(caa)
+    .await;
+}
+
+/// Music on with `instance` as its catalog.
+async fn music_on(db: &Database, instance: i64) {
+    db.add_role(
+        &starr_db::categories::NewRole {
+            category: starr_core::members::Category::Music,
+            kind: starr_core::categories::RoleKind::Catalog,
+            service_instance_id: instance,
+            offered: &[starr_core::adapters::Capability::Metadata],
+        },
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+    db.set_category_enabled(starr_core::members::Category::Music, true, Utc::now())
+        .await
+        .unwrap();
+}
+
+/// `catalog.refresh-lists` also refreshes page 1 of the `ListenBrainz`
+/// lanes and then warms the covers of every lane (genre lanes included)
+/// in both card sizes into the image cache, where the proxy reads them;
+/// the run reports what it fetched.
+#[tokio::test]
+async fn refresh_lists_refreshes_the_listenbrainz_lanes_and_warms_lane_covers() {
+    let db = Database::open_in_memory().await.unwrap();
+    let mb = MockServer::start().await;
+    let lb = MockServer::start().await;
+    let caa = MockServer::start().await;
+    mount_listenbrainz_lanes(&lb).await;
+    Mock::given(path("/ws/2/release-group"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"count":1,"offset":0,"release-groups":[{"id":"b1392450-e666-3926-a536-22c65f834433","title":"OK Computer","primary-type":"Album"}]}"#,
+        ))
+        .mount(&mb)
+        .await;
+    mount_covers(&caa).await;
+    let dir = TempDir::new("refresh-lists-covers");
+    let cache = ImageCache::new(dir.0.clone());
+    let access = Arc::new(
+        CatalogAccess::new(CatalogTokenKey::generate())
+            .with_listenbrainz_base(&url::Url::parse(&lb.uri()).unwrap()),
+    );
+    let jobs = SystemJobs::new(CredentialKey::ephemeral())
+        .with_catalog(Arc::clone(&access))
+        .with_image_cache(cache.clone(), u64::MAX)
+        .with_covers(
+            starr_adapter_musicbrainz::covers::CoverArchive::with_base(
+                url::Url::parse(&caa.uri()).unwrap(),
+                100,
+            )
+            .unwrap(),
+        );
+    let credential = seal_catalog(&access, "");
+    let id = insert(&db, "musicbrainz", &mb.uri(), &credential).await;
+    music_on(&db, id).await;
+
+    let report = jobs
+        .run(JobKind::CatalogRefreshLists, ctx(&db, json!({})))
+        .await
+        .unwrap();
+    assert!(
+        matches!(report.expectation(), starr_core::jobs::Expectation::Met(_)),
+        "{report:?}"
+    );
+    let targets: Vec<&str> = report.items()[starr_adapter_musicbrainz::GENRES.len()..]
+        .iter()
+        .map(|i| i.target.as_str())
+        .collect();
+    assert_eq!(
+        targets,
+        ["list trending", "list fresh_releases", "list popular"]
+    );
+    // Trending and Popular (one fixture): Monsters, After Hours; Fresh
+    // releases (default relevance): The Marvelous Real, Profound Mysteries
+    // IV; every genre lane: OK Computer. Each cover once, in 250 and 500.
+    let albums = [
+        "326b4a29-dff5-4fab-87dc-efc1494001c6",
+        "78570bea-2a26-467c-a3db-c52723ceb394",
+        "30ac1ded-c254-46ac-a41f-7453dada6ae7",
+        "4f1c579a-8a9c-4f96-92ae-befcdf3e0d32",
+        "b1392450-e666-3926-a536-22c65f834433",
+    ];
+    assert_eq!(report.counter("covers_fetched"), Some(10), "{report:?}");
+    assert_eq!(report.counter("covers_cached"), Some(0));
+    assert_eq!(report.counter("covers_skipped"), Some(0));
+    assert_eq!(report.counter("covers_failed"), Some(0));
+    assert_eq!(caa.received_requests().await.unwrap().len(), 10);
+    for album in albums {
+        for size in crate::covers::LANE_SIZES {
+            assert!(
+                crate::covers::lookup(&cache, size, album)
+                    .unwrap()
+                    .is_some(),
+                "{album} {size}"
+            );
+        }
+    }
+    // The web side reads the ListenBrainz lanes without a request.
+    let requests = lb.received_requests().await.unwrap().len();
+    let AnyCatalog::MusicBrainz(web) = access.catalog(&db, id).await.unwrap() else {
+        panic!("not MusicBrainz");
+    };
+    let relevance = starr_core::catalog::Relevance::music_default();
+    for list in [
+        starr_core::catalog::ListKind::Trending,
+        starr_core::catalog::ListKind::FreshReleases,
+        starr_core::catalog::ListKind::Popular,
+    ] {
+        let page = web
+            .list(&starr_core::catalog::ListQuery {
+                kind: MediaKind::Album,
+                list,
+                page: 1,
+                language: "en-US",
+                relevance: &relevance,
+                filter: None,
+            })
+            .await
+            .unwrap();
+        assert!(!page.items.is_empty(), "{list:?}");
+    }
+    assert_eq!(lb.received_requests().await.unwrap().len(), requests);
 }
 
 /// The iTunes directory opens without a credential, searches in the

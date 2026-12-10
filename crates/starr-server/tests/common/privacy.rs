@@ -176,7 +176,7 @@ pub async fn privacy() -> Privacy {
     let dead = Url::parse("http://127.0.0.1:9/").unwrap();
     let proxy = ImageProxy::new(
         ImageCdn::with_base(dead.clone()).unwrap(),
-        CoverArchive::with_base(dead).unwrap(),
+        CoverArchive::with_base(dead, 100).unwrap(),
         ImageCache::new(images.0.clone()),
     );
     setup.env.app.state = setup.env.app.state.clone().with_images(proxy);

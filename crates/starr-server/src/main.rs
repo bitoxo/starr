@@ -76,9 +76,16 @@ async fn main() -> anyhow::Result<()> {
         Mode::All => {
             let credentials = load_credentials(&config)?;
             let (state, listener) = start_web(&config, open_database(&config).await?, mode).await?;
+            // One process, one Cover Art Archive budget: the worker warms
+            // lane covers through the image proxy's client.
+            let mut jobs =
+                worker_jobs(&config, credentials).with_catalog(Arc::clone(&state.catalog));
+            if let Some(covers) = state.cover_archive() {
+                jobs = jobs.with_covers(covers);
+            }
             let worker = Worker::new(
                 state.db.clone(),
-                worker_jobs(&config, credentials).with_catalog(Arc::clone(&state.catalog)),
+                jobs,
                 Arc::clone(&state.wake),
                 WorkerConfig::default(),
             );
@@ -107,7 +114,9 @@ async fn main() -> anyhow::Result<()> {
         // is mounted (catalog tokens).
         Mode::Worker => {
             let credentials = load_credentials(&config)?;
-            let mut jobs = worker_jobs(&config, credentials);
+            let mut jobs = worker_jobs(&config, credentials).with_covers(
+                cover_archive(WORKER_SHARE).context("building the Cover Art Archive client")?,
+            );
             if let Some(key) = CatalogTokenKey::load_existing(&config.web_key_file())
                 .context("loading the web key")?
             {
@@ -173,6 +182,15 @@ fn catalog_access(key: CatalogTokenKey, percent: u32) -> anyhow::Result<CatalogA
     })
 }
 
+/// The Cover Art Archive client of a process holding `percent` of its
+/// budget (100 alone, web 70 and worker 30 when split).
+fn cover_archive(percent: u32) -> anyhow::Result<CoverArchive> {
+    Ok(match dev_url("STARR_DEV_COVERART_URL")? {
+        Some(url) => CoverArchive::with_base(url, percent),
+        None => CoverArchive::new(percent),
+    }?)
+}
+
 /// Development builds only: a fake's URL instead of a public service that
 /// is not an operator setting (`ListenBrainz`, the Cover Art Archive,
 /// Apple's podcast charts and artwork CDN), so
@@ -189,7 +207,7 @@ fn dev_url(name: &str) -> anyhow::Result<Option<url::Url>> {
 }
 
 /// The web side's start: web key, setup token, listener. A web-only
-/// process holds the web share of per-host catalog budgets.
+/// process holds the web share of per-host catalog and cover budgets.
 async fn start_web(
     config: &Config,
     db: Database,
@@ -214,11 +232,7 @@ async fn start_web(
         .publish(&db)
         .await
         .context("publishing the catalog token recipient")?;
-    let covers = match dev_url("STARR_DEV_COVERART_URL")? {
-        Some(url) => CoverArchive::with_base(url),
-        None => CoverArchive::new(),
-    }
-    .context("building the Cover Art Archive client")?;
+    let covers = cover_archive(catalog_percent).context("building the Cover Art Archive client")?;
     let images = ImageProxy::new(
         ImageCdn::new().context("building the image CDN client")?,
         covers,

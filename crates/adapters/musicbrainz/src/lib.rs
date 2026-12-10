@@ -107,12 +107,33 @@ pub const LIST_CACHE: CachePolicy = CachePolicy {
     min_ttl: Duration::from_hours(1),
     max_ttl: Duration::from_hours(24),
 };
+/// `ListenBrainz` lanes the worker refreshed ([`MusicBrainz::refresh_list`]):
+/// a day like the genre lanes, so the twice-daily refresh replaces them
+/// before they expire and the web process reads them without a request.
+pub const REFRESHED_LIST_CACHE: CachePolicy = CachePolicy {
+    min_ttl: Duration::from_hours(24),
+    max_ttl: Duration::from_hours(24),
+};
 /// Genre lanes: a day, refreshed twice a day by the worker, so a lane
 /// is replaced before it expires.
 pub const GENRE_LANE_CACHE: CachePolicy = CachePolicy {
     min_ttl: Duration::from_hours(24),
     max_ttl: Duration::from_hours(24),
 };
+
+/// `ListenBrainz`'s sitewide statistics (Trending: week, Popular: month).
+const STATS_PATH: &str = "1/stats/sitewide/release-groups";
+/// `ListenBrainz`'s releases around a date (Fresh releases).
+const FRESH_PATH: &str = "1/explore/fresh-releases/";
+
+/// How a `ListenBrainz` lane is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LaneRead {
+    /// The web process: a cached answer if there is one, else fetched.
+    Cached,
+    /// The worker's refresh: fetched now, replacing the cached answer.
+    Refresh,
+}
 
 /// `ListenBrainz`'s popularity lookup by release group (genre lanes).
 const POPULARITY_PATH: &str = "1/popularity/release-group";
@@ -319,6 +340,47 @@ impl MusicBrainz {
         client.get_json_cached(path, query, cache).await
     }
 
+    /// A `ListenBrainz` lane request, read as `read` says.
+    async fn lane<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        read: LaneRead,
+    ) -> Result<T, AdapterError> {
+        let client = self.listenbrainz()?;
+        match (read, self.cache.as_deref()) {
+            (LaneRead::Refresh, Some(cache)) => {
+                client
+                    .get_json_refreshed(path, query, (cache, REFRESHED_LIST_CACHE))
+                    .await
+            }
+            _ => self.get(client, path, query, LIST_CACHE).await,
+        }
+    }
+
+    /// Fetch page 1 of a `ListenBrainz` lane (Trending, Popular, Fresh
+    /// releases) now and replace its cached answer for a day
+    /// ([`REFRESHED_LIST_CACHE`]), for the worker's `catalog.refresh-lists`:
+    /// the web process's [`Catalog::list`] then reads it without a request.
+    /// Returns the page as the web shows it (Fresh releases filtered by
+    /// `relevance`); other lists are not refreshed ([`Page::end`]).
+    pub async fn refresh_list(
+        &self,
+        list: ListKind,
+        relevance: &Relevance,
+    ) -> Result<Page<CatalogEntry>, AdapterError> {
+        match list {
+            ListKind::Trending => self.statistic("week", 1, LaneRead::Refresh).await,
+            ListKind::Popular => self.statistic("month", 1, LaneRead::Refresh).await,
+            ListKind::FreshReleases => self.fresh_releases(1, relevance, LaneRead::Refresh).await,
+            ListKind::Upcoming
+            | ListKind::OnServices
+            | ListKind::TopRated
+            | ListKind::New
+            | ListKind::OnTheAir => Ok(Page::end()),
+        }
+    }
+
     /// `GET /ws/2/<path>` as JSON.
     async fn ws<T: DeserializeOwned>(
         &self,
@@ -374,18 +436,22 @@ impl MusicBrainz {
     }
 
     /// A sitewide release-group statistic (`week` or `month`), one page.
-    async fn statistic(&self, range: &str, page: u32) -> Result<Page<CatalogEntry>, AdapterError> {
+    async fn statistic(
+        &self,
+        range: &str,
+        page: u32,
+        read: LaneRead,
+    ) -> Result<Page<CatalogEntry>, AdapterError> {
         let offset = (page - 1) * PAGE_SIZE;
         let wire: Option<wire::StatsWire> = self
-            .get(
-                self.listenbrainz()?,
-                "1/stats/sitewide/release-groups",
+            .lane(
+                STATS_PATH,
                 &[
                     ("range", range.to_owned()),
                     ("count", PAGE_SIZE.to_string()),
                     ("offset", offset.to_string()),
                 ],
-                LIST_CACHE,
+                read,
             )
             .await?;
         // 204: not computed yet.
@@ -421,21 +487,32 @@ impl MusicBrainz {
         &self,
         page: u32,
         relevance: &Relevance,
+        read: LaneRead,
     ) -> Result<Page<CatalogEntry>, AdapterError> {
-        let wire: wire::FreshWire = self
-            .get(
-                self.listenbrainz()?,
-                "1/explore/fresh-releases/",
-                &[
-                    ("release_date", self.today().format("%Y-%m-%d").to_string()),
-                    ("days", FRESH_DAYS.to_string()),
-                    ("sort", "release_date".to_owned()),
-                    ("past", "true".to_owned()),
-                    ("future", "true".to_owned()),
-                ],
-                LIST_CACHE,
-            )
-            .await?;
+        let today = self.today();
+        // The web process takes yesterday's cached answer too (usually the
+        // worker's refresh, which runs every 12 hours): the request names
+        // the day, and a window shifted by a day shows the same releases.
+        let cached = match (read, self.cache.as_deref()) {
+            (LaneRead::Cached, Some(cache)) => {
+                let client = self.listenbrainz()?;
+                let mut found = None;
+                for day in [Some(today), today.pred_opt()].into_iter().flatten() {
+                    found = client
+                        .get_json_cache_only(FRESH_PATH, &fresh_query(day), cache)
+                        .await;
+                    if found.is_some() {
+                        break;
+                    }
+                }
+                found
+            }
+            _ => None,
+        };
+        let wire: wire::FreshWire = match cached {
+            Some(wire) => wire,
+            None => self.lane(FRESH_PATH, &fresh_query(today), read).await?,
+        };
         let mut seen = std::collections::HashSet::new();
         let mut items: Vec<CatalogEntry> = wire
             .payload
@@ -878,6 +955,17 @@ fn previous_window_start(since: NaiveDate) -> NaiveDate {
         .unwrap_or(since)
 }
 
+/// The query of the Fresh releases around `day`.
+fn fresh_query(day: NaiveDate) -> Vec<(&'static str, String)> {
+    vec![
+        ("release_date", day.format("%Y-%m-%d").to_string()),
+        ("days", FRESH_DAYS.to_string()),
+        ("sort", "release_date".to_owned()),
+        ("past", "true".to_owned()),
+        ("future", "true".to_owned()),
+    ]
+}
+
 /// The search of a genre lane whose window starts on `since`.
 fn genre_lane_request(genre: &str, since: NaiveDate) -> (String, Vec<(&'static str, String)>) {
     let query = format!(
@@ -1062,9 +1150,12 @@ impl Catalog for MusicBrainz {
             return Ok(Page::end());
         }
         match query.list {
-            ListKind::Trending => self.statistic("week", query.page).await,
-            ListKind::Popular => self.statistic("month", query.page).await,
-            ListKind::FreshReleases => self.fresh_releases(query.page, query.relevance).await,
+            ListKind::Trending => self.statistic("week", query.page, LaneRead::Cached).await,
+            ListKind::Popular => self.statistic("month", query.page, LaneRead::Cached).await,
+            ListKind::FreshReleases => {
+                self.fresh_releases(query.page, query.relevance, LaneRead::Cached)
+                    .await
+            }
             ListKind::Upcoming
             | ListKind::OnServices
             | ListKind::TopRated

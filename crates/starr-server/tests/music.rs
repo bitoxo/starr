@@ -732,6 +732,103 @@ async fn music_genre_lanes_come_from_the_background_refresh() {
     }
 }
 
+/// Design target: Discover music and the music category page on the first
+/// view after a worker refresh cost the web process no upstream request.
+/// `catalog.refresh-lists` refreshed the lanes (genre and `ListenBrainz`)
+/// and warmed their covers in both card sizes into the image cache, so the
+/// lanes come from the catalog cache and every cover from disk: no
+/// `MusicBrainz`, `ListenBrainz` or Cover Art Archive request.
+#[tokio::test]
+async fn after_a_refresh_music_lanes_and_their_covers_cost_the_web_no_upstream_request() {
+    use starr_adapter_musicbrainz::covers::CoverArchive;
+    use starr_adapter_tmdb::images::ImageCdn;
+    use starr_server::{ImageProxy, app};
+    use starr_worker::image_cache::ImageCache;
+
+    let mut m = music(Some(json!({}))).await;
+    let caa = wiremock::MockServer::start().await;
+    Mock::given(wiremock::matchers::path_regex(
+        "^/release-group/[0-9a-f-]{36}/front-(250|500)$",
+    ))
+    .respond_with(
+        ResponseTemplate::new(200)
+            .insert_header("content-type", "image/jpeg")
+            .set_body_bytes(b"JPEG".to_vec()),
+    )
+    .mount(&caa)
+    .await;
+    let images = common::services::KeyDir::new();
+    // One process: the proxy and the worker share the archive client (one
+    // budget) and the image cache.
+    let covers = CoverArchive::with_base(url::Url::parse(&caa.uri()).unwrap(), 100).unwrap();
+    let proxy = ImageProxy::new(
+        ImageCdn::with_base(url::Url::parse("http://127.0.0.1:9/").unwrap()).unwrap(),
+        covers.clone(),
+        ImageCache::new(images.0.clone()),
+    );
+    m.env.app.state = m.env.app.state.clone().with_images(proxy);
+    m.env.app.router = app(m.env.app.state.clone());
+    m.env
+        .worker_covers(ImageCache::new(images.0.clone()), covers);
+
+    let res = m
+        .admin(post(
+            "/api/v1/jobs/catalog.refresh-lists/trigger",
+            json!({}),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::ACCEPTED, "{}", res.raw);
+    m.env.drain().await;
+    let upstream = async || {
+        let mut n = 0;
+        for server in [&m.mb, &m.lb, &caa] {
+            n += server.received_requests().await.unwrap().len();
+        }
+        n
+    };
+    let after_refresh = upstream().await;
+    assert!(
+        !caa.received_requests().await.unwrap().is_empty(),
+        "the worker warmed no cover"
+    );
+
+    let discover = m.mia(get("/api/v1/discover")).await;
+    assert_eq!(discover.status, StatusCode::OK, "{}", discover.raw);
+    let mut lanes: Vec<String> = ["trending", "fresh_releases", "popular"]
+        .iter()
+        .map(|l| format!("/api/v1/discover/music/{l}"))
+        .collect();
+    lanes.extend(starr_adapter_musicbrainz::GENRES.iter().map(|(g, _)| {
+        format!(
+            "/api/v1/discover/music/genre?genre={}",
+            g.replace(' ', "%20")
+        )
+    }));
+    let mut posters = std::collections::BTreeSet::new();
+    for lane in &lanes {
+        let res = m.mia(get(lane)).await;
+        assert_eq!(res.status, StatusCode::OK, "{lane}: {}", res.raw);
+        let items = res.body["items"].as_array().unwrap();
+        assert!(!items.is_empty(), "{lane} is empty");
+        posters.extend(
+            items
+                .iter()
+                .filter_map(|i| i["poster"].as_str().map(str::to_owned)),
+        );
+    }
+    assert!(posters.len() >= 3, "{posters:?}");
+    for poster in &posters {
+        for size in ["250", "500"] {
+            let res = m
+                .mia(get(&format!("/api/v1/images/caa/{size}/{poster}")))
+                .await;
+            assert_eq!(res.status, StatusCode::OK, "{poster} {size}: {}", res.raw);
+            assert_eq!(res.raw, "JPEG");
+        }
+    }
+    assert_eq!(upstream().await, after_refresh, "the web asked upstream");
+}
+
 /// `MusicBrainz` requests of genre lanes the fake received.
 async fn tagged(mb: &wiremock::MockServer) -> usize {
     mb.received_requests()

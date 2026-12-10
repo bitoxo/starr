@@ -1026,7 +1026,7 @@ async fn covers_follow_the_archive_redirects_and_a_missing_front_is_not_found() 
         .expect(1)
         .mount(&caa)
         .await;
-    let archive = CoverArchive::with_base(Url::parse(&caa.uri()).unwrap()).unwrap();
+    let archive = CoverArchive::with_base(Url::parse(&caa.uri()).unwrap(), 100).unwrap();
     let cover = archive.front("250", OK_COMPUTER).await.unwrap();
     assert_eq!(cover.body, [0xff, 0xd8, 0xff]);
     assert_eq!(cover.content_type.as_deref(), Some("image/jpeg"));
@@ -1462,4 +1462,146 @@ async fn an_unknown_artist_has_no_listens_cached_for_a_day() {
         assert!(a.artist_listens(&artist(RADIOHEAD)).await.is_err());
     }
     assert_eq!(lb.received_requests().await.unwrap().len(), 2);
+}
+
+/// The worker refreshes page 1 of the `ListenBrainz` lanes without reading
+/// the cache first and stores each where the web process's `list` looks,
+/// for a day (the job runs every 12 h); the web then reads them without a
+/// request, Fresh releases also the day after (its request names today).
+#[tokio::test]
+async fn listenbrainz_lanes_are_refreshed_in_the_background_where_the_web_reads_them() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    get("/1/stats/sitewide/release-groups")
+        .and(query_param("range", "week"))
+        .and(query_param("offset", "0"))
+        .respond_with(json("listenbrainz/sitewide_release_groups_week.json"))
+        .expect(2)
+        .mount(&lb)
+        .await;
+    get("/1/stats/sitewide/release-groups")
+        .and(query_param("range", "month"))
+        .and(query_param("offset", "0"))
+        .respond_with(json("listenbrainz/sitewide_release_groups_month.json"))
+        .expect(1)
+        .mount(&lb)
+        .await;
+    get("/1/explore/fresh-releases/")
+        .and(query_param("release_date", "2026-11-03"))
+        .respond_with(json("listenbrainz/fresh_releases.json"))
+        .expect(1)
+        .mount(&lb)
+        .await;
+    let cache = Arc::new(MemoryCache::default());
+    let worker = adapter(&mb, &lb).with_cache(cache.clone());
+    let relevance = Relevance::music_default();
+    let trending = worker
+        .refresh_list(ListKind::Trending, &relevance)
+        .await
+        .unwrap();
+    assert_eq!(titles(&trending.items), ["Monsters", "After Hours"]);
+    let fresh = worker
+        .refresh_list(ListKind::FreshReleases, &relevance)
+        .await
+        .unwrap();
+    // As the web shows it: the relevance's release types, newest first.
+    assert_eq!(
+        titles(&fresh.items),
+        ["The Marvelous Real", "Profound Mysteries IV"]
+    );
+    worker
+        .refresh_list(ListKind::Popular, &relevance)
+        .await
+        .unwrap();
+    // A refresh fetches again even while the lane is cached (`expect(2)`).
+    worker
+        .refresh_list(ListKind::Trending, &relevance)
+        .await
+        .unwrap();
+    {
+        let entries = cache.0.lock().unwrap();
+        assert_eq!(entries.len(), 3);
+        for (key, (_, ttl)) in entries.iter() {
+            assert_eq!(*ttl, Duration::from_hours(24), "{key}");
+        }
+    }
+    // Lists without a background refresh are not offered.
+    assert_eq!(
+        worker
+            .refresh_list(ListKind::TopRated, &relevance)
+            .await
+            .unwrap(),
+        Page::end()
+    );
+    let requests = lb.received_requests().await.unwrap().len();
+
+    let web = adapter(&mb, &lb).with_cache(cache.clone());
+    let query = |list| ListQuery {
+        kind: MediaKind::Album,
+        list,
+        page: 1,
+        language: "en-US",
+        relevance: &relevance,
+        filter: None,
+    };
+    for (list, expected) in [
+        (ListKind::Trending, &trending),
+        (ListKind::FreshReleases, &fresh),
+    ] {
+        assert_eq!(&web.list(&query(list)).await.unwrap(), expected);
+    }
+    web.list(&query(ListKind::Popular)).await.unwrap();
+    // The next day the web reads yesterday's refresh rather than asking.
+    let tomorrow = adapter(&mb, &lb)
+        .with_cache(cache.clone())
+        .with_today(today().succ_opt().unwrap());
+    assert_eq!(
+        tomorrow
+            .list(&query(ListKind::FreshReleases))
+            .await
+            .unwrap(),
+        fresh
+    );
+    assert_eq!(lb.received_requests().await.unwrap().len(), requests);
+    assert!(mb.received_requests().await.unwrap().is_empty());
+    assert_only_starr_identifies(&lb).await;
+}
+
+/// Without a cached answer from today or yesterday, Fresh releases are
+/// fetched for today as before.
+#[tokio::test]
+async fn fresh_releases_older_than_yesterday_are_fetched_again() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    get("/1/explore/fresh-releases/")
+        .and(query_param("release_date", "2026-11-01"))
+        .respond_with(json("listenbrainz/fresh_releases.json"))
+        .expect(1)
+        .mount(&lb)
+        .await;
+    get("/1/explore/fresh-releases/")
+        .and(query_param("release_date", "2026-11-03"))
+        .respond_with(json("listenbrainz/fresh_releases.json"))
+        .expect(1)
+        .mount(&lb)
+        .await;
+    let cache = Arc::new(MemoryCache::default());
+    let relevance = Relevance::music_default();
+    let old = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+    adapter(&mb, &lb)
+        .with_cache(cache.clone())
+        .with_today(old)
+        .refresh_list(ListKind::FreshReleases, &relevance)
+        .await
+        .unwrap();
+    adapter(&mb, &lb)
+        .with_cache(cache.clone())
+        .list(&ListQuery {
+            kind: MediaKind::Album,
+            list: ListKind::FreshReleases,
+            page: 1,
+            language: "en-US",
+            relevance: &relevance,
+            filter: None,
+        })
+        .await
+        .unwrap();
 }
