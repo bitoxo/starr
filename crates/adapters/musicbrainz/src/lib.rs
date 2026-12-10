@@ -1,6 +1,7 @@
 //! `MusicBrainz` catalog adapter: [`Probe`] and [`Catalog`] over
 //! `MusicBrainz` `/ws/2` (search, details, discography) and
-//! `ListenBrainz` (the Trending, Fresh releases and Popular lanes), plus
+//! `ListenBrainz` (the Trending, Fresh releases and Popular lanes, and the
+//! listens on artist pages), plus
 //! the Cover Art Archive client for Starr's image proxy ([`covers`]).
 //!
 //! Both services want one request per second at most and a User-Agent with a
@@ -115,6 +116,18 @@ pub const GENRE_LANE_CACHE: CachePolicy = CachePolicy {
 
 /// `ListenBrainz`'s popularity lookup by release group (genre lanes).
 const POPULARITY_PATH: &str = "1/popularity/release-group";
+
+/// `ListenBrainz`'s release groups of an artist with their listens (the
+/// artist page), followed by the artist MBID.
+const ARTIST_LISTENS_PATH: &str = "1/popularity/top-release-groups-for-artist";
+
+/// An artist's listens: a day, like the discography they decorate. Listen
+/// counts drift slowly, so a day costs at most one `ListenBrainz` request
+/// per artist and day.
+pub const LISTENS_CACHE: CachePolicy = CachePolicy {
+    min_ttl: Duration::from_hours(24),
+    max_ttl: Duration::from_hours(24),
+};
 
 /// `inc` of the album's release-group lookup.
 pub const ALBUM_INC: &str = "artist-credits+releases+genres";
@@ -730,6 +743,74 @@ impl MusicBrainz {
             .collect())
     }
 
+    /// Listens per release group of artist `item` (canonical release-group
+    /// MBID to listens), from `ListenBrainz`'s top release groups of the
+    /// artist: one `GET` that carries only the artist MBID. Cached for
+    /// [`LISTENS_CACHE`] in a compact form (release group and listens; the
+    /// answer itself runs to megabytes for a big artist). Entries without
+    /// listens are left out; an artist `ListenBrainz` does not know has
+    /// none. While `ListenBrainz` pauses, fails at once
+    /// ([`AdapterError::Throttled`]) instead of waiting for the budget.
+    pub async fn artist_listens(
+        &self,
+        item: &CatalogRef,
+    ) -> Result<std::collections::HashMap<String, u64>, AdapterError> {
+        if item.kind != MediaKind::Artist {
+            return Err(AdapterError::NotFound(format!(
+                "not an artist: {}",
+                item.kind.as_str()
+            )));
+        }
+        let id = parse_mbid(item)?;
+        let path = format!("{ARTIST_LISTENS_PATH}/{}", mbid_text(id));
+        let listenbrainz = self.listenbrainz()?;
+        let cache = self.cache.as_deref();
+        if let Some(cache) = cache
+            && let Some(cached) = listenbrainz
+                .get_json_cache_only::<Vec<wire::PopularityWire>>(&path, &[], cache)
+                .await
+        {
+            return Ok(listens_by_release_group(cached));
+        }
+        if let Some(retry_after) = listenbrainz.throttled_for() {
+            return Err(AdapterError::Throttled {
+                retry_after: Some(retry_after),
+            });
+        }
+        // An artist ListenBrainz does not know (404, or 204 without a body)
+        // has no listens: cached like any answer, so its page asks nothing
+        // the next time. Other failures are not cached.
+        let fetched: Vec<wire::PopularityWire> = match listenbrainz
+            .get_json_cached::<Option<Vec<wire::PopularityWire>>>(&path, &[], None)
+            .await
+        {
+            Ok(found) => found.unwrap_or_default(),
+            Err(AdapterError::NotFound(_)) => Vec::new(),
+            Err(err) => return Err(err),
+        };
+        let compact: Vec<wire::PopularityWire> = fetched
+            .into_iter()
+            .filter_map(|p| {
+                Some(wire::PopularityWire {
+                    release_group_mbid: mbid_text(mbid(&p.release_group_mbid)?),
+                    total_listen_count: Some(p.total_listen_count.filter(|n| *n > 0)?),
+                })
+            })
+            .collect();
+        if let Some(cache) = cache {
+            let body =
+                serde_json::to_vec(&compact).map_err(|e| AdapterError::Unknown(e.to_string()))?;
+            cache
+                .put(
+                    &starr_adapter_kit::cache_key(&path, &[]),
+                    &body,
+                    LISTENS_CACHE.min_ttl,
+                )
+                .await;
+        }
+        Ok(listens_by_release_group(compact))
+    }
+
     /// A genre lane as the last refresh cached it, without any request
     /// (the web process); `None` when none is cached (not refreshed yet, or
     /// expired). `genre` must be one of [`GENRES`].
@@ -748,6 +829,34 @@ impl MusicBrainz {
             }
         }
         None
+    }
+}
+
+/// The compact listens (see [`MusicBrainz::artist_listens`]) as a map.
+fn listens_by_release_group(
+    compact: Vec<wire::PopularityWire>,
+) -> std::collections::HashMap<String, u64> {
+    compact
+        .into_iter()
+        .filter_map(|p| Some((p.release_group_mbid, p.total_listen_count?)))
+        .collect()
+}
+
+/// Join `listens` (canonical release-group MBID to listens, from
+/// [`MusicBrainz::artist_listens`]) into the albums of an artist's
+/// `details`. `ListenBrainz` only decorates: albums it does not list keep
+/// no listens, and its entries outside `details` are never added.
+pub fn add_listens<S: std::hash::BuildHasher>(
+    details: &mut CatalogDetails,
+    listens: &std::collections::HashMap<String, u64, S>,
+) {
+    for child in &mut details.children {
+        if let Child::Album(album) = child {
+            let found = listens.get(&album.item.id).copied();
+            if let Some(facts) = album.album.as_mut() {
+                facts.listens = found;
+            }
+        }
     }
 }
 

@@ -568,4 +568,12 @@ async fn a_daily_check_reads_the_discography_once_for_every_follower() {
     let report = s.check().await;
     assert_eq!(report["total"], 2, "{report}");
     assert_eq!(s.musicbrainz_requests().await - followed, 1);
+    // Following and checking never read listens: only the artist page does.
+    let listens = s.m.lb.received_requests().await.unwrap();
+    assert!(
+        listens
+            .iter()
+            .all(|r| !r.url.path().contains("top-release-groups-for-artist")),
+        "no listens read"
+    );
 }
