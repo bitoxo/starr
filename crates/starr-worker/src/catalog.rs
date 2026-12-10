@@ -21,8 +21,8 @@ use starr_adapter_stashdb::StashDb;
 use starr_adapter_tmdb::Tmdb;
 use starr_core::adapters::{AdapterDescriptor, AdapterError, Probe, ProbeReport, SecretClass};
 use starr_core::catalog::{
-    Catalog, CatalogConfiguration, CatalogDetails, CatalogEntry, CatalogRef, ListQuery, MediaKind,
-    Page, Relevance, SearchQuery, WatchProvider,
+    Catalog, CatalogConfiguration, CatalogDetails, CatalogEntry, CatalogRef, ListKind, ListQuery,
+    MediaKind, Page, Relevance, SearchQuery, WatchProvider,
 };
 use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem};
 use starr_core::members::Category;
@@ -31,6 +31,7 @@ use starr_db::{Database, DbError};
 use starr_secrets::CatalogTokenKey;
 use url::Url;
 
+use crate::covers::WarmReport;
 use crate::services::{CODE_CREDENTIALS_UNREADABLE, Failure, build_client};
 use crate::{JobContext, JobError, SystemJobs};
 
@@ -493,27 +494,69 @@ async fn podcast_country(db: &Database, instance_id: i64) -> Result<String, DbEr
 }
 
 /// The music category's default catalog when it is a `MusicBrainz` whose
-/// genre lanes are worth refreshing: the category is switched on.
-pub(crate) async fn music_lanes_catalog(db: &Database) -> Result<Option<i64>, DbError> {
+/// lanes are worth refreshing (the category is switched on), with its
+/// saved relevance (the default one until an admin saved it).
+pub(crate) async fn music_lanes_catalog(
+    db: &Database,
+) -> Result<Option<(i64, Relevance)>, DbError> {
     if !db.category_state(Category::Music).await?.enabled {
         return Ok(None);
     }
-    Ok(db
+    let Some(role) = db
         .default_catalog(Category::Music)
         .await?
         .filter(|role| role.adapter_type == starr_adapter_musicbrainz::DESCRIPTOR.type_id)
-        .map(|role| role.service_instance_id))
+    else {
+        return Ok(None);
+    };
+    // A relevance that does not read (an older shape) must not stop the
+    // lanes: the default one, as the music pages do.
+    let relevance = match role.relevance() {
+        Ok(relevance) => relevance.unwrap_or_else(Relevance::music_default),
+        Err(err) => {
+            tracing::warn!(error = %err, "the music catalog's relevance does not read; using the default");
+            Relevance::music_default()
+        }
+    };
+    Ok(Some((role.service_instance_id, relevance)))
 }
 
-/// `catalog.refresh-lists`: refreshes the music genre lanes, one
-/// `MusicBrainz` search per genre of [`GENRES`] at this process's (the
-/// worker's) share of the budget, each cached a day. The web process
-/// reads them from the cache only. Failures of single lanes are part of
-/// the report; once `MusicBrainz` asks to slow down, the rest wait for
-/// the next run.
+/// The `ListenBrainz` lanes `catalog.refresh-lists` refreshes (page 1), in
+/// the order Discover shows them.
+const LISTENBRAINZ_LANES: [ListKind; 3] = [
+    ListKind::Trending,
+    ListKind::FreshReleases,
+    ListKind::Popular,
+];
+
+/// Covers fetched at most per `catalog.refresh-lists` run; the rest waits
+/// for the next run (steady state is only the lanes' newcomers).
+pub const COVER_WARM_MAX: usize = 200;
+/// The cover warm-up starts no fetch after this, well within the job's
+/// timeout; the rest waits for the next run.
+pub const COVER_WARM_FOR: Duration = Duration::from_mins(5);
+/// Cover fetches of the warm-up at once.
+const COVER_WARM_CONCURRENT: usize = 4;
+
+/// `catalog.refresh-lists`: refreshes the music lanes at this process's
+/// (the worker's) share of the budgets, so the web process reads them from
+/// the cache:
+/// - the genre lanes, one `MusicBrainz` search per genre of [`GENRES`],
+///   each cached a day. Once `MusicBrainz` asks to slow down, the rest
+///   wait for the next run;
+/// - page 1 of the `ListenBrainz` lanes (Trending, Fresh releases,
+///   Popular), each cached a day. Once `ListenBrainz` asks to slow down,
+///   the rest wait for the next run;
+/// - then the covers of every lane in both card sizes, into the image
+///   cache the proxy reads, at most [`COVER_WARM_MAX`] fetches and none
+///   after [`COVER_WARM_FOR`] or once the archive or the budget says to
+///   slow down (counters `covers_*`). Only with an image
+///   cache and a Cover Art Archive client ([`SystemJobs::with_covers`]).
+///
+/// Failures of single lanes are part of the report.
 pub(crate) async fn refresh_lists(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report, JobError> {
-    let total = GENRES.len() as u64;
-    let Some(instance) = music_lanes_catalog(&ctx.db).await? else {
+    let total = (GENRES.len() + LISTENBRAINZ_LANES.len()) as u64;
+    let Some((instance, relevance)) = music_lanes_catalog(&ctx.db).await? else {
         return Ok(Report::new(total, 0, 0, total, Expectation::NotApplicable)?);
     };
     let mb = match jobs.catalog(&ctx.db, instance).await {
@@ -533,8 +576,7 @@ pub(crate) async fn refresh_lists(ctx: &JobContext, jobs: &SystemJobs) -> Result
             }));
         }
     };
-    let (mut succeeded, mut failed, mut skipped) = (0, 0, 0);
-    let mut items = Vec::new();
+    let mut lanes = Lanes::default();
     let mut throttled = false;
     for (genre, _) in GENRES {
         if ctx.cancel.is_cancelled() {
@@ -542,49 +584,160 @@ pub(crate) async fn refresh_lists(ctx: &JobContext, jobs: &SystemJobs) -> Result
         }
         let target = format!("genre lane {genre}");
         if throttled {
-            skipped += 1;
-            items.push(ReportItem {
-                target,
-                outcome: ItemOutcome::Skipped,
-                code: Some("throttled".to_owned()),
-                detail: None,
-            });
+            lanes.skipped(target);
             continue;
         }
         match mb.refresh_genre_lane(genre).await {
-            Ok(page) => {
-                succeeded += 1;
-                items.push(ReportItem {
-                    target,
-                    outcome: ItemOutcome::Succeeded,
-                    code: None,
-                    detail: Some(format!("{} albums", page.items.len())),
-                });
-            }
+            Ok(page) => lanes.succeeded(target, page.items.len()),
             Err(err) => {
                 throttled = matches!(err, AdapterError::Throttled { .. });
-                failed += 1;
-                items.push(ReportItem {
-                    target,
-                    outcome: ItemOutcome::Failed,
-                    code: Some(err.code().to_owned()),
-                    detail: Some(err.to_string()),
-                });
+                lanes.failed(target, &err);
             }
         }
     }
-    let expectation = if failed + skipped == 0 {
-        Expectation::Met(format!("{succeeded} genre lanes refreshed"))
-    } else {
-        Expectation::Unmet(format!(
-            "{succeeded} of {total} genre lanes refreshed; the others stay as cached until the next run"
-        ))
-    };
-    let mut report = Report::new(total, succeeded, failed, skipped, expectation)?;
-    for item in items {
-        report = report.with_item(item);
+    // Lanes as the web process will show them, for the covers: Discover's
+    // lanes first, then the genre lanes as last cached.
+    let mut shown: Vec<CatalogEntry> = Vec::new();
+    let mut throttled = false;
+    for list in LISTENBRAINZ_LANES {
+        if ctx.cancel.is_cancelled() {
+            return Err(JobError::Cancelled);
+        }
+        let target = format!("list {}", list.as_str());
+        if throttled {
+            lanes.skipped(target);
+            continue;
+        }
+        match mb.refresh_list(list, &relevance).await {
+            Ok(page) => {
+                lanes.succeeded(target, page.items.len());
+                shown.extend(page.items);
+            }
+            Err(err) => {
+                throttled = matches!(err, AdapterError::Throttled { .. });
+                lanes.failed(target, &err);
+            }
+        }
     }
-    Ok(report)
+    for (genre, _) in GENRES {
+        if let Some(page) = mb.cached_genre_lane(genre).await {
+            shown.extend(page.items);
+        }
+    }
+    let covers = match (jobs.covers.as_ref(), jobs.image_cache.as_ref()) {
+        (Some(archive), Some((cache, _))) => Some(
+            crate::covers::warm(
+                archive,
+                cache,
+                lane_covers(&shown),
+                crate::covers::WarmLimits {
+                    max_fetches: COVER_WARM_MAX,
+                    until: tokio::time::Instant::now() + COVER_WARM_FOR,
+                    concurrent: COVER_WARM_CONCURRENT,
+                },
+                &ctx.cancel,
+            )
+            .await?,
+        ),
+        _ => None,
+    };
+    lanes.report(total, covers)
+}
+
+/// Every lane's cover (release-group MBID from the entry's `caa:` poster)
+/// in each card size, each once, in lane order.
+fn lane_covers(entries: &[CatalogEntry]) -> Vec<(&'static str, String)> {
+    let mut seen = std::collections::HashSet::new();
+    entries
+        .iter()
+        .filter_map(|e| e.poster.as_deref()?.strip_prefix("caa:"))
+        .filter(|mbid| starr_adapter_musicbrainz::covers::valid_ref(mbid))
+        .filter(|mbid| seen.insert(*mbid))
+        .flat_map(|mbid| {
+            crate::covers::LANE_SIZES
+                .iter()
+                .map(move |size| (*size, mbid.to_owned()))
+        })
+        .collect()
+}
+
+/// The lane outcomes of one `catalog.refresh-lists` run.
+#[derive(Default)]
+struct Lanes {
+    succeeded: u64,
+    failed: u64,
+    skipped: u64,
+    items: Vec<ReportItem>,
+}
+
+impl Lanes {
+    fn succeeded(&mut self, target: String, albums: usize) {
+        self.succeeded += 1;
+        self.items.push(ReportItem {
+            target,
+            outcome: ItemOutcome::Succeeded,
+            code: None,
+            detail: Some(format!("{albums} albums")),
+        });
+    }
+
+    fn failed(&mut self, target: String, err: &AdapterError) {
+        self.failed += 1;
+        self.items.push(ReportItem {
+            target,
+            outcome: ItemOutcome::Failed,
+            code: Some(err.code().to_owned()),
+            detail: Some(err.to_string()),
+        });
+    }
+
+    fn skipped(&mut self, target: String) {
+        self.skipped += 1;
+        self.items.push(ReportItem {
+            target,
+            outcome: ItemOutcome::Skipped,
+            code: Some("throttled".to_owned()),
+            detail: None,
+        });
+    }
+
+    fn report(self, total: u64, covers: Option<WarmReport>) -> Result<Report, JobError> {
+        let covered = covers.map_or_else(String::new, |c| {
+            format!(
+                "; covers: {} fetched, {} already cached, {} left for the next run",
+                c.fetched + c.missing,
+                c.cached,
+                c.skipped + c.failed
+            )
+        });
+        let expectation = if self.failed + self.skipped == 0 {
+            Expectation::Met(format!("{} lanes refreshed{covered}", self.succeeded))
+        } else {
+            Expectation::Unmet(format!(
+                "{} of {total} lanes refreshed; the others stay as cached until the next run{covered}",
+                self.succeeded
+            ))
+        };
+        let mut report = Report::new(
+            total,
+            self.succeeded,
+            self.failed,
+            self.skipped,
+            expectation,
+        )?;
+        for item in self.items {
+            report = report.with_item(item);
+        }
+        if let Some(c) = covers {
+            report = report
+                .with_counter("covers_fetched", c.fetched)
+                .with_counter("covers_missing", c.missing)
+                .with_counter("covers_cached", c.cached)
+                .with_counter("covers_failed", c.failed)
+                .with_counter("covers_skipped", c.skipped);
+        }
+        Ok(report)
+    }
 }
 
 pub(crate) fn open_error_code(err: &CatalogOpenError) -> &'static str {

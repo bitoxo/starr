@@ -8,7 +8,7 @@ Starr gets albums, artists and discographies from MusicBrainz. The public server
 |---|---|---|
 | MusicBrainz | `musicbrainz.org`, or your mirror | Search, album and artist details, discographies, genre lanes on Discover |
 | ListenBrainz | `api.listenbrainz.org` | The Trending, Popular and Fresh releases lanes, and the order of the genre lanes by listens |
-| Cover Art Archive | `coverartarchive.org`, `archive.org` and its storage hosts | Album covers, through Starr's image proxy |
+| Cover Art Archive | `coverartarchive.org`, `archive.org` and its storage hosts | Album covers, through Starr's image proxy; the covers of the music lanes are also fetched ahead in the background |
 | Your Lidarr | the URL you enter | Album requests |
 | Your Navidrome, Jellyfin or Emby | the URLs you enter | What you already have, "Open in" |
 

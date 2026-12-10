@@ -35,6 +35,20 @@ pub const CAA_RATE_LIMIT: RateLimit = RateLimit {
     per: Duration::from_secs(1),
 };
 
+/// Client options of a process that holds `percent` of the archive's
+/// budget: all of [`CAA_RATE_LIMIT`] in single-process mode, web 70 % and
+/// worker 30 % in split mode (the worker warms the music lanes' covers).
+/// A 503 pauses every caller of the process.
+#[must_use]
+pub fn client_options(percent: u32) -> ClientOptions {
+    ClientOptions {
+        rate_limit: starr_adapter_kit::share_of(CAA_RATE_LIMIT, percent),
+        unavailable_is_throttle: true,
+        max_wait: Some(MAX_WAIT),
+        private_content: false,
+    }
+}
+
 /// Whether `size` is one of [`COVER_SIZES`].
 #[must_use]
 pub fn valid_size(size: &str) -> bool {
@@ -69,25 +83,21 @@ pub struct CoverArchive {
 }
 
 impl CoverArchive {
-    /// The client for the archive.
-    pub fn new() -> Result<Self, AdapterError> {
+    /// The client for the archive of a process holding `percent` of its
+    /// budget ([`client_options`]). Clones share the budget.
+    pub fn new(percent: u32) -> Result<Self, AdapterError> {
         let base = Url::parse(CAA_BASE)
             .map_err(|err| AdapterError::Unknown(format!("invalid archive base URL: {err}")))?;
-        Self::with_base(base)
+        Self::with_base(base, percent)
     }
 
     /// A client for another base URL (tests, development fakes). Redirects
     /// to the base's own origin are followed too.
-    pub fn with_base(base: Url) -> Result<Self, AdapterError> {
+    pub fn with_base(base: Url, percent: u32) -> Result<Self, AdapterError> {
         Ok(Self {
             client: ServiceClient::public_with(
                 "coverartarchive",
-                ClientOptions {
-                    rate_limit: CAA_RATE_LIMIT,
-                    unavailable_is_throttle: true,
-                    max_wait: Some(MAX_WAIT),
-                    private_content: false,
-                },
+                client_options(percent),
                 base.clone(),
             )?,
             base,
@@ -141,6 +151,25 @@ mod tests {
         for bad in ["", "small", "251", "w500", "250/..", "original"] {
             assert!(!valid_size(bad), "{bad:?}");
         }
+    }
+
+    /// One process holds the whole budget; split, the web process gets
+    /// 70 % and the worker 30 %, together never more than 4 requests/s.
+    #[test]
+    fn the_budget_is_split_between_web_and_worker() {
+        assert_eq!(client_options(100).rate_limit, CAA_RATE_LIMIT);
+        let web = client_options(70).rate_limit;
+        let worker = client_options(30).rate_limit;
+        assert_eq!(web.requests, 4);
+        assert_eq!(worker.requests, 4);
+        assert_eq!(web.per, Duration::from_secs(1) * 100 / 70);
+        assert_eq!(worker.per, Duration::from_secs(1) * 100 / 30);
+        let rate = |l: RateLimit| f64::from(l.requests) / l.per.as_secs_f64();
+        // Nanosecond rounding of the periods aside.
+        assert!(rate(web) + rate(worker) <= 4.0 + 1e-6);
+        let options = client_options(30);
+        assert!(options.unavailable_is_throttle);
+        assert_eq!(options.max_wait, Some(MAX_WAIT));
     }
 
     #[test]

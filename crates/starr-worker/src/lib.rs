@@ -19,6 +19,7 @@ mod account_writes;
 mod accounts;
 pub mod adapters;
 pub mod catalog;
+pub mod covers;
 mod follows;
 mod handlers;
 pub mod image_cache;
