@@ -181,7 +181,7 @@ async fn cancelling_after_submission_stops_only_what_starr_turned_on() {
     assert_eq!(stops[0].tmdb_id, Some(603));
 
     // Once the stop went out, a searching acquisition is cancelled.
-    assert!(!f.db.record_stopped(id, t0()).await.unwrap());
+    assert!(!f.db.record_stopped(id, true, t0()).await.unwrap());
     let acquisition = f.acquisition().await;
     assert_eq!(acquisition.state, AcquisitionState::Cancelled);
     assert!(!acquisition.stop_pending);
@@ -332,7 +332,9 @@ async fn admins_revoke_in_bulk_with_a_reason_and_the_member_is_told() {
     assert_eq!(acquisition.state, AcquisitionState::Downloading);
     assert!(acquisition.unwanted && acquisition.stop_pending);
     // After the stop the download runs on, unwanted, until it goes away.
-    f.db.record_stopped(acquisition.id, t0()).await.unwrap();
+    f.db.record_stopped(acquisition.id, true, t0())
+        .await
+        .unwrap();
     let acquisition = f.acquisition().await;
     assert_eq!(acquisition.state, AcquisitionState::Downloading);
     assert!(acquisition.unwanted && !acquisition.stop_pending);
@@ -427,7 +429,7 @@ async fn an_approval_racing_the_stop_brings_the_monitoring_back() {
     f.request_movie(f.noah, RequestMode::Auto, NOAH)
         .await
         .unwrap();
-    assert!(f.db.record_stopped(id, t0()).await.unwrap());
+    assert!(f.db.record_stopped(id, true, t0()).await.unwrap());
     let acquisition = f.acquisition().await;
     assert_eq!(acquisition.state, AcquisitionState::Pending);
     assert_eq!(f.db.due_submissions(t0()).await.unwrap().len(), 1);
@@ -656,7 +658,7 @@ async fn a_stop_on_an_acquisition_that_failed_meanwhile_keeps_the_reason() {
         .execute(f.db.pool())
         .await
         .unwrap();
-    f.db.record_stopped(id, t0()).await.unwrap();
+    f.db.record_stopped(id, true, t0()).await.unwrap();
     let acquisition = f.acquisition().await;
     assert_eq!(acquisition.state, AcquisitionState::Failed);
     assert_eq!(acquisition.last_error.as_deref(), Some("source removed"));

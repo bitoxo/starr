@@ -684,3 +684,205 @@ async fn a_podcast_in_the_library_is_not_requested_again() {
     assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
     assert_eq!(res.code(), "requests.already_available");
 }
+
+/// Noah (auto mode) has Throughline: requested, approved and in the
+/// library with the auto-download Starr turned on (as `requests.submit`
+/// leaves it). Returns his request and its acquisition.
+async fn noah_has_throughline(p: &Podcasts, abs: i64) -> (Member, i64, i64) {
+    let db = &p.env.app.state.db;
+    let noah = member(
+        &p.env,
+        "noah",
+        json!([{ "category": "podcasts", "enabled": true, "requestMode": "auto" }]),
+    )
+    .await;
+    let res = request_podcast()
+        .cookie(&noah.cookie)
+        .send(&p.env.app)
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let request = res.body["request"]["id"].as_i64().unwrap();
+    let acquisition = db.list_acquisitions(None, None).await.unwrap()[0].id;
+    sqlx::query("UPDATE acquisition SET state = 'available', starr_monitored = 1")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    shelf_has(
+        db,
+        abs,
+        format!("podcast:itunes:{THROUGHLINE}"),
+        "li_1",
+        "Throughline",
+    )
+    .await;
+    (noah, request, acquisition)
+}
+
+async fn revoke(p: &Podcasts, request: i64, member: &Member) {
+    let res = p
+        .admin(post(
+            "/api/v1/admin/requests/revoke",
+            json!({ "requests": [{ "id": request, "memberId": member.id }], "reason": "not now" }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+}
+
+#[tokio::test]
+async fn a_podcast_whose_auto_download_starr_turned_off_is_requested_again() {
+    let p = podcasts(Some(json!({}))).await;
+    let db = &p.env.app.state.db;
+    let abs = audiobookshelf(db).await;
+    podcast_source(db, abs).await;
+    let (noah, noahs, acquisition) = noah_has_throughline(&p, abs).await;
+    let url = url_of_throughline();
+    assert_eq!(p.mia(get(&url)).await.body["status"], "available");
+    let res = p.mia(request_podcast()).await;
+    assert_eq!(res.code(), "requests.already_available", "{}", res.raw);
+
+    // Nobody wants it any more: Starr turns its auto-download off (the
+    // stop waits, then goes out). Its episodes stay, new ones no longer
+    // come: partly available, and requestable again.
+    revoke(&p, noahs, &noah).await;
+    let page = p.mia(get(&url)).await;
+    assert_eq!(page.body["status"], "partially_available", "{}", page.raw);
+    db.record_stopped(acquisition, true, chrono::Utc::now())
+        .await
+        .unwrap();
+    let page = p.mia(get(&url)).await;
+    assert_eq!(page.body["status"], "partially_available", "{}", page.raw);
+    assert_eq!(page.body["inLibrary"], true);
+    assert_eq!(page.body["openIn"][0]["service"], "audiobookshelf");
+
+    // Mia asks for it: a request like any other (her mode: approval).
+    let res = p.mia(request_podcast()).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["request"]["state"], "pending_approval");
+    let mias = res.body["request"]["id"].as_i64().unwrap();
+    let res = p
+        .admin(post(
+            "/api/v1/admin/approvals/approve",
+            json!({ "requests": [{ "id": mias, "memberId": p.mia.id }] }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    // Approved, it starts over: the submit turns the auto-download back on.
+    let all = db.list_acquisitions(None, None).await.unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].id, acquisition);
+    assert_eq!(
+        all[0].state,
+        starr_core::requests::AcquisitionState::Pending
+    );
+    assert!(all[0].stopped_at.is_some(), "until a submit turned it on");
+    assert_eq!(all[0].requests, 1);
+
+    // Taken back before the submit went out: still Starr's to turn on, so
+    // requestable again.
+    revoke(&p, mias, &p.mia).await;
+    let all = db.list_acquisitions(None, None).await.unwrap();
+    assert_eq!(
+        all[0].state,
+        starr_core::requests::AcquisitionState::Cancelled
+    );
+    let page = p.mia(get(&url)).await;
+    assert_eq!(page.body["status"], "partially_available", "{}", page.raw);
+    let res = p.mia(request_podcast()).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+}
+
+#[tokio::test]
+async fn a_podcast_stopped_before_its_first_episode_is_new_again() {
+    let p = podcasts(Some(json!({}))).await;
+    let db = &p.env.app.state.db;
+    let abs = audiobookshelf(db).await;
+    podcast_source(db, abs).await;
+    let noah = member(
+        &p.env,
+        "noah",
+        json!([{ "category": "podcasts", "enabled": true, "requestMode": "auto" }]),
+    )
+    .await;
+    let res = request_podcast()
+        .cookie(&noah.cookie)
+        .send(&p.env.app)
+        .await;
+    let noahs = res.body["request"]["id"].as_i64().unwrap();
+    let acquisition = db.list_acquisitions(None, None).await.unwrap()[0].id;
+    // Subscribed by Starr, no episode yet: the stop cancels it.
+    sqlx::query("UPDATE acquisition SET state = 'submitted', starr_added = 1, starr_monitored = 1")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    revoke(&p, noahs, &noah).await;
+    db.record_stopped(acquisition, true, chrono::Utc::now())
+        .await
+        .unwrap();
+    let page = p.mia(get(&url_of_throughline())).await;
+    assert_eq!(page.body["status"], "new", "{}", page.raw);
+    let res = p.mia(request_podcast()).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+}
+
+#[tokio::test]
+async fn a_new_request_before_the_stop_went_out_keeps_the_auto_download() {
+    let p = podcasts(Some(json!({}))).await;
+    let db = &p.env.app.state.db;
+    let abs = audiobookshelf(db).await;
+    podcast_source(db, abs).await;
+    let (noah, noahs, acquisition) = noah_has_throughline(&p, abs).await;
+    revoke(&p, noahs, &noah).await;
+    let res = p.mia(request_podcast()).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let mias = res.body["request"]["id"].as_i64().unwrap();
+    let res = p
+        .admin(post(
+            "/api/v1/admin/approvals/approve",
+            json!({ "requests": [{ "id": mias, "memberId": p.mia.id }] }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    // Nothing to stop and nothing to submit: still Starr's to turn off.
+    let all = db.list_acquisitions(None, None).await.unwrap();
+    assert_eq!(all[0].id, acquisition);
+    assert_eq!(
+        all[0].state,
+        starr_core::requests::AcquisitionState::Available
+    );
+    assert!(!all[0].stop_pending);
+    let (monitored,): (bool,) = sqlx::query_as("SELECT starr_monitored FROM acquisition")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert!(monitored);
+    assert_eq!(
+        p.mia(get(&url_of_throughline())).await.body["status"],
+        "available"
+    );
+}
+
+fn url_of_throughline() -> String {
+    format!("/api/v1/podcasts/{THROUGHLINE}")
+}
+
+#[tokio::test]
+async fn auto_download_turned_off_by_someone_else_keeps_it_available() {
+    let p = podcasts(Some(json!({}))).await;
+    let db = &p.env.app.state.db;
+    let abs = audiobookshelf(db).await;
+    podcast_source(db, abs).await;
+    let (noah, noahs, _) = noah_has_throughline(&p, abs).await;
+    // Starr found the auto-download on: nothing of it is Starr's to stop.
+    sqlx::query("UPDATE acquisition SET starr_monitored = 0")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    revoke(&p, noahs, &noah).await;
+    // Whatever an admin does to it in Audiobookshelf now, Starr does not
+    // know and does not undo: in the library, so available.
+    let page = p.mia(get(&url_of_throughline())).await;
+    assert_eq!(page.body["status"], "available", "{}", page.raw);
+    let res = p.mia(request_podcast()).await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.code(), "requests.already_available");
+}

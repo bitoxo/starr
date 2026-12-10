@@ -540,6 +540,9 @@ pub struct UnitFacts {
     pub open_requests: bool,
     /// The asking member has one.
     pub mine: bool,
+    /// A podcast whose auto-download Starr turned off: requestable again
+    /// although its episodes are in the library.
+    pub fetch_stopped: bool,
 }
 
 /// How long an album may be arriving (in the source, not listed by any
@@ -575,6 +578,25 @@ macro_rules! feed_checked {
          AND a.stop_requested_at IS NULL AND a.stopped_at IS NULL
          AND EXISTS (SELECT 1 FROM request_item i
                      WHERE i.acquisition_id = a.id AND i.decision = 'approved')"
+    };
+}
+
+/// SQL: acquisition alias `$a` (`"a."`, or `""` for none) is a podcast
+/// whose auto-download Starr turned off, or is about to (its stop waits).
+/// Its episodes stay, new ones no longer come: a new request asks for it
+/// again, and its submit turns the auto-download back on. One someone else
+/// turned off is not Starr's to undo and does not count.
+macro_rules! fetch_stopped {
+    ($a:literal) => {
+        concat!(
+            "(",
+            $a,
+            "category = 'podcasts' AND (",
+            $a,
+            "stopped_at IS NOT NULL OR ",
+            $a,
+            "stop_requested_at IS NOT NULL))"
+        )
     };
 }
 
@@ -1148,29 +1170,42 @@ async fn existing_acquisition(
 
 /// The existing acquisition of `unit` at `source` as a new request sees
 /// it: one nobody wants any more (revoked or cancelled, its download
-/// running on) counts as cancelled, so the new request's mode decides
-/// instead of attaching.
+/// running on, or a podcast whose auto-download Starr turned off) counts
+/// as cancelled, so the new request's mode decides instead of attaching.
 async fn admission_acquisition(
     conn: &mut SqliteConnection,
     unit: i64,
     source: &SourceTarget,
 ) -> Result<Option<(i64, AcquisitionState)>, DbError> {
-    Ok(
-        match existing_acquisition(conn, unit, source.service_instance_id).await? {
-            Some((id, state))
-                if state != AcquisitionState::Available && !wanted(conn, id).await? =>
-            {
-                Some((id, AcquisitionState::Cancelled))
-            }
-            other => other,
+    let row: Option<(i64, String, bool)> = sqlx::query_as(concat!(
+        "SELECT id, state, ",
+        fetch_stopped!(""),
+        " FROM acquisition WHERE catalog_item_id = ? AND service_instance_id = ?"
+    ))
+    .bind(unit)
+    .bind(source.service_instance_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((id, raw, fetch_stopped)) = row else {
+        return Ok(None);
+    };
+    let state = acquisition_state(&raw)?;
+    Ok(Some(
+        if (state != AcquisitionState::Available || fetch_stopped) && !wanted(conn, id).await? {
+            (id, AcquisitionState::Cancelled)
+        } else {
+            (id, state)
         },
-    )
+    ))
 }
 
 /// The acquisition of `unit` at the source: created as pending, a failed or
 /// cancelled one started over (fresh attempts, current settings), as is one
-/// whose monitoring Starr stopped while its download ran on (it needs its
-/// monitoring back), any other one as it is (shared).
+/// whose monitoring Starr stopped while its download ran on, or a podcast
+/// whose auto-download Starr turned off (either needs it back), any other
+/// one as it is (shared). A podcast keeps its `stopped_at` until a submit
+/// turned the auto-download back on: cancelled before that, it is still
+/// Starr's to turn on again.
 async fn ensure_acquisition(
     conn: &mut SqliteConnection,
     unit: i64,
@@ -1185,7 +1220,8 @@ async fn ensure_acquisition(
          ON CONFLICT (catalog_item_id, service_instance_id) DO UPDATE SET
              state = 'pending', submit_attempts = 0, next_attempt_at = NULL,
              error_code = NULL, last_error = NULL, progress = NULL, source_message = NULL, download_stage = NULL, download_stage_since = NULL,
-             starr_added = 0, starr_monitored = 0, stop_requested_at = NULL, stopped_at = NULL,
+             starr_added = 0, starr_monitored = 0, stop_requested_at = NULL,
+             stopped_at = iif(category = 'podcasts', stopped_at, NULL),
              file_missing_since = NULL,
              quality_profile_id = excluded.quality_profile_id,
              root_folder_path = excluded.root_folder_path,
@@ -1193,7 +1229,8 @@ async fn ensure_acquisition(
              metadata_profile_id = excluded.metadata_profile_id,
              updated_at = excluded.updated_at
          WHERE state IN ('failed', 'cancelled')
-            OR (stopped_at IS NOT NULL AND state <> 'available')
+            OR (stopped_at IS NOT NULL AND state <> 'pending'
+                AND (state <> 'available' OR category = 'podcasts'))
          RETURNING id",
     )
     .bind(unit)
@@ -1228,11 +1265,9 @@ async fn approve_item(
     now: DateTime<Utc>,
 ) -> Result<bool, DbError> {
     let existing = existing_acquisition(conn, unit, source.service_instance_id).await?;
-    let (acquisition, state) = match existing {
-        // Became available meanwhile: link it, nothing to submit.
-        Some((id, AcquisitionState::Available)) => (id, AcquisitionState::Available),
-        _ => ensure_acquisition(conn, unit, source, now).await?,
-    };
+    // Available (also meanwhile): linked as it is, nothing to submit,
+    // unless it is a podcast whose auto-download Starr turned off.
+    let (acquisition, state) = ensure_acquisition(conn, unit, source, now).await?;
     if let Some((id, AcquisitionState::Failed)) = existing {
         // Another member's approval restarted it: a system event, without
         // that member's name, in the requests sharing it.
@@ -1337,6 +1372,7 @@ type FactsRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    bool,
     bool,
     bool,
 );
@@ -2709,22 +2745,42 @@ impl Database {
     }
 
     /// The source stopped monitoring what Starr turned on for acquisition
-    /// `id` (read back), or had nothing left to stop. A searching one is
-    /// cancelled; a downloading one stays followed until its file lands or
-    /// its download goes away. Wanted again meanwhile (an approval raced
-    /// the write), it starts over as pending so its monitoring comes back.
+    /// `id` (read back), or had nothing left to stop (`written` false). A
+    /// searching one is cancelled; a downloading one stays followed until
+    /// its file lands or its download goes away. Wanted again meanwhile
+    /// (an approval raced the write), it starts over as pending so its
+    /// monitoring comes back. A podcast counts as stopped by Starr only if
+    /// the write went out: an auto-download someone else turned off, or a
+    /// podcast gone from the source, is not Starr's to turn on again.
     /// Returns whether it waits for submission again.
-    pub async fn record_stopped(&self, id: i64, now: DateTime<Utc>) -> Result<bool, DbError> {
+    pub async fn record_stopped(
+        &self,
+        id: i64,
+        written: bool,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
         let mut tx = self.begin_write().await?;
-        let row: Option<(String,)> = sqlx::query_as("SELECT state FROM acquisition WHERE id = ?")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?;
-        let Some((raw,)) = row else {
+        let row: Option<(String, String)> =
+            sqlx::query_as("SELECT state, category FROM acquisition WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let Some((raw, raw_category)) = row else {
             return Ok(false);
         };
         let state = acquisition_state(&raw)?;
-        let restart = wanted(&mut tx, id).await? && state != AcquisitionState::Available;
+        // A podcast keeps fetching only with its auto-download on: wanted
+        // again, it needs back what Starr turned off even with its episodes
+        // there.
+        let podcast = category(&raw_category)? == Category::Podcasts;
+        let restart = wanted(&mut tx, id).await?
+            && (state != AcquisitionState::Available || (podcast && written));
+        // A podcast keeps it until a submit turned the auto-download on.
+        let stopped_at = match (podcast, restart) {
+            (true, _) => written.then(|| ts(now)),
+            (false, true) => None,
+            (false, false) => Some(ts(now)),
+        };
         let next = if restart {
             AcquisitionState::Pending
         } else if state == AcquisitionState::Submitted {
@@ -2734,7 +2790,7 @@ impl Database {
         };
         sqlx::query(
             "UPDATE acquisition SET state = ?1, stop_requested_at = NULL, next_attempt_at = NULL,
-                 stopped_at = iif(?2, NULL, ?3), starr_added = 0, starr_monitored = 0,
+                 stopped_at = ?5, starr_added = 0, starr_monitored = 0,
                  error_code = iif(?1 = 'failed', error_code, NULL),
                  last_error = iif(?1 = 'failed', last_error, NULL),
                  progress = iif(?1 = state, progress, NULL),
@@ -2748,6 +2804,7 @@ impl Database {
         .bind(restart)
         .bind(ts(now))
         .bind(id)
+        .bind(stopped_at)
         .execute(&mut *tx)
         .await?;
         if restart {
@@ -2859,7 +2916,7 @@ impl Database {
             "UPDATE acquisition SET state = 'submitted', submitted_at = ?1, updated_at = ?1,
                  submit_attempts = submit_attempts + 1, next_attempt_at = NULL,
                  error_code = NULL, last_error = NULL, remote_id = coalesce(?2, remote_id),
-                 starr_added = ?4, starr_monitored = ?5
+                 starr_added = ?4, starr_monitored = ?5, stopped_at = NULL
              WHERE id = ?3 AND state = 'pending'",
         )
         .bind(ts(now))
@@ -2876,7 +2933,7 @@ impl Database {
             let late = sqlx::query(
                 "UPDATE acquisition SET state = 'submitted', submitted_at = ?1, updated_at = ?1,
                      next_attempt_at = NULL, remote_id = coalesce(?2, remote_id),
-                     starr_added = ?4, starr_monitored = ?5
+                     starr_added = ?4, starr_monitored = ?5, stopped_at = NULL
                  WHERE id = ?3 AND state = 'cancelled' AND ?5",
             )
             .bind(ts(now))
@@ -3550,6 +3607,11 @@ impl Database {
                          ORDER BY a.state = 'cancelled', a.state = 'failed', a.id DESC LIMIT 1),
                         (SELECT a.download_stage FROM acquisition a WHERE a.catalog_item_id = c.id
                          ORDER BY a.state = 'cancelled', a.state = 'failed', a.id DESC LIMIT 1),
+                        coalesce((SELECT ",
+            fetch_stopped!("a."),
+            " FROM acquisition a WHERE a.catalog_item_id = c.id
+                         ORDER BY a.state = 'cancelled', a.state = 'failed', a.id DESC LIMIT 1),
+                         0),
                         EXISTS (SELECT 1 FROM request_item i WHERE i.catalog_item_id = c.id
                                 AND i.decision IN ('pending_approval', 'approved')),
                         EXISTS (SELECT 1 FROM request_item i WHERE i.catalog_item_id = c.id
@@ -3565,7 +3627,17 @@ impl Database {
         .fetch_all(self.pool())
         .await?;
         crate::readable(rows.into_iter().map(
-            |(id, number, release_group, metadata, acquisition, stage, open, mine)| {
+            |(
+                id,
+                number,
+                release_group,
+                metadata,
+                acquisition,
+                stage,
+                fetch_stopped,
+                open,
+                mine,
+            )| {
                 // Seasons: the episodes; albums: the tracks of the release
                 // the catalog counts them by.
                 let count = if number.is_some() {
@@ -3596,6 +3668,7 @@ impl Database {
                     stage,
                     open_requests: open,
                     mine,
+                    fetch_stopped,
                 })
             },
         ))

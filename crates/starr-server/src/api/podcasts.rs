@@ -111,7 +111,9 @@ pub async fn podcast_details(
         explicit: podcast.explicit,
         store_url: podcast.store_url,
         in_library,
-        status: if in_library {
+        // In the library, unless Starr turned off its auto-download (then
+        // partly available and requestable again).
+        status: if in_library && !found.fetch_stopped {
             AvailabilityDto::Available
         } else {
             found.status.into()

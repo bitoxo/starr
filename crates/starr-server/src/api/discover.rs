@@ -523,9 +523,10 @@ pub(crate) fn podcast_keys(entry: &CatalogEntry) -> Vec<String> {
     )
 }
 
-/// The card of a podcast: available when it is in a podcasts library,
-/// else the member's status (requested, ready to listen) and journeys;
-/// `None` for an id without an API.
+/// The card of a podcast: available when it is in a podcasts library
+/// (unless Starr turned off its auto-download), else the member's status
+/// (requested, ready to listen) and journeys; `None` for an id without an
+/// API.
 async fn podcast_card(
     state: &AppState,
     member_id: i64,
@@ -538,7 +539,7 @@ async fn podcast_card(
     };
     let available = podcast_keys(&entry).iter().any(|k| in_library.contains(k));
     let found = member_title_status(state, member_id, &title).await?;
-    let status = if available {
+    let status = if available && !found.fetch_stopped {
         starr_core::requests::Availability::Available
     } else {
         found.status
@@ -1221,6 +1222,7 @@ pub async fn title_details(
         requested_by_me,
         stage,
         seasons: season_status,
+        ..
     } = member_title_status(&state, member_id, &title).await?;
     let arriving = stage
         .into_iter()
@@ -1256,8 +1258,7 @@ pub async fn title_details(
         .collect();
     let open_in = open_in(&state, category, kind, &item).await?;
     let requestable = source_target(&state, category).await?.is_some();
-    let entry = details.entry;
-    let facts = details.facts;
+    let (entry, facts) = (details.entry, details.facts);
     let release_in = release_region(&catalog.relevance);
     let (watch_providers, attributions) = region_offers(details.watch_offers, &catalog.relevance);
     let series = facts.series.unwrap_or_default();
