@@ -10,7 +10,7 @@
 
 <p align="center">
   <strong>One front door for your media stack.</strong><br>
-  Your people request movies, series and music in one place.
+  Your people request movies, series, music and podcasts in one place.
   You manage who gets in, on every server, from the same screen.
 </p>
 
@@ -22,7 +22,7 @@
 </p>
 
 > [!NOTE]
-> Starr 0.5.1 is young and pre-1.0 (GPL-3.0-or-later): one maintainer, first commit in November 2026, running against my own production stack. 1.0 comes once it has run stably in real installs for a while.
+> Starr 0.6.0 is young and pre-1.0 (GPL-3.0-or-later): one maintainer, first commit in November 2026, running against my own production stack. 1.0 comes once it has run stably in real installs for a while.
 
 ![Discover in Starr: a full-width hero with this week's top 10, and rows of covers below](docs/images/discover.webp)
 
@@ -91,7 +91,7 @@ services:
 2. `docker compose up -d`, then copy the one-time `SETUP TOKEN` from `docker logs starr`.
 3. Open that address and create the first admin. The admin inbox walks you through the rest: connect services (you need a free TMDB API read access token), switch on a category, turn on TOTP, invite members.
 
-Images: `ghcr.io/bitoxo/starr:0.5.1`, `:0.5` or `:latest`. Every environment variable is in [configuration](docs/configuration.md).
+Images: `ghcr.io/bitoxo/starr:0.6.0`, `:0.6` or `:latest`. Every environment variable is in [configuration](docs/configuration.md).
 
 ## Running it
 
@@ -169,7 +169,7 @@ To restore a `.backup` file: stop Starr, put it in place as `starr.db` owned by 
 
 Pull and restart; migrations run at start-up. Before migrating, Starr copies the database to `/config/backups` (newest five kept, database only, no key files).
 
-A release `vX.Y.Z` publishes `X.Y.Z`, `X.Y` and `latest`; a pre-release like `v0.6.0-rc.1` publishes only `0.6.0-rc.1`. Pin `:0.5.1` or `:0.5` to update by hand. The [changelog](CHANGELOG.md) lists what changed.
+A release `vX.Y.Z` publishes `X.Y.Z`, `X.Y` and `latest`; a pre-release like `v0.6.0-rc.1` publishes only `0.6.0-rc.1`. Pin `:0.6.0` or `:0.6` to update by hand. The [changelog](CHANGELOG.md) lists what changed.
 
 A release only adds to the schema; removals wait at least one release. CI starts the previous release on the new schema and checks it serves login, so rolling back one release is switching the tag back. Further back: restore from `/config/backups`.
 
@@ -180,11 +180,11 @@ A release only adds to the schema; removals wait at least one release. CI starts
 
 ```sh
 git clone https://github.com/bitoxo/starr.git && cd starr
-git checkout v0.5.1               # a release tag; leave out to build main
-docker build -t starr:0.5.1 .
+git checkout v0.6.0               # a release tag; leave out to build main
+docker build -t starr:0.6.0 .
 ```
 
-Then use `image: starr:0.5.1`. Expect a few minutes and several GB of build cache (`docker builder prune`). A build from `main` reports the last release's version, so name the commit in bug reports.
+Then use `image: starr:0.6.0`. Expect a few minutes and several GB of build cache (`docker builder prune`). A build from `main` reports the last release's version, so name the commit in bug reports.
 
 </details>
 
@@ -202,8 +202,8 @@ Then use `image: starr:0.5.1`. Expect a few minutes and several GB of build cach
 | Jellyfin | availability, "Open in", accounts | 10.11 |
 | Emby | availability, "Open in", accounts | 4.10 |
 | Navidrome | availability, "Open in", accounts | 0.58 |
-| Audiobookshelf | podcast and audiobook libraries, accounts | 2.26 |
-| TMDB, MusicBrainz, StashDB | catalogs | |
+| Audiobookshelf | podcast requests, podcast and audiobook libraries, accounts | 2.26 |
+| TMDB, MusicBrainz, StashDB, Apple Podcasts directory | catalogs | |
 | Email, Discord, webhooks | notifications | |
 
 Newer versions are accepted too, including releases Starr has not been tested with yet. Below the minimum Starr keeps reading but stops writing to that service, and says so under Services. Several Jellyfin and Emby instances work side by side.
@@ -261,11 +261,11 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 </details>
 
 <details>
-<summary><a id="roadmap"></a><b>Roadmap</b>: Audiobookshelf next, then what you vote for</summary>
+<summary><a id="roadmap"></a><b>Roadmap</b>: what you vote for</summary>
 
-Next: **podcast and audiobook requests ([Audiobookshelf](https://github.com/bitoxo/starr/issues/12))**: its libraries and accounts are in, requests follow like for the other services.
+New in 0.6.0: **podcast requests through [Audiobookshelf](https://github.com/bitoxo/starr/issues/12)**, with its libraries and accounts. Audiobook requests follow once a stable audiobook download source exists; until then audiobooks get accounts and availability.
 
-Then, in the order you vote for them: more UI languages · request quotas · more personal settings · "Open in" your own app (Infuse, Arpeggi, …) · quick trailers · kids accounts · a richer listening profile · your own logo and colours · announcements to members · a nerd corner with uptimes and read-only SQL · a second music metadata source · an iOS app · opt-in AI: requests from listening history, a monthly "new for you" letter.
+Next, in the order you vote for them: more UI languages · request quotas · more personal settings · "Open in" your own app (Infuse, Arpeggi, …) · quick trailers · kids accounts · a richer listening profile · your own logo and colours · announcements to members · a nerd corner with uptimes and read-only SQL · a second music metadata source · an iOS app · opt-in AI: requests from listening history, a monthly "new for you" letter.
 
 No dates. Each idea is an issue with the `roadmap` label: [vote with 👍](https://github.com/bitoxo/starr/issues?q=is%3Aissue+is%3Aopen+label%3Aroadmap+sort%3Areactions-%2B1-desc), I sort by votes.
 
