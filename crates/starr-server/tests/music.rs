@@ -222,24 +222,95 @@ async fn members_discover_music_lanes_from_the_catalogs_own_lists() {
     }
 }
 
+/// The `ListenBrainz` popularity lookups (album search order, genre
+/// lanes) so far.
+async fn popularity_requests(lb: &wiremock::MockServer) -> usize {
+    lb.received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path() == "/1/popularity/release-group")
+        .count()
+}
+
+/// A cold search asks `MusicBrainz` twice (artists, albums) and
+/// `ListenBrainz` once for the albums' listens; albums come most listened
+/// first (the fake gives OKNOTOK more listens than OK Computer), artists in
+/// `MusicBrainz` order. The repeat asks nobody.
 #[tokio::test]
 async fn search_finds_artists_and_albums() {
     let m = music(Some(json!({}))).await;
-    let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
-    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
-    let kinds: Vec<&str> = res.body["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|i| i["kind"].as_str().unwrap())
-        .collect();
-    assert_eq!(kinds, ["artist", "artist", "album", "album"]);
-    assert_eq!(res.body["items"][0]["title"], "Radiohead");
-    assert_eq!(res.body["items"][0]["poster"], Value::Null);
-    assert_eq!(res.body["items"][2]["id"], OK_COMPUTER);
-    assert_eq!(res.body["items"][2]["artist"], "Radiohead");
-    assert_eq!(res.body["items"][2]["releaseType"], "album");
-    assert_eq!(res.body["next"], 2);
+    let (mb_start, lb_start) = (
+        mb_requests(&m.mb).await.len(),
+        m.lb.received_requests().await.unwrap().len(),
+    );
+    for _ in 0..2 {
+        let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        let kinds: Vec<&str> = res.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["kind"].as_str().unwrap())
+            .collect();
+        assert_eq!(kinds, ["artist", "artist", "album", "album"]);
+        assert_eq!(
+            titles(&res),
+            [
+                "Radiohead",
+                "Radiohead Tribute Band",
+                "OK Computer OKNOTOK 1997 2017",
+                "OK Computer"
+            ]
+        );
+        assert_eq!(res.body["items"][0]["poster"], Value::Null);
+        assert_eq!(res.body["items"][3]["id"], OK_COMPUTER);
+        assert_eq!(res.body["items"][3]["artist"], "Radiohead");
+        assert_eq!(res.body["items"][3]["releaseType"], "album");
+        assert_eq!(res.body["next"], 2);
+        assert_eq!(mb_requests(&m.mb).await.len(), mb_start + 2);
+        assert_eq!(popularity_requests(&m.lb).await, 1);
+        assert_eq!(m.lb.received_requests().await.unwrap().len(), lb_start + 1);
+    }
+}
+
+/// `ListenBrainz` failing or slow never fails or holds up the search: it
+/// answers in `MusicBrainz` order after at most the bounded wait.
+#[tokio::test]
+async fn a_search_without_listenbrainz_keeps_the_musicbrainz_order() {
+    for slow in [false, true] {
+        let m = music(Some(json!({}))).await;
+        let answer = if slow {
+            ResponseTemplate::new(200)
+                .set_body_string("[]")
+                .set_delay(std::time::Duration::from_secs(8))
+        } else {
+            ResponseTemplate::new(500)
+        };
+        Mock::given(path("/1/popularity/release-group"))
+            .respond_with(answer)
+            .with_priority(1)
+            .mount(&m.lb)
+            .await;
+        let started = std::time::Instant::now();
+        let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(4),
+            "slow: {slow}, waited {:?}",
+            started.elapsed()
+        );
+        assert_eq!(
+            titles(&res),
+            [
+                "Radiohead",
+                "Radiohead Tribute Band",
+                "OK Computer",
+                "OK Computer OKNOTOK 1997 2017"
+            ]
+        );
+        assert_eq!(popularity_requests(&m.lb).await, 1);
+    }
 }
 
 /// Title and "in the default view" of each album of an artist view.

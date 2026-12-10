@@ -327,6 +327,268 @@ async fn search_asks_only_for_the_requested_kinds_and_blank_text_sends_nothing()
     assert_eq!(movies.items.len(), 0);
 }
 
+/// The five made-up release groups of an album search for "blue", in
+/// `MusicBrainz` score order, as `(id, title)`.
+const BLUE: [(&str, &str); 5] = [
+    ("a0000000-0000-4000-8000-000000000001", "Blue Unknown"),
+    ("a0000000-0000-4000-8000-000000000002", "Blue Ten"),
+    ("a0000000-0000-4000-8000-000000000003", "Blue Fifty"),
+    ("a0000000-0000-4000-8000-000000000004", "Blue Ten Too"),
+    ("a0000000-0000-4000-8000-000000000005", "Blue Zero"),
+];
+
+/// `MusicBrainz`'s album search for "blue": the five release groups of
+/// [`BLUE`] out of 30 (a second page exists).
+async fn mount_blue_search(mb: &MockServer) {
+    let groups: Vec<Group<'_>> = BLUE
+        .iter()
+        .map(|(id, title)| (*id, *title, "Album", &[][..]))
+        .collect();
+    ws("release-group")
+        .and(query_param("query", "blue"))
+        .respond_with(search_page(30, 0, &groups))
+        .expect(1)
+        .mount(mb)
+        .await;
+}
+
+fn blue_query(kinds: &[MediaKind]) -> SearchQuery<'_> {
+    SearchQuery {
+        text: "blue",
+        kinds,
+        page: 1,
+        language: "en-US",
+    }
+}
+
+/// The cached album search: its time to live and its body as the cache
+/// readers (this binary and an older one) decode it, as titles in order.
+fn cached_album_search(cache: &MemoryCache) -> (Duration, Vec<String>, u64) {
+    let entries = cache.0.lock().unwrap();
+    let (body, ttl) = entries
+        .iter()
+        .find(|(k, _)| k.starts_with("ws/2/release-group?"))
+        .map(|(_, v)| v)
+        .unwrap();
+    let wire: serde_json::Value = serde_json::from_slice(body).unwrap();
+    // The fields every reader requires.
+    assert!(wire["offset"].is_u64(), "{wire}");
+    let titles = wire["release-groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|rg| rg["title"].as_str().unwrap().to_owned())
+        .collect();
+    (*ttl, titles, wire["count"].as_u64().unwrap())
+}
+
+/// Albums of a search are ordered by their `ListenBrainz` listens, most
+/// first; ties and release groups without listens keep the `MusicBrainz`
+/// order behind. One `POST` carries only the page's release-group MBIDs
+/// (no search text, nothing else), with Starr's User-Agent. The ordered
+/// body is cached under the search's own key for a day, in the search's
+/// shape, so the repeat asks nobody. Artists are not reordered and never
+/// sent.
+#[tokio::test]
+async fn album_search_is_ordered_by_listens_and_cached_so() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws("artist")
+        .and(query_param("query", "blue"))
+        .respond_with(json("ws2/search_artist_radiohead.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    mount_blue_search(&mb).await;
+    let ids: Vec<&str> = BLUE.iter().map(|(id, _)| *id).collect();
+    Mock::given(method("POST"))
+        .and(path("/1/popularity/release-group"))
+        .and(header("user-agent", USER_AGENT))
+        .and(wiremock::matchers::body_json(
+            serde_json::json!({ "release_group_mbids": ids }),
+        ))
+        .respond_with(json("listenbrainz/popularity_release_group_search.json"))
+        .expect(1)
+        .mount(&lb)
+        .await;
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    let ordered = [
+        "Radiohead",
+        "Radiohead Tribute Band",
+        "Blue Fifty",
+        "Blue Ten",
+        "Blue Ten Too",
+        "Blue Unknown",
+        "Blue Zero",
+    ];
+    for _ in 0..2 {
+        let page = a
+            .search(&blue_query(&[MediaKind::Artist, MediaKind::Album]))
+            .await
+            .unwrap();
+        assert_eq!(titles(&page.items), ordered);
+        assert_eq!(page.next, Some(2));
+    }
+    let requests = lb.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].url.query(), None, "nothing but the MBIDs");
+    let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
+    assert_eq!(body, serde_json::json!({ "release_group_mbids": ids }));
+    assert_only_starr_identifies(&lb).await;
+    let (ttl, cached, count) = cached_album_search(&cache);
+    assert_eq!(ttl, Duration::from_hours(24));
+    assert_eq!(cached, ordered[2..]);
+    // The search's own count, so paging reads as before.
+    assert_eq!(count, 30);
+}
+
+/// `ListenBrainz` failing (5xx, 429, an answer of another shape), too slow
+/// or paused never fails the search: it answers in `MusicBrainz` order,
+/// within the bounded wait, and nothing ordered is cached. The unordered
+/// answer is cached only briefly, so the order is tried again soon instead
+/// of a day later.
+#[tokio::test]
+async fn a_failed_ranking_answers_the_search_unordered() {
+    let unordered = [
+        "Blue Unknown",
+        "Blue Ten",
+        "Blue Fifty",
+        "Blue Ten Too",
+        "Blue Zero",
+    ];
+    let slow = || {
+        json("listenbrainz/popularity_release_group_search.json")
+            .set_delay(starr_adapter_musicbrainz::SEARCH_LISTENS_WAIT * 4)
+    };
+    let wait = starr_adapter_musicbrainz::SEARCH_LISTENS_WAIT;
+    for (answer, bound) in [
+        (ResponseTemplate::new(500), wait),
+        (
+            ResponseTemplate::new(429).insert_header("x-ratelimit-reset-in", "5"),
+            wait,
+        ),
+        (
+            ResponseTemplate::new(200).set_body_string(r#"[{"mbid":"x","listens":7}]"#),
+            wait,
+        ),
+        // Too slow: given up after the wait.
+        (slow(), wait * 2),
+    ] {
+        let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+        mount_blue_search(&mb).await;
+        Mock::given(method("POST"))
+            .and(path("/1/popularity/release-group"))
+            .respond_with(answer)
+            .expect(1)
+            .mount(&lb)
+            .await;
+        let cache = Arc::new(MemoryCache::default());
+        let a = adapter(&mb, &lb).with_cache(cache.clone());
+        let started = Instant::now();
+        let page = a.search(&blue_query(&[MediaKind::Album])).await.unwrap();
+        assert!(started.elapsed() < bound, "waited {:?}", started.elapsed());
+        assert_eq!(titles(&page.items), unordered);
+        assert_eq!(page.next, Some(2));
+        let (ttl, cached, _) = cached_album_search(&cache);
+        assert_eq!(ttl, starr_adapter_musicbrainz::UNRANKED_SEARCH_TTL);
+        assert!(ttl < Duration::from_hours(24));
+        assert_eq!(cached, unordered);
+    }
+
+    // Paused (its window used up by an earlier request): not asked at all.
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    mount_blue_search(&mb).await;
+    get(TOP_RELEASE_GROUPS)
+        .respond_with(
+            json("listenbrainz/top_release_groups_radiohead.json")
+                .insert_header("x-ratelimit-remaining", "0")
+                .insert_header("x-ratelimit-reset-in", "9"),
+        )
+        .mount(&lb)
+        .await;
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    a.artist_listens(&artist(RADIOHEAD)).await.unwrap();
+    let page = a.search(&blue_query(&[MediaKind::Album])).await.unwrap();
+    assert_eq!(titles(&page.items), unordered);
+    assert_eq!(lb.received_requests().await.unwrap().len(), 1);
+    let (ttl, _, _) = cached_album_search(&cache);
+    assert_eq!(ttl, starr_adapter_musicbrainz::UNRANKED_SEARCH_TTL);
+}
+
+/// The album search keeps its cache key (path, query, limit, offset,
+/// `fmt=json`), so an answer an older Starr cached is read without any
+/// request, and an older Starr reads the ordered one.
+#[tokio::test]
+async fn the_album_search_keeps_its_cache_key() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    let cache = Arc::new(MemoryCache::default());
+    let key = starr_adapter_kit::cache_key(
+        "ws/2/release-group",
+        &[
+            ("query", "blue".to_owned()),
+            ("limit", "25".to_owned()),
+            ("offset", "0".to_owned()),
+            ("fmt", "json".to_owned()),
+        ],
+    );
+    let older = r#"{"count":1,"offset":0,"release-groups":[{"id":"a0000000-0000-4000-8000-000000000002","title":"Blue Ten"}]}"#;
+    cache
+        .put(&key, older.as_bytes(), Duration::from_hours(24))
+        .await;
+    let page = adapter(&mb, &lb)
+        .with_cache(cache)
+        .search(&blue_query(&[MediaKind::Album]))
+        .await
+        .unwrap();
+    assert_eq!(titles(&page.items), ["Blue Ten"]);
+    assert!(mb.received_requests().await.unwrap().is_empty());
+    assert!(lb.received_requests().await.unwrap().is_empty());
+}
+
+/// A search answer whose release groups do not read as the cache readers
+/// read them fails the search as before: `ListenBrainz` is not asked and
+/// nothing is cached.
+#[tokio::test]
+async fn an_unreadable_album_search_asks_listenbrainz_nothing_and_caches_nothing() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws("release-group")
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"count":1,"offset":0,"release-groups":[{"id":"a0000000-0000-4000-8000-000000000002"}]}"#,
+        ))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    let cache = Arc::new(MemoryCache::default());
+    let result = adapter(&mb, &lb)
+        .with_cache(cache.clone())
+        .search(&blue_query(&[MediaKind::Album]))
+        .await;
+    assert!(
+        matches!(result, Err(AdapterError::Unknown(_))),
+        "{result:?}"
+    );
+    assert!(lb.received_requests().await.unwrap().is_empty());
+    assert!(cache.0.lock().unwrap().is_empty());
+}
+
+/// An artist-only search asks `ListenBrainz` nothing.
+#[tokio::test]
+async fn an_artist_search_is_not_ranked() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws("artist")
+        .respond_with(json("ws2/search_artist_radiohead.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    let page = adapter(&mb, &lb)
+        .search(&blue_query(&[MediaKind::Artist]))
+        .await
+        .unwrap();
+    assert_eq!(titles(&page.items), ["Radiohead", "Radiohead Tribute Band"]);
+    assert!(lb.received_requests().await.unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn album_details_count_the_tracks_of_the_earliest_official_release() {
     let (mb, lb) = (MockServer::start().await, MockServer::start().await);

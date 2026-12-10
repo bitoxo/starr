@@ -179,20 +179,30 @@ pub struct RawSearchWire {
 
 impl RawSearchWire {
     /// Most listened first (ties keep the search order); release groups
-    /// without listens are dropped.
+    /// without listens are dropped (a genre lane).
     pub fn rank_by(&mut self, listens: &std::collections::HashMap<String, u64>) {
-        let count = |rg: &serde_json::Value| {
-            rg.get("id")
-                .and_then(serde_json::Value::as_str)
-                .and_then(|id| listens.get(id))
-                .copied()
-                .unwrap_or(0)
-        };
-        self.release_groups.retain(|rg| count(rg) > 0);
-        self.release_groups
-            .sort_by_cached_key(|rg| std::cmp::Reverse(count(rg)));
+        self.release_groups.retain(|rg| listens_of(rg, listens) > 0);
+        self.order_by(listens);
         self.count = self.release_groups.len() as u64;
     }
+
+    /// Most listened first; ties and release groups without listens keep
+    /// the search order behind them. Nothing is dropped and the search's
+    /// count stays (an album search page).
+    pub fn order_by(&mut self, listens: &std::collections::HashMap<String, u64>) {
+        // A stable sort: equal counts keep their order.
+        self.release_groups
+            .sort_by_cached_key(|rg| std::cmp::Reverse(listens_of(rg, listens)));
+    }
+}
+
+/// The listens of a raw release group (0 when unknown).
+fn listens_of(rg: &serde_json::Value, listens: &std::collections::HashMap<String, u64>) -> u64 {
+    rg.get("id")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|id| listens.get(id))
+        .copied()
+        .unwrap_or(0)
 }
 
 /// One entry of `POST /1/popularity/release-group` (`ListenBrainz`, seen

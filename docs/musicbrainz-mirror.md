@@ -7,12 +7,12 @@ Starr gets albums, artists and discographies from MusicBrainz. The public server
 | Service | Host | What for |
 |---|---|---|
 | MusicBrainz | `musicbrainz.org`, or your mirror | Search, album and artist details, discographies, genre lanes on Discover |
-| ListenBrainz | `api.listenbrainz.org` | The Trending, Popular and Fresh releases lanes, the order of the genre lanes by listens, and the listen counts on artist pages (the "Most played" order); it receives only MusicBrainz IDs |
+| ListenBrainz | `api.listenbrainz.org` | The Trending, Popular and Fresh releases lanes, the order of the genre lanes and of album search results by listens, and the listen counts on artist pages (the "Most played" order); it receives only MusicBrainz IDs |
 | Cover Art Archive | `coverartarchive.org`, `archive.org` and its storage hosts | Album covers, through Starr's image proxy; the covers of the music lanes are also fetched ahead in the background |
 | Your Lidarr | the URL you enter | Album requests |
 | Your Navidrome, Jellyfin or Emby | the URLs you enter | What you already have, "Open in" |
 
-Every request carries Starr's User-Agent, `Starr/<version> ( https://github.com/bitoxo/starr )`, and nothing about you or your members. A mirror replaces only the first row: ListenBrainz and the Cover Art Archive stay public and keep their limits, so with a mirror they become the slowest part.
+Every request carries Starr's User-Agent, `Starr/<version> ( https://github.com/bitoxo/starr )`, and nothing about you or your members. A mirror replaces only the first row: ListenBrainz and the Cover Art Archive stay public and keep their limits, so with a mirror they become the slowest part. Album searches also stay in contact with ListenBrainz: the MusicBrainz IDs of the albums your mirror found (never the search text) go there once per new search, to order the results.
 
 ## What a mirror costs
 

@@ -49,3 +49,11 @@ three entries with made-up counts and cover ids: OK Computer, A Moon Shaped
 Pool under an upper-case MBID (made canonical), and a made-up live bootleg
 typed "Album" that is not in the MusicBrainz default view and is dropped.
 The live read listed no release group without listens.
+
+Addition for the album search order (2026-12-10):
+`listenbrainz/popularity_release_group_search.json` is `POST
+/1/popularity/release-group` for a made-up album search of five release
+groups, in the shape of one live read (2026-12-10, keyless, Starr's
+User-Agent): a bare array with one object per requested MBID, in request
+order, `null` counts for an MBID ListenBrainz does not know. MBIDs and
+counts are made up: two ties, one unknown and one with 0 listens.
