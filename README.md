@@ -22,7 +22,7 @@
 </p>
 
 > [!NOTE]
-> Starr 0.6.1 is young and pre-1.0 (GPL-3.0-or-later): one maintainer, first commit in November 2026, running against my own production stack. 1.0 comes once it has run stably in real installs for a while.
+> Starr 0.7.0 is young and pre-1.0 (GPL-3.0-or-later): one maintainer, first commit in November 2026, running against my own production stack. 1.0 comes once it has run stably in real installs for a while.
 
 ![Discover in Starr: a full-width hero with this week's top 10, and rows of covers below](docs/images/discover.webp)
 
@@ -91,7 +91,7 @@ services:
 2. `docker compose up -d`, then copy the one-time `SETUP TOKEN` from `docker logs starr`.
 3. Open that address and create the first admin. The admin inbox walks you through the rest: connect services (you need a free TMDB API read access token), switch on a category, turn on TOTP, invite members.
 
-Images: `ghcr.io/bitoxo/starr:0.6.1`, `:0.6` or `:latest`. Every environment variable is in [configuration](docs/configuration.md).
+Images: `ghcr.io/bitoxo/starr:0.7.0`, `:0.7` or `:latest`. Every environment variable is in [configuration](docs/configuration.md).
 
 ## Running it
 
@@ -169,7 +169,7 @@ To restore a `.backup` file: stop Starr, put it in place as `starr.db` owned by 
 
 Pull and restart; migrations run at start-up. Before migrating, Starr copies the database to `/config/backups` (newest five kept, database only, no key files).
 
-A release `vX.Y.Z` publishes `X.Y.Z`, `X.Y` and `latest`; a pre-release like `v0.6.0-rc.1` publishes only `0.6.0-rc.1`. Pin `:0.6.1` or `:0.6` to update by hand. The [changelog](CHANGELOG.md) lists what changed.
+A release `vX.Y.Z` publishes `X.Y.Z`, `X.Y` and `latest`; a pre-release like `v0.6.0-rc.1` publishes only `0.6.0-rc.1`. Pin `:0.7.0` or `:0.7` to update by hand. The [changelog](CHANGELOG.md) lists what changed.
 
 A release only adds to the schema; removals wait at least one release. CI starts the previous release on the new schema and checks it serves login, so rolling back one release is switching the tag back. Further back: restore from `/config/backups`.
 
@@ -180,11 +180,11 @@ A release only adds to the schema; removals wait at least one release. CI starts
 
 ```sh
 git clone https://github.com/bitoxo/starr.git && cd starr
-git checkout v0.6.1               # a release tag; leave out to build main
-docker build -t starr:0.6.1 .
+git checkout v0.7.0               # a release tag; leave out to build main
+docker build -t starr:0.7.0 .
 ```
 
-Then use `image: starr:0.6.1`. Expect a few minutes and several GB of build cache (`docker builder prune`). A build from `main` reports the last release's version, so name the commit in bug reports.
+Then use `image: starr:0.7.0`. Expect a few minutes and several GB of build cache (`docker builder prune`). A build from `main` reports the last release's version, so name the commit in bug reports.
 
 </details>
 
@@ -252,7 +252,7 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 
 **Locked out?** `docker exec -it starr starr admin recover <username>` (split setup: `starr-web`) prints a set-password link valid for 7 days; the old password works until it's used. `--reset-totp` also turns TOTP off and ends all sessions; `--create` with a new name makes a fresh admin (removed admins stay removed). Every recovery lands in the audit log.
 
-**Music pages are slow.** The public MusicBrainz server allows about one request per second, and Starr keeps to it, so uncached artist pages and searches take a few seconds. With your own MusicBrainz mirror Starr lifts that limit: [Faster music with your own MusicBrainz mirror](docs/musicbrainz-mirror.md), which also lists every service Starr contacts for music.
+**Music pages are slow.** The public MusicBrainz server allows about one request per second, and Starr keeps to it, so an artist page or search nobody opened before takes a second or two (repeat visits and the Discover lanes come from Starr's cache). With your own MusicBrainz mirror Starr lifts that limit: [Faster music with your own MusicBrainz mirror](docs/musicbrainz-mirror.md), which also lists every service Starr contacts for music.
 
 **An album I have looks requestable.** Music availability matches by MusicBrainz ID. Untagged albums aren't recognised; Lidarr with "Write Audio Tags" tags them.
 
@@ -265,7 +265,7 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 <details>
 <summary><a id="roadmap"></a><b>Roadmap</b>: what you vote for</summary>
 
-New in 0.6.0: **podcast requests through [Audiobookshelf](https://github.com/bitoxo/starr/issues/12)**, with its libraries and accounts. Audiobook requests follow once a stable audiobook download source exists; until then audiobooks get accounts and availability.
+New in 0.7.0: **[faster music](https://github.com/bitoxo/starr/issues/58)**: artist pages show albums and EPs first and open at once on repeat visits, search and artist pages can order by ListenBrainz listens, the Discover lanes and their covers are prepared in the background, and your own MusicBrainz mirror lifts the throttle. Since 0.6.0: podcast requests through [Audiobookshelf](https://github.com/bitoxo/starr/issues/12); audiobook requests follow once a stable audiobook download source exists.
 
 Next, in the order you vote for them: more UI languages · request quotas · more personal settings · "Open in" your own app (Infuse, Arpeggi, …) · quick trailers · kids accounts · a richer listening profile · your own logo and colours · announcements to members · a nerd corner with uptimes and read-only SQL · a second music metadata source · an iOS app · opt-in AI: requests from listening history, a monthly "new for you" letter.
 
