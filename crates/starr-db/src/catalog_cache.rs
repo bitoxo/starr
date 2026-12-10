@@ -1,13 +1,14 @@
 //! Catalog response cache: response bodies of metadata services per
 //! instance and request, with an expiry the adapter kit derives from
-//! `Cache-Control` (at most six months, TMDB terms).
+//! `Cache-Control` (at most six months, TMDB terms), and when each was
+//! fetched (read with the body's age for stale-while-revalidate).
 
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 
 use crate::jobs::delta;
-use crate::{Database, DbError, ts};
+use crate::{Database, DbError, parse_ts, ts};
 
 impl Database {
     /// The cached body of `request` for instance `instance_id`, if it has
@@ -28,6 +29,31 @@ impl Database {
         .fetch_optional(self.pool())
         .await?;
         Ok(row.map(|(body,)| body))
+    }
+
+    /// [`Self::catalog_cache_get`] with the body's age at `now` (since it
+    /// was stored; zero if the clock went back), for reads that decide
+    /// freshness by `fetched_at` themselves (stale-while-revalidate).
+    pub async fn catalog_cache_get_aged(
+        &self,
+        instance_id: i64,
+        request: &str,
+        now: DateTime<Utc>,
+    ) -> Result<Option<(Vec<u8>, Duration)>, DbError> {
+        let row: Option<(Vec<u8>, String)> = sqlx::query_as(
+            "SELECT body, fetched_at FROM catalog_cache
+             WHERE service_instance_id = ?1 AND request = ?2 AND expires_at > ?3",
+        )
+        .bind(instance_id)
+        .bind(request)
+        .bind(ts(now))
+        .fetch_optional(self.pool())
+        .await?;
+        row.map(|(body, fetched_at)| {
+            let age = (now - parse_ts(&fetched_at)?).to_std().unwrap_or_default();
+            Ok((body, age))
+        })
+        .transpose()
     }
 
     /// Store (or replace) the body of `request`, valid for `ttl` from `now`.
@@ -148,6 +174,36 @@ mod tests {
             db.catalog_cache_get(id + 1, "3/movie/1?language=en-US", t0())
                 .await
                 .unwrap(),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn an_aged_read_tells_how_old_a_body_is_until_it_expires() {
+        let db = Database::open_in_memory().await.unwrap();
+        let id = tmdb(&db).await;
+        db.catalog_cache_put(id, "swr:a", b"v1", t0(), Duration::from_hours(30 * 24))
+            .await
+            .unwrap();
+        let aged = |at| db.catalog_cache_get_aged(id, "swr:a", at);
+        assert_eq!(
+            aged(t0()).await.unwrap(),
+            Some((b"v1".to_vec(), Duration::ZERO))
+        );
+        // Older than a day: still served, with its age.
+        assert_eq!(
+            aged(t0() + TimeDelta::hours(36)).await.unwrap(),
+            Some((b"v1".to_vec(), Duration::from_hours(36)))
+        );
+        // A clock that went back reads as age zero, not as an error.
+        assert_eq!(
+            aged(t0() - TimeDelta::minutes(5)).await.unwrap(),
+            Some((b"v1".to_vec(), Duration::ZERO))
+        );
+        // Expired at the retention, like any read.
+        assert_eq!(aged(t0() + TimeDelta::days(30)).await.unwrap(), None);
+        assert_eq!(
+            db.catalog_cache_get_aged(id, "swr:b", t0()).await.unwrap(),
             None
         );
     }

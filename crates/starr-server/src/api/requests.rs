@@ -54,7 +54,7 @@ use super::notifications;
 use super::privacy;
 use crate::AppState;
 use crate::auth::{AdminSession, MemberSession, Session};
-use starr_worker::catalog::Discography;
+use starr_worker::catalog::{Discography, DiscographyRead};
 
 /// Language of recorded titles (English in v1).
 const LANGUAGE: &str = "en-US";
@@ -599,7 +599,12 @@ pub(crate) async fn record_title(
     let details = if kind == MediaKind::Artist {
         let relevance = super::music::music_relevance(&role);
         catalog
-            .artist(title, Discography::Relevant(&relevance), LANGUAGE)
+            .artist(
+                title,
+                Discography::Relevant(&relevance),
+                DiscographyRead::ServeStale,
+                LANGUAGE,
+            )
             .await
     } else {
         catalog.details(title, LANGUAGE).await

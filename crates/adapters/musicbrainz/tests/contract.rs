@@ -28,10 +28,12 @@ use std::time::{Duration, Instant};
 use chrono::NaiveDate;
 use secrecy::SecretString;
 use starr_adapter_kit::{ClientOptions, Endpoint, ResponseCache, ServiceClient};
+use starr_adapter_musicbrainz::DiscographyRead::{FreshOnly, ServeStale};
 use starr_adapter_musicbrainz::covers::CoverArchive;
 use starr_adapter_musicbrainz::{
-    AUTH, DESCRIPTOR, GENRE_LANE_CACHE, GENRES, MusicBrainz, RATE_LIMIT, add_listens,
-    client_options, listenbrainz_client,
+    AUTH, DESCRIPTOR, DISCOGRAPHY_CACHE, DISCOGRAPHY_FRESH, DISCOGRAPHY_KEY_PREFIX,
+    GENRE_LANE_CACHE, GENRES, MusicBrainz, RATE_LIMIT, add_listens, client_options,
+    listenbrainz_client,
 };
 use starr_core::adapters::{AdapterError, Probe, RateLimit, Version};
 use starr_core::catalog::{
@@ -157,12 +159,53 @@ async fn assert_only_starr_identifies(server: &MockServer) {
     }
 }
 
+/// Bodies with their lifetime, and how old the bodies under a key prefix
+/// read ([`MemoryCache::age`]; new bodies are zero old).
 #[derive(Debug, Default)]
-struct MemoryCache(Mutex<HashMap<String, (Vec<u8>, Duration)>>);
+struct MemoryCache(
+    Mutex<HashMap<String, (Vec<u8>, Duration)>>,
+    Mutex<Vec<(String, Duration)>>,
+);
+
+impl MemoryCache {
+    /// From now on, bodies under keys starting with `prefix` read as
+    /// `age` old (and as expired once that reaches their lifetime).
+    fn age(&self, prefix: &str, age: Duration) {
+        self.1.lock().unwrap().push((prefix.to_owned(), age));
+    }
+
+    fn age_of(&self, key: &str) -> Duration {
+        self.1
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|(prefix, _)| key.starts_with(prefix.as_str()))
+            .map_or(Duration::ZERO, |(_, age)| *age)
+    }
+}
 
 impl ResponseCache for MemoryCache {
     fn get<'a>(&'a self, key: &'a str) -> starr_adapter_kit::BoxFuture<'a, Option<Vec<u8>>> {
         let hit = self.0.lock().unwrap().get(key).map(|(b, _)| b.clone());
+        Box::pin(async move { hit })
+    }
+
+    fn get_with_age<'a>(
+        &'a self,
+        key: &'a str,
+    ) -> starr_adapter_kit::BoxFuture<'a, Option<starr_adapter_kit::AgedBody>> {
+        let age = self.age_of(key);
+        let hit = self
+            .0
+            .lock()
+            .unwrap()
+            .get(key)
+            .filter(|(_, ttl)| age < *ttl)
+            .map(|(body, _)| starr_adapter_kit::AgedBody {
+                body: body.clone(),
+                age,
+            });
         Box::pin(async move { hit })
     }
 
@@ -172,6 +215,11 @@ impl ResponseCache for MemoryCache {
         body: &'a [u8],
         ttl: Duration,
     ) -> starr_adapter_kit::BoxFuture<'a, ()> {
+        // A stored body is new again.
+        self.1
+            .lock()
+            .unwrap()
+            .push((key.to_owned(), Duration::ZERO));
         self.0
             .lock()
             .unwrap()
@@ -793,7 +841,7 @@ async fn the_default_view_is_one_search_built_from_the_relevance() {
         .mount(&mb)
         .await;
     let details = adapter(&mb, &lb)
-        .artist_default_view(&artist(RADIOHEAD), &Relevance::music_default())
+        .artist_default_view(&artist(RADIOHEAD), &Relevance::music_default(), ServeStale)
         .await
         .unwrap();
     assert_eq!(details.entry.title, "Radiohead");
@@ -858,7 +906,7 @@ async fn the_default_view_pages_up_to_the_cap_and_keeps_only_what_the_relevance_
         .mount(&mb)
         .await;
     let details = adapter(&mb, &lb)
-        .artist_default_view(&artist(RADIOHEAD), &Relevance::music_default())
+        .artist_default_view(&artist(RADIOHEAD), &Relevance::music_default(), ServeStale)
         .await
         .unwrap();
     let mut ids: Vec<String> = details.albums().map(|e| e.item.id.clone()).collect();
@@ -866,11 +914,14 @@ async fn the_default_view_pages_up_to_the_cap_and_keeps_only_what_the_relevance_
     assert_eq!(ids, [a, b, c]);
 }
 
-/// The default view and "show all" are cached under their own keys: the
-/// search's key is new (a rolled-back release never asks for it), the
-/// browse keeps the key it always had.
+/// The default view and "show all" are cached under their own keys, kept
+/// a month and fresh for a day. Both keys carry a marker that 0.6.x never
+/// asks for: 0.6.x reads a cached body until it expires, so a rolled-back
+/// binary must never find these month-long entries under the keys it
+/// reads (the browse's 0.6.x key, and the unmarked default-view search an
+/// unreleased build read).
 #[tokio::test]
-async fn the_default_view_and_show_all_have_distinct_cache_keys() {
+async fn the_default_view_and_show_all_have_distinct_marked_cache_keys() {
     let (mb, lb) = (MockServer::start().await, MockServer::start().await);
     ws(&format!("artist/{RADIOHEAD}"))
         .respond_with(json("ws2/artist_radiohead.json"))
@@ -905,24 +956,32 @@ async fn the_default_view_and_show_all_have_distinct_cache_keys() {
             .lock()
             .unwrap()
             .keys()
-            .filter(|k| k.starts_with("ws/2/release-group?"))
+            .filter(|k| k.contains("ws/2/release-group?"))
             .cloned()
             .collect();
         keys.sort();
         keys
     };
     for _ in 0..2 {
-        a.artist_default_view(&artist(RADIOHEAD), &Relevance::music_default())
+        a.artist_default_view(&artist(RADIOHEAD), &Relevance::music_default(), ServeStale)
             .await
             .unwrap();
     }
     let default_view = keys(&cache);
-    assert_eq!(default_view.len(), 1, "{default_view:?}");
-    assert!(default_view[0].contains("query=arid"), "{default_view:?}");
-    assert!(!default_view[0].contains("artist="), "{default_view:?}");
-    // "Show all": the browse pages, under the keys 0.6.0 used.
+    let search = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("query", DEFAULT_VIEW_QUERY)
+        .finish();
+    assert_eq!(
+        default_view,
+        [format!(
+            "{DISCOGRAPHY_KEY_PREFIX}ws/2/release-group?{search}&limit=100&offset=0&fmt=json"
+        )]
+    );
+    // "Show all": the browse pages, read the same way.
     for _ in 0..2 {
-        a.details(&artist(RADIOHEAD), "en-US").await.unwrap();
+        a.artist_discography(&artist(RADIOHEAD), ServeStale)
+            .await
+            .unwrap();
     }
     let all: Vec<String> = keys(&cache)
         .into_iter()
@@ -931,10 +990,293 @@ async fn the_default_view_and_show_all_have_distinct_cache_keys() {
     assert_eq!(
         all,
         [
-            format!("ws/2/release-group?artist={RADIOHEAD}&limit=100&offset=0&fmt=json"),
-            format!("ws/2/release-group?artist={RADIOHEAD}&limit=100&offset=100&fmt=json"),
+            format!(
+                "{DISCOGRAPHY_KEY_PREFIX}ws/2/release-group?artist={RADIOHEAD}&limit=100&offset=0&fmt=json"
+            ),
+            format!(
+                "{DISCOGRAPHY_KEY_PREFIX}ws/2/release-group?artist={RADIOHEAD}&limit=100&offset=100&fmt=json"
+            ),
         ]
     );
+    // The keys a rolled-back binary reads are never written: 0.6.x's
+    // browse and the unmarked search.
+    let written: Vec<String> = cache.0.lock().unwrap().keys().cloned().collect();
+    for old in [
+        format!("ws/2/release-group?artist={RADIOHEAD}&limit=100&offset=0&fmt=json"),
+        format!("ws/2/release-group?artist={RADIOHEAD}&limit=100&offset=100&fmt=json"),
+        format!("ws/2/release-group?{search}&limit=100&offset=0&fmt=json"),
+    ] {
+        assert!(!written.contains(&old), "{old} in {written:?}");
+    }
+    // Kept a month, fresh for a day; the artist itself stays at 7 days.
+    let ttls: HashMap<&str, Duration> = cache
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(k, (_, ttl))| {
+            let kind = if k.starts_with(DISCOGRAPHY_KEY_PREFIX) {
+                "discography"
+            } else {
+                "artist"
+            };
+            (kind, *ttl)
+        })
+        .collect();
+    assert_eq!(ttls["discography"], Duration::from_hours(30 * 24));
+    assert_eq!(DISCOGRAPHY_CACHE.min_ttl, DISCOGRAPHY_CACHE.max_ttl);
+    assert_eq!(DISCOGRAPHY_CACHE.max_ttl, Duration::from_hours(30 * 24));
+    assert_eq!(DISCOGRAPHY_FRESH, Duration::from_hours(24));
+    assert_eq!(ttls["artist"], Duration::from_hours(7 * 24));
+}
+
+/// Radiohead's default view as `MusicBrainz` answers it a day later: one
+/// new album.
+fn default_view_a_day_later() -> ResponseTemplate {
+    search_page(
+        1,
+        0,
+        &[(
+            "bbbbbbbb-0000-4000-8000-000000000001",
+            "Brand New",
+            "Album",
+            &[],
+        )],
+    )
+}
+
+/// The `MusicBrainz` requests a fake received for the default-view search.
+async fn searches(mb: &MockServer) -> usize {
+    mb.received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.query().is_some_and(|q| q.contains("query=arid")))
+        .count()
+}
+
+/// Wait until the searches reach `want` (a background refresh), then a
+/// little longer, so a second refresh would show.
+async fn settles_at(mb: &MockServer, want: usize) -> usize {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while searches(mb).await < want && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    searches(mb).await
+}
+
+/// Wait until every discography page in `cache` was stored again since
+/// it was aged (a background refresh finished).
+async fn refreshed(cache: &MemoryCache) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let keys: Vec<String> = cache.0.lock().unwrap().keys().cloned().collect();
+        if keys
+            .iter()
+            .filter(|k| k.starts_with(DISCOGRAPHY_KEY_PREFIX))
+            .all(|k| cache.age_of(k) == Duration::ZERO)
+        {
+            return;
+        }
+        assert!(Instant::now() < deadline, "never refreshed");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// A warm default view (one search) whose answer changes afterwards.
+async fn warm_default_view(mb: &MockServer, later: ResponseTemplate) {
+    ws(&format!("artist/{RADIOHEAD}"))
+        .respond_with(json("ws2/artist_radiohead.json"))
+        .mount(mb)
+        .await;
+    ws("release-group")
+        .and(query_param("query", DEFAULT_VIEW_QUERY))
+        .respond_with(json("ws2/search_release_group_default_view_radiohead.json"))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(mb)
+        .await;
+    ws("release-group")
+        .and(query_param("query", DEFAULT_VIEW_QUERY))
+        .respond_with(later)
+        .mount(mb)
+        .await;
+}
+
+/// A day-old default view is served at once, without a request, however
+/// many members open the page together; it is refreshed once in the
+/// background, and the next visit shows the refreshed copy.
+#[tokio::test]
+async fn a_stale_default_view_is_served_at_once_and_refreshed_once() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    warm_default_view(
+        &mb,
+        default_view_a_day_later().set_delay(Duration::from_secs(2)),
+    )
+    .await;
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    let (relevance, radiohead) = (Relevance::music_default(), artist(RADIOHEAD));
+    let read = || a.artist_default_view(&radiohead, &relevance, ServeStale);
+    read().await.unwrap();
+    assert_eq!(searches(&mb).await, 1);
+    cache.age(DISCOGRAPHY_KEY_PREFIX, Duration::from_hours(25));
+    let started = Instant::now();
+    let pages = default_views_at_once(&a, 5).await;
+    assert!(
+        started.elapsed() < Duration::from_millis(1500),
+        "waited for the refresh: {:?}",
+        started.elapsed()
+    );
+    for page in pages {
+        let page = page.unwrap();
+        let titles = titles(&page.albums().cloned().collect::<Vec<_>>())
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        assert!(titles.contains(&"OK Computer".to_owned()), "{titles:?}");
+    }
+    refreshed(&cache).await;
+    assert_eq!(settles_at(&mb, 2).await, 2, "one refresh for five readers");
+    // The refreshed copy is fresh: the next visit shows it, no request.
+    let page = read().await.unwrap();
+    assert_eq!(
+        titles(&page.albums().cloned().collect::<Vec<_>>()),
+        ["Brand New"]
+    );
+    assert_eq!(searches(&mb).await, 2);
+}
+
+/// A refresh that fails keeps the stale copy: the page still answers from
+/// it (and tries again in the background).
+#[tokio::test]
+async fn a_failed_refresh_keeps_the_stale_copy() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    warm_default_view(&mb, ResponseTemplate::new(500)).await;
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    let (relevance, radiohead) = (Relevance::music_default(), artist(RADIOHEAD));
+    let read = || a.artist_default_view(&radiohead, &relevance, ServeStale);
+    read().await.unwrap();
+    cache.age(DISCOGRAPHY_KEY_PREFIX, Duration::from_hours(25));
+    for refreshes in [2, 3] {
+        let page = read().await.unwrap();
+        assert_eq!(page.albums().count(), 4);
+        assert_eq!(settles_at(&mb, refreshes).await, refreshes);
+    }
+}
+
+/// `follows.check` reads only a fresh copy: a day-old one is fetched again
+/// before it answers (and replaces the stored copy); a fresh one costs
+/// nothing. No background refresh.
+#[tokio::test]
+async fn follows_read_only_a_fresh_default_view() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    warm_default_view(&mb, default_view_a_day_later()).await;
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    let (relevance, radiohead) = (Relevance::music_default(), artist(RADIOHEAD));
+    let read = |how| a.artist_default_view(&radiohead, &relevance, how);
+    read(ServeStale).await.unwrap();
+    read(FreshOnly).await.unwrap();
+    assert_eq!(searches(&mb).await, 1, "fresh: from the cache");
+    cache.age(DISCOGRAPHY_KEY_PREFIX, Duration::from_hours(25));
+    let page = read(FreshOnly).await.unwrap();
+    assert_eq!(
+        titles(&page.albums().cloned().collect::<Vec<_>>()),
+        ["Brand New"]
+    );
+    assert_eq!(settles_at(&mb, 2).await, 2);
+    // Stored fresh again: the web reads it without a request.
+    let page = read(ServeStale).await.unwrap();
+    assert_eq!(page.albums().count(), 1);
+    assert_eq!(settles_at(&mb, 2).await, 2);
+}
+
+/// A copy past the month's retention is not served: fetched at once.
+#[tokio::test]
+async fn a_default_view_past_its_retention_is_fetched_at_once() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    warm_default_view(&mb, default_view_a_day_later()).await;
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    let (relevance, radiohead) = (Relevance::music_default(), artist(RADIOHEAD));
+    let read = || a.artist_default_view(&radiohead, &relevance, ServeStale);
+    read().await.unwrap();
+    cache.age(DISCOGRAPHY_KEY_PREFIX, Duration::from_hours(30 * 24));
+    let page = read().await.unwrap();
+    assert_eq!(
+        titles(&page.albums().cloned().collect::<Vec<_>>()),
+        ["Brand New"]
+    );
+    assert_eq!(settles_at(&mb, 2).await, 2);
+}
+
+/// "Show all" is served stale and refreshed the same way: every browse
+/// page once.
+#[tokio::test]
+async fn a_stale_show_all_is_served_at_once_and_refreshed_once() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws(&format!("artist/{RADIOHEAD}"))
+        .respond_with(json("ws2/artist_radiohead.json"))
+        .mount(&mb)
+        .await;
+    for (offset, file) in [
+        ("0", "ws2/browse_radiohead_offset0.json"),
+        ("100", "ws2/browse_radiohead_offset100.json"),
+    ] {
+        ws("release-group")
+            .and(query_param("artist", RADIOHEAD))
+            .and(query_param("offset", offset))
+            .respond_with(json(file))
+            .mount(&mb)
+            .await;
+    }
+    let browses = || async {
+        mb.received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.query().is_some_and(|q| q.contains("artist=")))
+            .count()
+    };
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    a.artist_discography(&artist(RADIOHEAD), ServeStale)
+        .await
+        .unwrap();
+    assert_eq!(browses().await, 2);
+    cache.age(DISCOGRAPHY_KEY_PREFIX, Duration::from_hours(25));
+    let mut set = tokio::task::JoinSet::new();
+    for _ in 0..3 {
+        let a = a.clone();
+        set.spawn(async move { a.artist_discography(&artist(RADIOHEAD), ServeStale).await });
+    }
+    let pages = set.join_all().await;
+    for page in pages {
+        assert_eq!(page.unwrap().albums().count(), 6);
+    }
+    refreshed(&cache).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(browses().await, 4, "both pages refreshed once");
+}
+
+/// `n` reads of `a`'s default view at once (members opening the page
+/// together).
+async fn default_views_at_once(
+    a: &MusicBrainz,
+    n: usize,
+) -> Vec<Result<starr_core::catalog::CatalogDetails, AdapterError>> {
+    let mut set = tokio::task::JoinSet::new();
+    for _ in 0..n {
+        let a = a.clone();
+        set.spawn(async move {
+            a.artist_default_view(&artist(RADIOHEAD), &Relevance::music_default(), ServeStale)
+                .await
+        });
+    }
+    set.join_all().await
 }
 
 #[tokio::test]
@@ -948,7 +1290,7 @@ async fn the_default_view_takes_only_valid_artist_ids() {
         artist(&RADIOHEAD.to_uppercase()),
     ] {
         assert!(matches!(
-            a.artist_default_view(&bad, &relevance).await,
+            a.artist_default_view(&bad, &relevance, ServeStale).await,
             Err(AdapterError::NotFound(_))
         ));
     }
@@ -1632,7 +1974,7 @@ async fn listens_join_the_default_view_by_release_group() {
         .await;
     let a = adapter(&mb, &lb);
     let mut details = a
-        .artist_default_view(&artist(RADIOHEAD), &Relevance::music_default())
+        .artist_default_view(&artist(RADIOHEAD), &Relevance::music_default(), ServeStale)
         .await
         .unwrap();
     let listens = a.artist_listens(&artist(RADIOHEAD)).await.unwrap();
