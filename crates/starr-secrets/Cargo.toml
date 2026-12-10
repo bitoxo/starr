@@ -11,6 +11,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-age = "0.12.1"
+age = { version = "0.13.0", default-features = false, features = ["legacy"] }
 secrecy = "0.10"
 thiserror = "2"

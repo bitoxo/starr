@@ -8,10 +8,7 @@ all-features = true
 # Each accepted advisory names why it does not affect Starr; revisit on every
 # dependency update. Mirrored in .cargo/audit.toml for `cargo audit`.
 ignore = [
-    { id = "RUSTSEC-2026-0459", reason = "bundled SQLite WAL read needs an attacker-written -wal file in /config; sqlx 0.9 pins libsqlite3-sys < 0.38, upgrade when sqlx allows" },
-    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint timing in age's P-256/plugin recipients; Starr uses X25519 identities only, no fixed age release yet" },
-    { id = "RUSTSEC-2026-0374", reason = "basic-toml unmaintained; build-time only (age -> i18n-embed-fl proc-macro), no runtime input" },
-    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1 AVX-512 bug needs a nightly build on an AVX-512 x86_64 CPU; Starr builds on stable and age uses only x25519 x-only multiplication, which is unaffected. The fix needs age 0.13, which deprecates X25519 recipients" },
+    { id = "RUSTSEC-2026-0374", reason = "basic-toml unmaintained; build-time only (age -> i18n-embed-fl -> i18n-config proc-macro), no runtime input, still in age 0.13" },
     { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no maintained release to move to; no known vulnerability, replacing it with time or jiff touches sqlx and every crate that stores timestamps" },
 ]
 
