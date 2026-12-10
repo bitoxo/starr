@@ -2,7 +2,9 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
-## Unreleased
+## 0.7.0 — 2026-12-10 · Faster music
+
+For admins: music pages get quicker without anything to switch on. An artist page asks MusicBrainz once for the albums and EPs of your music category (everything else behind "Show all releases") and opens at once on repeat visits, refreshing in the background; album searches and artist pages can be ordered by ListenBrainz listens; the Discover music lanes and their covers are prepared by the twice-daily background refresh. Only MusicBrainz IDs go to ListenBrainz, never search text or member data. If you run your own MusicBrainz mirror, Starr now lifts the one-request-per-second throttle for it; see the new mirror guide. No database migration; 0.6.1 still runs on the same data if you need to roll back.
 
 ### Added
 - Artist pages can order each group by "Most played": Starr reads the artist's listen counts from ListenBrainz (one request, sent alongside the MusicBrainz ones with only the artist's MusicBrainz ID, cached for a day) and, in that order, shows the plays beside the year. If ListenBrainz is slow or down, the page waits at most two seconds for them and then appears without them. `GET /api/v1/artists/{id}` returns `listens` per album (`null` when unknown).
