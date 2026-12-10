@@ -21,7 +21,7 @@ MetaBrainz publishes the official setup as [musicbrainz-docker](https://github.c
 - with search indexes: 16 CPU threads, 16 GB RAM, 350 GB disk
 - without search indexes: 2 threads, 4 GB RAM, 100 GB disk
 
-Starr needs the search indexes: album and artist search and the genre lanes use MusicBrainz's search. Keeping the database current needs a MetaBrainz access token for replication (by default once a day). Search indexes are not part of replication; the README describes live indexing as not stable yet, so rebuild the indexes now and then or newer albums show up late in Starr's search. Check the README for the current numbers and steps before you size a machine.
+Starr needs the search indexes: album and artist search, the genre lanes, artist pages (the albums and EPs shown first) and the daily check of followed artists use MusicBrainz's search. Keeping the database current needs a MetaBrainz access token for replication (by default once a day). Search indexes are not part of replication; the README describes live indexing as not stable yet, so rebuild the indexes now and then or newer albums show up late in Starr's search, on artist pages and for followed artists. Check the README for the current numbers and steps before you size a machine.
 
 ## Point Starr at it
 

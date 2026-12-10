@@ -22,7 +22,7 @@ use starr_adapter_tmdb::Tmdb;
 use starr_core::adapters::{AdapterDescriptor, AdapterError, Probe, ProbeReport, SecretClass};
 use starr_core::catalog::{
     Catalog, CatalogConfiguration, CatalogDetails, CatalogEntry, CatalogRef, ListQuery, MediaKind,
-    Page, SearchQuery, WatchProvider,
+    Page, Relevance, SearchQuery, WatchProvider,
 };
 use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem};
 use starr_core::members::Category;
@@ -201,6 +201,35 @@ impl Catalog for AnyCatalog {
             Self::MusicBrainz(c) => c.details(item, language).await,
             Self::StashDb(c) => c.details(item, language).await,
             Self::Itunes(c) => c.details(item, language).await,
+        }
+    }
+}
+
+/// Which of an artist's albums [`AnyCatalog::artist`] reads.
+#[derive(Debug, Clone, Copy)]
+pub enum Discography<'a> {
+    /// The albums the relevance admits: the artist page's default view
+    /// and what `follows.check` reads (`MusicBrainz`: one search).
+    Relevant(&'a Relevance),
+    /// The whole discography as far as the catalog reads it ("Show all";
+    /// `MusicBrainz`: up to three browse pages).
+    All,
+}
+
+impl AnyCatalog {
+    /// Artist `item` with the albums `discography` names. Catalogs without
+    /// a cheaper read for the relevant albums answer with their details.
+    pub async fn artist(
+        &self,
+        item: &CatalogRef,
+        discography: Discography<'_>,
+        language: &str,
+    ) -> Result<CatalogDetails, AdapterError> {
+        match (self, discography) {
+            (Self::MusicBrainz(c), Discography::Relevant(relevance)) => {
+                c.artist_default_view(item, relevance).await
+            }
+            (_, Discography::Relevant(_) | Discography::All) => self.details(item, language).await,
         }
     }
 }

@@ -481,6 +481,217 @@ async fn artist_details_page_through_the_discography_and_pick_the_newest_album_c
     );
 }
 
+/// The relevance-built search of Radiohead's default view (album and EP,
+/// no secondary types).
+const DEFAULT_VIEW_QUERY: &str = "arid:a74b1b7f-71a5-4011-9441-d0b5e4122711 AND (primarytype:album OR primarytype:ep) NOT secondarytype:*";
+
+/// A release group of a search page: id, title, primary and secondary
+/// types.
+type Group<'a> = (&'a str, &'a str, &'a str, &'a [&'a str]);
+
+/// A search page of release groups as `MusicBrainz` answers it.
+fn search_page(count: usize, offset: usize, groups: &[Group<'_>]) -> ResponseTemplate {
+    let groups: Vec<serde_json::Value> = groups
+        .iter()
+        .map(|(id, title, primary, secondary)| {
+            serde_json::json!({
+                "id": id, "score": "100", "title": title, "primary-type": primary,
+                "secondary-types": secondary, "first-release-date": "2001",
+            })
+        })
+        .collect();
+    ResponseTemplate::new(200).set_body_json(serde_json::json!({
+        "count": count, "offset": offset, "release-groups": groups,
+    }))
+}
+
+/// The artist page's default view costs the artist lookup and one search
+/// built from the relevance, never the unfiltered browse.
+#[tokio::test]
+async fn the_default_view_is_one_search_built_from_the_relevance() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws(&format!("artist/{RADIOHEAD}"))
+        .respond_with(json("ws2/artist_radiohead.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    ws("release-group")
+        .and(query_param("query", DEFAULT_VIEW_QUERY))
+        .and(query_param("limit", "100"))
+        .and(query_param("offset", "0"))
+        .respond_with(json("ws2/search_release_group_default_view_radiohead.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    ws("release-group")
+        .and(query_param("artist", RADIOHEAD))
+        .respond_with(json("ws2/browse_radiohead_offset0.json"))
+        .expect(0)
+        .mount(&mb)
+        .await;
+    let details = adapter(&mb, &lb)
+        .artist_default_view(&artist(RADIOHEAD), &Relevance::music_default())
+        .await
+        .unwrap();
+    assert_eq!(details.entry.title, "Radiohead");
+    assert_eq!(details.genres.len(), 3);
+    let albums: Vec<_> = details.albums().cloned().collect();
+    // Newest first, undated last; the artist is known, as in the browse.
+    assert_eq!(
+        titles(&albums),
+        [
+            "Next Album",
+            "A Moon Shaped Pool",
+            "OK Computer",
+            "Undated EP"
+        ]
+    );
+    assert_eq!(albums[1].album.as_ref().unwrap().artist_credit, "Radiohead");
+    // The picture: the newest released album or EP.
+    assert_eq!(
+        details.entry.poster.as_deref(),
+        Some("caa:c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f")
+    );
+    assert_eq!(mb.received_requests().await.unwrap().len(), 2);
+    assert_only_starr_identifies(&mb).await;
+}
+
+/// More than 100 relevant release groups: the search is paged at 100 up to
+/// the discography cap of three pages; anything the relevance does not
+/// admit is dropped even if the search returns it, and a release group on
+/// two pages appears once.
+#[tokio::test]
+async fn the_default_view_pages_up_to_the_cap_and_keeps_only_what_the_relevance_admits() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws(&format!("artist/{RADIOHEAD}"))
+        .respond_with(json("ws2/artist_radiohead.json"))
+        .mount(&mb)
+        .await;
+    let a = "aaaaaaaa-0000-4000-8000-000000000001";
+    let b = "aaaaaaaa-0000-4000-8000-000000000002";
+    let c = "aaaaaaaa-0000-4000-8000-000000000003";
+    let live = "aaaaaaaa-0000-4000-8000-000000000004";
+    let pages: [(&str, Vec<Group<'_>>); 3] = [
+        (
+            "0",
+            vec![(a, "A", "Album", &[]), (live, "Live", "Album", &["Live"])],
+        ),
+        ("100", vec![(a, "A", "Album", &[]), (b, "B", "EP", &[])]),
+        ("200", vec![(c, "C", "Album", &[])]),
+    ];
+    for (offset, groups) in pages {
+        ws("release-group")
+            .and(query_param("query", DEFAULT_VIEW_QUERY))
+            .and(query_param("offset", offset))
+            .respond_with(search_page(1000, offset.parse().unwrap(), &groups))
+            .expect(1)
+            .mount(&mb)
+            .await;
+    }
+    ws("release-group")
+        .and(query_param("offset", "300"))
+        .respond_with(search_page(1000, 300, &[]))
+        .expect(0)
+        .mount(&mb)
+        .await;
+    let details = adapter(&mb, &lb)
+        .artist_default_view(&artist(RADIOHEAD), &Relevance::music_default())
+        .await
+        .unwrap();
+    let mut ids: Vec<String> = details.albums().map(|e| e.item.id.clone()).collect();
+    ids.sort();
+    assert_eq!(ids, [a, b, c]);
+}
+
+/// The default view and "show all" are cached under their own keys: the
+/// search's key is new (a rolled-back release never asks for it), the
+/// browse keeps the key it always had.
+#[tokio::test]
+async fn the_default_view_and_show_all_have_distinct_cache_keys() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws(&format!("artist/{RADIOHEAD}"))
+        .respond_with(json("ws2/artist_radiohead.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    ws("release-group")
+        .and(query_param("query", DEFAULT_VIEW_QUERY))
+        .respond_with(json("ws2/search_release_group_default_view_radiohead.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    ws("release-group")
+        .and(query_param("artist", RADIOHEAD))
+        .and(query_param("offset", "0"))
+        .respond_with(json("ws2/browse_radiohead_offset0.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    ws("release-group")
+        .and(query_param("artist", RADIOHEAD))
+        .and(query_param("offset", "100"))
+        .respond_with(json("ws2/browse_radiohead_offset100.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    let keys = |cache: &MemoryCache| -> Vec<String> {
+        let mut keys: Vec<String> = cache
+            .0
+            .lock()
+            .unwrap()
+            .keys()
+            .filter(|k| k.starts_with("ws/2/release-group?"))
+            .cloned()
+            .collect();
+        keys.sort();
+        keys
+    };
+    for _ in 0..2 {
+        a.artist_default_view(&artist(RADIOHEAD), &Relevance::music_default())
+            .await
+            .unwrap();
+    }
+    let default_view = keys(&cache);
+    assert_eq!(default_view.len(), 1, "{default_view:?}");
+    assert!(default_view[0].contains("query=arid"), "{default_view:?}");
+    assert!(!default_view[0].contains("artist="), "{default_view:?}");
+    // "Show all": the browse pages, under the keys 0.6.0 used.
+    for _ in 0..2 {
+        a.details(&artist(RADIOHEAD), "en-US").await.unwrap();
+    }
+    let all: Vec<String> = keys(&cache)
+        .into_iter()
+        .filter(|k| !default_view.contains(k))
+        .collect();
+    assert_eq!(
+        all,
+        [
+            format!("ws/2/release-group?artist={RADIOHEAD}&limit=100&offset=0&fmt=json"),
+            format!("ws/2/release-group?artist={RADIOHEAD}&limit=100&offset=100&fmt=json"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_default_view_takes_only_valid_artist_ids() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    let a = adapter(&mb, &lb);
+    let relevance = Relevance::music_default();
+    for bad in [
+        album(OK_COMPUTER),
+        artist("../artist"),
+        artist(&RADIOHEAD.to_uppercase()),
+    ] {
+        assert!(matches!(
+            a.artist_default_view(&bad, &relevance).await,
+            Err(AdapterError::NotFound(_))
+        ));
+    }
+    assert!(mb.received_requests().await.unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn unknown_and_malformed_ids_are_not_found() {
     let (mb, lb) = (MockServer::start().await, MockServer::start().await);

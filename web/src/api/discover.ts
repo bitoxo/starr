@@ -195,13 +195,27 @@ export function useSeasonEpisodes(seriesId: string, season: number, enabled: boo
   })
 }
 
-/** An artist with their discography and each album's status. */
-export function useArtist(id: string | null) {
+/**
+ * An artist with each album's status: the default view (the category's release types), or with
+ * `all` the whole discography for "Show all", asked for only while `enabled`.
+ */
+export function useArtist(
+  id: string | null,
+  { all = false, enabled = true }: { all?: boolean; enabled?: boolean } = {},
+) {
   return useQuery({
-    queryKey: [...TITLES, 'artist', id],
-    enabled: id !== null,
-    retry: retryUnlessNotFound,
-    queryFn: () => unwrap(api.GET('/api/v1/artists/{id}', { params: { path: { id: id ?? '' } } })),
+    queryKey: all ? [...TITLES, 'artist', id, 'all'] : [...TITLES, 'artist', id],
+    enabled: id !== null && enabled,
+    // "Show all" fails visibly with its own "Try again": the default view stays meanwhile.
+    retry: all ? false : retryUnlessNotFound,
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/artists/{id}', {
+          params: all
+            ? { path: { id: id ?? '' }, query: { all: true } }
+            : { path: { id: id ?? '' } },
+        }),
+      ),
   })
 }
 

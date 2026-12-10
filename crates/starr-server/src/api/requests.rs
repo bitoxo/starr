@@ -54,6 +54,7 @@ use super::notifications;
 use super::privacy;
 use crate::AppState;
 use crate::auth::{AdminSession, MemberSession, Session};
+use starr_worker::catalog::Discography;
 
 /// Language of recorded titles (English in v1).
 const LANGUAGE: &str = "en-US";
@@ -593,10 +594,17 @@ pub(crate) async fn record_title(
         .await?
         .ok_or(ApiError::Conflict("requests.category_not_ready"))?;
     let catalog = open_catalog(state, role.service_instance_id).await?;
-    let details = catalog
-        .details(title, LANGUAGE)
-        .await
-        .map_err(|e| adapter_error(&e))?;
+    // An artist (a follow) is recorded without its albums: the artist
+    // page's default view is the cheapest read, and usually cached.
+    let details = if kind == MediaKind::Artist {
+        let relevance = super::music::music_relevance(&role);
+        catalog
+            .artist(title, Discography::Relevant(&relevance), LANGUAGE)
+            .await
+    } else {
+        catalog.details(title, LANGUAGE).await
+    }
+    .map_err(|e| adapter_error(&e))?;
     let now = state.clock.now();
     if record == Record::IfStale
         && let Some(item) = state

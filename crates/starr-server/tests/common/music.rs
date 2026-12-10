@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use starr_secrets::CatalogTokenKey;
 use starr_server::app;
 use starr_worker::catalog::CatalogAccess;
-use wiremock::matchers::{header, path, query_param};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::matchers::{header, path, query_param, query_param_contains};
+use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 use super::media::{Member, member, put};
 use super::services::{Env, env, patch};
@@ -24,6 +24,99 @@ pub fn fixture(name: &str) -> String {
         env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap()
+}
+
+/// `MusicBrainz`'s release-group search over an artist's discography
+/// (`arid:<mbid>`), as the artist page's default view asks it: the
+/// release groups of the `primarytype:` names asked for (any without one),
+/// without those of an excluded `secondarytype:` (`*`: any), paged by
+/// `limit` and `offset`. Answers in the search shape.
+pub struct DiscographySearch(pub Vec<Value>);
+
+impl DiscographySearch {
+    /// The release groups of the adapter's browse fixtures (Radiohead).
+    pub fn radiohead() -> Self {
+        let mut groups = Vec::new();
+        for file in [
+            "ws2/browse_radiohead_offset0.json",
+            "ws2/browse_radiohead_offset100.json",
+        ] {
+            let page: Value = serde_json::from_str(&fixture(file)).unwrap();
+            groups.extend(page["release-groups"].as_array().unwrap().iter().cloned());
+        }
+        Self(groups)
+    }
+}
+
+impl Respond for DiscographySearch {
+    fn respond(&self, request: &Request) -> ResponseTemplate {
+        let param = |name: &str| {
+            request
+                .url
+                .query_pairs()
+                .find(|(k, _)| k == name)
+                .map_or_else(String::new, |(_, v)| v.into_owned())
+        };
+        let query = param("query");
+        let primary: Vec<String> = query
+            .split("primarytype:")
+            .skip(1)
+            .map(|rest| {
+                rest.chars()
+                    .take_while(char::is_ascii_alphabetic)
+                    .collect::<String>()
+            })
+            .collect();
+        let any_secondary = query.contains("NOT secondarytype:*");
+        let excluded: Vec<String> = query
+            .split("NOT secondarytype:\"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next().map(str::to_owned))
+            .collect();
+        let found: Vec<&Value> = self
+            .0
+            .iter()
+            .filter(|rg| {
+                let kind = rg["primary-type"].as_str().unwrap_or("").to_lowercase();
+                primary.is_empty() || primary.contains(&kind)
+            })
+            .filter(|rg| {
+                let secondary: Vec<String> = rg["secondary-types"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|t| t.as_str().map(str::to_lowercase))
+                    .collect();
+                (!any_secondary || secondary.is_empty())
+                    && !secondary.iter().any(|s| excluded.contains(s))
+            })
+            .collect();
+        let offset: usize = param("offset").parse().unwrap_or(0);
+        let limit: usize = param("limit").parse().unwrap_or(25);
+        let page: Vec<&Value> = found.iter().skip(offset).take(limit).copied().collect();
+        ResponseTemplate::new(200).set_body_json(json!({
+            "count": found.len(),
+            "offset": offset,
+            "release-groups": page,
+        }))
+    }
+}
+
+/// Answer the default view's search on `server` from `search`, ahead of
+/// the browse mocks (it matches by `query`). A later mount with a lower
+/// `priority` number replaces the fake's own (priority 2).
+pub async fn mount_discography_search(
+    server: &MockServer,
+    search: DiscographySearch,
+    priority: u8,
+) {
+    Mock::given(path("/ws/2/release-group"))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .and(query_param_contains("query", "arid:"))
+        .respond_with(search)
+        .with_priority(priority)
+        .mount(server)
+        .await;
 }
 
 /// `MusicBrainz`: only requests with Starr's agent get answers.
@@ -67,6 +160,7 @@ pub async fn fake_musicbrainz() -> MockServer {
             .mount(&server)
             .await;
     }
+    mount_discography_search(&server, DiscographySearch::radiohead(), 2).await;
     // Genre lanes: any genre's search.
     Mock::given(path("/ws/2/release-group"))
         .and(wiremock::matchers::query_param_contains("query", "tag:"))

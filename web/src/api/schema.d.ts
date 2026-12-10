@@ -537,9 +537,11 @@ export interface paths {
       cookie?: never
     }
     /**
-     * An artist and their discography, grouped by the client; albums outside
-     *     the category's release types are marked for "Show all". Each album has
-     *     the member's status (available, requested by anyone, new).
+     * An artist and their discography, grouped by the client. By default only
+     *     the albums of the category's release types (the default view, one
+     *     `MusicBrainz` search); `all=true` loads the whole discography for "Show
+     *     all", albums outside the release types marked. Each album has the
+     *     member's status (available, requested by anyone, new).
      */
     get: operations['artist_details']
     put?: never
@@ -3178,7 +3180,10 @@ export interface components {
     }
     /** @description An artist with their discography. */
     ArtistDetails: {
-      /** @description Newest first, undated last. */
+      /**
+       * @description Newest first, undated last. Without `all` the default view (up to
+       *     300), or the whole discography for an artist with nothing in it.
+       */
       albums: components['schemas']['DiscographyAlbum'][]
       /** @description Credits for what is shown (`MusicBrainz` genres, CC BY-NC-SA). */
       attributions: components['schemas']['Attribution'][]
@@ -3669,7 +3674,9 @@ export interface components {
       id: string
       /**
        * @description Shown without "Show all": the category's release types (album and
-       *     EP without secondary types by default).
+       *     EP without secondary types by default). Without `all` every album
+       *     is, except for an artist with none (then the whole discography
+       *     comes, every album outside the default view).
        */
       inDefaultView: boolean
       /**
@@ -7704,7 +7711,13 @@ export interface operations {
   }
   artist_details: {
     parameters: {
-      query?: never
+      query?: {
+        /**
+         * @description "Show all": the whole discography (up to 300 release groups) instead
+         *     of the default view.
+         */
+        all?: boolean
+      }
       header?: never
       path: {
         /** @description Artist MBID (lower case), as in `TitleCard.id` */

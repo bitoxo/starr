@@ -286,16 +286,44 @@ function AlbumView({ album }: { album: AlbumDetails }) {
   )
 }
 
-/** An artist: round monogram, discography with state, album requests, follow switch (A7). */
+/**
+ * An artist: round monogram, discography with state, album requests, follow switch (A7). The
+ * default view comes first; "Show all" loads the whole discography only when pressed.
+ */
 export function ArtistDetail({ id }: { id: string }) {
+  // "Show all" survives a visit to an album and back.
+  const [all, setAll] = useDetailMemory(`artist:${id}:all`, false)
   const artist = useArtist(id)
+  const full = useArtist(id, { all: true, enabled: all })
   if (!artist.data) {
     return <DetailLoad kind="artist" error={artist.error} onRetry={() => void artist.refetch()} />
   }
-  return <ArtistView artist={artist.data} />
+  return (
+    <ArtistView
+      artist={artist.data}
+      all={all}
+      setAll={setAll}
+      full={{
+        data: all ? full.data : undefined,
+        failed: all && !full.data && full.isError && !full.isFetching,
+        retry: () => void full.refetch(),
+      }}
+    />
+  )
 }
 
-function ArtistView({ artist }: { artist: ArtistDetails }) {
+function ArtistView({
+  artist: defaultView,
+  all,
+  setAll,
+  full,
+}: {
+  artist: ArtistDetails
+  all: boolean
+  setAll: (all: boolean) => void
+  /** The whole discography once loaded ("Show all"). */
+  full: { data: ArtistDetails | undefined; failed: boolean; retry: () => void }
+}) {
   const { t } = useTranslation(['member', 'common'])
   const journeyTitle = useJourneyTitle()
   const create = useCreateRequest()
@@ -303,8 +331,14 @@ function ArtistView({ artist }: { artist: ArtistDetails }) {
   const card = useRef<HTMLElement>(null)
   const [tab, setTab] = useState('discography')
   const discographyId = useId()
-  // Ticks and "Show all" survive a visit to an album and back.
-  const [all, setAll] = useDetailMemory(`artist:${artist.id}:all`, false)
+  // Until the whole discography is there, the default view stays.
+  const artist = full.data ?? defaultView
+  // An artist without any album of the release types: the server sent the whole discography.
+  const onlyOthers =
+    defaultView.albums.length > 0 && defaultView.albums.every((a) => !a.inDefaultView)
+  const expanded = onlyOthers || (all && full.data !== undefined)
+  const loadingAll = all && full.data === undefined && !full.failed
+  // Ticks survive a visit to an album and back.
   const [picked, setPicked] = useDetailMemory<string[]>(`artist:${artist.id}:picked`, [])
   useDetailDocumentTitle(artist.name)
   const titleRef = { kind: 'artist', id: artist.id } as const
@@ -314,8 +348,7 @@ function ArtistView({ artist }: { artist: ArtistDetails }) {
   const selected = new Set(
     picked.filter((pid) => artist.albums.some((a) => a.id === pid && choosable(a))),
   )
-  const hidden = artist.albums.filter((a) => !a.inDefaultView).length
-  const groups = discographyGroups(artist.albums, all)
+  const groups = discographyGroups(artist.albums, expanded)
   const anyChoosable = artist.albums.some(choosable)
   const state = unitsState(artist.journeys)
 
@@ -327,6 +360,11 @@ function ArtistView({ artist }: { artist: ArtistDetails }) {
     }
     setAll(!all)
   }
+  const toggleLabel = !all
+    ? t('music.showAllReleases')
+    : loadingAll
+      ? t('music.loadingAll')
+      : t('music.showFewer')
   const toggle = (albumId: string, on: boolean) => {
     const next = new Set(selected)
     if (on) next.add(albumId)
@@ -406,20 +444,38 @@ function ArtistView({ artist }: { artist: ArtistDetails }) {
               value: 'discography',
               label: t('detail.tabs.discography'),
               content: (
-                <section aria-labelledby={discographyId} className="flex flex-col gap-6">
+                <section
+                  aria-labelledby={discographyId}
+                  aria-busy={loadingAll || undefined}
+                  className="flex flex-col gap-6"
+                >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <SectionHeading id={discographyId}>{t('music.discography')}</SectionHeading>
-                    {hidden > 0 && (
-                      <Button variant="ghost" size="sm" aria-pressed={all} onClick={collapse}>
-                        {all ? t('music.showFewer') : t('music.showAll', { count: hidden })}
+                    {!onlyOthers && (all || artist.albums.length > 0) && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-pressed={expanded || loadingAll}
+                        onClick={collapse}
+                      >
+                        {toggleLabel}
                       </Button>
                     )}
                   </div>
+                  {full.failed && (
+                    <div
+                      role="alert"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line px-4 py-3 text-sm text-text-2"
+                    >
+                      {t('music.allFailed')}
+                      <Button variant="secondary" size="sm" onClick={full.retry}>
+                        {t('actions.retry', { ns: 'common' })}
+                      </Button>
+                    </div>
+                  )}
                   {groups.length === 0 && (
                     <p className="rounded-card border border-dashed border-line px-4 py-8 text-center text-text-3">
-                      {artist.albums.length === 0
-                        ? t('music.noReleases')
-                        : t('music.noDefaultReleases')}
+                      {t('music.noReleases')}
                     </p>
                   )}
                   {groups.map(([group, items]) => (

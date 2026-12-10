@@ -31,8 +31,8 @@ use starr_core::adapters::{
 };
 use starr_core::catalog::{
     Catalog, CatalogConfiguration, CatalogDetails, CatalogEntry, CatalogRef, Child, ExternalId,
-    Genre, ListKind, ListQuery, MediaKind, Page, Relevance, SearchQuery, TracklistRelease,
-    WatchProvider,
+    Genre, ListKind, ListQuery, MediaKind, Page, Relevance, SearchQuery, SecondaryType,
+    TracklistRelease, WatchProvider,
 };
 use url::Url;
 use uuid::Uuid;
@@ -493,25 +493,10 @@ impl MusicBrainz {
         Ok(details(entry, external_ids, Vec::new()))
     }
 
+    /// An artist with its whole discography as the browse lists it, at
+    /// most [`DISCOGRAPHY_PAGES`] pages ("Show all").
     async fn artist(&self, id: Uuid) -> Result<CatalogDetails, AdapterError> {
-        let mut artist: wire::ArtistWire = self
-            .ws(
-                &format!("artist/{}", mbid_text(id)),
-                vec![("inc", "genres".to_owned())],
-                DETAILS_CACHE,
-            )
-            .await?;
-        let genres: Vec<Genre> = wire::genre_names(std::mem::take(&mut artist.genres))
-            .into_iter()
-            .map(|name| Genre {
-                kind: MediaKind::Artist,
-                id: 0,
-                name,
-            })
-            .collect();
-        let mut entry = artist
-            .into_entry()
-            .ok_or_else(|| AdapterError::Unknown("artist without a valid id".to_owned()))?;
+        let (entry, genres) = self.artist_lookup(id).await?;
         let mut albums = Vec::new();
         for page in 0..DISCOGRAPHY_PAGES {
             let wire: wire::ReleaseGroupBrowseWire = self
@@ -535,7 +520,91 @@ impl MusicBrainz {
                 break;
             }
         }
-        // Newest first; undated last.
+        Ok(self.artist_details(id, entry, genres, albums))
+    }
+
+    /// An artist with the albums `relevance` admits (the artist page's
+    /// default view, and what `follows.check` reads): one release-group
+    /// search built from the relevance's types instead of the unfiltered
+    /// browse, paged at 100 up to [`DISCOGRAPHY_PAGES`] pages and cached
+    /// for a day like the browse, under its own key. Release groups the
+    /// search returns that the relevance does not admit are dropped.
+    pub async fn artist_default_view(
+        &self,
+        item: &CatalogRef,
+        relevance: &Relevance,
+    ) -> Result<CatalogDetails, AdapterError> {
+        if item.kind != MediaKind::Artist {
+            return Err(AdapterError::NotFound(format!(
+                "not an artist: {}",
+                item.kind.as_str()
+            )));
+        }
+        let id = parse_mbid(item)?;
+        let (entry, genres) = self.artist_lookup(id).await?;
+        let query = default_view_query(id, relevance);
+        let mut seen = std::collections::HashSet::new();
+        let mut albums = Vec::new();
+        for page in 0..DISCOGRAPHY_PAGES {
+            let wire: wire::ReleaseGroupSearchWire = self
+                .ws(
+                    "release-group",
+                    vec![
+                        ("query", query.clone()),
+                        ("limit", BROWSE_LIMIT.to_string()),
+                        ("offset", (page * BROWSE_LIMIT).to_string()),
+                    ],
+                    DISCOGRAPHY_CACHE,
+                )
+                .await?;
+            let more = wire::has_more(wire.offset, wire.release_groups.len(), wire.count);
+            let empty = wire.release_groups.is_empty();
+            albums.extend(
+                wire.release_groups
+                    .into_iter()
+                    .filter_map(|rg| rg.into_entry(Some((&entry.title, id))))
+                    .filter(|a| admitted(relevance, a))
+                    .filter(|a| seen.insert(a.item.id.clone())),
+            );
+            if !more || empty {
+                break;
+            }
+        }
+        Ok(self.artist_details(id, entry, genres, albums))
+    }
+
+    /// The artist itself with its genres (cached 7 days).
+    async fn artist_lookup(&self, id: Uuid) -> Result<(CatalogEntry, Vec<Genre>), AdapterError> {
+        let mut artist: wire::ArtistWire = self
+            .ws(
+                &format!("artist/{}", mbid_text(id)),
+                vec![("inc", "genres".to_owned())],
+                DETAILS_CACHE,
+            )
+            .await?;
+        let genres: Vec<Genre> = wire::genre_names(std::mem::take(&mut artist.genres))
+            .into_iter()
+            .map(|name| Genre {
+                kind: MediaKind::Artist,
+                id: 0,
+                name,
+            })
+            .collect();
+        let entry = artist
+            .into_entry()
+            .ok_or_else(|| AdapterError::Unknown("artist without a valid id".to_owned()))?;
+        Ok((entry, genres))
+    }
+
+    /// The artist's details with `albums` newest first (undated last) and
+    /// the newest released album as its picture.
+    fn artist_details(
+        &self,
+        id: Uuid,
+        mut entry: CatalogEntry,
+        genres: Vec<Genre>,
+        mut albums: Vec<CatalogEntry>,
+    ) -> CatalogDetails {
         albums.sort_by_key(|a| std::cmp::Reverse(a.release_date));
         // MusicBrainz has no artist pictures: the newest released album of
         // the followed types stands in.
@@ -555,7 +624,7 @@ impl MusicBrainz {
                 .collect(),
         );
         found.genres = genres;
-        Ok(found)
+        found
     }
 
     /// The `MusicBrainz` search behind a genre lane: albums tagged with
@@ -716,6 +785,37 @@ fn genre_lane_request(genre: &str, since: NaiveDate) -> (String, Vec<(&'static s
             ("fmt", "json".to_owned()),
         ],
     )
+}
+
+/// The release-group search of an artist's albums that `relevance` admits.
+/// Checked live 2026-12-10: for the default relevance it returns exactly
+/// the default view, and `"compilation"` and `"live"` exclude just their
+/// types; the names with a space, slash or hyphen are unchecked, and
+/// whatever the search lets through is filtered by the relevance after. Built from the validated MBID and the relevance's
+/// enums only: never from text a member typed. No release types means
+/// every primary type; excluding every secondary type excludes any.
+fn default_view_query(artist: Uuid, relevance: &Relevance) -> String {
+    let mut clauses = vec![format!("arid:{}", mbid_text(artist))];
+    if !relevance.release_types.is_empty() {
+        let types: Vec<String> = relevance
+            .release_types
+            .iter()
+            .map(|t| format!("primarytype:{}", t.as_str()))
+            .collect();
+        clauses.push(format!("AND ({})", types.join(" OR ")));
+    }
+    let excluded = &relevance.excluded_secondary_types;
+    if SecondaryType::ALL.iter().all(|s| excluded.contains(s)) {
+        clauses.push("NOT secondarytype:*".to_owned());
+    } else {
+        clauses.extend(
+            SecondaryType::ALL
+                .iter()
+                .filter(|s| excluded.contains(s))
+                .map(|s| format!("NOT secondarytype:\"{}\"", wire::secondary_type_name(*s))),
+        );
+    }
+    clauses.join(" ")
 }
 
 /// Whether `relevance` admits an album entry by its types.
@@ -918,6 +1018,47 @@ mod tests {
         assert_eq!(
             q[0].1,
             "tag:\"hip hop\" AND primarytype:album AND firstreleasedate:[2025-11-01 TO *]"
+        );
+    }
+
+    #[test]
+    fn the_default_view_query_is_built_from_the_relevance_only() {
+        use starr_core::catalog::{ReleaseType, SecondaryType};
+        let id = mbid("a74b1b7f-71a5-4011-9441-d0b5e4122711").unwrap();
+        // The default (verified live: Radiohead's 9 studio albums and EPs).
+        assert_eq!(
+            default_view_query(id, &Relevance::music_default()),
+            "arid:a74b1b7f-71a5-4011-9441-d0b5e4122711 AND (primarytype:album OR primarytype:ep) NOT secondarytype:*"
+        );
+        // Every release type and secondary type: one quoted name each, from
+        // the enums (never text a member typed).
+        let everything_but = Relevance {
+            release_types: ReleaseType::ALL.to_vec(),
+            excluded_secondary_types: SecondaryType::ALL[1..].to_vec(),
+            ..Relevance::default()
+        };
+        assert_eq!(
+            default_view_query(id, &everything_but),
+            "arid:a74b1b7f-71a5-4011-9441-d0b5e4122711 AND (primarytype:album OR primarytype:single OR primarytype:ep OR primarytype:broadcast OR primarytype:other) \
+             NOT secondarytype:\"soundtrack\" NOT secondarytype:\"spokenword\" NOT secondarytype:\"interview\" \
+             NOT secondarytype:\"audiobook\" NOT secondarytype:\"audio drama\" NOT secondarytype:\"live\" \
+             NOT secondarytype:\"remix\" NOT secondarytype:\"dj-mix\" NOT secondarytype:\"mixtape/street\" \
+             NOT secondarytype:\"demo\" NOT secondarytype:\"field recording\""
+        );
+        // No release types: no primary-type clause; nothing excluded: none.
+        let any = Relevance::default();
+        assert_eq!(
+            default_view_query(id, &any),
+            "arid:a74b1b7f-71a5-4011-9441-d0b5e4122711"
+        );
+        let singles_without_live = Relevance {
+            release_types: vec![ReleaseType::Single],
+            excluded_secondary_types: vec![SecondaryType::Live, SecondaryType::Live],
+            ..Relevance::default()
+        };
+        assert_eq!(
+            default_view_query(id, &singles_without_live),
+            "arid:a74b1b7f-71a5-4011-9441-d0b5e4122711 AND (primarytype:single) NOT secondarytype:\"live\""
         );
     }
 

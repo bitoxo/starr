@@ -64,6 +64,25 @@ pub fn secondary_type(raw: &str) -> Option<SecondaryType> {
         .find(|t| t.as_str().replace('_', "") == key)
 }
 
+/// A secondary type as `MusicBrainz` names it in search queries (lower
+/// case, as in its index).
+pub fn secondary_type_name(secondary: SecondaryType) -> &'static str {
+    match secondary {
+        SecondaryType::Compilation => "compilation",
+        SecondaryType::Soundtrack => "soundtrack",
+        SecondaryType::Spokenword => "spokenword",
+        SecondaryType::Interview => "interview",
+        SecondaryType::Audiobook => "audiobook",
+        SecondaryType::AudioDrama => "audio drama",
+        SecondaryType::Live => "live",
+        SecondaryType::Remix => "remix",
+        SecondaryType::DjMix => "dj-mix",
+        SecondaryType::Mixtape => "mixtape/street",
+        SecondaryType::Demo => "demo",
+        SecondaryType::FieldRecording => "field recording",
+    }
+}
+
 /// `count` / `offset` of a search or browse page.
 pub fn has_more(offset: u64, len: usize, count: u64) -> bool {
     offset.saturating_add(len as u64) < count
@@ -536,6 +555,16 @@ fn lb_entry(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_names_of_secondary_types_read_back_as_the_same_type() {
+        for secondary in SecondaryType::ALL {
+            assert_eq!(
+                secondary_type(secondary_type_name(secondary)),
+                Some(secondary)
+            );
+        }
+    }
 
     #[test]
     fn partial_dates_count_as_their_first_day() {
