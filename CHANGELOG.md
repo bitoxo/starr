@@ -4,6 +4,9 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ## Unreleased
 
+### Added
+- Artist pages can order each group by "Most played": Starr reads the artist's listen counts from ListenBrainz (one request, sent alongside the MusicBrainz ones with only the artist's MusicBrainz ID, cached for a day) and, in that order, shows the plays beside the year. If ListenBrainz is slow or down, the page waits at most two seconds for them and then appears without them. `GET /api/v1/artists/{id}` returns `listens` per album (`null` when unknown).
+
 ### Changed
 - Artist pages load faster and show albums and EPs first: Starr asks MusicBrainz once for the releases of your music category's types instead of reading up to 300 release groups, and "Show all releases" loads the rest only when pressed. Following an artist and the daily check for new albums use the same cheaper read. An artist with no albums or EPs shows all its releases right away.
 - `GET /api/v1/artists/{id}` returns only the releases of the music category's types (all releases for an artist without any); `?all=true` returns the whole discography as before.

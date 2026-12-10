@@ -12,15 +12,25 @@ export function groupOf(album: DiscographyAlbum): DiscographyGroup {
   return 'other'
 }
 
+/** How the albums of each group are ordered: as the server sends them (newest first) or by listens. */
+export type DiscographyOrder = 'newest' | 'played'
+
+/** Most listened first; albums without listens keep their order behind them (the sort is stable). */
+function byListens(a: DiscographyAlbum, b: DiscographyAlbum): number {
+  return (b.listens ?? -1) - (a.listens ?? -1)
+}
+
 /** The discography by group: only the category's release types unless `all`. */
 export function discographyGroups(
   albums: DiscographyAlbum[],
   all: boolean,
+  order: DiscographyOrder = 'newest',
 ): [DiscographyGroup, DiscographyAlbum[]][] {
   const shown = all ? albums : albums.filter((a) => a.inDefaultView)
+  const ordered = order === 'played' ? [...shown].sort(byListens) : shown
   return GROUPS.map((group): [DiscographyGroup, DiscographyAlbum[]] => [
     group,
-    shown.filter((a) => groupOf(a) === group),
+    ordered.filter((a) => groupOf(a) === group),
   ]).filter(([, items]) => items.length > 0)
 }
 

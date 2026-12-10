@@ -184,6 +184,17 @@ pub async fn fake_musicbrainz() -> MockServer {
 
 pub async fn fake_listenbrainz() -> MockServer {
     let server = MockServer::start().await;
+    // The artist page's listens.
+    Mock::given(path(
+        "/1/popularity/top-release-groups-for-artist/a74b1b7f-71a5-4011-9441-d0b5e4122711",
+    ))
+    .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+    .respond_with(
+        ResponseTemplate::new(200)
+            .set_body_string(fixture("listenbrainz/top_release_groups_radiohead.json")),
+    )
+    .mount(&server)
+    .await;
     // Genre lanes are ranked by listens.
     Mock::given(path("/1/popularity/release-group"))
         .and(header("user-agent", starr_adapter_kit::USER_AGENT))

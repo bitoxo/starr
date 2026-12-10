@@ -278,6 +278,13 @@
     "loadingAll": "Loading all releases…",
     "allFailed": "The other releases couldn’t be loaded.",
     "showFewer": "Show fewer",
+    "order": {
+      "label": "Order",
+      "newest": "Newest",
+      "played": "Most played"
+    },
+    "plays_one": "{{plays}} play",
+    "plays_other": "{{plays}} plays",
     "noReleases": "MusicBrainz lists no releases for this artist.",
     "tracks_one": "{{count}} track",
     "tracks_other": "{{count}} tracks",

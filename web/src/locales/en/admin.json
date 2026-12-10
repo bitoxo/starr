@@ -348,7 +348,7 @@
       "musicbrainzGenres": "Genres of albums and artists, and the music genre lanes, are MusicBrainz supplementary data under",
       "musicbrainzShareAlike": "Starr only shows and caches these genres; it never exports them, and anything that passes them on carries the same licence.",
       "listenbrainz": "ListenBrainz",
-      "listenbrainzText": "Fresh releases and the order of the music genre lanes come from ListenBrainz listens, data under",
+      "listenbrainzText": "Fresh releases, the order of the music genre lanes and the play counts on artist pages come from ListenBrainz listens, data under",
       "apple": "Podcast directory data and artwork from Apple."
     }
   },

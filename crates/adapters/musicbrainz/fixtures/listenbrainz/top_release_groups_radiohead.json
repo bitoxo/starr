@@ -1,0 +1,44 @@
+[
+  {
+    "artist": {
+      "artist_credit_id": 66,
+      "artists": [
+        { "artist_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711", "join_phrase": "", "name": "Radiohead", "type": "Group" }
+      ],
+      "name": "Radiohead"
+    },
+    "release": { "caa_id": 1000000001, "caa_release_mbid": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29", "date": "1997-05-21", "name": "OK Computer", "rels": [], "type": "Album" },
+    "release_group": { "caa_id": 1000000001, "caa_release_mbid": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29", "date": "1997-05-21", "name": "OK Computer", "rels": [], "type": "Album" },
+    "release_group_mbid": "b1392450-e666-3926-a536-22c65f834433",
+    "total_listen_count": 24000000,
+    "total_user_count": 300000
+  },
+  {
+    "artist": {
+      "artist_credit_id": 66,
+      "artists": [
+        { "artist_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711", "join_phrase": "", "name": "Radiohead", "type": "Group" }
+      ],
+      "name": "Radiohead"
+    },
+    "release": { "caa_id": null, "caa_release_mbid": null, "date": "2003-07-04", "name": "Live at a Festival", "rels": [], "type": "Album" },
+    "release_group": { "caa_id": null, "caa_release_mbid": null, "date": "2003-07-04", "name": "Live at a Festival", "rels": [], "type": "Album" },
+    "release_group_mbid": "dddddddd-0000-4000-8000-00000000000d",
+    "total_listen_count": 90000000,
+    "total_user_count": 1000
+  },
+  {
+    "artist": {
+      "artist_credit_id": 66,
+      "artists": [
+        { "artist_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711", "join_phrase": "", "name": "Radiohead", "type": "Group" }
+      ],
+      "name": "Radiohead"
+    },
+    "release": { "caa_id": null, "caa_release_mbid": null, "date": "2016-05-08", "name": "A Moon Shaped Pool", "rels": [], "type": "Album" },
+    "release_group": { "caa_id": null, "caa_release_mbid": null, "date": "2016-05-08", "name": "A Moon Shaped Pool", "rels": [], "type": "Album" },
+    "release_group_mbid": "C4D5E6F7-0A1B-4C2D-8E3F-4A5B6C7D8E9F",
+    "total_listen_count": 5000000,
+    "total_user_count": 90000
+  }
+]

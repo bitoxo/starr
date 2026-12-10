@@ -10,7 +10,8 @@
 //!   documented release browse; the 404 body is undocumented, so the
 //!   adapter decides on the status alone.
 //! - `fixtures/listenbrainz/`: sitewide release-group statistics (204 when
-//!   not computed yet) and fresh releases. The docs show the release
+//!   not computed yet), fresh releases, and an artist's top release groups
+//!   (shape of one live read, see `fixtures/README.md`). The docs show the release
 //!   objects without a wrapper; `payload.releases` is an assumption to
 //!   verify with the first recording.
 //! - The Cover Art Archive is faked inline (307 to the archive, 404 when no
@@ -29,8 +30,8 @@ use secrecy::SecretString;
 use starr_adapter_kit::{ClientOptions, Endpoint, ResponseCache, ServiceClient};
 use starr_adapter_musicbrainz::covers::CoverArchive;
 use starr_adapter_musicbrainz::{
-    AUTH, DESCRIPTOR, GENRE_LANE_CACHE, GENRES, MusicBrainz, RATE_LIMIT, client_options,
-    listenbrainz_client,
+    AUTH, DESCRIPTOR, GENRE_LANE_CACHE, GENRES, MusicBrainz, RATE_LIMIT, add_listens,
+    client_options, listenbrainz_client,
 };
 use starr_core::adapters::{AdapterError, Probe, RateLimit, Version};
 use starr_core::catalog::{
@@ -1303,4 +1304,162 @@ async fn a_paused_listenbrainz_skips_the_search() {
         Err(AdapterError::Throttled { .. })
     ));
     assert_eq!(mb.received_requests().await.unwrap().len(), searches);
+}
+
+const TOP_RELEASE_GROUPS: &str =
+    "/1/popularity/top-release-groups-for-artist/a74b1b7f-71a5-4011-9441-d0b5e4122711";
+const MOON_SHAPED_POOL: &str = "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f";
+
+/// The artist page's listens: one `ListenBrainz` read of the artist's top
+/// release groups, keyed by canonical release-group MBID. Only the MBID
+/// travels (in the path; no query, no member data), with Starr's
+/// User-Agent; the answer is cached for a day in a compact form (release
+/// group and listens only), so the next page asks nothing.
+#[tokio::test]
+async fn artist_listens_are_one_listenbrainz_read_cached_compactly() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    get(TOP_RELEASE_GROUPS)
+        .respond_with(json("listenbrainz/top_release_groups_radiohead.json"))
+        .expect(1)
+        .mount(&lb)
+        .await;
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    for _ in 0..2 {
+        let listens = a.artist_listens(&artist(RADIOHEAD)).await.unwrap();
+        assert_eq!(listens.get(OK_COMPUTER), Some(&24_000_000));
+        // Upper-case MBIDs are made canonical.
+        assert_eq!(listens.get(MOON_SHAPED_POOL), Some(&5_000_000));
+        assert_eq!(listens.len(), 3);
+    }
+    let requests = lb.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].url.query(), None, "nothing but the MBID");
+    assert_eq!(requests[0].method.as_str(), "GET");
+    assert_eq!(requests[0].body.len(), 0, "no body");
+    assert_only_starr_identifies(&lb).await;
+    assert!(mb.received_requests().await.unwrap().is_empty());
+    let entries = cache.0.lock().unwrap();
+    let (body, ttl) = entries
+        .get(TOP_RELEASE_GROUPS.trim_start_matches('/'))
+        .unwrap();
+    assert_eq!(*ttl, Duration::from_hours(24));
+    let body = String::from_utf8(body.clone()).unwrap();
+    assert!(!body.contains("Radiohead"), "compact: {body}");
+    assert!(body.contains(OK_COMPUTER), "{body}");
+}
+
+/// `ListenBrainz` only decorates: listens join the default view by
+/// release-group MBID; an entry outside it (a live bootleg typed "Album")
+/// never appears, and albums `ListenBrainz` does not list have none.
+#[tokio::test]
+async fn listens_join_the_default_view_by_release_group() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws(&format!("artist/{RADIOHEAD}"))
+        .respond_with(json("ws2/artist_radiohead.json"))
+        .mount(&mb)
+        .await;
+    ws("release-group")
+        .and(query_param("query", DEFAULT_VIEW_QUERY))
+        .respond_with(json("ws2/search_release_group_default_view_radiohead.json"))
+        .mount(&mb)
+        .await;
+    get(TOP_RELEASE_GROUPS)
+        .respond_with(json("listenbrainz/top_release_groups_radiohead.json"))
+        .mount(&lb)
+        .await;
+    let a = adapter(&mb, &lb);
+    let mut details = a
+        .artist_default_view(&artist(RADIOHEAD), &Relevance::music_default())
+        .await
+        .unwrap();
+    let listens = a.artist_listens(&artist(RADIOHEAD)).await.unwrap();
+    add_listens(&mut details, &listens);
+    let shown: Vec<(&str, Option<u64>)> = details
+        .albums()
+        .map(|e| (e.title.as_str(), e.album.as_ref().unwrap().listens))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("Next Album", None),
+            ("A Moon Shaped Pool", Some(5_000_000)),
+            ("OK Computer", Some(24_000_000)),
+            ("Undated EP", None),
+        ]
+    );
+    // Without listens nothing changes.
+    add_listens(&mut details, &HashMap::new());
+    assert!(
+        details
+            .albums()
+            .all(|e| e.album.as_ref().unwrap().listens.is_none())
+    );
+}
+
+/// Listens are asked for by a valid artist MBID only, and not while
+/// `ListenBrainz` pauses (the page then shows none at once).
+#[tokio::test]
+async fn artist_listens_take_valid_artists_and_respect_a_pause() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    let a = adapter(&mb, &lb);
+    for bad in [
+        album(OK_COMPUTER),
+        artist("../artist"),
+        artist(&RADIOHEAD.to_uppercase()),
+    ] {
+        assert!(matches!(
+            a.artist_listens(&bad).await,
+            Err(AdapterError::NotFound(_))
+        ));
+    }
+    assert!(lb.received_requests().await.unwrap().is_empty());
+    get(TOP_RELEASE_GROUPS)
+        .respond_with(
+            json("listenbrainz/top_release_groups_radiohead.json")
+                .insert_header("x-ratelimit-remaining", "0")
+                .insert_header("x-ratelimit-reset-in", "9"),
+        )
+        .mount(&lb)
+        .await;
+    a.artist_listens(&artist(RADIOHEAD)).await.unwrap();
+    assert!(matches!(
+        a.artist_listens(&artist(RADIOHEAD)).await,
+        Err(AdapterError::Throttled { .. })
+    ));
+    assert_eq!(lb.received_requests().await.unwrap().len(), 1);
+}
+
+/// An artist `ListenBrainz` does not know (404, or 204 without a body) has
+/// no listens, and that answer is cached like any other: the next page
+/// asks nothing. Other failures are not cached.
+#[tokio::test]
+async fn an_unknown_artist_has_no_listens_cached_for_a_day() {
+    for status in [404, 204] {
+        let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+        get(TOP_RELEASE_GROUPS)
+            .respond_with(ResponseTemplate::new(status))
+            .expect(1)
+            .mount(&lb)
+            .await;
+        let a = adapter(&mb, &lb).with_cache(Arc::new(MemoryCache::default()));
+        for _ in 0..2 {
+            assert!(
+                a.artist_listens(&artist(RADIOHEAD))
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+    }
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    get(TOP_RELEASE_GROUPS)
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&lb)
+        .await;
+    let a = adapter(&mb, &lb).with_cache(Arc::new(MemoryCache::default()));
+    for _ in 0..2 {
+        assert!(a.artist_listens(&artist(RADIOHEAD)).await.is_err());
+    }
+    assert_eq!(lb.received_requests().await.unwrap().len(), 2);
 }

@@ -43,7 +43,7 @@ import { formatDay, formatNumber, formatSeconds } from '@/lib/format'
 import { useJourneyTitle } from '@/lib/journey'
 import { focusElement } from '@/lib/returnFocus'
 import { coverLift } from '@/lib/motion'
-import { discographyGroups } from '@/lib/music'
+import { type DiscographyOrder, discographyGroups } from '@/lib/music'
 import { cardState, unitsState } from '@/lib/states'
 import { sampleCoverTint } from '@/lib/tint'
 import { useTitleSheet } from '@/lib/useTitleSheet'
@@ -348,7 +348,14 @@ function ArtistView({
   const selected = new Set(
     picked.filter((pid) => artist.albums.some((a) => a.id === pid && choosable(a))),
   )
-  const groups = discographyGroups(artist.albums, expanded)
+  // "Most played" needs listens (ListenBrainz); without any the order stays newest first.
+  const [chosenOrder, setOrder] = useDetailMemory<DiscographyOrder>(
+    `artist:${artist.id}:order`,
+    'newest',
+  )
+  const anyListens = artist.albums.some((a) => a.listens != null)
+  const order = anyListens ? chosenOrder : 'newest'
+  const groups = discographyGroups(artist.albums, expanded, order)
   const anyChoosable = artist.albums.some(choosable)
   const state = unitsState(artist.journeys)
 
@@ -451,16 +458,19 @@ function ArtistView({
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <SectionHeading id={discographyId}>{t('music.discography')}</SectionHeading>
-                    {!onlyOthers && (all || artist.albums.length > 0) && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-pressed={expanded || loadingAll}
-                        onClick={collapse}
-                      >
-                        {toggleLabel}
-                      </Button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {anyListens && <OrderChoice value={order} onChange={setOrder} />}
+                      {!onlyOthers && (all || artist.albums.length > 0) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-pressed={expanded || loadingAll}
+                          onClick={collapse}
+                        >
+                          {toggleLabel}
+                        </Button>
+                      )}
+                    </div>
                   </div>
                   {full.failed && (
                     <div
@@ -488,6 +498,7 @@ function ArtistView({
                           <li key={album.id}>
                             <AlbumTile
                               album={album}
+                              showListens={order === 'played'}
                               selected={choosable(album) ? selected.has(album.id) : null}
                               onSelect={(on) => toggle(album.id, on)}
                             />
@@ -558,16 +569,53 @@ function ArtistView({
   )
 }
 
+/** Newest first (as the server sends it) or most played (ListenBrainz listens): two toggle chips. */
+function OrderChoice({
+  value,
+  onChange,
+}: {
+  value: DiscographyOrder
+  onChange: (next: DiscographyOrder) => void
+}) {
+  const { t } = useTranslation('member')
+  return (
+    // A segmented outline sets the order apart from the "Show all" toggle beside it.
+    <div
+      role="group"
+      aria-label={t('music.order.label')}
+      className="flex gap-0.5 rounded-full p-0.5 ring-1 ring-line ring-inset"
+    >
+      {(['newest', 'played'] as const).map((o) => (
+        <button
+          key={o}
+          type="button"
+          aria-pressed={o === value}
+          onClick={() => onChange(o)}
+          className={cn(
+            'flex h-7 shrink-0 cursor-pointer items-center rounded-full px-3 text-sm font-medium whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text max-lg:h-11 max-lg:px-4',
+            o === value ? 'bg-night-2 text-text' : 'hover:bg-night-1',
+          )}
+        >
+          {t(`music.order.${o}`)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /**
  * An album of the discography: opens the album; with `selected` set (it can be requested) a
  * checkbox picks it; the chip shows its state (the journey is in the request card).
  */
 function AlbumTile({
   album,
+  showListens,
   selected,
   onSelect,
 }: {
   album: DiscographyAlbum
+  /** Ordered by listens: the count goes beside the year. */
+  showListens: boolean
   selected: boolean | null
   onSelect: (on: boolean) => void
 }) {
@@ -596,8 +644,20 @@ function AlbumTile({
           <span className="line-clamp-2 text-sm leading-snug font-medium text-text">
             {album.title}
           </span>
-          {album.year != null && (
-            <span className="type-data text-xs text-text-3">{album.year}</span>
+          {(album.year != null || (showListens && album.listens != null)) && (
+            <span className="type-data text-xs text-text-3">
+              {[
+                album.year,
+                showListens && album.listens != null
+                  ? t('music.plays', {
+                      count: album.listens,
+                      plays: formatNumber(album.listens, { notation: 'compact' }),
+                    })
+                  : null,
+              ]
+                .filter((part) => part != null)
+                .join(' · ')}
+            </span>
           )}
         </button>
         {album.status !== 'new' && (

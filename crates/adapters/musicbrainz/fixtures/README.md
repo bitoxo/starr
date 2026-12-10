@@ -36,3 +36,16 @@ EPs without secondary types), in the search shape. Live checks (read-only,
 2026-12-10): that query returned Radiohead's studio albums and EPs and
 nothing with a secondary type; `NOT secondarytype:"compilation" NOT
 secondarytype:"live"` left out exactly those two types.
+
+Addition for the artist page's listens (2026-12-10):
+`listenbrainz/top_release_groups_radiohead.json` is `GET
+/1/popularity/top-release-groups-for-artist/<artist mbid>` in the shape of
+one live read (2026-12-10, keyless, Starr's User-Agent): a bare array, one
+object per release group with `release_group_mbid`, `total_listen_count`,
+`total_user_count` and `artist`/`release`/`release_group` objects (the
+latter with `caa_id`, `caa_release_mbid`, `date`, `name`, `type`; the live
+answer also carries `tag` and `release_color`, left out here). Trimmed to
+three entries with made-up counts and cover ids: OK Computer, A Moon Shaped
+Pool under an upper-case MBID (made canonical), and a made-up live bootleg
+typed "Album" that is not in the MusicBrainz default view and is dropped.
+The live read listed no release group without listens.

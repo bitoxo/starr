@@ -541,7 +541,9 @@ export interface paths {
      *     the albums of the category's release types (the default view, one
      *     `MusicBrainz` search); `all=true` loads the whole discography for "Show
      *     all", albums outside the release types marked. Each album has the
-     *     member's status (available, requested by anyone, new).
+     *     member's status (available, requested by anyone, new) and its
+     *     `ListenBrainz` listens, read in parallel and left out (`null`) when
+     *     `ListenBrainz` fails or does not answer within two seconds.
      */
     get: operations['artist_details']
     put?: never
@@ -3679,6 +3681,12 @@ export interface components {
        *     comes, every album outside the default view).
        */
       inDefaultView: boolean
+      /**
+       * Format: int64
+       * @description How often it was played (`ListenBrainz` listens, CC0); `null` when
+       *     unknown or `ListenBrainz` did not answer in time.
+       */
+      listens?: number | null
       /**
        * Format: date
        * @description First release; partial dates count as their first day.
