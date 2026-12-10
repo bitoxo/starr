@@ -76,6 +76,9 @@ pub struct DiscographyAlbum {
     /// is, except for an artist with none (then the whole discography
     /// comes, every album outside the default view).
     in_default_view: bool,
+    /// How often it was played (`ListenBrainz` listens, CC0); `null` when
+    /// unknown or `ListenBrainz` did not answer in time.
+    listens: Option<u64>,
     status: AvailabilityDto,
     /// The member has an open request for it.
     requested_by_me: bool,
@@ -198,8 +201,8 @@ fn discography_album(
     known: &BTreeMap<String, (Availability, bool)>,
 ) -> DiscographyAlbum {
     let album = entry.album;
-    let (release_type, secondary_types) =
-        album.map_or_default(|a| (a.primary_type, a.secondary_types));
+    let (release_type, secondary_types, listens) =
+        album.map_or_default(|a| (a.primary_type, a.secondary_types, a.listens));
     let (status, mine) = known
         .get(&entry.item.id)
         .copied()
@@ -213,6 +216,7 @@ fn discography_album(
         release_type: release_type.map(Into::into),
         secondary_types: secondary_types.into_iter().map(Into::into).collect(),
         cover: file_name(entry.poster),
+        listens,
         status: status.into(),
         requested_by_me: mine,
     }
@@ -232,7 +236,9 @@ pub struct ArtistQuery {
 /// the albums of the category's release types (the default view, one
 /// `MusicBrainz` search); `all=true` loads the whole discography for "Show
 /// all", albums outside the release types marked. Each album has the
-/// member's status (available, requested by anyone, new).
+/// member's status (available, requested by anyone, new) and its
+/// `ListenBrainz` listens, read in parallel and left out (`null`) when
+/// `ListenBrainz` fails or does not answer within two seconds.
 #[utoipa::path(get, path = "/api/v1/artists/{id}", tag = "discover",
     params(("id" = String, Path, description = "Artist MBID (lower case), as in `TitleCard.id`"), ArtistQuery),
     responses(
@@ -253,11 +259,13 @@ pub async fn artist_details(
     let title = title_ref_or_404(MediaKind::Artist, &id)?;
     let catalog = browsable(&state, member_id, Category::Music).await?;
     let reader = open_catalog(&state, catalog.instance_id).await?;
-    let details = if query.all {
+    let listens = reader.artist_listens(&title);
+    let mut details = if query.all {
         read_artist(&reader, &title, Discography::All).await?
     } else {
         default_view(&reader, &title, &catalog.relevance).await?
     };
+    listens.add_to(&mut details).await;
     let mut known: BTreeMap<String, (Availability, bool)> =
         member_title_status(&state, member_id, &title)
             .await?

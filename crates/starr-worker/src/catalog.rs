@@ -235,6 +235,65 @@ impl AnyCatalog {
     }
 }
 
+/// Longest an artist page waits for its `ListenBrainz` listens, counted
+/// from when the page starts reading the artist. `ListenBrainz` answers
+/// the read in about 0.3 s (1.3 MB for a big artist), and a cold page
+/// spends one to two seconds on `MusicBrainz` (two requests at one per
+/// second) meanwhile, so the listens usually arrive first; a slot in the
+/// `ListenBrainz` budget can take up to a second more. Past this the page
+/// answers without listens: the read goes on in the background and caches
+/// its answer for the next visit.
+pub const LISTENS_WAIT: Duration = Duration::from_secs(2);
+
+/// Listens per release group (canonical MBID), as the adapter reads them.
+type Listens = std::collections::HashMap<String, u64>;
+
+/// The listens of an artist page, read while the page reads the artist
+/// ([`AnyCatalog::artist_listens`]): the read and when to stop waiting.
+#[derive(Debug)]
+pub struct ArtistListens(
+    Option<(
+        tokio::task::JoinHandle<Result<Listens, AdapterError>>,
+        tokio::time::Instant,
+    )>,
+);
+
+impl ArtistListens {
+    /// Join the listens into `details`'s albums if they arrive within
+    /// [`LISTENS_WAIT`] of the start; otherwise, or when `ListenBrainz`
+    /// fails or pauses, `details` stays as it is (no listens). Never fails.
+    pub async fn add_to(self, details: &mut CatalogDetails) {
+        let Some((task, deadline)) = self.0 else {
+            return;
+        };
+        match tokio::time::timeout_at(deadline, task).await {
+            Ok(Ok(Ok(listens))) => starr_adapter_musicbrainz::add_listens(details, &listens),
+            Ok(Ok(Err(err))) => {
+                tracing::debug!(error = %err, "artist page without listens");
+            }
+            Ok(Err(err)) => tracing::warn!(error = %err, "the listens read stopped"),
+            Err(_) => tracing::debug!("listens late; artist page without them"),
+        }
+    }
+}
+
+impl AnyCatalog {
+    /// Start reading the listens of artist `item`'s albums now, in
+    /// parallel with the artist itself (`ListenBrainz` is another host
+    /// with its own budget); `MusicBrainz` only, nothing for other
+    /// catalogs. Only the artist MBID goes to `ListenBrainz`.
+    #[must_use]
+    pub fn artist_listens(&self, item: &CatalogRef) -> ArtistListens {
+        let Self::MusicBrainz(catalog) = self else {
+            return ArtistListens(None);
+        };
+        let deadline = tokio::time::Instant::now() + LISTENS_WAIT;
+        let (catalog, item) = (catalog.clone(), item.clone());
+        let task = tokio::spawn(async move { catalog.artist_listens(&item).await });
+        ArtistListens(Some((task, deadline)))
+    }
+}
+
 /// Opens catalog instances with the web key. One per process; the HTTP
 /// side and the in-process worker share it, so each instance has one rate
 /// limiter per process, and `ListenBrainz` one per process.

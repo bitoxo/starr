@@ -14,6 +14,7 @@ function album(patch: Partial<DiscographyAlbum>): DiscographyAlbum {
     secondaryTypes: [],
     cover: null,
     inDefaultView: true,
+    listens: null,
     status: 'new',
     requestedByMe: false,
     ...patch,
@@ -52,6 +53,27 @@ describe('music helpers', () => {
     ]
     expect(discographyGroups(albums, false).map(([g]) => g)).toEqual(['album', 'ep'])
     expect(discographyGroups(albums, true).map(([g]) => g)).toEqual(['album', 'ep', 'secondary'])
+  })
+
+  it('orders by listens on request, unknown last in the given order, within each group', () => {
+    const albums = [
+      album({ id: 'new', listens: null }),
+      album({ id: 'ep', releaseType: 'ep', listens: 9 }),
+      album({ id: 'mid', listens: 50 }),
+      album({ id: 'old-unknown', listens: null }),
+      album({ id: 'hit', listens: 900 }),
+    ]
+    const ids = (order: 'newest' | 'played') =>
+      discographyGroups(albums, false, order).map(([g, items]) => [g, items.map((a) => a.id)])
+    expect(ids('newest')).toEqual([
+      ['album', ['new', 'mid', 'old-unknown', 'hit']],
+      ['ep', ['ep']],
+    ])
+    expect(ids('played')).toEqual([
+      ['album', ['hit', 'mid', 'new', 'old-unknown']],
+      ['ep', ['ep']],
+    ])
+    expect(discographyGroups(albums, false)).toEqual(discographyGroups(albums, false, 'newest'))
   })
 
   it('splits search results into movies and series, artists, albums, podcasts', () => {

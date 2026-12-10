@@ -270,6 +270,30 @@ async fn mb_requests(mb: &wiremock::MockServer) -> Vec<String> {
         .collect()
 }
 
+/// The `ListenBrainz` requests for the artist page's listens so far.
+async fn listens_requests(lb: &wiremock::MockServer) -> usize {
+    lb.received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| {
+            r.url
+                .path()
+                .starts_with("/1/popularity/top-release-groups-for-artist/")
+        })
+        .count()
+}
+
+/// Title and listens of each album of an artist view.
+fn listens(res: &TestResponse) -> Vec<(&str, Option<u64>)> {
+    res.body["albums"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| (a["title"].as_str().unwrap(), a["listens"].as_u64()))
+        .collect()
+}
+
 /// A cold artist page asks `MusicBrainz` twice: the artist and one search
 /// built from the relevance (0.6.0: the artist and up to three browse
 /// pages, here two). A warm page asks nothing; "Show all" adds only the
@@ -300,15 +324,35 @@ async fn a_cold_artist_page_costs_the_artist_and_one_search() {
         "no browse: {cold:#?}"
     );
     assert_eq!(view(&res).len(), 4);
+    // And `ListenBrainz` once, in parallel, for the listens.
+    assert_eq!(listens_requests(&m.lb).await, 1);
+    assert_eq!(
+        listens(&res),
+        [
+            ("Next Album", None),
+            ("A Moon Shaped Pool", Some(5_000_000)),
+            ("OK Computer", Some(24_000_000)),
+            ("Undated EP", None),
+        ]
+    );
     // Warm: from the cache.
-    m.mia(get(&page)).await;
+    let res = m.mia(get(&page)).await;
     assert_eq!(mb_requests(&m.mb).await.len(), start + 2);
-    // "Show all": the two browse pages (103 release groups), then cached.
+    assert_eq!(listens_requests(&m.lb).await, 1);
+    assert_eq!(listens(&res)[2], ("OK Computer", Some(24_000_000)));
+    // "Show all": the two browse pages (103 release groups), then cached;
+    // the listens come from the cache too.
     for _ in 0..2 {
         let res = m.mia(get(&format!("{page}?all=true"))).await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
         assert_eq!(view(&res).len(), 6);
+        assert!(
+            listens(&res).contains(&("OK Computer", Some(24_000_000))),
+            "{:?}",
+            listens(&res)
+        );
     }
+    assert_eq!(listens_requests(&m.lb).await, 1);
     let all: Vec<String> = mb_requests(&m.mb).await.split_off(start + 2);
     assert_eq!(all.len(), 2, "{all:#?}");
     assert!(
@@ -319,6 +363,81 @@ async fn a_cold_artist_page_costs_the_artist_and_one_search() {
     // `all=false` is the default view.
     let res = m.mia(get(&format!("{page}?all=false"))).await;
     assert_eq!(view(&res).len(), 4);
+}
+
+/// `ListenBrainz` failing or slow never fails or holds up the artist page:
+/// it answers without listens, after at most the bounded wait.
+#[tokio::test]
+async fn an_artist_page_without_listenbrainz_shows_no_listens() {
+    for slow in [false, true] {
+        let m = music(Some(json!({
+            "releaseTypes": ["album", "ep"],
+            "excludedSecondaryTypes": [
+                "compilation", "soundtrack", "spokenword", "interview", "audiobook",
+                "audio_drama", "live", "remix", "dj_mix", "mixtape", "demo", "field_recording",
+            ],
+        })))
+        .await;
+        let answer = if slow {
+            ResponseTemplate::new(200)
+                .set_body_string("[]")
+                .set_delay(std::time::Duration::from_secs(8))
+        } else {
+            ResponseTemplate::new(500)
+        };
+        Mock::given(path(format!(
+            "/1/popularity/top-release-groups-for-artist/{RADIOHEAD}"
+        )))
+        .respond_with(answer)
+        .with_priority(1)
+        .mount(&m.lb)
+        .await;
+        let started = std::time::Instant::now();
+        let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(4),
+            "slow: {slow}, waited {:?}",
+            started.elapsed()
+        );
+        assert_eq!(view(&res).len(), 4);
+        assert!(
+            listens(&res).iter().all(|(_, n)| n.is_none()),
+            "{:?}",
+            listens(&res)
+        );
+        assert_eq!(listens_requests(&m.lb).await, 1);
+    }
+}
+
+/// The wait for listens counts from the page's start: listens that arrive
+/// after `MusicBrainz` answered, but within the wait, are still shown.
+#[tokio::test]
+async fn listens_arriving_after_musicbrainz_within_the_wait_are_shown() {
+    let m = music(Some(json!({
+        "releaseTypes": ["album", "ep"],
+        "excludedSecondaryTypes": [
+            "compilation", "soundtrack", "spokenword", "interview", "audiobook",
+            "audio_drama", "live", "remix", "dj_mix", "mixtape", "demo", "field_recording",
+        ],
+    })))
+    .await;
+    Mock::given(path(format!(
+        "/1/popularity/top-release-groups-for-artist/{RADIOHEAD}"
+    )))
+    .respond_with(
+        ResponseTemplate::new(200)
+            .set_body_string(common::music::fixture(
+                "listenbrainz/top_release_groups_radiohead.json",
+            ))
+            .set_delay(std::time::Duration::from_millis(1200)),
+    )
+    .with_priority(1)
+    .mount(&m.lb)
+    .await;
+    let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(listens(&res)[2], ("OK Computer", Some(24_000_000)));
 }
 
 /// An artist with nothing of the category's release types (only singles,

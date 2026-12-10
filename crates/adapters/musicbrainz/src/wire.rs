@@ -196,8 +196,12 @@ impl RawSearchWire {
 }
 
 /// One entry of `POST /1/popularity/release-group` (`ListenBrainz`, seen
-/// live 2026-11-07): counts are `null` or 0 when unknown.
-#[derive(Debug, Deserialize)]
+/// live 2026-11-07): counts are `null` or 0 when unknown. Also the fields
+/// Starr reads of `GET /1/popularity/top-release-groups-for-artist/<mbid>`
+/// (seen live 2026-12-10: an array of these with artist, release and
+/// release-group objects beside them), and the compact form an artist's
+/// listens are cached in.
+#[derive(Debug, Deserialize, Serialize)]
 pub struct PopularityWire {
     /// Required: an answer without it has changed shape and fails loudly.
     pub release_group_mbid: String,

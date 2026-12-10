@@ -314,6 +314,9 @@ pub struct AlbumFacts {
     /// Genre names, most voted first; details only. `MusicBrainz` genres
     /// are supplementary data under CC BY-NC-SA.
     pub genres: Vec<String>,
+    /// How often it was played (`ListenBrainz` listens); artist pages only,
+    /// `None` when unknown.
+    pub listens: Option<u64>,
 }
 
 /// One track of an album's tracklist.
