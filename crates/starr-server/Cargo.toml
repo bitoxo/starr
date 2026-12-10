@@ -56,6 +56,6 @@ utoipa-axum = "0.3.0"
 [dev-dependencies]
 http-body-util = "0.1.5"
 starr-adapter-kit = { path = "../starr-adapter-kit", features = ["contract"] }
-sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "sqlite"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite"] }
 tower = { version = "0.5.3", features = ["util"] }
 wiremock = "0.6.5"

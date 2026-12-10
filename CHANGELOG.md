@@ -2,6 +2,12 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Security
+- The database uses SQLite 3.54.1 (was 3.51.3; libsqlite3-sys 0.40.0 via sqlx 0.9.1), fixing RUSTSEC-2026-0459: a crafted write-ahead log (`-wal`) file next to the database could make SQLite return stale bytes from memory. Only someone who can already write files in `/config` could plant one.
+- age 0.13 fixes two advisories in the library that seals stored credentials and TOTP seeds: timing side channels in crypto-bigint (RUSTSEC-2026-0387, in P-256 code Starr does not use) and an AVX-512 arithmetic bug in curve25519-dalek (RUSTSEC-2026-0620, needs a backend Starr's builds do not enable). Starr keeps its X25519 keys; secrets sealed by earlier releases still open.
+
 ## 0.6.0 — 2026-12-10 · Podcasts
 
 For admins: Starr now speaks to Audiobookshelf. Two new categories, Podcasts and Audiobooks, arrive switched off. Connect Audiobookshelf (2.26 or newer) to map its libraries, manage member accounts as on Jellyfin, Emby and Navidrome, and take podcast requests: members discover podcasts through the Apple Podcasts directory (no key), request them, and after your approval Starr subscribes them in Audiobookshelf and downloads the newest episode. Starr never deletes podcasts or episodes. Audiobooks get accounts and availability; audiobook requests are not part of this release. The update migrates the database; 0.5.1 still starts on it if you need to roll back.

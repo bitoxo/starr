@@ -92,6 +92,12 @@ pub enum SecretsError {
 
 /// The public half: seals values for one recipient.
 pub struct Sealer<P: Purpose> {
+    // age 0.13 deprecates classic X25519 in favour of post-quantum
+    // recipients; existing keys and sealed values must keep working.
+    #[expect(
+        deprecated,
+        reason = "Starr keeps its X25519 keys; post-quantum recipients are a separate decision"
+    )]
     recipient: x25519::Recipient,
     id: String,
     purpose: PhantomData<P>,
@@ -118,6 +124,10 @@ impl<P: Purpose> fmt::Debug for Sealer<P> {
 
 impl<P: Purpose> Sealer<P> {
     /// From a recipient string (`age1…`), e.g. as stored in `app_meta`.
+    #[expect(
+        deprecated,
+        reason = "Starr keeps its X25519 keys; post-quantum recipients are a separate decision"
+    )]
     pub fn parse(recipient: &str) -> Result<Self, SecretsError> {
         let parsed =
             x25519::Recipient::from_str(recipient).map_err(|_| SecretsError::InvalidRecipient)?;
@@ -223,6 +233,10 @@ pub enum KeyOrigin {
 impl<P: Purpose> SecretKey<P> {
     /// A fresh key that lives only in memory (tests, first start).
     #[must_use]
+    #[expect(
+        deprecated,
+        reason = "Starr keeps its X25519 keys; post-quantum recipients are a separate decision"
+    )]
     pub fn generate() -> Self {
         Self::from_identity(x25519::Identity::generate())
     }
@@ -297,8 +311,11 @@ impl<P: Purpose> SecretKey<P> {
         let shared_read = false;
         let mut raw = String::new();
         file.read_to_string(&mut raw).map_err(io)?;
+        // age 0.13 accepts identities in upper case only; earlier releases
+        // also took a lower-case key file, so normalise it.
         let raw = SecretString::from(raw);
-        let identity = x25519::Identity::from_str(raw.expose_secret().trim())
+        let raw = SecretString::from(raw.expose_secret().trim().to_ascii_uppercase());
+        let identity = x25519::Identity::from_str(raw.expose_secret())
             .map_err(|_| SecretsError::MalformedKey(path.to_path_buf()))?;
         Ok((
             Self::from_identity(identity),
@@ -603,6 +620,45 @@ mod tests {
             catalog.open_token(&recipient, &ciphertext),
             Err(SecretsError::WrongKey { .. })
         ));
+    }
+
+    /// A value sealed by age 0.12 (Starr up to 0.6.0) still opens after
+    /// the age update: stored secrets survive dependency bumps. The key is
+    /// a throwaway made only for this fixture.
+    #[test]
+    fn values_sealed_by_earlier_releases_still_open() {
+        // Throwaway test key, not used anywhere else.
+        const IDENTITY: &str =
+            "AGE-SECRET-KEY-1FYE60JNSV0KX6WKEXW3PM83Y46AJ43VNEJ4XXQVGEYL0GNQF4NNQPXURSW";
+        const RECIPIENT: &str = "age1k54lepye8prg2m206j6wtwu9qjs92e9tt8v8lfd9gy0sseqpgqcq2n9aq2";
+        let ciphertext = include_bytes!("../testdata/sealed-age-0.12.bin");
+        let sealed = SealedSecret::from_parts(RECIPIENT.to_owned(), ciphertext.to_vec());
+        let dir = TempDir::new();
+        // The key file as earlier releases wrote it, and in lower case,
+        // which they accepted too.
+        for (name, contents) in [
+            ("upper.key", format!("{IDENTITY}\n")),
+            ("lower.key", format!("{}\n", IDENTITY.to_ascii_lowercase())),
+        ] {
+            let path = dir.0.join(name);
+            let mut options = OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            options
+                .open(&path)
+                .unwrap()
+                .write_all(contents.as_bytes())
+                .unwrap();
+            let (key, origin) = SecretKey::<ServiceCredentials>::load_or_create(&path).unwrap();
+            assert_eq!(origin, KeyOrigin::Loaded { shared_read: false }, "{name}");
+            assert_eq!(key.recipient(), RECIPIENT, "{name}");
+            assert_eq!(
+                key.open(&sealed).unwrap().expose_secret(),
+                "sealed-by-age-0.12",
+                "{name}"
+            );
+        }
     }
 
     #[test]
