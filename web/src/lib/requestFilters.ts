@@ -32,7 +32,7 @@ export function requestGroup(state: RequestState): RequestGroup {
 }
 
 /** Categories of the public requests page; private requests never appear there. */
-export const REQUEST_CATEGORIES = ['movies', 'series', 'music'] as const
+export const REQUEST_CATEGORIES = ['movies', 'series', 'music', 'podcasts'] as const
 export type RequestCategory = (typeof REQUEST_CATEGORIES)[number]
 
 export type RequestFilter = {

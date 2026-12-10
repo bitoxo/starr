@@ -210,6 +210,19 @@ fn category_state(
     })
 }
 
+/// Between library and folder in a podcast acquisition's root folder.
+const PODCAST_FOLDER_SEPARATOR: char = '/';
+
+/// The Audiobookshelf library and folder a podcast acquisition's root
+/// folder names (`<library id>/<folder id>`; Audiobookshelf's ids carry no
+/// slash). `None` for anything else.
+#[must_use]
+pub fn podcast_folder(root_folder_path: &str) -> Option<(&str, &str)> {
+    root_folder_path
+        .split_once(PODCAST_FOLDER_SEPARATOR)
+        .filter(|(library, folder)| !library.is_empty() && !folder.is_empty())
+}
+
 impl Database {
     /// Every category in [`Category::ALL`] order.
     pub async fn list_categories(&self) -> Result<Vec<CategoryState>, DbError> {
@@ -347,6 +360,24 @@ impl Database {
             return Ok(None);
         };
         let settings = role.source_settings()?;
+        // Audiobookshelf: no quality profile; the library and folder stand
+        // in for the root folder an acquisition records, so it keeps
+        // working where it was subscribed when they change later
+        // ([`podcast_folder`]).
+        if category == Category::Podcasts {
+            let (Some(library_id), Some(folder_id)) = (settings.library_id, settings.folder_id)
+            else {
+                return Ok(None);
+            };
+            return Ok(Some(SourceTarget {
+                category,
+                service_instance_id: role.service_instance_id,
+                quality_profile_id: 0,
+                root_folder_path: format!("{library_id}{PODCAST_FOLDER_SEPARATOR}{folder_id}"),
+                minimum_availability: None,
+                metadata_profile_id: None,
+            }));
+        }
         let (Some(quality_profile_id), Some(root_folder_path)) =
             (settings.quality_profile_id, settings.root_folder_path)
         else {
@@ -369,6 +400,23 @@ impl Database {
                 Category::Music => settings.metadata_profile_id,
                 _ => None,
             },
+        }))
+    }
+
+    /// The library and folder podcast acquisition `acquisition_id` was
+    /// approved for ([`podcast_folder`]); `None` for any other acquisition.
+    pub async fn acquisition_podcast_folder(
+        &self,
+        acquisition_id: i64,
+    ) -> Result<Option<(String, String)>, DbError> {
+        let row: Option<(String,)> = sqlx::query_as(
+            "SELECT root_folder_path FROM acquisition WHERE id = ? AND category = 'podcasts'",
+        )
+        .bind(acquisition_id)
+        .fetch_optional(self.pool())
+        .await?;
+        Ok(row.and_then(|(raw,)| {
+            podcast_folder(&raw).map(|(library, folder)| (library.to_owned(), folder.to_owned()))
         }))
     }
 
@@ -1286,8 +1334,36 @@ mod tests {
         // The JSON keeps the shape older releases read.
         let json = stored.settings.as_deref().unwrap();
         assert!(!json.contains("lib-") && !json.contains("folder"), "{json}");
-        // Podcast requests stay closed in this release, whatever is set.
+        // Library and folder make the source ready: Audiobookshelf has no
+        // quality profile, and both stand in for the root folder.
+        assert_eq!(
+            db.source_target(Category::Podcasts).await.unwrap(),
+            Some(SourceTarget {
+                category: Category::Podcasts,
+                service_instance_id: abs,
+                quality_profile_id: 0,
+                root_folder_path: "lib-podcasts/folder-1".into(),
+                minimum_availability: None,
+                metadata_profile_id: None,
+            })
+        );
+        assert_eq!(
+            podcast_folder("lib-podcasts/folder-1"),
+            Some(("lib-podcasts", "folder-1"))
+        );
+        assert_eq!(podcast_folder("/movies"), None);
+        // Without the folder the category is not ready.
+        let library_only = SourceSettings {
+            folder_id: None,
+            ..chosen.clone()
+        };
+        db.set_source_settings(source.id, &library_only, t0())
+            .await
+            .unwrap();
         assert_eq!(db.source_target(Category::Podcasts).await.unwrap(), None);
+        db.set_source_settings(source.id, &chosen, t0())
+            .await
+            .unwrap();
 
         // Removing the source keeps both; the same instance gets them back.
         db.remove_role(source.id).await.unwrap();

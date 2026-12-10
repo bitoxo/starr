@@ -40,16 +40,21 @@ use starr_core::members::Category;
 use starr_core::requests::{self as rules, AcquisitionState, Observation, Observed};
 use starr_core::source::{
     AddOutcome, AddRequest, Deviation, FileState, Files, LibraryItem, Lookup, MonitorScope,
-    NaturalKey, QueueEntry, UnitId, UnitProgress, WriteReport,
+    NaturalKey, PodcastAdd, Progress, QueueEntry, UnitId, UnitProgress, WriteReport,
 };
 use starr_db::catalog::ItemKind;
 use starr_db::jobs::NewJob;
 use starr_db::requests::{
-    Actor, EventTrigger, SceneFile, SourceChange, StopUnit, SubmitUnit, SyncUnit,
+    Actor, EventTrigger, FEED_FAILING, SceneFile, SourceChange, StopUnit, SubmitUnit, SyncUnit,
+    TitlePresence,
 };
 use uuid::Uuid;
 
-use crate::adapters::AnySource;
+use starr_adapter_kit::ServiceClient;
+use starr_db::services::ServiceConnection;
+
+use crate::adapters::{AnySource, has_source_libraries};
+use crate::catalog::{AnyCatalog, CODE_CATALOG_KEY_UNAVAILABLE, CatalogOpenError, open_error_code};
 use crate::services::{CODE_ADAPTER_UNKNOWN, Openers, instance_client};
 use crate::{JobContext, JobError};
 
@@ -104,6 +109,8 @@ struct UnitKeys {
     mb_artist: Option<Uuid>,
     /// Scenes: the `StashDB` UUID (Whisparr's `foreignId`).
     stash_scene: Option<Uuid>,
+    /// Podcasts: the iTunes ID (Audiobookshelf's `itunesId`).
+    itunes_podcast: Option<u64>,
 }
 
 impl UnitKeys {
@@ -124,6 +131,9 @@ impl UnitKeys {
         if let Some(scene) = self.stash_scene {
             return Ok(NaturalKey::StashScene(scene));
         }
+        if let Some(podcast) = self.itunes_podcast {
+            return Ok(NaturalKey::ItunesPodcast(podcast));
+        }
         match self.unit() {
             None => id(self.tmdb)
                 .map(NaturalKey::TmdbMovie)
@@ -140,6 +150,9 @@ impl UnitKeys {
 
     /// The catalog kind of the title, for the consume services' inventory.
     const fn title_kind(self) -> ItemKind {
+        if self.itunes_podcast.is_some() {
+            return ItemKind::Podcast;
+        }
         match (self.release_group, self.season, self.stash_scene) {
             (Some(_), _, _) => ItemKind::Artist,
             (None, Some(_), _) => ItemKind::Series,
@@ -190,6 +203,8 @@ trait SourceUnit {
     fn unit_title(&self) -> &str;
     fn category(&self) -> Category;
     fn acquisition_id(&self) -> i64;
+    /// Podcasts: the feed's hash (a second way to find it in the source).
+    fn podcast_feed(&self) -> Option<&str>;
 
     /// The title as logs may name it ([`LogTitle`]).
     fn log_title(&self) -> LogTitle<'_> {
@@ -224,6 +239,7 @@ trait SourceUnit {
     fn described(&self) -> String {
         match self.keys().unit() {
             None if self.keys().stash_scene.is_some() => "the scene".to_owned(),
+            None if self.keys().itunes_podcast.is_some() => "the podcast".to_owned(),
             None => "the movie".to_owned(),
             Some(UnitId::Season(n)) => format!("season {n}"),
             Some(UnitId::ReleaseGroup(_)) => format!("the album {}", self.unit_title()),
@@ -242,7 +258,12 @@ macro_rules! source_unit {
                     tvdb: self.tvdb_id,
                     mb_artist: self.mb_artist,
                     stash_scene: self.stash_scene,
+                    itunes_podcast: self.itunes_podcast,
                 }
+            }
+
+            fn podcast_feed(&self) -> Option<&str> {
+                self.podcast_feed.as_deref()
             }
 
             fn title(&self) -> &str {
@@ -290,6 +311,10 @@ fn describe(deviation: &Deviation) -> String {
             "root folder {} instead of {expected}",
             found.as_deref().unwrap_or("(none)")
         ),
+        Deviation::NewestEpisodeNotRequested => "its newest episode could not be asked for: the \
+             feed did not answer or is larger than the 16 MiB Starr reads; auto-download \
+             brings the next episodes"
+            .to_owned(),
     }
 }
 
@@ -364,6 +389,52 @@ fn instance_gone(tally: &mut Tally, targets: impl Iterator<Item = String>) {
     }
 }
 
+/// Error code when the podcasts category's source lost its library or
+/// folder setting (an admin has to choose them again).
+const CODE_SOURCE_SETTINGS: &str = "source_settings_missing";
+/// Error code when Audiobookshelf turned a podcast's auto-download off.
+const CODE_FEED_FAILING: &str = "feed_failing";
+/// Error code when the podcasts category has no iTunes directory to read
+/// a feed from.
+const CODE_NO_DIRECTORY: &str = "no_directory";
+
+/// The source adapter of `conn` for `unit`, or the code and reason why
+/// there is none. Audiobookshelf works in the podcast library the
+/// acquisition was approved for (it stays there when the settings or the
+/// source change later), and finds a podcast by its feed hash too.
+async fn open_source(
+    ctx: &JobContext,
+    conn: &ServiceConnection,
+    client: ServiceClient,
+    unit: &impl SourceUnit,
+) -> Result<Result<AnySource, (&'static str, String)>, JobError> {
+    if has_source_libraries(&conn.adapter_type) {
+        return Ok(
+            match ctx
+                .db
+                .acquisition_podcast_folder(unit.acquisition_id())
+                .await?
+            {
+                Some((library, _)) => Ok(AnySource::podcasts(
+                    client,
+                    library,
+                    unit.podcast_feed().map(str::to_owned),
+                )),
+                None => Err((
+                    CODE_SOURCE_SETTINGS,
+                    format!("no podcast library and folder recorded for {}", conn.name),
+                )),
+            },
+        );
+    }
+    Ok(AnySource::new(&conn.adapter_type, client).ok_or_else(|| {
+        (
+            CODE_ADAPTER_UNKNOWN,
+            format!("{} is not a source", conn.adapter_type),
+        )
+    }))
+}
+
 /// Write the title of `group` to the source as `lookup` found it: add it,
 /// or extend the monitoring of what is there. Returns the read-back and the
 /// item as it was before (`None`: Starr added it).
@@ -373,6 +444,7 @@ async fn write_title(
     lookup: Lookup,
     scope: &MonitorScope,
     first: &SubmitUnit,
+    podcast: Option<PodcastAdd>,
 ) -> Result<(WriteReport, Option<LibraryItem>), AdapterError> {
     match lookup {
         Lookup::NotInLibrary => {
@@ -384,7 +456,7 @@ async fn write_title(
                 search: true,
                 minimum_availability: first.minimum_availability,
                 metadata_profile_id: first.metadata_profile_id,
-                podcast: None,
+                podcast,
             };
             match source.add(&request).await? {
                 AddOutcome::Added(report) => Ok((report, None)),
@@ -496,12 +568,9 @@ pub(crate) async fn submit_title(
             Ok((_, client)) => client,
             Err(failure) => break 'write (failure.code, failure.detail, None),
         };
-        let Some(source) = AnySource::new(&conn.adapter_type, client) else {
-            break 'write (
-                CODE_ADAPTER_UNKNOWN,
-                format!("{} is not a source", conn.adapter_type),
-                None,
-            );
+        let source = match open_source(ctx, &conn, client, first).await? {
+            Ok(source) => source,
+            Err((code, reason)) => break 'write (code, reason, None),
         };
         let key = match first.keys().natural_key() {
             Ok(key) => key,
@@ -524,15 +593,30 @@ pub(crate) async fn submit_title(
         if all_cancelled(ctx, group, tally).await? {
             return Ok(());
         }
-        match scene_with_file(ctx, &source, key, &lookup).await? {
+        match present_with_file(ctx, &source, key, &lookup).await? {
             Ok(Some(remote_id)) => {
                 return record_present(ctx, &conn.name, group, remote_id, tally).await;
             }
             Ok(None) => {}
             Err(err) => break 'write (err.code(), err.to_string(), Some(err)),
         }
+        // A podcast to subscribe: its feed from the directory, now.
+        let podcast = match (key, &lookup) {
+            (NaturalKey::ItunesPodcast(id), Lookup::NotInLibrary) => {
+                match podcast_add(ctx, openers, first.acquisition_id, id).await? {
+                    Ok(add) => Some(add),
+                    Err((code, reason, error)) => break 'write (code, reason, error),
+                }
+            }
+            _ => None,
+        };
+        // Paused while the directory answered: nothing is written.
+        if podcast.is_some() && writes_stopped(ctx, conn.id, first.category).await? {
+            hold(tally, group, &conn.name);
+            return Ok(());
+        }
         let result = tokio::select! {
-            result = write_title(&source, key, lookup, &scope, first) => result,
+            result = write_title(&source, key, lookup, &scope, first, podcast) => result,
             () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
         };
         match result {
@@ -570,6 +654,66 @@ pub(crate) async fn submit_title(
     Ok(())
 }
 
+/// What subscribing podcast `id` for acquisition `acquisition_id` needs:
+/// the folder it was approved for and the feed
+/// from the podcasts category's directory, read now (the feed URL is kept
+/// nowhere). On failure the code, the reason and the error deciding on a
+/// retry (`None`: an admin has to fix something).
+async fn podcast_add(
+    ctx: &JobContext,
+    openers: Openers<'_>,
+    acquisition_id: i64,
+    id: u64,
+) -> Result<Result<PodcastAdd, (&'static str, String, Option<AdapterError>)>, JobError> {
+    let Some((_, folder_id)) = ctx.db.acquisition_podcast_folder(acquisition_id).await? else {
+        return Ok(Err((
+            CODE_SOURCE_SETTINGS,
+            "no podcast library and folder recorded for it".to_owned(),
+            None,
+        )));
+    };
+    let Some(access) = openers.catalog else {
+        return Ok(Err((
+            CODE_CATALOG_KEY_UNAVAILABLE,
+            "this worker has no web key to open the podcast directory".to_owned(),
+            None,
+        )));
+    };
+    let Some(role) = ctx.db.default_catalog(Category::Podcasts).await? else {
+        return Ok(Err((
+            CODE_NO_DIRECTORY,
+            "the podcasts category has no directory to read the feed from".to_owned(),
+            None,
+        )));
+    };
+    let itunes = match access.catalog(&ctx.db, role.service_instance_id).await {
+        Ok(AnyCatalog::Itunes(itunes)) => itunes,
+        Ok(_) => {
+            return Ok(Err((
+                CODE_NO_DIRECTORY,
+                "the podcasts category's directory is not iTunes".to_owned(),
+                None,
+            )));
+        }
+        Err(CatalogOpenError::Db(err)) => return Err(err.into()),
+        Err(err) => return Ok(Err((open_error_code(&err), err.to_string(), None))),
+    };
+    let feed = tokio::select! {
+        result = itunes.podcast_feed(id) => result,
+        () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
+    };
+    Ok(match feed {
+        Ok(feed) => Ok(PodcastAdd {
+            folder_id,
+            title: feed.title,
+            feed_url: feed.feed_url,
+            image_url: feed.image_url,
+            author: feed.author,
+        }),
+        Err(err) => Err((err.code(), err.to_string(), Some(err))),
+    })
+}
+
 /// Whether every unit of `group` was cancelled meanwhile: then nothing is
 /// written and they are reported as skipped. If only some were, the write
 /// goes out and their late record queues a stop.
@@ -594,17 +738,21 @@ async fn all_cancelled(
     Ok(true)
 }
 
-/// A scene Whisparr has with its file is there already: its id there,
+/// A scene Whisparr has with its file, or a podcast Audiobookshelf has
+/// with an episode and auto-download on, is there already: its id there,
 /// so nothing is written, not even a search. `None` for anything else
-/// (not a scene, not in Whisparr, no file).
-async fn scene_with_file(
+/// (another kind, not in the source, no file; a podcast with
+/// auto-download off gets that one write).
+async fn present_with_file(
     ctx: &JobContext,
     source: &AnySource,
     key: NaturalKey,
     lookup: &Lookup,
 ) -> Result<Result<Option<String>, AdapterError>, JobError> {
-    let (NaturalKey::StashScene(_), Lookup::InLibrary(item)) = (key, lookup) else {
-        return Ok(Ok(None));
+    let item = match (key, lookup) {
+        (NaturalKey::StashScene(_), Lookup::InLibrary(item)) => item,
+        (NaturalKey::ItunesPodcast(_), Lookup::InLibrary(item)) if item.monitored => item,
+        _ => return Ok(Ok(None)),
     };
     let progress = tokio::select! {
         result = source.progress(key) => result,
@@ -845,9 +993,11 @@ pub(crate) async fn stop_title(
             return stop_failed(ctx, group, failure.code, &failure.detail, None, tally).await;
         }
     };
-    let Some(source) = AnySource::new(&conn.adapter_type, client) else {
-        let reason = format!("{} is not a source", conn.adapter_type);
-        return stop_failed(ctx, group, CODE_ADAPTER_UNKNOWN, &reason, None, tally).await;
+    let source = match open_source(ctx, &conn, client, *first).await? {
+        Ok(source) => source,
+        Err((code, reason)) => {
+            return stop_failed(ctx, group, code, &reason, None, tally).await;
+        }
     };
     let key = match first.keys().natural_key() {
         Ok(key) => key,
@@ -1096,9 +1246,12 @@ async fn sync_title(
             return Ok(());
         }
     };
-    let Some(source) = AnySource::new(&conn.adapter_type, client) else {
-        fail_report(tally, CODE_ADAPTER_UNKNOWN, "not a source");
-        return Ok(());
+    let source = match open_source(ctx, &conn, client, first).await? {
+        Ok(source) => source,
+        Err((code, reason)) => {
+            fail_report(tally, code, &reason);
+            return Ok(());
+        }
     };
     let key = match first.keys().natural_key() {
         Ok(key) => key,
@@ -1147,6 +1300,19 @@ async fn sync_title(
             )
             .await?
     };
+    record_units(ctx, group, &progress, &presence, tally, counts).await
+}
+
+/// Records what the source shows for each unit of one title.
+async fn record_units(
+    ctx: &JobContext,
+    group: &[SyncUnit],
+    progress: &Progress,
+    presence: &TitlePresence,
+    tally: &mut Tally,
+    counts: &mut SyncCounts,
+) -> Result<(), JobError> {
+    let now = Utc::now();
     for unit in group {
         let (files, aired, queue) =
             unit_files(&progress.files, &progress.queue.items, unit.keys().unit());
@@ -1157,6 +1323,31 @@ async fn sync_title(
             queue: &queue,
             consume: presence.unit(unit.season_number, unit.release_group),
         });
+        // A podcast without an episode whose auto-download is off waits
+        // for nothing: Audiobookshelf gave up on its feed (or someone
+        // turned it off there).
+        if unit.itunes_podcast.is_some()
+            && !progress.item.monitored
+            && observed.state != AcquisitionState::Available
+            && queue.is_empty()
+        {
+            ctx.db
+                .fail_acquisition(
+                    unit.acquisition_id,
+                    CODE_FEED_FAILING,
+                    FEED_FAILING,
+                    SYNC,
+                    now,
+                )
+                .await?;
+            tally.push(
+                unit.target(),
+                ItemOutcome::Failed,
+                Some(CODE_FEED_FAILING),
+                FEED_FAILING.to_owned(),
+            );
+            continue;
+        }
         let change = ctx
             .db
             .record_observed(unit.acquisition_id, &observed, SYNC, now)
@@ -1167,6 +1358,86 @@ async fn sync_title(
             None => observed.state.as_str().to_owned(),
         };
         tally.push(unit.target(), ItemOutcome::Succeeded, None, detail);
+    }
+    Ok(())
+}
+
+/// Look at the auto-download of one available podcast someone still
+/// wants: Audiobookshelf turned it off (the feed keeps failing) ⇒ the
+/// admins are told once; the podcast stays available. Gone from the
+/// source is left to the removal pass (the library's inventory decides).
+async fn feed_check_title(
+    ctx: &JobContext,
+    openers: Openers<'_>,
+    group: &[SyncUnit],
+    tally: &mut Tally,
+) -> Result<(), JobError> {
+    let Some(first) = group.first() else {
+        return Ok(());
+    };
+    let fail_report = |tally: &mut Tally, code: &str, detail: &str| {
+        for unit in group {
+            tally.push(
+                unit.target(),
+                ItemOutcome::Failed,
+                Some(code),
+                detail.to_owned(),
+            );
+        }
+    };
+    let Some(conn) = ctx.db.service_connection(first.service_instance_id).await? else {
+        instance_gone(tally, group.iter().map(SourceUnit::target));
+        return Ok(());
+    };
+    let client = match instance_client(openers, &conn) {
+        Ok((_, client)) => client,
+        Err(failure) => {
+            fail_report(tally, failure.code, &failure.detail);
+            return Ok(());
+        }
+    };
+    let source = match open_source(ctx, &conn, client, first).await? {
+        Ok(source) => source,
+        Err((code, reason)) => {
+            fail_report(tally, code, &reason);
+            return Ok(());
+        }
+    };
+    let key = match first.keys().natural_key() {
+        Ok(key) => key,
+        Err(reason) => {
+            fail_report(tally, CODE_NO_NATURAL_KEY, &reason);
+            return Ok(());
+        }
+    };
+    let lookup = tokio::select! {
+        result = source.lookup(key) => result,
+        () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
+    };
+    let now = Utc::now();
+    let failing = match lookup {
+        Ok(Lookup::InLibrary(item)) => !item.monitored,
+        Ok(Lookup::NotInLibrary) => false,
+        Err(err) => {
+            fail_report(tally, err.code(), &err.to_string());
+            return Ok(());
+        }
+    };
+    for unit in group {
+        ctx.db
+            .record_feed_check(unit.acquisition_id, failing, now)
+            .await?;
+        let detail = if failing {
+            FEED_FAILING
+        } else {
+            "auto-download on"
+        };
+        tally.push(
+            unit.target(),
+            ItemOutcome::Succeeded,
+            None,
+            detail.to_owned(),
+        );
     }
     Ok(())
 }
@@ -1206,9 +1477,12 @@ async fn removal_title(
             return Ok(());
         }
     };
-    let Some(source) = AnySource::new(&conn.adapter_type, client) else {
-        fail_report(tally, CODE_ADAPTER_UNKNOWN, "not a source");
-        return Ok(());
+    let source = match open_source(ctx, &conn, client, first).await? {
+        Ok(source) => source,
+        Err((code, reason)) => {
+            fail_report(tally, code, &reason);
+            return Ok(());
+        }
     };
     let key = match first.keys().natural_key() {
         Ok(key) => key,
@@ -1297,9 +1571,12 @@ async fn scene_file_title(
             return Ok(());
         }
     };
-    let Some(source) = AnySource::new(&conn.adapter_type, client) else {
-        fail_report(tally, CODE_ADAPTER_UNKNOWN, "not a source");
-        return Ok(());
+    let source = match open_source(ctx, &conn, client, first).await? {
+        Ok(source) => source,
+        Err((code, reason)) => {
+            fail_report(tally, code, &reason);
+            return Ok(());
+        }
     };
     let key = match first.keys().natural_key() {
         Ok(key) => key,
@@ -1456,6 +1733,17 @@ pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Repor
         })
         .await?;
     }
+    let podcasts = ctx.db.podcast_feed_checks(Utc::now()).await?;
+    for group in groups(podcasts, |u| (u.service_instance_id, u.title_item_id)) {
+        if ctx.cancel.is_cancelled() {
+            return Err(JobError::Cancelled);
+        }
+        let targets = group.iter().map(SourceUnit::target).collect();
+        per_title(&mut tally, targets, async |tally: &mut Tally| {
+            feed_check_title(ctx, openers, &group, tally).await
+        })
+        .await?;
+    }
     // Every observation is stored already: a failed request for the early
     // refresh must not fail (and repeat) the whole sync.
     let mut refresh_failed = 0u64;
@@ -1511,6 +1799,8 @@ mod tests {
             mb_artist: None,
             release_group: None,
             stash_scene: Some(uuid::Uuid::from_u128(7)),
+            itunes_podcast: None,
+            podcast_feed: None,
             service_instance_id: 1,
             category: Category::Adult,
         };
@@ -1540,6 +1830,7 @@ mod tests {
             tvdb: None,
             mb_artist: Some(artist),
             stash_scene: None,
+            itunes_podcast: None,
         };
         assert_eq!(keys.unit(), Some(UnitId::ReleaseGroup(album)));
         assert_eq!(keys.natural_key(), Ok(NaturalKey::MbArtist(artist)));
@@ -1561,6 +1852,7 @@ mod tests {
             tvdb: Some(81189),
             mb_artist: None,
             stash_scene: None,
+            itunes_podcast: None,
         };
         assert_eq!(season.natural_key(), Ok(NaturalKey::TvdbSeries(81189)));
         assert_eq!(season.unit(), Some(UnitId::Season(2)));
@@ -1576,6 +1868,7 @@ mod tests {
             tvdb: None,
             mb_artist: None,
             stash_scene: Some(scene),
+            itunes_podcast: None,
         };
         assert_eq!(keys.natural_key(), Ok(NaturalKey::StashScene(scene)));
         assert_eq!(keys.unit(), None, "a scene has no units");

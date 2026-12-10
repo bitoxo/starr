@@ -265,9 +265,13 @@ function AdminBellItem({ entry, onOpen }: { entry: BellEntry; onOpen: (e: BellEn
             {t(`notifications.kind.${n.kind}`, {
               // A neutral private line names no member.
               member: n.member || t('privacy.member'),
-              // Music is listened to ("Ready to listen to").
+              // Music and podcasts are listened to ("Ready to listen to").
               context:
-                n.category === 'music' ? 'music' : n.category === 'adult' ? 'adult' : undefined,
+                n.category === 'music' || n.category === 'podcasts'
+                  ? 'music'
+                  : n.category === 'adult'
+                    ? 'adult'
+                    : undefined,
             })}
             {!n.read && <span className="sr-only"> · {t('notifications.unread')}</span>}
           </span>
@@ -376,7 +380,11 @@ function MemberNotificationItem({
             {t(`notifications.kind.${n.kind}`, {
               member: n.member || t('privacy.member'),
               context:
-                n.category === 'music' ? 'music' : n.category === 'adult' ? 'adult' : undefined,
+                n.category === 'music' || n.category === 'podcasts'
+                  ? 'music'
+                  : n.category === 'adult'
+                    ? 'adult'
+                    : undefined,
             })}
             {!n.read && <span className="sr-only"> · {t('notifications.unread')}</span>}
           </span>

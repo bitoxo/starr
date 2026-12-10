@@ -115,6 +115,11 @@ struct State {
     /// Item pages report one item more than there is (a listing that never
     /// completes).
     overcount_items: bool,
+    /// `POST /api/podcasts/feed` answers more than 16 MiB (a feed with a
+    /// very long back catalogue).
+    oversized_feeds: bool,
+    /// What `/status` reports instead of 2.38.0.
+    server_version: Option<String>,
 }
 
 fn text(status: u16, body: &str) -> ResponseTemplate {
@@ -299,6 +304,11 @@ impl State {
             return text(403, "Forbidden");
         }
         let url = body["rssFeed"].as_str().unwrap_or_default();
+        if self.oversized_feeds {
+            let padding = " ".repeat(16 * 1024 * 1024 + 1);
+            return ResponseTemplate::new(200)
+                .set_body_raw(format!("{padding}{{}}"), "application/json");
+        }
         match self.feeds.get(url) {
             Some(podcast) => json_reply(&json!({ "podcast": podcast })),
             None => echoing(
@@ -584,9 +594,16 @@ impl Respond for Responder {
             "Starr never deletes podcasts or episodes"
         );
         if request.url.path() == "/status" {
+            let version = self
+                .state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .server_version
+                .clone()
+                .unwrap_or_else(|| "2.38.0".to_owned());
             // Without credentials, as recorded.
             return json_reply(&json!({
-                "app": "audiobookshelf", "serverVersion": "2.38.0", "isInit": true,
+                "app": "audiobookshelf", "serverVersion": version, "isInit": true,
                 "language": "en-us", "authMethods": ["local"],
             }));
         }
@@ -925,6 +942,16 @@ impl AbsFake {
     /// Create podcasts, then answer 502 instead of the new item.
     pub fn lose_podcast_answer(&self) {
         self.lock().lose_podcast_answer = true;
+    }
+
+    /// Report this server version on `/status`.
+    pub fn serve_version(&self, version: &str) {
+        self.lock().server_version = Some(version.to_owned());
+    }
+
+    /// Answer every feed parse with more than 16 MiB.
+    pub fn oversize_feeds(&self) {
+        self.lock().oversized_feeds = true;
     }
 
     /// Report one item more than there is on every items page.

@@ -86,6 +86,32 @@ impl ResultWire {
             .and_then(starr_adapter_kit::feed_hash)
     }
 
+    /// What subscribing the podcast needs; `None` without a title or an
+    /// http(s) feed.
+    pub(crate) fn into_feed(self) -> Option<crate::PodcastFeed> {
+        let title = self
+            .collection_name
+            .or(self.track_name)
+            .map(|t| t.trim().to_owned())
+            .filter(|t| !t.is_empty())?;
+        let feed = self
+            .feed_url
+            .filter(|f| f.starts_with("https://") || f.starts_with("http://"))?;
+        let image_url = self
+            .artwork_url600
+            .or(self.artwork_url100)
+            .filter(|u| u.starts_with("https://") && artwork::poster(u).is_some());
+        Some(crate::PodcastFeed {
+            title,
+            author: self
+                .artist_name
+                .map(|a| a.trim().to_owned())
+                .filter(|a| !a.is_empty()),
+            feed_url: starr_core::source::FeedUrl::new(feed),
+            image_url,
+        })
+    }
+
     /// The entry of a podcast result; `None` for anything else.
     pub(crate) fn into_entry(self) -> Option<CatalogEntry> {
         if !self.is_podcast() {

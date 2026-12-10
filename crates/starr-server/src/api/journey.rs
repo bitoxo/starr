@@ -12,6 +12,7 @@ use starr_core::journey::{
     self as rule, AcquisitionFacts, Audience, Journey, JourneyFacts, JourneyStep, Note,
     RequestFacts, Step, StepStatus,
 };
+use starr_core::members::Category;
 use starr_core::requests::Decision;
 use starr_db::requests::{
     AcquisitionRecord, EventTrigger, FOUND_BY_ARTIST_FOLLOW, FOUND_BY_FOLLOW,
@@ -208,6 +209,7 @@ pub(crate) fn item_journey(
         }),
         source: acquisition.and_then(|a| a.service_name.as_deref()),
         library: acquisition.and_then(|a| a.library_name.as_deref()),
+        direct: request.category == Category::Podcasts,
     })
     .into()
 }
@@ -231,6 +233,7 @@ pub(crate) fn acquisition_journey(a: &AcquisitionRecord) -> JourneyDto {
         }),
         source: a.service_name.as_deref(),
         library: a.library_name.as_deref(),
+        direct: a.category == Category::Podcasts,
     })
     .into()
 }

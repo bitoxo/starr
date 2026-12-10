@@ -452,8 +452,9 @@ async fn music_and_adult_get_consume_roles_before_catalog_and_source() {
     assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
 }
 
-/// Podcasts and audiobooks start switched off: no requests, and no media
-/// server serves them, so a member entitled to them gets nothing new.
+/// Podcasts and audiobooks start switched off, and no media server serves
+/// them, so a member entitled to them gets nothing new. Podcasts have
+/// requests (from their source), audiobooks not yet.
 /// Podcasts take a catalog (the iTunes directory, `podcasts.rs`) and a
 /// source (Audiobookshelf, `categories/audiobookshelf.rs`), audiobooks
 /// neither.
@@ -469,7 +470,7 @@ async fn podcasts_and_audiobooks_are_off_and_have_nothing_to_attach() {
     for name in ["podcasts", "audiobooks"] {
         let c = category(&all.body, name);
         assert_eq!(c["enabled"], false, "{name}");
-        assert_eq!(c["requestFlow"], false, "{name}");
+        assert_eq!(c["requestFlow"], name == "podcasts", "{name}");
         assert_eq!(c["catalogFlow"], name == "podcasts", "{name}");
         assert_eq!(c["sourceFlow"], name == "podcasts", "{name}");
         assert_eq!(c["consumers"], json!([]), "{name}");

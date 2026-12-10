@@ -12,15 +12,15 @@
 #    (unreachable) as the podcasts source and, written straight into the
 #    database after the current build stopped, that source's library and
 #    folder, adult scene requests (one waiting, one approved with its
-#    acquisition) and a podcast keyed by its iTunes id and feed hash (neutral
-#    placeholders only).
+#    acquisition) and a podcast keyed by its iTunes id and feed hash with the
+#    member's available request for it (neutral placeholders only).
 # 2. Starts the previous release image on that data dir.
 # 3. Fatal: container healthy, health endpoint, admin and member login,
 #    /api/v1/auth/me, the category list with the music source and the
 #    adult source (and the podcasts source among the categories), members, invitations and the member's profile keeping
 #    what the previous release knows while podcasts are on and granted and
 #    audiobooks preset, and the request lists with the adult scene requests
-#    present.
+#    and the podcast request present.
 #    Non-fatal: a few list endpoints, printed as a summary.
 #
 # Environment:
@@ -262,7 +262,7 @@ ls "$data"
 # a scene keyed by its StashDB UUID, the member's waiting request and an
 # approved one with its acquisition at the Whisparr above. Written directly:
 # requesting through the API would need a StashDB, and nothing is contacted.
-log "adding adult scene requests, a podcast and the podcast source's library"
+log "adding adult scene requests, a podcast with its request and the podcast source's library"
 python3 - "$data/starr.db" "$member_user" "$whisparr_id" "$abs_id" <<'PY'
 import sqlite3, sys
 
@@ -324,6 +324,34 @@ cur.executemany(
     "INSERT INTO catalog_key (catalog_item_id, scheme, value) VALUES (?, ?, ?)",
     [(item, "itunes_podcast", "1000000001"), (item, "podcast_feed", "ab" * 32)],
 )
+# The member's podcast request, available, with its acquisition at the
+# Audiobookshelf source (no quality profile, `<library>/<folder>` as root
+# folder).
+cur.execute(
+    "INSERT INTO acquisition (catalog_item_id, service_instance_id, category, state,"
+    " quality_profile_id, root_folder_path, submitted_at, starr_added, starr_monitored,"
+    " created_at, updated_at)"
+    " VALUES (?, ?, 'podcasts', 'available', 0, ?, ?, 1, 1, ?, ?)",
+    (item, abs_id,
+     "00000000-0000-4000-8000-0000000000a1/00000000-0000-4000-8000-0000000000f1", at, at, at),
+)
+acquisition = cur.lastrowid
+cur.execute(
+    "INSERT INTO request (member_id, catalog_item_id, category, state, created_at, updated_at)"
+    " VALUES (?, ?, 'podcasts', 'available', ?, ?)",
+    (member_id, item, at, at),
+)
+request = cur.lastrowid
+cur.execute(
+    "INSERT INTO request_item (request_id, member_id, catalog_item_id, decision,"
+    " acquisition_id, decided_at) VALUES (?, ?, ?, 'approved', ?, ?)",
+    (request, member_id, item, acquisition, at),
+)
+cur.execute(
+    "INSERT INTO request_event (request_id, at, to_state, trigger, actor)"
+    " VALUES (?, ?, 'available', 'member', ?)",
+    (request, at, member),
+)
 # The podcast source's library and folder (placeholder ids).
 cur.execute(
     "UPDATE service_role SET source_library_id = ?, source_folder_id = ?"
@@ -333,7 +361,7 @@ cur.execute(
 assert cur.rowcount == 1, "no podcasts source role"
 con.commit()
 con.close()
-print("two adult scene requests, a podcast and the podcast source's library added")
+print("two adult scene requests, a podcast with its request and the podcast source's library added")
 PY
 
 # --- 2. previous release on the migrated database --------------------------
@@ -412,15 +440,15 @@ mode=$(jq -r '.entitlements[] | select(.category == "movies") | .requestMode' "$
 [ "$mode" = auto ] || fail "GET /me: movies entitlement missing: $(head -c 500 "$work/body")"
 echo "ok   GET /me (movies auto, podcasts granted)"
 
-# The request lists with adult scene requests present:
-# the previous release leaves them out (it has no media kind for scenes) and
-# must not fail the whole list.
+# The request lists with adult scene requests and a podcast request present:
+# the previous release leaves them out (it has no media kind for scenes or
+# podcasts) and must not fail the whole list.
 for who_path in admin:/admin/requests admin:/admin/approvals admin:/admin/acquisitions \
   member:/requests; do
   who=${who_path%%:*} path=${who_path#*:}
   status=$(req GET "$path" "$work/$who-old.jar")
-  expect 200 "$status" "$who GET $path with adult scene requests"
-  echo "ok   GET $path ($who, adult scene requests present)"
+  expect 200 "$status" "$who GET $path with adult scene and podcast requests"
+  echo "ok   GET $path ($who, adult scene and podcast requests present)"
 done
 
 # --- 4. non-fatal checks ----------------------------------------------------

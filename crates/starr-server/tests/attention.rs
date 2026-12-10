@@ -67,7 +67,8 @@ async fn categories_step_needs_a_category_with_something_to_offer() {
             .unwrap()["done"]
             .clone()
     };
-    for (category, done) in [("podcasts", false), ("audiobooks", false), ("movies", true)] {
+    // Audiobooks have no requests yet; podcasts do.
+    for (category, done) in [("audiobooks", false), ("podcasts", true), ("movies", true)] {
         let res = env
             .send(common::Req::new(
                 axum::http::Method::PATCH,

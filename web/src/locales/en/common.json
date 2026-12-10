@@ -267,6 +267,7 @@
       "seasons_unexpected": "Movies have no seasons.",
       "unknown_season": "This season is not listed for the series.",
       "follow_movie": "Only series can be followed.",
+      "follow_podcast": "A podcast follows new episodes on its own once it's in your library.",
       "no_tvdb_id": "This series can't be requested yet: TMDB has no TVDB ID for it, which Sonarr needs.",
       "albums_required": "Choose at least one album (at most 300).",
       "albums_unexpected": "Only artists take a list of albums.",

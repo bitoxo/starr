@@ -465,7 +465,7 @@ async fn cards(
     let mut out = Vec::with_capacity(entries.len());
     for entry in entries {
         if entry.item.kind == MediaKind::Podcast {
-            out.extend(podcast_card(entry, &in_library));
+            out.extend(podcast_card(state, member_id, &mine, entry, &in_library).await?);
             continue;
         }
         if let Some(card) = card(state, member_id, &mine, entry, genres).await? {
@@ -524,18 +524,28 @@ pub(crate) fn podcast_keys(entry: &CatalogEntry) -> Vec<String> {
 }
 
 /// The card of a podcast: available when it is in a podcasts library,
-/// else new (podcasts are never requested yet); `None` for an id without
-/// an API.
-fn podcast_card(entry: CatalogEntry, in_library: &BTreeSet<String>) -> Option<TitleCard> {
-    let title = title_ref(MediaKind::Podcast, &entry.item.id)?;
+/// else the member's status (requested, ready to listen) and journeys;
+/// `None` for an id without an API.
+async fn podcast_card(
+    state: &AppState,
+    member_id: i64,
+    mine: &MemberRequests,
+    entry: CatalogEntry,
+    in_library: &BTreeSet<String>,
+) -> Result<Option<TitleCard>, ApiError> {
+    let Some(title) = title_ref(MediaKind::Podcast, &entry.item.id) else {
+        return Ok(None);
+    };
     let available = podcast_keys(&entry).iter().any(|k| in_library.contains(k));
-    let podcast = entry.podcast.unwrap_or_default();
+    let found = member_title_status(state, member_id, &title).await?;
     let status = if available {
         starr_core::requests::Availability::Available
     } else {
-        starr_core::requests::Availability::New
+        found.status
     };
-    Some(TitleCard {
+    let journeys = mine.title(MediaKindDto::Podcast, &title.id);
+    let podcast = entry.podcast.unwrap_or_default();
+    Ok(Some(TitleCard {
         kind: MediaKindDto::Podcast,
         id: title.id,
         title: entry.title,
@@ -544,14 +554,14 @@ fn podcast_card(entry: CatalogEntry, in_library: &BTreeSet<String>) -> Option<Ti
         artist: Some(podcast.author).filter(|a| !a.is_empty()),
         release_type: None,
         status: status.into(),
-        requested_by_me: false,
-        journeys: Vec::new(),
+        requested_by_me: found.requested_by_me,
+        journeys,
         backdrop: None,
         overview: None,
         genres: podcast.genres.into_iter().take(CARD_GENRES).collect(),
         rating: None,
         release_date: entry.release_date,
-    })
+    }))
 }
 
 /// The card of one entry; `None` for kinds and ids without an API.

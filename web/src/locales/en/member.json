@@ -738,6 +738,7 @@
     "latestEpisode": "Latest episode",
     "author": "Published by",
     "episodesLabel": "Episodes",
-    "availability": "In your library"
+    "request": "Request podcast",
+    "requestHint": "Once approved, Starr subscribes it in your podcast library with its newest episode. You can withdraw until then."
   }
 }

@@ -43,7 +43,7 @@ pub enum MediaKindDto {
     /// never name one.
     Scene,
     /// A podcast (iTunes directory): Discover, search and its own detail
-    /// page; no requests yet.
+    /// page, where members request it.
     Podcast,
 }
 

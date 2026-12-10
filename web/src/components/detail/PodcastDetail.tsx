@@ -1,9 +1,11 @@
 import { CalendarIcon, ExternalLinkIcon, MicIcon } from 'lucide-react'
 import { type CSSProperties, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { itunesImage } from '@/api/categories'
-import { type PodcastDetails, usePodcast } from '@/api/discover'
+import { type PodcastDetails, useCreateRequest, usePodcast } from '@/api/discover'
+import { useApiErrorMessage } from '@/api/errors'
 import { CoverFallback } from '@/components/CoverFallback'
 import {
   CategoryLine,
@@ -21,11 +23,15 @@ import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { useDetailDocumentTitle } from '@/lib/detailStage'
 import { formatDay, formatNumber } from '@/lib/format'
-import { availabilityState } from '@/lib/states'
+import { focusElement } from '@/lib/returnFocus'
+import { cardState } from '@/lib/states'
 import { sampleCoverTint } from '@/lib/tint'
 import { cn } from '@/lib/utils'
 
-/** A podcast in the detail overlay: square artwork with its flat tint, directory facts (A7). */
+/**
+ * A podcast in the detail overlay: square artwork with its flat tint, directory facts and the
+ * request card (A7). A podcast is one unit: no seasons, no back-catalogue choices.
+ */
 export function PodcastDetail({ id }: { id: string }) {
   const podcast = usePodcast(id)
   if (!podcast.data) {
@@ -43,18 +49,48 @@ function PodcastView({ podcast }: { podcast: PodcastDetails }) {
   // The tint lives in this view only: sampled from the loaded artwork, never stored (A1).
   const [tint, setTint] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const create = useCreateRequest()
+  const errorMessage = useApiErrorMessage()
   useDetailDocumentTitle(podcast.title)
 
-  const state = availabilityState(podcast.inLibrary ? 'available' : 'new')
-  const note = podcast.inLibrary
-    ? podcast.openIn.length === 0
-      ? t('podcast.inLibraryNoLink')
-      : null
-    : t('podcast.notInLibrary')
+  const state = cardState(podcast)
+  const canRequest = podcast.requestable && podcast.status !== 'available' && !podcast.requestedByMe
+  // Apple's page is the gold action only when nothing else is to do here: no request to make or
+  // follow, nothing to open in the library.
+  const appleFirst = !canRequest && podcast.journeys.length === 0 && podcast.openIn.length === 0
+  const note =
+    podcast.status === 'available'
+      ? podcast.openIn.length === 0
+        ? t('podcast.inLibraryNoLink')
+        : null
+      : podcast.status === 'requested' && !podcast.requestedByMe && podcast.journeys.length === 0
+        ? t('title.isRequestedByOthers')
+        : canRequest
+          ? t('podcast.requestHint')
+          : podcast.journeys.length > 0
+            ? null
+            : t('podcast.notInLibrary')
+  const request = (focusAfter: HTMLElement | null) =>
+    create.mutate(
+      { kind: 'podcast', titleId: podcast.id },
+      {
+        onSuccess: (done) => {
+          const pending = done.request.state === 'pending_approval'
+          toast(
+            t(pending ? 'discover.card.requestedPending' : 'discover.card.requestedApproved', {
+              title: podcast.title,
+            }),
+          )
+          // The button gives way: focus stays in the card, never on <body>.
+          if (focusAfter?.isConnected) focusElement(focusAfter, { quiet: true })
+        },
+        onError: (error) => toast.error(errorMessage(error)),
+      },
+    )
   const surface: CSSProperties | undefined = tint
     ? ({ '--tint': tint } as CSSProperties)
     : undefined
-  // Apple's page: the gold action unless the library has it.
+  // Apple's page, as the gold action or beside it.
   const apple = (variant: 'primary' | 'secondary') =>
     podcast.storeUrl && (
       <Button asChild variant={variant} className="w-full">
@@ -133,16 +169,33 @@ function PodcastView({ podcast }: { podcast: PodcastDetails }) {
         aside={
           <RequestCard
             cardRef={card}
-            heading={t('podcast.availability')}
+            target={{ kind: 'podcast', id: podcast.id }}
             state={state}
             note={note}
             journeyTitle={podcast.title}
-            journeys={[]}
+            journeys={podcast.journeys}
             openIn={podcast.openIn}
-            openInPrimary
-            action={podcast.openIn.length === 0 && apple('primary')}
+            openInPrimary={!canRequest}
+            listen
+            action={
+              canRequest ? (
+                <Button
+                  variant="primary"
+                  className="w-full"
+                  aria-disabled={create.isPending || undefined}
+                  onClick={(event) => {
+                    if (create.isPending) return
+                    request(event.currentTarget === document.activeElement ? card.current : null)
+                  }}
+                >
+                  {t('podcast.request')}
+                </Button>
+              ) : (
+                appleFirst && apple('primary')
+              )
+            }
           >
-            {podcast.openIn.length > 0 && apple('secondary')}
+            {!appleFirst && apple('secondary')}
           </RequestCard>
         }
       >

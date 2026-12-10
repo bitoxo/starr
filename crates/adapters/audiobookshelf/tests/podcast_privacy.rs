@@ -123,3 +123,43 @@ async fn feed_urls_reach_neither_logs_nor_errors() {
         assert!(!text.contains(SECRET), "{text}");
     }
 }
+
+#[tokio::test]
+async fn a_library_listing_that_does_not_parse_never_quotes_a_feed() {
+    let capture = Capture(Arc::new(Mutex::new(Vec::new())));
+    let writer = capture.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(Level::TRACE)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    let fake = AbsFake::start(
+        &read("users.json"),
+        &read("podcasts/libraries_source.json"),
+        "fake-api-key-of-starr",
+        "starr",
+        &[],
+    )
+    .await;
+    // An item of a shape Starr does not read (its id a number), next to
+    // its feed URL.
+    fake.seed_items(
+        &serde_json::json!({ "results": [{
+            "id": 7, "libraryId": LIBRARY, "folderId": FOLDER, "path": "/podcasts/x",
+            "mediaType": "podcast",
+            "media": { "metadata": { "title": "Show", "feedUrl": FEED } },
+        }]})
+        .to_string(),
+    );
+    let result = starr_core::library::Library::items(
+        &Audiobookshelf::new(fake.client(&DESCRIPTOR, AUTH)),
+        LIBRARY,
+    )
+    .await;
+    let shown = format!("{result:?}");
+    assert!(result.is_err(), "{shown}");
+    assert!(!shown.contains(SECRET), "{shown}");
+    let logs = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+    assert!(!logs.contains(SECRET), "{logs}");
+}

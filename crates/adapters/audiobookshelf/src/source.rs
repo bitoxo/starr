@@ -63,7 +63,7 @@ use crate::{
 /// otherwise both pass the lookup and create twins at different paths.
 const WRITE_LOCK: &str = "podcasts.write";
 /// Largest answer read for one items page, one item or the queue.
-const MAX_BODY: usize = 32 * 1024 * 1024;
+pub(crate) const MAX_BODY: usize = 32 * 1024 * 1024;
 /// Most characters of a podcast's folder name.
 const MAX_FOLDER_NAME: usize = 120;
 
@@ -692,6 +692,7 @@ impl Source for PodcastSource {
                     && let Err(err) = self.download_newest(&item).await
                 {
                     tracing::warn!(item = %remote, error = %err, "podcast subscribed, its newest episode not asked for yet");
+                    deviations.push(Deviation::NewestEpisodeNotRequested);
                 }
                 added
             }
@@ -737,11 +738,37 @@ impl Source for PodcastSource {
         if written {
             self.set_auto_download(&item.id, true).await?;
         }
-        let after = self.item(&item.id).await?;
-        if search {
-            self.download_newest(&after).await?;
-        }
         let mut deviations = Vec::new();
+        // Once auto-download was turned on, an error would hide that Starr
+        // did (a stop must revert it): read-back and download failures are
+        // reported in the write report instead.
+        let after = match self.item(&item.id).await {
+            Ok(after) => after,
+            Err(err) if written => {
+                tracing::warn!(item = %item.id, error = %err, "auto-download turned on, its read-back failed");
+                let mut assumed = Self::library_item(&item, key, &library);
+                assumed.monitored = true;
+                return Ok(WriteReport {
+                    item: assumed,
+                    written,
+                    deviations,
+                });
+            }
+            Err(err) => return Err(err),
+        };
+        if search && let Err(err) = self.download_newest(&after).await {
+            // Nothing changed yet and it may pass on a retry: try again.
+            if !written
+                && matches!(
+                    err,
+                    AdapterError::Transient(_) | AdapterError::Throttled { .. }
+                )
+            {
+                return Err(err);
+            }
+            tracing::warn!(item = %item.id, error = %err, "newest episode not asked for");
+            deviations.push(Deviation::NewestEpisodeNotRequested);
+        }
         if !after.media.auto_download_episodes {
             deviations.push(Deviation::ItemNotMonitored);
         }

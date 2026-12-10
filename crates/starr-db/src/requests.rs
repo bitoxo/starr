@@ -279,6 +279,8 @@ pub struct RequestRecord {
     pub mb_artist: Option<Uuid>,
     /// Scenes: the `StashDB` UUID (private: never logged).
     pub stash_scene: Option<Uuid>,
+    /// Podcasts: the iTunes ID.
+    pub itunes_podcast: Option<u64>,
     pub category: Category,
     pub state: RequestState,
     pub reject_reason: Option<String>,
@@ -399,6 +401,10 @@ pub struct SubmitUnit {
     pub release_group: Option<Uuid>,
     /// Scenes: the `StashDB` UUID Whisparr keeps them by.
     pub stash_scene: Option<Uuid>,
+    /// Podcasts: the iTunes ID and the feed's hash Audiobookshelf is
+    /// searched by (the feed URL itself is never stored).
+    pub itunes_podcast: Option<u64>,
+    pub podcast_feed: Option<String>,
     pub service_instance_id: i64,
     pub quality_profile_id: i64,
     pub root_folder_path: String,
@@ -426,6 +432,8 @@ pub struct StopUnit {
     pub mb_artist: Option<Uuid>,
     pub release_group: Option<Uuid>,
     pub stash_scene: Option<Uuid>,
+    pub itunes_podcast: Option<u64>,
+    pub podcast_feed: Option<String>,
     pub service_instance_id: i64,
     /// Private categories are never named in logs or run reports.
     pub category: Category,
@@ -471,6 +479,8 @@ pub struct SyncUnit {
     pub mb_artist: Option<Uuid>,
     pub release_group: Option<Uuid>,
     pub stash_scene: Option<Uuid>,
+    pub itunes_podcast: Option<u64>,
+    pub podcast_feed: Option<String>,
     pub category: Category,
     pub service_instance_id: i64,
     pub state: AcquisitionState,
@@ -556,6 +566,24 @@ pub struct UnlistedAlbum {
 /// left alone before `acquisitions.sync` asks the source again.
 pub const REMOVAL_RECHECK: chrono::TimeDelta = chrono::TimeDelta::hours(6);
 
+/// Podcast acquisitions whose auto-download `acquisitions.sync` keeps an
+/// eye on (alias `a`): available, with an approved request, and not
+/// stopped by Starr.
+macro_rules! feed_checked {
+    () => {
+        "a.state = 'available' AND a.service_instance_id IS NOT NULL
+         AND a.stop_requested_at IS NULL AND a.stopped_at IS NULL
+         AND EXISTS (SELECT 1 FROM request_item i
+                     WHERE i.acquisition_id = a.id AND i.decision = 'approved')"
+    };
+}
+
+/// Why admins hear about a podcast's feed: Audiobookshelf turned its
+/// auto-download off by itself after repeated failed checks (or someone
+/// turned it off there).
+pub const FEED_FAILING: &str = "Audiobookshelf turned auto-download off for this podcast: its feed \
+     keeps failing, or someone turned it off there. New episodes no longer arrive.";
+
 /// Detail of the event of a request whose unit left the library.
 pub const REMOVED_DETAIL: &str = "no longer in the library";
 
@@ -617,6 +645,7 @@ macro_rules! removal_inventory {
              JOIN service_role r ON r.service_instance_id = i.service_instance_id
                   AND r.kind = 'consume' AND r.category = u.category
              WHERE i.kind = CASE WHEN u.release_group IS NOT NULL THEN 'album'
+                                 WHEN u.category = 'podcasts' THEN 'podcast'
                                  WHEN u.season_number IS NULL THEN 'movie' ELSE 'series' END
                AND ",
             $condition,
@@ -624,7 +653,11 @@ macro_rules! removal_inventory {
                    OR (u.tvdb_id IS NOT NULL AND i.tvdb_id = u.tvdb_id)
                    OR (u.imdb_id IS NOT NULL AND i.imdb_id = u.imdb_id)
                    OR (u.release_group IS NOT NULL
-                       AND i.natural_key = 'album:mbrg:' || u.release_group))
+                       AND i.natural_key = 'album:mbrg:' || u.release_group)
+                   OR (u.itunes_podcast IS NOT NULL
+                       AND i.natural_key = 'podcast:itunes:' || u.itunes_podcast)
+                   OR (u.podcast_feed IS NOT NULL
+                       AND i.natural_key = 'podcast:feed:' || u.podcast_feed))
                AND ",
             in_role_libraries!("r", "i")
         )
@@ -757,6 +790,11 @@ fn mbid(raw: Option<&str>) -> Option<Uuid> {
     raw.and_then(|raw| Uuid::parse_str(raw).ok())
 }
 
+/// A stored iTunes podcast ID (`catalog_key` keeps canonical digits).
+fn podcast_id(raw: Option<&str>) -> Option<u64> {
+    raw.and_then(|raw| raw.parse().ok())
+}
+
 fn unsigned(raw: Option<i64>) -> Option<u64> {
     raw.and_then(|n| u64::try_from(n).ok())
 }
@@ -789,17 +827,23 @@ pub(crate) async fn release_acquisition(
     if wanted(conn, id).await? {
         return Ok(false);
     }
-    let (raw_state, stored_stage, starr_monitored): (String, Option<String>, bool) =
-        sqlx::query_as(
-            "SELECT state, download_stage, starr_monitored FROM acquisition WHERE id = ?",
-        )
-        .bind(id)
-        .fetch_one(&mut *conn)
-        .await?;
+    let (raw_state, stored_stage, starr_monitored, raw_category): (
+        String,
+        Option<String>,
+        bool,
+        String,
+    ) = sqlx::query_as(
+        "SELECT state, download_stage, starr_monitored, category FROM acquisition WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?;
     let state = acquisition_state(&raw_state)?;
-    match state.when_unwanted(
-        download_stage(state, stored_stage.as_deref()),
+    match unwanted(
+        state,
+        stored_stage.as_deref(),
         starr_monitored,
+        category(&raw_category)?,
     ) {
         Unwanted::Cancel => {
             cancel_acquisition(conn, id, now).await?;
@@ -821,6 +865,23 @@ pub(crate) async fn release_acquisition(
     }
 }
 
+/// What happens to an acquisition of `category` nobody wants any more:
+/// podcasts keep fetching episodes once followed
+/// ([`AcquisitionState::when_unwanted_ongoing`]), the rest end with their
+/// files ([`AcquisitionState::when_unwanted`]).
+fn unwanted(
+    state: AcquisitionState,
+    stored_stage: Option<&str>,
+    starr_monitored: bool,
+    category: Category,
+) -> Unwanted {
+    if category == Category::Podcasts {
+        state.when_unwanted_ongoing(starr_monitored)
+    } else {
+        state.when_unwanted(download_stage(state, stored_stage), starr_monitored)
+    }
+}
+
 /// Keep the pending stop of acquisition `id` only while the rule still
 /// says stop for its current state and stage (files present: drop it).
 /// Returns whether it is still due.
@@ -829,14 +890,14 @@ async fn keep_stop_if_due(
     id: i64,
     now: DateTime<Utc>,
 ) -> Result<bool, DbError> {
-    let row: Option<(String, Option<String>, bool)> = sqlx::query_as(
-        "SELECT state, download_stage, stop_requested_at IS NOT NULL FROM acquisition
+    let row: Option<(String, Option<String>, bool, String)> = sqlx::query_as(
+        "SELECT state, download_stage, stop_requested_at IS NOT NULL, category FROM acquisition
          WHERE id = ?",
     )
     .bind(id)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((raw_state, stored_stage, pending)) = row else {
+    let Some((raw_state, stored_stage, pending, raw_category)) = row else {
         return Ok(false);
     };
     if !pending {
@@ -844,7 +905,13 @@ async fn keep_stop_if_due(
     }
     let state = acquisition_state(&raw_state)?;
     // A pending stop means Starr switched the monitoring on.
-    if state.when_unwanted(download_stage(state, stored_stage.as_deref()), true) == Unwanted::Stop {
+    if unwanted(
+        state,
+        stored_stage.as_deref(),
+        true,
+        category(&raw_category)?,
+    ) == Unwanted::Stop
+    {
         return Ok(true);
     }
     sqlx::query(
@@ -1288,6 +1355,7 @@ struct RequestRow {
     tmdb_id: Option<i64>,
     mb_artist: Option<String>,
     stash_scene: Option<String>,
+    itunes_podcast: Option<String>,
     category: String,
     state: String,
     reject_reason: Option<String>,
@@ -1497,7 +1565,9 @@ macro_rules! request_select {
             mb_artist_key!("c.id"),
             " AS mb_artist, ",
             stash_scene_key!("c.id"),
-            " AS stash_scene, r.category, r.state,
+            " AS stash_scene, ",
+            itunes_podcast_key!("c.id"),
+            " AS itunes_podcast, r.category, r.state,
                 r.reject_reason, r.revoke_reason, r.hidden_at, r.follow, r.created_at,
                 r.updated_at
          FROM request r
@@ -1536,6 +1606,10 @@ macro_rules! unit_select {
             " AS release_group, ",
             stash_scene_key!("c.id"),
             " AS stash_scene, ",
+            itunes_podcast_key!("c.id"),
+            " AS itunes_podcast, ",
+            podcast_feed_key!("c.id"),
+            " AS podcast_feed, ",
             $columns,
             " FROM acquisition a
               JOIN catalog_item c ON c.id = a.catalog_item_id
@@ -1556,6 +1630,8 @@ struct SubmitRow {
     mb_artist: Option<String>,
     release_group: Option<String>,
     stash_scene: Option<String>,
+    itunes_podcast: Option<String>,
+    podcast_feed: Option<String>,
     service_instance_id: i64,
     quality_profile_id: i64,
     root_folder_path: String,
@@ -1579,6 +1655,8 @@ struct SyncRow {
     mb_artist: Option<String>,
     release_group: Option<String>,
     stash_scene: Option<String>,
+    itunes_podcast: Option<String>,
+    podcast_feed: Option<String>,
     category: String,
     service_instance_id: i64,
     state: String,
@@ -2194,6 +2272,7 @@ impl Database {
                 tmdb_id: unsigned(row.tmdb_id),
                 mb_artist: mbid(row.mb_artist.as_deref()),
                 stash_scene: mbid(row.stash_scene.as_deref()),
+                itunes_podcast: podcast_id(row.itunes_podcast.as_deref()),
                 category: category(&row.category)?,
                 state: request_state(&row.state)?,
                 reject_reason: row.reject_reason,
@@ -2536,6 +2615,8 @@ impl Database {
                 mb_artist: mbid(r.mb_artist.as_deref()),
                 release_group: mbid(r.release_group.as_deref()),
                 stash_scene: mbid(r.stash_scene.as_deref()),
+                itunes_podcast: podcast_id(r.itunes_podcast.as_deref()),
+                podcast_feed: r.podcast_feed,
                 service_instance_id: r.service_instance_id,
                 quality_profile_id: r.quality_profile_id,
                 root_folder_path: r.root_folder_path,
@@ -2608,6 +2689,8 @@ impl Database {
                 mb_artist: mbid(r.mb_artist.as_deref()),
                 release_group: mbid(r.release_group.as_deref()),
                 stash_scene: mbid(r.stash_scene.as_deref()),
+                itunes_podcast: podcast_id(r.itunes_podcast.as_deref()),
+                podcast_feed: r.podcast_feed,
                 service_instance_id: r.service_instance_id,
                 category: category(&r.category)?,
             })
@@ -2737,6 +2820,8 @@ impl Database {
                 mb_artist: mbid(r.mb_artist.as_deref()),
                 release_group: mbid(r.release_group.as_deref()),
                 stash_scene: mbid(r.stash_scene.as_deref()),
+                itunes_podcast: podcast_id(r.itunes_podcast.as_deref()),
+                podcast_feed: r.podcast_feed,
                 category: category(&r.category)?,
                 service_instance_id: r.service_instance_id,
                 state,
@@ -3033,6 +3118,8 @@ impl Database {
                 mb_artist: mbid(r.mb_artist.as_deref()),
                 release_group: mbid(r.release_group.as_deref()),
                 stash_scene: mbid(r.stash_scene.as_deref()),
+                itunes_podcast: podcast_id(r.itunes_podcast.as_deref()),
+                podcast_feed: r.podcast_feed,
                 category: category(&r.category)?,
                 service_instance_id: r.service_instance_id,
                 state: acquisition_state(&r.state)?,
@@ -3073,6 +3160,93 @@ impl Database {
         Ok(removed)
     }
 
+    /// Available podcasts someone still wants whose auto-download
+    /// `acquisitions.sync` looks at again: Audiobookshelf turns it off by
+    /// itself when the feed keeps failing. Not those Starr stopped (its own
+    /// stop turned it off). Each is looked at again [`REMOVAL_RECHECK`]
+    /// after its last look.
+    pub async fn podcast_feed_checks(&self, now: DateTime<Utc>) -> Result<Vec<SyncUnit>, DbError> {
+        let rows: Vec<SyncRow> = sqlx::query_as(concat!(
+            unit_select!(
+                "a.category, a.service_instance_id, a.state, a.download_stage,
+                 a.download_stage_since"
+            ),
+            " WHERE ",
+            feed_checked!(),
+            " AND c.kind = 'podcast' AND (a.synced_at IS NULL OR a.synced_at <= ?1)
+              ORDER BY a.service_instance_id, title_item_id, a.id"
+        ))
+        .bind(ts(now - REMOVAL_RECHECK))
+        .fetch_all(self.pool())
+        .await?;
+        crate::readable(rows.into_iter().map(|r| {
+            Ok(SyncUnit {
+                arriving_since: None,
+                acquisition_id: r.acquisition_id,
+                title_item_id: r.title_item_id,
+                title: r.title,
+                unit_title: r.unit_title,
+                season_number: season(r.season_number),
+                tmdb_id: unsigned(r.tmdb_id),
+                tvdb_id: unsigned(r.tvdb_id),
+                imdb_id: r.imdb_id,
+                mb_artist: mbid(r.mb_artist.as_deref()),
+                release_group: mbid(r.release_group.as_deref()),
+                stash_scene: mbid(r.stash_scene.as_deref()),
+                itunes_podcast: podcast_id(r.itunes_podcast.as_deref()),
+                podcast_feed: r.podcast_feed,
+                category: category(&r.category)?,
+                service_instance_id: r.service_instance_id,
+                state: acquisition_state(&r.state)?,
+            })
+        }))
+    }
+
+    /// Whether [`Self::podcast_feed_checks`] has anything due at `now`
+    /// (the scheduler runs `acquisitions.sync` for it alone).
+    pub async fn has_podcast_feed_checks(&self, now: DateTime<Utc>) -> Result<bool, DbError> {
+        let (any,): (bool,) = sqlx::query_as(concat!(
+            "SELECT EXISTS (SELECT 1 FROM acquisition a
+                 JOIN catalog_item c ON c.id = a.catalog_item_id
+                 WHERE ",
+            feed_checked!(),
+            " AND c.kind = 'podcast' AND (a.synced_at IS NULL OR a.synced_at <= ?))"
+        ))
+        .bind(ts(now - REMOVAL_RECHECK))
+        .fetch_one(self.pool())
+        .await?;
+        Ok(any)
+    }
+
+    /// `acquisitions.sync` looked at the auto-download of available podcast
+    /// `id`: with `failing` (Audiobookshelf turned it off), the admins are
+    /// told once per acquisition ([`FEED_FAILING`]); the podcast stays
+    /// available (its episodes are there to listen to). Nothing happens if
+    /// it stopped being checked meanwhile (Starr's own stop turned
+    /// auto-download off, or nobody wants it any more). Starr does not turn
+    /// it on again by itself.
+    pub async fn record_feed_check(
+        &self,
+        id: i64,
+        failing: bool,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError> {
+        let mut tx = self.begin_write().await?;
+        let res = sqlx::query(concat!(
+            "UPDATE acquisition AS a SET synced_at = ? WHERE a.id = ? AND ",
+            feed_checked!()
+        ))
+        .bind(ts(now))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        if failing && res.rows_affected() > 0 {
+            notifications::feed_failing(&mut tx, id, FEED_FAILING, now).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Available scenes whose file `acquisitions.sync` asks Whisparr about
     /// again: adult availability comes from Whisparr's files only, so
     /// "removed" is decided there. Each is looked at again
@@ -3105,6 +3279,8 @@ impl Database {
                 mb_artist: mbid(r.mb_artist.as_deref()),
                 release_group: mbid(r.release_group.as_deref()),
                 stash_scene: mbid(r.stash_scene.as_deref()),
+                itunes_podcast: podcast_id(r.itunes_podcast.as_deref()),
+                podcast_feed: r.podcast_feed,
                 category: category(&r.category)?,
                 service_instance_id: r.service_instance_id,
                 state: acquisition_state(&r.state)?,
@@ -3259,10 +3435,11 @@ impl Database {
             ));
         }
         // Scenes are available when Whisparr has their file: the adult
-        // libraries of the media servers are never asked.
+        // libraries of the media servers are never asked. Podcasts when
+        // Audiobookshelf (source and library in one) has an episode.
         if matches!(
             kind,
-            ItemKind::Scene | ItemKind::Performer | ItemKind::Studio
+            ItemKind::Scene | ItemKind::Performer | ItemKind::Studio | ItemKind::Podcast
         ) {
             return Ok(TitlePresence::NoService);
         }
@@ -3379,7 +3556,7 @@ impl Database {
                                 AND i.member_id = ?2
                                 AND i.decision IN ('pending_approval', 'approved'))
                  FROM catalog_item c
-                 WHERE (c.id = ?1 AND c.kind IN ('movie', 'scene'))
+                 WHERE (c.id = ?1 AND c.kind IN ('movie', 'scene', 'podcast'))
                     OR (c.parent_id = ?1 AND c.kind IN ('season', 'album'))
                  ORDER BY c.season_number, c.id"
         ))

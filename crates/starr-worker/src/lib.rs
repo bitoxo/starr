@@ -586,6 +586,8 @@ mod navidrome_tests;
 #[cfg(test)]
 mod passwords_tests;
 #[cfg(test)]
+mod podcast_requests_tests;
+#[cfg(test)]
 mod requests_tests;
 #[cfg(test)]
 mod services_tests;

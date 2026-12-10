@@ -582,6 +582,7 @@ function DetailPanel({
             title={journeyTitle(request.title, request.kind)}
             units={request.items}
             albums={albumTitles(request.items)}
+            listen={request.kind === 'podcast'}
             admin
           />
         </div>

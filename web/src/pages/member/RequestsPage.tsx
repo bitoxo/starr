@@ -85,8 +85,8 @@ const ID = z.coerce.number().int().positive()
 function Items({ request }: { request: MyRequest }) {
   const { t } = useTranslation(['member', 'common'])
   const journeyTitle = useJourneyTitle()
-  // A movie or a scene is one unit: a bar while it loads, nothing else.
-  if (request.kind === 'movie' || request.kind === 'scene') {
+  // A movie, a scene or a podcast is one unit: a bar while it loads, nothing else.
+  if (request.kind === 'movie' || request.kind === 'scene' || request.kind === 'podcast') {
     const progress = request.items[0]?.progress
     // A stage means nothing is left to load: the chip says it, no bar at 100%.
     return request.state === 'in_progress' && !request.stage && progress != null ? (
@@ -126,6 +126,7 @@ function Items({ request }: { request: MyRequest }) {
             title={journeyTitle(request.title, request.kind, item.season, item.album?.title)}
             units={[item]}
             openIn={item.openIn ?? request.openIn}
+            listen={request.kind === 'podcast'}
           >
             <RequestStateChip
               units={[item]}
@@ -604,6 +605,7 @@ function RequestRow({
         units={request.items}
         openIn={request.openIn}
         albums={albumTitles(request.items)}
+        listen={request.kind === 'podcast'}
       >
         <StateChip state={view.key === 'downloading' ? { key: 'downloading' } : view} />
       </JourneyChip>
