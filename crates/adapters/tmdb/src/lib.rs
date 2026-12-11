@@ -173,7 +173,25 @@ impl Tmdb {
                 DAILY_CACHE_POLICY,
             )
             .await?;
-        let (season, overview) = wire.into_season();
+        let (mut season, mut overview) = wire.into_season();
+        // Untranslated: TMDB answers an empty overview and placeholder
+        // episode names ("Folge 3"); fill them from English.
+        let untranslated = overview.trim().is_empty()
+            || season
+                .episodes
+                .iter()
+                .any(|e| params::untranslated_episode(&e.name, e.number));
+        if !is_english(language) && untranslated {
+            let english: wire::SeasonDetailsWire = self
+                .get_with(
+                    &path,
+                    &[("language", FALLBACK_LANGUAGE.to_owned())],
+                    DAILY_CACHE_POLICY,
+                )
+                .await?;
+            let (english, english_overview) = english.into_season();
+            params::apply_season_fallback(&mut season, &mut overview, &english, &english_overview);
+        }
         let entry = CatalogEntry {
             item: item.clone(),
             title: season.name.clone(),

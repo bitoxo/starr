@@ -304,3 +304,32 @@ export function coverImage(mbid: string, size: CoverSize) {
 export function itunesImage(ref: string, size: CoverSize) {
   return `/api/v1/images/itunes/${size}/${ref}`
 }
+
+export type ContentLanguageSettings = components['schemas']['ContentLanguageSettings']
+
+const CONTENT_LANGUAGE = ['content-language'] as const
+
+/** The instance's content language (movie and series data) and the languages on offer. */
+export function useContentLanguage() {
+  return useQuery({
+    queryKey: CONTENT_LANGUAGE,
+    queryFn: () => unwrap(api.GET('/api/v1/catalog/content-language')),
+  })
+}
+
+/** Choose the content language; what was read in the old one is read again. */
+export function useSetContentLanguage() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (language: string) =>
+      unwrap(api.PUT('/api/v1/catalog/content-language', { body: { language } })),
+    onSuccess: async (data) => {
+      client.setQueryData(CONTENT_LANGUAGE, data)
+      await Promise.all(
+        ['discover', 'titles', 'seasons', 'catalog-preview'].map((key) =>
+          client.invalidateQueries({ queryKey: [key] }),
+        ),
+      )
+    },
+  })
+}

@@ -74,8 +74,6 @@ const CHECK: Actor<'static> = Actor {
     name: JobKind::FollowsCheck.name(),
 };
 
-/// Language of recorded titles (English in v1).
-const LANGUAGE: &str = "en-US";
 /// How long recorded catalog metadata is kept before it counts as stale
 /// (as when a member requests).
 const METADATA_TTL: TimeDelta = TimeDelta::days(30);
@@ -784,6 +782,8 @@ async fn read_title(
             }));
         }
     };
+    // Recorded movies and series follow the instance's content language.
+    let language = ctx.db.content_language_for(reference.kind).await?;
     // An artist: only the albums of the category's release types, the
     // artist page's default view (and its cache entry).
     let read = async {
@@ -793,11 +793,11 @@ async fn read_title(
                     reference,
                     Discography::Relevant(&ready.relevance),
                     DiscographyRead::FreshOnly,
-                    LANGUAGE,
+                    language,
                 )
                 .await
         } else {
-            catalog.details(reference, LANGUAGE).await
+            catalog.details(reference, language).await
         }
     };
     let details = tokio::select! {

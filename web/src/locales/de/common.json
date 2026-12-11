@@ -186,7 +186,8 @@
       "smtp_login_incomplete": "Gib Benutzername und Passwort zusammen an, oder keins von beiden für einen Server ohne Anmeldung.",
       "too_many": "Zu viele Einträge.",
       "kind": "Diese Art von Titel gibt es hier nicht.",
-      "language": "Diese Sprache ist nicht verfügbar."
+      "language": "Diese Sprache ist nicht verfügbar.",
+      "content_language": "Wähle eine der angebotenen Sprachen."
     },
     "member": {
       "not_found": "Dieses Mitglied gibt es (nicht mehr).",

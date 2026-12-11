@@ -132,11 +132,6 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(services::set_writes_paused))
         .routes(routes!(services::held))
         .routes(routes!(images::image))
-        .routes(routes!(catalog::catalog_reference))
-        .routes(routes!(catalog::catalog_providers))
-        .routes(routes!(catalog::catalog_preview))
-        .routes(routes!(catalog::get_source_lists))
-        .routes(routes!(catalog::refresh_source_lists))
         .routes(routes!(categories::list_categories))
         .routes(routes!(categories::update_category))
         .routes(routes!(categories::add_role))
@@ -170,11 +165,27 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(follows::list_follows, follows::create_follow))
         .routes(routes!(follows::delete_follow))
         .merge(admin_routes())
+        .merge(catalog_routes())
         .merge(notification_routes())
         .merge(account_routes())
         .merge(discover_routes())
         .merge(sign_in_page_routes())
         .merge(private_routes())
+}
+
+/// Catalog reference data, previews and the content language; source
+/// lists.
+fn catalog_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(catalog::catalog_reference))
+        .routes(routes!(catalog::catalog_providers))
+        .routes(routes!(catalog::catalog_preview))
+        .routes(routes!(
+            catalog::get_content_language,
+            catalog::set_content_language
+        ))
+        .routes(routes!(catalog::get_source_lists))
+        .routes(routes!(catalog::refresh_source_lists))
 }
 
 /// Admin accounts and the signed-in admin's own sessions and password.

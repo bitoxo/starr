@@ -47,9 +47,6 @@ use super::title_facts::{
 use crate::AppState;
 use crate::auth::MemberSession;
 
-/// Language of titles and overviews (English in v1; the adapter falls
-/// back to English for empty fields).
-const LANGUAGE: &str = "en-US";
 /// Longest search text accepted.
 const SEARCH_MAX_CHARS: usize = 200;
 
@@ -774,6 +771,7 @@ pub async fn discover_list(
     let kind = lane_kind(category).ok_or(ApiError::NotFound("discover.unavailable"))?;
     let plan = plan_list(&browsable, kind, &list, &params)?;
     let catalog = open_catalog(&state, browsable.instance_id).await?;
+    let language = state.db.content_language().await?.code;
     let found = match &plan.music_genre {
         // Genre lanes are read from the cache the worker fills; the web
         // process never spends its MusicBrainz budget on them.
@@ -788,7 +786,7 @@ pub async fn discover_list(
                 kind,
                 list: plan.list,
                 page,
-                language: LANGUAGE,
+                language,
                 relevance: &browsable.relevance,
                 filter: plan.filter,
             })
@@ -1030,12 +1028,13 @@ async fn trending_of(
     kind: MediaKind,
 ) -> Result<(AnyCatalog, Page<CatalogEntry>), ApiError> {
     let opened = open_catalog(state, catalog.instance_id).await?;
+    let language = state.db.content_language().await?.code;
     let trending = opened
         .list(&ListQuery {
             kind,
             list: ListKind::Trending,
             page: 1,
-            language: LANGUAGE,
+            language,
             relevance: &catalog.relevance,
             filter: None,
         })
@@ -1094,6 +1093,7 @@ pub async fn search(
     // The catalogs answer side by side (MusicBrainz is slow by budget), and
     // one failing catalog does not hide the others' results: the search
     // fails only when every catalog failed.
+    let language = state.db.content_language().await?.code;
     let mut searches = tokio::task::JoinSet::new();
     let mut names = GenreNames::new();
     let mut failure = None;
@@ -1112,7 +1112,7 @@ pub async fn search(
                 text: &text,
                 kinds: &kinds,
                 page,
-                language: LANGUAGE,
+                language,
             };
             let (result, genres) = tokio::join!(catalog.search(&query), genre_names(&catalog));
             (index, result, genres)
@@ -1349,9 +1349,10 @@ pub async fn season_episodes(
 ) -> Result<Json<SeasonEpisodes>, ApiError> {
     let series = title_ref_or_404(MediaKind::Series, &id)?;
     let catalog = browsable(&state, session.subject.id, Category::Series).await?;
+    let language = state.db.content_language().await?.code;
     let details = open_catalog(&state, catalog.instance_id)
         .await?
-        .details(&CatalogRef::season(&series.id, number), LANGUAGE)
+        .details(&CatalogRef::season(&series.id, number), language)
         .await
         .map_err(|e| adapter_error(&e))?;
     let overview = details.entry.overview;

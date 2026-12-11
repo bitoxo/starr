@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CategorySettings } from '@/api/categories'
 import { fail, ok, renderWithProviders } from '@/test/render'
 
-import { PodcastRelevanceEditor, RelevanceEditor, SourceSettingsForm } from './CategoryForms'
+import {
+  ContentLanguageForm,
+  PodcastRelevanceEditor,
+  RelevanceEditor,
+  SourceSettingsForm,
+} from './CategoryForms'
 
 const api = vi.hoisted(() => ({
   GET: vi.fn(),
@@ -662,5 +667,45 @@ describe('podcast source settings (Audiobookshelf)', () => {
       />,
     )
     expect(await screen.findByText(/no podcast library/i)).toBeTruthy()
+  })
+})
+
+describe('ContentLanguageForm', () => {
+  const SETTINGS = {
+    language: 'en-US',
+    options: [
+      { code: 'en-US', name: 'English' },
+      { code: 'de-DE', name: 'Deutsch' },
+    ],
+  }
+
+  beforeEach(() => {
+    api.PUT.mockReset()
+  })
+
+  it('offers the languages by their own names and saves the choice', async () => {
+    api.PUT.mockResolvedValueOnce(ok({ ...SETTINGS, language: 'de-DE' }))
+    renderWithProviders(<ContentLanguageForm settings={SETTINGS} />)
+    const select = screen.getByLabelText('Language') as HTMLSelectElement
+    expect(select.value).toBe('en-US')
+    expect(within(select).getByRole('option', { name: 'Deutsch' })).toBeTruthy()
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+
+    fireEvent.change(select, { target: { value: 'de-DE' } })
+    fireEvent.click(await enabledButton('Save'))
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/catalog/content-language', {
+        body: { language: 'de-DE' },
+      }),
+    )
+  })
+
+  it('names a refused language', async () => {
+    api.PUT.mockResolvedValueOnce(fail('validation.content_language', 422))
+    renderWithProviders(<ContentLanguageForm settings={SETTINGS} />)
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'de-DE' } })
+    fireEvent.click(await enabledButton('Save'))
+    expect(await screen.findByText('The language must be one of those offered.')).toBeTruthy()
   })
 })

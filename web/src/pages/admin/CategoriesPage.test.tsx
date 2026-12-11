@@ -80,8 +80,38 @@ describe('CategoriesPage', () => {
       if (path === '/api/v1/services' || path === '/api/v1/service-types') {
         return Promise.resolve(ok([]))
       }
+      if (path === '/api/v1/catalog/content-language') {
+        return Promise.resolve(
+          ok({
+            language: 'de-DE',
+            options: [
+              { code: 'en-US', name: 'English' },
+              { code: 'de-DE', name: 'Deutsch' },
+            ],
+          }),
+        )
+      }
       throw new Error(`unexpected GET ${path}`)
     })
+  })
+
+  it('sets the language of movie and series data under Discover of both, not of music', async () => {
+    renderCategories('series')
+    const tabs = await screen.findByRole('tablist', { name: 'Series settings' })
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Discover' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Language of movie and series data' }),
+    ).toBeTruthy()
+    expect(((await screen.findByLabelText('Language')) as HTMLSelectElement).value).toBe('de-DE')
+  })
+
+  it('leaves the language of movie and series data out of music', async () => {
+    renderCategories('music')
+    const musicTabs = await screen.findByRole('tablist', { name: 'Music settings' })
+    fireEvent.click(within(musicTabs).getByRole('tab', { name: 'Discover' }))
+    expect(
+      screen.queryAllByRole('heading', { name: 'Language of movie and series data' }),
+    ).toHaveLength(0)
   })
 
   it('offers adult with consume roles and a source, without roadmap text', async () => {
