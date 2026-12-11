@@ -996,6 +996,15 @@ mod tests {
             de(NotificationKind::AcquisitionFailed, &bare).body,
             "Der Download von Heat ist fehlgeschlagen."
         );
+        assert_eq!(
+            de(NotificationKind::RequestFailed, &bare).body,
+            "Beim Download von Heat gab es Probleme. Ein Admin weiß Bescheid."
+        );
+        assert_eq!(
+            de(NotificationKind::RequestFailed, &private).body,
+            "Beim Download von einem Titel in einer privaten Kategorie gab es Probleme. \
+             Ein Admin weiß Bescheid."
+        );
     }
 
     /// The privacy, escaping and truncation rules hold in every language.

@@ -206,7 +206,7 @@ fn member_text(
         NotificationKind::RequestFailed => (
             "Anfrage hängt fest".to_owned(),
             format!(
-                "Bei der Beschaffung von {} gab es Probleme. Ein Admin weiß Bescheid.",
+                "Beim Download von {} gab es Probleme. Ein Admin weiß Bescheid.",
                 dat()
             ),
         ),
