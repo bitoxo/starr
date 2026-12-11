@@ -39,6 +39,7 @@ change to this table in the same pull request.
 | season / episode                        | Staffel / Folge                            |                                                                                                               |
 | artist / album / track                  | Künstler / Album / Track                   | „Track“, not „Titel“: „Titel“ already means a movie, series or album title                                    |
 | scene                                   | Szene                                      |                                                                                                               |
+| performer                               | Darsteller                                 | StashDB performers in the private category; „Darsteller“ also in the plural                                   |
 | title (a catalog item)                  | Titel                                      |                                                                                                               |
 | follow / following                      | folgen / Gefolgt                           | „Du folgst dieser Serie“                                                                                      |
 | approve / approval                      | freigeben / Freigabe                       | „Wartet auf Freigabe“, „Automatisch freigegeben“                                                              |
@@ -57,6 +58,8 @@ change to this table in the same pull request.
 | source                                  | Quelle                                     | where requests are sent (Radarr, Sonarr, Lidarr, Whisparr)                                                    |
 | acquisition                             | Beschaffung                                | one request's way through a source                                                                            |
 | release (a downloadable file set)       | Release                                    | das Release                                                                                                   |
+| release (a record, an edition)          | Veröffentlichung                           | an artist's album, EP or single as MusicBrainz lists it; not „Release“                                        |
+| air date / release date                 | Sendetermin / Erscheinungsdatum            | „sobald sie einen Sendetermin hat“                                                                            |
 | download / import                       | Download / Import                          | „Download läuft“, „Import läuft“, „Hängt beim Import“                                                         |
 | writes (to a service)                   | Schreibzugriffe                            | Starr changing something in another service (adding a movie, creating an account); „Schreibzugriffe pausiert“ |
 | live (account writes)                   | live                                       | „Schreibzugriffe auf Konten sind live“, „live gehen“                                                          |
@@ -71,6 +74,7 @@ change to this table in the same pull request.
 | confirm it's you (elevation)            | Bestätige, dass du es bist                 |                                                                                                               |
 | suspend / reactivate                    | sperren / wieder aktivieren                | status: Gesperrt                                                                                              |
 | notification / inbox                    | Benachrichtigung / Eingang                 | “needs you”: „wartet auf dich“, also for counts („3 Sachen warten auf dich“)                                  |
+| the bell (notification menu)            | die Glocke                                 | „In der Glocke“                                                                                               |
 | scan (a server’s accounts or libraries) | neu einlesen                               | „Lies neu ein“                                                                                                |
 | streaming service (Netflix & co.)       | Streaming-Dienst                           | not a connected Starr service                                                                                 |
 | runs (job runs)                         | Läufe                                      |                                                                                                               |
