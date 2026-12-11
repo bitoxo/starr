@@ -286,7 +286,7 @@ pub fn email(input: &str) -> Result<String, ApiError> {
 /// The UI languages the web UI ships, as language codes. Must match the
 /// list in `web/src/locales/index.ts`: a language is added to both in the
 /// same change, once all of its strings are translated.
-pub const UI_LANGUAGES: &[&str] = &["en"];
+pub const UI_LANGUAGES: &[&str] = &["en", "de"];
 
 /// The source language and fallback.
 pub const DEFAULT_UI_LANGUAGE: &str = "en";

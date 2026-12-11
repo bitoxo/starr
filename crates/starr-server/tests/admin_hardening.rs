@@ -564,13 +564,19 @@ async fn an_admin_chooses_a_shipped_ui_language() {
     let root = setup_admin(&app).await;
     assert_eq!(me(&app, &root).await.body["language"], "en");
 
-    for value in ["xx", "", "de"] {
+    for value in ["xx", "", "de-DE"] {
         let res = patch("/api/v1/admin/me", json!({ "language": value }))
             .cookie(&root)
             .send(&app)
             .await;
         assert_eq!(res.code(), "validation.language", "{value}: {}", res.raw);
     }
+    let res = patch("/api/v1/admin/me", json!({ "language": "de" }))
+        .cookie(&root)
+        .send(&app)
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(me(&app, &root).await.body["language"], "de");
     let res = patch("/api/v1/admin/me", json!({ "displayName": "Root" }))
         .cookie(&root)
         .send(&app)
