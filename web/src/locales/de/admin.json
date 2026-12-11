@@ -575,7 +575,7 @@
       "title": "Relevanz",
       "description": "Entdecken zeigt Titel, die zu diesen Einstellungen passen; die Suche findet immer alles.",
       "languages": "Originalsprachen",
-      "languagesHint": "Im Trend, Beliebt und Top bewertet zeigen Titel, deren Originalsprache eine davon ist.",
+      "languagesHint": "Im Trend, Beliebt und Bestbewertet zeigen Titel, deren Originalsprache eine davon ist.",
       "anyLanguage": "Jede Sprache",
       "releaseRegion": "Veröffentlichungsregion",
       "releaseRegionHint": "Die Erscheinungsdaten dort zählen für Demnächst.",
@@ -1291,7 +1291,7 @@
       "lockedByStarr": "mit einem zufälligen Passwort gesperrt; das Passwort des Mitglieds entsperrt es",
       "disablesByPassword": "In {{servers}} lassen sich Konten nicht ausschalten. Starr deaktiviert ein Konto dort, indem es ein zufälliges Passwort setzt, das niemand kennt, und aktiviert es erst mit dem nächsten Passwort des Mitglieds wieder (es wird unter „Meine Dienste“ gebeten, das Konto zu aktivieren).",
       "noOffSwitch": "nicht ausschaltbar",
-      "keepsSessions": "{{servers}}: Sperrst du ein Mitglied, ist sein Konto sofort ausgesperrt, aber vorher angemeldete Geräte kommen wieder hinein, sobald du es wieder aktivierst, und „Mein Starr-Passwort nutzen“ meldet kein Gerät ab. Nur das Löschen des Kontos dort beendet den Zugang eines alten Geräts. Als explizit markierte Podcasts bleiben für neue Konten unsichtbar, bis du sie dort erlaubst."
+      "keepsSessions": "{{servers}}: Sperrst du ein Mitglied, ist sein Konto sofort ausgesperrt, aber vorher angemeldete Geräte kommen wieder hinein, sobald du es wieder aktivierst, und „Hier mein Starr-Passwort nutzen“ meldet kein Gerät ab. Nur das Löschen des Kontos dort beendet den Zugang eines alten Geräts. Als explizit markierte Podcasts bleiben für neue Konten unsichtbar, bis du sie dort erlaubst."
     },
     "link": {
       "title": "Konto in {{server}} verknüpfen",
