@@ -22,7 +22,7 @@
 //!   have), [`requests`] (requests, acquisitions, request events),
 //!   [`notifications`] (streams, channels, preferences, deliveries),
 //!   [`follows`] (follows of series), [`libraries`] (libraries of consume
-//!   instances).
+//!   instances), [`quotas`] (request quotas and their usage).
 
 /// SQL: the value of item `$item`'s natural key in schemes `$schemes` (an
 /// SQL list), read from `catalog_key` (keys are read only from there, the
@@ -147,6 +147,7 @@ pub mod libraries;
 pub mod members;
 pub mod notifications;
 pub mod password_handoffs;
+pub mod quotas;
 pub mod remote_accounts;
 pub mod requests;
 pub mod runs;
@@ -1153,7 +1154,18 @@ mod tests {
             sqlx::query_as(indexes).fetch_all(db.pool()).await.unwrap();
         db.pool().close().await;
 
-        let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
+        // Up to the rebuild only: later migrations add columns of their own.
+        let through = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version <= REBUILD)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &through)
+            .await
+            .unwrap();
+        db.copy_column_keys().await.unwrap();
         for (table, before) in TABLES.into_iter().zip(rows) {
             assert!(!before.is_empty(), "{table}");
             assert_eq!(dump(&db, table).await, before, "{table}");

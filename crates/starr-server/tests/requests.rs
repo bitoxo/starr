@@ -856,3 +856,45 @@ async fn declined_journeys_end_with_the_reason_and_held_is_for_admins() {
     assert_eq!(journey["steps"][2]["step"], "held");
     assert_eq!(journey["steps"][2]["status"], "warning");
 }
+
+/// A quota set for the category (no API yet: slice 2) turns what request
+/// mode `auto` would approve into a wait for an admin, unit by unit: a
+/// request can be approved in part. Nothing is refused.
+#[tokio::test]
+async fn auto_requests_over_the_quota_wait_for_an_admin() {
+    use starr_core::members::Category;
+    use starr_core::quotas::Quota;
+
+    let s = setup().await;
+    let db = &s.env.app.state.db;
+    db.set_category_quota(Category::Series, Quota::new(1, 7))
+        .await
+        .unwrap();
+
+    let res = s.request_seasons(&s.noah, &[1, 2]).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let items: Vec<(&Value, &Value)> = res.body["request"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| (&i["season"], &i["state"]))
+        .collect();
+    assert_eq!(items[0], (&json!(1), &json!("approved")));
+    assert_eq!(items[1], (&json!(2), &json!("pending_approval")));
+    assert_eq!(res.body["request"]["state"], "pending_approval");
+    // The next one waits as well; an admin can still approve it.
+    let res = s.request_seasons(&s.noah, &[0]).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["request"]["state"], "pending_approval");
+    let res = s
+        .admin(post(
+            "/api/v1/admin/approvals/approve",
+            refs(&[(res.body["request"]["id"].as_i64().unwrap(), s.noah.id)]),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+
+    // Movies have no quota: approved as before.
+    let res = s.request_movie(&s.noah).await;
+    assert_eq!(res.body["request"]["state"], "approved", "{}", res.raw);
+}

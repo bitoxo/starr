@@ -165,19 +165,30 @@ pub(crate) async fn insert_member(
     Ok(id)
 }
 
+#[derive(sqlx::FromRow)]
+struct EntitlementRow {
+    category: String,
+    enabled: bool,
+    updated_at: String,
+    quota_limit: Option<i64>,
+    quota_days: Option<i64>,
+    quota_unlimited: bool,
+}
+
 /// Replace the whole-category entitlements of `member_id`. Stores one row
 /// per category so a later default change does not alter existing members.
 /// `updated_at` is when `enabled` last changed: a row whose switch stays as
-/// it was keeps its time (admins see "On since …").
+/// it was keeps its time (admins see "On since …"). The member's quota
+/// settings (`crate::quotas`) are kept as they were.
 async fn write_entitlements(
     tx: &mut Transaction<'_, Sqlite>,
     member_id: i64,
     entitlements: &[Entitlement],
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
-    let before: Vec<(String, bool, String)> = sqlx::query_as(
-        "SELECT category, enabled, updated_at FROM entitlement
-         WHERE member_id = ? AND service_instance_id IS NULL",
+    let before: Vec<EntitlementRow> = sqlx::query_as(
+        "SELECT category, enabled, updated_at, quota_limit, quota_days, quota_unlimited
+         FROM entitlement WHERE member_id = ? AND service_instance_id IS NULL",
     )
     .bind(member_id)
     .fetch_all(&mut **tx)
@@ -193,19 +204,25 @@ async fn write_entitlements(
     .await?;
     let now = ts(now);
     for e in complete_entitlements(entitlements) {
-        let since = before
+        let old = before
             .iter()
-            .find(|(category, enabled, _)| category == e.category.as_str() && *enabled == e.enabled)
-            .map_or(now.as_str(), |(_, _, at)| at.as_str());
+            .find(|row| row.category == e.category.as_str());
+        let since = old
+            .filter(|row| row.enabled == e.enabled)
+            .map_or(now.as_str(), |row| row.updated_at.as_str());
         sqlx::query(
-            "INSERT INTO entitlement (member_id, category, enabled, request_mode, updated_at)
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO entitlement (member_id, category, enabled, request_mode, updated_at,
+                 quota_limit, quota_days, quota_unlimited)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(member_id)
         .bind(e.category.as_str())
         .bind(e.enabled)
         .bind(e.request_mode.as_str())
         .bind(since)
+        .bind(old.and_then(|row| row.quota_limit))
+        .bind(old.and_then(|row| row.quota_days))
+        .bind(old.is_some_and(|row| row.quota_unlimited))
         .execute(&mut **tx)
         .await?;
     }
