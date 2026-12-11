@@ -122,4 +122,19 @@ describe('Profile', () => {
     renderAt('/profile')
     expect(await screen.findByText('Movies')).toBeTruthy()
   })
+
+  it('lets the member pick from the shipped languages, German among them', async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) =>
+      path === '/api/v1/me'
+        ? Promise.resolve(
+            ok({ username: 'anna', displayName: 'Anna', email: null, entitlements: [] }),
+          )
+        : new Promise(() => {})) as unknown as typeof api.GET)
+    renderWithProviders(<ProfileAccount />, {
+      me: { kind: 'member', username: 'anna', displayName: 'Anna', language: 'en' },
+    })
+    const select = await screen.findByRole('combobox', { name: 'Language' })
+    const options = Array.from(select.querySelectorAll('option'))
+    expect(options.map((o) => o.textContent)).toEqual(['English', 'Deutsch'])
+  })
 })

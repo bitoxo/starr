@@ -27,11 +27,16 @@ export interface UiLanguage {
  * list (`UI_LANGUAGES` in `crates/starr-server/src/api/common.rs`); add a language to both in the
  * same change.
  */
-export const languages: readonly UiLanguage[] = [{ code: 'en', name: 'English' }]
+export const languages: readonly UiLanguage[] = [
+  { code: 'en', name: 'English' },
+  { code: 'de', name: 'Deutsch' },
+]
 
 /**
  * How each shipped language other than English is loaded: a dynamic `import()`, so Vite puts it in
  * its own chunk and nobody downloads a language they do not use. For a language `xx` with its
  * files in `./xx/`: `xx: () => import('./xx').then((m) => m.default)`.
  */
-export const loaders: Readonly<Record<string, () => Promise<Bundle>>> = {}
+export const loaders: Readonly<Record<string, () => Promise<Bundle>>> = {
+  de: () => import('./de').then((m) => m.default),
+}

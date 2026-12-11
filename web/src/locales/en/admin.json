@@ -422,7 +422,7 @@
   },
   "security": {
     "title": "Security",
-    "description": "Two-step verification, your password, where you are signed in, and your member profile.",
+    "description": "Two-step verification, your password, where you are signed in, your member profile and your language.",
     "passwordTitle": "Password",
     "passwordText": "Changing it signs you out on every other device.",
     "changePassword": "Change password",

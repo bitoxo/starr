@@ -51,6 +51,7 @@ change to this table in the same pull request.
 | held                                    | angehalten                                 | a request that waits because writes are paused                                                                |
 | Discover                                | Entdecken                                  |                                                                                                               |
 | browse                                  | stöbern                                    |                                                                                                               |
+| lane (a row of titles on Discover)      | Liste                                      | „Musik-Genre-Listen“; not „Reihe“                                                                             |
 | library                                 | Bibliothek                                 |                                                                                                               |
 | service                                 | Dienst                                     | a connected app like Radarr or Jellyfin                                                                       |
 | media server                            | Medienserver                               | Jellyfin, Emby, Navidrome, Audiobookshelf                                                                     |

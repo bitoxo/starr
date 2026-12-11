@@ -510,7 +510,7 @@
   },
   "state": {
     "requested": "Angefragt",
-    "requestedByOthers": "Von jemandem angefragt",
+    "requestedByOthers": "Schon angefragt",
     "awaitingApproval": "Wartet auf Freigabe",
     "approved": "Freigegeben",
     "queued": "In der Warteschlange",
@@ -518,7 +518,7 @@
     "heldWrites": "Angehalten – Schreibzugriffe pausiert",
     "searching": "Suche läuft",
     "downloading": "Download läuft",
-    "downloadingPercent": "Download läuft, {{percent}}",
+    "downloadingPercent": "Download {{percent}}",
     "importing": "Import läuft",
     "stuckAtImport": "Hängt beim Import",
     "needsAttention": "Braucht Aufmerksamkeit",

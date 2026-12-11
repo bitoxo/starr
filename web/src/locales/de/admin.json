@@ -98,7 +98,7 @@
       "url": "URL",
       "version": "Version",
       "status": "Status",
-      "lastCheck": "Zuletzt geprüft",
+      "lastCheck": "Geprüft",
       "actions": "Aktionen",
       "writes": "Schreibzugriffe"
     },
@@ -268,7 +268,7 @@
       "accountsReconcile": "Kontenplan",
       "sourcesLists": "Einstellungslisten der Quellen",
       "accountsPassword": "Kontopasswörter",
-      "catalogRefreshLists": "Musik-Genre-Reihen"
+      "catalogRefreshLists": "Musik-Genre-Listen"
     },
     "filters": {
       "job": "Job",
@@ -345,10 +345,10 @@
       "justwatch": "Die Streaming-Verfügbarkeit stellt JustWatch bereit.",
       "musicbrainz": "MusicBrainz",
       "musicbrainzCore": "Künstler, Alben, Tracklisten und Erscheinungsdaten stammen von MusicBrainz, Kerndaten unter",
-      "musicbrainzGenres": "Genres von Alben und Künstlern sowie die Musik-Genre-Reihen sind ergänzende Daten von MusicBrainz unter",
+      "musicbrainzGenres": "Genres von Alben und Künstlern sowie die Musik-Genre-Listen sind ergänzende Daten von MusicBrainz unter",
       "musicbrainzShareAlike": "Starr zeigt und speichert diese Genres nur zwischen; es exportiert sie nie, und alles, was sie weitergibt, steht unter derselben Lizenz.",
       "listenbrainz": "ListenBrainz",
-      "listenbrainzText": "Neuerscheinungen, die Reihenfolge der Musik-Genre-Reihen und die Wiedergabezahlen auf Künstlerseiten stammen aus Hördaten von ListenBrainz, Daten unter",
+      "listenbrainzText": "Neuerscheinungen, die Reihenfolge der Musik-Genre-Listen und die Wiedergabezahlen auf Künstlerseiten stammen aus Hördaten von ListenBrainz, Daten unter",
       "apple": "Daten und Artwork des Podcast-Verzeichnisses von Apple."
     }
   },
@@ -422,7 +422,7 @@
   },
   "security": {
     "title": "Sicherheit",
-    "description": "Zwei-Faktor-Authentifizierung, dein Passwort, wo du angemeldet bist, und dein Mitgliederprofil.",
+    "description": "Zwei-Faktor-Authentifizierung, dein Passwort, wo du angemeldet bist, dein Mitgliederprofil und deine Sprache.",
     "passwordTitle": "Passwort",
     "passwordText": "Eine Änderung meldet dich auf allen anderen Geräten ab.",
     "changePassword": "Passwort ändern",
@@ -1448,7 +1448,7 @@
     "private": {
       "hidden": "Details bleiben verborgen, bis du sie einblendest.",
       "lead": "Diese Anfrage gehört zur privaten Kategorie. Namen und Bilder bleiben verborgen, bis du sie auf diesem Bildschirm einblendest.",
-      "show": "Zum Entscheiden einblenden",
+      "show": "Ansehen",
       "showLabel": "Details der privaten Anfrage #{{id}} einblenden",
       "confirm": "Zeigt Bilder und Namen der privaten Kategorie auf diesem Bildschirm, bis die Anzeige nach 30 Minuten ohne Aktivität schließt oder du sie schließt.",
       "confirmShow": "Einblenden",
@@ -1540,8 +1540,8 @@
       "accountsWait": "Kontoänderungen warten, bis du fortsetzt.",
       "cleared": "Jeder aktive Admin hat jetzt Zwei-Faktor-Authentifizierung, du kannst also fortsetzen.",
       "waitsFor": "Fortsetzen wartet auf die Zwei-Faktor-Authentifizierung von {{names}}.",
-      "resume": "Schreibzugriffe bei {{service}} fortsetzen",
-      "resumeAccounts": "Schreibzugriffe auf Konten bei {{service}} fortsetzen",
+      "resume": "Bei {{service}} fortsetzen",
+      "resumeAccounts": "Konten bei {{service}} fortsetzen",
       "resumed": "Schreibzugriffe bei {{service}} fortgesetzt. Angehaltene Anfragen gehen jetzt raus.",
       "resumedAccounts": "Schreibzugriffe auf Konten bei {{service}} fortgesetzt.",
       "openAdmins": "Admins öffnen",

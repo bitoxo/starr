@@ -912,7 +912,7 @@ async fn member_chooses_a_shipped_ui_language() {
         json!(""),
         json!("EN"),
         json!("en-US"),
-        json!("de"),
+        json!("de-DE"),
     ] {
         let res = patch("/api/v1/me", json!({ "language": value }))
             .cookie(&w.mia.1)
@@ -937,6 +937,16 @@ async fn member_chooses_a_shipped_ui_language() {
     assert_eq!(res.code(), "validation.language");
     let me = get("/api/v1/me").cookie(&w.mia.1).send(&w.app).await;
     assert_eq!(me.body["displayName"], "mia");
+
+    // German ships: the choice is saved and shows in both profile answers.
+    let res = patch("/api/v1/me", json!({ "language": "de" }))
+        .cookie(&w.mia.1)
+        .send(&w.app)
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["language"], "de");
+    let auth_me = get("/api/v1/auth/me").cookie(&w.mia.1).send(&w.app).await;
+    assert_eq!(auth_me.body["language"], "de", "{}", auth_me.raw);
 
     // A stored language that is no longer shipped can be changed back.
     w.app
@@ -971,11 +981,9 @@ async fn accepting_an_invitation_stores_the_language_in_effect() {
     let admin = setup_admin(&app).await;
     let (_, token) = invite(&app, &admin, json!({ "username": "mia" })).await;
     let body = |language: &str| json!({ "email": "mia@example.org", "password": PASSWORD, "language": language });
-    let res = accept(&app, &token, body("en")).await;
+    let res = accept(&app, &token, body("de")).await;
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
-    assert_eq!(res.body["language"], "en");
-    // English is the only shipped language, so this cannot show a stored
-    // choice yet; `set_ui_language` itself is tested in starr-db.
+    assert_eq!(res.body["language"], "de");
 
     // A language the UI does not ship never blocks joining: English.
     let (_, token) = invite(&app, &admin, json!({ "username": "lea" })).await;
