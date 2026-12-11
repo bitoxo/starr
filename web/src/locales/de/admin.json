@@ -571,6 +571,15 @@
       "save": "Speichern",
       "saved": "Wochenlimit gespeichert"
     },
+    "contentLanguage": {
+      "title": "Sprache der Film- und Seriendaten",
+      "description": "Titel, Beschreibungen und Poster von Filmen und Serien. Gilt für beide Kategorien und alle Mitglieder; die Sprache der Oberfläche wählt jede Person selbst.",
+      "label": "Sprache",
+      "hint": "Wo TMDB keine Übersetzung hat, zeigt Starr Englisch. Bereits angefragte oder gefolgte Titel wechseln, sobald Starr sie das nächste Mal aktualisiert.",
+      "save": "Speichern",
+      "saved": "Sprache der Film- und Seriendaten gespeichert",
+      "unavailable": "Die Spracheinstellung konnte nicht geladen werden."
+    },
     "relevance": {
       "title": "Relevanz",
       "description": "Entdecken zeigt Titel, die zu diesen Einstellungen passen; die Suche findet immer alles.",

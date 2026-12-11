@@ -1,5 +1,6 @@
 //! Catalog reference data, watch providers and the relevance preview of a
-//! catalog instance (`/api/v1/services/{id}/catalog/...`), plus the
+//! catalog instance (`/api/v1/services/{id}/catalog/...`), the instance's
+//! content language (`/api/v1/catalog/content-language`), plus the
 //! quality profiles and root folders of a source instance
 //! (`/api/v1/services/{id}/source-lists`). Admins only.
 //!
@@ -14,8 +15,8 @@ use chrono::{DateTime, Datelike, Utc};
 use serde::{Deserialize, Serialize};
 use starr_core::adapters::AdapterError;
 use starr_core::catalog::{
-    Catalog, CatalogConfiguration, CatalogEntry, ListKind, ListQuery, MediaKind, ReleaseType,
-    Relevance, SecondaryType,
+    CONTENT_LANGUAGES, Catalog, CatalogConfiguration, CatalogEntry, ListKind, ListQuery, MediaKind,
+    ReleaseType, Relevance, SecondaryType, content_language,
 };
 use starr_worker::catalog::{AnyCatalog, CatalogOpenError};
 use utoipa::{IntoParams, ToSchema};
@@ -23,9 +24,6 @@ use utoipa::{IntoParams, ToSchema};
 use super::error::{ApiError, ErrorBody};
 use crate::AppState;
 use crate::auth::AdminSession;
-
-/// Language for preview titles (English in v1).
-const PREVIEW_LANGUAGE: &str = "en-US";
 
 /// What a title is: a movie or series (TMDB), or an artist or album
 /// (`MusicBrainz`). Requests exist for movies and series only until
@@ -429,6 +427,99 @@ pub(crate) async fn open_catalog(state: &AppState, id: i64) -> Result<AnyCatalog
         })
 }
 
+/// A content language on offer.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentLanguageOption {
+    /// BCP 47 tag, e.g. `de-DE`.
+    code: String,
+    /// Name in the language itself.
+    name: String,
+}
+
+/// The language movie and series data (titles, overviews, posters) is
+/// read in, for the whole instance, and the languages on offer.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentLanguageSettings {
+    /// The chosen language's code (`en-US` until an admin chose one).
+    language: String,
+    options: Vec<ContentLanguageOption>,
+}
+
+impl ContentLanguageSettings {
+    fn of(language: &str) -> Self {
+        Self {
+            language: language.to_owned(),
+            options: CONTENT_LANGUAGES
+                .iter()
+                .map(|l| ContentLanguageOption {
+                    code: l.code.to_owned(),
+                    name: l.name.to_owned(),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Choose the instance's content language. Unknown fields are rejected.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetContentLanguage {
+    /// One of the offered codes.
+    language: String,
+}
+
+/// The instance's content language: TMDB titles, overviews and posters
+/// of movies and series come in it (with English where TMDB has no
+/// translation). The UI language stays each person's own.
+#[utoipa::path(get, path = "/api/v1/catalog/content-language", tag = "catalog",
+    responses(
+        (status = 200, body = ContentLanguageSettings),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn get_content_language(
+    _admin: AdminSession,
+    State(state): State<AppState>,
+) -> Result<Json<ContentLanguageSettings>, ApiError> {
+    let language = state.db.content_language().await?;
+    Ok(Json(ContentLanguageSettings::of(language.code)))
+}
+
+/// Set the instance's content language. Takes effect with the next
+/// catalog read: cached answers are kept per language, titles already
+/// recorded (requests, follows) change when their metadata is next
+/// refreshed.
+#[utoipa::path(put, path = "/api/v1/catalog/content-language", tag = "catalog",
+    request_body = SetContentLanguage,
+    responses(
+        (status = 200, body = ContentLanguageSettings),
+        (status = 422, body = ErrorBody, description = "`validation.content_language` (not on offer), unknown fields"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn set_content_language(
+    AdminSession(session): AdminSession,
+    State(state): State<AppState>,
+    Json(body): Json<SetContentLanguage>,
+) -> Result<Json<ContentLanguageSettings>, ApiError> {
+    let language = content_language(&body.language)
+        .ok_or(ApiError::Validation("validation.content_language"))?;
+    state.db.set_content_language(language).await?;
+    super::common::audit(
+        &state,
+        &session.subject,
+        "catalog.content_language",
+        None,
+        Some(serde_json::json!({ "language": language.code })),
+    )
+    .await?;
+    Ok(Json(ContentLanguageSettings::of(language.code)))
+}
+
 /// Languages, regions and genres of a catalog, for the relevance editor.
 #[utoipa::path(get, path = "/api/v1/services/{id}/catalog/reference", tag = "catalog",
     params(("id" = i64, Path, description = "Service id of a catalog")),
@@ -516,12 +607,13 @@ pub async fn catalog_preview(
     let kind = body.kind.tool_kind()?;
     let catalog = open_catalog(&state, id).await?;
     let relevance: Relevance = body.relevance.into();
+    let language = state.db.content_language().await?.code;
     let page = catalog
         .list(&ListQuery {
             kind,
             list: ListKind::Trending,
             page: 1,
-            language: PREVIEW_LANGUAGE,
+            language,
             relevance: &relevance,
             filter: None,
         })

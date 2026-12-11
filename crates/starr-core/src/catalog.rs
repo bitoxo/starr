@@ -721,6 +721,130 @@ pub struct Genre {
     pub name: String,
 }
 
+/// A language movie and series data (titles, overviews, posters) can be
+/// read in: the instance's content language, set by an admin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContentLanguage {
+    /// BCP 47 tag as TMDB takes it, e.g. `de-DE`.
+    pub code: &'static str,
+    /// Name in the language itself.
+    pub name: &'static str,
+}
+
+/// The content language until an admin chooses another.
+pub const DEFAULT_CONTENT_LANGUAGE: ContentLanguage = ContentLanguage {
+    code: "en-US",
+    name: "English",
+};
+
+/// The content languages offered: TMDB primary translations, English
+/// first. `de-CH` is left out on purpose (TMDB answers it in English).
+pub const CONTENT_LANGUAGES: &[ContentLanguage] = &[
+    DEFAULT_CONTENT_LANGUAGE,
+    ContentLanguage {
+        code: "cs-CZ",
+        name: "Čeština",
+    },
+    ContentLanguage {
+        code: "da-DK",
+        name: "Dansk",
+    },
+    ContentLanguage {
+        code: "de-DE",
+        name: "Deutsch",
+    },
+    ContentLanguage {
+        code: "es-ES",
+        name: "Español (España)",
+    },
+    ContentLanguage {
+        code: "es-MX",
+        name: "Español (México)",
+    },
+    ContentLanguage {
+        code: "fr-FR",
+        name: "Français",
+    },
+    ContentLanguage {
+        code: "it-IT",
+        name: "Italiano",
+    },
+    ContentLanguage {
+        code: "hu-HU",
+        name: "Magyar",
+    },
+    ContentLanguage {
+        code: "nl-NL",
+        name: "Nederlands",
+    },
+    ContentLanguage {
+        code: "no-NO",
+        name: "Norsk",
+    },
+    ContentLanguage {
+        code: "pl-PL",
+        name: "Polski",
+    },
+    ContentLanguage {
+        code: "pt-BR",
+        name: "Português (Brasil)",
+    },
+    ContentLanguage {
+        code: "pt-PT",
+        name: "Português (Portugal)",
+    },
+    ContentLanguage {
+        code: "fi-FI",
+        name: "Suomi",
+    },
+    ContentLanguage {
+        code: "sv-SE",
+        name: "Svenska",
+    },
+    ContentLanguage {
+        code: "tr-TR",
+        name: "Türkçe",
+    },
+    ContentLanguage {
+        code: "ru-RU",
+        name: "Русский",
+    },
+    ContentLanguage {
+        code: "uk-UA",
+        name: "Українська",
+    },
+    ContentLanguage {
+        code: "ja-JP",
+        name: "日本語",
+    },
+    ContentLanguage {
+        code: "ko-KR",
+        name: "한국어",
+    },
+    ContentLanguage {
+        code: "zh-CN",
+        name: "简体中文",
+    },
+    ContentLanguage {
+        code: "zh-TW",
+        name: "繁體中文",
+    },
+];
+
+/// Whether titles of `kind` are read in the instance's content language:
+/// movies and series (TMDB). Music, adult and podcast catalogs are read
+/// as they come.
+#[must_use]
+pub const fn reads_content_language(kind: MediaKind) -> bool {
+    matches!(kind, MediaKind::Movie | MediaKind::Series)
+}
+
+/// The offered content language `code` (exact match), if any.
+#[must_use]
+pub fn content_language(code: &str) -> Option<&'static ContentLanguage> {
+    CONTENT_LANGUAGES.iter().find(|l| l.code == code)
+}
+
 /// A language the catalog knows (validate against this list, not ISO).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Language {
@@ -822,6 +946,21 @@ pub trait Catalog: Probe {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn content_languages_are_unique_and_offer_english_and_german() {
+        assert_eq!(CONTENT_LANGUAGES.first(), Some(&DEFAULT_CONTENT_LANGUAGE));
+        assert_eq!(content_language("de-DE").map(|l| l.name), Some("Deutsch"));
+        assert_eq!(content_language("de"), None);
+        assert_eq!(content_language("de-CH"), None);
+        assert!(reads_content_language(MediaKind::Series));
+        assert!(!reads_content_language(MediaKind::Artist));
+        assert!(!reads_content_language(MediaKind::Podcast));
+        let mut codes: Vec<_> = CONTENT_LANGUAGES.iter().map(|l| l.code).collect();
+        codes.sort_unstable();
+        codes.dedup();
+        assert_eq!(codes.len(), CONTENT_LANGUAGES.len());
+    }
 
     #[test]
     fn image_sizes_match_any_type() {

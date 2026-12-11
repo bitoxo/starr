@@ -537,6 +537,130 @@ async fn english_fallback_fills_untranslated_details() {
     assert_eq!(d.genres[0].name, "Komödie");
 }
 
+/// When the English fallback is fetched anyway (here: no German
+/// overview), a title without a poster in the language takes the English
+/// one; a translated title stays.
+#[tokio::test]
+async fn english_fallback_fills_a_missing_poster() {
+    let server = MockServer::start().await;
+    let german = fixture("movie_496243_de-DE.json")
+        .replace(r#""title": "기생충""#, r#""title": "Parasite (DE)""#)
+        .replace(
+            r#""poster_path": "/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg""#,
+            r#""poster_path": null"#,
+        );
+    get("movie/496243")
+        .and(query_param("language", "de-DE"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(german))
+        .expect(1)
+        .mount(&server)
+        .await;
+    get("movie/496243")
+        .and(query_param("language", "en-US"))
+        .and(query_param_is_missing("append_to_response"))
+        .respond_with(json("movie_496243_en-US.json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let d = tmdb(&server)
+        .details(&movie("496243"), "de-DE")
+        .await
+        .unwrap();
+    assert_eq!(
+        d.entry.poster.as_deref(),
+        Some("/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg")
+    );
+    assert_eq!(d.entry.title, "Parasite (DE)");
+    assert!(d.entry.overview.starts_with("All unemployed"));
+}
+
+/// An untranslated season (TMDB: empty overview, "Folge N" placeholders)
+/// takes the English overview and episode names; translated names stay.
+#[tokio::test]
+async fn untranslated_seasons_fall_back_to_english() {
+    let server = MockServer::start().await;
+    let german = fixture("tv_1399_season_1.json")
+        .replace("Trouble is brewing in the Seven Kingdoms of Westeros.", "")
+        .replace("Winter Is Coming", "Folge 1")
+        .replace("The Kingsroad", "Der Königsweg")
+        .replace(r#""name": "Lord Snow""#, r#""name": """#)
+        .replace(r#""name": "Season 1""#, r#""name": "Staffel 1""#);
+    get("tv/1399/season/1")
+        .and(query_param("language", "de-DE"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(german))
+        .expect(1)
+        .mount(&server)
+        .await;
+    get("tv/1399/season/1")
+        .and(query_param("language", "en-US"))
+        .respond_with(json("tv_1399_season_1.json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let d = tmdb(&server)
+        .details(&CatalogRef::season("1399", 1), "de-DE")
+        .await
+        .unwrap();
+    assert_eq!(
+        d.entry.overview,
+        "Trouble is brewing in the Seven Kingdoms of Westeros."
+    );
+    assert_eq!(d.entry.title, "Staffel 1");
+    let s = d.seasons().next().unwrap();
+    let names: Vec<_> = s.episodes.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["Winter Is Coming", "Der Königsweg", "Lord Snow"]);
+}
+
+/// A translated season costs no English request.
+#[tokio::test]
+async fn translated_seasons_need_no_fallback() {
+    let server = MockServer::start().await;
+    get("tv/1399/season/1")
+        .and(query_param("language", "de-DE"))
+        .respond_with(json("tv_1399_season_1.json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let d = tmdb(&server)
+        .details(&CatalogRef::season("1399", 1), "de-DE")
+        .await
+        .unwrap();
+    assert_eq!(d.seasons().next().unwrap().episodes.len(), 3);
+}
+
+/// Every language is its own cache entry: a changed content language
+/// never serves titles cached in the previous one.
+#[tokio::test]
+async fn each_language_is_cached_on_its_own() {
+    let server = MockServer::start().await;
+    for language in ["en-US", "de-DE"] {
+        get("movie/27205")
+            .and(query_param("language", language))
+            .respond_with(json("movie_27205.json"))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let cache = Arc::new(MemoryCache::default());
+    let adapter = tmdb(&server).with_cache(cache.clone());
+    for language in ["en-US", "de-DE", "en-US", "de-DE"] {
+        adapter.details(&movie("27205"), language).await.unwrap();
+    }
+    let entries = cache.entries.lock().unwrap();
+    let mut keys: Vec<_> = entries
+        .keys()
+        .map(|k| k.split('&').next().unwrap())
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "3/movie/27205?language=de-DE",
+            "3/movie/27205?language=en-US"
+        ]
+    );
+}
+
 #[tokio::test]
 async fn english_requests_never_fetch_a_fallback() {
     let server = MockServer::start().await;

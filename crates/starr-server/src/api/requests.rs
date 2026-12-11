@@ -56,8 +56,6 @@ use crate::AppState;
 use crate::auth::{AdminSession, MemberSession, Session};
 use starr_worker::catalog::{Discography, DiscographyRead};
 
-/// Language of recorded titles (English in v1).
-const LANGUAGE: &str = "en-US";
 /// How long recorded catalog metadata is kept before it counts as stale.
 const METADATA_TTL: TimeDelta = TimeDelta::days(30);
 /// Most titles one status lookup answers.
@@ -594,6 +592,7 @@ pub(crate) async fn record_title(
         .await?
         .ok_or(ApiError::Conflict("requests.category_not_ready"))?;
     let catalog = open_catalog(state, role.service_instance_id).await?;
+    let language = state.db.content_language_for(kind).await?;
     // An artist (a follow) is recorded without its albums: the artist
     // page's default view is the cheapest read, and usually cached.
     let details = if kind == MediaKind::Artist {
@@ -603,11 +602,11 @@ pub(crate) async fn record_title(
                 title,
                 Discography::Relevant(&relevance),
                 DiscographyRead::ServeStale,
-                LANGUAGE,
+                language,
             )
             .await
     } else {
-        catalog.details(title, LANGUAGE).await
+        catalog.details(title, language).await
     }
     .map_err(|e| adapter_error(&e))?;
     let now = state.clock.now();

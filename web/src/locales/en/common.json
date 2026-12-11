@@ -186,7 +186,8 @@
       "smtp_login_incomplete": "Give username and password together, or neither for a server without login.",
       "too_many": "Too many entries.",
       "kind": "This kind of title isn't offered here.",
-      "language": "That language isn't available."
+      "language": "That language isn't available.",
+      "content_language": "The language must be one of those offered."
     },
     "member": {
       "not_found": "This member doesn't exist (anymore).",

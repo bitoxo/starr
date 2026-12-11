@@ -571,6 +571,15 @@
       "save": "Save",
       "saved": "Weekly limit saved"
     },
+    "contentLanguage": {
+      "title": "Language of movie and series data",
+      "description": "Titles, overviews and posters of movies and series. Applies to both categories and every member; each person keeps their own UI language.",
+      "label": "Language",
+      "hint": "Where TMDB has no translation, Starr shows English. Titles already requested or followed switch when Starr next refreshes them.",
+      "save": "Save",
+      "saved": "Language of movie and series data saved",
+      "unavailable": "The language setting could not be loaded."
+    },
     "relevance": {
       "title": "Relevance",
       "description": "Discover shows titles that match these settings; search always finds everything.",

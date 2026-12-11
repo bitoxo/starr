@@ -14,6 +14,7 @@ import {
   mediaKindOf,
   useAddRole,
   useCategories,
+  useContentLanguage,
   useRemoveRole,
   useSetCategoryEnabled,
   useSetDefaultCatalog,
@@ -42,6 +43,7 @@ import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
 import {
+  ContentLanguageForm,
   FollowCapForm,
   MusicRelevanceEditor,
   PodcastRelevanceEditor,
@@ -279,6 +281,10 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
         </Panel>
       )}
 
+      {section === 'discover' && (category === 'movies' || category === 'series') && (
+        <ContentLanguagePanel />
+      )}
+
       {section === 'follows' && defaultCatalog?.followCapPerWeek != null && (
         <Panel
           title={t('categories.followCap.title')}
@@ -311,6 +317,28 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
         </Panel>
       )}
     </div>
+  )
+}
+
+/** The instance's content language, shown with movies and series (it applies to both). */
+function ContentLanguagePanel() {
+  const { t } = useTranslation(['admin', 'common'])
+  const contentLanguage = useContentLanguage()
+  return (
+    <Panel
+      title={t('categories.contentLanguage.title')}
+      description={t('categories.contentLanguage.description')}
+    >
+      {contentLanguage.isError ? (
+        <p role="alert" className="text-bad">
+          {t('categories.contentLanguage.unavailable')}
+        </p>
+      ) : contentLanguage.data ? (
+        <ContentLanguageForm key={contentLanguage.data.language} settings={contentLanguage.data} />
+      ) : (
+        <p className="text-text-3">{t('common:status.loading')}</p>
+      )}
+    </Panel>
   )
 }
 

@@ -152,6 +152,7 @@ pub mod requests;
 pub mod runs;
 pub mod service_accounts;
 pub mod services;
+pub mod settings;
 pub mod source_lists;
 #[cfg(test)]
 mod test_support;

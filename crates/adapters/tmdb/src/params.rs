@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use chrono::{Days, NaiveDate};
 use starr_core::catalog::{
-    CatalogEntry, CatalogRef, GenreRef, ListFilter, ListKind, MediaKind, Relevance,
+    CatalogEntry, CatalogRef, GenreRef, ListFilter, ListKind, MediaKind, Relevance, Season,
 };
 
 /// TMDB serves at most this page (10,000 results); page 501 is a 400
@@ -310,14 +310,47 @@ pub fn is_relevant(entry: &CatalogEntry, relevance: &Relevance) -> bool {
 }
 
 /// TMDB returns an empty overview (and the original title) when no
-/// translation exists, without an English fallback.
+/// translation exists, without an English fallback. (A poster it picks
+/// itself: the language's, else its default one.)
 pub fn needs_fallback(entry: &CatalogEntry) -> bool {
     entry.title.trim().is_empty() || entry.overview.trim().is_empty()
 }
 
-/// Fill empty fields of `entry` from its English version. A title that is
-/// just the original title in another language than the requested one is
-/// replaced by the English title as well.
+/// An episode name TMDB has no translation for: empty, or its placeholder
+/// of one word and the episode number ("Folge 3", "Episode 3").
+pub fn untranslated_episode(name: &str, number: u32) -> bool {
+    let mut words = name.split_whitespace();
+    match (words.next(), words.next(), words.next()) {
+        (None, _, _) => true,
+        (Some(_), Some(n), None) => n == number.to_string(),
+        _ => false,
+    }
+}
+
+/// Fill an untranslated season (`overview`, episode names) from its
+/// English version.
+pub fn apply_season_fallback(
+    season: &mut Season,
+    overview: &mut String,
+    english: &Season,
+    english_overview: &str,
+) {
+    if overview.trim().is_empty() {
+        english_overview.clone_into(overview);
+    }
+    for episode in &mut season.episodes {
+        if untranslated_episode(&episode.name, episode.number)
+            && let Some(en) = english.episodes.iter().find(|e| e.number == episode.number)
+            && !en.name.trim().is_empty()
+        {
+            episode.name.clone_from(&en.name);
+        }
+    }
+}
+
+/// Fill empty fields of `entry` (texts, poster, backdrop) from its English
+/// version. A title that is just the original title in another language
+/// than the requested one is replaced by the English title as well.
 pub fn apply_fallback(entry: &mut CatalogEntry, english: &CatalogEntry, language: &str) {
     let requested = language.split('-').next().unwrap_or(language);
     let untranslated_title = entry.title.trim().is_empty()
@@ -327,6 +360,12 @@ pub fn apply_fallback(entry: &mut CatalogEntry, english: &CatalogEntry, language
     }
     if entry.overview.trim().is_empty() {
         entry.overview.clone_from(&english.overview);
+    }
+    if entry.poster.is_none() {
+        entry.poster.clone_from(&english.poster);
+    }
+    if entry.backdrop.is_none() {
+        entry.backdrop.clone_from(&english.backdrop);
     }
 }
 
@@ -795,5 +834,35 @@ mod tests {
         apply_fallback(&mut e, &en, "de-DE");
         assert_eq!(e.title, "Der Pate");
         assert_eq!(e.overview, "Mafia");
+    }
+
+    #[test]
+    fn fallback_takes_the_english_poster_when_the_language_has_none() {
+        // A missing poster alone fetches nothing: TMDB already answers
+        // with its default poster when the language has none.
+        let mut e = entry("1", "en", &[]);
+        e.title = "Der Pate".into();
+        assert!(!needs_fallback(&e));
+        // Fetched for an empty overview, the English poster fills the gap.
+        e.overview = String::new();
+        e.backdrop = Some("/de-backdrop.jpg".into());
+        assert!(needs_fallback(&e));
+        let mut en = entry("1", "en", &[]);
+        en.poster = Some("/en-poster.jpg".into());
+        en.backdrop = Some("/en-backdrop.jpg".into());
+        apply_fallbacks(std::slice::from_mut(&mut e), vec![en], "de-DE");
+        assert_eq!(e.poster.as_deref(), Some("/en-poster.jpg"));
+        assert_eq!(e.backdrop.as_deref(), Some("/de-backdrop.jpg"));
+        assert_eq!(e.title, "Der Pate");
+    }
+
+    #[test]
+    fn placeholder_episode_names_are_untranslated() {
+        assert!(untranslated_episode("", 3));
+        assert!(untranslated_episode("Folge 3", 3));
+        assert!(untranslated_episode("Episode 12", 12));
+        assert!(!untranslated_episode("Folge 3", 4));
+        assert!(!untranslated_episode("Der Königsweg", 2));
+        assert!(!untranslated_episode("Winter naht 1", 1));
     }
 }

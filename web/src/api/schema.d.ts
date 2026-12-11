@@ -846,6 +846,33 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/catalog/content-language': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The instance's content language: TMDB titles, overviews and posters
+     *     of movies and series come in it (with English where TMDB has no
+     *     translation). The UI language stays each person's own.
+     */
+    get: operations['get_content_language']
+    /**
+     * Set the instance's content language. Takes effect with the next
+     *     catalog read: cached answers are kept per language, titles already
+     *     recorded (requests, follows) change when their metadata is next
+     *     refreshed.
+     */
+    put: operations['set_content_language']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/categories': {
     parameters: {
       query?: never
@@ -3490,6 +3517,22 @@ export interface components {
       serviceId: number
       serviceName: string
     }
+    /** @description A content language on offer. */
+    ContentLanguageOption: {
+      /** @description BCP 47 tag, e.g. `de-DE`. */
+      code: string
+      /** @description Name in the language itself. */
+      name: string
+    }
+    /**
+     * @description The language movie and series data (titles, overviews, posters) is
+     *     read in, for the whole instance, and the languages on offer.
+     */
+    ContentLanguageSettings: {
+      /** @description The chosen language's code (`en-US` until an admin chose one). */
+      language: string
+      options: components['schemas']['ContentLanguageOption'][]
+    }
     CreateAdminRequest: {
       /** @description Defaults to the username. */
       displayName?: string | null
@@ -5612,6 +5655,11 @@ export interface components {
       /** Format: date-time */
       lastSeenAt: string
       userAgent?: string | null
+    }
+    /** @description Choose the instance's content language. Unknown fields are rejected. */
+    SetContentLanguage: {
+      /** @description One of the offered codes. */
+      language: string
     }
     /** @description The weekly follow cap of the private category's catalog. */
     SetFollowCap: {
@@ -8494,6 +8542,109 @@ export interface operations {
       }
       /** @description `auth.too_many_attempts` */
       429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_content_language: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ContentLanguageSettings']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  set_content_language: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetContentLanguage']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ContentLanguageSettings']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `validation.content_language` (not on offer), unknown fields */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
         headers: {
           [name: string]: unknown
         }

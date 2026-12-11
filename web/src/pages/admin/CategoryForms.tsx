@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import {
   type CategoryName,
   type CategorySettings,
+  type ContentLanguageSettings,
   type MediaKind,
   type MinimumAvailability,
   type PreviewItem,
@@ -18,6 +19,7 @@ import {
   useProviders,
   useRefreshSourceLists,
   useSaveFollowCap,
+  useSetContentLanguage,
   useSaveRelevance,
   useSaveSourceSettings,
   useSourceLists,
@@ -965,6 +967,60 @@ export function FollowCapForm({
       <div>
         <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
           {t('categories.followCap.save')}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+/**
+ * The instance's content language: titles, overviews and posters of movies and series (TMDB).
+ * One for the whole instance; the language names are endonyms from the API.
+ */
+export function ContentLanguageForm({ settings }: { settings: ContentLanguageSettings }) {
+  const { t } = useTranslation('admin')
+  const errorMessage = useApiErrorMessage()
+  const save = useSetContentLanguage()
+  const [draft, setDraft] = useState(settings.language)
+  const [failure, setFailure] = useState<string | null>(null)
+  const dirty = draft !== settings.language
+
+  const onSave = async () => {
+    setFailure(null)
+    try {
+      await save.mutateAsync(draft)
+      toast(t('categories.contentLanguage.saved'))
+    } catch (err) {
+      setFailure(errorMessage(err))
+    }
+  }
+
+  return (
+    <form
+      className="flex max-w-md flex-col gap-4"
+      aria-label={t('categories.contentLanguage.title')}
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (dirty) void onSave()
+      }}
+    >
+      <UnsavedChangesGuard when={dirty} />
+      <SelectField
+        label={t('categories.contentLanguage.label')}
+        hint={t('categories.contentLanguage.hint')}
+        value={draft}
+        onChange={setDraft}
+      >
+        {settings.options.map((option) => (
+          <option key={option.code} value={option.code} lang={option.code}>
+            {option.name}
+          </option>
+        ))}
+      </SelectField>
+      {failure && <p className="text-sm text-bad">{failure}</p>}
+      <div>
+        <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
+          {t('categories.contentLanguage.save')}
         </Button>
       </div>
     </form>

@@ -32,8 +32,6 @@ use crate::AppState;
 const POSTERS: usize = 12;
 /// The poster size served (the login wall shows small covers).
 const SIZE: &str = "w342";
-/// As Discover (English in v1).
-const LANGUAGE: &str = "en-US";
 /// The categories the backdrop may show: never the private category.
 const CATEGORIES: [(Category, MediaKind); 2] = [
     (Category::Movies, MediaKind::Movie),
@@ -131,6 +129,8 @@ pub async fn login_art_image(
 /// The posters of each category's cached Trending list, interleaved.
 async fn posters(state: &AppState) -> Result<Vec<String>, ApiError> {
     let mut lanes = Vec::new();
+    // As Discover: the instance's content language.
+    let language = state.db.content_language().await?.code;
     for (category, kind) in CATEGORIES {
         if !state.db.category_state(category).await?.enabled {
             continue;
@@ -152,7 +152,7 @@ async fn posters(state: &AppState) -> Result<Vec<String>, ApiError> {
             Err(CatalogOpenError::Db(err)) => return Err(err.into()),
             Ok(_) | Err(_) => continue,
         };
-        let Some(page) = tmdb.cached_trending(kind, LANGUAGE, &relevance).await else {
+        let Some(page) = tmdb.cached_trending(kind, language, &relevance).await else {
             continue;
         };
         lanes.push(
