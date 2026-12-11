@@ -642,9 +642,10 @@ async fn member_emails_speak_the_members_language() {
     }
 }
 
-/// Admin emails speak the admins' language; Discord stays English.
+/// Admin emails speak the admins' language; Discord follows the content
+/// language (English here), not the admins'.
 #[tokio::test]
-async fn admin_emails_speak_the_admins_language_and_discord_stays_english() {
+async fn admin_emails_speak_the_admins_language_discord_does_not() {
     for (language, subject) in [
         (
             "de",
@@ -660,17 +661,7 @@ async fn admin_emails_speak_the_admins_language_and_discord_stays_english() {
         env.smtp_channel(&smtp, SMTP_PASSWORD, Some("ops@example.org"))
             .await;
         let discord = MockServer::start().await;
-        Mock::given(method("POST"))
-            .respond_with(ResponseTemplate::new(204))
-            .mount(&discord)
-            .await;
-        env.channel(
-            ChannelKind::Discord,
-            "ops",
-            json!({ "host": "discord" }),
-            Some(&format!("{}/api/webhooks/1/{HOOK_TOKEN}", discord.uri())),
-        )
-        .await;
+        env.discord(&discord).await;
         env.request_and_approve().await;
         assert_eq!(env.run().await.failed(), 0);
         let messages = smtp.messages();
@@ -710,6 +701,8 @@ async fn admins_with_different_languages_get_english() {
 async fn the_test_email_speaks_the_asking_admins_language() {
     let env = Env::new().await;
     let admin = env.admin("de").await;
+    // The content language steers Discord only, not the test email.
+    env.content_language("de-DE").await;
     let smtp = FakeSmtp::start().await;
     let channel = env.smtp_channel(&smtp, SMTP_PASSWORD, None).await;
     for payload in [
@@ -727,4 +720,118 @@ async fn the_test_email_speaks_the_asking_admins_language() {
     assert!(messages[0].contains("Subject: Starr =?utf-8?b?wrc=?= Test von Starr"));
     assert!(messages[1].contains("Test from Starr"));
     assert!(messages[2].contains("Test from Starr"));
+}
+
+impl Env {
+    async fn content_language(&self, code: &str) {
+        let language = starr_core::catalog::content_language(code).unwrap();
+        self.db.set_content_language(language).await.unwrap();
+    }
+
+    async fn discord(&self, server: &MockServer) -> i64 {
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(204))
+            .mount(server)
+            .await;
+        self.channel(
+            ChannelKind::Discord,
+            "ops",
+            json!({ "host": "discord" }),
+            Some(&format!("{}/api/webhooks/1/{HOOK_TOKEN}", server.uri())),
+        )
+        .await
+    }
+}
+
+/// The first embed's title and description of each Discord message.
+async fn discord_texts(server: &MockServer) -> Vec<(String, String)> {
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|request| {
+            let body: Value = serde_json::from_slice(&request.body).unwrap();
+            let embed = &body["embeds"][0];
+            (
+                embed["title"].as_str().unwrap().to_owned(),
+                embed["description"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// Discord speaks the instance's content language when Starr ships it as
+/// a UI language, else English; German admins and members change nothing
+/// there. Webhooks stay English, byte for byte.
+#[tokio::test]
+async fn discord_speaks_the_content_language_and_webhooks_stay_english() {
+    let mut webhook_bodies = Vec::new();
+    for (code, headline, description) in [
+        ("de-DE", "Wartet auf dich: Freigabe", "mia hat "),
+        ("en-US", "Needs you: approval", "mia asked for "),
+        ("fr-FR", "Needs you: approval", "mia asked for "),
+    ] {
+        let env = Env::new().await;
+        env.content_language(code).await;
+        // The admins' and the member's language do not steer Discord.
+        env.admin(if code == "de-DE" { "en" } else { "de" }).await;
+        env.member_language("de").await;
+        let discord = MockServer::start().await;
+        env.discord(&discord).await;
+        let hook = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&hook)
+            .await;
+        env.hook(&hook).await;
+        env.request_and_approve().await;
+        assert_eq!(env.run().await.failed(), 0, "{code}");
+
+        let texts = discord_texts(&discord).await;
+        assert_eq!(texts.len(), 1, "{code}");
+        assert_eq!(texts[0].0, headline, "{code}");
+        assert!(
+            texts[0].1.starts_with(description),
+            "{code}: {}",
+            texts[0].1
+        );
+
+        let received = hook.received_requests().await.unwrap();
+        let mut body: Value = serde_json::from_slice(&received[0].body).unwrap();
+        assert_eq!(body["headline"], "Needs you: approval", "{code}");
+        body["createdAt"] = Value::Null;
+        webhook_bodies.push(body);
+    }
+    assert_eq!(webhook_bodies[0], webhook_bodies[1]);
+    assert_eq!(webhook_bodies[1], webhook_bodies[2]);
+}
+
+/// A Discord test message speaks the content language, not the language
+/// of the admin who pressed the button.
+#[tokio::test]
+async fn the_discord_test_speaks_the_content_language() {
+    for (code, admin_language, headline) in [
+        ("de-DE", "en", "Test von Starr"),
+        ("fr-FR", "de", "Test from Starr"),
+    ] {
+        let env = Env::new().await;
+        let admin = env.admin(admin_language).await;
+        env.content_language(code).await;
+        let discord = MockServer::start().await;
+        let channel = env.discord(&discord).await;
+        let report = deliver(
+            &env.ctx(json!({ "testChannelId": channel, "adminId": admin })),
+            &env.key,
+            Some(&public()),
+        )
+        .await
+        .unwrap();
+        assert!(
+            matches!(report.expectation(), Expectation::Met(_)),
+            "{code}"
+        );
+        let texts = discord_texts(&discord).await;
+        assert_eq!(texts[0].0, headline, "{code}");
+    }
 }

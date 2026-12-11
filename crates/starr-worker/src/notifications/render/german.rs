@@ -244,9 +244,9 @@ fn admin_text(
             },
         ),
         NotificationKind::AcquisitionFailed => (
-            "Beschaffung fehlgeschlagen".to_owned(),
+            "Download fehlgeschlagen".to_owned(),
             with_reason(
-                &format!("Die Beschaffung von {} ist fehlgeschlagen", dat()),
+                &format!("Der Download von {} ist fehlgeschlagen", dat()),
                 ": ",
                 reason,
             ),

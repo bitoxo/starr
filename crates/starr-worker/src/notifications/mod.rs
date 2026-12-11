@@ -417,11 +417,14 @@ struct Target<'a> {
     hello: String,
     /// The language of admin emails (one shared address).
     admin_language: Language,
+    /// The language of Discord messages.
+    discord_language: Language,
 }
 
 impl<'a> Target<'a> {
     /// The shared part of a run sending `due`; the admins' language is
-    /// asked only when an admin email is due.
+    /// asked only when an admin email is due, the content language only
+    /// when a Discord message is.
     async fn for_run(
         ctx: &JobContext,
         public_url: Option<&'a Url>,
@@ -435,21 +438,35 @@ impl<'a> Target<'a> {
         } else {
             Language::English
         };
+        let discord_language = if due.iter().any(|d| d.channel.kind == ChannelKind::Discord) {
+            discord_language(ctx).await?
+        } else {
+            Language::English
+        };
         Ok(Self {
             public_url,
             hello: hello_name(public_url),
             admin_language,
+            discord_language,
         })
     }
 }
 
-/// The language a delivery speaks: emails the recipient's, Discord and
-/// webhooks English.
-fn delivery_language(delivery: &DueDelivery, admin_language: Language) -> Language {
+/// The language Discord messages speak: the instance's content language
+/// when Starr ships it as a UI language (`de-DE` → German), else English.
+async fn discord_language(ctx: &JobContext) -> Result<Language, JobError> {
+    let content = ctx.db.content_language().await?;
+    Ok(Language::or_default(content.code.split('-').next()))
+}
+
+/// The language a delivery speaks: emails the recipient's, Discord the
+/// content language, webhooks (machine consumers) English.
+fn delivery_language(delivery: &DueDelivery, target: &Target<'_>) -> Language {
     match delivery.channel.kind {
-        ChannelKind::Email if delivery.notification.kind.is_admin() => admin_language,
+        ChannelKind::Email if delivery.notification.kind.is_admin() => target.admin_language,
         ChannelKind::Email => Language::or_default(delivery.member_language.as_deref()),
-        ChannelKind::Webhook | ChannelKind::Discord => Language::English,
+        ChannelKind::Discord => target.discord_language,
+        ChannelKind::Webhook => Language::English,
     }
 }
 
@@ -475,7 +492,7 @@ async fn deliver_one(
         )),
         _ => Ok(Recipient::Channel),
     };
-    let language = delivery_language(delivery, target.admin_language);
+    let language = delivery_language(delivery, target);
     let outgoing = Outgoing {
         kind: Some(n.kind),
         payload: Some(&n.payload),
@@ -565,7 +582,8 @@ async fn test(
             Expectation::Unmet(format!("channel {id} does not exist (deleted meanwhile?)")),
         )?);
     };
-    // A test email speaks the language of the admin who asked for it.
+    // A test email speaks the language of the admin who asked for it, a
+    // Discord test the content language.
     let admin = ctx
         .payload
         .get("adminId")
@@ -577,6 +595,7 @@ async fn test(
                 .await?
                 .as_deref(),
         ),
+        (ChannelKind::Discord, _) => discord_language(ctx).await?,
         _ => Language::English,
     };
     let outgoing = Outgoing {

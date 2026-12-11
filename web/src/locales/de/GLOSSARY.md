@@ -57,7 +57,7 @@ change to this table in the same pull request.
 | media server                            | Medienserver                               | Jellyfin, Emby, Navidrome, Audiobookshelf                                                                     |
 | catalog                                 | Katalog                                    | where titles are found (TMDB, MusicBrainz, StashDB)                                                           |
 | source                                  | Quelle                                     | where requests are sent (Radarr, Sonarr, Lidarr, Whisparr)                                                    |
-| acquisition                             | Beschaffung                                | one request's way through a source                                                                            |
+| acquisition                             | Beschaffung                                | one request's way through a source; a failed one reads „Download fehlgeschlagen“, as in the bell              |
 | release (a downloadable file set)       | Release                                    | das Release                                                                                                   |
 | release (a record, an edition)          | Veröffentlichung                           | an artist's album, EP or single as MusicBrainz lists it; not „Release“                                        |
 | air date / release date                 | Sendetermin / Erscheinungsdatum            | „sobald sie einen Sendetermin hat“                                                                            |
