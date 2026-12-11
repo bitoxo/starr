@@ -1378,7 +1378,7 @@
     "refresh": "Eingang aktualisieren",
     "loadFailed": "Der Eingang konnte nicht geladen werden. Prüfe, ob Starr läuft, und versuch es dann noch einmal.",
     "allClearTitle": "Alles erledigt",
-    "allClearDescription": "Keine Freigaben, Fehler oder pausierten Schreibzugriffe. Neue Anfragen erscheinen hier und bei der Glocke.",
+    "allClearDescription": "Keine Freigaben, Fehler oder pausierten Schreibzugriffe. Neue Anfragen erscheinen hier und in der Glocke.",
     "openRequests": "Alle Anfragen öffnen",
     "nothingWaiting": "Nichts wartet",
     "sections": {
