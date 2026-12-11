@@ -29,6 +29,10 @@ fn put(path: &str, body: Value) -> Req {
     Req::new(Method::PUT, path, Some(body))
 }
 
+fn patch(path: &str, body: Value) -> Req {
+    Req::new(Method::PATCH, path, Some(body))
+}
+
 /// TOTP code of a base32 secret at `at` (what an authenticator app shows).
 fn totp_code(secret: &str, at: DateTime<Utc>) -> String {
     let secret = totp_rs::Secret::try_from_base32(secret).unwrap();
@@ -551,6 +555,79 @@ async fn an_admin_sees_and_ends_only_their_own_sessions() {
             .await
             .contains(&"admin.session_revoked".to_owned())
     );
+}
+
+/// An admin's own UI language: shipped values only, admins only.
+#[tokio::test]
+async fn an_admin_chooses_a_shipped_ui_language() {
+    let app = test_app().await;
+    let root = setup_admin(&app).await;
+    assert_eq!(me(&app, &root).await.body["language"], "en");
+
+    for value in ["xx", "", "de"] {
+        let res = patch("/api/v1/admin/me", json!({ "language": value }))
+            .cookie(&root)
+            .send(&app)
+            .await;
+        assert_eq!(res.code(), "validation.language", "{value}: {}", res.raw);
+    }
+    let res = patch("/api/v1/admin/me", json!({ "displayName": "Root" }))
+        .cookie(&root)
+        .send(&app)
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
+
+    let admin_id = app
+        .state
+        .db
+        .list_admins()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|a| a.username == ADMIN_USER)
+        .unwrap()
+        .id;
+    app.state
+        .db
+        .set_ui_language(starr_core::auth::SubjectKind::Admin, admin_id, "xx")
+        .await
+        .unwrap();
+    let res = patch("/api/v1/admin/me", json!({ "language": "en" }))
+        .cookie(&root)
+        .send(&app)
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["language"], "en");
+    assert_eq!(me(&app, &root).await.body["language"], "en");
+    assert_eq!(
+        audit_actions(&app).await.last().map(String::as_str),
+        Some("admin.profile_updated")
+    );
+
+    // Members use their own profile.
+    let member = post(
+        "/api/v1/members",
+        json!({ "username": "mia", "email": "mia@example.org" }),
+    )
+    .cookie(&root)
+    .send(&app)
+    .await;
+    assert_eq!(member.status, StatusCode::CREATED, "{}", member.raw);
+    let link = member.body["setPasswordLink"]["url"].as_str().unwrap();
+    let token = link.rsplit('/').next().unwrap();
+    let mia = post(
+        &format!("/api/v1/password-tokens/{token}"),
+        json!({ "password": MEMBER_PASSWORD }),
+    )
+    .send(&app)
+    .await
+    .session_cookie()
+    .unwrap();
+    let res = patch("/api/v1/admin/me", json!({ "language": "en" }))
+        .cookie(&mia)
+        .send(&app)
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.raw);
 }
 
 #[tokio::test]

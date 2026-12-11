@@ -22,17 +22,22 @@ pub struct Profile {
     username: String,
     display_name: String,
     email: Option<String>,
+    /// UI language code (`en` unless chosen).
+    language: String,
     /// What the member may request, one entry per category that has
     /// requests (podcasts and audiobooks have none yet). Read-only here.
     entitlements: Vec<EntitlementDto>,
 }
 
-/// Fields a member may change. Unknown fields (e.g. entitlements) are rejected.
+/// Fields a member may change; absent fields stay as they are. Unknown
+/// fields (e.g. entitlements) are rejected.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateProfileRequest {
     /// Empty resets it to the username.
-    display_name: String,
+    display_name: Option<String>,
+    /// UI language code; one of the languages the web UI ships.
+    language: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -52,6 +57,11 @@ async fn profile(state: &AppState, session: &Session) -> Result<Profile, ApiErro
         .ok_or(ApiError::Unauthenticated)?;
     // The private category is named only through the gate.
     let adult = super::privacy::adult_open(state, session).await?;
+    let language = state
+        .db
+        .ui_language(SubjectKind::Member, member.id)
+        .await?
+        .unwrap_or_else(|| common::DEFAULT_UI_LANGUAGE.to_owned());
     let entitlements = state
         .db
         .entitlements(member.id)
@@ -67,6 +77,7 @@ async fn profile(state: &AppState, session: &Session) -> Result<Profile, ApiErro
         username: member.username,
         display_name: member.display_name,
         email: member.email,
+        language,
     })
 }
 
@@ -84,23 +95,47 @@ pub async fn get_profile(
     Ok(Json(profile(&state, &session).await?))
 }
 
-/// Change the display name.
+/// Change the display name and/or the UI language.
 #[utoipa::path(patch, path = "/api/v1/me", tag = "me",
     request_body = UpdateProfileRequest,
     responses(
         (status = 200, body = Profile),
-        (status = 422, description = "`validation.display_name_invalid`, unknown fields", body = ErrorBody),
+        (status = 422, description = "`validation.display_name_invalid`, `validation.language`, unknown fields", body = ErrorBody),
     ))]
 pub async fn update_profile(
     MemberSession(session): MemberSession,
     State(state): State<AppState>,
     Json(body): Json<UpdateProfileRequest>,
 ) -> Result<Json<Profile>, ApiError> {
-    let name = common::display_name(Some(&body.display_name), &session.subject.username)?;
-    state
-        .db
-        .set_member_display_name(session.subject.id, &name)
-        .await?;
+    // Validate everything before changing anything.
+    let name = body
+        .display_name
+        .as_deref()
+        .map(|name| common::display_name(Some(name), &session.subject.username))
+        .transpose()?;
+    let language = body
+        .language
+        .as_deref()
+        .map(common::ui_language)
+        .transpose()?;
+    if name.is_none() && language.is_none() {
+        // Nothing to change, nothing to audit.
+        return Ok(Json(profile(&state, &session).await?));
+    }
+    if let Some(name) = name {
+        state
+            .db
+            .set_member_display_name(session.subject.id, &name)
+            .await?;
+    }
+    if let Some(language) = language
+        && !state
+            .db
+            .set_ui_language(SubjectKind::Member, session.subject.id, language)
+            .await?
+    {
+        return Err(ApiError::Unauthenticated);
+    }
     common::audit_session(&state, &session, "member.profile_updated", None, None).await?;
     Ok(Json(profile(&state, &session).await?))
 }

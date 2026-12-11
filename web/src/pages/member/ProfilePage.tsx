@@ -20,6 +20,7 @@ import {
 } from '@/api/me'
 import { PageHeader } from '@/components/AppShell'
 import { FormField } from '@/components/FormField'
+import { canChooseLanguage, LanguageSetting } from '@/components/LanguageSetting'
 import { CategoryList, ErrorNotice } from '@/components/members'
 import { NotificationHistory } from '@/components/NotificationBell'
 import { setShortcutsEnabled, useShortcutsEnabled } from '@/components/shell/prefs'
@@ -120,6 +121,7 @@ export function ProfileAccount() {
         </dl>
         <DisplayNameForm key={profile.data.displayName} current={profile.data.displayName} />
       </Panel>
+      {canChooseLanguage() && <LanguagePanel />}
       <Panel title={t('profile.entitlements')} description={t('profile.entitlementsDescription')}>
         {/* The server lists only categories with requests. */}
         <CategoryList entitlements={profile.data.entitlements} empty={t('profile.off')} />
@@ -128,6 +130,16 @@ export function ProfileAccount() {
         <PasswordForm />
       </Panel>
     </>
+  )
+}
+
+/** The UI language, saved to the account (unlike the browser-only preferences). */
+function LanguagePanel() {
+  const { t } = useTranslation()
+  return (
+    <Panel title={t('language.title')} description={t('language.description')}>
+      <LanguageSetting />
+    </Panel>
   )
 }
 

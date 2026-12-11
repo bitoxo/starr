@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { ME_KEY, signedOut } from '@/auth/session'
+import { ME_KEY, signedOut, type Me } from '@/auth/session'
+import { applyLanguage, loadLanguage } from '@/lib/language'
 
 import { api } from './client'
 import { unwrap } from './errors'
@@ -25,6 +26,35 @@ export function useUpdateProfile() {
       // The shell shows the display name from auth/me.
       void client.invalidateQueries({ queryKey: ME_KEY })
     },
+  })
+}
+
+/**
+ * Save the signed-in person's UI language (members and admins alike) and show the UI in it at once,
+ * without reload.
+ */
+export function useSetLanguage() {
+  const client = useQueryClient()
+  return useMutation({
+    // A refetch of `auth/me` started before the save would bring back the old language.
+    onMutate: () => client.cancelQueries({ queryKey: ME_KEY }),
+    mutationFn: async (language: string) => {
+      // The strings first: once saved, the language must be able to show.
+      await loadLanguage(language)
+      const kind = client.getQueryData<Me | null>(ME_KEY)?.kind
+      if (kind === 'admin') {
+        await unwrap(api.PATCH('/api/v1/admin/me', { body: { language } }))
+      } else {
+        client.setQueryData(
+          keys.profile,
+          await unwrap(api.PATCH('/api/v1/me', { body: { language } })),
+        )
+      }
+      await applyLanguage(language)
+      return language
+    },
+    onSuccess: (language) =>
+      client.setQueryData<Me | null>(ME_KEY, (me) => (me ? { ...me, language } : me)),
   })
 }
 

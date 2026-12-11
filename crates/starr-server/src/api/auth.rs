@@ -73,6 +73,9 @@ pub struct MeResponse {
     kind: AccountKind,
     username: String,
     display_name: String,
+    /// UI language code (`en` unless chosen). Change it with
+    /// `PATCH /api/v1/me` (members) or `PATCH /api/v1/admin/me` (admins).
+    language: String,
     /// Admins: TOTP is on.
     totp_enabled: bool,
     /// Admins: `STARR_ADMIN_TOTP_REQUIRED` is set and TOTP is off. Until it
@@ -93,7 +96,7 @@ pub struct MeResponse {
 }
 
 impl MeResponse {
-    fn plain(subject: Subject) -> Self {
+    fn plain(subject: Subject, language: String) -> Self {
         Self {
             kind: match subject.kind {
                 SubjectKind::Admin => AccountKind::Admin,
@@ -101,6 +104,7 @@ impl MeResponse {
             },
             username: subject.username,
             display_name: subject.display_name,
+            language,
             totp_enabled: false,
             totp_enrollment_required: false,
             linked_member: None,
@@ -119,10 +123,15 @@ pub(crate) async fn me_response(
     origin_admin_id: Option<i64>,
 ) -> Result<MeResponse, ApiError> {
     let (kind, id) = (subject.kind, subject.id);
+    let language = state
+        .db
+        .ui_language(kind, id)
+        .await?
+        .unwrap_or_else(|| common::DEFAULT_UI_LANGUAGE.to_owned());
     let mut me = match subject.kind {
         SubjectKind::Admin => {
             let admin = state.db.get_admin(subject.id).await?;
-            let mut me = MeResponse::plain(subject);
+            let mut me = MeResponse::plain(subject, language);
             if let Some(admin) = admin {
                 me.totp_enabled = admin.totp_enabled;
                 me.totp_enrollment_required =
@@ -136,7 +145,7 @@ pub(crate) async fn me_response(
             }
             me
         }
-        SubjectKind::Member => MeResponse::plain(subject),
+        SubjectKind::Member => MeResponse::plain(subject, language),
     };
     if let Some(origin) = origin_admin_id
         && let Some(admin) = state.db.get_admin(origin).await?

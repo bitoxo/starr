@@ -897,6 +897,109 @@ async fn member_changes_display_name() {
     assert_eq!(too_long.code(), "validation.display_name_invalid");
 }
 
+/// Shipped UI languages are accepted, anything else is `validation.language`;
+/// the choice is per member and shows in both profile answers.
+#[tokio::test]
+async fn member_chooses_a_shipped_ui_language() {
+    let w = world().await;
+    let me = get("/api/v1/me").cookie(&w.mia.1).send(&w.app).await;
+    assert_eq!(me.body["language"], "en", "{}", me.raw);
+    let auth_me = get("/api/v1/auth/me").cookie(&w.mia.1).send(&w.app).await;
+    assert_eq!(auth_me.body["language"], "en", "{}", auth_me.raw);
+
+    for value in [
+        json!("xx"),
+        json!(""),
+        json!("EN"),
+        json!("en-US"),
+        json!("de"),
+    ] {
+        let res = patch("/api/v1/me", json!({ "language": value }))
+            .cookie(&w.mia.1)
+            .send(&w.app)
+            .await;
+        assert_eq!(res.code(), "validation.language", "{value}: {}", res.raw);
+    }
+    // A wrong type is a malformed body, also 422.
+    let res = patch("/api/v1/me", json!({ "language": 7 }))
+        .cookie(&w.mia.1)
+        .send(&w.app)
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
+    // A rejected language changes nothing else in the same request.
+    let res = patch(
+        "/api/v1/me",
+        json!({ "displayName": "Mia M.", "language": "xx" }),
+    )
+    .cookie(&w.mia.1)
+    .send(&w.app)
+    .await;
+    assert_eq!(res.code(), "validation.language");
+    let me = get("/api/v1/me").cookie(&w.mia.1).send(&w.app).await;
+    assert_eq!(me.body["displayName"], "mia");
+
+    // A stored language that is no longer shipped can be changed back.
+    w.app
+        .state
+        .db
+        .set_ui_language(starr_core::auth::SubjectKind::Member, w.mia.0, "xx")
+        .await
+        .unwrap();
+    let res = patch("/api/v1/me", json!({ "language": "en" }))
+        .cookie(&w.mia.1)
+        .send(&w.app)
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["language"], "en");
+    // Leaving out the display name keeps it.
+    assert_eq!(res.body["displayName"], "mia");
+    let audit = w.app.state.db.recent_audit(1).await.unwrap();
+    assert_eq!(audit[0].action, "member.profile_updated");
+
+    // Only displayName, as before, still works and keeps the language.
+    let res = patch("/api/v1/me", json!({ "displayName": "Mia M." }))
+        .cookie(&w.mia.1)
+        .send(&w.app)
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["language"], "en");
+}
+
+#[tokio::test]
+async fn accepting_an_invitation_stores_the_language_in_effect() {
+    let app = test_app().await;
+    let admin = setup_admin(&app).await;
+    let (_, token) = invite(&app, &admin, json!({ "username": "mia" })).await;
+    let body = |language: &str| json!({ "email": "mia@example.org", "password": PASSWORD, "language": language });
+    let res = accept(&app, &token, body("en")).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["language"], "en");
+    // English is the only shipped language, so this cannot show a stored
+    // choice yet; `set_ui_language` itself is tested in starr-db.
+
+    // A language the UI does not ship never blocks joining: English.
+    let (_, token) = invite(&app, &admin, json!({ "username": "lea" })).await;
+    let res = accept(
+        &app,
+        &token,
+        json!({ "email": "lea@example.org", "password": PASSWORD, "language": "xx" }),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["language"], "en");
+
+    // Without a language the new member starts in English.
+    let (_, token) = invite(&app, &admin, json!({ "username": "noah" })).await;
+    let res = accept(
+        &app,
+        &token,
+        json!({ "email": "noah@example.org", "password": PASSWORD }),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["language"], "en");
+}
+
 #[tokio::test]
 async fn password_change_needs_the_current_password_and_ends_other_sessions() {
     let w = world().await;

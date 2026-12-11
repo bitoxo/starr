@@ -305,6 +305,50 @@ pub async fn remove_admin(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Settings an admin changes for their own account. Unknown fields are
+/// rejected.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateOwnAdminRequest {
+    /// UI language code; one of the languages the web UI ships.
+    language: String,
+}
+
+/// The signed-in admin's own settings.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnAdminSettings {
+    /// UI language code.
+    language: String,
+}
+
+/// Change the signed-in admin's own settings (members use
+/// `PATCH /api/v1/me`). `GET /api/v1/auth/me` reads them.
+#[utoipa::path(patch, path = "/api/v1/admin/me", tag = "admins",
+    request_body = UpdateOwnAdminRequest,
+    responses(
+        (status = 200, body = OwnAdminSettings),
+        (status = 422, description = "`validation.language`, unknown fields", body = ErrorBody),
+    ))]
+pub async fn update_own_settings(
+    AdminSession(session): AdminSession,
+    State(state): State<AppState>,
+    Json(body): Json<UpdateOwnAdminRequest>,
+) -> Result<Json<OwnAdminSettings>, ApiError> {
+    let language = common::ui_language(&body.language)?;
+    if !state
+        .db
+        .set_ui_language(SubjectKind::Admin, session.subject.id, language)
+        .await?
+    {
+        return Err(ApiError::Unauthenticated);
+    }
+    common::audit_session(&state, &session, "admin.profile_updated", None, None).await?;
+    Ok(Json(OwnAdminSettings {
+        language: language.to_owned(),
+    }))
+}
+
 /// Where the signed-in admin is logged in, most recently used first
 /// (members use `/api/v1/me/sessions`).
 #[utoipa::path(get, path = "/api/v1/admin/me/sessions", tag = "admins",
