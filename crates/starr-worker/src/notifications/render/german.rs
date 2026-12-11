@@ -206,7 +206,7 @@ fn member_text(
         NotificationKind::RequestFailed => (
             "Anfrage hängt fest".to_owned(),
             format!(
-                "Bei der Beschaffung von {} gab es Probleme. Ein Admin weiß Bescheid.",
+                "Beim Download von {} gab es Probleme. Ein Admin weiß Bescheid.",
                 dat()
             ),
         ),
@@ -244,9 +244,9 @@ fn admin_text(
             },
         ),
         NotificationKind::AcquisitionFailed => (
-            "Beschaffung fehlgeschlagen".to_owned(),
+            "Download fehlgeschlagen".to_owned(),
             with_reason(
-                &format!("Die Beschaffung von {} ist fehlgeschlagen", dat()),
+                &format!("Der Download von {} ist fehlgeschlagen", dat()),
                 ": ",
                 reason,
             ),

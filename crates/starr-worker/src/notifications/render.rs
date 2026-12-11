@@ -6,7 +6,8 @@
 //!
 //! Every shipped UI language has its words here: English in this file,
 //! the others in a submodule each. Emails speak the recipient's language;
-//! Discord and webhooks are rendered in English.
+//! Discord speaks the instance's content language when Starr ships it as
+//! a UI language, webhooks English.
 
 use std::fmt::Write as _;
 
@@ -983,11 +984,26 @@ mod tests {
             r.body,
             "Ein Titel in einer privaten Kategorie ist bereit zum Anschauen."
         );
+        // A failed acquisition reads as the UI says it: „Download fehlgeschlagen“.
         let r = de(NotificationKind::AcquisitionFailed, &private);
+        assert_eq!(r.headline, "Download fehlgeschlagen");
         assert_eq!(
             r.body,
-            "Die Beschaffung von einem Titel in einer privaten Kategorie ist fehlgeschlagen: \
+            "Der Download von einem Titel in einer privaten Kategorie ist fehlgeschlagen: \
              Details stehen in Starr"
+        );
+        assert_eq!(
+            de(NotificationKind::AcquisitionFailed, &bare).body,
+            "Der Download von Heat ist fehlgeschlagen."
+        );
+        assert_eq!(
+            de(NotificationKind::RequestFailed, &bare).body,
+            "Beim Download von Heat gab es Probleme. Ein Admin weiß Bescheid."
+        );
+        assert_eq!(
+            de(NotificationKind::RequestFailed, &private).body,
+            "Beim Download von einem Titel in einer privaten Kategorie gab es Probleme. \
+             Ein Admin weiß Bescheid."
         );
     }
 
