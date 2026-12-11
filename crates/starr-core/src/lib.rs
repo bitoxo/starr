@@ -19,6 +19,7 @@ pub mod library;
 pub mod members;
 pub mod notifications;
 pub mod provisioning;
+pub mod quotas;
 pub mod requests;
 pub mod source;
 pub mod system;

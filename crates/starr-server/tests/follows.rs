@@ -274,6 +274,37 @@ async fn new_seasons_become_requests_in_the_members_name_once() {
     assert_eq!(requests_of(&s, &s.noah).await.len(), 1);
 }
 
+/// A follow-created request counts against the member's quota like a
+/// manual one: over it, the new season waits for an admin.
+#[tokio::test]
+async fn follow_requests_over_the_quota_wait_for_an_admin() {
+    use starr_core::members::Category;
+    use starr_core::quotas::Quota;
+
+    let s = setup().await;
+    s.env
+        .app
+        .state
+        .db
+        .set_category_quota(Category::Series, Quota::new(1, 365))
+        .await
+        .unwrap();
+    // Noah (auto) follows by requesting season 1: that uses his quota (a
+    // long window: the API runs on the test clock, the check on today's).
+    let res = s.request_seasons(&s.noah, &[1]).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["request"]["state"], "approved", "{}", res.raw);
+
+    season_nine_dated(&s).await;
+    let report = check(&s).await;
+    assert_eq!(report["counters"]["requests_created"], 1, "{report}");
+    let noah = requests_of(&s, &s.noah).await;
+    assert_eq!(noah.len(), 2);
+    assert_eq!(noah[0]["items"][0]["season"], 9);
+    assert_eq!(noah[0]["follow"], true);
+    assert_eq!(noah[0]["state"], "pending_approval", "{noah:?}");
+}
+
 #[tokio::test]
 async fn members_without_entitlement_are_skipped_and_keep_their_cutoff() {
     let s = setup().await;
