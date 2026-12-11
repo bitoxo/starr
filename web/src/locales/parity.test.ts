@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import { pseudoBundle } from '@/test/pseudo'
 
-import { type Bundle, languages, loaders, namespaces, resources } from '.'
+import { type Bundle, languages, loaders, type Namespace, namespaces, resources } from '.'
 
 /*
  * A language ships only when it is complete: every namespace has exactly English's keys, each
  * string uses the same `{{variables}}`, and every counted string has the plural forms that language
- * needs (i18next's `_one`/`_other`/`_few`/… suffixes against `Intl.PluralRules`).
+ * needs (i18next's `_one`/`_other`/`_few`/… suffixes against `Intl.PluralRules`). A language still
+ * in progress (a folder here that is not in `languages` yet) gets the same check for the namespaces
+ * it already has; the missing ones may follow in later changes.
  */
 
 const PLURAL = /_(zero|one|two|few|many|other)$/
@@ -79,6 +81,28 @@ function bundleProblems(lang: string, bundle: Bundle): string[] {
   )
 }
 
+/** Like `bundleProblems`, but only for the namespaces `bundle` already has. */
+function partialProblems(lang: string, bundle: Partial<Bundle>): string[] {
+  return namespaces.flatMap((ns) => {
+    const strings = bundle[ns]
+    if (!strings) return []
+    return parityProblems(lang, resources.en[ns], strings).map((problem) => `${ns}: ${problem}`)
+  })
+}
+
+/** Every translation file on disk, by language and namespace (`de/auth.json` → `de`, `auth`). */
+const files = import.meta.glob<Record<string, unknown>>('./*/*.json', {
+  eager: true,
+  import: 'default',
+})
+const onDisk = new Map<string, Record<string, Record<string, unknown>>>()
+for (const [path, strings] of Object.entries(files)) {
+  const [, lang = '', ns = ''] = /^\.\/([^/]+)\/([^/]+)\.json$/.exec(path) ?? []
+  onDisk.set(lang, { ...onDisk.get(lang), [ns]: strings })
+}
+const shipped = new Set(languages.map((l) => l.code))
+const inProgress = [...onDisk.keys()].filter((code) => !shipped.has(code))
+
 describe('every shipped language is complete', () => {
   it('lists English, named in English, and a loader for every other language', () => {
     expect(languages[0]).toEqual({ code: 'en', name: 'English' })
@@ -96,6 +120,22 @@ describe('every shipped language is complete', () => {
   )
 })
 
+describe('every language in progress matches English so far', () => {
+  it('has only known namespaces, each with every English string, variable and plural form', () => {
+    // The glob must see the files at all, or this test passes without checking anything.
+    expect(Object.keys(onDisk.get('en') ?? {}).sort()).toEqual([...namespaces].sort())
+    const problems = inProgress.flatMap((code) => {
+      const bundle = onDisk.get(code) ?? {}
+      const unknown = Object.keys(bundle).filter((ns) => !namespaces.includes(ns as Namespace))
+      return [
+        ...unknown.map((ns) => `${ns}: unknown namespace`),
+        ...partialProblems(code, bundle),
+      ].map((problem) => `${code} ${problem}`)
+    })
+    expect(problems).toEqual([])
+  })
+})
+
 describe('the parity check', () => {
   it('passes English against itself and the pseudo-locale', () => {
     expect(bundleProblems('en', resources.en as unknown as Bundle)).toEqual([])
@@ -109,6 +149,16 @@ describe('the parity check', () => {
       'extra nested.c',
     ])
     expect(parityProblems('de', en, { a: 'Hallo {{name}}' })).toEqual(['missing nested.b'])
+  })
+
+  it('checks only the namespaces a language in progress already has', () => {
+    const en = resources.en as unknown as Bundle
+    expect(partialProblems('de', { auth: en.auth })).toEqual([])
+    expect(partialProblems('de', {})).toEqual([])
+    const { title: _dropped, ...login } = en.auth.login as Record<string, string>
+    expect(partialProblems('de', { auth: { ...en.auth, login } })).toEqual([
+      'auth: missing login.title',
+    ])
   })
 
   it('asks for the plural forms each language needs', () => {

@@ -1,0 +1,77 @@
+# German glossary
+
+Terms the German UI uses, so every translated string says the same thing the same way. When you
+add or change German strings, use these words; if a term is missing or feels wrong, propose a
+change to this table in the same pull request.
+
+## Style
+
+- Address the reader informally with **du**, lower-case (du, dich, dein). Never "Sie".
+- Keep it short and friendly like the English. No "Bitte" in front of every instruction.
+- Buttons and menu entries are imperatives or short infinitives: „Anmelden“, „Speichern“,
+  „Anfragen“, „Zur Anmeldung“.
+- Product and service names stay as they are: Starr, Radarr, Sonarr, Lidarr, Whisparr, Jellyfin,
+  Emby, Navidrome, Audiobookshelf, TMDB, MusicBrainz, ListenBrainz, StashDB, Apple Podcasts,
+  Discord, JustWatch, TOTP.
+- Typography: German quotes „…“, an en dash with spaces ( – ), the ellipsis character … (after a
+  non-breaking space when it follows a whole word: „Lädt …“), a non-breaking space between a number
+  and its unit („5 min“, „62 %“).
+- Dates, times and numbers are formatted by the app, never written into a string.
+- Keep every `{{variable}}` and every markup tag exactly as in English. German needs the plural
+  forms `_one` and `_other`.
+- German runs about a third longer than English. Prefer short words for buttons, tabs and chips.
+- A `{{source}}` or `{{library}}` variable is usually a service name („Radarr“, „Jellyfin“), but
+  can fall back to „der Quelle“ / „dem Medienserver“. Build those sentences so the variable stands
+  in the dative, mostly after „in“ or „bei“: „Download läuft in {{source}}“, „Bei {{source}}
+  eingereicht“. Avoid the nominative („{{source}} sucht …“).
+
+## Terms
+
+| English                                 | Deutsch                                    | Note                                                                                                          |
+| --------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| request (noun / verb)                   | Anfrage / anfragen                         | „Angefragt“, „wieder anfragbar“                                                                               |
+| member                                  | Mitglied                                   | member view: Mitgliederansicht                                                                                |
+| admin                                   | Admin                                      | der Admin, die Admins; „Administratorkonto“ only for an admin account on another server                       |
+| category                                | Kategorie                                  |                                                                                                               |
+| private category                        | private Kategorie                          | the area: der private Bereich; nav label: Privat                                                              |
+| movies / series / music                 | Filme / Serien / Musik                     |                                                                                                               |
+| podcasts / audiobooks                   | Podcasts / Hörbücher                       |                                                                                                               |
+| season / episode                        | Staffel / Folge                            |                                                                                                               |
+| artist / album / track                  | Künstler / Album / Track                   | „Track“, not „Titel“: „Titel“ already means a movie, series or album title                                    |
+| scene                                   | Szene                                      |                                                                                                               |
+| title (a catalog item)                  | Titel                                      |                                                                                                               |
+| follow / following                      | folgen / Gefolgt                           | „Du folgst dieser Serie“                                                                                      |
+| approve / approval                      | freigeben / Freigabe                       | „Wartet auf Freigabe“, „Automatisch freigegeben“                                                              |
+| decline, reject                         | ablehnen                                   |                                                                                                               |
+| withdraw (by the member)                | zurückziehen                               | also for revoking an invitation                                                                               |
+| revoke (a request, by an admin)         | widerrufen                                 |                                                                                                               |
+| cancel                                  | abbrechen                                  |                                                                                                               |
+| available / partly available            | verfügbar / teilweise verfügbar            | „Bereit zum Anschauen / Anhören“ for “ready to watch / listen to”                                             |
+| held                                    | angehalten                                 | a request that waits because writes are paused                                                                |
+| Discover                                | Entdecken                                  |                                                                                                               |
+| browse                                  | stöbern                                    |                                                                                                               |
+| library                                 | Bibliothek                                 |                                                                                                               |
+| service                                 | Dienst                                     | a connected app like Radarr or Jellyfin                                                                       |
+| media server                            | Medienserver                               | Jellyfin, Emby, Navidrome, Audiobookshelf                                                                     |
+| catalog                                 | Katalog                                    | where titles are found (TMDB, MusicBrainz, StashDB)                                                           |
+| source                                  | Quelle                                     | where requests are sent (Radarr, Sonarr, Lidarr, Whisparr)                                                    |
+| acquisition                             | Beschaffung                                | one request's way through a source                                                                            |
+| release (a downloadable file set)       | Release                                    | das Release                                                                                                   |
+| download / import                       | Download / Import                          | „Download läuft“, „Import läuft“, „Hängt beim Import“                                                         |
+| writes (to a service)                   | Schreibzugriffe                            | Starr changing something in another service (adding a movie, creating an account); „Schreibzugriffe pausiert“ |
+| live (account writes)                   | live                                       | „Schreibzugriffe auf Konten sind live“, „live gehen“                                                          |
+| account                                 | Konto                                      | admin account: Admin-Konto                                                                                    |
+| invitation                              | Einladung                                  |                                                                                                               |
+| session                                 | Sitzung                                    |                                                                                                               |
+| sign in / sign out                      | anmelden / abmelden                        | the sign-in: die Anmeldung                                                                                    |
+| password                                | Passwort                                   |                                                                                                               |
+| username / display name                 | Benutzername / Anzeigename                 |                                                                                                               |
+| two-step verification, two-factor auth. | Zwei-Faktor-Authentifizierung              | one German term for both English wordings                                                                     |
+| authenticator app / recovery code       | Authenticator-App / Wiederherstellungscode |                                                                                                               |
+| confirm it's you (elevation)            | Bestätige, dass du es bist                 |                                                                                                               |
+| suspend / reactivate                    | sperren / wieder aktivieren                | status: Gesperrt                                                                                              |
+| notification / inbox                    | Benachrichtigung / Eingang                 | “needs you”: „wartet auf dich“, also for counts („3 Sachen warten auf dich“)                                  |
+| scan (a server’s accounts or libraries) | neu einlesen                               | „Lies neu ein“                                                                                                |
+| streaming service (Netflix & co.)       | Streaming-Dienst                           | not a connected Starr service                                                                                 |
+| runs (job runs)                         | Läufe                                      |                                                                                                               |
+| setup token                             | Setup-Token                                | der Token                                                                                                     |

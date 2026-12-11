@@ -1,0 +1,567 @@
+{
+  "app": {
+    "wordmark": "starr",
+    "home": "Starr-Startseite",
+    "name": "Starr",
+    "pageTitle": "{{page}} · {{app}}",
+    "adminHome": "Starr-Admin-Startseite"
+  },
+  "actions": {
+    "close": "Schließen",
+    "goHome": "Zur Startseite",
+    "reload": "Neu laden",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "retry": "Noch einmal versuchen",
+    "download": "Herunterladen",
+    "undo": "Rückgängig"
+  },
+  "status": {
+    "loading": "Lädt\u00a0…",
+    "error": "Das konnte nicht geladen werden. Versuch es gleich noch einmal.",
+    "technicalDetails": "Technische Details"
+  },
+  "nav": {
+    "member": "Hauptnavigation",
+    "admin": "Administration",
+    "discover": "Entdecken",
+    "requests": "Anfragen",
+    "profile": "Profil",
+    "myServices": "Meine Dienste",
+    "members": "Mitglieder",
+    "invitations": "Einladungen",
+    "services": "Dienste",
+    "runs": "Läufe",
+    "skipToContent": "Zum Inhalt springen",
+    "categories": "Kategorien",
+    "adminRequests": "Anfragen",
+    "accounts": "Konten",
+    "private": "Privat",
+    "search": "Suche",
+    "inbox": "Eingang",
+    "inboxBadge_one": "{{count}} Eintrag wartet auf dich",
+    "inboxBadge_other": "{{count}} Einträge warten auf dich",
+    "downloads": "Downloads",
+    "admins": "Admins",
+    "notifications": "Benachrichtigungen",
+    "security": "Sicherheit",
+    "about": "Über Starr",
+    "groupRequests": "Anfragen",
+    "groupPeople": "Personen",
+    "groupMedia": "Medien-Stack",
+    "groupSystem": "System",
+    "people": "Personen",
+    "more": "Mehr",
+    "moreLabel": "Weitere Admin-Seiten",
+    "privateRequests": "Deine Anfragen",
+    "privateFollowing": "Gefolgt",
+    "collapseSidebar": "Seitenleiste einklappen",
+    "expandSidebar": "Seitenleiste ausklappen",
+    "openSearch": "Suchen",
+    "privateBrowse": "Stöbern"
+  },
+  "account": {
+    "signedInAs": "Angemeldet als {{name}}",
+    "signOut": "Abmelden",
+    "roleAdmin": "Admin",
+    "roleMember": "Mitglied",
+    "switchToMember": "Zur Mitgliederansicht wechseln",
+    "memberViewOf": "Mitgliederansicht von {{name}}",
+    "backToAdmin": "Zurück zum Admin-Bereich",
+    "privateShow": "Privat einblenden",
+    "privateHide": "Privat ausblenden",
+    "privateUnlocked": "Der private Bereich ist bis {{time}} geöffnet.",
+    "privateHintLocked": "Für diese Sitzung. Schließt nach 30 Minuten ohne Aktivität.",
+    "privateHintOpen": "Geöffnet bis {{time}}. Schließt nach 30 Minuten ohne Aktivität.",
+    "shortcuts": "Tastenkürzel",
+    "shortcutsHint": "[ blendet die Seitenleiste ein und aus, / springt zur Suche"
+  },
+  "language": {
+    "title": "Sprache",
+    "description": "Starr erscheint in dieser Sprache auf jedem Gerät, auf dem du dich anmeldest."
+  },
+  "privacy": {
+    "request": "Private Kategorie · Anfrage #{{id}}",
+    "acquisition": "Private Kategorie · Beschaffung #{{id}}",
+    "title": "Ein Titel in einer privaten Kategorie",
+    "member": "Ein Mitglied"
+  },
+  "privateGate": {
+    "label": "Privat",
+    "openUntil": "geöffnet bis",
+    "close": "Schließen",
+    "closeLabel": "Privaten Bereich schließen",
+    "closed": "Privater Bereich geschlossen.",
+    "notice": {
+      "idle": "Der private Bereich wurde nach 30 Minuten ohne Aktivität geschlossen.",
+      "elsewhere": "Der private Bereich wurde geschlossen."
+    },
+    "showAgain": "Wieder einblenden",
+    "dismiss": "Ausblenden"
+  },
+  "errors": {
+    "notFoundTitle": "Hier draußen ist nichts",
+    "notFoundDescription": "Diese Seite gibt es nicht, oder sie ist umgezogen.",
+    "unexpectedTitle": "Etwas ist schiefgelaufen",
+    "unexpectedDescription": "Ein unerwarteter Fehler hat diese Seite gestoppt. Neu laden hilft meistens."
+  },
+  "categories": {
+    "movies": "Filme",
+    "series": "Serien",
+    "music": "Musik",
+    "adult": "NSFW",
+    "podcasts": "Podcasts",
+    "audiobooks": "Hörbücher"
+  },
+  "requestModes": {
+    "auto": "Automatisch",
+    "approval": "Freigabe"
+  },
+  "memberStatus": {
+    "active": "Aktiv",
+    "suspended": "Gesperrt",
+    "retired": "Löschung läuft",
+    "linkPending": "Kein Passwort gesetzt"
+  },
+  "apiErrors": {
+    "unavailable": "Etwas ist schiefgelaufen. Versuch es gleich noch einmal.",
+    "private": {
+      "not_found": "Das ist nicht verfügbar."
+    },
+    "auth": {
+      "too_many_attempts": "Zu viele Versuche. Warte 15 Minuten und versuch es dann noch einmal.",
+      "password_too_short": "Das Passwort ist zu kurz.",
+      "password_too_long": "Das Passwort ist zu lang.",
+      "current_password_invalid": "Das aktuelle Passwort ist falsch.",
+      "forbidden": "Darauf hast du keinen Zugriff.",
+      "unauthenticated": "Deine Sitzung ist beendet. Melde dich noch einmal an.",
+      "invalid_code": "Der Code hat nicht funktioniert. Codes wechseln alle 30 Sekunden und gelten nur einmal.",
+      "code_required": "Gib einen Code aus deiner Authenticator-App ein.",
+      "login_expired": "Die Anmeldung hat zu lange gedauert. Fang noch einmal von vorn an.",
+      "elevation_required": "Bestätige zuerst dein Admin-Passwort.",
+      "totp_enrollment_required": "Richte zuerst die Zwei-Faktor-Authentifizierung ein.",
+      "no_linked_member": "Verknüpfe zuerst ein Mitgliederprofil.",
+      "linked_member_inactive": "Dein verknüpftes Mitgliederprofil ist gesperrt.",
+      "member_password_invalid": "Das ist nicht das Passwort des Mitglieds."
+    },
+    "validation": {
+      "follow_cap": "Das Wochenlimit muss zwischen 1 und 100 liegen.",
+      "username_invalid": "Dieser Benutzername ist nicht erlaubt.",
+      "username_taken": "Dieser Benutzername ist schon vergeben.",
+      "email_invalid": "Diese E-Mail-Adresse sieht nicht richtig aus.",
+      "email_taken": "Ein anderes Mitglied nutzt diese E-Mail-Adresse schon.",
+      "display_name_invalid": "Der Anzeigename ist zu lang.",
+      "expiry_invalid": "Wähle 1 bis 30 Tage.",
+      "confirmation_mismatch": "Der Benutzername stimmt nicht überein.",
+      "relevance_language": "Diese Sprache steht nicht in der Liste von TMDB.",
+      "relevance_release_region": "Wähle eine Veröffentlichungsregion aus der Liste.",
+      "relevance_provider_region": "Wähle eine Streaming-Region aus der Liste.",
+      "relevance_provider": "Wähle Streaming-Dienste, die es in der gewählten Region gibt.",
+      "relevance_genre": "Wähle Genres dieser Kategorie.",
+      "relevance_too_many": "Das sind zu viele Einträge.",
+      "relevance_country": "Wähle ein Land aus der Liste von Apple Podcasts.",
+      "relevance_not_offered": "Dieser Katalog hat keine solche Einstellung.",
+      "quality_profile": "Wähle ein Qualitätsprofil, das die Quelle anbietet. Lies die Listen neu ein, falls es fehlt.",
+      "root_folder": "Wähle einen Stammordner, den die Quelle anbietet. Lies die Listen neu ein, falls er fehlt.",
+      "minimum_availability": "Die Mindestverfügbarkeit gilt nur für Filme.",
+      "source_library": "Wähle eine Podcast-Bibliothek, die die Quelle anbietet. Lies die Listen neu ein, falls sie fehlt.",
+      "source_folder": "Wähle einen Ordner der gewählten Podcast-Bibliothek.",
+      "source_library_not_offered": "Diese Quelle hat keine Bibliotheken zur Auswahl.",
+      "title_ids": "Gib 1 bis 50 Titel-IDs an.",
+      "page": "Seiten beginnen bei 1.",
+      "search_query": "Der Suchbegriff darf höchstens 200 Zeichen haben.",
+      "notification_kind": "Wähle aus den aufgeführten Benachrichtigungen.",
+      "notification_ids": "Markiere höchstens 500 auf einmal.",
+      "channel_name": "Gib einen Namen mit bis zu 100 Zeichen an.",
+      "smtp_settings_required": "Trag den E-Mail-Server ein.",
+      "smtp_host": "Dieser Servername sieht nicht richtig aus.",
+      "smtp_port": "Nutze einen Port von 1 bis 65535.",
+      "smtp_field": "Eines der Felder ist zu lang oder enthält ungewöhnliche Zeichen.",
+      "from_address": "Die Absenderadresse sieht nicht richtig aus.",
+      "admin_address": "Die Admin-Adresse sieht nicht richtig aus.",
+      "webhook_url": "Gib die vollständige Webhook-URL ein, beginnend mit http:// oder https://.",
+      "discord_url": "Nutze die Webhook-URL aus Discord (sie enthält /api/webhooks/).",
+      "smtp_login_incomplete": "Gib Benutzername und Passwort zusammen an, oder keins von beiden für einen Server ohne Anmeldung.",
+      "too_many": "Zu viele Einträge.",
+      "kind": "Diese Art von Titel gibt es hier nicht.",
+      "language": "Diese Sprache ist nicht verfügbar."
+    },
+    "member": {
+      "not_found": "Dieses Mitglied gibt es (nicht mehr).",
+      "not_active": "Nur aktive Mitglieder können gesperrt werden.",
+      "not_suspended": "Nur gesperrte Mitglieder können wieder aktiviert werden.",
+      "retired": "Dieses Mitglied wird gerade gelöscht.",
+      "already_retired": "Dieses Mitglied wird schon gelöscht.",
+      "not_restorable": "Die Schonfrist ist vorbei; das Mitglied kann nicht wiederhergestellt werden.",
+      "already_linked": "Dieses Mitglied ist schon mit einem anderen Admin verknüpft."
+    },
+    "invitation": {
+      "not_found": "Dieser Einladungslink ist ungültig. Prüfe, ob du ihn vollständig kopiert hast.",
+      "used": "Diese Einladung wurde schon genutzt.",
+      "revoked": "Diese Einladung wurde zurückgezogen. Frag nach einer neuen.",
+      "expired": "Diese Einladung ist abgelaufen. Frag nach einer neuen.",
+      "not_pending": "Nur offene Einladungen können zurückgezogen werden."
+    },
+    "password_token": {
+      "not_found": "Dieser Link ist ungültig. Vielleicht wurde er durch einen neueren ersetzt.",
+      "used": "Dieser Link wurde schon genutzt. Frag nach einem neuen.",
+      "expired": "Dieser Link ist abgelaufen. Frag nach einem neuen.",
+      "account_inactive": "Dieses Konto ist gesperrt. Frag deinen Admin."
+    },
+    "session": {
+      "not_found": "Diese Sitzung ist schon beendet.",
+      "current": "Das ist die Sitzung, die du gerade nutzt. Melde dich ab, um sie zu beenden."
+    },
+    "admin": {
+      "not_found": "Diesen Admin gibt es (nicht mehr).",
+      "self": "Du kannst dein eigenes Konto nicht sperren oder entfernen.",
+      "last_active": "Mindestens ein aktiver Admin muss bleiben.",
+      "not_active": "Nur aktive Admins können gesperrt werden.",
+      "not_suspended": "Nur gesperrte Admins können wieder aktiviert werden."
+    },
+    "totp": {
+      "already_enabled": "Die Zwei-Faktor-Authentifizierung ist schon an.",
+      "no_enrollment": "Starte die Einrichtung noch einmal.",
+      "not_enabled": "Die Zwei-Faktor-Authentifizierung ist aus.",
+      "required": "Dieser Server verlangt Zwei-Faktor-Authentifizierung; sie lässt sich hier nicht ausschalten."
+    },
+    "categories": {
+      "not_found": "Diese Kategorie gibt es nicht.",
+      "follow_cap_not_offered": "Nur der Katalog der privaten Kategorie hat ein wöchentliches Limit fürs Folgen.",
+      "statement_required": "Bestätige die Betreibererklärung, um diese Kategorie einzuschalten.",
+      "no_request_flow": "Kataloge und Quellen für diese Kategorie kommen in einer späteren Phase; vorerst lässt sie sich nur zum Schauen nutzen.",
+      "capability_missing": "Dieser Dienst kann diese Rolle nicht übernehmen.",
+      "adapter_unsuited": "Dieser Dienst bedient diese Kategorie nicht.",
+      "source_taken": "Die Kategorie hat schon eine Quelle. Wechsle sie stattdessen.",
+      "role_taken": "Der Dienst hat diese Rolle hier schon.",
+      "role_not_found": "Diese Zuordnung gibt es nicht mehr.",
+      "not_a_catalog": "Nur ein Katalog kann der Standard sein.",
+      "no_source": "Lege zuerst eine Quelle fest.",
+      "not_a_consumer": "Bibliotheken hat nur ein Dienst, in dem Mitglieder schauen.",
+      "library_unknown": "Diese Bibliothek steht nicht in der letzten Liste des Servers. Lies sie neu ein.",
+      "library_overlap": "Diese Bibliothek gehört auf diesem Server schon zu einer anderen Kategorie."
+    },
+    "catalog": {
+      "unavailable": "TMDB ist gerade nicht erreichbar. Prüfe den Dienst TMDB unter Dienste.",
+      "credentials_invalid": "TMDB hat den Token abgelehnt. Gib ihn unter Dienste neu ein.",
+      "not_a_catalog": "Dieser Dienst ist kein Katalog.",
+      "not_found": "TMDB kennt das nicht."
+    },
+    "sources": {
+      "not_a_source": "Dieser Dienst ist keine Quelle."
+    },
+    "services": {
+      "not_found": "Diesen Dienst gibt es nicht mehr.",
+      "secrets_unavailable": "Der Worker ist noch nicht gestartet, deshalb lassen sich keine Geheimnisse speichern. Versuch es gleich noch einmal.",
+      "nothing_to_activate": "Gerade wartet nichts auf dein Passwort.",
+      "already_starr_password": "Dieses Konto nutzt schon dein Starr-Passwort."
+    },
+    "requests": {
+      "not_found": "Diese Anfrage gibt es nicht mehr.",
+      "not_pending": "In dieser Anfrage wartet nichts mehr auf Freigabe.",
+      "owner_mismatch": "Diese Anfrage gehört jetzt jemand anderem. Lade neu und versuch es noch einmal.",
+      "category_not_ready": "Diese Kategorie hat noch keine Quelle mit Qualitätsprofil und Stammordner.",
+      "selection_invalid": "Wähle 1 bis 200 Anfragen aus.",
+      "reason_invalid": "Gib eine Begründung mit bis zu 500 Zeichen an.",
+      "already_requested": "Das hast du schon angefragt.",
+      "already_available": "Das ist schon verfügbar.",
+      "not_entitled": "Anfragen in dieser Kategorie sind für dich nicht eingeschaltet.",
+      "seasons_required": "Wähle mindestens eine Staffel.",
+      "seasons_unexpected": "Filme haben keine Staffeln.",
+      "unknown_season": "Diese Staffel ist für die Serie nicht aufgeführt.",
+      "follow_movie": "Nur Serien kann man folgen.",
+      "follow_podcast": "Ein Podcast holt neue Folgen von selbst, sobald er in deiner Bibliothek ist.",
+      "no_tvdb_id": "Diese Serie kann noch nicht angefragt werden: TMDB hat keine TVDB-ID dafür, und die braucht Sonarr.",
+      "albums_required": "Wähle mindestens ein Album (höchstens 300).",
+      "albums_unexpected": "Eine Albenliste gibt es nur bei Künstlern.",
+      "unknown_album": "Dieses Album steht bei MusicBrainz nicht für den Künstler.",
+      "scenes_required": "Wähle mindestens eine Szene (höchstens 20 auf einmal).",
+      "unknown_scene": "Diese Szene steht nicht im Katalog.",
+      "undo_too_late": "Zu spät zum Rückgängigmachen: Die Anfrage ist schon bei der Quelle. Widerrufe sie stattdessen."
+    },
+    "acquisitions": {
+      "not_found": "Diese Beschaffung gibt es nicht mehr.",
+      "not_failed": "Nur fehlgeschlagene Beschaffungen können wiederholt werden."
+    },
+    "follows": {
+      "not_followable": "Nur Serien und Künstlern kann man folgen.",
+      "not_found": "Du folgst dem nicht mehr.",
+      "followed_again": "Du folgst dem schon wieder, seit heute."
+    },
+    "discover": {
+      "unavailable": "Diese Kategorie ist für dich nicht offen, oder Entdecken ist dort noch nicht eingerichtet.",
+      "unknown_list": "Diese Liste gibt es nicht."
+    },
+    "notifications": {
+      "channel_taken": "Einen Kanal mit diesem Namen gibt es schon, oder der E-Mail-Server ist schon eingerichtet.",
+      "channel_not_found": "Diesen Kanal gibt es nicht mehr."
+    },
+    "libraries": {
+      "unsupported": "Dieser Dienst hat keine Bibliotheken.",
+      "not_found": "Diese Bibliothek ist nicht mehr aufgeführt."
+    },
+    "accounts": {
+      "not_found": "Dieses Konto steht nicht mehr in der Liste des Servers. Lies sie neu ein.",
+      "privileged": "Administratorkonten werden nie verknüpft; Starr lässt sie in Ruhe.",
+      "ignored": "Dieses Konto wird ignoriert. Hebe das Ignorieren zuerst auf.",
+      "gone": "Dieses Konto gibt es auf dem Server nicht mehr.",
+      "taken": "Dieses Konto ist schon mit einem anderen Mitglied verknüpft.",
+      "linked": "Dieses Konto ist mit einem Mitglied verknüpft. Wähle für das Mitglied zuerst „kein Konto“.",
+      "provisioned": "Starr hat dieses Konto angelegt; Änderungen daran kommen mit einer späteren Version.",
+      "unsupported": "Dieser Server hat keine Konten, die Starr verwalten kann.",
+      "remote_id_required": "Wähle das Konto, das verknüpft werden soll.",
+      "plan_changed": "Der Plan hat sich geändert, seit du ihn angesehen hast. Prüfe ihn noch einmal und bestätige dann.",
+      "plan_incomplete": "Der Plan beruht auf einer unvollständigen Liste; lies zuerst neu ein.",
+      "plan_stale": "Der Plan ist älter als eine Stunde. Lies neu ein und bestätige dann den frischen Plan.",
+      "not_live": "Schreibzugriffe auf Konten dieses Servers sind nicht live.",
+      "totp_required": "Jeder aktive Admin braucht Zwei-Faktor-Authentifizierung, bevor Schreibzugriffe auf Konten live gehen, fortgesetzt oder freigegeben werden können.",
+      "key_not_admin": "Der API-Schlüssel des Servers gehört keinem Admin-Benutzer. Nutze den Schlüssel eines Admins, prüfe den Server noch einmal und bestätige dann.",
+      "key_rights_missing": "Der API-Schlüssel des Servers hat keinen Zugriff auf alle Bibliotheken, alle Tags und explizite Inhalte. Erlaube das für seinen Benutzer, prüfe den Server noch einmal und bestätige dann."
+    },
+    "invitations": {
+      "accounts_duplicate_service": "Nenne höchstens ein Konto pro Server.",
+      "accounts_not_entitled": "Diese Einladung enthält keine Kategorie, die dieser Server bedient; das genannte Konto wäre deaktiviert. Füge die Kategorie hinzu oder lass das Konto weg."
+    }
+  },
+  "backToAdmin": {
+    "title": "Zurück zum Admin-Bereich",
+    "description": "Bestätige, dass du es bist, {{name}}. Für den Admin-Zugang brauchst du dein Admin-Passwort.",
+    "descriptionTotp": "Bestätige, dass du es bist, {{name}}. Für den Admin-Zugang brauchst du dein Admin-Passwort und einen Code aus deiner Authenticator-App.",
+    "password": "Admin-Passwort",
+    "code": "Code oder Wiederherstellungscode",
+    "submit": "Zurückwechseln"
+  },
+  "attribution": {
+    "justwatch": "Streaming-Daten von JustWatch",
+    "tmdb": "Metadaten und Bilder von TMDB"
+  },
+  "requestProgress": "{{percent}} Prozent heruntergeladen",
+  "downloadStage": {
+    "someLibrary": "dem Medienserver",
+    "someSource": "der Quelle"
+  },
+  "notifications": {
+    "bell": "Benachrichtigungen",
+    "bellUnread_one": "Benachrichtigungen, {{count}} ungelesen",
+    "bellUnread_other": "Benachrichtigungen, {{count}} ungelesen",
+    "title": "Benachrichtigungen",
+    "markAllRead": "Alle als gelesen markieren",
+    "unread": "ungelesen",
+    "loadFailed": "Benachrichtigungen konnten nicht geladen werden.",
+    "emptyTitle": "Alles ruhig",
+    "emptyMember": "Wird eine Anfrage freigegeben, abgelehnt oder ist sie bereit zum Anschauen oder Anhören, erfährst du es hier.",
+    "emptyAdmin": "Wartende Freigaben, fehlgeschlagene Downloads, blockierte Importe und Konten, die auf dich warten, erscheinen hier.",
+    "reason": "Grund: {{reason}}",
+    "kind": {
+      "request_approved": "Freigegeben, unterwegs",
+      "request_rejected": "Abgelehnt",
+      "request_revoked": "Von einem Admin widerrufen",
+      "request_partially_available": "Teilweise bereit zum Anschauen",
+      "request_partially_available_music": "Teilweise bereit zum Anhören",
+      "request_available": "Bereit zum Anschauen",
+      "request_available_music": "Bereit zum Anhören",
+      "request_failed": "Hängt fest, ein Admin weiß Bescheid",
+      "approval_pending": "{{member}} hat das angefragt",
+      "acquisition_failed": "Download fehlgeschlagen",
+      "import_blocked": "Heruntergeladen, aber der Import ist blockiert",
+      "follow_requested": "Neue Staffel für dich angefragt",
+      "follow_requested_music": "Neues Album für dich angefragt",
+      "follow_requested_adult": "Neue Szene für dich angefragt",
+      "follow_capped": "Mehr neue Szenen als dein Wochenlimit – frag den Rest selbst an",
+      "account_activate": "Aktiviere dein Konto mit deinem Passwort",
+      "account_privileged": "Das Konto von {{member}} hat dort jetzt Admin-Rechte; Starr lässt die Finger davon",
+      "account_locked": "Das Konto von {{member}} wurde nach fehlgeschlagenen Anmeldungen gesperrt"
+    },
+    "bellAttention_one": "Benachrichtigungen, {{count}} Sache wartet auf dich",
+    "bellAttention_other": "Benachrichtigungen, {{count}} Sachen warten auf dich",
+    "needYou_one": "{{count}} Sache wartet auf dich",
+    "needYou_other": "{{count}} Sachen warten auf dich",
+    "nothingNeedsYou": "Gerade wartet nichts auf dich",
+    "openInbox": "Eingang öffnen",
+    "current": {
+      "open": "Wartet auf dich",
+      "done": "Erledigt"
+    },
+    "earlier": "Früher",
+    "repeated_one": "+{{count}} weitere dieser Art",
+    "repeated_other": "+{{count}} weitere dieser Art",
+    "seeAll": "Alle Benachrichtigungen ansehen",
+    "showOlder": "Ältere anzeigen",
+    "newTab": "(öffnet in einem neuen Tab)",
+    "olderFailed": "Ältere Benachrichtigungen konnten nicht geladen werden. Versuch es noch einmal."
+  },
+  "journey": {
+    "cardLabel": "Status von {{title}}",
+    "movie": "Film",
+    "series": "Serie",
+    "artist": "Künstler",
+    "album": "Album",
+    "season": "Staffel {{number}}",
+    "now": "jetzt",
+    "byFollow": "Angefragt, weil du dieser Serie folgst.",
+    "byFollow_music": "Angefragt, weil du diesem Künstler folgst.",
+    "step": {
+      "requested": "Angefragt",
+      "awaiting_approval": "Wartet auf Freigabe",
+      "approved_automatically": "Automatisch freigegeben",
+      "approved": "Freigegeben",
+      "declined": "Abgelehnt",
+      "withdrawn": "Zurückgezogen",
+      "searching": "Suche läuft",
+      "downloading": "Download läuft",
+      "importing": "Import läuft",
+      "getting_it": "Wird besorgt",
+      "getting_it_done": "Heruntergeladen",
+      "arriving": "Fast bereit",
+      "ready": "Bereit",
+      "revoked": "Widerrufen",
+      "removed": "Nicht mehr in der Bibliothek",
+      "held": "Angehalten",
+      "cancelled": "Zurückgezogen"
+    },
+    "adminStep": {
+      "searching": "Bei {{source}} eingereicht",
+      "arriving": "In {{source}}, bald in {{library}}"
+    },
+    "explain": {
+      "awaiting_approval": "Ein Admin schaut es sich bald an.",
+      "approved": "Freigegeben. Starr gibt es gleich weiter.",
+      "approved_automatically": "Automatisch freigegeben. Starr gibt es gleich weiter.",
+      "searching": "Suche nach einem guten Release. Bei neuen oder seltenen Titeln kann das dauern.",
+      "downloading": "Download läuft, {{percent}}\u00a0% fertig.",
+      "downloadingUnknown": "Download läuft.",
+      "importing": "Der Download ist fertig und wird in die Bibliothek verschoben.",
+      "arriving": "Es ist heruntergeladen und erscheint meist innerhalb weniger Minuten in {{library}}.",
+      "ready": "Bereit zum Anschauen in {{library}}.",
+      "ready_partly": "Einige Folgen sind bereit zum Anschauen in {{library}}, weitere folgen.",
+      "ready_music": "Bereit zum Anhören.",
+      "ready_partly_music": "Einige Tracks sind bereit zum Anhören, weitere folgen.",
+      "ready_music_in": "Bereit zum Anhören in {{library}}.",
+      "ready_partly_music_in": "Einige Tracks sind bereit zum Anhören in {{library}}, weitere folgen.",
+      "declined": "Ein Admin hat diese Anfrage abgelehnt.",
+      "withdrawn": "Du hast diese Anfrage zurückgezogen.",
+      "cancelled": "Du hast diese Anfrage abgebrochen.",
+      "revoked": "Ein Admin hat diese Anfrage widerrufen.",
+      "removed": "Es war in der Bibliothek und ist jetzt weg.",
+      "failed": "Unterwegs ist etwas schiefgelaufen."
+    },
+    "adminExplain": {
+      "awaiting_approval": "Wartet unter „Wartet auf dich“.",
+      "approved": "Freigegeben, wird gleich bei {{source}} eingereicht.",
+      "approved_automatically": "Automatisch freigegeben, wird gleich bei {{source}} eingereicht.",
+      "held": "Schreibzugriffe bei {{source}} sind pausiert. Die Anfrage geht raus, sobald sie wieder laufen.",
+      "searching": "In {{source}} läuft die Suche nach einem Release.",
+      "downloading": "Download läuft in {{source}}, {{percent}}\u00a0% fertig.",
+      "downloadingUnknown": "Download läuft in {{source}}.",
+      "importing": "In {{source}} läuft der Import des Downloads.",
+      "importingStuck": "In {{source}} lässt sich der Download nicht importieren.",
+      "downloadingWarning": "In {{source}} gibt es ein Problem mit dem Download.",
+      "arriving": "Die Datei liegt in {{source}} und erscheint meist innerhalb weniger Minuten in {{library}}.",
+      "ready": "Verfügbar in {{library}}.",
+      "ready_partly": "Teilweise verfügbar in {{library}}.",
+      "ready_music": "Alle Tracks sind in {{source}}.",
+      "ready_partly_music": "Einige Tracks sind in {{source}}.",
+      "ready_music_in": "Alle Tracks sind in {{library}}.",
+      "ready_partly_music_in": "Einige Tracks sind in {{library}}.",
+      "declined": "Abgelehnt.",
+      "withdrawn": "Vom Mitglied zurückgezogen.",
+      "cancelled": "Abgebrochen; dafür wird nichts mehr bei {{source}} eingereicht.",
+      "revoked": "Widerrufen.",
+      "removed": "Nicht mehr in {{library}} und ohne Datei in {{source}}: wieder anfragbar.",
+      "failed": "Einreichen bei {{source}} ist fehlgeschlagen."
+    },
+    "note": {
+      "can_withdraw": "Bis zur Freigabe kannst du die Anfrage zurückziehen.",
+      "admin_told": "Der Admin weiß Bescheid.",
+      "stuck_at_import": "Hängt beim Import.",
+      "request_again": "Nicht mehr in der Bibliothek – du kannst es noch einmal anfragen."
+    },
+    "by": "von {{name}}",
+    "reason": "Grund: {{reason}}",
+    "openIn": "In {{name}} öffnen",
+    "status": {
+      "done": "erledigt",
+      "current": "läuft gerade",
+      "upcoming": "als Nächstes",
+      "warning": "braucht Aufmerksamkeit",
+      "failed": "fehlgeschlagen",
+      "ended": "beendet"
+    },
+    "scene": "Szene",
+    "podcast": "Podcast"
+  },
+  "elevation": {
+    "title": "Bestätige, dass du es bist",
+    "description": "Das ist eine heikle Änderung (Konten auf Medienservern, Admins, Verbindungen zu Diensten oder Benachrichtigungsziele). Gib dein Admin-Passwort noch einmal ein.",
+    "descriptionTotp": "Das ist eine heikle Änderung (Konten auf Medienservern, Admins, Verbindungen zu Diensten oder Benachrichtigungsziele). Gib dein Admin-Passwort und einen Code aus deiner Authenticator-App ein.",
+    "password": "Admin-Passwort",
+    "code": "Code",
+    "submit": "Bestätigen"
+  },
+  "format": {
+    "minutes": "{{minutes}}\u00a0min",
+    "hours": "{{hours}}\u00a0h",
+    "hoursMinutes": "{{hours}}\u00a0h {{minutes}}\u00a0min",
+    "seconds": "{{seconds}}\u00a0s",
+    "milliseconds": "{{ms}}\u00a0ms",
+    "minutesSeconds": "{{minutes}}\u00a0min {{seconds}}\u00a0s"
+  },
+  "state": {
+    "requested": "Angefragt",
+    "requestedByOthers": "Von jemandem angefragt",
+    "awaitingApproval": "Wartet auf Freigabe",
+    "approved": "Freigegeben",
+    "queued": "In der Warteschlange",
+    "held": "Angehalten – {{source}} pausiert",
+    "heldWrites": "Angehalten – Schreibzugriffe pausiert",
+    "searching": "Suche läuft",
+    "downloading": "Download läuft",
+    "downloadingPercent": "Download läuft, {{percent}}",
+    "importing": "Import läuft",
+    "stuckAtImport": "Hängt beim Import",
+    "needsAttention": "Braucht Aufmerksamkeit",
+    "arriving": "Bald in {{library}}",
+    "arrivingSoon": "Fast bereit",
+    "available": "Verfügbar",
+    "partlyAvailable": "Teilweise verfügbar",
+    "partly_seasons": "{{have}} von {{total}} Staffeln",
+    "partly_tracks": "{{have}} von {{total}} Tracks",
+    "partly_albums": "{{have}} von {{total}} Alben",
+    "declined": "Abgelehnt",
+    "withdrawn": "Zurückgezogen",
+    "revoked": "Widerrufen",
+    "failed": "Fehlgeschlagen",
+    "removed": "Nicht mehr in der Bibliothek"
+  },
+  "table": {
+    "count_one": "{{total}} Eintrag",
+    "count_other": "{{total}} Einträge",
+    "countFiltered_one": "{{shown}} von {{total}} Eintrag",
+    "countFiltered_other": "{{shown}} von {{total}} Einträgen",
+    "empty": "Hier ist noch nichts.",
+    "selected_one": "{{count}} ausgewählt",
+    "selected_other": "{{count}} ausgewählt"
+  },
+  "confirm": {
+    "typeToConfirm": "Gib zur Bestätigung {{phrase}} ein"
+  },
+  "unsaved": {
+    "title": "Ohne Speichern verlassen?",
+    "description": "Deine Änderungen hier sind noch nicht gespeichert. Wenn du jetzt gehst, sind sie weg.",
+    "leave": "Verlassen"
+  },
+  "form": {
+    "required": "(erforderlich)"
+  },
+  "memberView": {
+    "label": "Mitgliederansicht",
+    "title": "Mitgliederansicht",
+    "description": "Du siehst Starr so, wie es dein Mitgliederprofil sieht.",
+    "back": "Zurück zum Admin-Bereich"
+  },
+  "shell": {
+    "loading": "Starr lädt\u00a0…"
+  }
+}
