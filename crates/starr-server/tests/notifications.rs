@@ -320,6 +320,19 @@ async fn channels_seal_their_secrets_and_test_through_the_worker() {
         ))
         .await;
     assert_eq!(test.status, StatusCode::ACCEPTED, "{}", test.raw);
+    // It names the admin who asked, whose language a test email speaks.
+    let (payload,): (String,) = sqlx::query_as(
+        "SELECT payload FROM job WHERE kind = 'notifications.deliver' ORDER BY id DESC",
+    )
+    .fetch_one(s.env.app.state.db.pool())
+    .await
+    .unwrap();
+    let (admin_id,): (i64,) = sqlx::query_as("SELECT id FROM admin_account")
+        .fetch_one(s.env.app.state.db.pool())
+        .await
+        .unwrap();
+    let payload: Value = serde_json::from_str(&payload).unwrap();
+    assert_eq!(payload, json!({ "testChannelId": id, "adminId": admin_id }));
     s.env.drain().await;
     let list = s.admin(get("/api/v1/admin/notification-channels")).await;
     let ops = list

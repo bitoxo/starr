@@ -10,6 +10,7 @@ use starr_core::auth::{
     DISPLAY_NAME_MAX_CHARS, PasswordError, Subject, normalize_username, parse_username,
     validate_password,
 };
+use starr_core::language::Language;
 use starr_core::members::{Category, Entitlement, RequestMode, parse_email};
 use starr_db::audit::AuditEntry;
 use starr_db::auth::{AttemptKey, LoginAttempt};
@@ -283,20 +284,13 @@ pub fn email(input: &str) -> Result<String, ApiError> {
     parse_email(input).map_err(|_| ApiError::Validation("validation.email_invalid"))
 }
 
-/// The UI languages the web UI ships, as language codes. Must match the
-/// list in `web/src/locales/index.ts`: a language is added to both in the
-/// same change, once all of its strings are translated.
-pub const UI_LANGUAGES: &[&str] = &["en", "de"];
-
 /// The source language and fallback.
-pub const DEFAULT_UI_LANGUAGE: &str = "en";
+pub const DEFAULT_UI_LANGUAGE: &str = Language::English.code();
 
-/// A shipped UI language code, exactly as listed in [`UI_LANGUAGES`].
+/// A shipped UI language code, exactly as listed in [`Language::ALL`].
 pub fn ui_language(input: &str) -> Result<&'static str, ApiError> {
-    UI_LANGUAGES
-        .iter()
-        .find(|code| **code == input)
-        .copied()
+    Language::from_code(input)
+        .map(Language::code)
         .ok_or(ApiError::Validation("validation.language"))
 }
 
@@ -508,7 +502,7 @@ pub fn open_in_links(links: Vec<starr_db::inventory::TitleLink>) -> Vec<OpenInLi
 
 #[cfg(test)]
 mod tests {
-    use super::UI_LANGUAGES;
+    use starr_core::language::Language;
 
     /// The web UI and the server ship the same languages: a language only
     /// the web lists would be refused when someone picks it.
@@ -530,6 +524,7 @@ mod tests {
             .skip(1)
             .filter_map(|rest| rest.split('\'').next())
             .collect();
-        assert_eq!(web, UI_LANGUAGES);
+        let shipped: Vec<&str> = Language::ALL.into_iter().map(Language::code).collect();
+        assert_eq!(web, shipped);
     }
 }

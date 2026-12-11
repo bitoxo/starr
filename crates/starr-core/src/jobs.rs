@@ -36,7 +36,8 @@ pub enum JobKind {
     AcquisitionsSync,
     /// Sends due notification deliveries through their channels (email,
     /// webhook, Discord), each with its own retries; or, with payload
-    /// `{"testChannelId": n}`, a test message on one channel.
+    /// `{"testChannelId": n, "adminId": a}`, a test message on one channel
+    /// (an email in admin `a`'s language).
     NotificationsDeliver,
     /// Daily per follow (hourly runs for the follows due): new seasons of a
     /// followed series (listed by the catalog with an air date after the
