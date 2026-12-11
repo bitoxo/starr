@@ -650,6 +650,24 @@ impl Database {
         Ok(row.map(|(language,)| language))
     }
 
+    /// The UI language code every active admin chose, if they all chose
+    /// the same; `None` when they differ or there is no active admin. Admin
+    /// emails go to one shared address, so they speak the admins' language
+    /// only when it is unambiguous.
+    pub async fn admins_shared_language(&self) -> Result<Option<String>, DbError> {
+        let mut rows: Vec<(String,)> = sqlx::query_as(
+            "SELECT DISTINCT language FROM admin_account
+             WHERE suspended_at IS NULL AND removed_at IS NULL LIMIT 2",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(if rows.len() == 1 {
+            rows.pop().map(|(language,)| language)
+        } else {
+            None
+        })
+    }
+
     /// Store the account's UI language code (validated by the caller).
     /// False for an unknown account.
     pub async fn set_ui_language(
@@ -931,6 +949,65 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Admin emails share one address: they speak the admins' language
+    /// only when every active admin chose the same one.
+    #[tokio::test]
+    async fn admins_share_a_language_only_when_all_active_ones_agree() {
+        let db = Database::open_in_memory().await.unwrap();
+        assert_eq!(db.admins_shared_language().await.unwrap(), None);
+        let root = db
+            .create_first_admin(
+                &crate::auth::NewAdmin {
+                    username: "root",
+                    display_name: "root",
+                    password_hash: "$argon2id$dummy",
+                },
+                t0(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        db.set_ui_language(SubjectKind::Admin, root, "de")
+            .await
+            .unwrap();
+        assert_eq!(
+            db.admins_shared_language().await.unwrap().as_deref(),
+            Some("de")
+        );
+        let add = |name: &'static str, language: &'static str, removed: Option<&'static str>| {
+            sqlx::query(
+                "INSERT INTO admin_account (username, display_name, password_hash, language,
+                     removed_at, created_at)
+                 VALUES (?1, ?1, 'x', ?2, ?3, '2026-11-01T12:00:00.000Z')",
+            )
+            .bind(name)
+            .bind(language)
+            .bind(removed)
+            .execute(db.pool())
+        };
+        // A removed admin's choice does not count.
+        add("gone", "en", Some("2026-11-02T12:00:00.000Z"))
+            .await
+            .unwrap();
+        assert_eq!(
+            db.admins_shared_language().await.unwrap().as_deref(),
+            Some("de")
+        );
+        // Nor does a suspended admin's.
+        add("away", "en", None).await.unwrap();
+        sqlx::query("UPDATE admin_account SET suspended_at = ?1 WHERE username = 'away'")
+            .bind("2026-11-02T12:00:00.000Z")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(
+            db.admins_shared_language().await.unwrap().as_deref(),
+            Some("de")
+        );
+        add("ops", "en", None).await.unwrap();
+        assert_eq!(db.admins_shared_language().await.unwrap(), None);
     }
 
     #[tokio::test]

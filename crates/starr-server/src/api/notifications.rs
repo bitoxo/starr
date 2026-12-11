@@ -1095,7 +1095,7 @@ pub async fn delete_channel(
         (status = 500, body = ErrorBody),
     ))]
 pub async fn test_channel(
-    _admin: AdminSession,
+    AdminSession(admin): AdminSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<(StatusCode, Json<TestQueued>), ApiError> {
@@ -1104,8 +1104,11 @@ pub async fn test_channel(
     }
     let now = state.clock.now();
     let kind = JobKind::NotificationsDeliver;
-    let key = format!("{}:test:{id}", kind.name());
-    let payload = json!({ "testChannelId": id }).to_string();
+    // The test email speaks the language of the admin who asked for it,
+    // so tests asked for by two admins are two jobs.
+    let admin_id = admin.subject.id;
+    let key = format!("{}:test:{id}:{admin_id}", kind.name());
+    let payload = json!({ "testChannelId": id, "adminId": admin_id }).to_string();
     let job_id = state
         .db
         .enqueue_job(

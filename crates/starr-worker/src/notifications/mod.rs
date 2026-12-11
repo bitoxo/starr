@@ -23,7 +23,9 @@ use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use secrecy::{ExposeSecret, SecretString};
 use starr_adapter_kit::{Redactor, ServiceClient};
 use starr_core::adapters::{AdapterError, RateLimit};
+use starr_core::auth::SubjectKind;
 use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem};
+use starr_core::language::Language;
 use starr_core::notifications::{self as rules, ChannelKind, NotificationKind, Payload};
 pub use starr_core::notifications::{EmailSettings, SmtpSecurity};
 use starr_db::notifications::{ChannelConnection, DueDelivery};
@@ -278,7 +280,7 @@ fn ts(t: DateTime<Utc>) -> String {
 }
 
 /// Run `notifications.deliver`: a test on one channel (payload
-/// `{"testChannelId": n}`), or every due delivery.
+/// `{"testChannelId": n, "adminId": a}`), or every due delivery.
 pub(crate) async fn deliver(
     ctx: &JobContext,
     credentials: &CredentialKey,
@@ -291,8 +293,8 @@ pub(crate) async fn deliver(
     {
         return test(ctx, credentials, public_url, id).await;
     }
-    let hello = hello_name(public_url);
     let due = ctx.db.due_deliveries(Utc::now(), BATCH).await?;
+    let run = Target::for_run(ctx, public_url, &due).await?;
     let total = due.len() as u64;
     let started = Instant::now();
     let mut clients = Clients::new();
@@ -328,8 +330,7 @@ pub(crate) async fn deliver(
             ));
             continue;
         }
-        let outcome =
-            deliver_one(ctx, credentials, &mut clients, public_url, &hello, delivery).await?;
+        let outcome = deliver_one(ctx, credentials, &mut clients, &run, delivery).await?;
         match outcome {
             Sent::Ok => {
                 ok += 1;
@@ -410,13 +411,54 @@ enum Sent {
     },
 }
 
+/// What every delivery of a run shares.
+struct Target<'a> {
+    public_url: Option<&'a Url>,
+    hello: String,
+    /// The language of admin emails (one shared address).
+    admin_language: Language,
+}
+
+impl<'a> Target<'a> {
+    /// The shared part of a run sending `due`; the admins' language is
+    /// asked only when an admin email is due.
+    async fn for_run(
+        ctx: &JobContext,
+        public_url: Option<&'a Url>,
+        due: &[DueDelivery],
+    ) -> Result<Self, JobError> {
+        let admin_email = due
+            .iter()
+            .any(|d| d.channel.kind == ChannelKind::Email && d.notification.kind.is_admin());
+        let admin_language = if admin_email {
+            Language::or_default(ctx.db.admins_shared_language().await?.as_deref())
+        } else {
+            Language::English
+        };
+        Ok(Self {
+            public_url,
+            hello: hello_name(public_url),
+            admin_language,
+        })
+    }
+}
+
+/// The language a delivery speaks: emails the recipient's, Discord and
+/// webhooks English.
+fn delivery_language(delivery: &DueDelivery, admin_language: Language) -> Language {
+    match delivery.channel.kind {
+        ChannelKind::Email if delivery.notification.kind.is_admin() => admin_language,
+        ChannelKind::Email => Language::or_default(delivery.member_language.as_deref()),
+        ChannelKind::Webhook | ChannelKind::Discord => Language::English,
+    }
+}
+
 /// Send one delivery and record the outcome.
 async fn deliver_one(
     ctx: &JobContext,
     credentials: &CredentialKey,
     clients: &mut Clients,
-    public_url: Option<&Url>,
-    hello: &str,
+    target: &Target<'_>,
     delivery: &DueDelivery,
 ) -> Result<Sent, JobError> {
     let n = &delivery.notification;
@@ -433,10 +475,11 @@ async fn deliver_one(
         )),
         _ => Ok(Recipient::Channel),
     };
+    let language = delivery_language(delivery, target.admin_language);
     let outgoing = Outgoing {
         kind: Some(n.kind),
         payload: Some(&n.payload),
-        rendered: render::render(n.kind, &n.payload, public_url),
+        rendered: render::render(n.kind, &n.payload, target.public_url, language),
         created_at: ts(n.created_at),
     };
     let result = match recipient {
@@ -447,7 +490,7 @@ async fn deliver_one(
                 clients,
                 recipient,
                 &outgoing,
-                hello,
+                &target.hello,
             )
             .await
         }
@@ -522,10 +565,24 @@ async fn test(
             Expectation::Unmet(format!("channel {id} does not exist (deleted meanwhile?)")),
         )?);
     };
+    // A test email speaks the language of the admin who asked for it.
+    let admin = ctx
+        .payload
+        .get("adminId")
+        .and_then(serde_json::Value::as_i64);
+    let language = match (channel.kind, admin) {
+        (ChannelKind::Email, Some(admin)) => Language::or_default(
+            ctx.db
+                .ui_language(SubjectKind::Admin, admin)
+                .await?
+                .as_deref(),
+        ),
+        _ => Language::English,
+    };
     let outgoing = Outgoing {
         kind: None,
         payload: None,
-        rendered: render::test_message(public_url),
+        rendered: render::test_message(public_url, language),
         created_at: ts(Utc::now()),
     };
     // Email: to the admin address, else to the sender itself.

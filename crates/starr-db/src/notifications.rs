@@ -241,6 +241,8 @@ pub struct DueDelivery {
     /// Member notifications by email: the member's address, if the member
     /// is active and has one.
     pub member_email: Option<String>,
+    /// The member's stored UI language code, for member notifications.
+    pub member_language: Option<String>,
 }
 
 /// Error code of deliveries dropped because their channel was disabled.
@@ -1052,6 +1054,7 @@ impl Database {
             Option<Vec<u8>>,
             Option<String>,
             Option<String>,
+            Option<String>,
         );
         // Deliveries of kinds a newer release added are not this release's
         // to send; filtered here so they never fill the page.
@@ -1059,7 +1062,7 @@ impl Database {
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT d.id, d.attempts, n.id, n.member_id, n.kind, n.payload, n.created_at,
                  n.read_at, c.id, c.kind, c.name, c.settings, c.secret_ciphertext,
-                 c.secret_recipient, iif(m.status = 'active', m.email, NULL)
+                 c.secret_recipient, iif(m.status = 'active', m.email, NULL), m.language
              FROM notification_delivery d
              JOIN notification n ON n.id = d.notification_id
              JOIN notification_channel c ON c.id = d.channel_id
@@ -1093,6 +1096,7 @@ impl Database {
                 ciphertext,
                 recipient,
                 member_email,
+                member_language,
             ) = row;
             Ok(DueDelivery {
                 id,
@@ -1106,6 +1110,7 @@ impl Database {
                     secret: secret_of(ciphertext, recipient),
                 },
                 member_email,
+                member_language,
             })
         }))
     }
