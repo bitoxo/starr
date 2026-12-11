@@ -2,7 +2,9 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
-## Unreleased
+## 0.8.0 — 2026-12-11 · Deutsch
+
+For admins: Starr now speaks German as well as English. Each member and admin picks their UI language under their account settings (members: Profile → Account; admins: Security); before signing in, Starr follows the browser. Existing accounts stay in English until their owner switches; new members start in the language their invitation page was shown in. Notification emails follow each recipient's language. A new instance setting under Media → Categories → Movies or Series → Discover sets the language of movie and series data from TMDB (titles, overviews, posters) and of Discord messages. No database migration; 0.7.0 still runs on the same data if you need to roll back.
 
 ### Added
 - Admins set the language of movie and series data: titles, overviews and posters from TMDB come in the chosen language (English, Deutsch and 21 more), for the whole instance, under Media → Categories → Movies or Series → Discover. Where TMDB has no translation, Starr shows English (titles, overviews, episode names); posters without a version in that language are TMDB's default ones. Genre names on Discover cards stay English for now. The sign-in page shows posters again once members have browsed Discover in the new language. Each person's UI language stays their own. Lists and pages switch at once; titles already requested or followed keep their stored title until Starr next refreshes them. API: `GET`/`PUT /api/v1/catalog/content-language` (other values are rejected with `validation.content_language`). No database migration.
