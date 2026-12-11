@@ -79,3 +79,11 @@ change to this table in the same pull request.
 | streaming service (Netflix & co.)       | Streaming-Dienst                           | not a connected Starr service                                                                                 |
 | runs (job runs)                         | Läufe                                      |                                                                                                               |
 | setup token                             | Setup-Token                                | der Token                                                                                                     |
+| entitlements                            | Berechtigungen                             | what a member may request per category                                                                        |
+| grace period                            | Schonfrist                                 | before a deleted member is gone for good                                                                      |
+| operator statement                      | Betreibererklärung                         | the NSFW opt-in                                                                                               |
+| root folder                             | Stammordner                                |                                                                                                               |
+| quality profile / metadata profile      | Qualitätsprofil / Metadatenprofil          |                                                                                                               |
+| monitoring (in a source)                | Überwachung                                | „Überwachung beenden“                                                                                         |
+| plan only (account writes)              | Nur Plan                                   | with „live gehen“ and „An“ for the other states                                                               |
+| unlink                                  | Verknüpfung lösen                          |                                                                                                               |
