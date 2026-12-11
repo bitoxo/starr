@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Added
+- Groundwork for more UI languages: each member and admin has a UI language saved with their account, and before sign-in Starr follows the browser's language. English is still the only language, so nothing looks different yet. API: `GET /api/v1/auth/me` and `GET /api/v1/me` return `language`; `PATCH /api/v1/me` (now also without `displayName`) and the new `PATCH /api/v1/admin/me` change it, and `POST /api/v1/invitations/{token}/accept` takes the language the invitation page was shown in. Languages the UI does not ship are rejected with `validation.language`.
+
 ## 0.7.0 — 2026-12-10 · Faster music
 
 For admins: music pages get quicker without anything to switch on. An artist page asks MusicBrainz once for the albums and EPs of your music category (everything else behind "Show all releases") and opens at once on repeat visits, refreshing in the background; album searches and artist pages can be ordered by ListenBrainz listens; the Discover music lanes and their covers are prepared by the twice-daily background refresh. Only MusicBrainz IDs go to ListenBrainz, never search text or member data. If you run your own MusicBrainz mirror, Starr now lifts the one-request-per-second throttle for it; see the new mirror guide. No database migration; 0.6.1 still runs on the same data if you need to roll back.

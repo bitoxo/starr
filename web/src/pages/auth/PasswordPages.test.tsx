@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fail, ok, renderWithProviders } from '@/test/render'
 
-import { SetPasswordPage } from './PasswordPages'
+import { AcceptInvitePage, SetPasswordPage } from './PasswordPages'
 
 const api = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
@@ -108,5 +108,41 @@ describe('set password', () => {
     await screen.findByLabelText('Confirm password')
     expect(fireEvent.paste(screen.getByLabelText(/^Password/))).toBe(true)
     expect(fireEvent.paste(screen.getByLabelText('Confirm password'))).toBe(true)
+  })
+})
+
+describe('accept invitation', () => {
+  beforeEach(() => {
+    api.GET.mockReset()
+    api.POST.mockReset()
+  })
+
+  it('keeps the language the page is shown in as the new member’s', async () => {
+    api.GET.mockResolvedValueOnce(
+      ok({ presetUsername: 'mia', presetEmail: null, expiresAt: '2026-11-14T10:00:00Z' }),
+    )
+    renderWithProviders(
+      <Routes>
+        <Route path="/invite/:token" element={<AcceptInvitePage />} />
+        <Route path="/" element={<p>member home</p>} />
+      </Routes>,
+      { path: '/invite/inv-1' },
+    )
+    await screen.findByLabelText('Confirm password')
+    api.POST.mockResolvedValueOnce(ok({ ...MEMBER, language: 'en' }))
+    type('Email', 'mia@example.org')
+    type('Password', 'a long new password')
+    type('Confirm password', 'a long new password')
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(await screen.findByText('member home')).toBeTruthy()
+    expect(api.POST).toHaveBeenCalledWith('/api/v1/invitations/{token}/accept', {
+      params: { path: { token: 'inv-1' } },
+      body: {
+        username: undefined,
+        email: 'mia@example.org',
+        password: 'a long new password',
+        language: 'en',
+      },
+    })
   })
 })

@@ -184,6 +184,7 @@ fn admin_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(admins::suspend_admin))
         .routes(routes!(admins::reactivate_admin))
         .routes(routes!(admins::remove_admin))
+        .routes(routes!(admins::update_own_settings))
         .routes(routes!(admins::list_own_sessions))
         .routes(routes!(admins::revoke_own_session))
         .routes(routes!(admins::change_own_password))

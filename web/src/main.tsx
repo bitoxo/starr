@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { queryClient } from '@/api/queryClient'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { followSessionLanguage } from '@/lib/language'
 import { router } from '@/router'
 
 import './i18n'
@@ -15,6 +16,9 @@ import './index.css'
 // The Content-Security-Policy forbids eval: zod's JIT would probe `new Function` on the first
 // parse and log a CSP violation. Plain interpretation is fast enough for Starr's forms.
 z.config({ jitless: true })
+
+// The person's saved language once signed in, the browser's before.
+followSessionLanguage(queryClient)
 
 // After an update a stale tab asks for chunks of the old build, which are gone: reload once
 // (the flag stops a loop and clears itself once the new build has run for a while).

@@ -68,6 +68,7 @@ async fn setup_with_token_creates_admin_and_logs_in() {
             "kind": "admin",
             "username": "root",
             "displayName": "Root Admin",
+            "language": "en",
             "totpEnabled": false,
             "totpEnrollmentRequired": false,
             "linkedMember": null,

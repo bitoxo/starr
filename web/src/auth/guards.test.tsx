@@ -60,6 +60,7 @@ const as = (role: Session['role'], pending = false, totpEnrollmentRequired = fal
         : {
             kind: role,
             username: 'mia',
+            language: 'en',
             displayName: 'Mia',
             totpEnabled: false,
             totpEnrollmentRequired,

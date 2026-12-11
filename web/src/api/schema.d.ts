@@ -210,6 +210,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/admin/me': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Change the signed-in admin's own settings (members use
+     *     `PATCH /api/v1/me`). `GET /api/v1/auth/me` reads them.
+     */
+    patch: operations['update_own_settings']
+    trace?: never
+  }
   '/api/v1/admin/me/password': {
     parameters: {
       query?: never
@@ -1350,7 +1370,7 @@ export interface paths {
     delete?: never
     options?: never
     head?: never
-    /** Change the display name. */
+    /** Change the display name and/or the UI language. */
     patch: operations['update_profile']
     trace?: never
   }
@@ -2658,6 +2678,11 @@ export interface components {
       displayName?: string | null
       /** @description Required unless the invitation presets it (then ignored). */
       email?: string | null
+      /**
+       * @description The UI language the page was shown in, kept as the new member's
+       *     language. A language the web UI does not ship is ignored (English).
+       */
+      language?: string | null
       /** Format: password */
       password: string
       /** @description Required unless the invitation presets it (then ignored). */
@@ -4310,6 +4335,11 @@ export interface components {
        */
       elevatedUntil?: string | null
       kind: components['schemas']['AccountKind']
+      /**
+       * @description UI language code (`en` unless chosen). Change it with
+       *     `PATCH /api/v1/me` (members) or `PATCH /api/v1/admin/me` (admins).
+       */
+      language: string
       linkedMember?: components['schemas']['LinkedMemberDto'] | null
       privateCategory?: components['schemas']['PrivateCategory'] | null
       switchedFrom?: components['schemas']['SwitchedFromDto'] | null
@@ -4668,6 +4698,11 @@ export interface components {
       at: string
       /** @description The admin's username. */
       by: string
+    }
+    /** @description The signed-in admin's own settings. */
+    OwnAdminSettings: {
+      /** @description UI language code. */
+      language: string
     }
     /** @description A set-password link that can still be used. */
     PasswordTokenPreview: {
@@ -5090,6 +5125,8 @@ export interface components {
        *     requests (podcasts and audiobooks have none yet). Read-only here.
        */
       entitlements: components['schemas']['Entitlement'][]
+      /** @description UI language code (`en` unless chosen). */
+      language: string
       username: string
     }
     /**
@@ -6100,10 +6137,23 @@ export interface components {
       /** @description Member kinds to send by email (opt-in); admin kinds are refused. */
       email: components['schemas']['NotificationKind'][]
     }
-    /** @description Fields a member may change. Unknown fields (e.g. entitlements) are rejected. */
+    /**
+     * @description Settings an admin changes for their own account. Unknown fields are
+     *     rejected.
+     */
+    UpdateOwnAdminRequest: {
+      /** @description UI language code; one of the languages the web UI ships. */
+      language: string
+    }
+    /**
+     * @description Fields a member may change; absent fields stay as they are. Unknown
+     *     fields (e.g. entitlements) are rejected.
+     */
     UpdateProfileRequest: {
       /** @description Empty resets it to the username. */
-      displayName: string
+      displayName?: string | null
+      /** @description UI language code; one of the languages the web UI ships. */
+      language?: string | null
     }
     /** @description Fields to change; omitted fields stay as they are. */
     UpdateService: {
@@ -6699,6 +6749,38 @@ export interface operations {
         }
       }
       500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  update_own_settings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateOwnAdminRequest']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OwnAdminSettings']
+        }
+      }
+      /** @description `validation.language`, unknown fields */
+      422: {
         headers: {
           [name: string]: unknown
         }
@@ -10215,7 +10297,7 @@ export interface operations {
           'application/json': components['schemas']['Profile']
         }
       }
-      /** @description `validation.display_name_invalid`, unknown fields */
+      /** @description `validation.display_name_invalid`, `validation.language`, unknown fields */
       422: {
         headers: {
           [name: string]: unknown

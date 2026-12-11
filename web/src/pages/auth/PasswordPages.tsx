@@ -63,7 +63,7 @@ function AcceptInviteForm({
   token: string
   invitation: { presetUsername?: string | null; presetEmail?: string | null; expiresAt: string }
 }) {
-  const { t } = useTranslation('auth')
+  const { t, i18n } = useTranslation('auth')
   const errorMessage = useApiErrorMessage()
   const [failure, setFailure] = useState<unknown>(null)
   const [me, setMe] = useState<Me | null>(null)
@@ -92,6 +92,8 @@ function AcceptInviteForm({
             username: presetUsername ? undefined : values.username,
             email: presetEmail ? undefined : values.email,
             password: values.password,
+            // The language this page is shown in becomes the new member's.
+            language: i18n.resolvedLanguage,
           },
         }),
       )

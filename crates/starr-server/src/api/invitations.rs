@@ -164,6 +164,9 @@ pub struct AcceptInvitationRequest {
     display_name: Option<String>,
     #[schema(value_type = String, format = Password)]
     password: SecretString,
+    /// The UI language the page was shown in, kept as the new member's
+    /// language. A language the web UI does not ship is ignored (English).
+    language: Option<String>,
 }
 
 /// Normalize an optional text field: missing or blank is `None`.
@@ -414,6 +417,11 @@ pub async fn accept_invitation(
             .unwrap_or_default(),
     )?;
     let display_name = common::display_name(body.display_name.as_deref(), &username)?;
+    // Only a hint from the page: never a reason to refuse the invitation.
+    let language = body
+        .language
+        .as_deref()
+        .and_then(|code| common::ui_language(code).ok());
     common::new_password(&body.password)?;
     // Cheap conflict checks before the expensive hash; the insert still
     // catches races.
@@ -450,6 +458,16 @@ pub async fn accept_invitation(
         }
     };
     common::token_attempt_succeeded(&state, attempt).await?;
+    // The member exists and the invitation is used: a failure here must
+    // not stop the sign-in; the member keeps English and can change it.
+    if let Some(language) = language
+        && let Err(err) = state
+            .db
+            .set_ui_language(SubjectKind::Member, member_id, language)
+            .await
+    {
+        tracing::warn!(error = %err, "storing the new member's UI language failed");
+    }
     super::service_accounts::new_member_accounts(
         &state,
         member_id,

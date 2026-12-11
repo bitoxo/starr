@@ -32,6 +32,7 @@ import { useSession } from '@/auth/session'
 import { PageHeader } from '@/components/AppShell'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormField } from '@/components/FormField'
+import { canChooseLanguage, LanguageSetting } from '@/components/LanguageSetting'
 import { ErrorNotice } from '@/components/members'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
@@ -87,6 +88,7 @@ export default function SecurityPage() {
             <PasswordCard />
             <SessionsCard />
             <LinkedMemberCard />
+            {canChooseLanguage() && <LanguageCard />}
           </>
         )}
       </div>
@@ -205,6 +207,16 @@ export function SessionsCard() {
           })}
         </ul>
       )}
+    </SecurityCard>
+  )
+}
+
+/** The admin's own UI language. */
+function LanguageCard() {
+  const { t } = useTranslation()
+  return (
+    <SecurityCard title={t('language.title')}>
+      <LanguageSetting hint={t('language.description')} />
     </SecurityCard>
   )
 }

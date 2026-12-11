@@ -636,6 +636,40 @@ impl Database {
         Ok(due.into_iter().map(|(_, name)| name).collect())
     }
 
+    /// The account's UI language code (`en` unless chosen); `None` for an
+    /// unknown account.
+    pub async fn ui_language(&self, kind: SubjectKind, id: i64) -> Result<Option<String>, DbError> {
+        let sql = match kind {
+            SubjectKind::Member => "SELECT language FROM member WHERE id = ?",
+            SubjectKind::Admin => "SELECT language FROM admin_account WHERE id = ?",
+        };
+        let row: Option<(String,)> = sqlx::query_as(sql)
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.map(|(language,)| language))
+    }
+
+    /// Store the account's UI language code (validated by the caller).
+    /// False for an unknown account.
+    pub async fn set_ui_language(
+        &self,
+        kind: SubjectKind,
+        id: i64,
+        language: &str,
+    ) -> Result<bool, DbError> {
+        let sql = match kind {
+            SubjectKind::Member => "UPDATE member SET language = ? WHERE id = ?",
+            SubjectKind::Admin => "UPDATE admin_account SET language = ? WHERE id = ?",
+        };
+        let result = sqlx::query(sql)
+            .bind(language)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected() == 1)
+    }
+
     /// Live sessions of one account, most recently used first.
     pub async fn subject_sessions(
         &self,
@@ -897,6 +931,65 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn ui_language_is_per_account_and_defaults_to_english() {
+        let db = Database::open_in_memory().await.unwrap();
+        let (mia, noah) = two_members(&db).await;
+        let admin = db
+            .create_first_admin(
+                &crate::auth::NewAdmin {
+                    username: "root",
+                    display_name: "root",
+                    password_hash: "$argon2id$dummy",
+                },
+                t0(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        for (kind, id) in [(SubjectKind::Member, mia), (SubjectKind::Admin, admin)] {
+            assert_eq!(
+                db.ui_language(kind, id).await.unwrap().as_deref(),
+                Some("en")
+            );
+        }
+
+        assert!(
+            db.set_ui_language(SubjectKind::Member, mia, "de")
+                .await
+                .unwrap()
+        );
+        assert!(
+            db.set_ui_language(SubjectKind::Admin, admin, "fr")
+                .await
+                .unwrap()
+        );
+        let read = |kind, id| db.ui_language(kind, id);
+        assert_eq!(
+            read(SubjectKind::Member, mia).await.unwrap().as_deref(),
+            Some("de")
+        );
+        assert_eq!(
+            read(SubjectKind::Member, noah).await.unwrap().as_deref(),
+            Some("en")
+        );
+        assert_eq!(
+            read(SubjectKind::Admin, admin).await.unwrap().as_deref(),
+            Some("fr")
+        );
+
+        // Ids are per kind: an admin id does not reach a member, unknown ids change nothing.
+        assert_eq!(
+            db.ui_language(SubjectKind::Member, 999).await.unwrap(),
+            None
+        );
+        assert!(
+            !db.set_ui_language(SubjectKind::Admin, 999, "de")
+                .await
+                .unwrap()
+        );
     }
 
     #[tokio::test]

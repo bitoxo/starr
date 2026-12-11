@@ -78,6 +78,10 @@
     "shortcuts": "Keyboard shortcuts",
     "shortcutsHint": "[ toggles the sidebar, / jumps to search"
   },
+  "language": {
+    "title": "Language",
+    "description": "Starr is shown in this language on every device you sign in on."
+  },
   "privacy": {
     "request": "Private category · request #{{id}}",
     "acquisition": "Private category · acquisition #{{id}}",
@@ -181,7 +185,8 @@
       "discord_url": "Use the webhook URL from Discord (it contains /api/webhooks/).",
       "smtp_login_incomplete": "Give username and password together, or neither for a server without login.",
       "too_many": "Too many entries.",
-      "kind": "This kind of title isn't offered here."
+      "kind": "This kind of title isn't offered here.",
+      "language": "That language isn't available."
     },
     "member": {
       "not_found": "This member doesn't exist (anymore).",

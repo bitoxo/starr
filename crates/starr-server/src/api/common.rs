@@ -283,6 +283,23 @@ pub fn email(input: &str) -> Result<String, ApiError> {
     parse_email(input).map_err(|_| ApiError::Validation("validation.email_invalid"))
 }
 
+/// The UI languages the web UI ships, as language codes. Must match the
+/// list in `web/src/locales/index.ts`: a language is added to both in the
+/// same change, once all of its strings are translated.
+pub const UI_LANGUAGES: &[&str] = &["en"];
+
+/// The source language and fallback.
+pub const DEFAULT_UI_LANGUAGE: &str = "en";
+
+/// A shipped UI language code, exactly as listed in [`UI_LANGUAGES`].
+pub fn ui_language(input: &str) -> Result<&'static str, ApiError> {
+    UI_LANGUAGES
+        .iter()
+        .find(|code| **code == input)
+        .copied()
+        .ok_or(ApiError::Validation("validation.language"))
+}
+
 /// Trimmed display name; `None`/empty falls back to `fallback`.
 pub fn display_name(input: Option<&str>, fallback: &str) -> Result<String, ApiError> {
     match input.map(str::trim) {
@@ -487,4 +504,32 @@ pub fn open_in_links(links: Vec<starr_db::inventory::TitleLink>) -> Vec<OpenInLi
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UI_LANGUAGES;
+
+    /// The web UI and the server ship the same languages: a language only
+    /// the web lists would be refused when someone picks it.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn ui_languages_match_the_web_list() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../web/src/locales/index.ts"
+        );
+        let source = std::fs::read_to_string(path).unwrap();
+        let list = source
+            .split("export const languages")
+            .nth(1)
+            .and_then(|rest| rest.split("\n\n").next())
+            .unwrap();
+        let web: Vec<&str> = list
+            .split("code: '")
+            .skip(1)
+            .filter_map(|rest| rest.split('\'').next())
+            .collect();
+        assert_eq!(web, UI_LANGUAGES);
+    }
 }
