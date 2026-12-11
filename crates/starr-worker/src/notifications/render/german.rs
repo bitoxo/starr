@@ -1,0 +1,284 @@
+//! The German words of notifications (`web/src/locales/de/GLOSSARY.md`:
+//! informal „du“, the UI's terms). German declines the neutral phrase that
+//! stands in for a private title, so each sentence asks for the case it
+//! needs.
+
+use std::fmt::Write as _;
+
+use starr_core::notifications::{NotificationKind, Payload};
+
+use super::{EmailWords, clean};
+
+pub(super) const TEST_MESSAGE: (&str, &str) = (
+    "Test von Starr",
+    "Dieser Kanal funktioniert. Benachrichtigungen kommen hier an.",
+);
+
+pub(super) const EMAIL_WORDS: EmailWords = EmailWords {
+    open: "Starr öffnen",
+    text_footer: "Starr. Welche E-Mails du bekommst, kannst du in deinem Profil ändern.",
+    html_footer: "Welche E-Mails du bekommst, kannst du in deinem Starr-Profil ändern.",
+};
+
+/// Where a title or name stands in a sentence.
+#[derive(Debug, Clone, Copy)]
+enum Slot {
+    /// Subject at the start of a sentence.
+    Start,
+    Accusative,
+    Dative,
+}
+
+/// The title as channels outside Starr may show it, for `slot`.
+fn title(payload: &Payload, slot: Slot) -> String {
+    if !payload.title_shareable() {
+        return match slot {
+            Slot::Start => "Ein Titel in einer privaten Kategorie",
+            Slot::Accusative => "einen Titel in einer privaten Kategorie",
+            Slot::Dative => "einem Titel in einer privaten Kategorie",
+        }
+        .to_owned();
+    }
+    let mut out = clean(&payload.title);
+    if let Some(year) = payload.year {
+        let _ = write!(out, " ({year})");
+    }
+    match payload.seasons.as_slice() {
+        [] => {}
+        [one] => {
+            let _ = write!(out, ", Staffel {one}");
+        }
+        many => {
+            let list: Vec<String> = many.iter().map(u32::to_string).collect();
+            let _ = write!(out, ", Staffeln {}", list.join(", "));
+        }
+    }
+    out
+}
+
+/// The member, or `fallback` („Ein Mitglied“, „einem Mitglied“); nobody
+/// is named for a private notification.
+fn member(payload: &Payload, fallback: &str) -> String {
+    payload
+        .member
+        .as_deref()
+        .filter(|_| payload.title_shareable())
+        .map_or_else(|| fallback.to_owned(), clean)
+}
+
+/// The reason as channels may show it (see `shown_reason`).
+fn reason(payload: &Payload) -> Option<String> {
+    if payload.title_shareable() {
+        payload.reason.as_deref().map(clean)
+    } else {
+        payload
+            .reason
+            .as_ref()
+            .map(|_| "Details stehen in Starr".to_owned())
+    }
+}
+
+/// `text`, followed by `: reason` or a full stop.
+fn with_reason(text: &str, separator: &str, reason: Option<&str>) -> String {
+    match reason {
+        Some(reason) => format!("{text}{separator}{reason}"),
+        None => format!("{text}."),
+    }
+}
+
+/// Headline and „ready“ phrase of a category: music and podcasts are
+/// listened to.
+fn ready(category: &str) -> (&'static str, &'static str) {
+    match category {
+        "music" | "podcasts" => ("Bereit zum Anhören", "bereit zum Anhören"),
+        _ => ("Bereit zum Anschauen", "bereit zum Anschauen"),
+    }
+}
+
+/// Headline of a followed new unit and the followed thing in the dative.
+fn followed(category: &str) -> (&'static str, &'static str) {
+    match category {
+        "music" => ("Neues Album angefragt", "dem Künstler"),
+        "podcasts" => ("Neue Folge angefragt", "dem Podcast"),
+        _ => ("Neue Staffel angefragt", "der Serie"),
+    }
+}
+
+fn follow_text(kind: NotificationKind, payload: &Payload) -> (String, String) {
+    let private = payload.is_private();
+    let (headline, thing) = followed(&payload.category);
+    match (kind, private) {
+        (NotificationKind::FollowCapped, true) => (
+            "Mehr neue Titel als dein Wochenlimit".to_owned(),
+            "Etwas, dem du in einer privaten Kategorie folgst, hat mehr neue Szenen als dein \
+             Wochenlimit. Öffne Starr, um sie selbst anzufragen."
+                .to_owned(),
+        ),
+        (NotificationKind::FollowCapped, false) => (
+            "Mehr neue Titel als dein Wochenlimit".to_owned(),
+            format!(
+                "{} hat mehr neue Titel als dein Wochenlimit. Öffne Starr, um sie selbst anzufragen.",
+                title(payload, Slot::Start)
+            ),
+        ),
+        (_, true) => (
+            "Neuer Titel angefragt".to_owned(),
+            format!(
+                "Starr hat {} für dich angefragt, weil du dort etwas folgst.",
+                title(payload, Slot::Accusative)
+            ),
+        ),
+        (_, false) => (
+            headline.to_owned(),
+            format!(
+                "Starr hat {} für dich angefragt, weil du {thing} folgst.",
+                title(payload, Slot::Accusative)
+            ),
+        ),
+    }
+}
+
+/// Headline and body of a notification in German. (The parity test
+/// proves every kind is worded by one of the two halves.)
+pub(super) fn render(kind: NotificationKind, payload: &Payload) -> (String, String) {
+    let reason = reason(payload);
+    let reason = reason.as_deref();
+    member_text(kind, payload, reason)
+        .or_else(|| admin_text(kind, payload, reason))
+        .unwrap_or_default()
+}
+
+/// Headline and body of the kinds members get.
+fn member_text(
+    kind: NotificationKind,
+    payload: &Payload,
+    reason: Option<&str>,
+) -> Option<(String, String)> {
+    let acc = || title(payload, Slot::Accusative);
+    let dat = || title(payload, Slot::Dative);
+    let start = || title(payload, Slot::Start);
+    let (ready_headline, ready_phrase) = ready(&payload.category);
+    Some(match kind {
+        NotificationKind::RequestApproved => (
+            "Anfrage freigegeben".to_owned(),
+            format!(
+                "Deine Anfrage für {} wurde freigegeben. Starr holt den Titel jetzt.",
+                acc()
+            ),
+        ),
+        NotificationKind::RequestRejected => (
+            "Anfrage abgelehnt".to_owned(),
+            with_reason(
+                &format!("Deine Anfrage für {} wurde abgelehnt", acc()),
+                ". Grund: ",
+                reason,
+            ),
+        ),
+        NotificationKind::RequestRevoked => (
+            "Anfrage widerrufen".to_owned(),
+            with_reason(
+                &format!("Ein Admin hat deine Anfrage für {} widerrufen", acc()),
+                ". Grund: ",
+                reason,
+            ),
+        ),
+        NotificationKind::RequestPartiallyAvailable => (
+            format!("Teilweise {ready_phrase}"),
+            format!(
+                "Der erste Teil von {} ist {ready_phrase}. Der Rest folgt.",
+                dat()
+            ),
+        ),
+        NotificationKind::RequestAvailable => (
+            ready_headline.to_owned(),
+            format!("{} ist {ready_phrase}.", start()),
+        ),
+        NotificationKind::FollowRequested | NotificationKind::FollowCapped => {
+            follow_text(kind, payload)
+        }
+        NotificationKind::AccountActivate => (
+            "Aktiviere dein Konto".to_owned(),
+            format!(
+                "Starr braucht einmal dein Passwort, um dein Konto in {} einzurichten. Öffne „Meine Dienste“ und aktiviere es.",
+                dat()
+            ),
+        ),
+        NotificationKind::RequestFailed => (
+            "Anfrage hängt fest".to_owned(),
+            format!(
+                "Bei der Beschaffung von {} gab es Probleme. Ein Admin weiß Bescheid.",
+                dat()
+            ),
+        ),
+        NotificationKind::ApprovalPending
+        | NotificationKind::AcquisitionFailed
+        | NotificationKind::ImportBlocked
+        | NotificationKind::AccountPrivileged
+        | NotificationKind::AccountLocked => return None,
+    })
+}
+
+/// Headline and body of the admin kinds.
+fn admin_text(
+    kind: NotificationKind,
+    payload: &Payload,
+    reason: Option<&str>,
+) -> Option<(String, String)> {
+    let acc = || title(payload, Slot::Accusative);
+    let dat = || title(payload, Slot::Dative);
+    let start = || title(payload, Slot::Start);
+    Some(match kind {
+        NotificationKind::ApprovalPending => (
+            "Wartet auf dich: Freigabe".to_owned(),
+            match payload
+                .member
+                .as_deref()
+                .filter(|_| payload.title_shareable())
+            {
+                Some(member) => format!(
+                    "{} hat {} angefragt. Die Anfrage wartet auf deine Freigabe.",
+                    clean(member),
+                    acc()
+                ),
+                None => format!("Eine Anfrage für {} wartet auf deine Freigabe.", acc()),
+            },
+        ),
+        NotificationKind::AcquisitionFailed => (
+            "Beschaffung fehlgeschlagen".to_owned(),
+            with_reason(
+                &format!("Die Beschaffung von {} ist fehlgeschlagen", dat()),
+                ": ",
+                reason,
+            ),
+        ),
+        NotificationKind::ImportBlocked => (
+            "Import blockiert".to_owned(),
+            with_reason(
+                &format!(
+                    "{} ist heruntergeladen, aber der Import bei der Quelle ist blockiert",
+                    start()
+                ),
+                ": ",
+                reason,
+            ),
+        ),
+        NotificationKind::AccountPrivileged => (
+            "Wartet auf dich: Konto mit Admin-Rechten".to_owned(),
+            format!(
+                "{} hat in {} jetzt Admin-Rechte. Starr lässt die Finger von diesem Konto, bis du es dir angesehen hast.",
+                member(payload, "Ein Mitglied"),
+                dat()
+            ),
+        ),
+        NotificationKind::AccountLocked => (
+            "Konto gesperrt".to_owned(),
+            format!(
+                "{} hat das Konto von {} nach fehlgeschlagenen Anmeldungen gesperrt. Starr hebt die Sperre nie auf; entsperre es in {}, wenn alles in Ordnung ist.",
+                start(),
+                member(payload, "einem Mitglied"),
+                dat()
+            ),
+        ),
+        _ => return None,
+    })
+}

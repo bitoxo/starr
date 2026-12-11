@@ -3,12 +3,19 @@
 //! escaping of every foreign value (titles, reasons, usernames),
 //! structure-aware truncation, and no titles of adult content. Links point
 //! at `STARR_PUBLIC_URL`; nothing is loaded from other hosts.
+//!
+//! Every shipped UI language has its words here: English in this file,
+//! the others in a submodule each. Emails speak the recipient's language;
+//! Discord and webhooks are rendered in English.
 
 use std::fmt::Write as _;
 
 use serde_json::{Value, json};
+use starr_core::language::Language;
 use starr_core::notifications::{NotificationKind, Payload};
 use url::Url;
+
+mod german;
 
 /// Longest title or reason shown, in characters.
 const MAX_FIELD_CHARS: usize = 300;
@@ -27,6 +34,8 @@ pub struct Rendered {
     pub body: String,
     /// Where to look in Starr, if the public URL is known.
     pub link: Option<Url>,
+    /// The language of the words, which an email's own words follow.
+    pub language: Language,
 }
 
 /// An email: subject, plain text and a simple HTML alternative.
@@ -156,9 +165,28 @@ fn follow_text(
     }
 }
 
-/// Headline and body of a notification, in plain text.
+/// Headline and body of a notification in `language`, in plain text.
 #[must_use]
-pub fn render(kind: NotificationKind, payload: &Payload, public_url: Option<&Url>) -> Rendered {
+pub fn render(
+    kind: NotificationKind,
+    payload: &Payload,
+    public_url: Option<&Url>,
+    language: Language,
+) -> Rendered {
+    let (headline, body) = match language {
+        Language::English => english(kind, payload),
+        Language::German => german::render(kind, payload),
+    };
+    Rendered {
+        headline,
+        body,
+        link: link(public_url, kind),
+        language,
+    }
+}
+
+/// Headline and body in English.
+fn english(kind: NotificationKind, payload: &Payload) -> (String, String) {
     let title = display_title(payload);
     let reason = shown_reason(payload);
     // A private notification names nothing outside Starr: no title,
@@ -251,11 +279,7 @@ pub fn render(kind: NotificationKind, payload: &Payload, public_url: Option<&Url
             ),
         ),
     };
-    Rendered {
-        headline,
-        body,
-        link: link(public_url, kind),
-    }
+    (headline, body)
 }
 
 fn member_or_someone(payload: &Payload) -> String {
@@ -265,13 +289,40 @@ fn member_or_someone(payload: &Payload) -> String {
         .map_or_else(|| "A member".to_owned(), clean)
 }
 
-/// The test message of a channel.
+/// The test message of a channel, in `language`.
 #[must_use]
-pub fn test_message(public_url: Option<&Url>) -> Rendered {
+pub fn test_message(public_url: Option<&Url>, language: Language) -> Rendered {
+    let (headline, body) = match language {
+        Language::English => (
+            "Test from Starr",
+            "This channel works. Notifications will arrive here.",
+        ),
+        Language::German => german::TEST_MESSAGE,
+    };
     Rendered {
-        headline: "Test from Starr".to_owned(),
-        body: "This channel works. Notifications will arrive here.".to_owned(),
+        headline: headline.to_owned(),
+        body: body.to_owned(),
         link: public_url.cloned(),
+        language,
+    }
+}
+
+/// The fixed words around an email: the link label, and the footer in
+/// plain text and HTML.
+struct EmailWords {
+    open: &'static str,
+    text_footer: &'static str,
+    html_footer: &'static str,
+}
+
+fn email_words(language: Language) -> EmailWords {
+    match language {
+        Language::English => EmailWords {
+            open: "Open Starr",
+            text_footer: "Starr. You can change which emails you get in your profile.",
+            html_footer: "You can change which emails you get in your Starr profile.",
+        },
+        Language::German => german::EMAIL_WORDS,
     }
 }
 
@@ -293,18 +344,21 @@ fn html_escape(text: &str) -> String {
 
 /// An email in the Nachtaufnahme look: night ground, starlight text, one
 /// Polaris-gold link. Inline styles only, no images, no foreign hosts.
+/// The link and footer speak the language of `rendered`.
 #[must_use]
 pub fn email(rendered: &Rendered) -> Email {
+    let words = email_words(rendered.language);
     let subject = format!("Starr · {}", rendered.headline);
     let mut text = format!("{}\n\n{}\n", rendered.headline, rendered.body);
     if let Some(link) = &rendered.link {
-        let _ = writeln!(text, "\nOpen Starr: {link}");
+        let _ = writeln!(text, "\n{}: {link}", words.open);
     }
-    text.push_str("\n—\nStarr. You can change which emails you get in your profile.\n");
+    let _ = writeln!(text, "\n—\n{}", words.text_footer);
     let button = rendered.link.as_ref().map_or_else(String::new, |link| {
         format!(
-            "<p style=\"margin:28px 0 0\"><a href=\"{}\" style=\"display:inline-block;padding:10px 20px;border-radius:999px;background:#F3C46B;color:#1D1505;font-weight:600;text-decoration:none\">Open Starr</a></p>",
-            html_escape(link.as_str())
+            "<p style=\"margin:28px 0 0\"><a href=\"{}\" style=\"display:inline-block;padding:10px 20px;border-radius:999px;background:#F3C46B;color:#1D1505;font-weight:600;text-decoration:none\">{}</a></p>",
+            html_escape(link.as_str()),
+            html_escape(words.open),
         )
     });
     let html = format!(
@@ -316,11 +370,12 @@ pub fn email(rendered: &Rendered) -> Email {
 <h1 style=\"margin:0 0 12px;font-size:21px;line-height:1.3;font-weight:700;color:#E9EDF2\">{headline}</h1>\
 <p style=\"margin:0;color:#9AA6B8\">{body}</p>{button}\
 </td></tr></table>\
-<p style=\"margin:20px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#7E8BA1\">You can change which emails you get in your Starr profile.</p>\
+<p style=\"margin:20px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#7E8BA1\">{footer}</p>\
 </td></tr></table></body></html>",
         subject = html_escape(&subject),
         headline = html_escape(&rendered.headline),
         body = html_escape(&rendered.body),
+        footer = html_escape(words.html_footer),
     );
     Email {
         subject,
@@ -439,7 +494,12 @@ mod tests {
     #[test]
     fn every_kind_renders_with_title_and_link() {
         for kind in NotificationKind::ALL {
-            let r = render(kind, &payload("The Matrix"), Some(&public()));
+            let r = render(
+                kind,
+                &payload("The Matrix"),
+                Some(&public()),
+                Language::English,
+            );
             assert!(r.body.contains("The Matrix (1999)"), "{kind:?}: {}", r.body);
             assert!(r.headline.len() > 3, "{kind:?}");
             assert!(
@@ -451,7 +511,12 @@ mod tests {
                 "{kind:?}"
             );
         }
-        let r = render(NotificationKind::RequestAvailable, &payload("X"), None);
+        let r = render(
+            NotificationKind::RequestAvailable,
+            &payload("X"),
+            None,
+            Language::English,
+        );
         assert_eq!(r.link, None);
     }
 
@@ -461,14 +526,29 @@ mod tests {
         p.seasons = vec![1, 2];
         p.reason = Some("not in 4K".into());
         p.member = Some("mia".into());
-        let rejected = render(NotificationKind::RequestRejected, &p, None);
+        let rejected = render(
+            NotificationKind::RequestRejected,
+            &p,
+            None,
+            Language::English,
+        );
         assert_eq!(
             rejected.body,
             "Your request for Dark (1999), seasons 1, 2 was declined. Reason: not in 4K"
         );
-        let pending = render(NotificationKind::ApprovalPending, &p, None);
+        let pending = render(
+            NotificationKind::ApprovalPending,
+            &p,
+            None,
+            Language::English,
+        );
         assert!(pending.body.starts_with("mia asked for Dark"));
-        let revoked = render(NotificationKind::RequestRevoked, &p, None);
+        let revoked = render(
+            NotificationKind::RequestRevoked,
+            &p,
+            None,
+            Language::English,
+        );
         assert_eq!(
             revoked.body,
             "An admin revoked your request for Dark (1999), seasons 1, 2. Reason: not in 4K"
@@ -480,15 +560,30 @@ mod tests {
         let mut p = payload("Radiohead – OK Computer");
         p.year = Some(1997);
         p.category = "music".into();
-        let ready = render(NotificationKind::RequestAvailable, &p, None);
+        let ready = render(
+            NotificationKind::RequestAvailable,
+            &p,
+            None,
+            Language::English,
+        );
         assert_eq!(ready.headline, "Ready to listen to");
         assert_eq!(
             ready.body,
             "Radiohead – OK Computer (1997) is ready to listen to."
         );
-        let partly = render(NotificationKind::RequestPartiallyAvailable, &p, None);
+        let partly = render(
+            NotificationKind::RequestPartiallyAvailable,
+            &p,
+            None,
+            Language::English,
+        );
         assert_eq!(partly.headline, "Partly ready to listen to");
-        let movie = render(NotificationKind::RequestAvailable, &payload("Heat"), None);
+        let movie = render(
+            NotificationKind::RequestAvailable,
+            &payload("Heat"),
+            None,
+            Language::English,
+        );
         assert_eq!(movie.headline, "Ready to watch");
     }
 
@@ -497,7 +592,12 @@ mod tests {
         let mut p = payload("Placeholder Show");
         p.year = None;
         p.category = "podcasts".into();
-        let ready = render(NotificationKind::RequestAvailable, &p, None);
+        let ready = render(
+            NotificationKind::RequestAvailable,
+            &p,
+            None,
+            Language::English,
+        );
         assert_eq!(ready.headline, "Ready to listen to");
         assert_eq!(ready.body, "Placeholder Show is ready to listen to.");
     }
@@ -507,13 +607,23 @@ mod tests {
         let mut p = payload("Radiohead – Next Album");
         p.year = Some(2027);
         p.category = "music".into();
-        let found = render(NotificationKind::FollowRequested, &p, None);
+        let found = render(
+            NotificationKind::FollowRequested,
+            &p,
+            None,
+            Language::English,
+        );
         assert_eq!(found.headline, "New album requested");
         assert_eq!(
             found.body,
             "Starr requested Radiohead – Next Album (2027) for you, because you follow the artist."
         );
-        let series = render(NotificationKind::FollowRequested, &payload("Dark"), None);
+        let series = render(
+            NotificationKind::FollowRequested,
+            &payload("Dark"),
+            None,
+            Language::English,
+        );
         assert_eq!(series.headline, "New season requested");
         assert!(series.body.ends_with("because you follow the series."));
     }
@@ -524,7 +634,7 @@ mod tests {
         p.category = "adult".into();
         p.reason = Some("Secret Title is not wanted here".into());
         for kind in NotificationKind::ALL {
-            let r = render(kind, &p, None);
+            let r = render(kind, &p, None, Language::English);
             assert!(!r.body.contains("Secret Title"), "{kind:?}");
             let body = webhook(Some(kind), Some(&p), &r, "t");
             assert!(!body.to_string().contains("Secret Title"), "{kind:?}");
@@ -534,7 +644,12 @@ mod tests {
             );
             assert!(!email(&r).html.contains("Secret Title"), "{kind:?}");
         }
-        let rejected = render(NotificationKind::RequestRejected, &p, None);
+        let rejected = render(
+            NotificationKind::RequestRejected,
+            &p,
+            None,
+            Language::English,
+        );
         assert!(rejected.body.contains("details are in Starr"));
     }
 
@@ -569,7 +684,7 @@ mod tests {
             "adult",
         ];
         for kind in NotificationKind::ALL {
-            let r = render(kind, &p, Some(&public()));
+            let r = render(kind, &p, Some(&public()), Language::English);
             let mail = email(&r);
             let structured = webhook(Some(kind), Some(&p), &r, "t");
             assert_eq!(structured["data"]["category"], "private", "{kind:?}");
@@ -601,12 +716,27 @@ mod tests {
             );
         }
         // Members are told where to look, without a deep link.
-        let ready = render(NotificationKind::RequestAvailable, &p, Some(&public()));
+        let ready = render(
+            NotificationKind::RequestAvailable,
+            &p,
+            Some(&public()),
+            Language::English,
+        );
         assert_eq!(ready.link.unwrap().path(), "/base/requests");
-        let followed = render(NotificationKind::FollowRequested, &p, None);
+        let followed = render(
+            NotificationKind::FollowRequested,
+            &p,
+            None,
+            Language::English,
+        );
         assert!(!followed.body.contains("series"), "{}", followed.body);
         // The weekly cap, worded as members see it.
-        let capped = render(NotificationKind::FollowCapped, &p, Some(&public()));
+        let capped = render(
+            NotificationKind::FollowCapped,
+            &p,
+            Some(&public()),
+            Language::English,
+        );
         assert_eq!(
             capped.body,
             "A follow in a private category has more new scenes than your weekly limit. \
@@ -623,6 +753,7 @@ mod tests {
             NotificationKind::RequestAvailable,
             &payload(hostile),
             Some(&public()),
+            Language::English,
         );
         assert!(!r.body.contains('\n'), "control characters become spaces");
 
@@ -650,12 +781,18 @@ mod tests {
         assert_eq!(d["allowed_mentions"]["parse"], json!([]));
 
         let long = "x".repeat(10_000);
-        let r = render(NotificationKind::RequestAvailable, &payload(&long), None);
+        let r = render(
+            NotificationKind::RequestAvailable,
+            &payload(&long),
+            None,
+            Language::English,
+        );
         assert!(r.body.chars().count() < 400);
         let d = discord(&Rendered {
             headline: long.clone(),
             body: long,
             link: None,
+            language: Language::English,
         });
         let title = d["embeds"][0]["title"].as_str().unwrap();
         assert_eq!(title.chars().count(), DISCORD_TITLE_CHARS);
@@ -667,7 +804,12 @@ mod tests {
         let mut p = payload("The Matrix");
         p.acquisition_id = Some(3);
         p.reason = Some("Not an upgrade for existing movie file(s)".into());
-        let r = render(NotificationKind::ImportBlocked, &p, Some(&public()));
+        let r = render(
+            NotificationKind::ImportBlocked,
+            &p,
+            Some(&public()),
+            Language::English,
+        );
         assert_eq!(r.headline, "Import blocked");
         assert_eq!(
             r.body,
@@ -689,15 +831,219 @@ mod tests {
         // The source's message names the release, so the title too.
         p.category = "adult".into();
         p.reason = Some("Secret.Title.2024.1080p not imported".into());
-        let r = render(NotificationKind::ImportBlocked, &p, None);
+        let r = render(NotificationKind::ImportBlocked, &p, None, Language::English);
         assert!(!r.body.contains("Secret"), "{}", r.body);
         assert!(r.body.contains("details are in Starr"));
+    }
+
+    /// Words that only English output has; German may keep names
+    /// (Starr, Admin, Import) but none of these.
+    const ENGLISH_WORDS: [&str; 24] = [
+        "Your",
+        "your",
+        " the ",
+        " is ",
+        " was ",
+        " for ",
+        "request",
+        "Request",
+        "ready",
+        "Ready",
+        "Open Starr",
+        "watch",
+        "listen",
+        "because",
+        "details are",
+        "a title",
+        "season",
+        "Needs you",
+        "failed",
+        "blocked",
+        "locked",
+        "rights",
+        "change which",
+        "This channel",
+    ];
+
+    fn assert_german(text: &str, what: &str) {
+        for word in ENGLISH_WORDS {
+            assert!(!text.contains(word), "{what}: English {word:?} in {text}");
+        }
+    }
+
+    fn payloads() -> Vec<Payload> {
+        let mut named = payload("Dark");
+        named.seasons = vec![1, 2];
+        named.reason = Some("nicht in 4K".into());
+        named.member = Some("mia".into());
+        let mut music = payload("Radiohead – OK Computer");
+        music.category = "music".into();
+        let mut podcast = payload("Placeholder Show");
+        podcast.category = "podcasts".into();
+        let mut account = payload("Jellyfin");
+        account.year = None;
+        account.category = "account".into();
+        let mut private = payload("Secret Title");
+        private.category = "adult".into();
+        private.reason = Some("Secret Title fehlt".into());
+        let mut bare = payload("Heat");
+        bare.year = None;
+        vec![named, music, podcast, account, private, bare]
+    }
+
+    /// Parity: every kind and the test message render in every shipped
+    /// language, as an email with its own words.
+    #[test]
+    fn every_kind_renders_in_every_language() {
+        for language in Language::ALL {
+            for p in payloads() {
+                for kind in NotificationKind::ALL {
+                    let r = render(kind, &p, Some(&public()), language);
+                    assert!(
+                        !r.headline.is_empty() && !r.body.is_empty(),
+                        "{language:?} {kind:?}"
+                    );
+                    let english = render(kind, &p, Some(&public()), Language::English);
+                    assert_eq!(r.link, english.link, "{language:?} {kind:?}");
+                    let mail = email(&r);
+                    if language != Language::English {
+                        assert_ne!(r.headline, english.headline, "{language:?} {kind:?}");
+                        assert_ne!(r.body, english.body, "{language:?} {kind:?}");
+                    }
+                    if language == Language::German {
+                        let what = format!("{kind:?} {}", p.category);
+                        assert_german(&r.headline, &what);
+                        assert_german(&r.body, &what);
+                        assert_german(&mail.subject, &what);
+                        // The link's path is English (`/requests`).
+                        let link = r.link.as_ref().map_or("", Url::as_str);
+                        assert_german(&mail.text.replace(link, ""), &what);
+                        assert!(mail.html.contains("Starr öffnen"), "{what}");
+                        assert!(mail.html.contains("deinem Starr-Profil"), "{what}");
+                    }
+                }
+            }
+            let test = test_message(Some(&public()), language);
+            assert!(!test.headline.is_empty() && !test.body.is_empty());
+            if language == Language::German {
+                assert_german(&test.body, "test");
+                assert_german(&email(&test).text, "test");
+            }
+        }
+    }
+
+    #[test]
+    fn german_names_titles_seasons_reasons_and_members() {
+        let [named, music, podcast, account, private, bare] =
+            <[Payload; 6]>::try_from(payloads()).unwrap();
+        let de = |kind, p: &Payload| render(kind, p, None, Language::German);
+        let rejected = de(NotificationKind::RequestRejected, &named);
+        assert_eq!(rejected.headline, "Anfrage abgelehnt");
+        assert_eq!(
+            rejected.body,
+            "Deine Anfrage für Dark (1999), Staffeln 1, 2 wurde abgelehnt. Grund: nicht in 4K"
+        );
+        let mut one = bare.clone();
+        one.seasons = vec![3];
+        assert_eq!(
+            de(NotificationKind::RequestRevoked, &one).body,
+            "Ein Admin hat deine Anfrage für Heat, Staffel 3 widerrufen."
+        );
+        assert_eq!(
+            de(NotificationKind::ApprovalPending, &named).body,
+            "mia hat Dark (1999), Staffeln 1, 2 angefragt. Die Anfrage wartet auf deine Freigabe."
+        );
+        let ready = de(NotificationKind::RequestAvailable, &music);
+        assert_eq!(ready.headline, "Bereit zum Anhören");
+        assert_eq!(
+            ready.body,
+            "Radiohead – OK Computer (1999) ist bereit zum Anhören."
+        );
+        assert_eq!(
+            de(NotificationKind::RequestPartiallyAvailable, &bare).headline,
+            "Teilweise bereit zum Anschauen"
+        );
+        assert_eq!(
+            de(NotificationKind::FollowRequested, &music).headline,
+            "Neues Album angefragt"
+        );
+        assert!(
+            de(NotificationKind::FollowRequested, &podcast)
+                .body
+                .ends_with("weil du dem Podcast folgst.")
+        );
+        assert_eq!(
+            de(NotificationKind::AccountLocked, &account).body,
+            "Jellyfin hat das Konto von einem Mitglied nach fehlgeschlagenen Anmeldungen gesperrt. \
+             Starr hebt die Sperre nie auf; entsperre es in Jellyfin, wenn alles in Ordnung ist."
+        );
+        // A private title becomes a neutral phrase, declined for its place.
+        let r = de(NotificationKind::RequestAvailable, &private);
+        assert_eq!(
+            r.body,
+            "Ein Titel in einer privaten Kategorie ist bereit zum Anschauen."
+        );
+        let r = de(NotificationKind::AcquisitionFailed, &private);
+        assert_eq!(
+            r.body,
+            "Die Beschaffung von einem Titel in einer privaten Kategorie ist fehlgeschlagen: \
+             Details stehen in Starr"
+        );
+    }
+
+    /// The privacy, escaping and truncation rules hold in every language.
+    #[test]
+    fn every_language_keeps_adult_titles_out_and_escapes_hostile_ones() {
+        let mut adult = payload("Secret Title");
+        adult.category = "adult".into();
+        adult.reason = Some("Secret Title refused".into());
+        adult.member = Some("ada-the-member".into());
+        adult.seasons = vec![4711];
+        let hostile = "<b>Bold</b> \"q\" 🎬\nnext";
+        for language in Language::ALL {
+            for kind in NotificationKind::ALL {
+                let r = render(kind, &adult, Some(&public()), language);
+                let mail = email(&r);
+                for text in [&r.headline, &r.body, &mail.subject, &mail.text, &mail.html] {
+                    for marker in ["Secret Title", "ada-the-member", "4711", "1999", "adult"] {
+                        assert!(!text.contains(marker), "{language:?} {kind:?}: {text}");
+                    }
+                }
+            }
+            let r = render(
+                NotificationKind::RequestAvailable,
+                &payload(hostile),
+                Some(&public()),
+                language,
+            );
+            assert!(!r.body.contains('\n'));
+            let mail = email(&r);
+            assert!(!mail.html.contains("<b>Bold"), "{language:?}");
+            assert!(
+                mail.html.contains("&lt;b&gt;Bold&lt;/b&gt;"),
+                "{language:?}"
+            );
+            assert!(mail.html.contains("&quot;q&quot;"), "{language:?}");
+            assert!(mail.text.contains("<b>Bold</b>"), "{language:?}");
+            let long = render(
+                NotificationKind::RequestAvailable,
+                &payload(&"x".repeat(10_000)),
+                None,
+                language,
+            );
+            assert!(long.body.chars().count() < 400, "{language:?}");
+        }
     }
 
     #[test]
     fn webhook_carries_the_structured_event() {
         let p = payload("The Matrix");
-        let r = render(NotificationKind::RequestApproved, &p, None);
+        let r = render(
+            NotificationKind::RequestApproved,
+            &p,
+            None,
+            Language::English,
+        );
         let body = webhook(
             Some(NotificationKind::RequestApproved),
             Some(&p),
@@ -707,7 +1053,7 @@ mod tests {
         assert_eq!(body["event"], "request_approved");
         assert_eq!(body["data"]["title"], "The Matrix");
         assert_eq!(body["data"]["requestId"], 7);
-        let test = webhook(None, None, &test_message(None), "t");
+        let test = webhook(None, None, &test_message(None, Language::English), "t");
         assert_eq!(test["event"], "test");
     }
 }

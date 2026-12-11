@@ -13,6 +13,7 @@ pub mod follows;
 pub mod inventory;
 pub mod jobs;
 pub mod journey;
+pub mod language;
 pub mod libraries;
 pub mod library;
 pub mod members;

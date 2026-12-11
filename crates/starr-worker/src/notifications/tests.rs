@@ -584,3 +584,147 @@ async fn held_acquisitions_notify_no_failure() {
         .collect();
     assert_eq!(mine, vec![NotificationKind::RequestApproved]);
 }
+
+impl Env {
+    async fn admin(&self, language: &str) -> i64 {
+        let id = self
+            .db
+            .create_first_admin(
+                &starr_db::auth::NewAdmin {
+                    username: "root",
+                    display_name: "Root",
+                    password_hash: "$argon2id$dummy",
+                },
+                Utc::now(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        self.db
+            .set_ui_language(starr_core::auth::SubjectKind::Admin, id, language)
+            .await
+            .unwrap();
+        id
+    }
+
+    async fn member_language(&self, language: &str) {
+        sqlx::query("UPDATE member SET language = ? WHERE id = ?")
+            .bind(language)
+            .bind(self.mia)
+            .execute(self.db.pool())
+            .await
+            .unwrap();
+    }
+}
+
+/// A member's email speaks the member's UI language; a stored language
+/// Starr no longer ships falls back to English.
+#[tokio::test]
+async fn member_emails_speak_the_members_language() {
+    for (language, subject) in [
+        ("de", "Subject: Starr =?utf-8?b?wrc=?= Anfrage freigegeben"),
+        ("en", "Subject: Starr =?utf-8?b?wrc=?= Request approved"),
+        ("xx", "Subject: Starr =?utf-8?b?wrc=?= Request approved"),
+    ] {
+        let env = Env::new().await;
+        let smtp = FakeSmtp::start().await;
+        env.smtp_channel(&smtp, SMTP_PASSWORD, None).await;
+        env.db
+            .set_email_preferences(env.mia, &[NotificationKind::RequestApproved])
+            .await
+            .unwrap();
+        env.member_language(language).await;
+        env.request_and_approve().await;
+        assert_eq!(env.run().await.failed(), 0);
+        let messages = smtp.messages();
+        assert_eq!(messages.len(), 1, "{language}");
+        assert!(messages[0].contains(subject), "{language}: {}", messages[0]);
+    }
+}
+
+/// Admin emails speak the admins' language; Discord stays English.
+#[tokio::test]
+async fn admin_emails_speak_the_admins_language_and_discord_stays_english() {
+    for (language, subject) in [
+        (
+            "de",
+            "Subject: Starr =?utf-8?b?wrc=?= Wartet auf dich: Freigabe",
+        ),
+        ("en", "Subject: Starr =?utf-8?b?wrc=?= Needs you: approval"),
+    ] {
+        let env = Env::new().await;
+        env.admin(language).await;
+        // A German member changes nothing for the admins.
+        env.member_language("de").await;
+        let smtp = FakeSmtp::start().await;
+        env.smtp_channel(&smtp, SMTP_PASSWORD, Some("ops@example.org"))
+            .await;
+        let discord = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&discord)
+            .await;
+        env.channel(
+            ChannelKind::Discord,
+            "ops",
+            json!({ "host": "discord" }),
+            Some(&format!("{}/api/webhooks/1/{HOOK_TOKEN}", discord.uri())),
+        )
+        .await;
+        env.request_and_approve().await;
+        assert_eq!(env.run().await.failed(), 0);
+        let messages = smtp.messages();
+        assert_eq!(messages.len(), 1, "{language}");
+        assert!(messages[0].contains("To: ops@example.org"));
+        assert!(messages[0].contains(subject), "{language}: {}", messages[0]);
+        let received = discord.received_requests().await.unwrap();
+        let body: Value = serde_json::from_slice(&received[0].body).unwrap();
+        let description = body["embeds"][0]["description"].as_str().unwrap();
+        assert!(description.starts_with("mia asked for"), "{description}");
+    }
+}
+
+/// Admins who chose different languages share an address: English.
+#[tokio::test]
+async fn admins_with_different_languages_get_english() {
+    let env = Env::new().await;
+    env.admin("de").await;
+    sqlx::query(
+        "INSERT INTO admin_account (username, display_name, password_hash, language, created_at)
+         VALUES ('ops', 'Ops', 'x', 'en', '2026-11-01T12:00:00.000Z')",
+    )
+    .execute(env.db.pool())
+    .await
+    .unwrap();
+    let smtp = FakeSmtp::start().await;
+    env.smtp_channel(&smtp, SMTP_PASSWORD, Some("ops@example.org"))
+        .await;
+    env.request_and_approve().await;
+    assert_eq!(env.run().await.failed(), 0);
+    let messages = smtp.messages();
+    assert!(messages[0].contains("Subject: Starr =?utf-8?b?wrc=?= Needs you: approval"));
+}
+
+/// The test email speaks the language of the admin who pressed the button.
+#[tokio::test]
+async fn the_test_email_speaks_the_asking_admins_language() {
+    let env = Env::new().await;
+    let admin = env.admin("de").await;
+    let smtp = FakeSmtp::start().await;
+    let channel = env.smtp_channel(&smtp, SMTP_PASSWORD, None).await;
+    for payload in [
+        json!({ "testChannelId": channel, "adminId": admin }),
+        // Queued by an older release, or the admin is gone: English.
+        json!({ "testChannelId": channel }),
+        json!({ "testChannelId": channel, "adminId": 999 }),
+    ] {
+        let report = deliver(&env.ctx(payload), &env.key, Some(&public()))
+            .await
+            .unwrap();
+        assert!(matches!(report.expectation(), Expectation::Met(_)));
+    }
+    let messages = smtp.messages();
+    assert!(messages[0].contains("Subject: Starr =?utf-8?b?wrc=?= Test von Starr"));
+    assert!(messages[1].contains("Test from Starr"));
+    assert!(messages[2].contains("Test from Starr"));
+}

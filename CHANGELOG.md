@@ -5,7 +5,7 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 ## Unreleased
 
 ### Added
-- Starr speaks German: each member and admin picks their language under their account settings (Profile → Account; admins under Security), and the page switches at once. Before signing in, Starr follows the browser. Emails are still English for now. The German strings load only for people who use them.
+- Starr speaks German: each member and admin picks their language under their account settings (Profile → Account; admins under Security), and the page switches at once. Before signing in, Starr follows the browser. Notification emails arrive in the recipient's language: members get theirs in their own, a test email in the language of the admin who sent it, and emails to the admin address in the admins' language when all active admins chose the same one (otherwise English). Discord and webhooks stay English. The German strings load only for people who use them.
 - Groundwork for more UI languages: each member and admin has a UI language saved with their account, and before sign-in Starr follows the browser's language. API: `GET /api/v1/auth/me` and `GET /api/v1/me` return `language`; `PATCH /api/v1/me` (now also without `displayName`) and the new `PATCH /api/v1/admin/me` change it, and `POST /api/v1/invitations/{token}/accept` takes the language the invitation page was shown in. Languages the UI does not ship are rejected with `validation.language`.
 
 ## 0.7.0 — 2026-12-10 · Faster music

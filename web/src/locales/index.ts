@@ -24,7 +24,7 @@ export interface UiLanguage {
 /**
  * The languages the UI ships, and the only ones a person can pick. A language is listed here only
  * once every string is translated (a test compares each with English). The server keeps the same
- * list (`UI_LANGUAGES` in `crates/starr-server/src/api/common.rs`); add a language to both in the
+ * list (`Language` in `crates/starr-core/src/language.rs`); add a language to both in the
  * same change.
  */
 export const languages: readonly UiLanguage[] = [
