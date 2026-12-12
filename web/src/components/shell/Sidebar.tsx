@@ -165,9 +165,7 @@ export function SidebarNav({
                 <p
                   id={headingId}
                   className={cn(
-                    rail
-                      ? 'sr-only'
-                      : 'type-data px-3 pt-4 pb-1.5 text-xs tracking-wide text-text-3 uppercase',
+                    rail ? 'sr-only' : 'type-label px-3 pt-4 pb-1.5 text-xs text-text-3',
                   )}
                 >
                   {t(group.heading as 'nav.discover')}
@@ -293,7 +291,7 @@ export function Sidebar({
               <TooltipContent side="right" sideOffset={10}>
                 {toggleLabel}
                 {shortcuts && (
-                  <kbd className="type-data ml-2 rounded-[4px] border border-line px-1 text-xs text-text-2">
+                  <kbd className="ml-2 rounded-[4px] border border-line px-1 text-xs text-text-2">
                     [
                   </kbd>
                 )}

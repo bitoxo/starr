@@ -119,7 +119,7 @@ function AcceptInviteForm({
             {presetUsername && (
               <>
                 <dt className="text-text-3">{t('invite.presetUsername')}</dt>
-                <dd className="type-data text-text">{presetUsername}</dd>
+                <dd className="text-text">{presetUsername}</dd>
               </>
             )}
             {presetEmail && (

@@ -7,7 +7,7 @@ import { formatNumber, formatSeconds, formatTrackLength } from '@/lib/format'
 
 /**
  * An album's tracklist (A7): disc headings when there are several, position, title, the track's
- * artist where it differs, length in Geist Mono, and the total running time. It is the tracklist of
+ * artist where it differs, length in tabular figures, and the total running time. It is the tracklist of
  * the release the track count is of; with several releases the view says which.
  */
 export function Tracklist({ album }: { album: AlbumDetails }) {
@@ -33,7 +33,7 @@ export function Tracklist({ album }: { album: AlbumDetails }) {
       {list.map((disc) => (
         <div key={disc.disc} className="flex flex-col">
           {list.length > 1 && (
-            <h4 className="type-data mb-1 border-b border-line px-3 pb-2 text-xs tracking-wide text-text-3 uppercase">
+            <h4 className="type-label mb-1 border-b border-line px-3 pb-2 text-xs text-text-3">
               {disc.title
                 ? t('detail.tracks.discTitled', { number: disc.disc, title: disc.title })
                 : t('detail.tracks.disc', { number: disc.disc })}

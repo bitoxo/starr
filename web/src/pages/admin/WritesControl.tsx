@@ -226,7 +226,7 @@ export function ResumeWritesDialog({
                     key={`stop-${title.title}-${title.year}-${title.season}`}
                     className="flex items-baseline gap-2 truncate"
                   >
-                    <span className="type-data shrink-0 text-xs text-text-3 uppercase">
+                    <span className="type-label shrink-0 text-xs text-text-3">
                       {t('writes.stopLine')}
                     </span>
                     <span className="truncate">{heldLabel(title)}</span>

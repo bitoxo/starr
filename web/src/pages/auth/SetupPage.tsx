@@ -85,7 +85,7 @@ export default function SetupPage() {
           error={errors.setupToken?.message}
           autoComplete="off"
           spellCheck={false}
-          className="type-data"
+          className="type-code"
           {...register('setupToken')}
         />
         <FormField

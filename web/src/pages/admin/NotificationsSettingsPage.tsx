@@ -602,11 +602,11 @@ function WebhookRow({ channel, onDirty }: { channel: Channel; onDirty: DirtyRepo
         <div className="flex min-w-48 flex-1 flex-col gap-0.5">
           <span className="flex items-center gap-2">
             <span className="truncate font-medium text-text">{channel.name}</span>
-            <span className="type-data shrink-0 rounded-full border border-line px-2 text-xs whitespace-nowrap text-text-2">
+            <span className="shrink-0 rounded-full border border-line px-2 text-xs whitespace-nowrap text-text-2">
               {t(`notificationSettings.hooks.kind.${channel.kind as 'discord' | 'webhook'}`)}
             </span>
           </span>
-          {channel.host && <span className="type-data text-sm text-text-3">{channel.host}</span>}
+          {channel.host && <span className="text-sm text-text-3">{channel.host}</span>}
         </div>
         <SendSwitch
           label={t('notificationSettings.hooks.enabled', { name: channel.name })}

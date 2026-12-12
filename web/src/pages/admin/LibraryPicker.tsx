@@ -59,7 +59,7 @@ export function RoleLibraries({
                 <LibraryIcon aria-hidden className="size-3.5 text-text-3" />
                 {l.name ?? (
                   <span className="text-text-3">
-                    {t('categories.libraries.gone')} <span className="type-data">{l.id}</span>
+                    {t('categories.libraries.gone')} {l.id}
                   </span>
                 )}
               </li>
@@ -217,7 +217,7 @@ function LibraryDialog({
                     />
                     <label htmlFor={id} className="flex flex-col leading-tight text-text-3">
                       <span>{t('categories.libraries.gone')}</span>
-                      <span className="type-data text-sm">{m.id}</span>
+                      <span className="text-sm">{m.id}</span>
                     </label>
                   </li>
                 )

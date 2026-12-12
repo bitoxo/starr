@@ -256,19 +256,17 @@ function Inventory({ service, inventory }: { service: Service; inventory: Accoun
                   <AccountState account={account} />
                 </div>
                 <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
-                  <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
+                  <dt className="type-label text-xs text-text-3">
                     {t('accounts.columns.libraries')}
                   </dt>
                   <dd className="type-data text-text-2">
                     <Libraries account={account} />
                   </dd>
-                  <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
-                    {t('accounts.columns.linked')}
-                  </dt>
+                  <dt className="type-label text-xs text-text-3">{t('accounts.columns.linked')}</dt>
                   <dd>
                     <Suggestion account={account} />
                   </dd>
-                  <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
+                  <dt className="type-label text-xs text-text-3">
                     {t('accounts.columns.lastSeen')}
                   </dt>
                   <dd className="type-data text-text-2">
@@ -281,7 +279,7 @@ function Inventory({ service, inventory }: { service: Service; inventory: Accoun
           <div className="relative hidden overflow-x-auto rounded-panel border border-line bg-night-1 md:block">
             <table className="w-full border-separate border-spacing-0 min-w-[48rem] text-left text-base">
               <thead>
-                <tr className="type-data text-xs tracking-wide text-text-3 uppercase [&>th]:border-b [&>th]:border-line">
+                <tr className="type-label text-xs text-text-3 [&>th]:border-b [&>th]:border-line">
                   <th className="px-4 py-3 font-medium">{t('accounts.columns.name')}</th>
                   <th className="px-4 py-3 font-medium">{t('accounts.columns.state')}</th>
                   <th className="px-4 py-3 font-medium">{t('accounts.columns.libraries')}</th>

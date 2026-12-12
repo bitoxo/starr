@@ -99,7 +99,7 @@ function LazyDetailView() {
 function AdminTag() {
   const { t } = useTranslation()
   return (
-    <span className="type-data rounded-full border border-line px-2 py-0.5 text-xs text-text-2">
+    <span className="rounded-full border border-line px-2 py-0.5 text-xs text-text-2">
       {t('account.roleAdmin')}
     </span>
   )

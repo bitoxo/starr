@@ -109,7 +109,7 @@ function Detail({ member }: { member: MemberDetail }) {
           <Section title={t('memberDetail.profile')}>
             <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-base">
               <dt className="text-text-3">{t('memberDetail.username')}</dt>
-              <dd className="type-data text-text">{member.username}</dd>
+              <dd className="text-text">{member.username}</dd>
               <dt className="text-text-3">{t('memberDetail.email')}</dt>
               <dd className="text-text">{member.email ?? t('memberDetail.noEmail')}</dd>
               <dt className="text-text-3">{t('memberDetail.displayName')}</dt>

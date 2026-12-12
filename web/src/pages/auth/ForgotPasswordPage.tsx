@@ -31,7 +31,7 @@ export default function ForgotPasswordPage() {
       </section>
       <div className="flex flex-col gap-2 rounded-card border border-line bg-night-1 px-4 py-3 text-sm text-text-2">
         <p>{t('forgot.admins')}</p>
-        <code className="type-data break-all text-text">starr admin recover &lt;username&gt;</code>
+        <code className="break-all text-text">starr admin recover &lt;username&gt;</code>
       </div>
       <Button asChild variant="primary" className="self-start">
         <Link to="/login">{t('forgot.back')}</Link>

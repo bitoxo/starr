@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Changed
+- The web UI no longer uses a monospace font: years, runtimes, dates, counters, usernames, URLs and codes are set in the same typeface as the text around them, with numbers that still line up in tables and lists. Column headers and small labels stay uppercase, slightly bolder and more widely spaced. The UI loads one font less.
+
 ## 0.9.0 — 2026-12-12 · Quotas and labels
 
 For admins: you can now give each category a request quota (a number of new movies, seasons, albums, scenes or podcasts per rolling number of days), with exceptions per member. Over the quota nobody is blocked: the request waits for your approval instead of going through on its own, Needs you says "Over quota", and members see their allowance before they ask. Quotas start unlimited, so nothing changes until you set one. Music gains labels: label pages, links from albums, and label follows that request a label's new albums (at most 10 a week per follow, adjustable). Albums that MusicBrainz knows before Lidarr's metadata does no longer fail: Starr retries daily for up to 30 days. Additive database migrations; 0.8.0 still runs on the same data if you need to roll back.

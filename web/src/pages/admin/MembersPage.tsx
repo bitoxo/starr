@@ -90,7 +90,7 @@ export default function MembersPage() {
           className="flex flex-col rounded-control leading-tight"
         >
           <span className="font-medium text-text hover:underline">{m.displayName}</span>
-          <span className="type-data text-sm text-text-3">
+          <span className="text-sm text-text-3">
             {m.username}
             {m.email ? ` · ${m.email}` : ''}
           </span>
