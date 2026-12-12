@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { z } from 'zod'
 
-import { isDeezerId } from '@/api/categories'
+import { DEEZER_TERMS, isDeezerId } from '@/api/categories'
 import { type TitleCard, uniqueCards, useDiscoverCategories, useSearch } from '@/api/discover'
 import { Button } from '@/components/ui/button'
 import { useApiErrorMessage } from '@/api/errors'
@@ -269,15 +269,12 @@ export default function SearchPage() {
   )
 }
 
-/** Deezer's terms of use; linked wherever its results show. */
-const DEEZER_TERMS = 'https://developers.deezer.com/termsofuse'
-
 /** "Results from Deezer · Terms" under results that came from Deezer. */
 function DeezerCredit() {
   const { t } = useTranslation('member')
   return (
     <p className="mt-10 text-sm text-text-3">
-      {t('search.credit', { source: 'Deezer' })} ·{' '}
+      {t('search.credit', { source: 'Deezer' })}{' '}
       <a
         href={DEEZER_TERMS}
         target="_blank"

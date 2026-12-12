@@ -17,7 +17,7 @@
 //! or `artist:<md5>`, see `starr_adapter_deezer::images`) are forwarded
 //! and **never stored**: no disk tree, `private, no-store` without `ETag`
 //! (Deezer's terms allow no local copies), only from Deezer's one image
-//! host, only while a Deezer service exists, and only when the bytes are a
+//! host, only while Deezer is a music catalog, and only when the bytes are a
 //! JPEG, PNG or WebP image.
 //!
 //! The private category's source `stashdb` (`ref` is a `StashDB` image id)
@@ -253,7 +253,7 @@ fn not_modified_response(etag: &str) -> Response {
 /// own validator. Prefers WebP when the browser accepts it.
 #[utoipa::path(get, path = "/api/v1/images/{source}/{size}/{ref}", tag = "images",
     params(
-        ("source" = String, Path, description = "Image source: `tmdb`, `caa` (Cover Art Archive), `itunes` (podcast artwork from Apple's CDN), `deezer` (Deezer's covers and artist pictures, forwarded and never stored: `Cache-Control: private, no-store`, no `ETag`; only while a Deezer service exists) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`)"),
+        ("source" = String, Path, description = "Image source: `tmdb`, `caa` (Cover Art Archive), `itunes` (podcast artwork from Apple's CDN), `deezer` (Deezer's covers and artist pictures, forwarded and never stored: `Cache-Control: private, no-store`, no `ETag`; only while Deezer is a music catalog) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`)"),
         ("size" = String, Path, description = "Image size of the source; TMDB: from its configuration, e.g. `w500`; CAA and iTunes: `250`, `500` or `1200`; Deezer: `250`, `500` or `1000`; StashDB: `300`, `600` or `1280`"),
         ("ref" = String, Path, description = "Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; iTunes: the artwork reference of a podcast's `poster` (after `itunes:`); Deezer: `cover:<md5>` or `artist:<md5>` (a `poster` or `cover` after `deezer:`); StashDB: image UUID in lower case"),
     ),
@@ -261,7 +261,7 @@ fn not_modified_response(etag: &str) -> Response {
         (status = 200, description = "The image (`image/webp`, `image/jpeg` or `image/png`)", content_type = "image/*"),
         (status = 304, description = "Not modified (`If-None-Match`)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
-        (status = 404, description = "`images.not_found`: unknown source, the source has no such image (an album without a cover), a private image the session may not see, or a Deezer image without a Deezer service", body = ErrorBody),
+        (status = 404, description = "`images.not_found`: unknown source, the source has no such image (an album without a cover), a private image the session may not see, or a Deezer image while Deezer is no music catalog", body = ErrorBody),
         (status = 422, description = "`validation.image_path`: size or reference not valid", body = ErrorBody),
         (status = 503, description = "`images.unavailable` (proxy not configured) or `images.upstream_unavailable` (source unreachable or asking Starr to slow down)", body = ErrorBody),
     ))]
@@ -418,20 +418,18 @@ fn private_no_store(mut res: Response) -> Response {
 
 /// A Deezer cover or artist picture, forwarded and never stored: no disk
 /// tree, no `ETag`, `private, no-store` (set by the caller). Validated
-/// before anything else; only while a Deezer service exists; the body must
+/// before anything else; only while Deezer is a music catalog; the body must
 /// be a JPEG, PNG or WebP image by its first bytes, whatever its
 /// `Content-Type` says.
 async fn deezer_image(state: &AppState, size: &str, reference: &str) -> Result<Response, ApiError> {
     if !deezer::valid_size(size) || !deezer::valid_ref(reference) {
         return Err(ApiError::Validation("validation.image_path"));
     }
-    let has_deezer = state
-        .db
-        .list_services()
-        .await?
-        .iter()
-        .any(|s| s.adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id);
-    if !has_deezer {
+    // As for search and the Deezer views: only while Deezer is a music
+    // catalog (one query over the music roles).
+    let deezer_role =
+        super::categories::music_catalog(state, starr_adapter_deezer::DESCRIPTOR.type_id).await?;
+    if deezer_role.is_none() {
         return Err(ApiError::NotFound("images.not_found"));
     }
     let proxy = state

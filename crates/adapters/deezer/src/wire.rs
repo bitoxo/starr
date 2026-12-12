@@ -50,6 +50,8 @@ pub(crate) struct ListWire<T: DeserializeOwned> {
 /// An artist (search result, `GET /artist/{id}`, an album's artist).
 #[derive(Debug, Deserialize)]
 pub(crate) struct ArtistWire {
+    /// 0 when missing: such an artist is no entry and no album's artist.
+    #[serde(default)]
     pub(crate) id: u64,
     #[serde(default)]
     pub(crate) name: Option<String>,

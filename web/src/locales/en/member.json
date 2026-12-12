@@ -284,7 +284,7 @@
     "filteredEmptyTitle_podcasts": "No podcasts for “{{query}}”",
     "filteredEmptyMore": "Nothing in this category among the results loaded so far.",
     "loadMore": "Load more results",
-    "credit": "Results from {{source}}",
+    "credit": "Results from {{source}} ·",
     "terms": "Terms"
   },
   "music": {

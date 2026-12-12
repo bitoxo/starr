@@ -10277,7 +10277,7 @@ export interface operations {
       query?: never
       header?: never
       path: {
-        /** @description Image source: `tmdb`, `caa` (Cover Art Archive), `itunes` (podcast artwork from Apple's CDN), `deezer` (Deezer's covers and artist pictures, forwarded and never stored: `Cache-Control: private, no-store`, no `ETag`; only while a Deezer service exists) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`) */
+        /** @description Image source: `tmdb`, `caa` (Cover Art Archive), `itunes` (podcast artwork from Apple's CDN), `deezer` (Deezer's covers and artist pictures, forwarded and never stored: `Cache-Control: private, no-store`, no `ETag`; only while Deezer is a music catalog) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`) */
         source: string
         /** @description Image size of the source; TMDB: from its configuration, e.g. `w500`; CAA and iTunes: `250`, `500` or `1200`; Deezer: `250`, `500` or `1000`; StashDB: `300`, `600` or `1280` */
         size: string
@@ -10313,7 +10313,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `images.not_found`: unknown source, the source has no such image (an album without a cover), a private image the session may not see, or a Deezer image without a Deezer service */
+      /** @description `images.not_found`: unknown source, the source has no such image (an album without a cover), a private image the session may not see, or a Deezer image while Deezer is no music catalog */
       404: {
         headers: {
           [name: string]: unknown

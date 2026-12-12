@@ -493,9 +493,8 @@ async fn check_stashdb_key(
     }
 }
 
-/// One `StashDB` per Starr: its budget is per host, so a second
+/// One Deezer per Starr: its budget is per source IP, so a second
 /// instance would double the requests Starr sends there.
-/// Deezer's budget is per source IP too: one Deezer per Starr.
 async fn refuse_second_deezer(state: &AppState, adapter_type: &str) -> Result<(), ApiError> {
     if adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id
         && state
@@ -510,6 +509,8 @@ async fn refuse_second_deezer(state: &AppState, adapter_type: &str) -> Result<()
     Ok(())
 }
 
+/// One `StashDB` per Starr: its budget is per host, so a second
+/// instance would double the requests Starr sends there.
 async fn refuse_second_stashdb(state: &AppState, adapter_type: &str) -> Result<(), ApiError> {
     if adapter_type == starr_adapter_stashdb::DESCRIPTOR.type_id
         && state

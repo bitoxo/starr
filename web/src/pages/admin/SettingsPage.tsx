@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
+import { DEEZER_TERMS } from '@/api/categories'
 import { api } from '@/api/client'
 import tmdbLogo from '@/assets/tmdb-logo.svg'
 import { PageHeader } from '@/components/AppShell'
@@ -56,7 +57,6 @@ export default function SettingsPage() {
 
 const CC0 = 'https://creativecommons.org/publicdomain/zero/1.0/'
 const CC_BY_NC_SA = 'https://creativecommons.org/licenses/by-nc-sa/3.0/'
-const DEEZER_TERMS = 'https://developers.deezer.com/termsofuse'
 
 function Licence({ href, children }: { href: string; children: string }) {
   return (

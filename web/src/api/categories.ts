@@ -320,6 +320,9 @@ export function coverImage(ref: string, size: CoverSize) {
   return `/api/v1/images/caa/${size}/${ref}`
 }
 
+/** Deezer's API terms, linked wherever its results show. */
+export const DEEZER_TERMS = 'https://developers.deezer.com/termsofuse'
+
 /** Whether a title id is one of Deezer's (`deezer:<id>`): shown read-only, never requested. */
 export function isDeezerId(id: string): boolean {
   return /^deezer:[1-9][0-9]*$/.test(id)

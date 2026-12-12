@@ -16,9 +16,6 @@
 //! object [`AdapterError::Transient`]. A refusal (403, a bot challenge) is
 //! [`AdapterError::Rejected`]: Starr sends its own User-Agent, keeps no
 //! cookies and never imitates a browser, and rather accepts being blocked.
-//!
-//! Facts used here and their evidence: `docs/concept/capabilities.md`,
-//! "Deezer".
 
 pub mod images;
 mod wire;
@@ -271,10 +268,14 @@ impl Deezer {
                 kind: MediaKind::Artist,
                 id: item_id(a.id),
             });
-        let entry = wire
+        let mut entry = wire
             .into_entry()
             .ok_or_else(|| AdapterError::Unknown(format!("album {id} without a title")))?;
-        let genres = entry.album.as_ref().map_or_default(|a| a.genres.clone());
+        // The details carry the genres (as `MusicBrainz`'s do), not the facts.
+        let genres = entry
+            .album
+            .as_mut()
+            .map_or_default(|a| std::mem::take(&mut a.genres));
         Ok(DeezerAlbum {
             details: details(entry, genres, Vec::new()),
             artist,

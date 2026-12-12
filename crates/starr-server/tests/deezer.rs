@@ -395,6 +395,31 @@ async fn musicbrainz_answers_when_deezer_fails() {
     }
 }
 
+/// Deezer failing on a later page ends its artists and albums there:
+/// `MusicBrainz`'s page 2 would follow a page 1 the member never saw.
+#[tokio::test]
+async fn a_later_deezer_page_that_fails_ends_artists_and_albums() {
+    let (m, deezer, _) = both().await;
+    Mock::given(path("/search/album"))
+        .and(query_param("index", "25"))
+        .respond_with(ok("error_quota.json"))
+        .with_priority(1)
+        .mount(&deezer)
+        .await;
+    let mb_before = paths(&m.mb).await.len();
+    let res = m
+        .mia(get("/api/v1/search?query=ok%20computer&page=2"))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let ids: Vec<String> = summary(&res).into_iter().map(|(_, i, _)| i).collect();
+    assert!(ids.iter().all(|i| !i.starts_with("deezer:")), "{ids:?}");
+    let mb_paths = paths(&m.mb).await;
+    assert!(
+        mb_paths[mb_before..].iter().all(|p| p == "/ws/2/label"),
+        "{mb_paths:?}"
+    );
+}
+
 /// Without Deezer nothing changes: `MusicBrainz` searches everything.
 #[tokio::test]
 async fn without_deezer_musicbrainz_searches_everything() {
@@ -693,6 +718,13 @@ async fn deezer_covers_need_deezer() {
     );
     m.env.app.state = m.env.app.state.clone().with_images(proxy);
     m.env.app.router = app(m.env.app.state.clone());
+    let res = m
+        .mia(get(&format!("/api/v1/images/deezer/500/cover:{MD5}")))
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    // A Deezer service that is no music catalog serves nothing either.
+    let deezer = fake_deezer().await;
+    add_deezer(&m, &deezer.uri()).await;
     let res = m
         .mia(get(&format!("/api/v1/images/deezer/500/cover:{MD5}")))
         .await;

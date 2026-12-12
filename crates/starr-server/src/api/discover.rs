@@ -1203,7 +1203,7 @@ async fn search_plans(
             }
         };
         if music_catalog == Some(catalog_id)
-            && let Some(deezer) = deezer_search(state, &catalog, &kinds).await?
+            && let Some(deezer) = deezer_search(state, &catalog, &kinds).await
         {
             // Deezer searches artists and albums first; MusicBrainz searches
             // them only when Deezer fails, and labels beside it.
@@ -1234,8 +1234,8 @@ async fn search_plans(
 
 impl SearchPlan {
     /// Search `text` (page `page`), with genre names for the cards read
-    /// beside it; when it fails and there is a fallback, the fallback
-    /// searches instead.
+    /// beside it; when it fails on the first page and there is a fallback,
+    /// the fallback searches instead (on later pages the results end).
     async fn run(
         self,
         text: &str,
@@ -1251,9 +1251,15 @@ impl SearchPlan {
         let (result, genres) =
             tokio::join!(self.catalog.search(&query), genre_names(&self.catalog));
         match (result, &self.fallback) {
-            (Err(err), Some(fallback)) => {
+            (Err(err), Some(fallback)) if page == 1 => {
                 tracing::warn!(error = %err, "the Deezer search failed; MusicBrainz answers");
                 tokio::join!(fallback.search(&query), genre_names(fallback))
+            }
+            // A later page: MusicBrainz's would follow a first page the
+            // member never saw, so Deezer's results end here.
+            (Err(err), Some(_)) => {
+                tracing::warn!(error = %err, page, "the Deezer search failed on a later page");
+                (Ok(Page::end()), genres)
             }
             (result, _) => (result, genres),
         }
@@ -1279,22 +1285,30 @@ async fn deezer_search(
     state: &AppState,
     catalog: &AnyCatalog,
     kinds: &[MediaKind],
-) -> Result<Option<AnyCatalog>, ApiError> {
+) -> Option<AnyCatalog> {
     if !matches!(catalog, AnyCatalog::MusicBrainz(_))
         || !kinds.iter().any(|k| DEEZER_KINDS.contains(k))
     {
-        return Ok(None);
+        return None;
     }
-    let Some(role) =
-        super::categories::music_catalog(state, starr_adapter_deezer::DESCRIPTOR.type_id).await?
-    else {
-        return Ok(None);
+    let role = match super::categories::music_catalog(
+        state,
+        starr_adapter_deezer::DESCRIPTOR.type_id,
+    )
+    .await
+    {
+        Ok(Some(role)) => role,
+        Ok(None) => return None,
+        Err(err) => {
+            tracing::warn!(error = ?err, "Deezer's role could not be read; MusicBrainz searches music");
+            return None;
+        }
     };
     match open_catalog(state, role.service_instance_id).await {
-        Ok(deezer) => Ok(Some(deezer)),
+        Ok(deezer) => Some(deezer),
         Err(err) => {
             tracing::warn!(error = ?err, "Deezer cannot be opened; MusicBrainz searches music");
-            Ok(None)
+            None
         }
     }
 }

@@ -442,6 +442,7 @@ async fn deezer_catalog(
 async fn deezer_album(state: &AppState, member_id: i64, id: u64) -> Result<AlbumDetails, ApiError> {
     let (_, deezer) = deezer_catalog(state, member_id).await?;
     let found = deezer.album(id).await.map_err(|e| adapter_error(&e))?;
+    let genres = found.details.genres.into_iter().map(|g| g.name).collect();
     let entry = found.details.entry;
     let album = entry.album.unwrap_or_default();
     Ok(AlbumDetails {
@@ -466,7 +467,7 @@ async fn deezer_album(state: &AppState, member_id: i64, id: u64) -> Result<Album
         tracklist_release: None,
         label: album.label,
         label_id: None,
-        genres: album.genres,
+        genres,
         attributions: vec![Attribution::deezer()],
     })
 }

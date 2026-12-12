@@ -425,7 +425,8 @@ impl Database {
     /// ([`DbError::SourceTaken`]; switch with [`Database::replace_source`]),
     /// for a role the instance already has ([`DbError::RoleTaken`]) and for
     /// an unknown instance ([`DbError::ServiceMissing`]). The first catalog
-    /// of a category becomes its default.
+    /// of a category becomes its default, unless it is Deezer (then the
+    /// next catalog that is not).
     pub async fn add_role(
         &self,
         new: &NewRole<'_>,
@@ -439,7 +440,10 @@ impl Database {
             "INSERT INTO service_role (category, kind, service_instance_id, is_default, created_at, updated_at)
              VALUES (?1, ?2, ?3,
                      ?2 = 'catalog' AND NOT EXISTS (
-                         SELECT 1 FROM service_role WHERE category = ?1 AND kind = 'catalog'),
+                         SELECT 1 FROM service_role
+                         WHERE category = ?1 AND kind = 'catalog' AND is_default = 1)
+                     AND NOT EXISTS (
+                         SELECT 1 FROM service_instance WHERE id = ?3 AND adapter_type = ?5),
                      ?4, ?4)
              RETURNING id",
         )
@@ -447,6 +451,7 @@ impl Database {
         .bind(new.kind.as_str())
         .bind(new.service_instance_id)
         .bind(ts(now))
+        .bind(NEVER_DEFAULT)
         .fetch_one(&mut *tx)
         .await
         .map_err(role_conflict)?;
@@ -745,18 +750,25 @@ async fn restore_source_settings(
 /// Keep "exactly one default catalog while any catalog exists": after a
 /// removal (also by deleting the service instance) the oldest remaining
 /// catalog takes over.
+/// The catalog type that never becomes a default: Deezer only searches
+/// beside the category's default (`MusicBrainz`), whose IDs requests take.
+const NEVER_DEFAULT: &str = "deezer";
+
 async fn promote_oldest_catalog(
     tx: &mut sqlx::SqliteConnection,
     category: Category,
 ) -> Result<(), DbError> {
     sqlx::query(
         "UPDATE service_role SET is_default = 1 WHERE id = (
-             SELECT id FROM service_role WHERE category = ?1 AND kind = 'catalog'
-             ORDER BY created_at, id LIMIT 1)
+             SELECT r.id FROM service_role r
+             JOIN service_instance s ON s.id = r.service_instance_id
+             WHERE r.category = ?1 AND r.kind = 'catalog' AND s.adapter_type <> ?2
+             ORDER BY r.created_at, r.id LIMIT 1)
          AND NOT EXISTS (
              SELECT 1 FROM service_role WHERE category = ?1 AND kind = 'catalog' AND is_default = 1)",
     )
     .bind(category.as_str())
+    .bind(NEVER_DEFAULT)
     .execute(tx)
     .await?;
     Ok(())
@@ -876,6 +888,33 @@ mod tests {
 
     const META: &[Capability] = &[Capability::Metadata];
     const REQ: &[Capability] = &[Capability::Requests];
+
+    #[tokio::test]
+    async fn deezer_never_becomes_a_default_catalog() {
+        let db = Database::open_in_memory().await.unwrap();
+        let deezer = instance(&db, "deezer", "Deezer").await;
+        let mb = instance(&db, "musicbrainz", "MusicBrainz").await;
+        // Not as the first catalog of a category...
+        let first = db
+            .add_role(
+                &role(Category::Music, RoleKind::Catalog, deezer, META),
+                t0(),
+            )
+            .await
+            .unwrap();
+        assert!(!first.is_default);
+        let later = t0() + chrono::TimeDelta::seconds(1);
+        let mb_role = db
+            .add_role(&role(Category::Music, RoleKind::Catalog, mb, META), later)
+            .await
+            .unwrap();
+        assert!(mb_role.is_default);
+        // ...nor as the oldest one left when the default goes.
+        db.remove_role(mb_role.id).await.unwrap().unwrap();
+        assert_eq!(db.default_catalog(Category::Music).await.unwrap(), None);
+        assert!(db.delete_service(mb, t0()).await.unwrap());
+        assert_eq!(db.default_catalog(Category::Music).await.unwrap(), None);
+    }
 
     #[tokio::test]
     async fn source_settings_are_kept_per_instance_for_re_adding() {
