@@ -603,3 +603,55 @@ async fn the_migration_marks_earlier_attachments() {
     expected[7].2 = false;
     assert_eq!(marked().await, expected);
 }
+
+#[tokio::test]
+async fn only_members_still_here_get_an_override() {
+    let f = fixture().await;
+    let own = QuotaOverride::Limited(q(2, 7));
+    // Unknown: nothing written, no foreign key error.
+    assert!(
+        !f.db
+            .set_member_quota(9999, Category::Movies, own, t0())
+            .await
+            .unwrap()
+    );
+    let (rows,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM entitlement WHERE member_id = 9999")
+        .fetch_one(f.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(rows, 0);
+
+    // Retired (deletion pending) and tombstoned: refused, no row created.
+    f.db.schedule_member_deletion(f.mia, "root", day(30), t0())
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM entitlement WHERE member_id = ? AND category = 'podcasts'")
+        .bind(f.mia)
+        .execute(f.db.pool())
+        .await
+        .unwrap();
+    assert!(
+        !f.db
+            .set_member_quota(f.mia, Category::Podcasts, own, t0())
+            .await
+            .unwrap()
+    );
+    f.db.tombstone_due_members(day(30)).await.unwrap();
+    assert!(
+        !f.db
+            .set_member_quota(f.mia, Category::Podcasts, own, t0())
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        f.db.member_quota(f.mia, Category::Podcasts).await.unwrap(),
+        QuotaOverride::Inherit
+    );
+
+    // An active member is written.
+    assert!(
+        f.db.set_member_quota(f.noah, Category::Movies, own, t0())
+            .await
+            .unwrap()
+    );
+}

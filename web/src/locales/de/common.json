@@ -148,6 +148,7 @@
     },
     "validation": {
       "follow_cap": "Das Wochenlimit muss zwischen 1 und 100 liegen.",
+      "quota": "Ein Kontingent umfasst 1 bis 999 Anfragen in 1 bis 365 Tagen.",
       "username_invalid": "Dieser Benutzername ist nicht erlaubt.",
       "username_taken": "Dieser Benutzername ist schon vergeben.",
       "email_invalid": "Diese E-Mail-Adresse sieht nicht richtig aus.",

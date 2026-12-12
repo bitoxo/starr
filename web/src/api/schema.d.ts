@@ -907,6 +907,28 @@ export interface paths {
     patch: operations['update_category']
     trace?: never
   }
+  '/api/v1/categories/{category}/quota': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Set the category's default request quota: at most N new units per
+     *     member in a rolling window of D days, unless the member's own setting
+     *     says otherwise. Over it, a request waits for an admin; nobody is
+     *     blocked. Requests already made stay as they are.
+     */
+    put: operations['set_category_quota']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/categories/{category}/roles': {
     parameters: {
       query?: never
@@ -1664,6 +1686,27 @@ export interface paths {
      *     working; the current password keeps working until the link is used.
      */
     post: operations['reset_password']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/members/{id}/quotas/{category}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Set the member's own request quota in a category: the category's
+     *     default (`inherit`), `unlimited`, or their own N per D days
+     *     (`limited`). Requests already made stay as they are.
+     */
+    put: operations['set_member_quota']
+    post?: never
     delete?: never
     options?: never
     head?: never
@@ -3411,6 +3454,7 @@ export interface components {
       discoverReady: boolean
       enabled: boolean
       operatorStatement?: components['schemas']['OperatorStatementDto'] | null
+      quota?: components['schemas']['Quota'] | null
       /**
        * @description Catalog and source adapters exist for the category, so it can have
        *     requests. Without, it can still be switched on and get consume roles.
@@ -4419,6 +4463,8 @@ export interface components {
        * @description Since when the NSFW (`adult`) entitlement is on; absent while it is off.
        */
       adultSince?: string | null
+      /** @description The member's request quota per category with requests. */
+      quotas: components['schemas']['MemberQuotaDto'][]
       sessions: components['schemas']['SessionDto'][]
     }
     /** @description A member as admins see it. */
@@ -4452,6 +4498,20 @@ export interface components {
        *     yet: they give nothing until an admin maps libraries.
        */
       unmappedCategories: components['schemas']['Category'][]
+    }
+    /** @description A member's request quota in one category. */
+    MemberQuotaDto: {
+      category: components['schemas']['Category']
+      categoryDefault?: components['schemas']['Quota'] | null
+      mode: components['schemas']['QuotaMode']
+      /**
+       * Format: date-time
+       * @description When one more unit fits again; absent while one fits now.
+       */
+      nextFreeAt?: string | null
+      quota?: components['schemas']['Quota'] | null
+      /** @description Counted units in the window of the quota that applies (0 without one). */
+      used: number
     }
     /** @description A member, as far as a plan entry needs it. */
     MemberRef: {
@@ -5189,6 +5249,28 @@ export interface components {
       id: number
       name: string
     }
+    /**
+     * @description A request quota: at most `limit` new units (movies, seasons, albums,
+     *     scenes, podcasts) per rolling `days` days. Over it, a request waits for
+     *     an admin instead of being approved automatically.
+     */
+    Quota: {
+      /**
+       * Format: int64
+       * @description 1 to 365.
+       */
+      days: number
+      /**
+       * Format: int64
+       * @description 1 to 999.
+       */
+      limit: number
+    }
+    /**
+     * @description Which request quota a member has in a category.
+     * @enum {string}
+     */
+    QuotaMode: 'inherit' | 'unlimited' | 'limited'
     /** @description One-time recovery codes. Shown once; only hashes are stored. */
     RecoveryCodes: {
       codes: string[]
@@ -5656,6 +5738,10 @@ export interface components {
       lastSeenAt: string
       userAgent?: string | null
     }
+    /** @description The category's default request quota. */
+    SetCategoryQuota: {
+      quota: components['schemas']['Quota'] | null
+    }
     /** @description Choose the instance's content language. Unknown fields are rejected. */
     SetContentLanguage: {
       /** @description One of the offered codes. */
@@ -5679,6 +5765,11 @@ export interface components {
     /** @description Mark a library as belonging to no category, or undo that. */
     SetLibraryIgnored: {
       ignored: boolean
+    }
+    /** @description The member's own quota setting in a category. */
+    SetMemberQuota: {
+      mode: components['schemas']['QuotaMode']
+      quota?: components['schemas']['Quota'] | null
     }
     SetPasswordRequest: {
       /** Format: password */
@@ -8769,6 +8860,76 @@ export interface operations {
       }
     }
   }
+  set_category_quota: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description A category with requests */
+        category: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetCategoryQuota']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CategorySettings']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `categories.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `categories.no_request_flow` (audiobooks), `validation.quota` (1 to 999 per 1 to 365 days) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
   add_role: {
     parameters: {
       query?: never
@@ -11233,6 +11394,60 @@ export interface operations {
       }
       /** @description `member.not_active` */
       409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  set_member_quota: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: number
+        /** @description A category with requests */
+        category: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetMemberQuota']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MemberDetail']
+        }
+      }
+      /** @description `member.not_found`, `categories.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `member.retired` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `categories.no_request_flow` (audiobooks), `validation.quota` (1 to 999 per 1 to 365 days; a quota only with mode `limited`, which needs one) */
+      422: {
         headers: {
           [name: string]: unknown
         }

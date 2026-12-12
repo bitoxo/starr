@@ -81,6 +81,7 @@ change to this table in the same pull request.
 | runs (job runs)                         | Läufe                                      |                                                                                                               |
 | setup token                             | Setup-Token                                | der Token                                                                                                     |
 | entitlements                            | Berechtigungen                             | what a member may request per category                                                                        |
+| request quota                           | Anfragekontingent, Kontingent              | „5 Anfragen in 7 Tagen“; unlimited: „unbegrenzt“                                                              |
 | grace period                            | Schonfrist                                 | before a deleted member is gone for good                                                                      |
 | operator statement                      | Betreibererklärung                         | the NSFW opt-in                                                                                               |
 | root folder                             | Stammordner                                |                                                                                                               |

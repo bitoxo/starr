@@ -13,6 +13,9 @@ export type RequestMode = components['schemas']['RequestMode']
 export type Link = components['schemas']['LinkDto']
 export type SessionInfo = components['schemas']['SessionDto']
 export type Invitation = components['schemas']['InvitationDto']
+export type MemberQuota = components['schemas']['MemberQuotaDto']
+export type QuotaMode = components['schemas']['QuotaMode']
+export type Quota = components['schemas']['Quota']
 
 /** Category order everywhere in the UI (matches the server). */
 export const CATEGORIES: CategoryName[] = [
@@ -135,6 +138,29 @@ export function useSaveEntitlements(id: number) {
         }),
       ),
     onSuccess: invalidate,
+  })
+}
+
+/** The member's own request quota in one category (inherit, unlimited or their own). */
+export function useSaveMemberQuota(id: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      category,
+      mode,
+      quota,
+    }: {
+      category: CategoryName
+      mode: QuotaMode
+      quota: Quota | null
+    }) =>
+      unwrap(
+        api.PUT('/api/v1/members/{id}/quotas/{category}', {
+          params: { path: { id, category } },
+          body: { mode, quota },
+        }),
+      ),
+    onSuccess: (detail) => client.setQueryData(keys.detail(id), detail),
   })
 }
 

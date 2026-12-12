@@ -20,15 +20,18 @@ import {
   useMemberAction,
   useResetPassword,
   useSaveEntitlements,
+  useSaveMemberQuota,
   type Entitlement,
   type Link as OneTimeLink,
   type MemberDetail,
+  type MemberQuota,
 } from '@/api/members'
 import { PageHeader } from '@/components/AppShell'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { CopyLink, EntitlementsEditor, ErrorNotice, MemberStatusChip } from '@/components/members'
 import { UnsavedChangesGuard } from '@/components/UnsavedChanges'
 import { CategoryDot } from '@/components/CategoryDot'
+import { QuotaControl } from '@/components/QuotaControl'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -42,7 +45,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useElevation } from '@/lib/elevation'
-import { deviceLabel, formatDate, formatDateTime, formatRelative } from '@/lib/format'
+import { deviceLabel, formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/format'
+import { type QuotaDraft, draftSetting, quotaDraft, sameSetting } from '@/lib/quota'
 
 import { AccountNameNotes, PlanStateChip, StepList } from './AccountPlan'
 
@@ -117,6 +121,7 @@ function Detail({ member }: { member: MemberDetail }) {
             member={member}
             disabled={retired}
           />
+          <QuotasSection key={member.id} member={member} disabled={retired} />
           {!retired && <LibrariesSection memberId={member.id} />}
           <AccountsSection memberId={member.id} username={member.username} />
         </div>
@@ -239,6 +244,105 @@ function EntitlementsSection({ member, disabled }: { member: MemberDetail; disab
           }
         >
           {t('memberDetail.saveEntitlements')}
+        </Button>
+      )}
+    </Section>
+  )
+}
+
+/** The quota that applies to the member: their own, else the category's default, else none. */
+function effectiveQuota(q: MemberQuota) {
+  if (q.mode === 'limited') return q.quota ?? null
+  if (q.mode === 'inherit') return q.categoryDefault ?? null
+  return null
+}
+
+/**
+ * Request quotas per category: the category's default, unlimited, or the member's own N per D
+ * days. One Save for every changed category; under each the member's usage of the quota in force.
+ */
+function QuotasSection({ member, disabled }: { member: MemberDetail; disabled: boolean }) {
+  const { t } = useTranslation(['admin', 'common'])
+  const save = useSaveMemberQuota(member.id)
+  const errorMessage = useApiErrorMessage()
+  // Only the categories the admin edited; the others always show what is stored.
+  const [edits, setEdits] = useState<Partial<Record<string, QuotaDraft>>>({})
+  const draftOf = (q: MemberQuota) => edits[q.category] ?? quotaDraft(q.mode, q.quota)
+  const changed = member.quotas.filter((q) => !sameSetting(draftOf(q), q.mode, q.quota))
+  const valid = changed.every((q) => draftSetting(draftOf(q)) !== null)
+  const dirty = changed.length > 0
+
+  // One category at a time; a saved one drops its edit and shows what the server stored. After
+  // a failure the edits of the categories not saved stay, so nothing typed is lost.
+  const onSave = async () => {
+    try {
+      for (const q of changed) {
+        const setting = draftSetting(draftOf(q))
+        if (!setting) continue
+        await save.mutateAsync({ category: q.category, ...setting })
+        setEdits(({ [q.category]: _, ...rest }) => rest)
+      }
+      toast(t('memberDetail.quotas.saved'))
+    } catch (error) {
+      toast.error(errorMessage(error))
+    }
+  }
+
+  return (
+    <Section
+      title={t('memberDetail.quotas.title')}
+      description={t('memberDetail.quotas.description')}
+    >
+      <UnsavedChangesGuard when={dirty && !save.isPending} />
+      <ul className="flex flex-col divide-y divide-line rounded-card border border-line">
+        {member.quotas.map((q) => {
+          const name = t(`common:categories.${q.category}`)
+          const draft = draftOf(q)
+          const inForce = effectiveQuota(q)
+          return (
+            <li key={q.category} className="flex flex-col gap-2 px-4 py-3">
+              <span className="flex items-center gap-2 text-base text-text">
+                <CategoryDot category={q.category} />
+                {name}
+              </span>
+              <QuotaControl
+                value={draft}
+                onChange={(next) => setEdits((all) => ({ ...all, [q.category]: next }))}
+                label={t('memberDetail.quotas.label', { category: name })}
+                inheritLabel={
+                  q.categoryDefault
+                    ? t('memberDetail.quotas.inheritLimited', {
+                        count: q.categoryDefault.days,
+                        limit: formatNumber(q.categoryDefault.limit),
+                        days: formatNumber(q.categoryDefault.days),
+                      })
+                    : t('memberDetail.quotas.inheritUnlimited')
+                }
+                disabled={disabled}
+              />
+              {inForce && (
+                <span className="text-sm text-text-3">
+                  {t('memberDetail.quotas.used', {
+                    count: inForce.days,
+                    used: formatNumber(q.used),
+                    limit: formatNumber(inForce.limit),
+                    days: formatNumber(inForce.days),
+                  })}
+                  {q.nextFreeAt &&
+                    ` · ${t('memberDetail.quotas.nextFree', { date: formatDate(q.nextFreeAt) })}`}
+                </span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {!disabled && (
+        <Button
+          className="self-start"
+          disabled={!dirty || !valid || save.isPending}
+          onClick={() => void onSave()}
+        >
+          {t('memberDetail.quotas.save')}
         </Button>
       )}
     </Section>

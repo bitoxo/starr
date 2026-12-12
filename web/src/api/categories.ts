@@ -17,6 +17,7 @@ export type Provider = components['schemas']['ProviderDto']
 export type PreviewItem = components['schemas']['PreviewItem']
 export type SourceLists = components['schemas']['SourceListsDto']
 export type SourceSwitchPreview = components['schemas']['SourceSwitchPreview']
+export type Quota = components['schemas']['Quota']
 
 const CATEGORIES = ['categories'] as const
 
@@ -174,6 +175,18 @@ export function useSaveRelevance(category: CategoryName) {
       api.PUT('/api/v1/categories/{category}/roles/{id}/relevance', {
         params: { path: { category, id: roleId } },
         body: relevance,
+      }),
+    ),
+  )
+}
+
+/** The category's default request quota; `null` = unlimited. */
+export function useSaveCategoryQuota(category: CategoryName) {
+  return useCategoryMutation((quota: Quota | null) =>
+    unwrap(
+      api.PUT('/api/v1/categories/{category}/quota', {
+        params: { path: { category } },
+        body: { quota },
       }),
     ),
   )

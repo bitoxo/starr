@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Added
+- Admins can set request quotas: under Media → Categories → (a category) → Quota a default for every member (unlimited until set, so nothing changes on upgrade), and on a member's page their own setting per category: the category default, unlimited, or their own number of requests per 7 days, 30 days or any 1 to 365 days. A quota counts each new movie, season, album, scene or podcast a member's request starts, including requests made by their follows; joining something another member already requested is free. Over the quota nobody is blocked: the request waits for an admin's approval instead of being approved automatically. Requests already made stay as they are when a quota changes. The member page shows how much of the quota each member used. Audiobooks have no requests and no quota. API: `PUT /api/v1/categories/{category}/quota` and `PUT /api/v1/members/{id}/quotas/{category}`; category settings return `quota`, member details `quotas`; values out of range are rejected with `validation.quota`.
+
 ## 0.8.0 — 2026-12-11 · Deutsch
 
 For admins: Starr now speaks German as well as English. Each member and admin picks their UI language under their account settings (members: Profile → Account; admins: Security); before signing in, Starr follows the browser. Existing accounts stay in English until their owner switches; new members start in the language their invitation page was shown in. Notification emails follow each recipient's language. A new instance setting under Media → Categories → Movies or Series → Discover sets the language of movie and series data from TMDB (titles, overviews, posters) and of Discord messages. No database migration; 0.7.0 still runs on the same data if you need to roll back.
