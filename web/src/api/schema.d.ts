@@ -4709,7 +4709,7 @@ export interface components {
       reason?: string | null
       /**
        * @description Admin stream, about the private category while the session has not
-       *     unlocked it: title, year, seasons, reason and member are left out;
+       *     unlocked it: title, year, seasons, reason, member and quota are left out;
        *     show the neutral line ("A request in a private category was
        *     approved"). Members never get these: their private notifications
        *     are left out until they unlock.
