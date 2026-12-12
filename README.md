@@ -22,7 +22,7 @@
 </p>
 
 > [!NOTE]
-> Starr 0.9.0 is young and pre-1.0 (GPL-3.0-or-later): one maintainer, first commit in November 2026, running against my own production stack. 1.0 comes once it has run stably in real installs for a while.
+> Starr 0.9.1 is young and pre-1.0 (GPL-3.0-or-later): one maintainer, first commit in November 2026, running against my own production stack. 1.0 comes once it has run stably in real installs for a while.
 
 ![Discover in Starr: a full-width hero with this week's top 10, and rows of covers below](docs/images/discover.webp)
 
@@ -92,7 +92,7 @@ services:
 2. `docker compose up -d`, then copy the one-time `SETUP TOKEN` from `docker logs starr`.
 3. Open that address and create the first admin. The admin inbox walks you through the rest: connect services (you need a free TMDB API read access token), switch on a category, turn on TOTP, invite members.
 
-Images: `ghcr.io/bitoxo/starr:0.9.0`, `:0.9` or `:latest`. Every environment variable is in [configuration](docs/configuration.md).
+Images: `ghcr.io/bitoxo/starr:0.9.1`, `:0.9` or `:latest`. Every environment variable is in [configuration](docs/configuration.md).
 
 ## Running it
 
@@ -181,11 +181,11 @@ A release only adds to the schema; removals wait at least one release. CI starts
 
 ```sh
 git clone https://github.com/bitoxo/starr.git && cd starr
-git checkout v0.9.0               # a release tag; leave out to build main
-docker build -t starr:0.9.0 .
+git checkout v0.9.1               # a release tag; leave out to build main
+docker build -t starr:0.9.1 .
 ```
 
-Then use `image: starr:0.9.0`. Expect a few minutes and several GB of build cache (`docker builder prune`). A build from `main` reports the last release's version, so name the commit in bug reports.
+Then use `image: starr:0.9.1`. Expect a few minutes and several GB of build cache (`docker builder prune`). A build from `main` reports the last release's version, so name the commit in bug reports.
 
 </details>
 
