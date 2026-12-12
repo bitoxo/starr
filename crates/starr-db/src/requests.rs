@@ -24,6 +24,7 @@ use chrono::{DateTime, Utc};
 use sqlx::SqliteConnection;
 use starr_core::categories::{MinimumAvailability, is_private};
 use starr_core::members::{Category, RequestMode};
+use starr_core::quotas as quota_rules;
 use starr_core::requests::{
     self as rules, AcquisitionState, Admission, ConsumePresence, Decision, DecisionAction,
     DownloadStage, MetadataWait, Observed, RequestState, Unwanted,
@@ -33,7 +34,7 @@ use uuid::Uuid;
 
 use crate::catalog::ItemKind;
 use crate::follows::Cutoff;
-use crate::{Database, DbError, follows, notifications, ts};
+use crate::{Database, DbError, follows, notifications, quotas, ts};
 
 /// Who caused a change of a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1735,7 +1736,9 @@ fn found_by(new: &NewRequest<'_>) -> Option<&'static str> {
 
 impl Database {
     /// Create a request with one item per unit, each admitted by the
-    /// member's mode and the unit's acquisition at the source. Refused with
+    /// member's mode, the unit's acquisition at the source and the
+    /// member's quota in the category (over it, mode `auto` does not
+    /// approve; attaching still does). Refused with
     /// [`DbError::RequestOpen`] if the member has an open request for one
     /// of the units, and with [`DbError::AlreadyAvailable`] if one is
     /// available through its acquisition.
@@ -1749,6 +1752,11 @@ impl Database {
             return Err(DbError::InvalidData("a request needs units".to_owned()));
         }
         let mut tx = self.begin_write().await?;
+        let category = new.source.category;
+        let quota = quotas::effective_quota(&mut tx, new.member_id, category).await?;
+        // Units are admitted in order: each counted one uses a slot, so a
+        // request can be approved in part and wait for an admin in part.
+        let mut used = quotas::used(&mut tx, new.member_id, category, quota, now).await?;
         let mut admitted = Vec::with_capacity(new.units.len());
         for unit in new.units {
             let open: Option<(i64,)> = sqlx::query_as(
@@ -1767,10 +1775,12 @@ impl Database {
                 new.mode,
                 existing.map(|(_, s)| s),
                 needs_approval(&mut tx, new.member_id, unit.catalog_item_id).await?,
+                quota_rules::over_quota(used, quota),
             );
             let Some(decision) = admission.decision() else {
                 return Err(DbError::AlreadyAvailable);
             };
+            used += usize::from(admission.counts());
             admitted.push((unit, admission, decision));
         }
 
@@ -1799,13 +1809,14 @@ impl Database {
         for (unit, admission, decision) in &admitted {
             let (item_id,): (i64,) = sqlx::query_as(
                 "INSERT INTO request_item (request_id, member_id, catalog_item_id, season_number,
-                     decision)
-                 VALUES (?, ?, ?, ?, 'pending_approval') RETURNING id",
+                     decision, attached)
+                 VALUES (?, ?, ?, ?, 'pending_approval', ?) RETURNING id",
             )
             .bind(request_id)
             .bind(new.member_id)
             .bind(unit.catalog_item_id)
             .bind(unit.season_number.map(i64::from))
+            .bind(*admission == Admission::Attached)
             .fetch_one(&mut *tx)
             .await
             .map_err(open_conflict)?;

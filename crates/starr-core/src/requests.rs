@@ -498,12 +498,15 @@ impl Admission {
 /// counts as none: the new request decides by its mode and, once approved,
 /// starts the acquisition over. After a rejection or a revocation the
 /// member may ask again, but an admin decides again: neither attaching nor
-/// request mode `auto` approves it.
+/// request mode `auto` approves it. Over the member's quota
+/// ([`crate::quotas::over_quota`]) mode `auto` does not approve either;
+/// attaching still does, as it costs nothing extra.
 #[must_use]
 pub const fn admit(
     mode: RequestMode,
     existing: Option<AcquisitionState>,
     needs_approval: bool,
+    over_quota: bool,
 ) -> Admission {
     match existing {
         Some(AcquisitionState::Available) => Admission::AlreadyAvailable,
@@ -515,8 +518,8 @@ pub const fn admit(
             | AcquisitionState::PartiallyAvailable,
         ) => Admission::Attached,
         Some(AcquisitionState::Failed | AcquisitionState::Cancelled) | None => match mode {
-            RequestMode::Auto => Admission::Approved,
-            RequestMode::Approval => Admission::Pending,
+            RequestMode::Auto if !over_quota => Admission::Approved,
+            RequestMode::Auto | RequestMode::Approval => Admission::Pending,
         },
     }
 }
@@ -1209,27 +1212,42 @@ mod tests {
     #[test]
     fn admission_attaches_to_running_acquisitions() {
         use RequestMode::{Approval, Auto};
-        assert_eq!(admit(Approval, None, false), Admission::Pending);
-        assert_eq!(admit(Auto, None, false), Admission::Approved);
+        assert_eq!(admit(Approval, None, false, false), Admission::Pending);
+        assert_eq!(admit(Auto, None, false, false), Admission::Approved);
         for running in [
             A::Pending,
             A::Submitted,
             A::Downloading,
             A::PartiallyAvailable,
         ] {
-            assert_eq!(admit(Approval, Some(running), false), Admission::Attached);
-            assert_eq!(admit(Auto, Some(running), false), Admission::Attached);
+            assert_eq!(
+                admit(Approval, Some(running), false, false),
+                Admission::Attached
+            );
+            assert_eq!(
+                admit(Auto, Some(running), false, false),
+                Admission::Attached
+            );
         }
-        assert_eq!(admit(Approval, Some(A::Failed), false), Admission::Pending);
-        assert_eq!(admit(Auto, Some(A::Failed), false), Admission::Approved);
-        // A cancelled acquisition is nobody's: the new request's mode decides.
         assert_eq!(
-            admit(Approval, Some(A::Cancelled), false),
+            admit(Approval, Some(A::Failed), false, false),
             Admission::Pending
         );
-        assert_eq!(admit(Auto, Some(A::Cancelled), false), Admission::Approved);
         assert_eq!(
-            admit(Auto, Some(A::Available), false),
+            admit(Auto, Some(A::Failed), false, false),
+            Admission::Approved
+        );
+        // A cancelled acquisition is nobody's: the new request's mode decides.
+        assert_eq!(
+            admit(Approval, Some(A::Cancelled), false, false),
+            Admission::Pending
+        );
+        assert_eq!(
+            admit(Auto, Some(A::Cancelled), false, false),
+            Admission::Approved
+        );
+        assert_eq!(
+            admit(Auto, Some(A::Available), false, false),
             Admission::AlreadyAvailable
         );
         assert_eq!(Admission::Attached.decision(), Some(Decision::Approved));
@@ -1242,18 +1260,18 @@ mod tests {
             Some(A::Failed),
         ] {
             assert_eq!(
-                admit(Auto, existing, true),
+                admit(Auto, existing, true, false),
                 Admission::Pending,
                 "{existing:?}"
             );
             assert_eq!(
-                admit(Approval, existing, true),
+                admit(Approval, existing, true, false),
                 Admission::Pending,
                 "{existing:?}"
             );
         }
         assert_eq!(
-            admit(Auto, Some(A::Available), true),
+            admit(Auto, Some(A::Available), true, false),
             Admission::AlreadyAvailable
         );
         assert_eq!(
@@ -1261,6 +1279,91 @@ mod tests {
             Some(Decision::PendingApproval)
         );
         assert_eq!(Admission::AlreadyAvailable.decision(), None);
+    }
+
+    #[test]
+    fn over_quota_waits_for_an_admin_but_still_attaches() {
+        use RequestMode::{Approval, Auto};
+        // (mode, existing, needs approval, within quota, over quota)
+        let table = [
+            (Auto, None, false, Admission::Approved, Admission::Pending),
+            (
+                Auto,
+                Some(A::Failed),
+                false,
+                Admission::Approved,
+                Admission::Pending,
+            ),
+            (
+                Auto,
+                Some(A::Cancelled),
+                false,
+                Admission::Approved,
+                Admission::Pending,
+            ),
+            (
+                Approval,
+                None,
+                false,
+                Admission::Pending,
+                Admission::Pending,
+            ),
+            (
+                Auto,
+                Some(A::Pending),
+                false,
+                Admission::Attached,
+                Admission::Attached,
+            ),
+            (
+                Auto,
+                Some(A::Downloading),
+                false,
+                Admission::Attached,
+                Admission::Attached,
+            ),
+            (
+                Approval,
+                Some(A::Submitted),
+                false,
+                Admission::Attached,
+                Admission::Attached,
+            ),
+            (
+                Auto,
+                Some(A::PartiallyAvailable),
+                false,
+                Admission::Attached,
+                Admission::Attached,
+            ),
+            (
+                Auto,
+                Some(A::Available),
+                false,
+                Admission::AlreadyAvailable,
+                Admission::AlreadyAvailable,
+            ),
+            (Auto, None, true, Admission::Pending, Admission::Pending),
+            (
+                Auto,
+                Some(A::Downloading),
+                true,
+                Admission::Pending,
+                Admission::Pending,
+            ),
+        ];
+        for (mode, existing, needs, within, over) in table {
+            assert_eq!(
+                admit(mode, existing, needs, false),
+                within,
+                "{mode:?} {existing:?} {needs}"
+            );
+            assert_eq!(
+                admit(mode, existing, needs, true),
+                over,
+                "{mode:?} {existing:?} {needs} over"
+            );
+        }
     }
 
     fn entry(size: u64, left: u64, state: QueueState, message: Option<&str>) -> QueueEntry {
