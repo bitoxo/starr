@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
+import type { MyQuota } from '@/api/me'
 import type { AdminRequestItem } from '@/api/requests'
 
-import { draftSetting, overQuotaOf, quotaDraft, sameSetting } from './quota'
+import { atLimit, draftSetting, overQuotaOf, quotaDraft, quotaLine, sameSetting } from './quota'
 
 describe('quota drafts', () => {
   it('starts a new quota at 5 per 7 days and keeps custom windows', () => {
@@ -74,5 +75,60 @@ describe('overQuotaOf', () => {
         item('pending_approval', { used: 5, limit: 5, days: 7 }),
       ]),
     ).toBeNull()
+  })
+})
+
+describe('the request dialog quota line', () => {
+  const quota = (over: Partial<MyQuota> = {}): MyQuota => ({
+    category: 'movies',
+    limit: 5,
+    days: 7,
+    used: 3,
+    nextFreeAt: null,
+    requestMode: 'auto',
+    ...over,
+  })
+
+  it('shows the usage while what is asked for fits', () => {
+    expect(quotaLine(quota(), 1)).toEqual({ kind: 'usage' })
+    expect(quotaLine(quota({ used: 4 }), 1)).toEqual({ kind: 'usage' })
+    expect(quotaLine(quota({ category: 'series' }), 2)).toEqual({ kind: 'usage' })
+  })
+
+  it('says this one needs approval at the limit, 4 of 5 still fits', () => {
+    expect(quotaLine(quota({ used: 5, nextFreeAt: '2026-12-16T10:00:00Z' }), 1)).toEqual({
+      kind: 'over',
+    })
+    // An admin approved more than the quota: still over.
+    expect(quotaLine(quota({ used: 6 }), 1)).toEqual({ kind: 'over' })
+  })
+
+  it('splits a multi-season request at the remaining count', () => {
+    expect(quotaLine(quota({ category: 'series', used: 3 }), 4)).toEqual({ kind: 'part', fits: 2 })
+    expect(quotaLine(quota({ category: 'series', used: 5 }), 4)).toEqual({ kind: 'over' })
+  })
+
+  it('costs nothing when nothing new is asked for', () => {
+    expect(quotaLine(quota({ used: 5 }), 0)).toEqual({ kind: 'usage' })
+  })
+
+  it('says "may" when only units someone else asked for already go over (joining a running download is free, joining a waiting request is not)', () => {
+    expect(quotaLine(quota({ used: 5 }), 0, 1)).toEqual({ kind: 'maybe' })
+    expect(quotaLine(quota({ category: 'series', used: 4 }), 1, 1)).toEqual({ kind: 'maybe' })
+    // What is new alone goes over: that much is certain.
+    expect(quotaLine(quota({ used: 5 }), 1, 1)).toEqual({ kind: 'over' })
+    expect(quotaLine(quota({ used: 3 }), 1, 1)).toEqual({ kind: 'usage' })
+  })
+
+  it('is information only in approval mode: everything waits anyway', () => {
+    expect(quotaLine(quota({ used: 5, requestMode: 'approval' }), 1)).toEqual({ kind: 'usage' })
+    expect(quotaLine(quota({ used: 3, requestMode: 'approval' }), 4)).toEqual({ kind: 'usage' })
+    expect(quotaLine(quota({ used: 5, requestMode: 'approval' }), 0, 1)).toEqual({ kind: 'usage' })
+  })
+
+  it('knows when the member is at the limit', () => {
+    expect(atLimit(quota({ used: 4 }))).toBe(false)
+    expect(atLimit(quota({ used: 5 }))).toBe(true)
+    expect(atLimit(quota({ used: 7 }))).toBe(true)
   })
 })

@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { itunesImage } from '@/api/categories'
 import { type PodcastDetails, useCreateRequest, usePodcast } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
+import { QuotaNote } from '@/components/Allowance'
 import { CoverFallback } from '@/components/CoverFallback'
 import {
   CategoryLine,
@@ -177,6 +178,15 @@ function PodcastView({ podcast }: { podcast: PodcastDetails }) {
             openIn={podcast.openIn}
             openInPrimary={!canRequest}
             listen
+            quota={
+              canRequest && (
+                <QuotaNote
+                  category="podcasts"
+                  units={podcast.status === 'requested' ? 0 : 1}
+                  joined={podcast.status === 'requested' ? 1 : 0}
+                />
+              )
+            }
             action={
               canRequest ? (
                 <Button

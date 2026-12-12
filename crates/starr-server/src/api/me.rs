@@ -1,16 +1,18 @@
-//! Member self-service: `/api/v1/me` (profile), `/me/password`, `/me/sessions`.
+//! Member self-service: `/api/v1/me` (profile), `/me/password`, `/me/sessions`,
+//! `/me/quotas`.
 
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum_extra::extract::cookie::CookieJar;
+use chrono::{DateTime, Utc};
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use starr_core::auth::SubjectKind;
 use utoipa::ToSchema;
 
-use super::common::{self, EntitlementDto, SessionDto, to_dtos};
+use super::common::{self, CategoryDto, EntitlementDto, RequestModeDto, SessionDto, to_dtos};
 use super::error::{ApiError, ErrorBody};
 use crate::AppState;
 use crate::auth::{Client, CookieScheme, MemberSession, Session, end_session};
@@ -47,6 +49,32 @@ pub struct ChangePasswordRequest {
     pub(super) current_password: SecretString,
     #[schema(value_type = String, format = Password)]
     pub(super) new_password: SecretString,
+}
+
+/// The member's allowance: one entry per category they may request in
+/// that has a quota. Unlimited categories are left out.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyQuotas {
+    quotas: Vec<MyQuota>,
+}
+
+/// The member's quota in one category and how much of it is used.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyQuota {
+    category: CategoryDto,
+    /// New units (movies, seasons, albums, scenes, podcasts) per `days`.
+    limit: u16,
+    days: u16,
+    /// Counted units in the window ending now; may exceed `limit` when an
+    /// admin approved requests over it.
+    used: usize,
+    /// When one more unit fits again; absent while one fits now.
+    next_free_at: Option<DateTime<Utc>>,
+    /// With `approval` every request waits for an admin anyway: the quota
+    /// is information only.
+    request_mode: RequestModeDto,
 }
 
 async fn profile(state: &AppState, session: &Session) -> Result<Profile, ApiError> {
@@ -93,6 +121,50 @@ pub async fn get_profile(
     State(state): State<AppState>,
 ) -> Result<Json<Profile>, ApiError> {
     Ok(Json(profile(&state, &session).await?))
+}
+
+/// The logged-in member's request quotas: per category they may request in
+/// (switched on for them and for the instance) and that has a quota (their own or the category default), the limit,
+/// how much of it they used and when the next unit is free. Over the quota
+/// a request waits for an admin; it is never refused. The private category
+/// appears only through the privacy gate.
+#[utoipa::path(get, path = "/api/v1/me/quotas", tag = "me",
+    responses(
+        (status = 200, body = MyQuotas),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+    ))]
+pub async fn get_quotas(
+    MemberSession(session): MemberSession,
+    State(state): State<AppState>,
+) -> Result<Json<MyQuotas>, ApiError> {
+    let adult = super::privacy::adult_open(&state, &session).await?;
+    let now = state.clock.now();
+    let mut quotas = Vec::new();
+    for entitlement in state.db.entitlements(session.subject.id).await? {
+        let category = entitlement.category;
+        if !entitlement.enabled
+            || !starr_core::categories::has_request_flow(category)
+            || !starr_core::categories::category_visible(category, adult)
+            || !state.db.category_state(category).await?.enabled
+        {
+            continue;
+        }
+        let usage = state
+            .db
+            .quota_usage(session.subject.id, category, now)
+            .await?;
+        let Some(quota) = usage.quota else { continue };
+        quotas.push(MyQuota {
+            category: category.into(),
+            limit: quota.limit(),
+            days: quota.days(),
+            used: usage.used,
+            next_free_at: usage.next_free_at,
+            request_mode: entitlement.request_mode.into(),
+        });
+    }
+    Ok(Json(MyQuotas { quotas }))
 }
 
 /// Change the display name and/or the UI language.
