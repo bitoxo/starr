@@ -18,6 +18,7 @@ import {
   useCatalogReference,
   useProviders,
   useRefreshSourceLists,
+  useSaveCategoryQuota,
   useSaveFollowCap,
   useSetContentLanguage,
   useSaveRelevance,
@@ -30,9 +31,11 @@ import type { ReleaseType, SecondaryType } from '@/api/discover'
 import { FormField } from '@/components/FormField'
 import { UnsavedChangesGuard } from '@/components/UnsavedChanges'
 import { MultiSelect, SelectField } from '@/components/MultiSelect'
+import { QuotaControl } from '@/components/QuotaControl'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/format'
+import { draftSetting, quotaDraft, sameSetting } from '@/lib/quota'
 import { cn } from '@/lib/utils'
 
 type CatalogRole = CategorySettings['catalogs'][number]
@@ -967,6 +970,61 @@ export function FollowCapForm({
       <div>
         <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
           {t('categories.followCap.save')}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+/**
+ * The category's default request quota: unlimited or N requests per D days for every member whose
+ * own setting does not say otherwise. Over it, a request waits for an admin.
+ */
+export function CategoryQuotaForm({ settings }: { settings: CategorySettings }) {
+  const { t } = useTranslation(['admin', 'common'])
+  const errorMessage = useApiErrorMessage()
+  const save = useSaveCategoryQuota(settings.category)
+  const stored = settings.quota ?? null
+  const mode = stored ? 'limited' : 'unlimited'
+  const [draft, setDraft] = useState(() => quotaDraft(mode, stored))
+  const [failure, setFailure] = useState<string | null>(null)
+  const setting = draftSetting(draft)
+  // Changed, valid or not: leaving warns either way; only a valid change can be saved.
+  const dirty = !sameSetting(draft, mode, stored)
+
+  const onSave = async () => {
+    if (!setting) return
+    setFailure(null)
+    try {
+      await save.mutateAsync(setting.quota)
+      toast(t('categories.quota.saved'))
+    } catch (err) {
+      setFailure(errorMessage(err))
+    }
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-4"
+      aria-label={t('categories.quota.title')}
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (dirty && setting) void onSave()
+      }}
+    >
+      <UnsavedChangesGuard when={dirty} />
+      <QuotaControl
+        value={draft}
+        onChange={setDraft}
+        label={t('categories.quota.label', {
+          category: t(`common:categories.${settings.category}`),
+        })}
+      />
+      <p className="max-w-prose text-sm text-text-3">{t('categories.quota.hint')}</p>
+      {failure && <p className="text-sm text-bad">{failure}</p>}
+      <div>
+        <Button type="submit" size="sm" disabled={!dirty || !setting || save.isPending}>
+          {t('categories.quota.save')}
         </Button>
       </div>
     </form>

@@ -28,7 +28,7 @@ use starr_worker::adapters;
 use utoipa::{IntoParams, ToSchema};
 
 use super::catalog::{RelevanceDto, adapter_error, open_catalog};
-use super::common::{CategoryDto, ConfirmRequired, Effect};
+use super::common::{CategoryDto, ConfirmRequired, Effect, QuotaDto, quota_category};
 use super::error::{ApiError, ErrorBody};
 use super::jobs::enqueue_for_instance;
 use crate::AppState;
@@ -241,6 +241,20 @@ pub struct CategorySettings {
     /// private category stays closed for everybody until an admin confirms
     /// it by switching on again with `operatorStatement`.
     operator_statement: Option<OperatorStatementDto>,
+    /// The request quota every member has here unless their own setting
+    /// says otherwise; absent = unlimited (always for a category without
+    /// requests).
+    quota: Option<QuotaDto>,
+}
+
+/// The category's default request quota.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetCategoryQuota {
+    /// `null` = unlimited. Required: an empty body changes nothing.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schema(required = true)]
+    quota: Option<QuotaDto>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -410,6 +424,7 @@ async fn settings_of(state: &AppState, category: Category) -> Result<CategorySet
         consumers,
         default_relevance: default_relevance(category).into(),
         operator_statement,
+        quota: state.db.category_quota(category).await?.map(QuotaDto::from),
     })
 }
 
@@ -1014,6 +1029,44 @@ pub async fn set_follow_cap(
         "categories.follow_cap",
         category,
         &json!({ "roleId": id, "perWeek": body.per_week }),
+    )
+    .await?;
+    Ok(Json(settings_of(&state, category).await?))
+}
+
+/// Set the category's default request quota: at most N new units per
+/// member in a rolling window of D days, unless the member's own setting
+/// says otherwise. Over it, a request waits for an admin; nobody is
+/// blocked. Requests already made stay as they are.
+#[utoipa::path(put, path = "/api/v1/categories/{category}/quota", tag = "categories",
+    params(("category" = String, Path, description = "A category with requests")),
+    request_body = SetCategoryQuota,
+    responses(
+        (status = 200, body = CategorySettings),
+        (status = 404, body = ErrorBody, description = "`categories.not_found`"),
+        (status = 422, body = ErrorBody, description = "`categories.no_request_flow` (audiobooks), `validation.quota` (1 to 999 per 1 to 365 days)"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn set_category_quota(
+    admin: AdminSession,
+    State(state): State<AppState>,
+    Path(category): Path<String>,
+    Json(body): Json<SetCategoryQuota>,
+) -> Result<Json<CategorySettings>, ApiError> {
+    let category = quota_category(&category)?;
+    let quota = body.quota.map(QuotaDto::validate).transpose()?;
+    state.db.set_category_quota(category, quota).await?;
+    audit(
+        &state,
+        &admin,
+        "categories.quota",
+        category,
+        &json!({
+            "mode": if quota.is_some() { "limited" } else { "unlimited" },
+            "quota": quota.map(QuotaDto::from),
+        }),
     )
     .await?;
     Ok(Json(settings_of(&state, category).await?))

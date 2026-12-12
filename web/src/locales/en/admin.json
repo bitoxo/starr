@@ -372,6 +372,19 @@
     },
     "saveEntitlements": "Save entitlements",
     "entitlementsSaved": "Entitlements saved.",
+    "quotas": {
+      "title": "Request quotas",
+      "description": "Per category: the category's default, unlimited, or this member's own quota. Once it is used up, their requests wait for your approval.",
+      "label": "{{category}} quota",
+      "inheritUnlimited": "Category default (unlimited)",
+      "inheritLimited_one": "Category default ({{limit}} per day)",
+      "inheritLimited_other": "Category default ({{limit}} per {{days}} days)",
+      "used_one": "{{used}} of {{limit}} used in the last 24 hours",
+      "used_other": "{{used}} of {{limit}} used in the last {{days}} days",
+      "nextFree": "next free on {{date}}",
+      "save": "Save quotas",
+      "saved": "Quotas saved."
+    },
     "enabledLabel": "{{category}} enabled",
     "modeLabel": "Request mode for {{category}}",
     "sessions": "Sessions",
@@ -571,6 +584,14 @@
       "save": "Save",
       "saved": "Weekly limit saved"
     },
+    "quota": {
+      "title": "Request quota",
+      "description": "How many new requests each member may make here in a rolling window. A member's own setting on their page wins.",
+      "label": "{{category}} request quota",
+      "hint": "Counts each new movie, season, album, scene or podcast a member's request starts; joining something another member already requested is free. Over the quota a request waits for your approval instead of being approved automatically. Requests already made stay as they are.",
+      "save": "Save",
+      "saved": "Quota saved"
+    },
     "contentLanguage": {
       "title": "Language of movie and series data",
       "description": "Titles, overviews and posters of movies and series. Applies to both categories and every member; each person keeps their own UI language.",
@@ -707,6 +728,7 @@
       "services": "Services",
       "discover": "Discover",
       "source": "Source",
+      "quota": "Quota",
       "follows": "Follows"
     },
     "offConfirm": {
@@ -1611,5 +1633,17 @@
     "stopLine": "Stop monitoring",
     "confirmResume": "Resume and send",
     "confirmCancel": "Cancel"
+  },
+  "quota": {
+    "unlimited": "Unlimited",
+    "limited": "Limited",
+    "limitLabel": "{{what}}: requests",
+    "periodLabel": "{{what}}: period",
+    "daysLabel": "{{what}}: days",
+    "perDays_one": "per day",
+    "perDays_other": "per {{count}} days",
+    "custom": "Custom period",
+    "days": "days",
+    "range": "Between 1 and 999 requests per 1 to 365 days."
   }
 }

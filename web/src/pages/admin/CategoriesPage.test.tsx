@@ -406,10 +406,68 @@ describe('CategoriesPage', () => {
       within(tabs)
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
-    ).toEqual(['Services', 'Discover', 'Source'])
+    ).toEqual(['Services', 'Discover', 'Source', 'Quota'])
     fireEvent.click(within(tabs).getByRole('tab', { name: 'Source' }))
     expect(await screen.findByText('Set a source under Services first.')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Catalog' })).toBeNull()
+  })
+
+  it('sets the default request quota of a category with requests', async () => {
+    api.PUT.mockResolvedValue(ok({ ...category('movies', true), quota: { limit: 3, days: 30 } }))
+    renderCategories('movies')
+    const tabs = await screen.findByRole('tablist', { name: 'Movies settings' })
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Quota' }))
+    const form = await screen.findByRole('form', { name: 'Request quota' })
+    const save = within(form).getByRole('button', { name: 'Save' })
+    expect(save).toHaveProperty('disabled', true)
+    const mode = within(form).getByRole('combobox', { name: 'Movies request quota' })
+    expect((mode as HTMLSelectElement).value).toBe('unlimited')
+    // No category default to inherit here.
+    expect(within(mode).queryByRole('option', { name: /default/ })).toBeNull()
+
+    fireEvent.change(mode, { target: { value: 'limited' } })
+    const limit = within(form).getByRole('spinbutton', { name: 'Movies request quota: requests' })
+    fireEvent.change(limit, { target: { value: '0' } })
+    expect(within(form).getByText('Between 1 and 999 requests per 1 to 365 days.')).toBeTruthy()
+    expect(save).toHaveProperty('disabled', true)
+    fireEvent.change(limit, { target: { value: '3' } })
+    fireEvent.change(within(form).getByRole('combobox', { name: 'Movies request quota: period' }), {
+      target: { value: '30' },
+    })
+    fireEvent.click(save)
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/categories/{category}/quota', {
+        params: { path: { category: 'movies' } },
+        body: { quota: { limit: 3, days: 30 } },
+      }),
+    )
+  })
+
+  it('offers a custom window and back to unlimited', async () => {
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/api/v1/categories'
+          ? ok([{ ...category('movies', true), quota: { limit: 5, days: 7 } }])
+          : ok([]),
+      ),
+    )
+    api.PUT.mockResolvedValue(ok(category('movies', true)))
+    renderCategories('movies')
+    const tabs = await screen.findByRole('tablist', { name: 'Movies settings' })
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Quota' }))
+    const form = await screen.findByRole('form', { name: 'Request quota' })
+    const period = within(form).getByRole('combobox', { name: 'Movies request quota: period' })
+    expect((period as HTMLSelectElement).value).toBe('7')
+    fireEvent.change(period, { target: { value: 'custom' } })
+    const days = within(form).getByRole('spinbutton', { name: 'Movies request quota: days' })
+    fireEvent.change(days, { target: { value: '14' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenLastCalledWith('/api/v1/categories/{category}/quota', {
+        params: { path: { category: 'movies' } },
+        body: { quota: { limit: 5, days: 14 } },
+      }),
+    )
   })
 
   it('offers podcasts and audiobooks with nothing to attach yet', async () => {

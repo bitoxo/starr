@@ -166,14 +166,16 @@ impl Database {
     /// Set the member's own quota setting for the category. A member
     /// without an entitlement row for it gets the default one (off,
     /// approval) carrying the setting. `updated_at` is left alone: it
-    /// tells since when the entitlement is switched on.
+    /// tells since when the entitlement is switched on. `false` (nothing
+    /// written) for an unknown member and one who is retired or a
+    /// tombstone.
     pub async fn set_member_quota(
         &self,
         member_id: i64,
         category: Category,
         setting: QuotaOverride,
         now: DateTime<Utc>,
-    ) -> Result<(), DbError> {
+    ) -> Result<bool, DbError> {
         let (limit, days, unlimited) = match setting {
             QuotaOverride::Inherit => (None, None, false),
             QuotaOverride::Unlimited => (None, None, true),
@@ -182,6 +184,16 @@ impl Database {
             }
         };
         let mut tx = self.begin_write().await?;
+        let present: Option<(i64,)> = sqlx::query_as(
+            "SELECT id FROM member WHERE id = ? AND status IN ('active', 'suspended')",
+        )
+        .bind(member_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if present.is_none() {
+            tx.rollback().await?;
+            return Ok(false);
+        }
         let updated = sqlx::query(
             "UPDATE entitlement SET quota_limit = ?, quota_days = ?, quota_unlimited = ?
              WHERE member_id = ? AND category = ? AND service_instance_id IS NULL",
@@ -210,7 +222,7 @@ impl Database {
             .await?;
         }
         tx.commit().await?;
-        Ok(())
+        Ok(true)
     }
 
     /// The member's usage of the quota that applies to them in the

@@ -7,11 +7,16 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use starr_core::auth::SubjectKind;
-use starr_core::members::{MemberStatus, PASSWORD_TOKEN_LIFETIME, PasswordTokenPurpose};
+use starr_core::categories::has_request_flow;
+use starr_core::members::{Category, MemberStatus, PASSWORD_TOKEN_LIFETIME, PasswordTokenPurpose};
+use starr_core::quotas::QuotaOverride;
 use starr_db::members::{MemberFilter, MemberRecord, NewMember};
 use utoipa::{IntoParams, ToSchema};
 
-use super::common::{self, EntitlementDto, LinkDto, SessionDto, to_dtos, to_entitlements};
+use super::common::{
+    self, CategoryDto, EntitlementDto, LinkDto, QuotaDto, SessionDto, quota_category, to_dtos,
+    to_entitlements,
+};
 use super::error::{ApiError, ErrorBody};
 use crate::AppState;
 use crate::auth::{AdminSession, crypto};
@@ -84,6 +89,58 @@ pub struct MemberDetail {
     sessions: Vec<SessionDto>,
     /// Since when the NSFW (`adult`) entitlement is on; absent while it is off.
     adult_since: Option<DateTime<Utc>>,
+    /// The member's request quota per category with requests.
+    quotas: Vec<MemberQuotaDto>,
+}
+
+/// Which request quota a member has in a category.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+#[schema(as = QuotaMode)]
+pub enum QuotaModeDto {
+    /// The category's default (`categoryDefault`).
+    Inherit,
+    /// No quota, whatever the category's default.
+    Unlimited,
+    /// The member's own `quota`.
+    Limited,
+}
+
+/// A member's request quota in one category.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberQuotaDto {
+    category: CategoryDto,
+    mode: QuotaModeDto,
+    /// The member's own quota; only with mode `limited`.
+    quota: Option<QuotaDto>,
+    /// The category's default; absent = unlimited.
+    category_default: Option<QuotaDto>,
+    /// Counted units in the window of the quota that applies (0 without one).
+    used: usize,
+    /// When one more unit fits again; absent while one fits now.
+    next_free_at: Option<DateTime<Utc>>,
+}
+
+/// The member's own quota setting in a category.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetMemberQuota {
+    mode: QuotaModeDto,
+    /// Required with mode `limited`, not allowed otherwise.
+    #[serde(default)]
+    quota: Option<QuotaDto>,
+}
+
+impl SetMemberQuota {
+    fn validate(self) -> Result<QuotaOverride, ApiError> {
+        match (self.mode, self.quota) {
+            (QuotaModeDto::Inherit, None) => Ok(QuotaOverride::Inherit),
+            (QuotaModeDto::Unlimited, None) => Ok(QuotaOverride::Unlimited),
+            (QuotaModeDto::Limited, Some(q)) => Ok(QuotaOverride::Limited(q.validate()?)),
+            _ => Err(ApiError::Validation("validation.quota")),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -189,7 +246,30 @@ async fn detail(state: &AppState, id: i64) -> Result<MemberDetail, ApiError> {
         member: member_dto(state, record).await?,
         sessions,
         adult_since,
+        quotas: quotas(state, id).await?,
     })
+}
+
+async fn quotas(state: &AppState, id: i64) -> Result<Vec<MemberQuotaDto>, ApiError> {
+    let now = state.clock.now();
+    let mut out = Vec::new();
+    for category in Category::ALL.into_iter().filter(|c| has_request_flow(*c)) {
+        let (mode, quota) = match state.db.member_quota(id, category).await? {
+            QuotaOverride::Inherit => (QuotaModeDto::Inherit, None),
+            QuotaOverride::Unlimited => (QuotaModeDto::Unlimited, None),
+            QuotaOverride::Limited(q) => (QuotaModeDto::Limited, Some(q.into())),
+        };
+        let usage = state.db.quota_usage(id, category, now).await?;
+        out.push(MemberQuotaDto {
+            category: category.into(),
+            mode,
+            quota,
+            category_default: state.db.category_quota(category).await?.map(Into::into),
+            used: usage.used,
+            next_free_at: usage.next_free_at,
+        });
+    }
+    Ok(out)
 }
 
 /// Issue a new password link for a member (older unused links stop working).
@@ -548,4 +628,55 @@ pub async fn put_entitlements(
     .await?;
     super::service_accounts::accounts_changed(&state).await?;
     Ok(Json(stored))
+}
+
+/// Set the member's own request quota in a category: the category's
+/// default (`inherit`), `unlimited`, or their own N per D days
+/// (`limited`). Requests already made stay as they are.
+#[utoipa::path(put, path = "/api/v1/members/{id}/quotas/{category}", tag = "members",
+    params(
+        ("id" = i64, Path),
+        ("category" = String, Path, description = "A category with requests"),
+    ),
+    request_body = SetMemberQuota,
+    responses(
+        (status = 200, body = MemberDetail),
+        (status = 404, description = "`member.not_found`, `categories.not_found`", body = ErrorBody),
+        (status = 409, description = "`member.retired`", body = ErrorBody),
+        (status = 422, description = "`categories.no_request_flow` (audiobooks), `validation.quota` (1 to 999 per 1 to 365 days; a quota only with mode `limited`, which needs one)", body = ErrorBody),
+    ))]
+pub async fn set_member_quota(
+    AdminSession(admin): AdminSession,
+    State(state): State<AppState>,
+    Path((id, category)): Path<(i64, String)>,
+    Json(body): Json<SetMemberQuota>,
+) -> Result<Json<MemberDetail>, ApiError> {
+    let category = quota_category(&category)?;
+    let setting = body.validate()?;
+    let record = find(&state, id).await?;
+    if record.status == MemberStatus::Retired {
+        return Err(ApiError::Conflict("member.retired"));
+    }
+    if !state
+        .db
+        .set_member_quota(id, category, setting, state.clock.now())
+        .await?
+    {
+        // Retired (or gone) since it was read.
+        return Err(ApiError::Conflict("member.retired"));
+    }
+    let (mode, quota) = match setting {
+        QuotaOverride::Inherit => ("inherit", None),
+        QuotaOverride::Unlimited => ("unlimited", None),
+        QuotaOverride::Limited(q) => ("limited", Some(QuotaDto::from(q))),
+    };
+    common::audit(
+        &state,
+        &admin.subject,
+        "member.quota_updated",
+        Some(&record.username),
+        Some(json!({ "category": category.as_str(), "mode": mode, "quota": quota })),
+    )
+    .await?;
+    Ok(Json(detail(&state, id).await?))
 }
