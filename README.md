@@ -170,7 +170,7 @@ To restore a `.backup` file: stop Starr, put it in place as `starr.db` owned by 
 
 Pull and restart; migrations run at start-up. Before migrating, Starr copies the database to `/config/backups` (newest five kept, database only, no key files).
 
-A release `vX.Y.Z` publishes `X.Y.Z`, `X.Y` and `latest`; a pre-release like `v0.6.0-rc.1` publishes only `0.6.0-rc.1`. Pin `:0.9.0` or `:0.9` to update by hand. The [changelog](CHANGELOG.md) lists what changed.
+A release `vX.Y.Z` publishes `X.Y.Z`, `X.Y` and `latest`; a pre-release like `v0.6.0-rc.1` publishes only `0.6.0-rc.1`. Pin `:0.9.1` or `:0.9` to update by hand. The [changelog](CHANGELOG.md) lists what changed.
 
 A release only adds to the schema; removals wait at least one release. CI starts the previous release on the new schema and checks it serves login, so rolling back one release is switching the tag back. Further back: restore from `/config/backups`.
 
