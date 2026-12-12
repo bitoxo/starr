@@ -10,6 +10,7 @@ import {
   formatDayMonth,
   formatElapsed,
   formatLanguage,
+  formatRegion,
   formatMinutes,
   formatNumber,
   formatPercent,
@@ -122,6 +123,14 @@ describe('formatLanguage', () => {
     expect(formatLanguage('ja')).toBe('Japanese')
     expect(formatLanguage('en')).toBe('English')
     expect(formatLanguage('')).toBe('')
+  })
+})
+
+describe('formatRegion', () => {
+  it('names a country in the UI language, worldwide too, keeping unknown codes', () => {
+    expect(formatRegion('GB')).toBe('United Kingdom')
+    expect(formatRegion('XW')).toBe('Worldwide')
+    expect(formatRegion('')).toBe('')
   })
 })
 

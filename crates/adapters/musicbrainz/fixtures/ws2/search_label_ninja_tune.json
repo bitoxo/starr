@@ -1,0 +1,64 @@
+{
+  "created": "2026-12-12T08:50:11.473Z",
+  "count": 5,
+  "offset": 0,
+  "labels": [
+    {
+      "id": "dc940013-b8a8-4362-a465-291026c04b42",
+      "type": "Original Production",
+      "type-id": "7aaa37fe-2def-3476-b359-80245850062d",
+      "score": 100,
+      "name": "Ninja Tune",
+      "sort-name": "Ninja Tune",
+      "label-code": 12885,
+      "disambiguation": "London‐based label",
+      "country": "GB",
+      "area": {
+        "id": "8a754a16-0027-3a29-b6d7-2b40ea0481ed",
+        "type": "Country",
+        "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+        "name": "United Kingdom",
+        "sort-name": "United Kingdom",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "life-span": {
+        "begin": "1990",
+        "ended": null
+      }
+    },
+    {
+      "id": "95522a8a-feb9-4dd8-a352-308da2e9baed",
+      "type": "Imprint",
+      "type-id": "b6285b2a-3514-3d43-80df-fcf528824ded",
+      "score": 53,
+      "name": "Ninja Tune XX",
+      "sort-name": "Ninja Tune XX",
+      "disambiguation": "sublabel of Ninja Tune",
+      "country": "GB",
+      "area": {
+        "id": "8a754a16-0027-3a29-b6d7-2b40ea0481ed",
+        "type": "Country",
+        "type-id": "06dd0ae4-8c74-30bb-b43d-95dcedf961de",
+        "name": "United Kingdom",
+        "sort-name": "United Kingdom",
+        "life-span": {
+          "ended": null
+        }
+      },
+      "life-span": {
+        "ended": null
+      }
+    },
+    {
+      "id": "fb3a326d-11ee-476e-ac41-757aed249190",
+      "score": 52,
+      "name": "Ninja Tune Production Music",
+      "sort-name": "Ninja Tune Production Music",
+      "life-span": {
+        "ended": null
+      }
+    }
+  ]
+}

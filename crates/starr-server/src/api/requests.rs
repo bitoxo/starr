@@ -301,7 +301,7 @@ pub(crate) fn media(kind: ItemKind) -> Option<MediaKindDto> {
         ItemKind::Album => Some(MediaKindDto::Album),
         ItemKind::Scene => Some(MediaKindDto::Scene),
         ItemKind::Podcast => Some(MediaKindDto::Podcast),
-        ItemKind::Performer | ItemKind::Studio => None,
+        ItemKind::Performer | ItemKind::Studio | ItemKind::Label => None,
     }
 }
 
@@ -426,7 +426,7 @@ pub(crate) fn category_of(kind: MediaKind) -> Category {
     match kind {
         MediaKind::Movie => Category::Movies,
         MediaKind::Series => Category::Series,
-        MediaKind::Artist | MediaKind::Album => Category::Music,
+        MediaKind::Artist | MediaKind::Album | MediaKind::Label => Category::Music,
         MediaKind::Scene | MediaKind::Performer | MediaKind::Studio => Category::Adult,
         MediaKind::Podcast => Category::Podcasts,
     }
@@ -515,7 +515,7 @@ pub(crate) fn title_ref(kind: MediaKind, id: &str) -> Option<CatalogRef> {
             .filter(|v| *v > 0)
             .is_some_and(|v| v.to_string() == id),
         // MusicBrainz MBIDs.
-        MediaKind::Artist | MediaKind::Album => {
+        MediaKind::Artist | MediaKind::Album | MediaKind::Label => {
             uuid::Uuid::parse_str(id).is_ok_and(|v| v.hyphenated().to_string() == id)
         }
         // `StashDB` UUIDs: only the private area's routes take them; the
@@ -553,6 +553,9 @@ pub(crate) fn natural_key(title: &CatalogRef) -> Option<ExternalId> {
         MediaKind::Album => uuid::Uuid::parse_str(&title.id)
             .ok()
             .map(ExternalId::MbReleaseGroup),
+        MediaKind::Label => uuid::Uuid::parse_str(&title.id)
+            .ok()
+            .map(ExternalId::MbLabel),
         MediaKind::Scene => uuid::Uuid::parse_str(&title.id)
             .ok()
             .map(ExternalId::StashScene),
@@ -766,6 +769,8 @@ async fn units_of(
         MediaKind::Artist | MediaKind::Album => {
             return Err(ApiError::Validation("requests.albums_required"));
         }
+        // Labels are never requested.
+        MediaKind::Label => return Err(ApiError::Validation("validation.kind")),
         // Scenes are requested through the private area's own route.
         MediaKind::Scene | MediaKind::Performer | MediaKind::Studio => {
             return Err(ApiError::NotFound("catalog.not_found"));
@@ -929,6 +934,7 @@ fn wanted_seasons(
         (MediaKind::Artist | MediaKind::Album, _) => {
             return Err(ApiError::Validation("requests.albums_required"));
         }
+        (MediaKind::Label, _) => return Err(ApiError::Validation("validation.kind")),
         // Refused above: the private area has its own route.
         (MediaKind::Scene | MediaKind::Performer | MediaKind::Studio, _) => {
             return Err(ApiError::NotFound("catalog.not_found"));
@@ -1331,6 +1337,16 @@ pub(crate) async fn member_title_status(
         // An album is a unit of its artist.
         MediaKind::Album => {
             return super::music::album_status(state, member_id, title, None).await;
+        }
+        // A label is never requested: it is new to everyone.
+        MediaKind::Label => {
+            return Ok(MemberTitleStatus {
+                status: Availability::New,
+                requested_by_me: false,
+                stage: None,
+                seasons: Vec::new(),
+                fetch_stopped: false,
+            });
         }
         // Scenes have their status in the private area only.
         MediaKind::Scene | MediaKind::Performer | MediaKind::Studio => {

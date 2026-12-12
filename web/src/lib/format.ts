@@ -204,6 +204,22 @@ export function formatLanguage(code: string): string {
   }
 }
 
+/** A country code (ISO 3166-1) by name in the UI language: `GB` → "United Kingdom"; `XW` → "Worldwide". */
+export function formatRegion(code: string): string {
+  if (!code) return code
+  // MusicBrainz's own code for worldwide releases.
+  if (code === 'XW') return i18n.t('format.worldwide')
+  try {
+    return (
+      cached('region', {}, (lang) => new Intl.DisplayNames(lang, { type: 'region' })).of(code) ??
+      code
+    )
+  } catch {
+    // Not a valid code: show it as the catalog gave it.
+    return code
+  }
+}
+
 /** Compact time between two instants (job runs): "850 ms", "12.3 s", "4 min 2 s". */
 export function formatElapsed(fromIso: string, toIso: string): string {
   const ms = Math.max(0, new Date(toIso).getTime() - new Date(fromIso).getTime())

@@ -33,10 +33,12 @@ pub enum ItemKind {
     Performer,
     Studio,
     Podcast,
+    /// A music label: followed, never requested (no parent).
+    Label,
 }
 
 impl ItemKind {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Movie,
         Self::Series,
         Self::Season,
@@ -46,6 +48,7 @@ impl ItemKind {
         Self::Performer,
         Self::Studio,
         Self::Podcast,
+        Self::Label,
     ];
 
     #[must_use]
@@ -60,6 +63,7 @@ impl ItemKind {
             Self::Performer => "performer",
             Self::Studio => "studio",
             Self::Podcast => "podcast",
+            Self::Label => "label",
         }
     }
 
@@ -84,6 +88,7 @@ impl From<MediaKind> for ItemKind {
             MediaKind::Performer => Self::Performer,
             MediaKind::Studio => Self::Studio,
             MediaKind::Podcast => Self::Podcast,
+            MediaKind::Label => Self::Label,
         }
     }
 }
@@ -225,6 +230,7 @@ fn key_of(kind: ItemKind, id: &ExternalId) -> Option<Key> {
         }
         (ItemKind::Artist, ExternalId::MbArtist(u)) => ("mb_artist", u.to_string()),
         (ItemKind::Album, ExternalId::MbReleaseGroup(u)) => ("mb_release_group", u.to_string()),
+        (ItemKind::Label, ExternalId::MbLabel(u)) => ("mb_label", u.to_string()),
         (ItemKind::Scene, ExternalId::StashScene(u)) => ("stashdb_scene", u.to_string()),
         (ItemKind::Performer, ExternalId::StashPerformer(u)) => {
             ("stashdb_performer", u.to_string())
@@ -1112,6 +1118,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_label_is_stored_and_found_by_its_mbid() {
+        const NINJA_TUNE: &str = "dc940013-b8a8-4362-a465-291026c04b42";
+        let db = Database::open_in_memory().await.unwrap();
+        let mb = instance(&db, "musicbrainz", "MB").await;
+        let details = CatalogDetails {
+            entry: music(MediaKind::Label, NINJA_TUNE, "Ninja Tune"),
+            external_ids: vec![ExternalId::MbLabel(uuid_of(NINJA_TUNE))],
+            ..series("1", "x", vec![], &[])
+        };
+        let label = db
+            .upsert_catalog_item(&details, &mb_provenance(mb), t0())
+            .await
+            .unwrap();
+        assert_eq!(label.kind, ItemKind::Label);
+        assert_eq!(label.parent_id, None);
+        let found = db
+            .resolve_catalog_item(
+                MediaKind::Label,
+                &[ExternalId::MbLabel(uuid_of(NINJA_TUNE))],
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.id, label.id);
+        // A label MBID is written like every other MBID, or not at all.
+        let bad = sqlx::query(
+            "INSERT INTO catalog_key (catalog_item_id, scheme, value) VALUES (?1, 'mb_label', 'NOT-A-UUID')",
+        )
+        .bind(label.id)
+        .execute(db.pool())
+        .await;
+        assert!(bad.is_err());
+    }
+
+    #[tokio::test]
     async fn albums_are_stored_under_their_artist_by_release_group() {
         let db = Database::open_in_memory().await.unwrap();
         let mb = instance(&db, "musicbrainz", "MB").await;
@@ -1529,6 +1570,11 @@ mod tests {
             scheme(ItemKind::Studio, ExternalId::StashStudio(mbid)).map(|k| k.0),
             Some("stashdb_studio")
         );
+        assert_eq!(
+            scheme(ItemKind::Label, ExternalId::MbLabel(mbid)).map(|k| k.0),
+            Some("mb_label")
+        );
+        assert_eq!(scheme(ItemKind::Artist, ExternalId::MbLabel(mbid)), None);
         assert_eq!(scheme(ItemKind::Album, ExternalId::MbArtist(mbid)), None);
         for kind in ItemKind::ALL {
             assert_eq!(ItemKind::parse(kind.as_str()).unwrap(), kind);

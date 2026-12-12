@@ -9,9 +9,12 @@ import {
   type ArtistDetails,
   type Availability,
   type DiscographyAlbum,
+  type LabelAlbum,
+  type LabelDetails,
   useAlbum,
   useArtist,
   useCreateRequest,
+  useLabel,
 } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
 import { DetailLoad, MorphTarget } from '@/components/detail/states'
@@ -39,11 +42,11 @@ import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { discs } from '@/lib/detail'
-import { formatDay, formatNumber, formatSeconds } from '@/lib/format'
+import { formatDay, formatNumber, formatRegion, formatSeconds } from '@/lib/format'
 import { useJourneyTitle } from '@/lib/journey'
 import { focusElement } from '@/lib/returnFocus'
 import { coverLift } from '@/lib/motion'
-import { type DiscographyOrder, discographyGroups } from '@/lib/music'
+import { activeYears, type DiscographyOrder, discographyGroups, labelTypeKey } from '@/lib/music'
 import { cardState, unitsState } from '@/lib/states'
 import { sampleCoverTint } from '@/lib/tint'
 import { useTitleSheet } from '@/lib/useTitleSheet'
@@ -117,6 +120,23 @@ function AlbumView({ album }: { album: AlbumDetails }) {
       <span className={className}>{album.artist}</span>
     )
 
+  // The label's own view, where MusicBrainz names the label by MBID.
+  const labelLink = (className?: string) =>
+    album.labelId ? (
+      <button
+        type="button"
+        onClick={() => album.labelId && open({ kind: 'label', id: album.labelId })}
+        className={cn(
+          'cursor-pointer rounded-control text-left text-text-2 underline decoration-text-3 underline-offset-4 hover:text-text hover:decoration-text',
+          className,
+        )}
+      >
+        {album.label}
+      </button>
+    ) : (
+      <span className={className}>{album.label}</span>
+    )
+
   const surface: CSSProperties | undefined = tint
     ? ({ '--tint': tint } as CSSProperties)
     : undefined
@@ -174,7 +194,7 @@ function AlbumView({ album }: { album: AlbumDetails }) {
               </span>
             </span>
           )}
-          {album.label && <span>{album.label}</span>}
+          {album.label && labelLink()}
           {album.releaseType && <span>{t(`music.types.${album.releaseType}`)}</span>}
           {album.secondaryTypes.map((s) => (
             <StatusChip key={s} tone="neutral">
@@ -259,7 +279,7 @@ function AlbumView({ album }: { album: AlbumDetails }) {
                           </span>
                         ),
                       ],
-                      [t('detail.facts.label'), album.label],
+                      [t('detail.facts.label'), album.label && labelLink('text-text')],
                       [
                         t('detail.facts.type'),
                         album.releaseType && t(`music.types.${album.releaseType}`),
@@ -680,6 +700,175 @@ function AlbumTile({
             onCheckedChange={(on) => onSelect(on === true)}
           />
         </label>
+      )}
+    </div>
+  )
+}
+
+/** A label's years active, as the label view words them; null when unknown. */
+function useActiveYears() {
+  const { t } = useTranslation('member')
+  return (label: LabelDetails) => {
+    const years = activeYears(label)
+    if (!years) return null
+    switch (years.key) {
+      case 'since':
+        return t('music.label.active.since', { from: years.from })
+      case 'range':
+        return t('music.label.active.range', { from: years.from, to: years.to })
+      case 'until':
+        return t('music.label.active.until', { to: years.to })
+      case 'endedSince':
+        return t('music.label.active.endedSince', { from: years.from })
+      case 'ended':
+        return t('music.label.active.ended')
+    }
+  }
+}
+
+/**
+ * A label: its facts and the albums of its newest releases, newest first (A7). Labels are never
+ * requested: each album opens its own view, where it can be.
+ */
+export function LabelDetail({ id }: { id: string }) {
+  const label = useLabel(id)
+  if (!label.data) {
+    return <DetailLoad kind="label" error={label.error} onRetry={() => void label.refetch()} />
+  }
+  return <LabelView label={label.data} />
+}
+
+function LabelView({ label }: { label: LabelDetails }) {
+  const { t } = useTranslation(['member', 'common'])
+  const [tab, setTab] = useState('albums')
+  const albumsId = useId()
+  const years = useActiveYears()(label)
+  useDetailDocumentTitle(label.name)
+  const typeKey = labelTypeKey(label.labelType)
+  const type = typeKey ? t(`music.label.types.${typeKey}`) : label.labelType
+  const country = label.country ? formatRegion(label.country) : null
+
+  return (
+    <article>
+      <DetailHeader
+        backdrop={null}
+        square
+        cover={
+          <MorphTarget>
+            <Monogram name={label.name} className="w-full rounded-card text-4xl sm:text-5xl" />
+          </MorphTarget>
+        }
+      >
+        <CategoryLine category="music" extra={t('journey.label', { ns: 'common' })} />
+        <DetailTitle>{label.name}</DetailTitle>
+        {label.disambiguation && <p className="text-base text-text-2">{label.disambiguation}</p>}
+        <Facts>
+          {country && <span>{country}</span>}
+          {type && <span>{type}</span>}
+          {years && <span className="type-data text-text">{years}</span>}
+          <span className="type-data text-text">
+            {t('music.label.albumsCount', { count: label.albums.length })}
+          </span>
+        </Facts>
+      </DetailHeader>
+
+      <DetailBody
+        aside={
+          // Labels are followed, never requested: the follow switch joins here (slice 3).
+          <p className="rounded-card border border-line px-4 py-3 text-sm text-text-2">
+            {t('music.label.notRequestable')}
+          </p>
+        }
+      >
+        <DetailTabs
+          value={tab}
+          onValueChange={setTab}
+          tabs={[
+            {
+              value: 'albums',
+              label: t('detail.tabs.albums'),
+              content: (
+                <section aria-labelledby={albumsId} className="flex flex-col gap-6">
+                  <div className="flex flex-col gap-1.5">
+                    <SectionHeading id={albumsId}>{t('music.label.albums')}</SectionHeading>
+                    <p className="max-w-prose text-sm text-text-3">{t('music.label.scope')}</p>
+                  </div>
+                  {label.albums.length === 0 ? (
+                    <p className="rounded-card border border-dashed border-line px-4 py-8 text-center text-text-3">
+                      {t('music.label.noAlbums')}
+                    </p>
+                  ) : (
+                    <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-4">
+                      {label.albums.map((album) => (
+                        <li key={album.id}>
+                          <LabelAlbumTile album={album} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              ),
+            },
+            {
+              value: 'details',
+              label: t('detail.tabs.details'),
+              content: (
+                <FactList
+                  rows={[
+                    [t('detail.facts.disambiguation'), label.disambiguation],
+                    [t('detail.facts.type'), type],
+                    [t('detail.facts.country'), country],
+                    [t('detail.facts.active'), years],
+                  ]}
+                />
+              ),
+            },
+          ]}
+        />
+      </DetailBody>
+    </article>
+  )
+}
+
+/** An album on a label's page: opens the album; the artist under the title, the chip its state. */
+function LabelAlbumTile({ album }: { album: LabelAlbum }) {
+  const { open } = useTitleSheet()
+  return (
+    <div className="group flex flex-col gap-1.5">
+      <button
+        type="button"
+        onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true })
+          open({ kind: 'album', id: album.id })
+        }}
+        className="peer flex w-full cursor-pointer flex-col gap-1.5 rounded-card text-left focus-visible:outline-none"
+      >
+        <span
+          className={cn(
+            'block rounded-card ring-polaris ring-offset-2 ring-offset-night-1 group-has-[.peer:focus-visible]:ring-2',
+            coverLift('peer'),
+          )}
+        >
+          <Cover kind="album" file={album.cover} title={album.title} sizes="160px" />
+        </span>
+        <span className="line-clamp-2 text-sm leading-snug font-medium text-text">
+          {album.title}
+        </span>
+        {album.artist && (
+          <span className="truncate text-xs text-text-2" title={album.artist}>
+            {album.artist}
+          </span>
+        )}
+        {album.year != null && <span className="type-data text-xs text-text-3">{album.year}</span>}
+      </button>
+      {album.status !== 'new' && (
+        <span className="self-start">
+          <AvailabilityChip
+            status={album.status}
+            requestedByMe={album.requestedByMe}
+            className="text-xs"
+          />
+        </span>
       )}
     </div>
   )

@@ -735,7 +735,8 @@ impl Catalog for StashDb {
             | MediaKind::Series
             | MediaKind::Artist
             | MediaKind::Album
-            | MediaKind::Podcast => Err(not_found()),
+            | MediaKind::Podcast
+            | MediaKind::Label => Err(not_found()),
         }
     }
 }

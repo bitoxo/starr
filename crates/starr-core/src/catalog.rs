@@ -31,10 +31,13 @@ pub enum MediaKind {
     Studio,
     /// A podcast (iTunes), the unit of a podcast request.
     Podcast,
+    /// A music label (`MusicBrainz`): followed, never requested. Its page
+    /// lists its recent albums ([`label_albums`]).
+    Label,
 }
 
 impl MediaKind {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Movie,
         Self::Series,
         Self::Artist,
@@ -43,6 +46,7 @@ impl MediaKind {
         Self::Performer,
         Self::Studio,
         Self::Podcast,
+        Self::Label,
     ];
 
     /// Stable name used in the database and the API.
@@ -57,6 +61,7 @@ impl MediaKind {
             Self::Performer => "performer",
             Self::Studio => "studio",
             Self::Podcast => "podcast",
+            Self::Label => "label",
         }
     }
 }
@@ -111,6 +116,8 @@ pub enum ExternalId {
     MbArtist(uuid::Uuid),
     /// `MusicBrainz` release-group MBID (an album).
     MbReleaseGroup(uuid::Uuid),
+    /// `MusicBrainz` label MBID.
+    MbLabel(uuid::Uuid),
     StashScene(uuid::Uuid),
     StashPerformer(uuid::Uuid),
     StashStudio(uuid::Uuid),
@@ -311,6 +318,9 @@ pub struct AlbumFacts {
     pub tracklist_release: Option<TracklistRelease>,
     /// The first label of that release; details only.
     pub label: Option<String>,
+    /// That label's id in the catalog (`MusicBrainz`: its MBID), for the
+    /// label page; details only.
+    pub label_id: Option<uuid::Uuid>,
     /// Genre names, most voted first; details only. `MusicBrainz` genres
     /// are supplementary data under CC BY-NC-SA.
     pub genres: Vec<String>,
@@ -462,8 +472,24 @@ pub struct SeriesFacts {
     pub networks: Vec<String>,
 }
 
-/// Facts of a movie or series for the detail view; empty for catalogs
-/// that have none.
+/// What a music catalog knows about a label beyond [`CatalogEntry`]
+/// (whose title is the label's name and overview its disambiguation).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LabelFacts {
+    /// The catalog's type name as it spells it (`MusicBrainz`: `Original
+    /// Production`, `Imprint`, `Reissue Production`, ...).
+    pub label_type: Option<String>,
+    /// ISO 3166-1 code (or `MusicBrainz`'s `XW` for worldwide).
+    pub country: Option<String>,
+    /// Years active: the first year, and the last one once it ended.
+    pub founded: Option<i32>,
+    pub dissolved: Option<i32>,
+    /// It ended, even where the catalog knows no year for it.
+    pub ended: bool,
+}
+
+/// Facts of a movie or series (or a label) for the detail view; empty for
+/// catalogs that have none.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TitleFacts {
     pub runtime_minutes: Option<u32>,
@@ -476,6 +502,8 @@ pub struct TitleFacts {
     /// Movies: the earliest digital release per country.
     pub digital_releases: Vec<RegionalDate>,
     pub production_companies: Vec<String>,
+    /// Labels only.
+    pub label: Option<LabelFacts>,
 }
 
 /// How many cast members the detail view shows.
@@ -646,6 +674,51 @@ impl Relevance {
                 .iter()
                 .any(|s| self.excluded_secondary_types.contains(s))
     }
+}
+
+impl Relevance {
+    /// Whether an album on a label's page (and, for a label follow, a new
+    /// one) counts as the label's own record: its primary type is one of
+    /// the category's release types (none set: any), it has no secondary
+    /// type at all (compilation, live, remix, DJ-mix, ...: label pages are
+    /// for new records, not samplers and reissue noise, whatever the
+    /// category excludes otherwise), and it is not credited to "Various
+    /// Artists".
+    #[must_use]
+    pub fn admits_label_album(&self, album: &AlbumFacts) -> bool {
+        album.secondary_types.is_empty()
+            && album.artist != Some(VARIOUS_ARTISTS)
+            && self.admits_album(album.primary_type, &[])
+    }
+}
+
+/// `MusicBrainz`'s special artist "Various Artists", credited on
+/// compilations of many artists.
+pub const VARIOUS_ARTISTS: uuid::Uuid = uuid::uuid!("89ad4ac3-39f7-470e-963a-56509c546377");
+
+/// A label's albums as its page shows them: the ones `relevance` counts as
+/// the label's own ([`Relevance::admits_label_album`]; entries without
+/// album facts never), each release group once (a label lists every
+/// release, so a record comes once per edition), newest first by first
+/// release, undated last.
+#[must_use]
+pub fn label_albums(
+    relevance: &Relevance,
+    albums: impl IntoIterator<Item = CatalogEntry>,
+) -> Vec<CatalogEntry> {
+    let mut seen = std::collections::HashSet::new();
+    let mut found: Vec<CatalogEntry> = albums
+        .into_iter()
+        .filter(|a| {
+            a.album
+                .as_ref()
+                .is_some_and(|facts| relevance.admits_label_album(facts))
+        })
+        .filter(|a| seen.insert(a.item.id.clone()))
+        .collect();
+    // Stable: equal dates keep the catalog's order.
+    found.sort_by_key(|a| std::cmp::Reverse(a.release_date));
+    found
 }
 
 /// The storefront a podcast catalog uses when its relevance names none.
@@ -995,7 +1068,8 @@ mod tests {
                 "scene",
                 "performer",
                 "studio",
-                "podcast"
+                "podcast",
+                "label"
             ]
         );
         assert_eq!(ListKind::New.as_str(), "new");
@@ -1053,6 +1127,87 @@ mod tests {
         assert!(!r.admits_album(Some(ReleaseType::Album), &[SecondaryType::Live]));
         // No restriction at all: everything.
         assert!(Relevance::default().admits_album(None, &[SecondaryType::Live]));
+    }
+
+    fn album(id: &str, date: Option<(i32, u32, u32)>, facts: AlbumFacts) -> CatalogEntry {
+        CatalogEntry {
+            release_date: date.and_then(|(y, m, d)| NaiveDate::from_ymd_opt(y, m, d)),
+            album: Some(facts),
+            ..entry(MediaKind::Album, id)
+        }
+    }
+
+    fn facts(primary: Option<ReleaseType>, secondary: &[SecondaryType]) -> AlbumFacts {
+        AlbumFacts {
+            artist_credit: "Artist A".into(),
+            artist: Some(uuid::Uuid::from_u128(1)),
+            primary_type: primary,
+            secondary_types: secondary.to_vec(),
+            ..AlbumFacts::default()
+        }
+    }
+
+    #[test]
+    fn a_label_counts_its_own_records_of_the_category_types() {
+        let r = Relevance::music_default();
+        let plain = facts(Some(ReleaseType::Album), &[]);
+        assert!(r.admits_label_album(&plain));
+        assert!(r.admits_label_album(&facts(Some(ReleaseType::Ep), &[])));
+        // Not a type of the category.
+        assert!(!r.admits_label_album(&facts(Some(ReleaseType::Single), &[])));
+        assert!(!r.admits_label_album(&facts(None, &[])));
+        // Any secondary type is noise on a label page, whatever the category excludes.
+        let lenient = Relevance {
+            excluded_secondary_types: Vec::new(),
+            ..Relevance::music_default()
+        };
+        for secondary in SecondaryType::ALL {
+            assert!(
+                !lenient.admits_label_album(&facts(Some(ReleaseType::Album), &[secondary])),
+                "{secondary:?}"
+            );
+        }
+        // Samplers credited to Various Artists, whatever their types.
+        let sampler = AlbumFacts {
+            artist_credit: "Various Artists".into(),
+            artist: Some(VARIOUS_ARTISTS),
+            ..plain.clone()
+        };
+        assert!(!r.admits_label_album(&sampler));
+        // Singles once the admin ticks them.
+        let singles = Relevance {
+            release_types: vec![ReleaseType::Single],
+            ..Relevance::music_default()
+        };
+        assert!(singles.admits_label_album(&facts(Some(ReleaseType::Single), &[])));
+        // No release types: every primary type, still no secondary types.
+        assert!(Relevance::default().admits_label_album(&facts(None, &[])));
+        assert!(!Relevance::default().admits_label_album(&facts(None, &[SecondaryType::Live])));
+    }
+
+    #[test]
+    fn label_albums_are_filtered_once_each_and_newest_first() {
+        let r = Relevance::music_default();
+        let plain = || facts(Some(ReleaseType::Album), &[]);
+        let albums = vec![
+            album("old", Some((2001, 5, 1)), plain()),
+            album("undated", None, plain()),
+            album(
+                "live",
+                Some((2026, 1, 1)),
+                facts(Some(ReleaseType::Album), &[SecondaryType::Live]),
+            ),
+            album("new", Some((2026, 11, 6)), plain()),
+            // The same release group from a second release on the label.
+            album("old", Some((2001, 5, 1)), plain()),
+            album("mid", Some((2015, 3, 1)), facts(Some(ReleaseType::Ep), &[])),
+            entry(MediaKind::Album, "no-facts"),
+        ];
+        let ids: Vec<String> = label_albums(&r, albums)
+            .into_iter()
+            .map(|a| a.item.id)
+            .collect();
+        assert_eq!(ids, ["new", "mid", "old", "undated"]);
     }
 
     #[test]

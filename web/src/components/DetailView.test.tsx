@@ -7,6 +7,7 @@ import type {
   AlbumDetails,
   ArtistDetails,
   DiscographyAlbum,
+  LabelDetails,
   MyRequest,
   PodcastDetails,
   TitleDetails,
@@ -141,6 +142,7 @@ function myRequest(patch: Partial<MyRequest> = {}): MyRequest {
 const RADIOHEAD = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 const OK_COMPUTER = 'b1392450-e666-3926-a536-22c65f834433'
 const KID_A = 'c1392450-e666-3926-a536-22c65f834433'
+const PARLOPHONE = 'df7d1c7f-ef95-425f-8eef-445b3d7bcbd9'
 
 function disc(id: string, title: string, patch: Partial<DiscographyAlbum> = {}): DiscographyAlbum {
   return {
@@ -210,6 +212,7 @@ const ALBUM: AlbumDetails = {
   journeys: [],
   openIn: [],
   label: 'Parlophone',
+  labelId: PARLOPHONE,
   tracks: [
     { disc: 1, discTitle: '', position: 1, title: 'Airbag', lengthSeconds: 284 },
     {
@@ -224,6 +227,44 @@ const ALBUM: AlbumDetails = {
   tracklistRelease: { date: '1997-05-21', country: 'GB', releaseCount: 3 },
   genres: ['alternative rock'],
   attributions: ARTIST.attributions,
+}
+
+const LABEL: LabelDetails = {
+  id: PARLOPHONE,
+  category: 'music',
+  name: 'Parlophone',
+  disambiguation: 'UK label',
+  labelType: 'Original Production',
+  country: 'GB',
+  founded: 1896,
+  dissolved: null,
+  ended: false,
+  albums: [
+    {
+      id: KID_A,
+      title: 'Kid A',
+      artist: 'Radiohead',
+      artistId: RADIOHEAD,
+      year: 2000,
+      releaseDate: '2000-10-02',
+      releaseType: 'album',
+      cover: KID_A,
+      status: 'available',
+      requestedByMe: false,
+    },
+    {
+      id: OK_COMPUTER,
+      title: 'OK Computer',
+      artist: 'Radiohead',
+      artistId: RADIOHEAD,
+      year: 1997,
+      releaseDate: '1997-05-21',
+      releaseType: 'album',
+      cover: OK_COMPUTER,
+      status: 'new',
+      requestedByMe: false,
+    },
+  ],
 }
 
 const PODCAST: PodcastDetails = {
@@ -250,6 +291,7 @@ type Routes = {
   title?: TitleDetails
   podcast?: PodcastDetails
   album?: AlbumDetails
+  label?: LabelDetails
   /** The default view (`/api/v1/artists/{id}`). */
   artist?: ArtistDetails
   /** "Show all" (`?all=true`); a string fails with that error code. */
@@ -262,6 +304,7 @@ function serve({
   title,
   podcast = PODCAST,
   album = ALBUM,
+  label = LABEL,
   artist = ARTIST_DEFAULT,
   artistAll = ARTIST,
   follows = [],
@@ -277,6 +320,8 @@ function serve({
         return Promise.resolve(ok(mine))
       case '/api/v1/albums/{id}':
         return Promise.resolve(ok(album))
+      case '/api/v1/labels/{id}':
+        return Promise.resolve(ok(label))
       case '/api/v1/artists/{id}':
         if (!init?.params?.query?.all) return Promise.resolve(ok(artist))
         return Promise.resolve(typeof artistAll === 'string' ? fail(artistAll, 503) : ok(artistAll))
@@ -629,6 +674,58 @@ describe('DetailView: music', () => {
     ).toBeTruthy()
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Radiohead' })[0]!)
     await waitFor(() => expect(location).toBe(`?title=artist-${RADIOHEAD}`))
+  })
+
+  it('opens a label from the album’s label line', async () => {
+    serve({})
+    host(`/?title=album-${OK_COMPUTER}`)
+    const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Parlophone' })[0]!)
+    await waitFor(() => expect(location).toBe(`?title=label-${PARLOPHONE}`))
+  })
+
+  it('keeps a label without an MBID as text', async () => {
+    serve({ album: { ...ALBUM, labelId: null } })
+    host(`/?title=album-${OK_COMPUTER}`)
+    const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
+    expect(within(dialog).getByText('Parlophone')).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: 'Parlophone' })).toBeNull()
+  })
+
+  it('shows a label with its facts and recent albums, nothing to request', async () => {
+    serve({})
+    host(`/?title=label-${PARLOPHONE}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Parlophone' })
+    expect(api.GET).toHaveBeenCalledWith('/api/v1/labels/{id}', {
+      params: { path: { id: PARLOPHONE } },
+    })
+    expect(within(dialog).getByText('UK label')).toBeTruthy()
+    expect(within(dialog).getAllByText('United Kingdom').length).toBeGreaterThan(0)
+    expect(within(dialog).getAllByText('Original production').length).toBeGreaterThan(0)
+    expect(within(dialog).getAllByText('since 1896').length).toBeGreaterThan(0)
+    expect(
+      within(dialog).getByText('Labels can’t be requested. Open an album to request it.'),
+    ).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: /^Request/ })).toBeNull()
+    expect(within(dialog).queryByRole('checkbox')).toBeNull()
+    // Newest first as the server sends them, each with its artist; an album opens its view.
+    const albums = within(dialog).getAllByRole('button', { name: /Radiohead/ })
+    expect(albums.map((b) => b.textContent)).toEqual([
+      expect.stringContaining('Kid A'),
+      expect.stringContaining('OK Computer'),
+    ])
+    expect(within(dialog).getByText('Available')).toBeTruthy()
+    fireEvent.click(albums[1]!)
+    await waitFor(() => expect(location).toBe(`?title=album-${OK_COMPUTER}`))
+  })
+
+  it('says so when a label has no albums of its own among its recent releases', async () => {
+    serve({ label: { ...LABEL, albums: [] } })
+    host(`/?title=label-${PARLOPHONE}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Parlophone' })
+    expect(
+      within(dialog).getByText('No albums of its own among the label’s recent releases.'),
+    ).toBeTruthy()
   })
 
   it('requests an album', async () => {

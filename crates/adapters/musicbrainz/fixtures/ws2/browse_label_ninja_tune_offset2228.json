@@ -1,0 +1,602 @@
+{
+  "release-count": 2328,
+  "release-offset": 2228,
+  "releases": [
+    {
+      "id": "048ff474-58eb-471f-9241-f202681807a5",
+      "title": "Hed Phone Sex",
+      "status": "Official",
+      "date": "",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "Funki Porcini",
+          "joinphrase": "",
+          "artist": {
+            "id": "2adb429d-e39c-467b-b175-3f40440ff630",
+            "name": "Funki Porcini",
+            "sort-name": "Funki Porcini"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "8dffcd57-eda9-3626-8c3d-aaf7bd138e39",
+        "title": "Hed Phone Sex",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "1995-05",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Funki Porcini",
+            "joinphrase": "",
+            "artist": {
+              "id": "2adb429d-e39c-467b-b175-3f40440ff630",
+              "name": "Funki Porcini",
+              "sort-name": "Funki Porcini"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "056f9bfa-6dff-4184-87ee-44dd2d6c1434",
+      "title": "Channel 1 Suite / Ode to the Big Sea",
+      "status": "Official",
+      "date": null,
+      "country": null,
+      "artist-credit": [
+        {
+          "name": "The Cinematic Orchestra",
+          "joinphrase": "",
+          "artist": {
+            "id": "7c158ea8-c0aa-410e-bdc1-20bba9759577",
+            "name": "The Cinematic Orchestra",
+            "sort-name": "Cinematic Orchestra, The"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "0a5e4ba2-72eb-3852-8337-07299dce536b",
+        "title": "Channel 1 Suite / Ode to the Big Sea",
+        "primary-type": "Single",
+        "primary-type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "1999-09-01",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "The Cinematic Orchestra",
+            "joinphrase": "",
+            "artist": {
+              "id": "7c158ea8-c0aa-410e-bdc1-20bba9759577",
+              "name": "The Cinematic Orchestra",
+              "sort-name": "Cinematic Orchestra, The"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0b3c5988-a490-444b-9e1d-ef256ab2d72d",
+      "title": "Radical Frame",
+      "status": "Official",
+      "date": "2026-09-18",
+      "country": "GB",
+      "artist-credit": [
+        {
+          "name": "Actress",
+          "joinphrase": "",
+          "artist": {
+            "id": "973321d1-9565-4214-a6ef-a77f1890c294",
+            "name": "Actress",
+            "sort-name": "Actress"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "49e2c0e8-88e0-4282-ab92-0d1e51085b52",
+        "title": "Radical Frame",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2026-09-18",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Actress",
+            "joinphrase": "",
+            "artist": {
+              "id": "973321d1-9565-4214-a6ef-a77f1890c294",
+              "name": "Actress",
+              "sort-name": "Actress"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "108dbc92-34c0-480c-80ba-c9aa77c038b0",
+      "title": "Return Of Brother Zen / Do Your Own Thing",
+      "status": "Official",
+      "date": null,
+      "country": null,
+      "artist-credit": [
+        {
+          "name": "Bogus Order",
+          "joinphrase": "",
+          "artist": {
+            "id": "dbc9b6f5-9bed-4280-becb-b45f1d67f3e1",
+            "name": "Bogus Order",
+            "sort-name": "Bogus Order"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "e4321821-de7c-4029-8ff4-f92a2a6a0128",
+        "title": "Return Of Brother Zen / Do Your Own Thing",
+        "primary-type": "EP",
+        "primary-type-id": "6d0c5bf6-7a33-3420-a519-44fc63eedebf",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Bogus Order",
+            "joinphrase": "",
+            "artist": {
+              "id": "dbc9b6f5-9bed-4280-becb-b45f1d67f3e1",
+              "name": "Bogus Order",
+              "sort-name": "Bogus Order"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "10b0f4d9-12ed-401a-8b19-42d7caa2722e",
+      "title": "Runcome",
+      "status": "Official",
+      "date": null,
+      "country": null,
+      "artist-credit": [
+        {
+          "name": "Roots",
+          "joinphrase": "",
+          "artist": {
+            "id": "83ed8632-2153-43e5-99de-661cbfc06f4d",
+            "name": "Roots",
+            "sort-name": "Roots"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "ead6fab9-7852-4386-8af1-562ae8cab084",
+        "title": "Runcome",
+        "primary-type": "EP",
+        "primary-type-id": "6d0c5bf6-7a33-3420-a519-44fc63eedebf",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Roots",
+            "joinphrase": "",
+            "artist": {
+              "id": "83ed8632-2153-43e5-99de-661cbfc06f4d",
+              "name": "Roots",
+              "sort-name": "Roots"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "242cab54-c2ac-4d9b-8a2e-d310786fa032",
+      "title": "Verbal",
+      "status": "Official",
+      "date": null,
+      "country": null,
+      "artist-credit": [
+        {
+          "name": "Amon Tobin",
+          "joinphrase": "",
+          "artist": {
+            "id": "630662ea-1c7d-4208-99fd-ba3afec20f0c",
+            "name": "Amon Tobin",
+            "sort-name": "Tobin, Amon"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "20e38ca7-e378-3e49-85a3-b58d3e5bf2f4",
+        "title": "Verbal",
+        "primary-type": "EP",
+        "primary-type-id": "6d0c5bf6-7a33-3420-a519-44fc63eedebf",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2002-09-30",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Amon Tobin",
+            "joinphrase": "",
+            "artist": {
+              "id": "630662ea-1c7d-4208-99fd-ba3afec20f0c",
+              "name": "Amon Tobin",
+              "sort-name": "Tobin, Amon"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "25bc0b05-f14f-4c5a-a4e7-462abd3b52e8",
+      "title": "Cold Krush Cuts",
+      "status": "Official",
+      "date": "",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "Coldcut",
+          "joinphrase": " & ",
+          "artist": {
+            "id": "cedd2cc6-c77f-4104-b333-0547b29e0b71",
+            "name": "Coldcut",
+            "sort-name": "Coldcut"
+          }
+        },
+        {
+          "name": "DJ Food",
+          "joinphrase": " vs. ",
+          "artist": {
+            "id": "0019749d-ee29-4a5f-ab17-6bfa11deb969",
+            "name": "DJ Food",
+            "sort-name": "Food, DJ"
+          }
+        },
+        {
+          "name": "DJ Krush",
+          "joinphrase": "",
+          "artist": {
+            "id": "38d16213-25ba-450d-8665-4e08548e62e3",
+            "name": "DJ Krush",
+            "sort-name": "Krush, DJ"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "bdaaed5c-23dd-3ba9-a716-85378be76486",
+        "title": "Cold Krush Cuts",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [
+          "Compilation",
+          "DJ-mix"
+        ],
+        "secondary-type-ids": [
+          "dd2a21e1-0c00-3729-a7a0-de60b84eb5d1",
+          "0d47f47a-3fe5-3d69-ac9d-d566c23968bf"
+        ],
+        "first-release-date": "1996-12-21",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Coldcut",
+            "joinphrase": " & ",
+            "artist": {
+              "id": "cedd2cc6-c77f-4104-b333-0547b29e0b71",
+              "name": "Coldcut",
+              "sort-name": "Coldcut"
+            }
+          },
+          {
+            "name": "DJ Food",
+            "joinphrase": " vs. ",
+            "artist": {
+              "id": "0019749d-ee29-4a5f-ab17-6bfa11deb969",
+              "name": "DJ Food",
+              "sort-name": "Food, DJ"
+            }
+          },
+          {
+            "name": "DJ Krush",
+            "joinphrase": "",
+            "artist": {
+              "id": "38d16213-25ba-450d-8665-4e08548e62e3",
+              "name": "DJ Krush",
+              "sort-name": "Krush, DJ"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "27c52b2f-414b-444b-85e9-07909ac76a15",
+      "title": "Air / Lemonder / Viper",
+      "status": "Official",
+      "date": "2026-09-25",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "BICEP",
+          "joinphrase": "",
+          "artist": {
+            "id": "10e8f0df-90f9-4957-aedd-c4e0d187e3a8",
+            "name": "Bicep",
+            "sort-name": "Bicep"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "fbdfae3a-8d7c-4ff5-8038-bee903eecfd6",
+        "title": "Air / Lemonder / Viper",
+        "primary-type": "EP",
+        "primary-type-id": "6d0c5bf6-7a33-3420-a519-44fc63eedebf",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2026-09-25",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "BICEP",
+            "joinphrase": "",
+            "artist": {
+              "id": "10e8f0df-90f9-4957-aedd-c4e0d187e3a8",
+              "name": "Bicep",
+              "sort-name": "Bicep"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "288d3e33-ad8b-4c06-bf15-adec0d27230a",
+      "title": "Chaos Theory (20th Anniversary Reissue)",
+      "status": "Official",
+      "date": "2026-12-18",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "Amon Tobin",
+          "joinphrase": "",
+          "artist": {
+            "id": "630662ea-1c7d-4208-99fd-ba3afec20f0c",
+            "name": "Amon Tobin",
+            "sort-name": "Tobin, Amon"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "26609637-607c-317a-ad9a-e6d1e8318c3d",
+        "title": "Chaos Theory: The Soundtrack to Tom Clancy’s Splinter Cell: Chaos Theory",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [
+          "Soundtrack"
+        ],
+        "secondary-type-ids": [
+          "22a628ad-c082-3c4f-b1b6-d41665107b88"
+        ],
+        "first-release-date": "2005-01-18",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Amon Tobin",
+            "joinphrase": "",
+            "artist": {
+              "id": "630662ea-1c7d-4208-99fd-ba3afec20f0c",
+              "name": "Amon Tobin",
+              "sort-name": "Tobin, Amon"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "2dccfd2f-5d26-413d-83fc-199d1c5be7f4",
+      "title": "Live in Session",
+      "status": "Official",
+      "date": "",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "Jordan Rakei",
+          "joinphrase": "",
+          "artist": {
+            "id": "812c46e5-3d65-4e80-ada8-269450c5621b",
+            "name": "Jordan Rakei",
+            "sort-name": "Rakei, Jordan"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "fbc76126-af2d-4410-84de-5a64b3d7d564",
+        "title": "Spotify Live",
+        "primary-type": "EP",
+        "primary-type-id": "6d0c5bf6-7a33-3420-a519-44fc63eedebf",
+        "secondary-types": [
+          "Live"
+        ],
+        "secondary-type-ids": [
+          "6fd474e2-6b58-3102-9d17-d6f7eb7da0a0"
+        ],
+        "first-release-date": "2017-10-25",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Jordan Rakei",
+            "joinphrase": "",
+            "artist": {
+              "id": "812c46e5-3d65-4e80-ada8-269450c5621b",
+              "name": "Jordan Rakei",
+              "sort-name": "Rakei, Jordan"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "48ca5b9e-74f8-4d53-b1b0-fd2f0a6732bc",
+      "title": "80's Synth Pop 1 - Vocal",
+      "status": null,
+      "date": null,
+      "country": null,
+      "artist-credit": [
+        {
+          "name": "Various Artists",
+          "joinphrase": "",
+          "artist": {
+            "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+            "name": "Various Artists",
+            "sort-name": "Various Artists"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f919510f-fe38-4dda-af82-3bb1415234ed",
+        "title": "80's Synth Pop 1 - Vocal",
+        "primary-type": null,
+        "primary-type-id": null,
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Various Artists",
+            "joinphrase": "",
+            "artist": {
+              "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+              "name": "Various Artists",
+              "sort-name": "Various Artists"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0b3c5988-a490-444b-9e1d-ef256ab2d72d",
+      "title": "Radical Frame",
+      "status": "Official",
+      "date": "2026-09-18",
+      "country": "GB",
+      "artist-credit": [
+        {
+          "name": "Actress",
+          "joinphrase": "",
+          "artist": {
+            "id": "973321d1-9565-4214-a6ef-a77f1890c294",
+            "name": "Actress",
+            "sort-name": "Actress"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "49e2c0e8-88e0-4282-ab92-0d1e51085b52",
+        "title": "Radical Frame",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2026-09-18",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Actress",
+            "joinphrase": "",
+            "artist": {
+              "id": "973321d1-9565-4214-a6ef-a77f1890c294",
+              "name": "Actress",
+              "sort-name": "Actress"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "7c00fbe0-0915-41ef-a637-db5484c55d9c",
+      "title": "Radical Frame",
+      "status": "Official",
+      "date": "2026-09-18",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "Actress",
+          "joinphrase": "",
+          "artist": {
+            "id": "973321d1-9565-4214-a6ef-a77f1890c294",
+            "name": "Actress",
+            "sort-name": "Actress"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "49e2c0e8-88e0-4282-ab92-0d1e51085b52",
+        "title": "Radical Frame",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2026-09-18",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Actress",
+            "joinphrase": "",
+            "artist": {
+              "id": "973321d1-9565-4214-a6ef-a77f1890c294",
+              "name": "Actress",
+              "sort-name": "Actress"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "c66c5483-e28c-4183-980a-c810cd6145f2",
+      "title": "Sputnik Mixes",
+      "status": "Official",
+      "date": null,
+      "country": null,
+      "artist-credit": [
+        {
+          "name": "Ulanbator",
+          "joinphrase": "",
+          "artist": {
+            "id": "cc50f85f-f177-4548-83f4-e05df58d57cd",
+            "name": "Ulanbator",
+            "sort-name": "Ulanbator"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "a6cffb88-252d-4006-a2e2-731e752aa927",
+        "title": "Sputnik Mixes",
+        "primary-type": null,
+        "primary-type-id": null,
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Ulanbator",
+            "joinphrase": "",
+            "artist": {
+              "id": "cc50f85f-f177-4548-83f4-e05df58d57cd",
+              "name": "Ulanbator",
+              "sort-name": "Ulanbator"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

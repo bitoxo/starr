@@ -1344,6 +1344,28 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/labels/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * A label and its recent albums: of its newest releases on
+     *     `MusicBrainz` (at most 200), the albums of the music category's release
+     *     types without secondary types and without "Various Artists" samplers,
+     *     newest first. Labels are never requested; each album opens its own view.
+     */
+    get: operations['label_details']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/libraries/unmapped': {
     parameters: {
       query?: never
@@ -3241,6 +3263,8 @@ export interface components {
       journeys: components['schemas']['UnitJourney'][]
       /** @description The release's first label. */
       label?: string | null
+      /** @description That label's MBID, for the label view (`/api/v1/labels/{id}`). */
+      labelId?: string | null
       /**
        * @description Available (or partly): where to listen to it (Navidrome, the music
        *     libraries of Jellyfin/Emby with a public URL).
@@ -4294,6 +4318,65 @@ export interface components {
      * @enum {string}
      */
     JourneyStepStatus: 'done' | 'current' | 'upcoming' | 'warning' | 'failed' | 'ended'
+    /** @description An album on a label's page. */
+    LabelAlbum: {
+      /** @description The artist credit as printed (e.g. `A & B`). */
+      artist: string
+      /** @description The first credited artist's MBID, for the artist view. */
+      artistId?: string | null
+      /** @description Release-group MBID for `/api/v1/images/caa/{size}/{ref}`. */
+      cover?: string | null
+      /** @description Release-group MBID. */
+      id: string
+      /**
+       * Format: date
+       * @description First release; partial dates count as their first day.
+       */
+      releaseDate?: string | null
+      releaseType?: components['schemas']['ReleaseType'] | null
+      /** @description The member has an open request for it. */
+      requestedByMe: boolean
+      /**
+       * @description `available` when a music library has it, `requested` when the
+       *     member asked for it, else `new` (a label page does not read every
+       *     album's requests).
+       */
+      status: components['schemas']['Availability']
+      title: string
+      /** Format: int32 */
+      year?: number | null
+    }
+    /** @description A music label with its own recent albums. */
+    LabelDetails: {
+      /**
+       * @description The albums of its newest releases (at most 200 releases read) that
+       *     count as its own: the category's release types, no secondary types,
+       *     not "Various Artists"; each once, newest first, undated last.
+       */
+      albums: components['schemas']['LabelAlbum'][]
+      category: components['schemas']['Category']
+      /** @description ISO 3166-1 code (or `XW` for worldwide). */
+      country?: string | null
+      /** @description `MusicBrainz`'s note telling same-named labels apart. */
+      disambiguation: string
+      /** Format: int32 */
+      dissolved?: number | null
+      /** @description The label ended, also where no year is known. */
+      ended: boolean
+      /**
+       * Format: int32
+       * @description Years active: the first year, and the last once it ended.
+       */
+      founded?: number | null
+      /** @description Label MBID. */
+      id: string
+      /**
+       * @description `MusicBrainz`'s type name as it spells it (`Original Production`,
+       *     `Imprint`, `Reissue Production`, ...).
+       */
+      labelType?: string | null
+      name: string
+    }
     /**
      * @description What a library holds, as the service reports its type.
      * @enum {string}
@@ -4452,12 +4535,12 @@ export interface components {
       username: string
     }
     /**
-     * @description What a title is: a movie or series (TMDB), or an artist or album
-     *     (`MusicBrainz`). Requests exist for movies and series only until
+     * @description What a title is: a movie or series (TMDB), or an artist, album or
+     *     label (`MusicBrainz`). Requests exist for movies and series only until
      *     music has its request flow.
      * @enum {string}
      */
-    MediaKind: 'movie' | 'series' | 'artist' | 'album' | 'scene' | 'podcast'
+    MediaKind: 'movie' | 'series' | 'artist' | 'album' | 'scene' | 'podcast' | 'label'
     /** @description One instance in a member's plan. */
     MemberAccountPlan: {
       cell: components['schemas']['AccountCell']
@@ -10434,6 +10517,72 @@ export interface operations {
         }
       }
       500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  label_details: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Label MBID (lower case), as in `TitleCard.id` or `AlbumDetails.labelId` */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['LabelDetails']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `catalog.unavailable` (also while MusicBrainz asks Starr to slow down) */
+      503: {
         headers: {
           [name: string]: unknown
         }

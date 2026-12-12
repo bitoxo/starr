@@ -41,15 +41,16 @@ export function categoryOfKind(kind: MediaKind): CategoryName {
       return 'adult'
     case 'album':
     case 'artist':
+    case 'label':
       return 'music'
     case 'podcast':
       return 'podcasts'
   }
 }
 
-/** Artists and albums: square covers from the Cover Art Archive. */
+/** Artists, albums and labels: square covers from the Cover Art Archive (labels have none). */
 export function isMusic(kind: MediaKind): boolean {
-  return kind === 'artist' || kind === 'album'
+  return kind === 'artist' || kind === 'album' || kind === 'label'
 }
 
 /** Square (1:1) covers: music and podcasts. */

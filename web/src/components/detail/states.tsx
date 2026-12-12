@@ -82,7 +82,7 @@ export function NotFound() {
 /** The overlay's shape while the title loads: backdrop, cover, title lines, tabs. */
 function DetailSkeleton({ kind }: { kind: TitleRef['kind'] }) {
   const { t } = useTranslation('member')
-  const music = kind === 'album' || kind === 'artist' || kind === 'podcast'
+  const music = kind === 'album' || kind === 'artist' || kind === 'label' || kind === 'podcast'
   return (
     <div aria-busy className="flex flex-col">
       <DialogPrimitive.Title className="sr-only">{t('detail.loading')}</DialogPrimitive.Title>

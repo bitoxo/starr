@@ -1,0 +1,266 @@
+{
+  "release-count": 130,
+  "release-offset": 0,
+  "releases": [
+    {
+      "id": "00222e93-5a4a-4c57-bdce-4f5483b9cfd7",
+      "title": "Kool FM (remixes)",
+      "status": "Official",
+      "date": "2013-11-11",
+      "country": "GB",
+      "artist-credit": [
+        {
+          "name": "Four Tet",
+          "joinphrase": "",
+          "artist": {
+            "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+            "name": "Four Tet",
+            "sort-name": "Four Tet"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "52b5db52-d142-46d1-a6cf-ee7d227f9f20",
+        "title": "Kool FM",
+        "primary-type": "Single",
+        "primary-type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2013-08",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Four Tet",
+            "joinphrase": "",
+            "artist": {
+              "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+              "name": "Four Tet",
+              "sort-name": "Four Tet"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "06aeb0da-f7f8-4b38-b5bb-90fa998f0d5f",
+      "title": "Untitled",
+      "status": "Promotion",
+      "date": "2021-04",
+      "country": "GB",
+      "artist-credit": [
+        {
+          "name": "⣎⡇ꉺლ༽இ•̛)ྀ◞ ༎ຶ ༽ৣৢ؞ৢ؞ؖ ꉺლ",
+          "joinphrase": "",
+          "artist": {
+            "id": "2d9745dd-5dc6-4145-9453-fec582cfa9b8",
+            "name": "⣎⡇ꉺლ༽இ•̛)ྀ◞ ༎ຶ ༽ৣৢ؞ৢ؞ؖ ꉺლ",
+            "sort-name": "⣎⡇ꉺლ༽இ•̛)ྀ◞ ༎ຶ ༽ৣৢ؞ৢ؞ؖ ꉺლ"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "f63acefd-57ee-4a67-b996-202afb454120",
+        "title": "Untitled",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2021-04",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "⣎⡇ꉺლ༽இ•̛)ྀ◞ ༎ຶ ༽ৣৢ؞ৢ؞ؖ ꉺლ",
+            "joinphrase": "",
+            "artist": {
+              "id": "2d9745dd-5dc6-4145-9453-fec582cfa9b8",
+              "name": "⣎⡇ꉺლ༽இ•̛)ྀ◞ ༎ຶ ༽ৣৢ؞ৢ؞ؖ ꉺლ",
+              "sort-name": "⣎⡇ꉺლ༽இ•̛)ྀ◞ ༎ຶ ༽ৣৢ؞ৢ؞ؖ ꉺლ"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "12d58c14-97c0-42da-8400-9ebe8ec1d474",
+      "title": "Secret Life",
+      "status": "Official",
+      "date": "2023-05-12",
+      "country": "GB",
+      "artist-credit": [
+        {
+          "name": "Brian Eno",
+          "joinphrase": " & ",
+          "artist": {
+            "id": "ff95eb47-41c4-4f7f-a104-cdc30f02e872",
+            "name": "Brian Eno",
+            "sort-name": "Eno, Brian"
+          }
+        },
+        {
+          "name": "Fred again..",
+          "joinphrase": "",
+          "artist": {
+            "id": "bca46a0c-25c9-42ca-98c2-e64c8a5e337e",
+            "name": "Fred again..",
+            "sort-name": "Fred again.."
+          }
+        }
+      ],
+      "release-group": {
+        "id": "da77b248-4a61-48a2-9144-136d5d8aca55",
+        "title": "Secret Life",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2023-05-05",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Fred again..",
+            "joinphrase": " & ",
+            "artist": {
+              "id": "bca46a0c-25c9-42ca-98c2-e64c8a5e337e",
+              "name": "Fred again..",
+              "sort-name": "Fred again.."
+            }
+          },
+          {
+            "name": "Brian Eno",
+            "joinphrase": "",
+            "artist": {
+              "id": "ff95eb47-41c4-4f7f-a104-cdc30f02e872",
+              "name": "Brian Eno",
+              "sort-name": "Eno, Brian"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "211cb06f-7704-45d1-97d5-291ec4e862f0",
+      "title": "Live at Alexandra Palace, London 8th and 9th May 2019",
+      "status": "Official",
+      "date": "2019",
+      "country": "AF",
+      "artist-credit": [
+        {
+          "name": "4TLR",
+          "joinphrase": "",
+          "artist": {
+            "id": "989a82f9-a678-4cad-9248-d473ce579987",
+            "name": "4TLR",
+            "sort-name": "4TLR"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "cabbb8ae-6dca-4e02-bc61-b80328f8c19b",
+        "title": "Live at Alexandra Palace, London 8th and 9th May 2019",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [
+          "Live"
+        ],
+        "secondary-type-ids": [
+          "6fd474e2-6b58-3102-9d17-d6f7eb7da0a0"
+        ],
+        "first-release-date": "2019-07-25",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Four Tet",
+            "joinphrase": "",
+            "artist": {
+              "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+              "name": "Four Tet",
+              "sort-name": "Four Tet"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "39f35803-f0ad-4fe9-b366-a98883ecd51f",
+      "title": "Jupiters (Happa remix) / Lion (Jamie xx remix)",
+      "status": "Official",
+      "date": "2012-12-03",
+      "country": "GB",
+      "artist-credit": [
+        {
+          "name": "Four Tet",
+          "joinphrase": "",
+          "artist": {
+            "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+            "name": "Four Tet",
+            "sort-name": "Four Tet"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "b65535cb-27a3-451a-9cf2-289c602a2a0b",
+        "title": "Jupiters / Lion",
+        "primary-type": "Single",
+        "primary-type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+        "secondary-types": [
+          "Remix"
+        ],
+        "secondary-type-ids": [
+          "0c60f497-ff81-3818-befd-abfc84a4858b"
+        ],
+        "first-release-date": "2012-12-03",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Four Tet",
+            "joinphrase": "",
+            "artist": {
+              "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+              "name": "Four Tet",
+              "sort-name": "Four Tet"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "729d4047-b128-4c9d-845b-1a8d10d7316c",
+      "title": "Kool FM (Remixes)",
+      "status": null,
+      "date": "2013-11-11",
+      "country": "GB",
+      "artist-credit": [
+        {
+          "name": "Four Tet",
+          "joinphrase": "",
+          "artist": {
+            "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+            "name": "Four Tet",
+            "sort-name": "Four Tet"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "52b5db52-d142-46d1-a6cf-ee7d227f9f20",
+        "title": "Kool FM",
+        "primary-type": "Single",
+        "primary-type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2013-08",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Four Tet",
+            "joinphrase": "",
+            "artist": {
+              "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+              "name": "Four Tet",
+              "sort-name": "Four Tet"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,5 +1,6 @@
-//! Artists and albums for members: the artist and album views with each album's
-//! status, and album requests.
+//! Artists, albums and labels for members: the artist, album and label
+//! views with each album's status, and album requests. Labels are followed,
+//! never requested.
 //!
 //! Details come from the music category's default catalog (`MusicBrainz`)
 //! in the web process. Covers are release-group MBIDs for
@@ -25,6 +26,7 @@ use serde_json::json;
 use starr_core::adapters::AdapterError;
 use starr_core::catalog::{
     Catalog, CatalogDetails, CatalogEntry, CatalogRef, Child, ExternalId, MediaKind, Relevance,
+    label_albums,
 };
 use starr_core::members::{Category, RequestMode};
 use starr_core::requests::{self as rules, Availability};
@@ -149,6 +151,8 @@ pub struct AlbumDetails {
     tracklist_release: Option<TracklistReleaseDto>,
     /// The release's first label.
     label: Option<String>,
+    /// That label's MBID, for the label view (`/api/v1/labels/{id}`).
+    label_id: Option<String>,
     /// `MusicBrainz` genre names, most voted first.
     genres: Vec<String>,
     /// Credits for what is shown (`MusicBrainz` genres, CC BY-NC-SA).
@@ -387,6 +391,7 @@ pub async fn album_details(
         tracks: album.tracks.into_iter().map(Into::into).collect(),
         tracklist_release: album.tracklist_release.map(Into::into),
         label: album.label,
+        label_id: album.label_id.map(|l| l.hyphenated().to_string()),
         genres: album.genres,
         attributions,
         requestable: album.artist.is_some()
@@ -407,6 +412,144 @@ pub async fn album_details(
         requested_by_me: found.requested_by_me,
         open_in,
         journeys,
+    }))
+}
+
+/// An album on a label's page.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LabelAlbum {
+    /// Release-group MBID.
+    id: String,
+    title: String,
+    /// The artist credit as printed (e.g. `A & B`).
+    artist: String,
+    /// The first credited artist's MBID, for the artist view.
+    artist_id: Option<String>,
+    year: Option<i32>,
+    /// First release; partial dates count as their first day.
+    release_date: Option<NaiveDate>,
+    release_type: Option<ReleaseTypeDto>,
+    /// Release-group MBID for `/api/v1/images/caa/{size}/{ref}`.
+    cover: Option<String>,
+    /// `available` when a music library has it, `requested` when the
+    /// member asked for it, else `new` (a label page does not read every
+    /// album's requests).
+    status: AvailabilityDto,
+    /// The member has an open request for it.
+    requested_by_me: bool,
+}
+
+/// A music label with its own recent albums.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LabelDetails {
+    /// Label MBID.
+    id: String,
+    category: CategoryDto,
+    name: String,
+    /// `MusicBrainz`'s note telling same-named labels apart.
+    disambiguation: String,
+    /// `MusicBrainz`'s type name as it spells it (`Original Production`,
+    /// `Imprint`, `Reissue Production`, ...).
+    label_type: Option<String>,
+    /// ISO 3166-1 code (or `XW` for worldwide).
+    country: Option<String>,
+    /// Years active: the first year, and the last once it ended.
+    founded: Option<i32>,
+    dissolved: Option<i32>,
+    /// The label ended, also where no year is known.
+    ended: bool,
+    /// The albums of its newest releases (at most 200 releases read) that
+    /// count as its own: the category's release types, no secondary types,
+    /// not "Various Artists"; each once, newest first, undated last.
+    albums: Vec<LabelAlbum>,
+}
+
+/// A label and its recent albums: of its newest releases on
+/// `MusicBrainz` (at most 200), the albums of the music category's release
+/// types without secondary types and without "Various Artists" samplers,
+/// newest first. Labels are never requested; each album opens its own view.
+#[utoipa::path(get, path = "/api/v1/labels/{id}", tag = "discover",
+    params(("id" = String, Path, description = "Label MBID (lower case), as in `TitleCard.id` or `AlbumDetails.labelId`")),
+    responses(
+        (status = 200, body = LabelDetails),
+        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found`"),
+        (status = 503, body = ErrorBody, description = "`catalog.unavailable` (also while MusicBrainz asks Starr to slow down)"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn label_details(
+    MemberSession(session): MemberSession,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<LabelDetails>, ApiError> {
+    let member_id = session.subject.id;
+    let title = title_ref_or_404(MediaKind::Label, &id)?;
+    let catalog = browsable(&state, member_id, Category::Music).await?;
+    let details = open_catalog(&state, catalog.instance_id)
+        .await?
+        .details(&title, LANGUAGE)
+        .await
+        .map_err(|e| adapter_error(&e))?;
+    let albums = label_albums(&catalog.relevance, details.albums().cloned());
+    let release_groups: Vec<uuid::Uuid> = albums
+        .iter()
+        .filter_map(|a| uuid::Uuid::parse_str(&a.item.id).ok())
+        .collect();
+    let present = match state
+        .db
+        .album_presence(Category::Music, &release_groups)
+        .await?
+    {
+        TitlePresence::Albums(present) => present,
+        _ => BTreeMap::new(),
+    };
+    let mine = MemberRequests::load(&state, member_id, None).await?;
+    let albums = albums
+        .into_iter()
+        .map(|entry| {
+            let release_group = uuid::Uuid::parse_str(&entry.item.id).ok();
+            let in_library = release_group
+                .and_then(|rg| present.get(&rg))
+                .is_some_and(|tracks| *tracks > 0);
+            let requested_by_me = release_group.is_some_and(|rg| !mine.album(rg).is_empty());
+            let status = if in_library {
+                Availability::Available
+            } else if requested_by_me {
+                Availability::Requested
+            } else {
+                Availability::New
+            };
+            let album = entry.album.unwrap_or_default();
+            LabelAlbum {
+                id: entry.item.id,
+                title: entry.title,
+                artist: album.artist_credit,
+                artist_id: album.artist.map(|a| a.hyphenated().to_string()),
+                year: entry.release_date.map(|d| d.year()),
+                release_date: entry.release_date,
+                release_type: album.primary_type.map(Into::into),
+                cover: file_name(entry.poster),
+                status: status.into(),
+                requested_by_me,
+            }
+        })
+        .collect();
+    let facts = details.facts.label.unwrap_or_default();
+    let entry = details.entry;
+    Ok(Json(LabelDetails {
+        id: title.id,
+        category: Category::Music.into(),
+        name: entry.title,
+        disambiguation: entry.overview,
+        label_type: facts.label_type,
+        country: facts.country,
+        founded: facts.founded,
+        dissolved: facts.dissolved,
+        ended: facts.ended,
+        albums,
     }))
 }
 
@@ -496,6 +639,8 @@ fn wanted_albums(body: &CreateRequest) -> Result<Vec<CatalogRef>, ApiError> {
                 .map(|id| title_ref(MediaKind::Album, id).ok_or_else(unknown_album))
                 .collect()
         }
+        // A label is followed, never requested.
+        MediaKind::Label => Err(ApiError::Validation("validation.kind")),
         MediaKind::Movie
         | MediaKind::Series
         | MediaKind::Scene

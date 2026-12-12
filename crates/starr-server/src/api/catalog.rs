@@ -25,8 +25,8 @@ use super::error::{ApiError, ErrorBody};
 use crate::AppState;
 use crate::auth::AdminSession;
 
-/// What a title is: a movie or series (TMDB), or an artist or album
-/// (`MusicBrainz`). Requests exist for movies and series only until
+/// What a title is: a movie or series (TMDB), or an artist, album or
+/// label (`MusicBrainz`). Requests exist for movies and series only until
 /// music has its request flow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -43,6 +43,9 @@ pub enum MediaKindDto {
     /// A podcast (iTunes directory): Discover, search and its own detail
     /// page, where members request it.
     Podcast,
+    /// A music label (`MusicBrainz`): search and its own page
+    /// (`/api/v1/labels/{id}`); never requested.
+    Label,
 }
 
 impl From<MediaKindDto> for MediaKind {
@@ -54,6 +57,7 @@ impl From<MediaKindDto> for MediaKind {
             MediaKindDto::Album => Self::Album,
             MediaKindDto::Scene => Self::Scene,
             MediaKindDto::Podcast => Self::Podcast,
+            MediaKindDto::Label => Self::Label,
         }
     }
 }
@@ -68,6 +72,7 @@ impl MediaKindDto {
             MediaKind::Artist => Some(Self::Artist),
             MediaKind::Album => Some(Self::Album),
             MediaKind::Podcast => Some(Self::Podcast),
+            MediaKind::Label => Some(Self::Label),
             MediaKind::Scene | MediaKind::Performer | MediaKind::Studio => None,
         }
     }

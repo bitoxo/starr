@@ -400,6 +400,7 @@
     "series": "Series",
     "artist": "Artist",
     "album": "Album",
+    "label": "Label",
     "season": "Season {{number}}",
     "now": "now",
     "byFollow": "Requested by your follow of this series.",
@@ -510,7 +511,8 @@
     "hoursMinutes": "{{hours}} h {{minutes}} min",
     "seconds": "{{seconds}} s",
     "milliseconds": "{{ms}} ms",
-    "minutesSeconds": "{{minutes}} min {{seconds}} s"
+    "minutesSeconds": "{{minutes}} min {{seconds}} s",
+    "worldwide": "Worldwide"
   },
   "state": {
     "requested": "Requested",

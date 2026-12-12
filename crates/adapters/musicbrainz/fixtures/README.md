@@ -57,3 +57,16 @@ groups, in the shape of one live read (2026-12-10, keyless, Starr's
 User-Agent): a bare array with one object per requested MBID, in request
 order, `null` counts for an MBID ListenBrainz does not know. MBIDs and
 counts are made up: two ties, one unknown and one with 0 listens.
+
+Addition for label pages (2026-12-12), **recorded** from the public
+server (read-only, one request per second, a generic User-Agent), then
+trimmed: release fields Starr does not read are dropped, and each browse
+page keeps a handful of its releases (the counts and offsets stay as
+recorded). Label and release data is MusicBrainz core data (CC0).
+
+| File | What |
+| --- | --- |
+| `ws2/search_label_ninja_tune.json` | `GET /ws/2/label?query=` (5 hits, trimmed to 3; `aliases` and `tags` dropped). `score` is an integer, `life-span.ended` is `null` in search results. |
+| `ws2/label_ninja_tune.json`, `ws2/label_text_records.json` | `GET /ws/2/label/<mbid>` as recorded: `type`, `country`, `life-span {begin, end, ended}` (`ended` a boolean here), `disambiguation` (empty string when none), `label-code` (`null` when none). |
+| `ws2/browse_label_ninja_tune_offset{0,2128,2228}.json` | `GET /ws/2/release?label=<mbid>&inc=release-groups+artist-credits&limit=100&offset=…` of a big label: `release-count` 2328, `release-offset`, `releases[]` each with its `release-group` (`primary-type` may be `null`, `secondary-types`, `first-release-date` may be empty, and its own `artist-credit` only with `inc=artist-credits`). Releases come in the order they were added (offset 0 holds 1990s releases, the last page 2026 ones). Picked for variety: a release group with two releases on the label, singles, remix, live, DJ-mix and soundtrack types, undated EPs, a "Various Artists" sampler and one without a primary type. |
+| `ws2/browse_label_text_records_offset{0,100}.json` | the same browse for a small label (`release-count` 130). |

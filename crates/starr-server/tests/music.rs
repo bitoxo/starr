@@ -10,7 +10,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::media::{TMDB_TOKEN, fake_tmdb, member, put, service};
-use common::music::music;
+use common::music::{NINJA_TUNE, music};
 use common::services::{API_KEY, env, patch};
 use common::{TestResponse, get, post};
 use serde_json::{Value, json};
@@ -268,7 +268,8 @@ async fn search_finds_artists_and_albums() {
         assert_eq!(res.body["items"][3]["artist"], "Radiohead");
         assert_eq!(res.body["items"][3]["releaseType"], "album");
         assert_eq!(res.body["next"], 2);
-        assert_eq!(mb_requests(&m.mb).await.len(), mb_start + 2);
+        // Artists, albums and labels: three searches, once.
+        assert_eq!(mb_requests(&m.mb).await.len(), mb_start + 3);
         assert_eq!(popularity_requests(&m.lb).await, 1);
         assert_eq!(m.lb.received_requests().await.unwrap().len(), lb_start + 1);
     }
@@ -698,6 +699,10 @@ async fn artist_and_album_views_show_the_discography_and_album_facts() {
     assert_eq!(tracks[13]["artist"], "Radiohead");
     assert_eq!(album.body["label"], "Parlophone");
     assert_eq!(
+        album.body["labelId"],
+        "df7d1c7f-ef95-425f-8eef-445b3d7bcbd9"
+    );
+    assert_eq!(
         album.body["tracklistRelease"],
         json!({ "date": "1997-05-21", "country": "GB", "releaseCount": 3 })
     );
@@ -997,4 +1002,111 @@ async fn tagged(mb: &wiremock::MockServer) -> usize {
         .iter()
         .filter(|r| r.url.query().is_some_and(|q| q.contains("tag")))
         .count()
+}
+
+#[tokio::test]
+async fn search_finds_labels() {
+    let m = music(Some(json!({}))).await;
+    let res = m.mia(get("/api/v1/search?query=Ninja%20Tune")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let labels: Vec<&Value> = res.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["kind"] == "label")
+        .collect();
+    assert_eq!(labels.len(), 3, "{}", res.raw);
+    assert_eq!(labels[0]["id"], NINJA_TUNE);
+    assert_eq!(labels[0]["title"], "Ninja Tune");
+    assert_eq!(labels[0]["status"], "new");
+    assert_eq!(labels[0]["poster"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_label_page_shows_the_label_and_its_own_newest_albums() {
+    let m = music(Some(json!({ "releaseTypes": ["album", "ep"] }))).await;
+    let res = m.mia(get(&format!("/api/v1/labels/{NINJA_TUNE}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let label = &res.body;
+    assert_eq!(label["id"], NINJA_TUNE);
+    assert_eq!(label["category"], "music");
+    assert_eq!(label["name"], "Ninja Tune");
+    assert_eq!(label["disambiguation"], "London\u{2010}based label");
+    assert_eq!(label["labelType"], "Original Production");
+    assert_eq!(label["country"], "GB");
+    assert_eq!(label["founded"], 1990);
+    assert_eq!(label["dissolved"], Value::Null);
+    assert_eq!(label["ended"], false);
+    // The category's types without secondary types or samplers, each
+    // release group once, newest first, undated last.
+    let albums = label["albums"].as_array().unwrap();
+    let titles: Vec<&str> = albums
+        .iter()
+        .map(|a| a["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            "Air / Lemonder / Viper",
+            "Radical Frame",
+            "Loner",
+            "TRUE MAGIC",
+            "Verbal",
+            "Hed Phone Sex",
+            "Return Of Brother Zen / Do Your Own Thing",
+            "Runcome"
+        ]
+    );
+    let frame = &albums[1];
+    assert_eq!(frame["id"], "49e2c0e8-88e0-4282-ab92-0d1e51085b52");
+    assert_eq!(frame["cover"], "49e2c0e8-88e0-4282-ab92-0d1e51085b52");
+    assert_eq!(frame["year"], 2026);
+    assert_eq!(frame["releaseDate"], "2026-09-18");
+    assert_eq!(frame["releaseType"], "album");
+    assert!(frame["artist"].as_str().is_some_and(|a| !a.is_empty()));
+    assert!(frame["artistId"].as_str().is_some());
+    assert_eq!(frame["status"], "new");
+    assert_eq!(frame["requestedByMe"], false);
+    assert_eq!(albums[7]["year"], Value::Null);
+    // A second visit costs MusicBrainz nothing (a day's cache).
+    let before = mb_requests(&m.mb).await.len();
+    let again = m.mia(get(&format!("/api/v1/labels/{NINJA_TUNE}"))).await;
+    assert_eq!(again.status, StatusCode::OK);
+    assert_eq!(mb_requests(&m.mb).await.len(), before);
+}
+
+#[tokio::test]
+async fn a_label_is_never_requested_and_needs_the_music_catalog() {
+    let m = music(None).await;
+    // Not ready: no relevance saved.
+    let res = m.mia(get(&format!("/api/v1/labels/{NINJA_TUNE}"))).await;
+    assert_eq!(res.code(), "discover.unavailable");
+    let url = format!(
+        "/api/v1/categories/music/roles/{}/relevance",
+        m.catalog_role
+    );
+    assert_eq!(m.admin(put(&url, json!({}))).await.status, StatusCode::OK);
+    // Only canonical MBIDs name a label; the title route takes none.
+    let res = m
+        .mia(get(&format!(
+            "/api/v1/labels/{}",
+            NINJA_TUNE.to_uppercase()
+        )))
+        .await;
+    assert_eq!(res.code(), "catalog.not_found");
+    let res = m
+        .mia(get(&format!("/api/v1/titles/label/{NINJA_TUNE}")))
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    let res = m.admin(get(&format!("/api/v1/labels/{NINJA_TUNE}"))).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    // Never requested, whatever the source.
+    let res = m
+        .mia(post(
+            "/api/v1/requests",
+            json!({ "kind": "label", "titleId": NINJA_TUNE }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
+    assert_eq!(res.code(), "validation.kind");
 }

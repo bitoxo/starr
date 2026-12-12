@@ -1181,6 +1181,20 @@ async fn open_in(
     Ok(open_in_links(links))
 }
 
+/// Whether this view shows the kind: artists, albums, labels and podcasts
+/// have their own views (`/artists`, `/albums`, `/labels`, `/podcasts`),
+/// scenes only the private area.
+fn has_title_view(kind: MediaKind) -> bool {
+    !matches!(
+        kind,
+        MediaKind::Artist
+            | MediaKind::Album
+            | MediaKind::Label
+            | MediaKind::Scene
+            | MediaKind::Podcast
+    )
+}
+
 /// Details of a movie or series with the member's status per season and
 /// where to watch it. Side effect: opening a title records it in the
 /// shared catalog cache (when missing, expired or missing a season), so
@@ -1204,12 +1218,7 @@ pub async fn title_details(
     Path((api_kind, id)): Path<(MediaKindDto, String)>,
 ) -> Result<Json<TitleDetails>, ApiError> {
     let kind: MediaKind = api_kind.into();
-    // Artists, albums and podcasts have their own views (`/artists`,
-    // `/albums`, `/podcasts`), scenes only the private area.
-    if matches!(
-        kind,
-        MediaKind::Artist | MediaKind::Album | MediaKind::Scene | MediaKind::Podcast
-    ) {
+    if !has_title_view(kind) {
         return Err(ApiError::NotFound("catalog.not_found"));
     }
     let title = title_ref_or_404(kind, &id)?;

@@ -34,7 +34,7 @@ function inCategory(card: TitleCard, filter: Filter): boolean {
     case 'series':
       return card.kind === 'series'
     case 'music':
-      return card.kind === 'artist' || card.kind === 'album'
+      return card.kind === 'artist' || card.kind === 'album' || card.kind === 'label'
     case 'podcasts':
       return card.kind === 'podcast'
   }

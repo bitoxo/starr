@@ -14,6 +14,8 @@
 //!   (shape of one live read, see `fixtures/README.md`). The docs show the release
 //!   objects without a wrapper; `payload.releases` is an assumption to
 //!   verify with the first recording.
+//! - The label fixtures (`fixtures/ws2/*label*`) are the exception: trimmed
+//!   recordings of the public server (2026-12-12, see `fixtures/README.md`).
 //! - The Cover Art Archive is faked inline (307 to the archive, 404 when no
 //!   front image was chosen).
 //!
@@ -691,6 +693,10 @@ async fn album_details_count_the_tracks_of_the_earliest_official_release() {
         ]
     );
     assert_eq!(facts.label.as_deref(), Some("Parlophone"));
+    assert_eq!(
+        facts.label_id,
+        uuid::Uuid::parse_str("df7d1c7f-ef95-425f-8eef-445b3d7bcbd9").ok()
+    );
     let release = facts.tracklist_release.as_ref().unwrap();
     assert_eq!(release.date, chrono::NaiveDate::from_ymd_opt(1997, 5, 21));
     assert_eq!(release.country.as_deref(), Some("GB"));
@@ -2208,4 +2214,184 @@ async fn fresh_releases_older_than_yesterday_are_fetched_again() {
         })
         .await
         .unwrap();
+}
+
+const NINJA_TUNE: &str = "dc940013-b8a8-4362-a465-291026c04b42";
+const TEXT_RECORDS: &str = "b6cda36e-510e-4bca-a655-3db6dd324d8e";
+
+fn label(id: &str) -> CatalogRef {
+    CatalogRef {
+        kind: MediaKind::Label,
+        id: id.into(),
+    }
+}
+
+/// `GET /ws/2/release?label=<id>&offset=<offset>` as the label page asks.
+fn label_browse(id: &str, offset: u64) -> wiremock::MockBuilder {
+    ws("release")
+        .and(query_param("label", id))
+        .and(query_param("inc", "release-groups+artist-credits"))
+        .and(query_param("limit", "100"))
+        .and(query_param("offset", offset.to_string()))
+}
+
+#[tokio::test]
+async fn search_finds_labels_when_asked_for_them() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws("label")
+        .and(query_param("query", "Ninja Tune"))
+        .and(query_param("limit", "25"))
+        .and(query_param("offset", "0"))
+        .respond_with(json("ws2/search_label_ninja_tune.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    let page = adapter(&mb, &lb)
+        .search(&SearchQuery {
+            text: "Ninja Tune",
+            kinds: &[MediaKind::Label],
+            page: 1,
+            language: "en-US",
+        })
+        .await
+        .unwrap();
+    // Recorded live: 5 hits, trimmed to 3 (a second page exists).
+    assert_eq!(
+        titles(&page.items),
+        ["Ninja Tune", "Ninja Tune XX", "Ninja Tune Production Music"]
+    );
+    let first = &page.items[0];
+    assert_eq!(first.item, label(NINJA_TUNE));
+    assert_eq!(first.overview, "London\u{2010}based label");
+    assert_eq!(first.poster, None);
+    assert_eq!(page.next, Some(2));
+    assert_only_starr_identifies(&mb).await;
+}
+
+#[tokio::test]
+async fn a_big_label_reads_its_newest_releases_from_the_end() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws(&format!("label/{NINJA_TUNE}"))
+        .respond_with(json("ws2/label_ninja_tune.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    // 2,328 releases: the first page only for the count, then the newest
+    // two pages from the end.
+    for (offset, file) in [
+        (0, "ws2/browse_label_ninja_tune_offset0.json"),
+        (2128, "ws2/browse_label_ninja_tune_offset2128.json"),
+        (2228, "ws2/browse_label_ninja_tune_offset2228.json"),
+    ] {
+        label_browse(NINJA_TUNE, offset)
+            .respond_with(json(file))
+            .expect(1)
+            .mount(&mb)
+            .await;
+    }
+    let details = adapter(&mb, &lb)
+        .details(&label(NINJA_TUNE), "en-US")
+        .await
+        .unwrap();
+    assert_eq!(details.entry.item, label(NINJA_TUNE));
+    assert_eq!(details.entry.title, "Ninja Tune");
+    assert_eq!(details.entry.overview, "London\u{2010}based label");
+    let facts = details.facts.label.as_ref().unwrap();
+    assert_eq!(facts.label_type.as_deref(), Some("Original Production"));
+    assert_eq!(facts.country.as_deref(), Some("GB"));
+    assert_eq!(
+        (facts.founded, facts.dissolved, facts.ended),
+        (Some(1990), None, false)
+    );
+    let id = uuid::Uuid::parse_str(NINJA_TUNE).unwrap();
+    assert_eq!(details.external_ids, [ExternalId::MbLabel(id)]);
+    let albums: Vec<_> = details.albums().collect();
+    let names = titles(&albums.iter().map(|a| (*a).clone()).collect::<Vec<_>>())
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    // The oldest page is not part of a big label's page.
+    assert!(!names.iter().any(|n| n == "Paradise Blown"), "{names:?}");
+    // Each release group once, though two releases of it are on the label.
+    assert_eq!(names.iter().filter(|n| *n == "Radical Frame").count(), 1);
+    assert_eq!(names.iter().filter(|n| *n == "WHODIS").count(), 1);
+    // The release group's own credit, types and first release.
+    let frame = albums.iter().find(|a| a.title == "Radical Frame").unwrap();
+    let facts = frame.album.as_ref().unwrap();
+    assert_eq!(facts.primary_type, Some(ReleaseType::Album));
+    assert_eq!(facts.secondary_types, [] as [SecondaryType; 0]);
+    assert!(facts.artist.is_some());
+    assert_eq!(frame.release_date, NaiveDate::from_ymd_opt(2026, 9, 18));
+    let sampler = albums
+        .iter()
+        .find(|a| a.album.as_ref().unwrap().artist_credit == "Various Artists")
+        .unwrap();
+    assert_eq!(
+        sampler.album.as_ref().unwrap().artist,
+        Some(starr_core::catalog::VARIOUS_ARTISTS)
+    );
+    // What the label page shows of it: the category's types, no secondary
+    // types, no Various Artists, newest first.
+    let shown: Vec<_> =
+        starr_core::catalog::label_albums(&Relevance::music_default(), albums.into_iter().cloned());
+    let shown: Vec<&str> = shown.iter().map(|a| a.title.as_str()).collect();
+    assert_eq!(
+        shown,
+        [
+            "Air / Lemonder / Viper",
+            "Radical Frame",
+            "Loner",
+            "TRUE MAGIC",
+            "Verbal",
+            "Hed Phone Sex",
+            "Return Of Brother Zen / Do Your Own Thing",
+            "Runcome"
+        ]
+    );
+    assert_only_starr_identifies(&mb).await;
+}
+
+#[tokio::test]
+async fn a_small_label_is_read_whole() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws(&format!("label/{TEXT_RECORDS}"))
+        .respond_with(json("ws2/label_text_records.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    // 130 releases: the first page and the rest.
+    for (offset, file) in [
+        (0, "ws2/browse_label_text_records_offset0.json"),
+        (100, "ws2/browse_label_text_records_offset100.json"),
+    ] {
+        label_browse(TEXT_RECORDS, offset)
+            .respond_with(json(file))
+            .expect(1)
+            .mount(&mb)
+            .await;
+    }
+    let details = adapter(&mb, &lb)
+        .details(&label(TEXT_RECORDS), "en-US")
+        .await
+        .unwrap();
+    // No disambiguation and no label code: empty, not missing.
+    assert_eq!(details.entry.overview, "");
+    let shown: Vec<_> =
+        starr_core::catalog::label_albums(&Relevance::music_default(), details.albums().cloned());
+    let shown: Vec<&str> = shown.iter().map(|a| a.title.as_str()).collect();
+    assert_eq!(
+        shown,
+        ["Secret Life", "Untitled", "There Is Love in You", "Ringer"]
+    );
+}
+
+#[tokio::test]
+async fn a_label_that_is_no_mbid_is_not_found_without_a_request() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    let err = adapter(&mb, &lb)
+        .details(&label("../etc"), "en-US")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AdapterError::NotFound(_)), "{err:?}");
+    assert!(mb.received_requests().await.unwrap().is_empty());
 }
