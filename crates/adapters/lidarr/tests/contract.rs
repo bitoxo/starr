@@ -1153,6 +1153,120 @@ async fn absent_artists_are_not_found_and_get_no_writes() {
     assert_eq!(lock(&fake.state).writes(), 0);
 }
 
+/// A release group `MusicBrainz` has and Lidarr's metadata does not know
+/// yet: `album/lookup` answers 200 with an empty list (observed against
+/// 3.1.6.5079 on 2026-12-12 with an invented MBID).
+const NOT_IN_LIDARR_METADATA: Uuid = Uuid::from_u128(0x0bad_0000_0000_4000_8000_0000_0000_0001);
+/// Another one, ordered after every album Lidarr knows.
+const LATER_IN_LIDARR_METADATA: Uuid = Uuid::from_u128(0xfbad_0000_0000_4000_8000_0000_0000_0002);
+
+async fn metadata_lags(fake: &Fake) {
+    for rg in [NOT_IN_LIDARR_METADATA, LATER_IN_LIDARR_METADATA] {
+        let term = format!("lidarr:{rg}");
+        mount_get(
+            &fake.server,
+            "/api/v1/album/lookup",
+            Some(("term", &term)),
+            "[]".to_owned(),
+        )
+        .await;
+    }
+}
+
+/// Not found in an album add or extend means exactly "Lidarr's metadata
+/// does not know the album yet" (Starr waits for it), and nothing is
+/// written for it.
+#[tokio::test]
+async fn an_album_lidarrs_metadata_does_not_know_yet_is_not_found() {
+    let fake = start_fake(false, SUPPORTED).await;
+    metadata_lags(&fake).await;
+    let request = AddRequest {
+        scope: albums(&[NOT_IN_LIDARR_METADATA]),
+        ..add_request()
+    };
+    let outcome = adapter(&fake).add(&request).await;
+    assert!(
+        matches!(&outcome, Err(AdapterError::NotFound(m)) if m.contains("metadata")),
+        "{outcome:?}"
+    );
+    assert_eq!(lock(&fake.state).writes(), 0);
+
+    // Read before writing: with a known album first, nothing is written
+    // either (no artist created, no album switched on).
+    for late in [NOT_IN_LIDARR_METADATA, LATER_IN_LIDARR_METADATA] {
+        let fake = start_fake(false, SUPPORTED).await;
+        metadata_lags(&fake).await;
+        let request = AddRequest {
+            scope: albums(&[OK_COMPUTER, late]),
+            ..add_request()
+        };
+        let outcome = adapter(&fake).add(&request).await;
+        assert!(
+            matches!(&outcome, Err(AdapterError::NotFound(_))),
+            "{outcome:?}"
+        );
+        assert_eq!(lock(&fake.state).writes(), 0);
+
+        let fake = start_monitored_coldplay().await;
+        metadata_lags(&fake).await;
+        let outcome = adapter(&fake)
+            .extend_monitoring(coldplay(), &albums(&[GHOST_STORIES, late]), true)
+            .await;
+        assert!(
+            matches!(&outcome, Err(AdapterError::NotFound(_))),
+            "{outcome:?}"
+        );
+        assert_eq!(lock(&fake.state).writes(), 0);
+    }
+
+    let fake = start_monitored_coldplay().await;
+    metadata_lags(&fake).await;
+    let scope = albums(&[NOT_IN_LIDARR_METADATA]);
+    let outcome = adapter(&fake)
+        .extend_monitoring(coldplay(), &scope, true)
+        .await;
+    assert!(
+        matches!(&outcome, Err(AdapterError::NotFound(m)) if m.contains("metadata")),
+        "{outcome:?}"
+    );
+    assert_eq!(lock(&fake.state).writes(), 0);
+}
+
+/// Any other "not found" while writing an album is something else: an
+/// endpoint answering 404 is not an album Lidarr's metadata lacks.
+#[tokio::test]
+async fn a_404_from_an_album_write_is_not_taken_for_an_unknown_album() {
+    let fake = start_monitored_coldplay().await;
+    Mock::given(method("PUT"))
+        .and(path("/api/v1/album/monitor"))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
+        .mount(&fake.server)
+        .await;
+    let outcome = adapter(&fake)
+        .extend_monitoring(coldplay(), &albums(&[GHOST_STORIES]), true)
+        .await;
+    assert!(
+        matches!(outcome, Err(AdapterError::Unknown(_))),
+        "{outcome:?}"
+    );
+
+    let fake = start_monitored_coldplay().await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1/command"))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
+        .mount(&fake.server)
+        .await;
+    let outcome = adapter(&fake)
+        .extend_monitoring(coldplay(), &albums(&[GHOST_STORIES]), true)
+        .await;
+    assert!(
+        matches!(outcome, Err(AdapterError::Unknown(_))),
+        "{outcome:?}"
+    );
+}
+
 // --- progress ---------------------------------------------------------------
 
 #[tokio::test]

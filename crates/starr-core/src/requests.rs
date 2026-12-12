@@ -12,11 +12,11 @@
 
 use std::time::Duration;
 
-use chrono::TimeDelta;
+use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::adapters::AdapterError;
 use crate::members::RequestMode;
-use crate::source::{FileState, QueueEntry, QueueState};
+use crate::source::{FileState, QueueEntry, QueueState, UnitId};
 
 /// Longest reject reason a member gets to read, in characters.
 pub const REJECT_REASON_MAX_CHARS: usize = 500;
@@ -831,6 +831,60 @@ pub fn resubmit_after(error: &AdapterError, attempts: u32) -> Option<TimeDelta> 
         | AdapterError::VersionUnsupported { .. }
         | AdapterError::Unknown(_) => None,
     }
+}
+
+/// Days Starr keeps resubmitting an album its source's metadata does not
+/// know yet (Lidarr's metadata server lags `MusicBrainz` by hours to days).
+pub const METADATA_WAIT_DAYS: u32 = 30;
+/// How often an album waiting for the source's metadata is resubmitted.
+pub const METADATA_RETRY: TimeDelta = TimeDelta::days(1);
+
+/// An album submission waiting for its source's metadata to know it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MetadataWait {
+    /// The first such failure of the current submission.
+    pub since: DateTime<Utc>,
+    /// The next attempt.
+    pub retry_at: DateTime<Utc>,
+}
+
+/// The day (from 1) of a metadata wait that began at `since`.
+#[must_use]
+pub fn metadata_wait_day(since: DateTime<Utc>, now: DateTime<Utc>) -> u32 {
+    let elapsed = (now - since).num_days().max(0);
+    u32::try_from(elapsed).map_or(u32::MAX, |d| d.saturating_add(1))
+}
+
+/// Whether a failed submission of `unit` waits for its source's metadata:
+/// an album (release group) the source answered "not found" for while
+/// writing (Lidarr's metadata does not know it yet) is resubmitted once a
+/// day until [`METADATA_WAIT_DAYS`] after the first such failure (`since`;
+/// `None` when this is the first). A transient failure during the wait
+/// keeps the daily rhythm. `None`: no wait (anything else, or the days are
+/// over); [`resubmit_after`] decides.
+#[must_use]
+pub fn metadata_wait(
+    error: &AdapterError,
+    unit: Option<UnitId>,
+    since: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> Option<MetadataWait> {
+    if !matches!(unit, Some(UnitId::ReleaseGroup(_))) {
+        return None;
+    }
+    let waits = match error {
+        AdapterError::NotFound(_) => true,
+        AdapterError::Transient(_) | AdapterError::Throttled { .. } => since.is_some(),
+        AdapterError::CredentialsInvalid
+        | AdapterError::Rejected(_)
+        | AdapterError::VersionUnsupported { .. }
+        | AdapterError::Unknown(_) => false,
+    };
+    let since = since.unwrap_or(now);
+    (waits && metadata_wait_day(since, now) < METADATA_WAIT_DAYS).then(|| MetadataWait {
+        since,
+        retry_at: now + METADATA_RETRY,
+    })
 }
 
 /// A reject reason as stored: trimmed, non-empty, at most
@@ -1759,6 +1813,104 @@ mod tests {
             AdapterError::Unknown("?".into()),
         ] {
             assert_eq!(resubmit_after(&permanent, 1), None, "{permanent:?}");
+        }
+    }
+
+    fn at(day: i64, hour: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::UNIX_EPOCH + TimeDelta::days(day) + TimeDelta::hours(hour)
+    }
+
+    const ALBUM: Option<UnitId> = Some(UnitId::ReleaseGroup(uuid::Uuid::nil()));
+
+    #[test]
+    fn an_album_lidarr_does_not_know_yet_is_tried_daily_for_30_days() {
+        let unknown = AdapterError::NotFound("Lidarr's metadata does not know album".into());
+        let first = at(100, 9);
+        // The first failure starts the wait.
+        assert_eq!(
+            metadata_wait(&unknown, ALBUM, None, first),
+            Some(MetadataWait {
+                since: first,
+                retry_at: at(101, 9)
+            })
+        );
+        // Day 2 to 29: once more the next day, the start stays (the daily
+        // run comes a little later each day).
+        for day in 2..30 {
+            let now = at(100 + day - 1, 10);
+            assert_eq!(metadata_wait_day(first, now), u32::try_from(day).unwrap());
+            assert_eq!(
+                metadata_wait(&unknown, ALBUM, Some(first), now),
+                Some(MetadataWait {
+                    since: first,
+                    retry_at: now + TimeDelta::days(1)
+                }),
+                "day {day}"
+            );
+        }
+        // Day 30 is the last try; then and later it fails for good.
+        assert_eq!(metadata_wait_day(first, at(129, 10)), 30);
+        assert_eq!(
+            metadata_wait(&unknown, ALBUM, Some(first), at(129, 10)),
+            None
+        );
+        assert_eq!(
+            metadata_wait(&unknown, ALBUM, Some(first), at(140, 0)),
+            None
+        );
+        // A clock behind the start still reads day 1.
+        assert_eq!(metadata_wait_day(first, at(99, 0)), 1);
+    }
+
+    #[test]
+    fn only_albums_wait_and_only_for_not_found() {
+        let unknown = AdapterError::NotFound("x".into());
+        let now = at(100, 0);
+        for other in [None, Some(UnitId::Season(2))] {
+            assert_eq!(metadata_wait(&unknown, other, None, now), None, "{other:?}");
+            assert_eq!(
+                metadata_wait(&unknown, other, Some(now), now),
+                None,
+                "{other:?}"
+            );
+        }
+        for permanent in [
+            AdapterError::CredentialsInvalid,
+            AdapterError::Rejected("no".into()),
+            AdapterError::Unknown("?".into()),
+        ] {
+            assert_eq!(
+                metadata_wait(&permanent, ALBUM, None, now),
+                None,
+                "{permanent:?}"
+            );
+            assert_eq!(
+                metadata_wait(&permanent, ALBUM, Some(at(99, 0)), now),
+                None,
+                "{permanent:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn transient_failures_wait_only_during_a_metadata_wait() {
+        let now = at(100, 0);
+        let since = at(95, 0);
+        for transient in [
+            AdapterError::Transient("timeout".into()),
+            AdapterError::Throttled { retry_after: None },
+        ] {
+            // Outside a wait: the usual backoff decides, unchanged.
+            assert_eq!(metadata_wait(&transient, ALBUM, None, now), None);
+            assert_eq!(resubmit_after(&transient, 1), Some(TimeDelta::minutes(1)));
+            // During one: the daily rhythm goes on.
+            assert_eq!(
+                metadata_wait(&transient, ALBUM, Some(since), now),
+                Some(MetadataWait {
+                    since,
+                    retry_at: at(101, 0)
+                })
+            );
         }
     }
 

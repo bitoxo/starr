@@ -1023,6 +1023,7 @@
     "shared_one": "{{count}} request",
     "shared_other": "shared by {{count}} requests",
     "retrying": "Retrying {{when}}",
+    "awaitingMetadata": "Waiting for {{name}}'s metadata (day {{day}} of 30)",
     "retry": "Submit again",
     "retried": "Submitted again",
     "detail": {

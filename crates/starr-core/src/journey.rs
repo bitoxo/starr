@@ -90,6 +90,9 @@ pub enum Note {
     PartlyReady,
     /// No longer in the library: it can be requested again.
     RequestAgain,
+    /// An album the source's metadata does not know yet: tried again daily
+    /// ([`JourneyStep::wait_day`] says which day).
+    AwaitingMetadata,
 }
 
 /// One point with its status.
@@ -107,6 +110,8 @@ pub struct JourneyStep {
     pub detail: Option<String>,
     /// Admins only: who decided.
     pub actor: Option<String>,
+    /// With [`Note::AwaitingMetadata`]: the day of the wait, from 1.
+    pub wait_day: Option<u32>,
 }
 
 impl JourneyStep {
@@ -119,6 +124,7 @@ impl JourneyStep {
             note: None,
             detail: None,
             actor: None,
+            wait_day: None,
         }
     }
 
@@ -185,6 +191,9 @@ pub struct AcquisitionFacts<'a> {
     pub available_at: Option<DateTime<Utc>>,
     /// When the current download stage began.
     pub stage_since: Option<DateTime<Utc>>,
+    /// Pending: the day of its wait for the source's metadata, if it waits
+    /// ([`crate::requests::metadata_wait_day`]).
+    pub metadata_wait_day: Option<u32>,
 }
 
 /// Everything the journey is derived from.
@@ -262,6 +271,13 @@ pub fn journey(facts: &JourneyFacts<'_>) -> Journey {
         steps.push(JourneyStep::new(Step::Approved, decided).at(at));
         true
     };
+    if let (Phase::Waiting { held: false }, Some(day)) =
+        (&phase, facts.acquisition.and_then(|a| a.metadata_wait_day))
+        && let Some(step) = steps.iter_mut().find(|s| s.status == StepStatus::Current)
+    {
+        step.note = Some(Note::AwaitingMetadata);
+        step.wait_day = Some(day);
+    }
     if approved {
         acquisition_steps(facts, &phase, &mut steps);
     }
@@ -599,7 +615,48 @@ mod tests {
             submitted_at: None,
             available_at: None,
             stage_since: None,
+            metadata_wait_day: None,
         }
+    }
+
+    #[test]
+    fn an_album_waiting_for_metadata_says_which_day() {
+        let mut waiting = acquisition(A::Pending);
+        waiting.metadata_wait_day = Some(3);
+        waiting.last_error = Some("Lidarr's metadata does not know album x");
+        for audience in [Audience::Member, Audience::Admin] {
+            for request in [Some(auto()), None] {
+                let j = journey(&facts(audience, request, Some(waiting)));
+                let current: Vec<_> = j.steps.iter().filter(|s| s.status == Current).collect();
+                assert_eq!(current.len(), 1, "{j:?}");
+                assert_eq!(current[0].note, Some(Note::AwaitingMetadata));
+                assert_eq!(current[0].wait_day, Some(3));
+                // Waiting, not failed: no error shown.
+                assert!(
+                    j.steps
+                        .iter()
+                        .all(|s| s.status != Failed && s.detail.is_none())
+                );
+            }
+        }
+        // Held (writes paused) says so instead; failed for good is a failure.
+        let mut held = waiting;
+        held.held = true;
+        let j = journey(&facts(Audience::Member, Some(auto()), Some(held)));
+        assert!(
+            j.steps
+                .iter()
+                .all(|s| s.note != Some(Note::AwaitingMetadata))
+        );
+        let mut failed = waiting;
+        failed.state = A::Failed;
+        let j = journey(&facts(Audience::Member, Some(auto()), Some(failed)));
+        assert!(
+            j.steps
+                .iter()
+                .all(|s| s.note != Some(Note::AwaitingMetadata))
+        );
+        assert_eq!(j.steps.last().map(|s| s.status), Some(Failed));
     }
 
     fn facts<'a>(

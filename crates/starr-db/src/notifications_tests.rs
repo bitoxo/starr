@@ -4,6 +4,7 @@ use chrono::TimeDelta;
 use serde_json::json;
 use starr_core::categories::MinimumAvailability;
 use starr_core::members::{Category, Entitlement, RequestMode};
+use starr_core::requests::{AcquisitionState, MetadataWait};
 
 use super::*;
 use crate::members::NewMember;
@@ -344,6 +345,86 @@ async fn a_retried_submission_failure_does_not_notify() {
         .unwrap();
     assert_eq!(f.kinds(Stream::Admin).await, vec![]);
     assert_eq!(f.kinds(Stream::Member(f.mia)).await, vec![]);
+}
+
+#[tokio::test]
+async fn a_metadata_wait_notifies_only_when_it_ends() {
+    let f = fixture().await;
+    let request = f.request(f.mia, RequestMode::Auto).await;
+    let acq = f.acquisition().await;
+    let record = async || {
+        f.db.list_acquisitions(Some(acq), None)
+            .await
+            .unwrap()
+            .pop()
+            .unwrap()
+    };
+    let reason = "Lidarr's metadata does not know album x";
+    let since = t0();
+    // Day 1 and day 2: pending, due the next day, waiting since day 1.
+    for day in 0..2 {
+        let now = since + TimeDelta::days(day);
+        let wait = MetadataWait {
+            since,
+            retry_at: now + TimeDelta::days(1),
+        };
+        assert!(
+            f.db.record_metadata_wait(acq, "not_found", reason, wait, SYSTEM, now)
+                .await
+                .unwrap()
+        );
+        let waiting = record().await;
+        assert_eq!(waiting.state, AcquisitionState::Pending);
+        assert_eq!(waiting.metadata_wait_since, Some(since));
+        assert_eq!(waiting.next_attempt_at, Some(wait.retry_at));
+        assert!(!f.db.has_due_submissions(now).await.unwrap());
+        let due = f.db.due_submissions(wait.retry_at).await.unwrap();
+        assert_eq!(due[0].metadata_wait_since, Some(since));
+        let item = &f.db.get_request(request).await.unwrap().unwrap().items[0];
+        assert_eq!(
+            item.acquisition.as_ref().unwrap().metadata_wait_since,
+            Some(since)
+        );
+    }
+    assert_eq!(f.kinds(Stream::Admin).await, vec![]);
+    assert_eq!(f.kinds(Stream::Member(f.mia)).await, vec![]);
+
+    // The days are over: a normal failure, told once.
+    let end = since + TimeDelta::days(30);
+    f.db.record_submit_failure(acq, "not_found", reason, None, SYSTEM, end)
+        .await
+        .unwrap();
+    let failed = record().await;
+    assert_eq!(failed.state, AcquisitionState::Failed);
+    assert_eq!(failed.metadata_wait_since, None);
+    assert_eq!(
+        f.kinds(Stream::Admin).await,
+        vec![NotificationKind::AcquisitionFailed]
+    );
+
+    // Starting over starts a new wait.
+    f.db.retry_acquisition(acq, None, SYSTEM, end)
+        .await
+        .unwrap();
+    let wait = MetadataWait {
+        since: end,
+        retry_at: end + TimeDelta::days(1),
+    };
+    f.db.record_metadata_wait(acq, "not_found", reason, wait, SYSTEM, end)
+        .await
+        .unwrap();
+    assert_eq!(record().await.metadata_wait_since, Some(end));
+    // Lidarr knows it now: submitted, the wait is over.
+    f.db.record_submitted(acq, Some("7"), SourceChange::default(), SYSTEM, end)
+        .await
+        .unwrap();
+    let (since,): (Option<String>,) =
+        sqlx::query_as("SELECT metadata_wait_since FROM acquisition WHERE id = ?")
+            .bind(acq)
+            .fetch_one(f.db.pool())
+            .await
+            .unwrap();
+    assert_eq!(since, None);
 }
 
 #[tokio::test]

@@ -27,7 +27,7 @@ use starr_core::members::{Category, RequestMode};
 use starr_core::quotas as quota_rules;
 use starr_core::requests::{
     self as rules, AcquisitionState, Admission, ConsumePresence, Decision, DecisionAction,
-    DownloadStage, Observed, RequestState, Unwanted,
+    DownloadStage, MetadataWait, Observed, RequestState, Unwanted,
 };
 
 use uuid::Uuid;
@@ -236,6 +236,9 @@ pub struct AcquisitionBrief {
     pub available_at: Option<DateTime<Utc>>,
     /// When the current download stage began.
     pub stage_since: Option<DateTime<Utc>>,
+    /// Pending: since when it waits for the source's metadata to know the
+    /// album (tried again daily).
+    pub metadata_wait_since: Option<DateTime<Utc>>,
 }
 
 /// The album a music request item asks for.
@@ -383,6 +386,9 @@ pub struct AcquisitionRecord {
     pub stop_held: bool,
     /// When the stop went out.
     pub stopped_at: Option<DateTime<Utc>>,
+    /// Pending: since when it waits for the source's metadata to know the
+    /// album (tried again daily).
+    pub metadata_wait_since: Option<DateTime<Utc>>,
 }
 
 /// An acquisition due for submission, with what the source needs.
@@ -412,6 +418,8 @@ pub struct SubmitUnit {
     pub minimum_availability: Option<MinimumAvailability>,
     pub metadata_profile_id: Option<i64>,
     pub attempts: u32,
+    /// Since when it waits for the source's metadata to know the album.
+    pub metadata_wait_since: Option<DateTime<Utc>>,
     /// Changes whenever the acquisition is restarted or retried.
     pub updated_at: DateTime<Utc>,
     /// Private categories are never named in logs or run reports.
@@ -1220,7 +1228,7 @@ async fn ensure_acquisition(
          VALUES (?1, ?2, ?3, 'pending', ?4, ?5, ?6, ?8, ?7, ?7)
          ON CONFLICT (catalog_item_id, service_instance_id) DO UPDATE SET
              state = 'pending', submit_attempts = 0, next_attempt_at = NULL,
-             error_code = NULL, last_error = NULL, progress = NULL, source_message = NULL, download_stage = NULL, download_stage_since = NULL,
+             metadata_wait_since = NULL, error_code = NULL, last_error = NULL, progress = NULL, source_message = NULL, download_stage = NULL, download_stage_since = NULL,
              starr_added = 0, starr_monitored = 0, stop_requested_at = NULL,
              stopped_at = iif(category = 'podcasts', stopped_at, NULL),
              file_missing_since = NULL,
@@ -1430,6 +1438,7 @@ struct ItemRow {
     submitted_at: Option<DateTime<Utc>>,
     available_at: Option<DateTime<Utc>>,
     download_stage_since: Option<DateTime<Utc>>,
+    metadata_wait_since: Option<DateTime<Utc>>,
 }
 
 impl ItemRow {
@@ -1456,6 +1465,9 @@ impl ItemRow {
                     submitted_at: self.submitted_at,
                     available_at: self.available_at,
                     stage_since: self.download_stage_since,
+                    metadata_wait_since: self
+                        .metadata_wait_since
+                        .filter(|_| state == AcquisitionState::Pending),
                 })
             }
             _ => None,
@@ -1523,6 +1535,7 @@ struct AcquisitionRow {
     writes_paused: bool,
     stop_requested_at: Option<DateTime<Utc>>,
     stopped_at: Option<DateTime<Utc>>,
+    metadata_wait_since: Option<DateTime<Utc>>,
 }
 
 impl TryFrom<AcquisitionRow> for AcquisitionRecord {
@@ -1572,6 +1585,9 @@ impl TryFrom<AcquisitionRow> for AcquisitionRecord {
             stop_pending: row.stop_requested_at.is_some(),
             stop_held: row.stop_requested_at.is_some() && row.writes_paused,
             stopped_at: row.stopped_at,
+            metadata_wait_since: row
+                .metadata_wait_since
+                .filter(|_| state == AcquisitionState::Pending),
         })
     }
 }
@@ -1675,6 +1691,7 @@ struct SubmitRow {
     minimum_availability: Option<String>,
     metadata_profile_id: Option<i64>,
     submit_attempts: i64,
+    metadata_wait_since: Option<DateTime<Utc>>,
     updated_at: DateTime<Utc>,
     category: String,
 }
@@ -2288,7 +2305,7 @@ impl Database {
                     a.progress, a.source_message, a.last_error, a.download_stage,
                     s.name AS service_name, s.writes_paused_at IS NOT NULL AS writes_paused,
                     a.created_at AS acquisition_created_at, a.submitted_at, a.available_at,
-                    a.download_stage_since, ",
+                    a.download_stage_since, a.metadata_wait_since, ",
             media_servers!("a.category"),
             " AS library_name
              FROM request_item i JOIN catalog_item u ON u.id = i.catalog_item_id
@@ -2432,7 +2449,7 @@ impl Database {
                     (SELECT count(*) FROM request_item i
                      WHERE i.acquisition_id = a.id AND i.decision = 'approved') AS requests,
                     s.writes_paused_at IS NOT NULL AS writes_paused, a.stop_requested_at,
-                    a.stopped_at
+                    a.stopped_at, a.metadata_wait_since
              FROM acquisition a
              JOIN catalog_item c ON c.id = a.catalog_item_id
              LEFT JOIN catalog_item p ON p.id = c.parent_id
@@ -2478,7 +2495,7 @@ impl Database {
             Some(_) => {
                 sqlx::query(
                     "UPDATE acquisition SET state = 'pending', submit_attempts = 0,
-                         next_attempt_at = NULL, error_code = NULL, last_error = NULL,
+                         next_attempt_at = NULL, metadata_wait_since = NULL, error_code = NULL, last_error = NULL,
                          progress = NULL, source_message = NULL, download_stage = NULL, download_stage_since = NULL, updated_at = ?1
                      WHERE id = ?2",
                 )
@@ -2517,6 +2534,7 @@ impl Database {
                                  minimum_availability = ?4, metadata_profile_id = ?7,
                                  state = 'pending',
                                  submit_attempts = 0, next_attempt_at = NULL, error_code = NULL,
+                                 metadata_wait_since = NULL,
                                  last_error = NULL, progress = NULL, source_message = NULL, download_stage = NULL, download_stage_since = NULL,
                                  remote_id = NULL, updated_at = ?5
                              WHERE id = ?6",
@@ -2639,8 +2657,8 @@ impl Database {
         let rows: Vec<SubmitRow> = sqlx::query_as(concat!(
             unit_select!(
                 "a.service_instance_id, a.quality_profile_id, a.root_folder_path,
-                 a.minimum_availability, a.metadata_profile_id, a.submit_attempts, a.updated_at,
-                 a.category"
+                 a.minimum_availability, a.metadata_profile_id, a.submit_attempts,
+                 a.metadata_wait_since, a.updated_at, a.category"
             ),
             " JOIN service_instance s ON s.id = a.service_instance_id
               WHERE a.state = 'pending' AND s.writes_paused_at IS NULL
@@ -2670,6 +2688,7 @@ impl Database {
                 minimum_availability: minimum_availability(r.minimum_availability.as_deref())?,
                 metadata_profile_id: r.metadata_profile_id,
                 attempts: count(r.submit_attempts),
+                metadata_wait_since: r.metadata_wait_since,
                 updated_at: r.updated_at,
                 category: category(&r.category)?,
             })
@@ -2713,8 +2732,8 @@ impl Database {
         let rows: Vec<SubmitRow> = sqlx::query_as(concat!(
             unit_select!(
                 "a.service_instance_id, a.quality_profile_id, a.root_folder_path,
-                 a.minimum_availability, a.metadata_profile_id, a.submit_attempts, a.updated_at,
-                 a.category"
+                 a.minimum_availability, a.metadata_profile_id, a.submit_attempts,
+                 a.metadata_wait_since, a.updated_at, a.category"
             ),
             " JOIN service_instance s ON s.id = a.service_instance_id
                   WHERE a.stop_requested_at IS NOT NULL AND s.writes_paused_at IS NULL
@@ -2808,7 +2827,8 @@ impl Database {
                  source_message = iif(?1 = state, source_message, NULL),
                  download_stage = iif(?1 = state, download_stage, NULL),
                  download_stage_since = iif(?1 = state, download_stage_since, NULL),
-                 submit_attempts = iif(?2, 0, submit_attempts), updated_at = ?3
+                 submit_attempts = iif(?2, 0, submit_attempts),
+                 metadata_wait_since = iif(?2, NULL, metadata_wait_since), updated_at = ?3
              WHERE id = ?4",
         )
         .bind(next.as_str())
@@ -2926,6 +2946,7 @@ impl Database {
         let res = sqlx::query(
             "UPDATE acquisition SET state = 'submitted', submitted_at = ?1, updated_at = ?1,
                  submit_attempts = submit_attempts + 1, next_attempt_at = NULL,
+                 metadata_wait_since = NULL,
                  error_code = NULL, last_error = NULL, remote_id = coalesce(?2, remote_id),
                  starr_added = ?4, starr_monitored = ?5, stopped_at = NULL
              WHERE id = ?3 AND state = 'pending'",
@@ -2989,23 +3010,58 @@ impl Database {
         actor: Actor<'_>,
         now: DateTime<Utc>,
     ) -> Result<bool, DbError> {
+        let retry = retry_at.map(|at| (at, None));
+        self.submit_failed(id, code, reason, retry, actor, now)
+            .await
+    }
+
+    /// Like [`Self::record_submit_failure`] with a retry, for an album its
+    /// source's metadata does not know yet: due again at `wait.retry_at`,
+    /// waiting since `wait.since` (no notification, like any retry).
+    pub async fn record_metadata_wait(
+        &self,
+        id: i64,
+        code: &str,
+        reason: &str,
+        wait: MetadataWait,
+        actor: Actor<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        let retry = Some((wait.retry_at, Some(wait.since)));
+        self.submit_failed(id, code, reason, retry, actor, now)
+            .await
+    }
+
+    /// A failed submission: due again at the retry's time (waiting for the
+    /// source's metadata since its second part), or failed for good.
+    async fn submit_failed(
+        &self,
+        id: i64,
+        code: &str,
+        reason: &str,
+        retry: Option<(DateTime<Utc>, Option<DateTime<Utc>>)>,
+        actor: Actor<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
         let mut tx = self.begin_write().await?;
-        let state = if retry_at.is_some() {
+        let state = if retry.is_some() {
             AcquisitionState::Pending
         } else {
             AcquisitionState::Failed
         };
         let res = sqlx::query(
             "UPDATE acquisition SET state = ?1, submit_attempts = submit_attempts + 1,
-                 next_attempt_at = ?2, error_code = ?3, last_error = ?4, updated_at = ?5
+                 next_attempt_at = ?2, error_code = ?3, last_error = ?4, updated_at = ?5,
+                 metadata_wait_since = ?7
              WHERE id = ?6 AND state = 'pending'",
         )
         .bind(state.as_str())
-        .bind(retry_at.map(ts))
+        .bind(retry.map(|(at, _)| ts(at)))
         .bind(code)
         .bind(reason)
         .bind(ts(now))
         .bind(id)
+        .bind(retry.and_then(|(_, since)| since).map(ts))
         .execute(&mut *tx)
         .await?;
         if res.rows_affected() == 0 {

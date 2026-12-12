@@ -168,6 +168,38 @@ describe('JourneyChip', () => {
     expect(screen.getByText('Stuck at import.')).toBeTruthy()
   })
 
+  it('says which day an album waits for the metadata, for members and admins', () => {
+    const waiting: Journey = {
+      source: 'Lidarr',
+      steps: [
+        { step: 'requested', status: 'done' },
+        {
+          step: 'approved_automatically',
+          status: 'current',
+          note: 'awaiting_metadata',
+          waitDay: 3,
+        },
+        { step: 'getting_it', status: 'upcoming' },
+        { step: 'arriving', status: 'upcoming' },
+        { step: 'ready', status: 'upcoming' },
+      ],
+    }
+    const { unmount } = chip([{ album: 'late', journey: waiting }])
+    keyboardFocus()
+    expect(
+      screen.getByText(
+        'Waiting until this album is known in the music data (day 3 of 30). Starr tries again every day.',
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByText(/hands it on in a moment/)).toBeNull()
+    unmount()
+    chip([{ album: 'late', journey: waiting }], true)
+    keyboardFocus()
+    expect(
+      screen.getByText(/Waiting for Lidarr's metadata to know this album \(day 3 of 30\)/),
+    ).toBeTruthy()
+  })
+
   it('heads each album with its title and says music is ready to listen to', () => {
     const ready: Journey = {
       steps: [
