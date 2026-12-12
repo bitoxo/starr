@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { draftSetting, quotaDraft, sameSetting } from './quota'
+import type { AdminRequestItem } from '@/api/requests'
+
+import { draftSetting, overQuotaOf, quotaDraft, sameSetting } from './quota'
 
 describe('quota drafts', () => {
   it('starts a new quota at 5 per 7 days and keeps custom windows', () => {
@@ -40,5 +42,37 @@ describe('quota drafts', () => {
     expect(sameSetting({ ...draft, days: '30' }, 'limited', { limit: 5, days: 7 })).toBe(false)
     expect(sameSetting({ ...draft, mode: 'inherit' }, 'inherit', null)).toBe(true)
     expect(sameSetting({ ...draft, mode: 'unlimited' }, 'inherit', null)).toBe(false)
+  })
+})
+
+describe('overQuotaOf', () => {
+  const item = (
+    decision: AdminRequestItem['decision'],
+    overQuota: AdminRequestItem['overQuota'],
+  ) => ({ decision, overQuota })
+
+  it('names the waiting item the quota held, the least used first', () => {
+    expect(
+      overQuotaOf([
+        item('approved', null),
+        item('pending_approval', { used: 6, limit: 5, days: 7 }),
+        item('pending_approval', { used: 5, limit: 5, days: 7 }),
+      ]),
+    ).toEqual({ used: 5, limit: 5, days: 7 })
+  })
+
+  it('says nothing once decided or without a marker', () => {
+    expect(overQuotaOf([item('approved', { used: 5, limit: 5, days: 7 })])).toBeNull()
+    expect(
+      overQuotaOf([item('pending_approval', null), item('pending_approval', undefined)]),
+    ).toBeNull()
+    expect(overQuotaOf([])).toBeNull()
+    // Another waiting item an admin decides for another reason: no blanket marker.
+    expect(
+      overQuotaOf([
+        item('pending_approval', null),
+        item('pending_approval', { used: 5, limit: 5, days: 7 }),
+      ]),
+    ).toBeNull()
   })
 })

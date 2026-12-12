@@ -7,6 +7,7 @@ import { neutralAcquisitions, neutralDetail, neutralRequests } from '@/lib/priva
 
 export type AdminRequest = components['schemas']['AdminRequest']
 export type AdminRequestItem = components['schemas']['AdminRequestItem']
+export type OverQuota = components['schemas']['OverQuota']
 export type AdminRequestDetail = components['schemas']['AdminRequestDetail']
 export type RequestEvent = components['schemas']['RequestEventDto']
 export type RequestState = components['schemas']['RequestState']

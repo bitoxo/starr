@@ -14,6 +14,7 @@ use std::fmt::Write as _;
 use serde_json::{Value, json};
 use starr_core::language::Language;
 use starr_core::notifications::{NotificationKind, Payload};
+use starr_core::quotas::OverQuota;
 use url::Url;
 
 mod german;
@@ -244,10 +245,7 @@ fn english(kind: NotificationKind, payload: &Payload) -> (String, String) {
         ),
         NotificationKind::ApprovalPending => (
             "Needs you: approval".to_owned(),
-            match payload.member.as_deref().map(clean) {
-                Some(member) => format!("{member} asked for {title}. It waits for your approval."),
-                None => format!("A request for {title} waits for your approval."),
-            },
+            approval_text(payload, &title),
         ),
         NotificationKind::AcquisitionFailed => (
             "Acquisition failed".to_owned(),
@@ -281,6 +279,36 @@ fn english(kind: NotificationKind, payload: &Payload) -> (String, String) {
         ),
     };
     (headline, body)
+}
+
+/// Who asked for what, and why it waits when the member's quota held it.
+fn approval_text(payload: &Payload, title: &str) -> String {
+    let (waits, whose) = match payload.member.as_deref().map(clean) {
+        Some(member) => (
+            format!("{member} asked for {title}. It waits for your approval"),
+            "their",
+        ),
+        None => (
+            format!("A request for {title} waits for your approval"),
+            "the member's",
+        ),
+    };
+    match payload.quota {
+        Some(quota) => format!(
+            "{waits}: over {whose} request quota, {}.",
+            english_usage(quota)
+        ),
+        None => format!("{waits}."),
+    }
+}
+
+/// "5 of 5 in the last 7 days".
+fn english_usage(quota: OverQuota) -> String {
+    let OverQuota { used, limit, days } = quota;
+    match days {
+        1 => format!("{used} of {limit} in the last 24 hours"),
+        _ => format!("{used} of {limit} in the last {days} days"),
+    }
 }
 
 fn member_or_someone(payload: &Payload) -> String {
@@ -670,6 +698,12 @@ mod tests {
             seasons: vec![4711],
             reason: Some("Studio S refused".into()),
             member: Some("ada-the-member".into()),
+            // "4711" is a marker below: the usage is not named either.
+            quota: Some(OverQuota {
+                used: 4711,
+                limit: 999,
+                days: 365,
+            }),
         };
         let markers = [
             "Scene A",
@@ -931,6 +965,53 @@ mod tests {
                 assert_german(&email(&test).text, "test");
             }
         }
+    }
+
+    #[test]
+    fn a_waiting_approval_says_when_the_quota_held_it() {
+        let mut p = payload("Dark");
+        p.member = Some("mia".into());
+        p.quota = Some(OverQuota {
+            used: 5,
+            limit: 5,
+            days: 7,
+        });
+        let body = |p: &Payload, language| {
+            render(NotificationKind::ApprovalPending, p, None, language).body
+        };
+        assert_eq!(
+            body(&p, Language::English),
+            "mia asked for Dark (1999). It waits for your approval: over their request quota, 5 of 5 in the last 7 days."
+        );
+        assert_eq!(
+            body(&p, Language::German),
+            "mia hat Dark (1999) angefragt. Die Anfrage wartet auf deine Freigabe: Anfragekontingent überschritten, 5 von 5 in den letzten 7 Tagen."
+        );
+        p.quota = Some(OverQuota {
+            used: 3,
+            limit: 1,
+            days: 1,
+        });
+        assert!(
+            body(&p, Language::English).ends_with("3 of 1 in the last 24 hours."),
+            "{}",
+            body(&p, Language::English)
+        );
+        assert!(
+            body(&p, Language::German).ends_with("3 von 1 in den letzten 24 Stunden."),
+            "{}",
+            body(&p, Language::German)
+        );
+        // Without a member the sentence still names the quota.
+        p.member = None;
+        assert_eq!(
+            body(&p, Language::English),
+            "A request for Dark (1999) waits for your approval: over the member's request quota, 3 of 1 in the last 24 hours."
+        );
+        assert_eq!(
+            body(&p, Language::German),
+            "Eine Anfrage für Dark (1999) wartet auf deine Freigabe: Anfragekontingent überschritten, 3 von 1 in den letzten 24 Stunden."
+        );
     }
 
     #[test]

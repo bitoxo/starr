@@ -303,6 +303,27 @@ async fn follow_requests_over_the_quota_wait_for_an_admin() {
     assert_eq!(noah[0]["items"][0]["season"], 9);
     assert_eq!(noah[0]["follow"], true);
     assert_eq!(noah[0]["state"], "pending_approval", "{noah:?}");
+    // Its journey still says the follow found it.
+    assert_eq!(
+        noah[0]["items"][0]["journey"]["steps"][0]["note"],
+        "by_follow"
+    );
+
+    // Admins see why it waits, with the follow named, and are told so.
+    let id = noah[0]["id"].as_i64().unwrap();
+    let detail = s.admin(get(&format!("/api/v1/admin/requests/{id}"))).await;
+    let request = &detail.body["request"];
+    assert_eq!(request["follow"], true);
+    let over = json!({"used": 1, "limit": 1, "days": 365});
+    assert_eq!(request["items"][0]["overQuota"], over, "{}", detail.raw);
+    let bell = s.admin(get("/api/v1/admin/notifications")).await;
+    let pending = bell.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["kind"] == "approval_pending" && n["requestId"] == id)
+        .unwrap();
+    assert_eq!(pending["quota"], over, "{}", bell.raw);
 }
 
 #[tokio::test]

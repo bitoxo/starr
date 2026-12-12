@@ -12,7 +12,7 @@ use starr_core::auth::{
 };
 use starr_core::language::Language;
 use starr_core::members::{Category, Entitlement, RequestMode, parse_email};
-use starr_core::quotas::Quota;
+use starr_core::quotas::{OverQuota, Quota};
 use starr_db::audit::AuditEntry;
 use starr_db::auth::{AttemptKey, LoginAttempt};
 use starr_db::members::SessionInfo;
@@ -91,6 +91,28 @@ impl QuotaDto {
     /// The quota, or `validation.quota` outside 1–999 per 1–365 days.
     pub fn validate(self) -> Result<Quota, ApiError> {
         Quota::new(self.limit, self.days).ok_or(ApiError::Validation("validation.quota"))
+    }
+}
+
+/// Why an item waits for an admin: request mode `auto` would have approved
+/// it, but the member had used `used` of `limit` units in the last `days`
+/// days when they asked ("over quota: 5 of 5 in 7 days"). As it was then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = OverQuota)]
+pub struct OverQuotaDto {
+    used: u32,
+    limit: u16,
+    days: u16,
+}
+
+impl From<OverQuota> for OverQuotaDto {
+    fn from(q: OverQuota) -> Self {
+        Self {
+            used: q.used,
+            limit: q.limit,
+            days: q.days,
+        }
     }
 }
 

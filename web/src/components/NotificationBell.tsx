@@ -284,6 +284,12 @@ function AdminBellItem({ entry, onOpen }: { entry: BellEntry; onOpen: (e: BellEn
               {t('notifications.reason', { reason: n.reason })}
             </span>
           )}
+          {/* Why an approval waits, while it still does. */}
+          {n.quota && entry.open !== false && (
+            <span className="text-sm text-warn">
+              {t('overQuota', { used: n.quota.used, limit: n.quota.limit, count: n.quota.days })}
+            </span>
+          )}
           <span className="flex flex-wrap items-center gap-2">
             {entry.outcome ? (
               // How a decided approval turned out, from the one state table.

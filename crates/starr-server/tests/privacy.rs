@@ -1110,6 +1110,15 @@ async fn scene_portraits_stay_behind_the_gate() {
 #[tokio::test]
 async fn the_inbox_counts_private_items_as_neutral_rows_until_unlocked() {
     let p = privacy().await;
+    // The quota held it: the marker is left out of the neutral row too.
+    sqlx::query(
+        "UPDATE request_item SET quota_used = 5, quota_limit = 5, quota_days = 7
+         WHERE request_id = ?",
+    )
+    .bind(p.ben_request)
+    .execute(p.pool())
+    .await
+    .unwrap();
     let root = p.setup.env.admin.clone();
     let locked = get("/api/v1/admin/attention")
         .cookie(&root)
@@ -1124,6 +1133,7 @@ async fn the_inbox_counts_private_items_as_neutral_rows_until_unlocked() {
         .unwrap();
     assert_eq!(approval["redacted"], true);
     assert_eq!(approval["request"]["title"], "");
+    assert_eq!(approval["request"]["items"][0]["overQuota"], Value::Null);
     let failed = items
         .iter()
         .find(|i| i["id"] == format!("failed:{}", p.acquisition))
@@ -1143,4 +1153,5 @@ async fn the_inbox_counts_private_items_as_neutral_rows_until_unlocked() {
         .find(|i| i["id"] == format!("approval:{}", p.ben_request))
         .unwrap();
     assert_eq!(approval["redacted"], false);
+    assert_eq!(approval["request"]["items"][0]["overQuota"]["used"], 5);
 }

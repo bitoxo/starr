@@ -46,6 +46,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { inboxLink } from '@/lib/attention'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import { albumTitles, useJourneyTitle } from '@/lib/journey'
+import { overQuotaOf } from '@/lib/quota'
 import { acquisitionState, requestState, stateLabel, unitsState } from '@/lib/states'
 import { useUrlSort, useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
@@ -240,11 +241,11 @@ function DetailLine({ children }: { children: string }) {
 /**
  * A request's state like the member rows': the chip from the state table on top (a plain one, the
  * journey is in the detail: one tab stop per row), then one detail line where there is one: the
- * download's progress, what a held request waits for, the decline or revoke reason, or the source's
- * message for a failed or stuck one.
+ * download's progress, what a held request waits for, the decline or revoke reason, the source's
+ * message for a failed or stuck one, or that the member's quota holds it.
  */
 function RequestStateCell({ request }: { request: AdminRequest }) {
-  const { t } = useTranslation('admin')
+  const { t } = useTranslation(['admin', 'common'])
   const view =
     unitsState(request.items, { admin: true }) ??
     requestState(request.state, request.stage, request.arrivingIn)
@@ -282,6 +283,15 @@ function RequestStateCell({ request }: { request: AdminRequest }) {
     case 'needsAttention':
       detail = <DetailLine>{sourceMessage ?? t('requests.row.stuck')}</DetailLine>
       break
+  }
+  // Waiting because of the member's quota: say so, so the admin can decide.
+  const over = detail ? null : overQuotaOf(request.items)
+  if (over) {
+    detail = (
+      <DetailLine>
+        {t('common:overQuota', { used: over.used, limit: over.limit, count: over.days })}
+      </DetailLine>
+    )
   }
   return (
     <StateCell className="max-md:items-end">
@@ -810,6 +820,15 @@ function RequestDetailPanel({
               </div>
               {item.lastError && item.state === 'failed' && (
                 <Reason tone="bad">{item.lastError}</Reason>
+              )}
+              {item.decision === 'pending_approval' && item.overQuota && (
+                <Reason tone="warn">
+                  {t('common:overQuota', {
+                    used: item.overQuota.used,
+                    limit: item.overQuota.limit,
+                    count: item.overQuota.days,
+                  })}
+                </Reason>
               )}
               {item.acquisitionId != null && (
                 <Link
