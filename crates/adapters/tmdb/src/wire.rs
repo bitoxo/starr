@@ -480,6 +480,7 @@ impl DetailsWire {
             series: series_facts,
             digital_releases: Vec::new(),
             production_companies: names(std::mem::take(&mut self.production_companies)),
+            label: None,
         }
     }
 }

@@ -24,6 +24,8 @@ export type CreatedRequest = components['schemas']['CreatedRequest']
 export type SkippedUnit = components['schemas']['SkippedUnit']
 export type ArtistDetails = components['schemas']['ArtistDetails']
 export type AlbumDetails = components['schemas']['AlbumDetails']
+export type LabelDetails = components['schemas']['LabelDetails']
+export type LabelAlbum = components['schemas']['LabelAlbum']
 export type DiscographyAlbum = components['schemas']['DiscographyAlbum']
 export type ReleaseType = components['schemas']['ReleaseType']
 export type SecondaryType = components['schemas']['SecondaryType']
@@ -228,6 +230,16 @@ export function useAlbum(id: string | null, { staleTime }: { staleTime?: number 
     staleTime,
     retry: retryUnlessNotFound,
     queryFn: () => unwrap(api.GET('/api/v1/albums/{id}', { params: { path: { id: id ?? '' } } })),
+  })
+}
+
+/** A music label with its recent albums (never requested). */
+export function useLabel(id: string | null) {
+  return useQuery({
+    queryKey: [...TITLES, 'label', id],
+    enabled: id !== null,
+    retry: retryUnlessNotFound,
+    queryFn: () => unwrap(api.GET('/api/v1/labels/{id}', { params: { path: { id: id ?? '' } } })),
   })
 }
 

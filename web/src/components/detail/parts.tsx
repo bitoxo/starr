@@ -248,7 +248,16 @@ export function Credit({
 }
 
 /** A round monogram for people without a picture (cast, artists; A6). */
-export function Monogram({ name, className }: { name: string; className?: string }) {
+export function Monogram({
+  name,
+  square = false,
+  className,
+}: {
+  name: string
+  /** A rounded square (labels) instead of the round shape of people. */
+  square?: boolean
+  className?: string
+}) {
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -259,7 +268,8 @@ export function Monogram({ name, className }: { name: string; className?: string
     <span
       aria-hidden
       className={cn(
-        'type-display grid aspect-square place-items-center rounded-full border border-line bg-night-2 font-bold text-text-2',
+        'type-display grid aspect-square place-items-center border border-line bg-night-2 font-bold text-text-2',
+        square ? 'rounded-card' : 'rounded-full',
         className,
       )}
     >

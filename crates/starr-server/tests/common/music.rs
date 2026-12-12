@@ -161,6 +161,7 @@ pub async fn fake_musicbrainz() -> MockServer {
             .await;
     }
     mount_discography_search(&server, DiscographySearch::radiohead(), 2).await;
+    mount_labels(&server).await;
     // Genre lanes: any genre's search.
     Mock::given(path("/ws/2/release-group"))
         .and(wiremock::matchers::query_param_contains("query", "tag:"))
@@ -180,6 +181,58 @@ pub async fn fake_musicbrainz() -> MockServer {
         .mount(&server)
         .await;
     server
+}
+
+/// Ninja Tune, a big label (2,328 releases: the first page and the newest
+/// two), as recorded in the adapter's fixtures; other label searches find
+/// nothing.
+pub const NINJA_TUNE: &str = "dc940013-b8a8-4362-a465-291026c04b42";
+
+async fn mount_labels(server: &MockServer) {
+    let ok = |file: &str| ResponseTemplate::new(200).set_body_string(fixture(file));
+    Mock::given(path("/ws/2/label"))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .and(query_param("query", "Ninja Tune"))
+        .respond_with(ok("ws2/search_label_ninja_tune.json"))
+        .with_priority(1)
+        .mount(server)
+        .await;
+    Mock::given(path("/ws/2/label"))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "count": 0, "offset": 0, "labels": [] })),
+        )
+        .with_priority(2)
+        .mount(server)
+        .await;
+    // No album is called "Ninja Tune".
+    Mock::given(path("/ws/2/release-group"))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .and(query_param("query", "Ninja Tune"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "count": 0, "offset": 0, "release-groups": [] })),
+        )
+        .with_priority(1)
+        .mount(server)
+        .await;
+    Mock::given(path(format!("/ws/2/label/{NINJA_TUNE}")))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .respond_with(ok("ws2/label_ninja_tune.json"))
+        .mount(server)
+        .await;
+    for offset in [0, 2128, 2228] {
+        Mock::given(path("/ws/2/release"))
+            .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+            .and(query_param("label", NINJA_TUNE))
+            .and(query_param("offset", offset.to_string()))
+            .respond_with(ok(&format!(
+                "ws2/browse_label_ninja_tune_offset{offset}.json"
+            )))
+            .mount(server)
+            .await;
+    }
 }
 
 pub async fn fake_listenbrainz() -> MockServer {

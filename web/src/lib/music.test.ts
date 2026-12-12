@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { DiscographyAlbum, TitleCard } from '@/api/discover'
 
-import { discographyGroups, groupOf, searchGroups } from './music'
+import { activeYears, discographyGroups, groupOf, labelTypeKey, searchGroups } from './music'
 
 function album(patch: Partial<DiscographyAlbum>): DiscographyAlbum {
   return {
@@ -76,9 +76,10 @@ describe('music helpers', () => {
     expect(discographyGroups(albums, false)).toEqual(discographyGroups(albums, false, 'newest'))
   })
 
-  it('splits search results into movies and series, artists, albums, podcasts', () => {
+  it('splits search results into movies and series, artists, albums, labels, podcasts', () => {
     const groups = searchGroups([
       card('podcast', 'p'),
+      card('label', 'l'),
       card('album', 'a'),
       card('movie', 'm'),
       card('artist', 'r'),
@@ -88,8 +89,39 @@ describe('music helpers', () => {
       ['video', ['m', 's']],
       ['artist', ['r']],
       ['album', ['a']],
+      ['label', ['l']],
       ['podcast', ['p']],
     ])
     expect(searchGroups([card('movie', 'm')]).map(([g]) => g)).toEqual(['video'])
+  })
+
+  it('names MusicBrainz label types by key, other types as they come', () => {
+    expect(labelTypeKey('Original Production')).toBe('originalProduction')
+    expect(labelTypeKey('Imprint')).toBe('imprint')
+    expect(labelTypeKey('Rights Society')).toBe('rightsSociety')
+    expect(labelTypeKey('Something New')).toBeNull()
+    expect(labelTypeKey(null)).toBeNull()
+  })
+
+  it('tells the years a label was active', () => {
+    expect(activeYears({ founded: 1990, dissolved: null, ended: false })).toEqual({
+      key: 'since',
+      from: 1990,
+    })
+    expect(activeYears({ founded: 1990, dissolved: 2004, ended: true })).toEqual({
+      key: 'range',
+      from: 1990,
+      to: 2004,
+    })
+    expect(activeYears({ founded: null, dissolved: null, ended: true })).toEqual({ key: 'ended' })
+    expect(activeYears({ founded: null, dissolved: 2004, ended: true })).toEqual({
+      key: 'until',
+      to: 2004,
+    })
+    expect(activeYears({ founded: 1990, dissolved: null, ended: true })).toEqual({
+      key: 'endedSince',
+      from: 1990,
+    })
+    expect(activeYears({ founded: null, dissolved: null, ended: false })).toBeNull()
   })
 })

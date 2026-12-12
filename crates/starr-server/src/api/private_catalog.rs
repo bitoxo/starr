@@ -65,7 +65,8 @@ impl PrivateKindDto {
             | MediaKind::Series
             | MediaKind::Artist
             | MediaKind::Album
-            | MediaKind::Podcast => None,
+            | MediaKind::Podcast
+            | MediaKind::Label => None,
         }
     }
 }

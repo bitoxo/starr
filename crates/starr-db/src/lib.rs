@@ -1246,6 +1246,138 @@ mod tests {
         assert_eq!(left, 0);
     }
 
+    #[allow(clippy::too_many_lines)] // one migration story
+    #[tokio::test]
+    async fn label_catalog_keeps_every_row_and_index() {
+        const REBUILD: i64 = 20_261_212_090_209;
+        const TABLES: [&str; 8] = [
+            "catalog_item",
+            "catalog_key",
+            "external_ref",
+            "acquisition",
+            "follow",
+            "request",
+            "request_item",
+            "request_event",
+        ];
+        let dir = TempDir::new();
+        let before = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version < REBUILD)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &before)
+            .await
+            .unwrap();
+        // Every column the rebuilt tables have, the late ones included
+        // (`metadata_wait_since`, `attached`, the quota marker).
+        sqlx::raw_sql(
+            "INSERT INTO member (id, username, email, display_name, created_at)
+             VALUES (1, 'mia', 'mia@example.com', 'Mia', 't');
+             INSERT INTO service_instance (id, adapter_type, name, base_url, credential_sealed,
+                 credential_recipient, credential_class, created_at, updated_at)
+             VALUES (3, 'lidarr', 'Lidarr', 'http://l', x'00', 'age1x', 'service', 't', 't');
+             INSERT INTO catalog_item (id, kind, title, metadata, metadata_source,
+                 metadata_instance_id, metadata_fetched_at, metadata_expires_at, created_at,
+                 updated_at)
+             VALUES (12, 'artist', 'Artist', '{\"a\":1}', 'musicbrainz', 3, 'f', 'e', 'c', 'u');
+             INSERT INTO catalog_item (id, kind, parent_id, title, created_at, updated_at)
+             VALUES (13, 'album', 12, 'Album', 'c', 'u');
+             INSERT INTO catalog_item (id, kind, title, created_at, updated_at)
+             VALUES (14, 'podcast', 'Podcast', 'c', 'u');
+             INSERT INTO catalog_key (catalog_item_id, scheme, value)
+             VALUES (12, 'mb_artist', 'a74b1b7f-71a5-4011-9441-d0b5e4122711'),
+                 (13, 'mb_rg', 'b1392450-e666-3926-a536-22c65f834433'),
+                 (14, 'itunes_podcast', '1451109634');
+             INSERT INTO external_ref (catalog_item_id, service_instance_id, remote_id,
+                 confirmed_at)
+             VALUES (12, 3, '7', 'c');
+             INSERT INTO acquisition (id, catalog_item_id, service_instance_id, category, state,
+                 quality_profile_id, root_folder_path, remote_id, submitted_at, created_at,
+                 updated_at, starr_added, starr_monitored, metadata_profile_id,
+                 metadata_wait_since)
+             VALUES (20, 12, 3, 'music', 'submitted', 2, '/music', '7', 's', 'c', 'u', 1, 1, 1,
+                 'w');
+             INSERT INTO follow (id, member_id, catalog_item_id, category, known_through,
+                 created_at, checked_at)
+             VALUES (30, 1, 12, 'music', '2026-01-01', 'c', 'k');
+             INSERT INTO request (id, member_id, catalog_item_id, category, state, follow,
+                 created_at, updated_at, follow_id)
+             VALUES (40, 1, 12, 'music', 'in_progress', 1, 'c', 'u', 30);
+             INSERT INTO request_item (id, request_id, member_id, catalog_item_id, decision,
+                 acquisition_id, decided_at, attached, quota_used, quota_limit, quota_days)
+             VALUES (50, 40, 1, 13, 'approved', 20, 'd', 1, 5, 5, 7);
+             INSERT INTO request_event (id, request_id, at, from_state, to_state, trigger,
+                 actor, detail)
+             VALUES (60, 40, 'a', 'approved', 'in_progress', 'system', NULL, 'x');",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let mut rows = Vec::new();
+        for table in TABLES {
+            rows.push(dump(&db, table).await);
+        }
+        let indexes = "SELECT name, tbl_name, sql FROM sqlite_master
+                       WHERE type IN ('index', 'trigger') AND sql IS NOT NULL ORDER BY name";
+        let indexes_before: Vec<(String, String, String)> =
+            sqlx::query_as(indexes).fetch_all(db.pool()).await.unwrap();
+        db.pool().close().await;
+
+        let through = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version <= REBUILD)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &through)
+            .await
+            .unwrap();
+        for (table, before) in TABLES.into_iter().zip(rows) {
+            assert!(!before.is_empty(), "{table}");
+            assert_eq!(dump(&db, table).await, before, "{table}");
+        }
+        let indexes_after: Vec<(String, String, String)> =
+            sqlx::query_as(indexes).fetch_all(db.pool()).await.unwrap();
+        assert_eq!(indexes_after, indexes_before);
+        let (fk,): (i64,) = sqlx::query_as("SELECT count(*) FROM pragma_foreign_key_check")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(fk, 0);
+        let (leftover,): (i64,) =
+            sqlx::query_as("SELECT count(*) FROM sqlite_master WHERE name GLOB '*_new'")
+                .fetch_one(db.pool())
+                .await
+                .unwrap();
+        assert_eq!(leftover, 0);
+
+        // Labels and their MBIDs are allowed; malformed ones still refused,
+        // and the quota marker keeps its CHECKs.
+        sqlx::raw_sql(
+            "INSERT INTO catalog_item (id, kind, title, created_at, updated_at)
+             VALUES (15, 'label', 'Label', 'c', 'u');
+             INSERT INTO catalog_key (catalog_item_id, scheme, value)
+             VALUES (15, 'mb_label', 'dc940013-b8a8-4362-a465-291026c04b42');",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        for bad in [
+            "INSERT INTO catalog_key VALUES (14, 'mb_label', 'DC940013-B8A8-4362-A465-291026C04B42')",
+            "INSERT INTO catalog_key VALUES (14, 'mb_label', 'dc940013b8a84362a465291026c04b42')",
+            "INSERT INTO catalog_item (kind, title, created_at, updated_at)
+             VALUES ('publisher', 'P', 'c', 'u')",
+            "UPDATE request_item SET quota_limit = NULL WHERE id = 50",
+            "UPDATE request_item SET quota_days = 400 WHERE id = 50",
+        ] {
+            assert!(sqlx::query(bad).execute(db.pool()).await.is_err(), "{bad}");
+        }
+    }
+
     #[tokio::test]
     async fn podcast_categories_keep_categories_roles_and_entitlements() {
         const REBUILD: i64 = 20_261_207_075_300;

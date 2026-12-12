@@ -1,0 +1,127 @@
+{
+  "release-count": 130,
+  "release-offset": 100,
+  "releases": [
+    {
+      "id": "0f2fdb02-38bb-4fe8-98e7-30cba6f8d988",
+      "title": "There Is Love in You",
+      "status": "Official",
+      "date": "",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "Four Tet",
+          "joinphrase": "",
+          "artist": {
+            "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+            "name": "Four Tet",
+            "sort-name": "Four Tet"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "36e5c63b-be92-4717-acfe-a70e58e448c8",
+        "title": "There Is Love in You",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2010-01-25",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Four Tet",
+            "joinphrase": "",
+            "artist": {
+              "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+              "name": "Four Tet",
+              "sort-name": "Four Tet"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "1130be01-d827-4c37-9b11-649e2836917b",
+      "title": "Live at Alexandra Palace London, 24th May 2023",
+      "status": "Official",
+      "date": "2023-11-03",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "Four Tet",
+          "joinphrase": "",
+          "artist": {
+            "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+            "name": "Four Tet",
+            "sort-name": "Four Tet"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1211171a-fac9-41d4-a18e-0598cc8c01cc",
+        "title": "Live at Alexandra Palace London, 24th May 2023",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [
+          "Live"
+        ],
+        "secondary-type-ids": [
+          "6fd474e2-6b58-3102-9d17-d6f7eb7da0a0"
+        ],
+        "first-release-date": "2023-11-03",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Four Tet",
+            "joinphrase": "",
+            "artist": {
+              "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+              "name": "Four Tet",
+              "sort-name": "Four Tet"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "1b95614d-8286-4b1a-9bdc-e0eed3aea291",
+      "title": "Ringer LP",
+      "status": "Official",
+      "date": "2026-12-11",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "Four Tet",
+          "joinphrase": "",
+          "artist": {
+            "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+            "name": "Four Tet",
+            "sort-name": "Four Tet"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "08e3ab20-16d2-383d-b113-2fb4820b2058",
+        "title": "Ringer",
+        "primary-type": "EP",
+        "primary-type-id": "6d0c5bf6-7a33-3420-a519-44fc63eedebf",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2008-04-21",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Four Tet",
+            "joinphrase": "",
+            "artist": {
+              "id": "3bcff06f-675a-451f-9075-99e8657047e8",
+              "name": "Four Tet",
+              "sort-name": "Four Tet"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

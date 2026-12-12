@@ -48,7 +48,8 @@
       "artist": "Artist",
       "album": "Album",
       "scene": "Scene",
-      "podcast": "Podcast"
+      "podcast": "Podcast",
+      "label": "Label"
     },
     "card": {
       "details": "Details",
@@ -243,6 +244,7 @@
       "video": "Movies and series",
       "artist": "Artists",
       "album": "Albums",
+      "label": "Labels",
       "podcast": "Podcasts"
     },
     "noResultsTitle": "No matches",
@@ -315,6 +317,33 @@
       "mixtape": "Mixtape",
       "demo": "Demo",
       "field_recording": "Field recording"
+    },
+    "label": {
+      "notRequestable": "Labels can’t be requested. Open an album to request it.",
+      "albums": "Recent albums",
+      "scope": "Albums of the label’s newest releases in MusicBrainz, newest first. Compilations, live and remix records are left out.",
+      "noAlbums": "No albums of its own among the label’s recent releases.",
+      "albumsCount_one": "{{count}} recent album",
+      "albumsCount_other": "{{count}} recent albums",
+      "active": {
+        "since": "since {{from}}",
+        "range": "{{from}}–{{to}}",
+        "until": "until {{to}}",
+        "endedSince": "founded {{from}}, closed",
+        "ended": "closed"
+      },
+      "types": {
+        "originalProduction": "Original production",
+        "bootlegProduction": "Bootleg production",
+        "reissueProduction": "Reissue label",
+        "production": "Production",
+        "imprint": "Imprint",
+        "distributor": "Distributor",
+        "holding": "Holding",
+        "publisher": "Publisher",
+        "manufacturer": "Manufacturer",
+        "rightsSociety": "Rights society"
+      }
     }
   },
   "title": {
@@ -631,7 +660,8 @@
       "tracks": "Tracks",
       "cast": "Cast",
       "details": "Details",
-      "discography": "Discography"
+      "discography": "Discography",
+      "albums": "Albums"
     },
     "requestCard": "Request and status",
     "requestMovie": "Request movie",
@@ -677,6 +707,8 @@
       "ids": "IDs",
       "artist": "Artist",
       "label": "Label",
+      "country": "Country",
+      "active": "Active",
       "type": "Type",
       "length": "Length",
       "genres": "Genres",
@@ -757,7 +789,7 @@
     "approvalAnyway": "Your requests here wait for approval either way.",
     "over": "This one needs approval: you have used {{used}} of {{units}} {{period}}.",
     "overNextFree": "This one needs approval: you have used {{used}} of {{units}} {{period}}; the next one is free on {{date}}.",
-    "maybe": "This may need approval: you have used {{used}} of {{units}} {{period}}. Joining a download that is already running doesn't count.",
+    "maybe": "This may need approval: you have used {{used}} of {{units}} {{period}}. Joining something another member already requested doesn't count.",
     "part_one": "Only {{fits}} still fits your allowance, the others need approval: you have used {{used}} of {{units}} {{period}}.",
     "part_other": "Only {{fits}} still fit your allowance, the others need approval: you have used {{used}} of {{units}} {{period}}.",
     "period_one": "in the last 24 hours",

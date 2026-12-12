@@ -71,7 +71,7 @@ pub const fn media_kind(category: Category) -> Option<MediaKind> {
 }
 
 /// The kinds a category's catalog serves: what Discover lists and search
-/// finds there. Music: artists and albums; adult: scenes, performers and
+/// finds there. Music: artists, albums and labels; adult: scenes, performers and
 /// studios (`StashDB`); podcasts: podcasts (iTunes). Audiobooks have no
 /// catalog.
 #[must_use]
@@ -79,7 +79,7 @@ pub const fn catalog_kinds(category: Category) -> &'static [MediaKind] {
     match category {
         Category::Movies => &[MediaKind::Movie],
         Category::Series => &[MediaKind::Series],
-        Category::Music => &[MediaKind::Artist, MediaKind::Album],
+        Category::Music => &[MediaKind::Artist, MediaKind::Album, MediaKind::Label],
         Category::Adult => &[MediaKind::Scene, MediaKind::Performer, MediaKind::Studio],
         Category::Podcasts => &[MediaKind::Podcast],
         Category::Audiobooks => &[],
@@ -665,7 +665,7 @@ mod tests {
         );
         assert_eq!(
             catalog_kinds(Category::Music),
-            [MediaKind::Artist, MediaKind::Album]
+            [MediaKind::Artist, MediaKind::Album, MediaKind::Label]
         );
         assert!(role_allowed_in(RoleKind::Catalog, Category::Music));
         // Lidarr can be set up before music requests open.

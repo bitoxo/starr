@@ -71,6 +71,25 @@ const BROWSE_LIMIT: u32 = 100;
 /// waits.
 pub const DISCOGRAPHY_PAGES: u32 = 3;
 
+/// Release pages of a label read at most besides the first: the newest
+/// 200 releases (`MusicBrainz` lists a label's releases in the order they
+/// were added, so the newest are on the last pages). A label page then
+/// costs at most four requests (the label, the first browse page for the
+/// count, two pages from the end): about four seconds cold on the public
+/// server, cached for a day after. On a big label (Ninja Tune, 2,328
+/// releases on 2026-12-12) the newest 200 releases reach back about a year
+/// and a half and hold some 65 albums and EPs of its own; a label with
+/// fewer than 300 releases is read whole.
+pub const LABEL_PAGES: u64 = 2;
+
+/// A label's release pages: a day, like an artist's discography is fresh
+/// for. The offsets of the newest pages follow the count of the first
+/// page, so a day's reads ask for the same pages.
+pub const LABEL_RELEASES_CACHE: CachePolicy = CachePolicy {
+    min_ttl: Duration::from_hours(24),
+    max_ttl: Duration::from_hours(24),
+};
+
 /// Longest a request waits for its turn in the budget before it fails as
 /// "busy" ([`AdapterError::Throttled`]), so interactive requests do not
 /// pile up behind a slow budget.
@@ -463,6 +482,24 @@ impl MusicBrainz {
         ))
     }
 
+    async fn search_labels(
+        &self,
+        text: &str,
+        offset: u32,
+    ) -> Result<(Vec<CatalogEntry>, bool), AdapterError> {
+        let wire: wire::LabelSearchWire = self
+            .ws("label", search_query(text, offset), SEARCH_CACHE)
+            .await?;
+        let more = wire::has_more(wire.offset, wire.labels.len(), wire.count);
+        Ok((
+            wire.labels
+                .into_iter()
+                .filter_map(|l| l.into_entry().map(|(entry, _)| entry))
+                .collect(),
+            more,
+        ))
+    }
+
     /// One page of the album search, ordered by `ListenBrainz` listens
     /// (most first; ties and albums without listens keep the `MusicBrainz`
     /// order behind) and cached in that order under the search's own key
@@ -674,7 +711,10 @@ impl MusicBrainz {
             if let Some(release) = release {
                 facts.track_count = Some(release.media.iter().map(|m| m.track_count).sum());
                 facts.tracks = release.tracks(&facts.artist_credit);
-                facts.label = release.label();
+                if let Some((name, id)) = release.label() {
+                    facts.label = Some(name);
+                    facts.label_id = id;
+                }
                 facts.tracklist_release = Some(TracklistRelease {
                     date: wire::partial_date(release.date.as_deref()),
                     country: release.country.filter(|c| !c.trim().is_empty()),
@@ -685,6 +725,61 @@ impl MusicBrainz {
         let mut external_ids = vec![ExternalId::MbReleaseGroup(id)];
         external_ids.extend(artists.into_iter().map(ExternalId::MbArtist));
         Ok(details(entry, external_ids, Vec::new()))
+    }
+
+    /// A label with the release groups of its newest releases (at most
+    /// [`LABEL_PAGES`] pages from the end, plus the first page when it
+    /// adjoins them), each once, unfiltered: what the label page and a
+    /// label follow count is `starr_core::catalog::label_albums`. Album
+    /// credits are the release groups' own.
+    async fn label(&self, id: Uuid) -> Result<CatalogDetails, AdapterError> {
+        let label: wire::LabelEntityWire = self
+            .ws(
+                &format!("label/{}", mbid_text(id)),
+                Vec::new(),
+                DETAILS_CACHE,
+            )
+            .await?;
+        let (entry, facts) = label
+            .into_entry()
+            .ok_or_else(|| AdapterError::Unknown("label without a valid id".to_owned()))?;
+        let first = self.label_releases(id, 0).await?;
+        let mut pages = Vec::new();
+        for offset in label_page_offsets(first.count) {
+            pages.push(self.label_releases(id, offset).await?);
+        }
+        let keep_first = label_keeps_first_page(first.count);
+        let mut seen = std::collections::HashSet::new();
+        let albums: Vec<Child> = pages
+            .into_iter()
+            .chain(keep_first.then_some(first))
+            .flat_map(|page| page.releases)
+            .filter_map(|r| r.release_group.into_entry(None))
+            .filter(|a| seen.insert(a.item.id.clone()))
+            .map(|a| Child::Album(Box::new(a)))
+            .collect();
+        let mut found = details(entry, vec![ExternalId::MbLabel(id)], albums);
+        found.facts.label = Some(facts);
+        Ok(found)
+    }
+
+    /// One page of label `id`'s releases from `offset`.
+    async fn label_releases(
+        &self,
+        id: Uuid,
+        offset: u64,
+    ) -> Result<wire::LabelReleasesWire, AdapterError> {
+        self.ws(
+            "release",
+            vec![
+                ("label", mbid_text(id)),
+                ("inc", "release-groups+artist-credits".to_owned()),
+                ("limit", BROWSE_LIMIT.to_string()),
+                ("offset", offset.to_string()),
+            ],
+            LABEL_RELEASES_CACHE,
+        )
+        .await
     }
 
     /// An artist with its whole discography as the browse lists it, at
@@ -1197,6 +1292,34 @@ fn discography_key(query: &[(&str, String)]) -> String {
     )
 }
 
+/// Whether a label with `count` releases keeps its first browse page: when
+/// the newest [`LABEL_PAGES`] pages reach back into it (fewer than 300
+/// releases), so the read is the whole label without a gap.
+fn label_keeps_first_page(count: u64) -> bool {
+    let limit = u64::from(BROWSE_LIMIT);
+    count.saturating_sub(LABEL_PAGES * limit) < limit
+}
+
+/// The offsets read after the first browse page of a label with `count`
+/// releases, newest first: pages from the end, at most [`LABEL_PAGES`],
+/// never below the first page's end when that page is kept.
+fn label_page_offsets(count: u64) -> Vec<u64> {
+    let limit = u64::from(BROWSE_LIMIT);
+    let floor = if label_keeps_first_page(count) {
+        limit
+    } else {
+        count.saturating_sub(LABEL_PAGES * limit)
+    };
+    let mut offsets = Vec::new();
+    let mut end = count;
+    while end > floor {
+        let offset = end.saturating_sub(limit).max(floor);
+        offsets.push(offset);
+        end = offset;
+    }
+    offsets
+}
+
 /// The MBID of an artist reference; anything else is not found.
 fn parse_artist(item: &CatalogRef) -> Result<Uuid, AdapterError> {
     if item.kind != MediaKind::Artist {
@@ -1302,9 +1425,10 @@ impl Catalog for MusicBrainz {
         std::future::ready(Ok(Vec::new()))
     }
 
-    /// Artists, then albums: one `MusicBrainz` search per requested kind
+    /// Artists, then albums, then labels: one `MusicBrainz` search per requested kind
     /// and page; albums ordered by `ListenBrainz` listens
-    /// ([`Self::search_albums`]).
+    /// ([`Self::search_albums`]). Only the label search may fail without
+    /// failing the page.
     async fn search(&self, query: &SearchQuery<'_>) -> Result<Page<CatalogEntry>, AdapterError> {
         let text = query.text.trim();
         if text.is_empty() || !(1..=PAGE_CAP).contains(&query.page) {
@@ -1320,6 +1444,15 @@ impl Catalog for MusicBrainz {
         }
         if query.kinds.contains(&MediaKind::Album) {
             let (found, has_more) = self.search_albums(text, offset).await?;
+            items.extend(found);
+            more |= has_more;
+        }
+        // Labels come last and are the extra: a failed label search (the
+        // public server answers "busy" now and then) leaves the artists and
+        // albums already found, as before labels were searched.
+        if query.kinds.contains(&MediaKind::Label)
+            && let Ok((found, has_more)) = self.search_labels(text, offset).await
+        {
             items.extend(found);
             more |= has_more;
         }
@@ -1367,6 +1500,7 @@ impl Catalog for MusicBrainz {
         match item.kind {
             MediaKind::Album => self.album(id).await,
             MediaKind::Artist => self.artist(id, DiscographyRead::FreshOnly).await,
+            MediaKind::Label => self.label(id).await,
             MediaKind::Movie
             | MediaKind::Series
             | MediaKind::Scene
@@ -1454,6 +1588,25 @@ mod tests {
             default_view_query(id, &singles_without_live),
             "arid:a74b1b7f-71a5-4011-9441-d0b5e4122711 AND (primarytype:single) NOT secondarytype:\"live\""
         );
+    }
+
+    #[test]
+    fn a_label_reads_its_newest_pages_and_the_first_only_when_they_adjoin() {
+        // Up to 100 releases: the first page is the label.
+        assert!(label_keeps_first_page(0));
+        assert_eq!(label_page_offsets(0), Vec::<u64>::new());
+        assert_eq!(label_page_offsets(100), Vec::<u64>::new());
+        // Small labels are read whole.
+        assert!(label_keeps_first_page(130));
+        assert_eq!(label_page_offsets(130), [100]);
+        assert_eq!(label_page_offsets(250), [150, 100]);
+        assert!(label_keeps_first_page(299));
+        assert_eq!(label_page_offsets(299), [199, 100]);
+        // Big labels: the newest 200 releases, without the oldest page.
+        assert!(!label_keeps_first_page(300));
+        assert_eq!(label_page_offsets(300), [200, 100]);
+        assert!(!label_keeps_first_page(2328));
+        assert_eq!(label_page_offsets(2328), [2228, 2128]);
     }
 
     #[test]

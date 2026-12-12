@@ -3,10 +3,10 @@
 //! declared; required ones are not optional, so a changed shape fails loudly
 //! as `Unknown`. Unknown fields are ignored.
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use starr_core::catalog::{
-    AlbumFacts, CatalogEntry, CatalogRef, MediaKind, ReleaseType, SecondaryType, Track,
+    AlbumFacts, CatalogEntry, CatalogRef, LabelFacts, MediaKind, ReleaseType, SecondaryType, Track,
 };
 use uuid::Uuid;
 
@@ -315,9 +315,112 @@ pub struct LabelInfoWire {
     pub label: Option<LabelWire>,
 }
 
+/// A label as `label-info` names it.
 #[derive(Debug, Deserialize)]
 pub struct LabelWire {
+    #[serde(default)]
+    pub id: Option<String>,
     pub name: String,
+}
+
+/// `GET /ws/2/label?query=` (seen live 2026-12-12: `count`, `offset`,
+/// `labels[]` with an integer `score`).
+#[derive(Debug, Deserialize)]
+pub struct LabelSearchWire {
+    pub count: u64,
+    pub offset: u64,
+    pub labels: Vec<LabelEntityWire>,
+}
+
+/// A label: search result or lookup (`GET /ws/2/label/<mbid>`, seen live
+/// 2026-12-12). `type`, `country` and `life-span` may be missing or
+/// `null`; `life-span.ended` is `null` in search results and a boolean in
+/// lookups.
+#[derive(Debug, Deserialize)]
+pub struct LabelEntityWire {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "sort-name", default)]
+    pub sort_name: Option<String>,
+    #[serde(default)]
+    pub disambiguation: Option<String>,
+    #[serde(rename = "type", default)]
+    pub label_type: Option<String>,
+    #[serde(default)]
+    pub country: Option<String>,
+    #[serde(rename = "life-span", default)]
+    pub life_span: Option<LifeSpanWire>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct LifeSpanWire {
+    #[serde(default)]
+    pub begin: Option<String>,
+    #[serde(default)]
+    pub end: Option<String>,
+    #[serde(default)]
+    pub ended: Option<bool>,
+}
+
+/// Text that is there: trimmed, `None` when empty.
+fn present(raw: Option<String>) -> Option<String> {
+    raw.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
+}
+
+impl LabelEntityWire {
+    /// The label entry with its facts (country, type, years active).
+    pub fn into_entry(self) -> Option<(CatalogEntry, LabelFacts)> {
+        let id = mbid(&self.id)?;
+        let span = self.life_span.unwrap_or_default();
+        let founded = partial_date(span.begin.as_deref());
+        let dissolved = partial_date(span.end.as_deref());
+        let facts = LabelFacts {
+            label_type: present(self.label_type),
+            country: present(self.country),
+            founded: founded.map(|d| d.year()),
+            dissolved: dissolved.map(|d| d.year()),
+            ended: span.ended.unwrap_or(false) || dissolved.is_some(),
+        };
+        let entry = CatalogEntry {
+            item: CatalogRef {
+                kind: MediaKind::Label,
+                id: mbid_text(id),
+            },
+            original_title: self.sort_name.unwrap_or_else(|| self.name.clone()),
+            title: self.name,
+            original_language: String::new(),
+            overview: self.disambiguation.unwrap_or_default(),
+            release_date: founded,
+            poster: None,
+            backdrop: None,
+            genre_ids: Vec::new(),
+            rating: None,
+            vote_count: 0,
+            album: None,
+            scene: None,
+            podcast: None,
+        };
+        Some((entry, facts))
+    }
+}
+
+/// `GET /ws/2/release?label=<mbid>&inc=release-groups+artist-credits`
+/// (browse, seen live 2026-12-12): `release-count`, `release-offset` and
+/// `releases[]`, each with its `release-group` (types, first release date
+/// and, with `artist-credits`, the release group's own artist credit).
+/// Releases come in the order they were added to `MusicBrainz`, oldest
+/// first, so the newest are on the last pages.
+#[derive(Debug, Deserialize)]
+pub struct LabelReleasesWire {
+    #[serde(rename = "release-count")]
+    pub count: u64,
+    pub releases: Vec<LabelReleaseWire>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LabelReleaseWire {
+    #[serde(rename = "release-group")]
+    pub release_group: ReleaseGroupWire,
 }
 
 impl ReleaseWire {
@@ -350,14 +453,13 @@ impl ReleaseWire {
         out
     }
 
-    /// The first named label.
-    pub fn label(&self) -> Option<String> {
+    /// The first named label, with its MBID if it has a valid one.
+    pub fn label(&self) -> Option<(String, Option<Uuid>)> {
         self.label_info
             .iter()
             .filter_map(|l| l.label.as_ref())
-            .map(|l| l.name.trim())
-            .find(|n| !n.is_empty())
-            .map(str::to_owned)
+            .find(|l| !l.name.trim().is_empty())
+            .map(|l| (l.name.trim().to_owned(), l.id.as_deref().and_then(mbid)))
     }
 }
 
