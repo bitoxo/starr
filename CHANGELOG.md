@@ -2,7 +2,7 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
-## Unreleased
+## 0.9.1 — 2026-12-12 · Polish
 
 ### Changed
 - The web UI no longer uses a monospace font: years, runtimes, dates, counters, usernames, URLs and codes are set in the same typeface as the text around them, with numbers that still line up in tables and lists. Column headers and small labels stay uppercase, slightly bolder and more widely spaced. The UI loads one font less.
