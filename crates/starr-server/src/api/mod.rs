@@ -226,6 +226,7 @@ fn discover_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(discover::season_episodes))
         .routes(routes!(music::artist_details))
         .routes(routes!(music::album_details))
+        .routes(routes!(music::label_details))
         .routes(routes!(podcasts::podcast_details))
 }
 

@@ -1,0 +1,28 @@
+{
+  "id": "b6cda36e-510e-4bca-a655-3db6dd324d8e",
+  "ipis": [],
+  "isnis": [],
+  "life-span": {
+    "begin": "2001",
+    "ended": false,
+    "end": null
+  },
+  "name": "Text Records",
+  "area": {
+    "name": "United Kingdom",
+    "disambiguation": "",
+    "iso-3166-1-codes": [
+      "GB"
+    ],
+    "type": null,
+    "type-id": null,
+    "sort-name": "United Kingdom",
+    "id": "8a754a16-0027-3a29-b6d7-2b40ea0481ed"
+  },
+  "disambiguation": "",
+  "type": "Original Production",
+  "type-id": "7aaa37fe-2def-3476-b359-80245850062d",
+  "label-code": null,
+  "country": "GB",
+  "sort-name": "Text Records"
+}

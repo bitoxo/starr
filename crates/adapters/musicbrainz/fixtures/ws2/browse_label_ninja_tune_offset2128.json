@@ -1,0 +1,284 @@
+{
+  "release-count": 2328,
+  "release-offset": 2128,
+  "releases": [
+    {
+      "id": "056beb7b-93a2-4d7f-927f-360290879aeb",
+      "title": "WHODIS",
+      "status": "Official",
+      "date": "2026-03-31",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "corto.alto",
+          "joinphrase": " & ",
+          "artist": {
+            "id": "5726d85f-b8eb-49d0-8ee5-8359c087206c",
+            "name": "corto.alto",
+            "sort-name": "corto.alto"
+          }
+        },
+        {
+          "name": "Mick Jenkins",
+          "joinphrase": "",
+          "artist": {
+            "id": "64c4dfcc-ba2b-4036-ac01-1636ae15ebb8",
+            "name": "Mick Jenkins",
+            "sort-name": "Jenkins, Mick"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1393fcbb-6c92-4a5b-be12-7248aa747560",
+        "title": "WHODIS",
+        "primary-type": "Single",
+        "primary-type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2026-03-31",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "corto.alto",
+            "joinphrase": " & ",
+            "artist": {
+              "id": "5726d85f-b8eb-49d0-8ee5-8359c087206c",
+              "name": "corto.alto",
+              "sort-name": "corto.alto"
+            }
+          },
+          {
+            "name": "Mick Jenkins",
+            "joinphrase": "",
+            "artist": {
+              "id": "64c4dfcc-ba2b-4036-ac01-1636ae15ebb8",
+              "name": "Mick Jenkins",
+              "sort-name": "Jenkins, Mick"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "13bd79e7-9e49-4877-ad80-1e6426c0b898",
+      "title": "TRUE MAGIC, DELUXE",
+      "status": "Official",
+      "date": "2025-07-18",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "salute",
+          "joinphrase": "",
+          "artist": {
+            "id": "87484a93-1aae-4917-8d2f-7af0d16a2129",
+            "name": "salute",
+            "sort-name": "salute"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "90e4f964-808e-4f86-b146-e5e20af620e9",
+        "title": "TRUE MAGIC",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2024-07-12",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "salute",
+            "joinphrase": "",
+            "artist": {
+              "id": "87484a93-1aae-4917-8d2f-7af0d16a2129",
+              "name": "salute",
+              "sort-name": "salute"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "20eda78f-e9de-4edb-8c70-2eb1656db672",
+      "title": "Ninja Tune Presents: Weval",
+      "status": "Official",
+      "date": "2025-09-19",
+      "country": null,
+      "artist-credit": [
+        {
+          "name": "Weval",
+          "joinphrase": "",
+          "artist": {
+            "id": "cda72260-9583-4fc5-95a2-ce5de94d7c99",
+            "name": "Weval",
+            "sort-name": "Weval"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "c0e7f915-ff35-42f6-8aa8-cb035a62488f",
+        "title": "Ninja Tune Presents: Weval",
+        "primary-type": "Broadcast",
+        "primary-type-id": "3b2e49e1-2875-37b8-9fa9-1f7cf3f49900",
+        "secondary-types": [
+          "DJ-mix"
+        ],
+        "secondary-type-ids": [
+          "0d47f47a-3fe5-3d69-ac9d-d566c23968bf"
+        ],
+        "first-release-date": "2025-09-19",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Weval",
+            "joinphrase": "",
+            "artist": {
+              "id": "cda72260-9583-4fc5-95a2-ce5de94d7c99",
+              "name": "Weval",
+              "sort-name": "Weval"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "2d0ff636-1ae7-4119-9721-4af9e1c3fb68",
+      "title": "Loner",
+      "status": "Official",
+      "date": "2025-07-11",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "Barry Can’t Swim",
+          "joinphrase": "",
+          "artist": {
+            "id": "7dcf3b98-701a-4309-a90c-eb4179b96ea9",
+            "name": "Barry Can’t Swim",
+            "sort-name": "Barry Can’t Swim"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "0761b8f9-f975-4865-a995-a35204d1ab74",
+        "title": "Loner",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2025-07-11",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Barry Can’t Swim",
+            "joinphrase": "",
+            "artist": {
+              "id": "7dcf3b98-701a-4309-a90c-eb4179b96ea9",
+              "name": "Barry Can’t Swim",
+              "sort-name": "Barry Can’t Swim"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "3216f588-e85b-4f85-a6a0-a92d5de35f48",
+      "title": "Spotify Live Room",
+      "status": "Official",
+      "date": "2025-09-03",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "Barry Can’t Swim",
+          "joinphrase": "",
+          "artist": {
+            "id": "7dcf3b98-701a-4309-a90c-eb4179b96ea9",
+            "name": "Barry Can’t Swim",
+            "sort-name": "Barry Can’t Swim"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "01c056c6-9194-406a-ab93-0660c973b94e",
+        "title": "Spotify Live Room",
+        "primary-type": "Single",
+        "primary-type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+        "secondary-types": [
+          "Live"
+        ],
+        "secondary-type-ids": [
+          "6fd474e2-6b58-3102-9d17-d6f7eb7da0a0"
+        ],
+        "first-release-date": "2025-09-03",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "Barry Can’t Swim",
+            "joinphrase": "",
+            "artist": {
+              "id": "7dcf3b98-701a-4309-a90c-eb4179b96ea9",
+              "name": "Barry Can’t Swim",
+              "sort-name": "Barry Can’t Swim"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "9608bf70-f41f-4019-8f9e-3a441b38c1ef",
+      "title": "WHODIS",
+      "status": "Official",
+      "date": "2026-03-31",
+      "country": "XW",
+      "artist-credit": [
+        {
+          "name": "corto.alto",
+          "joinphrase": " & ",
+          "artist": {
+            "id": "5726d85f-b8eb-49d0-8ee5-8359c087206c",
+            "name": "corto.alto",
+            "sort-name": "corto.alto"
+          }
+        },
+        {
+          "name": "Mick Jenkins",
+          "joinphrase": "",
+          "artist": {
+            "id": "64c4dfcc-ba2b-4036-ac01-1636ae15ebb8",
+            "name": "Mick Jenkins",
+            "sort-name": "Jenkins, Mick"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1393fcbb-6c92-4a5b-be12-7248aa747560",
+        "title": "WHODIS",
+        "primary-type": "Single",
+        "primary-type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "2026-03-31",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "corto.alto",
+            "joinphrase": " & ",
+            "artist": {
+              "id": "5726d85f-b8eb-49d0-8ee5-8359c087206c",
+              "name": "corto.alto",
+              "sort-name": "corto.alto"
+            }
+          },
+          {
+            "name": "Mick Jenkins",
+            "joinphrase": "",
+            "artist": {
+              "id": "64c4dfcc-ba2b-4036-ac01-1636ae15ebb8",
+              "name": "Mick Jenkins",
+              "sort-name": "Jenkins, Mick"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

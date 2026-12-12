@@ -1,0 +1,28 @@
+{
+  "type": "Original Production",
+  "type-id": "7aaa37fe-2def-3476-b359-80245850062d",
+  "country": "GB",
+  "label-code": 12885,
+  "sort-name": "Ninja Tune",
+  "name": "Ninja Tune",
+  "life-span": {
+    "begin": "1990",
+    "end": null,
+    "ended": false
+  },
+  "disambiguation": "London‐based label",
+  "area": {
+    "disambiguation": "",
+    "name": "United Kingdom",
+    "sort-name": "United Kingdom",
+    "iso-3166-1-codes": [
+      "GB"
+    ],
+    "type": null,
+    "type-id": null,
+    "id": "8a754a16-0027-3a29-b6d7-2b40ea0481ed"
+  },
+  "isnis": [],
+  "id": "dc940013-b8a8-4362-a465-291026c04b42",
+  "ipis": []
+}

@@ -402,6 +402,7 @@
     "series": "Serie",
     "artist": "Künstler",
     "album": "Album",
+    "label": "Label",
     "season": "Staffel {{number}}",
     "now": "jetzt",
     "byFollow": "Angefragt, weil du dieser Serie folgst.",
@@ -512,7 +513,8 @@
     "hoursMinutes": "{{hours}}\u00a0h {{minutes}}\u00a0min",
     "seconds": "{{seconds}}\u00a0s",
     "milliseconds": "{{ms}}\u00a0ms",
-    "minutesSeconds": "{{minutes}}\u00a0min {{seconds}}\u00a0s"
+    "minutesSeconds": "{{minutes}}\u00a0min {{seconds}}\u00a0s",
+    "worldwide": "Weltweit"
   },
   "state": {
     "requested": "Angefragt",

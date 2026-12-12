@@ -1,0 +1,84 @@
+{
+  "release-count": 2328,
+  "release-offset": 0,
+  "releases": [
+    {
+      "id": "0321d916-5799-4eaf-aabc-70fac210465e",
+      "title": "Paradise Blown",
+      "status": "Official",
+      "date": "1994-03",
+      "country": "GB",
+      "artist-credit": [
+        {
+          "name": "9 Lazy 9",
+          "joinphrase": "",
+          "artist": {
+            "id": "511481ee-1b97-4333-a161-0492f3e1303c",
+            "name": "9 Lazy 9",
+            "sort-name": "9 Lazy 9"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1b7ff209-5e7d-3c58-96bf-9695e20f0325",
+        "title": "Paradise Blown",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "1994-03",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "9 Lazy 9",
+            "joinphrase": "",
+            "artist": {
+              "id": "511481ee-1b97-4333-a161-0492f3e1303c",
+              "name": "9 Lazy 9",
+              "sort-name": "9 Lazy 9"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "070bd92f-cc37-436b-b50b-68b1548b31d8",
+      "title": "Break Beats 'N' Grooves Volume One",
+      "status": "Official",
+      "date": "1993-07",
+      "country": "GB",
+      "artist-credit": [
+        {
+          "name": "DJ Toolz",
+          "joinphrase": "",
+          "artist": {
+            "id": "8fc29361-662e-4bf0-9aa8-40a5ca3af978",
+            "name": "DJ Toolz",
+            "sort-name": "Toolz, DJ"
+          }
+        }
+      ],
+      "release-group": {
+        "id": "1ae09fc4-9005-40b2-ab4a-eba2069bc094",
+        "title": "Break Beats 'n' Grooves, Volume One",
+        "primary-type": "Album",
+        "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+        "secondary-types": [],
+        "secondary-type-ids": [],
+        "first-release-date": "1993-07",
+        "disambiguation": "",
+        "artist-credit": [
+          {
+            "name": "DJ Toolz",
+            "joinphrase": "",
+            "artist": {
+              "id": "8fc29361-662e-4bf0-9aa8-40a5ca3af978",
+              "name": "DJ Toolz",
+              "sort-name": "Toolz, DJ"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

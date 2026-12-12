@@ -48,7 +48,8 @@
       "artist": "Künstler",
       "album": "Album",
       "scene": "Szene",
-      "podcast": "Podcast"
+      "podcast": "Podcast",
+      "label": "Label"
     },
     "card": {
       "details": "Details",
@@ -243,6 +244,7 @@
       "video": "Filme und Serien",
       "artist": "Künstler",
       "album": "Alben",
+      "label": "Labels",
       "podcast": "Podcasts"
     },
     "noResultsTitle": "Keine Treffer",
@@ -315,6 +317,33 @@
       "mixtape": "Mixtape",
       "demo": "Demo",
       "field_recording": "Feldaufnahme"
+    },
+    "label": {
+      "notRequestable": "Labels kann man nicht anfragen. Öffne ein Album, um es anzufragen.",
+      "albums": "Aktuelle Alben",
+      "scope": "Alben aus den neuesten Veröffentlichungen des Labels bei MusicBrainz, die neuesten zuerst. Compilations, Live- und Remix-Alben sind nicht dabei.",
+      "noAlbums": "Unter den neuesten Veröffentlichungen des Labels ist kein eigenes Album.",
+      "albumsCount_one": "{{count}} aktuelles Album",
+      "albumsCount_other": "{{count}} aktuelle Alben",
+      "active": {
+        "since": "seit {{from}}",
+        "range": "{{from}}–{{to}}",
+        "until": "bis {{to}}",
+        "endedSince": "gegründet {{from}}, aufgelöst",
+        "ended": "aufgelöst"
+      },
+      "types": {
+        "originalProduction": "Originalproduktion",
+        "bootlegProduction": "Bootleg-Produktion",
+        "reissueProduction": "Wiederveröffentlichungen",
+        "production": "Produktion",
+        "imprint": "Imprint",
+        "distributor": "Vertrieb",
+        "holding": "Holding",
+        "publisher": "Verlag",
+        "manufacturer": "Hersteller",
+        "rightsSociety": "Verwertungsgesellschaft"
+      }
     }
   },
   "title": {
@@ -631,7 +660,8 @@
       "tracks": "Tracks",
       "cast": "Besetzung",
       "details": "Details",
-      "discography": "Diskografie"
+      "discography": "Diskografie",
+      "albums": "Alben"
     },
     "requestCard": "Anfrage und Status",
     "requestMovie": "Film anfragen",
@@ -677,6 +707,8 @@
       "ids": "IDs",
       "artist": "Künstler",
       "label": "Label",
+      "country": "Land",
+      "active": "Aktiv",
       "type": "Typ",
       "length": "Länge",
       "genres": "Genres",

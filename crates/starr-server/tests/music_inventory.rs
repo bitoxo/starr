@@ -16,7 +16,8 @@ use common::navidrome::{FakeNavidrome, ND_PASSWORD, ND_USER, fake_navidrome};
 use common::services::API_KEY;
 use common::{TestResponse, get, post};
 use serde_json::{Value, json};
-use wiremock::MockServer;
+use wiremock::matchers::{path, query_param};
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// In the `MusicBrainz` fixture discography; nobody requests it.
 const ASTORIA: &str = "1f0b6c3a-2e4d-4a5b-8c9d-0e1f2a3b4c5d";
@@ -315,4 +316,108 @@ async fn navidromes_libraries_can_be_mapped_to_music() {
         .map(|l| (l["name"].as_str().unwrap(), l["content"].as_str().unwrap()))
         .collect();
     assert_eq!(names, [("Music Library", "music")], "{}", unmapped.raw);
+}
+
+/// A placeholder label whose newest releases are three Radiohead albums.
+const LABEL: &str = "0d4c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b";
+
+async fn mount_label(mb: &MockServer) {
+    Mock::given(path(format!("/ws/2/label/{LABEL}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": LABEL, "name": "Placeholder Records", "disambiguation": "",
+            "type": "Original Production", "country": "GB", "life-span": { "begin": "1990" }
+        })))
+        .mount(mb)
+        .await;
+    let release = |rg: &str, title: &str, date: &str| {
+        json!({ "id": rg, "title": title, "release-group": {
+            "id": rg, "title": title, "primary-type": "Album", "secondary-types": [],
+            "first-release-date": date,
+            "artist-credit": [{ "name": "Radiohead", "joinphrase": "",
+                                "artist": { "id": RADIOHEAD, "name": "Radiohead" } }]
+        }})
+    };
+    Mock::given(path("/ws/2/release"))
+        .and(query_param("label", LABEL))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "release-count": 3, "release-offset": 0,
+            "releases": [
+                release(OK_COMPUTER, "OK Computer", "1997-05-21"),
+                release(MOON_SHAPED_POOL, "A Moon Shaped Pool", "2016-05-08"),
+                release(ASTORIA, "Live at the Astoria", "1995-05-27"),
+            ]
+        })))
+        .mount(mb)
+        .await;
+}
+
+/// Each album of the label page as `who` sees it: id, status, mine.
+async fn label_albums(s: &Setup, who: &Member) -> Vec<(String, String, bool)> {
+    let res = s
+        .as_member(who, get(&format!("/api/v1/labels/{LABEL}")))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    res.body["albums"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| {
+            (
+                a["id"].as_str().unwrap().to_owned(),
+                a["status"].as_str().unwrap().to_owned(),
+                a["requestedByMe"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+/// A label page shows each album's status as the album's own page does:
+/// requested by anyone (never by whom), in a music library, or new.
+#[tokio::test]
+async fn a_label_page_shows_each_album_as_its_own_page_does() {
+    let s = setup().await;
+    mount_label(&s.m.mb).await;
+    let new = |id: &str| (id.to_owned(), "new".to_owned(), false);
+    assert_eq!(
+        label_albums(&s, &s.m.mia).await,
+        [new(MOON_SHAPED_POOL), new(OK_COMPUTER), new(ASTORIA)]
+    );
+
+    let res = s
+        .as_member(
+            &s.noah,
+            post(
+                "/api/v1/requests",
+                json!({ "kind": "artist", "titleId": RADIOHEAD, "albums": [OK_COMPUTER, MOON_SHAPED_POOL] }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    s.m.env.drain().await;
+    // Navidrome has OK Computer (requested) and the Astoria (nobody's).
+    {
+        let mut nd = s.navidrome.state();
+        nd.scan(ND_OK_COMPUTER, "OK Computer", Some(OK_COMPUTER), 12);
+        nd.scan("astoria", "Live at the Astoria", Some(ASTORIA), 9);
+    }
+    s.lidarr.state().complete(OK_COMPUTER, 12);
+    s.run("inventory.sync").await;
+    s.run("acquisitions.sync").await;
+
+    for (who, mine) in [(&s.m.mia, false), (&s.noah, true)] {
+        let shown = label_albums(&s, who).await;
+        // OK Computer's own page says the same (the fake knows its page).
+        let ok = shown.iter().find(|a| a.0 == OK_COMPUTER).unwrap();
+        let album = s.album(who, OK_COMPUTER).await;
+        assert_eq!(album["status"], ok.1.as_str(), "{album}");
+        assert_eq!(album["requestedByMe"], ok.2);
+        assert_eq!(
+            shown,
+            [
+                (MOON_SHAPED_POOL.to_owned(), "requested".to_owned(), mine),
+                (OK_COMPUTER.to_owned(), "available".to_owned(), mine),
+                (ASTORIA.to_owned(), "available".to_owned(), false),
+            ]
+        );
+    }
 }

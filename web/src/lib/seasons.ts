@@ -31,7 +31,7 @@ export function titleRefParam(ref: TitleRef): string {
 
 export function parseTitleRef(raw: string | null): TitleRef | null {
   const match = raw?.match(
-    /^(movie|series|artist|album|podcast)-([A-Za-z0-9][A-Za-z0-9._:-]{0,63})$/,
+    /^(movie|series|artist|album|label|podcast)-([A-Za-z0-9][A-Za-z0-9._:-]{0,63})$/,
   )
   if (!match) return null
   return { kind: match[1] as TitleRef['kind'], id: match[2] }

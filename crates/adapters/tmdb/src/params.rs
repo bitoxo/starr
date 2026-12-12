@@ -65,7 +65,8 @@ pub const fn tmdb_kind(kind: MediaKind) -> Option<&'static str> {
         | MediaKind::Scene
         | MediaKind::Performer
         | MediaKind::Studio
-        | MediaKind::Podcast => None,
+        | MediaKind::Podcast
+        | MediaKind::Label => None,
     }
 }
 
@@ -246,7 +247,8 @@ fn list_window(
             | MediaKind::Scene
             | MediaKind::Performer
             | MediaKind::Studio
-            | MediaKind::Podcast,
+            | MediaKind::Podcast
+            | MediaKind::Label,
         )
         | (ListKind::FreshReleases, _) => {
             return None;
