@@ -1050,7 +1050,7 @@ fn interleave<T>(ranked: &mut [(u32, usize, Category, T)]) {
 }
 
 /// Search the member's browsable categories: movies and series (TMDB),
-/// artists and albums (`MusicBrainz`); the relevance does not apply and
+/// artists, albums and labels (`MusicBrainz`); the relevance does not apply and
 /// people are left out.
 #[utoipa::path(get, path = "/api/v1/search", tag = "discover",
     params(SearchParams),

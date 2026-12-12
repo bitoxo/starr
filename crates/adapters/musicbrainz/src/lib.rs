@@ -1427,7 +1427,8 @@ impl Catalog for MusicBrainz {
 
     /// Artists, then albums, then labels: one `MusicBrainz` search per requested kind
     /// and page; albums ordered by `ListenBrainz` listens
-    /// ([`Self::search_albums`]).
+    /// ([`Self::search_albums`]). Only the label search may fail without
+    /// failing the page.
     async fn search(&self, query: &SearchQuery<'_>) -> Result<Page<CatalogEntry>, AdapterError> {
         let text = query.text.trim();
         if text.is_empty() || !(1..=PAGE_CAP).contains(&query.page) {
@@ -1446,8 +1447,12 @@ impl Catalog for MusicBrainz {
             items.extend(found);
             more |= has_more;
         }
-        if query.kinds.contains(&MediaKind::Label) {
-            let (found, has_more) = self.search_labels(text, offset).await?;
+        // Labels come last and are the extra: a failed label search (the
+        // public server answers "busy" now and then) leaves the artists and
+        // albums already found, as before labels were searched.
+        if query.kinds.contains(&MediaKind::Label)
+            && let Ok((found, has_more)) = self.search_labels(text, offset).await
+        {
             items.extend(found);
             more |= has_more;
         }

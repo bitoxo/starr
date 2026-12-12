@@ -1110,3 +1110,22 @@ async fn a_label_is_never_requested_and_needs_the_music_catalog() {
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
     assert_eq!(res.code(), "validation.kind");
 }
+
+#[tokio::test]
+async fn a_label_page_is_unavailable_while_musicbrainz_is_busy() {
+    let m = music(Some(json!({}))).await;
+    let busy = "0d4c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b";
+    Mock::given(path(format!("/ws/2/label/{busy}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": busy, "name": "Placeholder Records", "disambiguation": ""
+        })))
+        .mount(&m.mb)
+        .await;
+    Mock::given(path("/ws/2/release"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&m.mb)
+        .await;
+    let res = m.mia(get(&format!("/api/v1/labels/{busy}"))).await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    assert_eq!(res.code(), "catalog.unavailable");
+}

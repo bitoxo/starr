@@ -774,7 +774,7 @@ function LabelView({ label }: { label: LabelDetails }) {
 
       <DetailBody
         aside={
-          // Labels are followed, never requested: the follow switch joins here (slice 3).
+          // Labels are never requested: a later follow switch joins here.
           <p className="rounded-card border border-line px-4 py-3 text-sm text-text-2">
             {t('music.label.notRequestable')}
           </p>

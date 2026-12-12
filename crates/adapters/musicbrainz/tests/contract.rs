@@ -2269,6 +2269,46 @@ async fn search_finds_labels_when_asked_for_them() {
 }
 
 #[tokio::test]
+async fn a_failed_label_search_keeps_the_artists_and_albums() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws("artist")
+        .respond_with(json("ws2/search_artist_radiohead.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    ws("release-group")
+        .respond_with(json("ws2/search_release_group_ok_computer.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    ws("label")
+        .respond_with(ResponseTemplate::new(503))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    let page = adapter(&mb, &lb)
+        .search(&SearchQuery {
+            text: "ok computer",
+            kinds: &[MediaKind::Artist, MediaKind::Album, MediaKind::Label],
+            page: 1,
+            language: "en-US",
+        })
+        .await
+        .unwrap();
+    // Labels are the extra: without them the page is what it was before.
+    assert_eq!(
+        titles(&page.items),
+        [
+            "Radiohead",
+            "Radiohead Tribute Band",
+            "OK Computer",
+            "OK Computer OKNOTOK 1997 2017"
+        ]
+    );
+    assert_eq!(page.next, Some(2));
+}
+
+#[tokio::test]
 async fn a_big_label_reads_its_newest_releases_from_the_end() {
     let (mb, lb) = (MockServer::start().await, MockServer::start().await);
     ws(&format!("label/{NINJA_TUNE}"))

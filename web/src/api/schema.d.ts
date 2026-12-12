@@ -2256,7 +2256,7 @@ export interface paths {
     }
     /**
      * Search the member's browsable categories: movies and series (TMDB),
-     *     artists and albums (`MusicBrainz`); the relevance does not apply and
+     *     artists, albums and labels (`MusicBrainz`); the relevance does not apply and
      *     people are left out.
      */
     get: operations['search']
@@ -4338,9 +4338,8 @@ export interface components {
       /** @description The member has an open request for it. */
       requestedByMe: boolean
       /**
-       * @description `available` when a music library has it, `requested` when the
-       *     member asked for it, else `new` (a label page does not read every
-       *     album's requests).
+       * @description As on the album's own page: requested by anyone (never by whom),
+       *     on its way, or (partially) in a music library; else `new`.
        */
       status: components['schemas']['Availability']
       title: string

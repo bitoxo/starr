@@ -432,9 +432,8 @@ pub struct LabelAlbum {
     release_type: Option<ReleaseTypeDto>,
     /// Release-group MBID for `/api/v1/images/caa/{size}/{ref}`.
     cover: Option<String>,
-    /// `available` when a music library has it, `requested` when the
-    /// member asked for it, else `new` (a label page does not read every
-    /// album's requests).
+    /// As on the album's own page: requested by anyone (never by whom),
+    /// on its way, or (partially) in a music library; else `new`.
     status: AvailabilityDto,
     /// The member has an open request for it.
     requested_by_me: bool,
@@ -493,50 +492,25 @@ pub async fn label_details(
         .details(&title, LANGUAGE)
         .await
         .map_err(|e| adapter_error(&e))?;
-    let albums = label_albums(&catalog.relevance, details.albums().cloned());
-    let release_groups: Vec<uuid::Uuid> = albums
-        .iter()
-        .filter_map(|a| uuid::Uuid::parse_str(&a.item.id).ok())
-        .collect();
-    let present = match state
-        .db
-        .album_presence(Category::Music, &release_groups)
-        .await?
-    {
-        TitlePresence::Albums(present) => present,
-        _ => BTreeMap::new(),
-    };
-    let mine = MemberRequests::load(&state, member_id, None).await?;
-    let albums = albums
-        .into_iter()
-        .map(|entry| {
-            let release_group = uuid::Uuid::parse_str(&entry.item.id).ok();
-            let in_library = release_group
-                .and_then(|rg| present.get(&rg))
-                .is_some_and(|tracks| *tracks > 0);
-            let requested_by_me = release_group.is_some_and(|rg| !mine.album(rg).is_empty());
-            let status = if in_library {
-                Availability::Available
-            } else if requested_by_me {
-                Availability::Requested
-            } else {
-                Availability::New
-            };
-            let album = entry.album.unwrap_or_default();
-            LabelAlbum {
-                id: entry.item.id,
-                title: entry.title,
-                artist: album.artist_credit,
-                artist_id: album.artist.map(|a| a.hyphenated().to_string()),
-                year: entry.release_date.map(|d| d.year()),
-                release_date: entry.release_date,
-                release_type: album.primary_type.map(Into::into),
-                cover: file_name(entry.poster),
-                status: status.into(),
-                requested_by_me,
-            }
-        })
-        .collect();
+    // Each album as its own page shows it (anyone's requests, never by
+    // whom; the music libraries): a few local queries per album.
+    let mut albums = Vec::new();
+    for entry in label_albums(&catalog.relevance, details.albums().cloned()) {
+        let status = album_status(&state, member_id, &entry.item, None).await?;
+        let album = entry.album.unwrap_or_default();
+        albums.push(LabelAlbum {
+            id: entry.item.id,
+            title: entry.title,
+            artist: album.artist_credit,
+            artist_id: album.artist.map(|a| a.hyphenated().to_string()),
+            year: entry.release_date.map(|d| d.year()),
+            release_date: entry.release_date,
+            release_type: album.primary_type.map(Into::into),
+            cover: file_name(entry.poster),
+            status: status.status.into(),
+            requested_by_me: status.requested_by_me,
+        });
+    }
     let facts = details.facts.label.unwrap_or_default();
     let entry = details.entry;
     Ok(Json(LabelDetails {
