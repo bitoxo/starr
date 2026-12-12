@@ -402,3 +402,111 @@ async fn quota_settings_are_admin_only() {
     }
     assert_eq!(category(&app, &admin, "movies").await["quota"], Value::Null);
 }
+
+/// The member's own allowance (`GET /api/v1/me/quotas`): every category
+/// they may request in that has a quota, with their usage and, at the
+/// limit, when the next unit is free. Unlimited categories are left out.
+#[tokio::test]
+async fn members_see_their_own_allowance() {
+    use chrono::{DateTime, Utc};
+    use common::media::setup;
+    use starr_core::members::Category;
+    use starr_core::quotas::{Quota, QuotaOverride};
+
+    let s = setup().await;
+    let db = &s.env.app.state.db;
+    let now = s.env.app.clock.now();
+    let allowance = || get("/api/v1/me/quotas");
+
+    let res = s.as_member(&s.noah, allowance()).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body, json!({ "quotas": [] }), "nothing limited yet");
+
+    db.set_category_quota(Category::Series, Quota::new(2, 7))
+        .await
+        .unwrap();
+    db.set_member_quota(
+        s.noah.id,
+        Category::Movies,
+        QuotaOverride::Limited(Quota::new(1, 30).unwrap()),
+        now,
+    )
+    .await
+    .unwrap();
+    // Music has a default, but neither member may request music.
+    db.set_category_quota(Category::Music, Quota::new(3, 7))
+        .await
+        .unwrap();
+
+    let res = s.request_seasons(&s.noah, &[1, 2]).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+
+    let res = s.as_member(&s.noah, allowance()).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let quotas = res.body["quotas"].as_array().unwrap();
+    assert_eq!(
+        quotas[0],
+        json!({
+            "category": "movies", "limit": 1, "days": 30, "used": 0,
+            "nextFreeAt": null, "requestMode": "auto",
+        })
+    );
+    let series = &quotas[1];
+    assert_eq!(
+        (
+            &series["category"],
+            &series["limit"],
+            &series["days"],
+            &series["used"],
+            &series["requestMode"]
+        ),
+        (
+            &json!("series"),
+            &json!(2),
+            &json!(7),
+            &json!(2),
+            &json!("auto")
+        ),
+        "{}",
+        res.raw
+    );
+    let next: DateTime<Utc> = series["nextFreeAt"].as_str().unwrap().parse().unwrap();
+    assert_eq!(next, now + TimeDelta::days(7));
+    assert_eq!(quotas.len(), 2, "{}", res.raw);
+
+    // Mia sees her own usage, not Noah's, and her request mode.
+    let res = s.as_member(&s.mia, allowance()).await;
+    assert_eq!(
+        res.body,
+        json!({ "quotas": [{
+            "category": "series", "limit": 2, "days": 7, "used": 0,
+            "nextFreeAt": null, "requestMode": "approval",
+        }] })
+    );
+
+    // An unlimited override takes the category out.
+    db.set_member_quota(s.noah.id, Category::Series, QuotaOverride::Unlimited, now)
+        .await
+        .unwrap();
+    let res = s.as_member(&s.noah, allowance()).await;
+    let categories: Vec<&Value> = res.body["quotas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| &q["category"])
+        .collect();
+    assert_eq!(categories, [&json!("movies")]);
+
+    // A category switched off takes no requests: no allowance either.
+    db.set_category_enabled(Category::Movies, false, now)
+        .await
+        .unwrap();
+    let res = s.as_member(&s.noah, allowance()).await;
+    assert_eq!(res.body, json!({ "quotas": [] }), "{}", res.raw);
+
+    // Members only: admins have no requests of their own.
+    let res = s.admin(get("/api/v1/me/quotas")).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.raw);
+    let res = get("/api/v1/me/quotas").send(&s.env.app).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{}", res.raw);
+}

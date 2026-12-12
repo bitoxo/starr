@@ -64,6 +64,7 @@
 **For you**
 
 - One invite creates a member's accounts on Jellyfin, Emby and Navidrome, with one password and the right libraries. Suspend or remove them in one place.
+- Request quotas per category, with exceptions per member: over the quota a request waits for your approval instead of being refused, and members see their allowance before they ask.
 - Plan-only until you go live: Starr shows what it would change on each server and writes nothing before you say so.
 - API keys encrypted at rest, optional web/worker split so the internet-facing part can't read them, TOTP, audit log, no telemetry.
 - One Rust binary with SQLite and the UI built in. Rolling back one release is changing the image tag. A fresh install idles at about 20 MB of RAM; the image is about 175 MB.
@@ -225,7 +226,7 @@ Seerr (formerly Overseerr and Jellyseerr) is mature and does things Starr doesn'
 | Creates and manages media server accounts | no, imports existing users | yes |
 | Follow a series or artist | no | yes |
 | Several Radarr/Sonarr servers | yes: a default plus e.g. a 4K server, chosen per request | connect several; one per category takes requests, switchable, no choice per request |
-| Request quotas | yes | no, on the roadmap |
+| Request quotas | yes | yes: over the quota a request waits for approval instead of being refused |
 | OIDC / SSO login | no | no ([why](#faq)) |
 | Languages | many | English, German |
 | Database | SQLite or PostgreSQL | SQLite |
@@ -267,7 +268,7 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 
 New in 0.8.0: Starr speaks **[German](https://github.com/bitoxo/starr/issues/2)**, chosen per person, with emails in each member's language and movie and series data in the language you set; more languages are welcome as [translations](CONTRIBUTING.md#translating). Since 0.7.0: **[faster music](https://github.com/bitoxo/starr/issues/58)**: artist pages show albums and EPs first and open at once on repeat visits, search and artist pages can order by ListenBrainz listens, the Discover lanes and their covers are prepared in the background, and your own MusicBrainz mirror lifts the throttle. Since 0.6.0: podcast requests through [Audiobookshelf](https://github.com/bitoxo/starr/issues/12); audiobook requests follow once a stable audiobook download source exists.
 
-Next, in the order you vote for them: request quotas · [audiobook requests](https://github.com/bitoxo/starr/issues/68) · more personal settings · "Open in" your own app (Infuse, Arpeggi, …) · quick trailers · kids accounts · a richer listening profile · your own logo and colours · announcements to members · a nerd corner with uptimes and read-only SQL · a second music metadata source · an iOS app · opt-in AI: requests from listening history, a monthly "new for you" letter.
+Next, in the order you vote for them: [audiobook requests](https://github.com/bitoxo/starr/issues/68) · more personal settings · "Open in" your own app (Infuse, Arpeggi, …) · quick trailers · kids accounts · a richer listening profile · your own logo and colours · announcements to members · a nerd corner with uptimes and read-only SQL · a second music metadata source · an iOS app · opt-in AI: requests from listening history, a monthly "new for you" letter.
 
 No dates. Each idea is an issue with the `roadmap` label: [vote with 👍](https://github.com/bitoxo/starr/issues?q=is%3Aissue+is%3Aopen+label%3Aroadmap+sort%3Areactions-%2B1-desc), I sort by votes.
 

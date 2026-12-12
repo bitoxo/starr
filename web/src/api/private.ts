@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 
 import { api } from './client'
 import { ApiError, unwrap } from './errors'
+import { refetchMyQuotas } from './me'
 import type { components } from './schema'
 
 export type PrivateArea = components['schemas']['PrivateArea']
@@ -156,7 +157,8 @@ export function useCreatePrivateRequests() {
   return useMutation({
     mutationFn: (scenes: string[]) =>
       unwrap(api.POST('/api/v1/private/requests', { body: { scenes } })),
-    onSettled: () => client.invalidateQueries({ queryKey: privateKey() }),
+    onSettled: () =>
+      Promise.all([client.invalidateQueries({ queryKey: privateKey() }), refetchMyQuotas(client)]),
   })
 }
 

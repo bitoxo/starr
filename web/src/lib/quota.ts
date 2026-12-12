@@ -1,3 +1,4 @@
+import type { MyQuota } from '@/api/me'
 import type { Quota, QuotaMode } from '@/api/members'
 import type { AdminRequestItem, OverQuota } from '@/api/requests'
 
@@ -63,4 +64,27 @@ export function overQuotaOf(
     if (!first || marker.used < first.used) first = marker
   }
   return first
+}
+
+/** Whether the member's quota is used up: one more new unit waits for approval. */
+export const atLimit = (quota: Pick<MyQuota, 'used' | 'limit'>) => quota.used >= quota.limit
+
+/**
+ * What the request dialog says about the member's quota when `units` new units (a movie, the chosen
+ * seasons nobody asked for yet, …) and `joined` units someone else asked for already would be
+ * requested: just the usage while they fit, "this one needs approval" at the limit, or how many
+ * fit when only some do. Joining a download that runs already is free, joining a request that
+ * still waits is not, and the member cannot tell them apart: when only joined units go over, it
+ * says "may need approval". In request mode approval every request waits anyway: the usage only,
+ * never a reason.
+ */
+export function quotaLine(
+  quota: MyQuota,
+  units: number,
+  joined = 0,
+): { kind: 'usage' } | { kind: 'over' } | { kind: 'part'; fits: number } | { kind: 'maybe' } {
+  if (quota.requestMode === 'approval') return { kind: 'usage' }
+  const fits = Math.max(0, quota.limit - quota.used)
+  if (units > fits) return fits === 0 ? { kind: 'over' } : { kind: 'part', fits }
+  return units + joined > fits ? { kind: 'maybe' } : { kind: 'usage' }
 }

@@ -12,6 +12,7 @@ import {
   useCreatePrivateRequests,
   usePrivateRequests,
 } from '@/api/private'
+import { QuotaNote } from '@/components/Allowance'
 import { CategoryDot } from '@/components/CategoryDot'
 import { RequestCard } from '@/components/detail/parts'
 import { Cover } from '@/components/Poster'
@@ -198,6 +199,7 @@ function SceneRequestCard({
       openIn={openIn}
       openInPrimary={!canRequest}
       withdraw={<SceneWithdraw id={scene.id} />}
+      quota={<QuotaNote category="adult" units={1} />}
       action={
         canRequest ? (
           <Button

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { type ExternalToast, toast } from 'sonner'
 
 import { ApiError } from '@/api/errors'
+import { MY_QUOTAS_KEY, type MyQuota } from '@/api/me'
 import type { NotificationPage } from '@/api/notifications'
 import { PRIVATE_PREFIX, privateKey } from '@/api/private'
 import { ME_KEY, useSession } from '@/auth/session'
@@ -54,6 +55,10 @@ export function dismissPrivateToasts(): void {
 /** Forget everything private the client holds: queries, notification entries, toasts. */
 export function dropPrivateState(client: QueryClient): void {
   client.removeQueries({ queryKey: privateKey() })
+  // The member's quotas name the private category while open: drop it now, not after the refetch.
+  client.setQueryData<MyQuota[]>(MY_QUOTAS_KEY, (quotas) =>
+    quotas?.filter((q) => q.category !== 'adult'),
+  )
   // The admin Inbox names private titles while unlocked: reset, so a mounted Inbox drops them at
   // once instead of showing them until the answer comes, and asked again.
   void client.resetQueries({ queryKey: ATTENTION_KEY })

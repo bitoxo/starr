@@ -789,5 +789,48 @@
     "episodesLabel": "Episodes",
     "request": "Request podcast",
     "requestHint": "Once approved, Starr subscribes it in your podcast library with its newest episode. You can withdraw until then."
+  },
+  "allowance": {
+    "title": "Your allowance",
+    "description": "Set by your admin: how much you can request per category. Over that you can still request; it then waits for approval. Joining a download that is already running doesn't count.",
+    "used_one": "{{used}} of {{limit}} used in the last 24 hours",
+    "used_other": "{{used}} of {{limit}} used in the last {{count}} days",
+    "nextFree": "Next one free on {{date}}",
+    "approvalAnyway": "Your requests here wait for approval either way.",
+    "over": "This one needs approval: you have used {{used}} of {{units}} {{period}}.",
+    "overNextFree": "This one needs approval: you have used {{used}} of {{units}} {{period}}; the next one is free on {{date}}.",
+    "maybe": "This may need approval: you have used {{used}} of {{units}} {{period}}. Joining a download that is already running doesn't count.",
+    "part_one": "Only {{fits}} still fits your allowance, the others need approval: you have used {{used}} of {{units}} {{period}}.",
+    "part_other": "Only {{fits}} still fit your allowance, the others need approval: you have used {{used}} of {{units}} {{period}}.",
+    "period_one": "in the last 24 hours",
+    "period_other": "in the last {{count}} days",
+    "units": {
+      "movies_one": "{{count}} movie",
+      "movies_other": "{{count}} movies",
+      "series_one": "{{count}} season",
+      "series_other": "{{count}} seasons",
+      "music_one": "{{count}} album",
+      "music_other": "{{count}} albums",
+      "adult_one": "{{count}} scene",
+      "adult_other": "{{count}} scenes",
+      "podcasts_one": "{{count}} podcast",
+      "podcasts_other": "{{count}} podcasts",
+      "audiobooks_one": "{{count}} audiobook",
+      "audiobooks_other": "{{count}} audiobooks"
+    },
+    "ofUnits": {
+      "movies_one": "{{count}} movie",
+      "movies_other": "{{count}} movies",
+      "series_one": "{{count}} season",
+      "series_other": "{{count}} seasons",
+      "music_one": "{{count}} album",
+      "music_other": "{{count}} albums",
+      "adult_one": "{{count}} scene",
+      "adult_other": "{{count}} scenes",
+      "podcasts_one": "{{count}} podcast",
+      "podcasts_other": "{{count}} podcasts",
+      "audiobooks_one": "{{count}} audiobook",
+      "audiobooks_other": "{{count}} audiobooks"
+    }
   }
 }

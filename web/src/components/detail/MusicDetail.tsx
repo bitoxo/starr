@@ -34,6 +34,7 @@ import {
   SectionHeading,
   SelectionBar,
 } from '@/components/detail/parts'
+import { QuotaNote } from '@/components/Allowance'
 import { Tracklist } from '@/components/Tracklist'
 import { CoverFallback } from '@/components/CoverFallback'
 import { Cover } from '@/components/Poster'
@@ -215,6 +216,13 @@ function AlbumView({ album }: { album: AlbumDetails }) {
             journeys={album.journeys}
             openIn={album.openIn}
             openInPrimary={!requestable}
+            quota={
+              <QuotaNote
+                category="music"
+                units={album.status === 'requested' ? 0 : 1}
+                joined={album.status === 'requested' ? 1 : 0}
+              />
+            }
             action={
               requestable && (
                 <Button
@@ -529,6 +537,23 @@ function ArtistView({
                   ))}
                   {artist.requestable && (
                     <SelectionBar
+                      quota={
+                        anyChoosable && (
+                          <QuotaNote
+                            category="music"
+                            units={
+                              artist.albums.filter(
+                                (a) => selected.has(a.id) && a.status !== 'requested',
+                              ).length
+                            }
+                            joined={
+                              artist.albums.filter(
+                                (a) => selected.has(a.id) && a.status === 'requested',
+                              ).length
+                            }
+                          />
+                        )
+                      }
                       action={
                         selected.size > 0 && (
                           <Button
