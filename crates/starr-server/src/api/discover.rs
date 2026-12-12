@@ -30,7 +30,8 @@ use starr_worker::catalog::AnyCatalog;
 use utoipa::{IntoParams, ToSchema};
 
 use super::catalog::{
-    MediaKindDto, ProviderDto, ReleaseTypeDto, adapter_error, file_name, open_catalog,
+    MediaKindDto, ProviderDto, ReleaseTypeDto, SecondaryTypeDto, adapter_error, file_name,
+    open_catalog,
 };
 use super::common::{CategoryDto, OpenInLink, open_in_links};
 use super::error::{ApiError, ErrorBody};
@@ -177,6 +178,26 @@ pub struct TitleCard {
     /// The exact release (movies) or first air date (series), e.g. for
     /// Upcoming.
     release_date: Option<NaiveDate>,
+    /// Albums: live, compilation, ... as the list or search has them;
+    /// absent when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    secondary_types: Vec<SecondaryTypeDto>,
+    /// Podcasts: episodes the directory counts, if it says (search only,
+    /// not charts).
+    episode_count: Option<u32>,
+    /// Podcasts: the directory marks it explicit; absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    explicit: bool,
+    /// Labels: `MusicBrainz`'s type name as it spells it (`Original
+    /// Production`, `Imprint`, ...); `year` is the founding year.
+    label_type: Option<String>,
+    /// Labels: ISO 3166-1 code (or `XW` for worldwide).
+    country: Option<String>,
+    /// Labels: the last year active, once it ended.
+    dissolved: Option<i32>,
+    /// Labels: it ended, also where no year is known; absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    ended: bool,
 }
 
 /// One page of titles; `next` is the page to ask for next, absent at the
@@ -559,6 +580,13 @@ async fn podcast_card(
         genres: podcast.genres.into_iter().take(CARD_GENRES).collect(),
         rating: None,
         release_date: entry.release_date,
+        secondary_types: Vec::new(),
+        episode_count: podcast.episode_count,
+        explicit: podcast.explicit,
+        label_type: None,
+        country: None,
+        dissolved: None,
+        ended: false,
     }))
 }
 
@@ -576,13 +604,19 @@ async fn card(
     let Some(kind) = MediaKindDto::of(title.kind) else {
         return Ok(None);
     };
-    let (artist, release_type) = match entry.album {
+    let (artist, release_type, secondary_types) = match entry.album {
         Some(album) => (
             Some(album.artist_credit),
             album.primary_type.map(ReleaseTypeDto::from),
+            album
+                .secondary_types
+                .into_iter()
+                .map(SecondaryTypeDto::from)
+                .collect(),
         ),
-        None => (None, None),
+        None => (None, None, Vec::new()),
     };
+    let label = entry.label.unwrap_or_default();
     let found = member_title_status(state, member_id, &title).await?;
     // An album's journey is that of its item in the artist's request.
     let journeys = match uuid::Uuid::parse_str(&title.id) {
@@ -611,6 +645,13 @@ async fn card(
         genres: genre_names,
         rating: entry.rating,
         release_date: entry.release_date,
+        secondary_types,
+        episode_count: None,
+        explicit: false,
+        label_type: label.label_type,
+        country: label.country,
+        dissolved: label.dissolved,
+        ended: label.ended,
     }))
 }
 

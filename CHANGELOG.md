@@ -6,6 +6,7 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ### Changed
 - The web UI no longer uses a monospace font: years, runtimes, dates, counters, usernames, URLs and codes are set in the same typeface as the text around them, with numbers that still line up in tables and lists. Column headers and small labels stay uppercase, slightly bolder and more widely spaced. The UI loads one font less.
+- Hover cards of albums, artists, labels and podcasts show what is inside instead of a blurred cover: the cover small at the left beside the type, title and artist or author, then the first tracks of an album or the newest albums of an artist or label (when Starr already loaded them), then the facts: release date, track count, label and genres; a podcast's newest episode, episode count and genres; a label's type, country and years active. Three facts or more read as a ruled sheet, fewer as chips. Movies and series keep their backdrop. A label's card and info strip no longer offer Request (labels are never requested; it only led to an error). No extra requests to MusicBrainz or Apple. API: search and list cards (`TitleCard`) carry `secondaryTypes` (albums), `episodeCount` and `explicit` (podcasts), and `labelType`, `country`, `dissolved` and `ended` (labels).
 
 ## 0.9.0 — 2026-12-12 · Quotas and labels
 

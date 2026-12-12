@@ -65,7 +65,29 @@
       "about": "About {{title}}",
       "stateIn": "{{state}} in {{service}}"
     },
-    "browseOnly": "Browse what people listen to and see what is already in your library."
+    "browseOnly": "Browse what people listen to and see what is already in your library.",
+    "peek": {
+      "released": "Released",
+      "tracks": "Tracks",
+      "label": "Label",
+      "genres": "Genres",
+      "type": "Type",
+      "country": "Country",
+      "active": "Active",
+      "latestEpisode": "Newest episode",
+      "episodes": "Episodes",
+      "explicit": "Explicit",
+      "tracklist": "Tracklist",
+      "newest": "Newest albums",
+      "more_one": "+ {{count}} more",
+      "more_other": "+ {{count}} more",
+      "tracksCount_one": "{{count}} track",
+      "tracksCount_other": "{{count}} tracks",
+      "episodesCount_one": "{{count}} episode",
+      "episodesCount_other": "{{count}} episodes",
+      "latestChip": "New episode {{date}}",
+      "activeChip": "Active {{years}}"
+    }
   },
   "categories": {
     "movies": "Movies",

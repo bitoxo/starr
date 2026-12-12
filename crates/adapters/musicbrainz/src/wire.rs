@@ -154,6 +154,7 @@ impl ArtistWire {
             album: None,
             scene: None,
             podcast: None,
+            label: None,
         })
     }
 }
@@ -368,8 +369,9 @@ fn present(raw: Option<String>) -> Option<String> {
 }
 
 impl LabelEntityWire {
-    /// The label entry with its facts (country, type, years active).
-    pub fn into_entry(self) -> Option<(CatalogEntry, LabelFacts)> {
+    /// The label entry with its facts (country, type, years active) in
+    /// `label`.
+    pub fn into_entry(self) -> Option<CatalogEntry> {
         let id = mbid(&self.id)?;
         let span = self.life_span.unwrap_or_default();
         let founded = partial_date(span.begin.as_deref());
@@ -399,8 +401,9 @@ impl LabelEntityWire {
             album: None,
             scene: None,
             podcast: None,
+            label: Some(facts),
         };
-        Some((entry, facts))
+        Some(entry)
     }
 }
 
@@ -514,6 +517,7 @@ impl ReleaseGroupWire {
             }),
             scene: None,
             podcast: None,
+            label: None,
         })
     }
 }
@@ -657,6 +661,7 @@ fn lb_entry(
         }),
         scene: None,
         podcast: None,
+        label: None,
     }
 }
 

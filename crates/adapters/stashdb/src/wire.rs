@@ -317,6 +317,7 @@ fn entry(item: CatalogRef, title: String) -> CatalogEntry {
         album: None,
         scene: None,
         podcast: None,
+        label: None,
     }
 }
 

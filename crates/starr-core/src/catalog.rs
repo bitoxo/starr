@@ -156,6 +156,9 @@ pub struct CatalogEntry {
     /// Podcasts only: what the podcast directory says beyond the common
     /// fields.
     pub podcast: Option<PodcastFacts>,
+    /// Labels only: what the music catalog says beyond the common fields
+    /// (search results carry it; `release_date` is the founding year).
+    pub label: Option<LabelFacts>,
 }
 
 /// What a podcast directory (iTunes) knows about a podcast beyond
@@ -1114,6 +1117,7 @@ mod tests {
             album: None,
             scene: None,
             podcast: None,
+            label: None,
         }
     }
 

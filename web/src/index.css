@@ -269,21 +269,15 @@
     background-color: color-mix(in oklch, var(--tint) 22%, var(--color-night-1));
   }
 
-  /* Preview card "Morph" (A3). Its backdrop fades into the
-     card's flat tint at its lower edge (image blend, no divider); albums show their cover
-     blurred instead of a backdrop. Behind the card the cover glows softly: colour from the
-     title, behind the title (A1), no text on it; the opacity is a hard cap. */
+  /* Preview card "Morph" (A3). Its backdrop fades into the card's flat tint at its lower edge
+     (image blend, no divider). Behind the card the cover glows softly: colour from the title,
+     behind the title (A1), no text on it; the opacity is a hard cap. */
   .preview-media img {
     width: 100%;
     height: 100%;
     object-fit: cover;
     mask-image: linear-gradient(#000 50%, transparent);
     mask-repeat: no-repeat;
-  }
-  .preview-media[data-square] img {
-    filter: blur(22px) saturate(1.2);
-    transform: scale(1.4);
-    opacity: 0.85;
   }
   .preview-glow {
     position: absolute;

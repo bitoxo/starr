@@ -160,6 +160,7 @@ impl ResultWire {
                 explicit: self.collection_explicitness.as_deref() == Some("explicit"),
                 feed_hash,
             }),
+            label: None,
         })
     }
 }
@@ -248,6 +249,7 @@ impl ChartEntryWire {
                 explicit: self.content_advisory_rating.as_deref() == Some("Explicit"),
                 feed_hash: None,
             }),
+            label: None,
         })
     }
 }

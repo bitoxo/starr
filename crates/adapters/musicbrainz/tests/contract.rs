@@ -2264,6 +2264,12 @@ async fn search_finds_labels_when_asked_for_them() {
     assert_eq!(first.item, label(NINJA_TUNE));
     assert_eq!(first.overview, "London\u{2010}based label");
     assert_eq!(first.poster, None);
+    // The search's facts travel with the entry (for the preview card).
+    let facts = first.label.as_ref().unwrap();
+    assert_eq!(facts.label_type.as_deref(), Some("Original Production"));
+    assert_eq!(facts.country.as_deref(), Some("GB"));
+    assert_eq!(facts.founded, Some(1990));
+    assert_eq!((facts.dissolved, facts.ended), (None, false));
     assert_eq!(page.next, Some(2));
     assert_only_starr_identifies(&mb).await;
 }

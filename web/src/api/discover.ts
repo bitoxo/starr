@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  type QueryClient,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 
 import { api } from './client'
 import { retryUnlessNotFound } from '@/lib/detail'
@@ -252,6 +258,27 @@ export function usePodcast(id: string | null, { staleTime }: { staleTime?: numbe
     retry: retryUnlessNotFound,
     queryFn: () => unwrap(api.GET('/api/v1/podcasts/{id}', { params: { path: { id: id ?? '' } } })),
   })
+}
+
+/**
+ * The details of an album, artist or label as far as the query cache already holds them (an
+ * album opened before, or asked for its "Open in" link): read once, never fetched, so a preview
+ * card costs no request and does not grow when details arrive later.
+ */
+export function cachedMusicDetails(
+  client: QueryClient,
+  card: Pick<TitleCard, 'kind' | 'id'>,
+): { album?: AlbumDetails; artist?: ArtistDetails; label?: LabelDetails } {
+  switch (card.kind) {
+    case 'album':
+      return { album: client.getQueryData<AlbumDetails>([...TITLES, 'album', card.id]) }
+    case 'artist':
+      return { artist: client.getQueryData<ArtistDetails>([...TITLES, 'artist', card.id]) }
+    case 'label':
+      return { label: client.getQueryData<LabelDetails>([...TITLES, 'label', card.id]) }
+    default:
+      return {}
+  }
 }
 
 /** Details are only asked for their "Open in" link here; covers are passed by often. */
