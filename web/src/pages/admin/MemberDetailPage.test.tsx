@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { CATEGORY_FLOWS, ok, renderWithProviders } from '@/test/render'
+import { CATEGORY_FLOWS, fail, ok, renderWithProviders } from '@/test/render'
 
 import MemberDetailPage from './MemberDetailPage'
 
@@ -29,6 +29,14 @@ const BEN = {
   entitlements: ENTITLEMENTS,
   sessions: [],
   adultSince: null,
+  quotas: ['movies', 'series', 'music', 'adult', 'podcasts'].map((category) => ({
+    category,
+    mode: 'inherit',
+    quota: null,
+    categoryDefault: category === 'movies' ? { limit: 5, days: 7 } : null,
+    used: category === 'movies' ? 3 : 0,
+    nextFreeAt: null,
+  })),
 }
 
 function show(member: object) {
@@ -113,5 +121,80 @@ describe('Member detail', () => {
     expect(await screen.findByRole('button', { name: 'Reactivate' })).toBeTruthy()
     expect(screen.getByText(/Lets them sign in again/)).toBeTruthy()
     expect(screen.queryByText(/Signs them out everywhere/)).toBeNull()
+  })
+
+  it('overrides the category quota for the member', async () => {
+    show(BEN)
+    const section = (await screen.findByRole('heading', { name: 'Request quotas' })).closest(
+      'section',
+    )!
+    const movies = within(section).getByRole('combobox', { name: 'Movies quota' })
+    expect((movies as HTMLSelectElement).value).toBe('inherit')
+    expect(
+      within(movies).getByRole('option', { name: 'Category default (5 per 7 days)' }),
+    ).toBeTruthy()
+    expect(within(section).getByText('3 of 5 used in the last 7 days')).toBeTruthy()
+    const series = within(section).getByRole('combobox', { name: 'Series quota' })
+    expect(
+      within(series).getByRole('option', { name: 'Category default (unlimited)' }),
+    ).toBeTruthy()
+    expect(within(section).queryByRole('combobox', { name: 'Audiobooks quota' })).toBeNull()
+
+    const save = within(section).getByRole('button', { name: 'Save quotas' })
+    expect(save).toHaveProperty('disabled', true)
+    fireEvent.change(movies, { target: { value: 'unlimited' } })
+    fireEvent.change(series, { target: { value: 'limited' } })
+    api.PUT.mockResolvedValue(ok(BEN))
+    fireEvent.click(save)
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledTimes(2))
+    expect(api.PUT).toHaveBeenCalledWith('/api/v1/members/{id}/quotas/{category}', {
+      params: { path: { id: 4, category: 'movies' } },
+      body: { mode: 'unlimited', quota: null },
+    })
+    expect(api.PUT).toHaveBeenCalledWith('/api/v1/members/{id}/quotas/{category}', {
+      params: { path: { id: 4, category: 'series' } },
+      body: { mode: 'limited', quota: { limit: 5, days: 7 } },
+    })
+  })
+
+  it('keeps the edits not saved when saving fails', async () => {
+    show(BEN)
+    const section = (await screen.findByRole('heading', { name: 'Request quotas' })).closest(
+      'section',
+    )!
+    fireEvent.change(within(section).getByRole('combobox', { name: 'Movies quota' }), {
+      target: { value: 'unlimited' },
+    })
+    fireEvent.change(within(section).getByRole('combobox', { name: 'Series quota' }), {
+      target: { value: 'limited' },
+    })
+    fireEvent.change(within(section).getByRole('spinbutton', { name: 'Series quota: requests' }), {
+      target: { value: '9' },
+    })
+    api.PUT.mockResolvedValueOnce(
+      ok({
+        ...BEN,
+        quotas: BEN.quotas.map((q) => (q.category === 'movies' ? { ...q, mode: 'unlimited' } : q)),
+      }),
+    )
+    api.PUT.mockResolvedValueOnce(fail('internal', 500))
+    fireEvent.click(within(section).getByRole('button', { name: 'Save quotas' }))
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(
+        (
+          within(section).getByRole('spinbutton', {
+            name: 'Series quota: requests',
+          }) as HTMLInputElement
+        ).value,
+      ).toBe('9'),
+    )
+    expect(
+      (within(section).getByRole('combobox', { name: 'Movies quota' }) as HTMLSelectElement).value,
+    ).toBe('unlimited')
+    expect(within(section).getByRole('button', { name: 'Save quotas' })).toHaveProperty(
+      'disabled',
+      false,
+    )
   })
 })

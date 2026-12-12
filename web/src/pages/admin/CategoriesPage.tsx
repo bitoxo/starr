@@ -43,6 +43,7 @@ import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
 import {
+  CategoryQuotaForm,
   ContentLanguageForm,
   FollowCapForm,
   MusicRelevanceEditor,
@@ -53,7 +54,7 @@ import {
 import { RoleLibraries } from './LibraryPicker'
 import { WritesControl } from './WritesControl'
 
-const SECTIONS = ['services', 'discover', 'source', 'follows'] as const
+const SECTIONS = ['services', 'discover', 'source', 'quota', 'follows'] as const
 type Section = (typeof SECTIONS)[number]
 
 const CAPABILITY: Record<RoleKind, string> = {
@@ -129,6 +130,7 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
       value === 'services' ||
       (value === 'discover' && Boolean(kind)) ||
       (value === 'source' && settings.sourceFlow) ||
+      (value === 'quota' && settings.requestFlow) ||
       (value === 'follows' && defaultCatalog?.followCapPerWeek != null),
   )
   const [chosen, setSection] = useUrlState<Section>('section', z.enum(SECTIONS), 'services')
@@ -283,6 +285,12 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
 
       {section === 'discover' && (category === 'movies' || category === 'series') && (
         <ContentLanguagePanel />
+      )}
+
+      {section === 'quota' && settings.requestFlow && (
+        <Panel title={t('categories.quota.title')} description={t('categories.quota.description')}>
+          <CategoryQuotaForm key={JSON.stringify(settings.quota)} settings={settings} />
+        </Panel>
       )}
 
       {section === 'follows' && defaultCatalog?.followCapPerWeek != null && (

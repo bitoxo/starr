@@ -106,6 +106,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(members::reset_password))
         .routes(routes!(members::restore_member))
         .routes(routes!(members::put_entitlements))
+        .routes(routes!(members::set_member_quota))
         .routes(routes!(
             invitations::list_invitations,
             invitations::create_invitation
@@ -141,6 +142,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(categories::set_source))
         .routes(routes!(categories::set_relevance))
         .routes(routes!(categories::set_follow_cap))
+        .routes(routes!(categories::set_category_quota))
         .routes(routes!(categories::set_source_settings))
         .routes(routes!(categories::set_role_libraries))
         .routes(routes!(

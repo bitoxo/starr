@@ -12,6 +12,7 @@ use starr_core::auth::{
 };
 use starr_core::language::Language;
 use starr_core::members::{Category, Entitlement, RequestMode, parse_email};
+use starr_core::quotas::Quota;
 use starr_db::audit::AuditEntry;
 use starr_db::auth::{AttemptKey, LoginAttempt};
 use starr_db::members::SessionInfo;
@@ -62,6 +63,46 @@ impl From<CategoryDto> for Category {
             CategoryDto::Audiobooks => Self::Audiobooks,
         }
     }
+}
+
+/// A request quota: at most `limit` new units (movies, seasons, albums,
+/// scenes, podcasts) per rolling `days` days. Over it, a request waits for
+/// an admin instead of being approved automatically.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = Quota)]
+pub struct QuotaDto {
+    /// 1 to 999.
+    pub limit: i64,
+    /// 1 to 365.
+    pub days: i64,
+}
+
+impl From<Quota> for QuotaDto {
+    fn from(q: Quota) -> Self {
+        Self {
+            limit: i64::from(q.limit()),
+            days: i64::from(q.days()),
+        }
+    }
+}
+
+impl QuotaDto {
+    /// The quota, or `validation.quota` outside 1–999 per 1–365 days.
+    pub fn validate(self) -> Result<Quota, ApiError> {
+        Quota::new(self.limit, self.days).ok_or(ApiError::Validation("validation.quota"))
+    }
+}
+
+/// A category that has requests, so it can have a quota:
+/// `categories.not_found` for an unknown one, `categories.no_request_flow`
+/// for one without requests (audiobooks).
+pub fn quota_category(raw: &str) -> Result<Category, ApiError> {
+    let category = Category::parse(raw).ok_or(ApiError::NotFound("categories.not_found"))?;
+    if !starr_core::categories::has_request_flow(category) {
+        return Err(ApiError::Validation("categories.no_request_flow"));
+    }
+    Ok(category)
 }
 
 /// A consequence of an admin action beyond the record it changes: the

@@ -148,6 +148,7 @@
     },
     "validation": {
       "follow_cap": "The weekly limit must be between 1 and 100.",
+      "quota": "A quota is 1 to 999 requests per 1 to 365 days.",
       "username_invalid": "That username isn't allowed.",
       "username_taken": "That username is taken.",
       "email_invalid": "That email address doesn't look right.",

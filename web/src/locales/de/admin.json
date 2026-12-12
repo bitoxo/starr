@@ -372,6 +372,19 @@
     },
     "saveEntitlements": "Berechtigungen speichern",
     "entitlementsSaved": "Berechtigungen gespeichert.",
+    "quotas": {
+      "title": "Anfragekontingente",
+      "description": "Pro Kategorie: der Standard der Kategorie, unbegrenzt oder ein eigenes Kontingent für dieses Mitglied. Ist es ausgeschöpft, warten seine Anfragen auf deine Freigabe.",
+      "label": "Kontingent für {{category}}",
+      "inheritUnlimited": "Standard der Kategorie (unbegrenzt)",
+      "inheritLimited_one": "Standard der Kategorie ({{limit}} pro Tag)",
+      "inheritLimited_other": "Standard der Kategorie ({{limit}} in {{days}} Tagen)",
+      "used_one": "{{used}} von {{limit}} in den letzten 24 Stunden genutzt",
+      "used_other": "{{used}} von {{limit}} in den letzten {{days}} Tagen genutzt",
+      "nextFree": "wieder frei am {{date}}",
+      "save": "Kontingente speichern",
+      "saved": "Kontingente gespeichert."
+    },
     "enabledLabel": "{{category}} eingeschaltet",
     "modeLabel": "Anfragemodus für {{category}}",
     "sessions": "Sitzungen",
@@ -571,6 +584,14 @@
       "save": "Speichern",
       "saved": "Wochenlimit gespeichert"
     },
+    "quota": {
+      "title": "Anfragekontingent",
+      "description": "Wie viele neue Anfragen jedes Mitglied hier in einem gleitenden Zeitraum stellen darf. Eine eigene Einstellung auf der Seite des Mitglieds hat Vorrang.",
+      "label": "Anfragekontingent für {{category}}",
+      "hint": "Zählt jeden neuen Film, jede Staffel, jedes Album, jede Szene und jeden Podcast, den die Anfrage eines Mitglieds startet; sich einer Anfrage eines anderen Mitglieds anzuschließen, kostet nichts. Über dem Kontingent wartet eine Anfrage auf deine Freigabe, statt automatisch freigegeben zu werden. Bestehende Anfragen bleiben, wie sie sind.",
+      "save": "Speichern",
+      "saved": "Kontingent gespeichert"
+    },
     "contentLanguage": {
       "title": "Sprache der Film- und Seriendaten",
       "description": "Titel, Beschreibungen und Poster von Filmen und Serien. Gilt für beide Kategorien und alle Mitglieder; die Sprache der Oberfläche wählt jede Person selbst.",
@@ -707,6 +728,7 @@
       "services": "Dienste",
       "discover": "Entdecken",
       "source": "Quelle",
+      "quota": "Kontingent",
       "follows": "Gefolgt"
     },
     "offConfirm": {
@@ -1612,5 +1634,17 @@
     "stopLine": "Überwachung beenden",
     "confirmResume": "Fortsetzen und senden",
     "confirmCancel": "Abbrechen"
+  },
+  "quota": {
+    "unlimited": "Unbegrenzt",
+    "limited": "Begrenzt",
+    "limitLabel": "{{what}}: Anfragen",
+    "periodLabel": "{{what}}: Zeitraum",
+    "daysLabel": "{{what}}: Tage",
+    "perDays_one": "pro Tag",
+    "perDays_other": "in {{count}} Tagen",
+    "custom": "Eigener Zeitraum",
+    "days": "Tage",
+    "range": "Zwischen 1 und 999 Anfragen in 1 bis 365 Tagen."
   }
 }
