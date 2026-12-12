@@ -57,7 +57,7 @@ More color comes into the member area only from the title being shown, and only 
 | UI and body | Instrument Sans (variable: wght, wdth) | 400 / 500 / 600 / 700, 15 px base, line-height 1.55 |
 | Meta and data (years, runtimes, sizes, counters, dates in lists) | Instrument Sans | inherits the surrounding weight; tabular figures (`type-data`) |
 | Uppercase labels (table headers, `dt`, small section headings, sidebar groups) | Instrument Sans | 500, uppercase, tracking 0.06em (`type-label`) |
-| Codes read character by character (setup token, TOTP key, recovery codes) | Instrument Sans | tabular figures, tracking 0.08em (`type-code`); TOTP inputs `tracking-widest` |
+| Codes read or typed character by character (setup token, TOTP key, recovery codes) | Instrument Sans | tabular figures, tracking 0.08em (`type-code`); TOTP inputs `tracking-widest` |
 
 Scale (px): 12 · 13 · 15 · 18 · 21 · 28 · 40 · 52. The tokens are rem on the browser's default root (16 px, left untouched); body text is 15 px through the base token. Arbitrary rem widths (page, dialogs, grid columns) follow the text. There is no monospace face: names, usernames, URLs and IDs are plain text, and `pre` logs use Instrument Sans too (alignment there is approximate). All fonts are OFL and bundled via `@fontsource-variable/*` (no font host at runtime).
 

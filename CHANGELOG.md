@@ -5,7 +5,7 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 ## Unreleased
 
 ### Changed
-- The web UI no longer uses a monospace font: years, runtimes, dates, counters, usernames, URLs and codes are set in the same typeface as the text around them, with numbers that still line up in tables and lists. Column headers and small labels are uppercase with a little more letter spacing. The UI loads one font less.
+- The web UI no longer uses a monospace font: years, runtimes, dates, counters, usernames, URLs and codes are set in the same typeface as the text around them, with numbers that still line up in tables and lists. Column headers and small labels stay uppercase, slightly bolder and more widely spaced. The UI loads one font less.
 
 ## 0.9.0 — 2026-12-12 · Quotas and labels
 
