@@ -24,7 +24,7 @@ use chrono::{DateTime, Utc};
 use sqlx::SqliteConnection;
 use starr_core::categories::{MinimumAvailability, is_private};
 use starr_core::members::{Category, RequestMode};
-use starr_core::quotas as quota_rules;
+use starr_core::quotas::{self as quota_rules, OverQuota, Quota};
 use starr_core::requests::{
     self as rules, AcquisitionState, Admission, ConsumePresence, Decision, DecisionAction,
     DownloadStage, Observed, RequestState, Unwanted,
@@ -261,6 +261,9 @@ pub struct RequestItemRecord {
     /// When it was withdrawn, cancelled, revoked or removed.
     pub ended_at: Option<DateTime<Utc>>,
     pub acquisition: Option<AcquisitionBrief>,
+    /// It waited for an admin because of the member's quota (set when it
+    /// was requested; kept after the decision).
+    pub over_quota: Option<OverQuota>,
 }
 
 /// A request with its owner and items.
@@ -1430,6 +1433,9 @@ struct ItemRow {
     submitted_at: Option<DateTime<Utc>>,
     available_at: Option<DateTime<Utc>>,
     download_stage_since: Option<DateTime<Utc>>,
+    quota_used: Option<i64>,
+    quota_limit: Option<i64>,
+    quota_days: Option<i64>,
 }
 
 impl ItemRow {
@@ -1481,9 +1487,21 @@ impl ItemRow {
                 decided_at: self.decided_at,
                 ended_at: self.ended_at,
                 acquisition,
+                over_quota: stored_over_quota(self.quota_used, self.quota_limit, self.quota_days),
             },
         ))
     }
+}
+
+/// The stored over-quota marker of an item; `None` without one (or with
+/// values no quota can have).
+pub(crate) fn stored_over_quota(
+    used: Option<i64>,
+    limit: Option<i64>,
+    days: Option<i64>,
+) -> Option<OverQuota> {
+    let quota = Quota::new(limit?, days?)?;
+    Some(OverQuota::new(usize::try_from(used?).ok()?, quota))
 }
 
 #[derive(sqlx::FromRow)]
@@ -1701,6 +1719,52 @@ struct SyncRow {
     download_stage_since: Option<DateTime<Utc>>,
 }
 
+/// One unit as [`Database::create_request`] admitted it, with the
+/// over-quota marker when the member's quota held it.
+type AdmittedUnit<'a> = (&'a Unit, Admission, Decision, Option<OverQuota>);
+
+/// Admit the units of `new` in order: each counted one uses a slot of the
+/// member's quota, so a request can be approved in part and wait for an
+/// admin in part. Refused as [`Database::create_request`] says.
+async fn admit_units<'a>(
+    tx: &mut SqliteConnection,
+    new: &NewRequest<'a>,
+    now: DateTime<Utc>,
+) -> Result<Vec<AdmittedUnit<'a>>, DbError> {
+    let category = new.source.category;
+    let quota = quotas::effective_quota(&mut *tx, new.member_id, category).await?;
+    let mut used = quotas::used(&mut *tx, new.member_id, category, quota, now).await?;
+    let mut admitted = Vec::with_capacity(new.units.len());
+    for unit in new.units {
+        let open: Option<(i64,)> = sqlx::query_as(
+            "SELECT 1 FROM request_item WHERE member_id = ? AND catalog_item_id = ?
+             AND decision IN ('pending_approval', 'approved')",
+        )
+        .bind(new.member_id)
+        .bind(unit.catalog_item_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if open.is_some() {
+            return Err(DbError::RequestOpen);
+        }
+        let existing = admission_acquisition(&mut *tx, unit.catalog_item_id, new.source).await?;
+        let existing = existing.map(|(_, s)| s);
+        let refused = needs_approval(&mut *tx, new.member_id, unit.catalog_item_id).await?;
+        let over = quota_rules::over_quota(used, quota);
+        let admission = rules::admit(new.mode, existing, refused, over);
+        let Some(decision) = admission.decision() else {
+            return Err(DbError::AlreadyAvailable);
+        };
+        // Admins see why it waits when the quota is the only reason.
+        let marker = quota
+            .filter(|_| rules::held_by_quota(new.mode, existing, refused, over))
+            .map(|q| OverQuota::new(used, q));
+        used += usize::from(admission.counts());
+        admitted.push((unit, admission, decision, marker));
+    }
+    Ok(admitted)
+}
+
 /// The note of a request `follows.check` created: which kind of follow
 /// found it (naming nothing it follows).
 fn found_by(new: &NewRequest<'_>) -> Option<&'static str> {
@@ -1735,37 +1799,7 @@ impl Database {
             return Err(DbError::InvalidData("a request needs units".to_owned()));
         }
         let mut tx = self.begin_write().await?;
-        let category = new.source.category;
-        let quota = quotas::effective_quota(&mut tx, new.member_id, category).await?;
-        // Units are admitted in order: each counted one uses a slot, so a
-        // request can be approved in part and wait for an admin in part.
-        let mut used = quotas::used(&mut tx, new.member_id, category, quota, now).await?;
-        let mut admitted = Vec::with_capacity(new.units.len());
-        for unit in new.units {
-            let open: Option<(i64,)> = sqlx::query_as(
-                "SELECT 1 FROM request_item WHERE member_id = ? AND catalog_item_id = ?
-                 AND decision IN ('pending_approval', 'approved')",
-            )
-            .bind(new.member_id)
-            .bind(unit.catalog_item_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-            if open.is_some() {
-                return Err(DbError::RequestOpen);
-            }
-            let existing = admission_acquisition(&mut tx, unit.catalog_item_id, new.source).await?;
-            let admission = rules::admit(
-                new.mode,
-                existing.map(|(_, s)| s),
-                needs_approval(&mut tx, new.member_id, unit.catalog_item_id).await?,
-                quota_rules::over_quota(used, quota),
-            );
-            let Some(decision) = admission.decision() else {
-                return Err(DbError::AlreadyAvailable);
-            };
-            used += usize::from(admission.counts());
-            admitted.push((unit, admission, decision));
-        }
+        let admitted = admit_units(&mut tx, new, now).await?;
 
         let (request_id,): (i64,) = sqlx::query_as(
             "INSERT INTO request (member_id, catalog_item_id, category, state, follow,
@@ -1789,17 +1823,20 @@ impl Database {
 
         let mut submit = false;
         let mut attached = 0usize;
-        for (unit, admission, decision) in &admitted {
+        for (unit, admission, decision, marker) in &admitted {
             let (item_id,): (i64,) = sqlx::query_as(
                 "INSERT INTO request_item (request_id, member_id, catalog_item_id, season_number,
-                     decision, attached)
-                 VALUES (?, ?, ?, ?, 'pending_approval', ?) RETURNING id",
+                     decision, attached, quota_used, quota_limit, quota_days)
+                 VALUES (?, ?, ?, ?, 'pending_approval', ?, ?, ?, ?) RETURNING id",
             )
             .bind(request_id)
             .bind(new.member_id)
             .bind(unit.catalog_item_id)
             .bind(unit.season_number.map(i64::from))
             .bind(*admission == Admission::Attached)
+            .bind(marker.map(|m| i64::from(m.used)))
+            .bind(marker.map(|m| i64::from(m.limit)))
+            .bind(marker.map(|m| i64::from(m.days)))
             .fetch_one(&mut *tx)
             .await
             .map_err(open_conflict)?;
@@ -2288,7 +2325,7 @@ impl Database {
                     a.progress, a.source_message, a.last_error, a.download_stage,
                     s.name AS service_name, s.writes_paused_at IS NOT NULL AS writes_paused,
                     a.created_at AS acquisition_created_at, a.submitted_at, a.available_at,
-                    a.download_stage_since, ",
+                    a.download_stage_since, i.quota_used, i.quota_limit, i.quota_days, ",
             media_servers!("a.category"),
             " AS library_name
              FROM request_item i JOIN catalog_item u ON u.id = i.catalog_item_id

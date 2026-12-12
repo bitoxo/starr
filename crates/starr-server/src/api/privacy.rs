@@ -178,8 +178,8 @@ pub async fn set_private_unlock(
 
 /// Leave out of `r` everything that names its title (a neutral row):
 /// title, year, poster, catalog ids, member names, reasons, albums, the
-/// source's messages and the library name. Ids, kind, category, states
-/// and times stay.
+/// source's messages, the library name and the over-quota markers. Ids,
+/// kind, category, states and times stay.
 pub(crate) fn redact_request(r: &mut RequestRecord) {
     r.member_username = String::new();
     r.member_display_name = String::new();
@@ -193,6 +193,7 @@ pub(crate) fn redact_request(r: &mut RequestRecord) {
     r.revoke_reason = None;
     for item in &mut r.items {
         item.album = None;
+        item.over_quota = None;
         if let Some(a) = item.acquisition.as_mut() {
             a.source_message = None;
             a.last_error = None;

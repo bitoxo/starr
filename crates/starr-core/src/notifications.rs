@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::adapters::AdapterError;
 use crate::members::Category;
+use crate::quotas::OverQuota;
 use crate::requests::RequestState;
 
 macro_rules! names {
@@ -208,6 +209,10 @@ pub struct Payload {
     /// Admin stream: who asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub member: Option<String>,
+    /// `approval_pending`: it waits because of the member's quota (the
+    /// first item held by it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quota: Option<OverQuota>,
 }
 
 impl Payload {
@@ -242,6 +247,7 @@ impl Payload {
             seasons: Vec::new(),
             reason: None,
             member: None,
+            quota: None,
         }
     }
 }
@@ -426,6 +432,11 @@ mod tests {
             seasons: vec![1],
             reason: Some("Performer P".into()),
             member: Some("ada".into()),
+            quota: Some(OverQuota {
+                used: 5,
+                limit: 5,
+                days: 7,
+            }),
         };
         assert_eq!(
             payload.neutral(),

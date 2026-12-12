@@ -14,6 +14,7 @@
 //! the unit before the admin approves it (its approval then attaches).
 
 use chrono::{DateTime, TimeDelta, Utc};
+use serde::{Deserialize, Serialize};
 
 use crate::requests::{Admission, Decision};
 
@@ -59,6 +60,31 @@ impl Quota {
     #[must_use]
     pub fn window_start(self, now: DateTime<Utc>) -> DateTime<Utc> {
         now - self.window()
+    }
+}
+
+/// Why an item waits for an admin when the member's quota was the reason
+/// ([`crate::requests::held_by_quota`]): `used` units were counted in the
+/// window of `limit` per `days` days when it was requested ("over quota:
+/// 5 of 5 in 7 days"). Kept as it was then; later quota changes do not
+/// rewrite it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OverQuota {
+    pub used: u32,
+    pub limit: u16,
+    pub days: u16,
+}
+
+impl OverQuota {
+    /// The marker for an item requested with `used` units already counted
+    /// against `quota`.
+    #[must_use]
+    pub fn new(used: usize, quota: Quota) -> Self {
+        Self {
+            used: u32::try_from(used).unwrap_or(u32::MAX),
+            limit: quota.limit,
+            days: quota.days,
+        }
     }
 }
 

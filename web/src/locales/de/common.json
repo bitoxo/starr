@@ -344,6 +344,8 @@
     "someLibrary": "dem Medienserver",
     "someSource": "der Quelle"
   },
+  "overQuota_one": "Kontingent überschritten: {{used}} von {{limit}} in den letzten 24 Stunden",
+  "overQuota_other": "Kontingent überschritten: {{used}} von {{limit}} in den letzten {{count}} Tagen",
   "notifications": {
     "bell": "Benachrichtigungen",
     "bellUnread_one": "Benachrichtigungen, {{count}} ungelesen",

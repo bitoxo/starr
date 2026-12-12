@@ -174,6 +174,26 @@ describe('NotificationBell', () => {
     )
   })
 
+  it('says when the member’s quota holds a waiting approval', async () => {
+    const page: NotificationPage = {
+      unread: 1,
+      nextBefore: null,
+      items: [
+        notification(7, {
+          kind: 'approval_pending',
+          requestId: 4,
+          member: 'anna',
+          title: 'Dark',
+          quota: { used: 5, limit: 5, days: 7 },
+        }),
+      ],
+    }
+    serveAdmin(page, ['approval:4'])
+    renderWithProviders(<NotificationBell scope="admin" />, { path: '/admin/members' })
+    fireEvent.click(await screen.findByRole('button', { name: /Notifications/ }))
+    expect(await screen.findByText('Over quota: 5 of 5 in the last 7 days')).toBeTruthy()
+  })
+
   it('names the outcome and puts read, decided entries under "Earlier"', async () => {
     const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString()
     const page: NotificationPage = {

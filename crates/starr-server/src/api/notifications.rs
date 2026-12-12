@@ -26,7 +26,7 @@ use starr_db::notifications::{
 use starr_db::services::StoredCredential;
 use utoipa::{IntoParams, ToSchema};
 
-use super::common::CategoryDto;
+use super::common::{CategoryDto, OverQuotaDto};
 use super::error::{ApiError, ErrorBody};
 use super::privacy;
 use super::requests::RequestStateDto;
@@ -113,8 +113,11 @@ pub struct NotificationDto {
     reason: Option<String>,
     /// Admin stream only: who asked.
     member: Option<String>,
+    /// Admin stream, `approval_pending`: it waits because of the member's
+    /// request quota.
+    quota: Option<OverQuotaDto>,
     /// Admin stream, about the private category while the session has not
-    /// unlocked it: title, year, seasons, reason and member are left out;
+    /// unlocked it: title, year, seasons, reason, member and quota are left out;
     /// show the neutral line ("A request in a private category was
     /// approved"). Members never get these: their private notifications
     /// are left out until they unlock.
@@ -157,6 +160,7 @@ impl NotificationDto {
             seasons: n.payload.seasons,
             reason: n.payload.reason,
             member: n.payload.member,
+            quota: n.payload.quota.map(Into::into),
             request_state: None,
         }
     }

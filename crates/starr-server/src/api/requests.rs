@@ -46,7 +46,7 @@ use starr_db::requests::{
 use utoipa::{IntoParams, ToSchema};
 
 use super::catalog::{MediaKindDto, adapter_error, file_name, open_catalog};
-use super::common::{CategoryDto, OpenInLink, audit, audit_session, open_in_links};
+use super::common::{CategoryDto, OpenInLink, OverQuotaDto, audit, audit_session, open_in_links};
 use super::error::{ApiError, ErrorBody};
 use super::follows::follow_series;
 use super::journey::{JourneyDto, acquisition_journey, item_journey};
@@ -1527,6 +1527,8 @@ pub struct AdminRequestItem {
     ended_at: Option<DateTime<Utc>>,
     /// The steps behind the item's status chip, with technical labels.
     journey: JourneyDto,
+    /// It waited (or waits) for an admin because of the member's quota.
+    over_quota: Option<OverQuotaDto>,
 }
 
 /// A request with its owner (lists of others' records show the owner per
@@ -1636,6 +1638,7 @@ impl AdminRequest {
                         last_error,
                         source_message,
                         journey,
+                        over_quota: i.over_quota.map(Into::into),
                     }
                 })
                 .collect(),
@@ -2433,6 +2436,7 @@ mod tests {
                 available_at: None,
                 stage_since: None,
             }),
+            over_quota: None,
         }
     }
 
