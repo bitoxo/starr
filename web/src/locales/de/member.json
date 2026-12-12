@@ -320,7 +320,7 @@
     },
     "label": {
       "notRequestable": "Labels kann man nicht anfragen. Öffne ein Album, um es anzufragen.",
-      "albums": "Neueste Alben",
+      "albums": "Aktuelle Alben",
       "scope": "Alben aus den neuesten Veröffentlichungen des Labels bei MusicBrainz, die neuesten zuerst. Compilations, Live- und Remix-Alben sind nicht dabei.",
       "noAlbums": "Unter den neuesten Veröffentlichungen des Labels ist kein eigenes Album.",
       "albumsCount_one": "{{count}} aktuelles Album",

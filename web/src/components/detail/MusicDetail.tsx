@@ -755,7 +755,7 @@ function LabelView({ label }: { label: LabelDetails }) {
         square
         cover={
           <MorphTarget>
-            <Monogram name={label.name} className="w-full rounded-card text-4xl sm:text-5xl" />
+            <Monogram name={label.name} square className="w-full text-4xl sm:text-5xl" />
           </MorphTarget>
         }
       >
@@ -765,10 +765,8 @@ function LabelView({ label }: { label: LabelDetails }) {
         <Facts>
           {country && <span>{country}</span>}
           {type && <span>{type}</span>}
-          {years && <span className="type-data text-text">{years}</span>}
-          <span className="type-data text-text">
-            {t('music.label.albumsCount', { count: label.albums.length })}
-          </span>
+          {years && <span>{years}</span>}
+          <span>{t('music.label.albumsCount', { count: label.albums.length })}</span>
         </Facts>
       </DetailHeader>
 
