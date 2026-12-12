@@ -1468,6 +1468,29 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/me/quotas': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The logged-in member's request quotas: per category they may request in
+     *     (switched on for them and for the instance) and that has a quota (their own or the category default), the limit,
+     *     how much of it they used and when the next unit is free. Over the quota
+     *     a request waits for an admin; it is never refused. The private category
+     *     appears only through the privacy gate.
+     */
+    get: operations['get_quotas']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me/services': {
     parameters: {
       query?: never
@@ -4558,6 +4581,39 @@ export interface components {
      * @enum {string}
      */
     MinimumAvailability: 'announced' | 'inCinemas' | 'released'
+    /** @description The member's quota in one category and how much of it is used. */
+    MyQuota: {
+      category: components['schemas']['Category']
+      /** Format: int32 */
+      days: number
+      /**
+       * Format: int32
+       * @description New units (movies, seasons, albums, scenes, podcasts) per `days`.
+       */
+      limit: number
+      /**
+       * Format: date-time
+       * @description When one more unit fits again; absent while one fits now.
+       */
+      nextFreeAt?: string | null
+      /**
+       * @description With `approval` every request waits for an admin anyway: the quota
+       *     is information only.
+       */
+      requestMode: components['schemas']['RequestMode']
+      /**
+       * @description Counted units in the window ending now; may exceed `limit` when an
+       *     admin approved requests over it.
+       */
+      used: number
+    }
+    /**
+     * @description The member's allowance: one entry per category they may request in
+     *     that has a quota. Unlimited categories are left out.
+     */
+    MyQuotas: {
+      quotas: components['schemas']['MyQuota'][]
+    }
     /** @description A request of the logged-in member. Carries no other member's data. */
     MyRequest: {
       /**
@@ -10781,6 +10837,43 @@ export interface operations {
       }
       /** @description `auth.too_many_attempts` */
       429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_quotas: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyQuotas']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
         headers: {
           [name: string]: unknown
         }

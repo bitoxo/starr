@@ -69,6 +69,22 @@ export function formatUpcomingDay(day: string): string {
   return date ? dateFormat({ weekday: 'short', month: 'short', day: 'numeric' }).format(date) : day
 }
 
+/**
+ * An upcoming instant as its local weekday and day: "Wed, Dec 16" (de: "Mi., 16. Dez."); within two
+ * days with the time ("Sun, Dec 13, 10:05 PM"), in another year with the year.
+ */
+export function formatWeekday(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso)
+  const soon = date.getTime() - now.getTime() < 2 * 86_400_000
+  return dateFormat({
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
+    ...(soon && { hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }),
+  }).format(date)
+}
+
 /** "Nov 6": a day of the current stretch (journey steps). */
 export function formatDayMonth(iso: string): string {
   return dateFormat({ month: 'short', day: 'numeric' }).format(new Date(iso))

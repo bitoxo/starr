@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { ME_KEY, signedOut, type Me } from '@/auth/session'
 import { applyLanguage, loadLanguage } from '@/lib/language'
@@ -11,6 +11,23 @@ const keys = {
   profile: ['me', 'profile'] as const,
   sessions: ['me', 'sessions'] as const,
   services: ['me', 'services'] as const,
+}
+
+/** The member's quotas: refetched after every request, withdrawal or cancellation. */
+export const MY_QUOTAS_KEY = ['me', 'quotas'] as const
+
+export type MyQuota = components['schemas']['MyQuota']
+
+/** After anything that changes what counts against the member's quota. */
+export const refetchMyQuotas = (client: QueryClient) =>
+  client.invalidateQueries({ queryKey: MY_QUOTAS_KEY })
+
+/** The member's quotas in the categories that have one (the private category only when open). */
+export function useMyQuotas() {
+  return useQuery({
+    queryKey: MY_QUOTAS_KEY,
+    queryFn: async () => (await unwrap(api.GET('/api/v1/me/quotas'))).quotas,
+  })
 }
 
 export function useProfile() {

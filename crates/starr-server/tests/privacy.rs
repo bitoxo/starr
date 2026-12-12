@@ -1155,3 +1155,38 @@ async fn the_inbox_counts_private_items_as_neutral_rows_until_unlocked() {
     assert_eq!(approval["redacted"], false);
     assert_eq!(approval["request"]["items"][0]["overQuota"]["used"], 5);
 }
+
+/// The member's allowance names the private category only through the
+/// gate: a quota on adult is left out while Ada's session is locked.
+#[tokio::test]
+async fn the_allowance_names_the_private_category_only_when_unlocked() {
+    use starr_core::members::Category;
+    use starr_core::quotas::Quota;
+
+    let p = privacy().await;
+    let db = &p.setup.env.app.state.db;
+    for category in [Category::Movies, Category::Adult] {
+        db.set_category_quota(category, Quota::new(5, 7))
+            .await
+            .unwrap();
+    }
+    let categories = |res: &common::TestResponse| -> Vec<String> {
+        res.body["quotas"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|q| q["category"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let path = "/api/v1/me/quotas";
+    let locked = p.as_member(&p.ada, get(path)).await;
+    assert_eq!(locked.status, StatusCode::OK, "{}", locked.raw);
+    assert_eq!(categories(&locked), ["movies"], "{}", locked.raw);
+    assert!(!locked.raw.contains("adult"), "{}", locked.raw);
+    p.set_unlocked(&p.ada.cookie, true).await;
+    let open = p.as_member(&p.ada, get(path)).await;
+    assert_eq!(categories(&open), ["movies", "adult"], "{}", open.raw);
+    // Ben may not request adult at all.
+    let ben = p.as_member(&p.ben, get(path)).await;
+    assert_eq!(categories(&ben), ["movies"], "{}", ben.raw);
+}

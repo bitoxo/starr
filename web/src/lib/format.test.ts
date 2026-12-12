@@ -18,6 +18,7 @@ import {
   formatTime,
   formatTrackLength,
   formatUpcomingDay,
+  formatWeekday,
 } from '@/lib/format'
 
 // Local wall-clock instants, so the tests hold in every time zone.
@@ -43,6 +44,14 @@ describe('format.ts follows the active i18n language, not the browser', () => {
 
   it('writes upcoming days as exact weekdays', () => {
     expect(formatUpcomingDay('2026-11-13')).toBe('Fri, Nov 13')
+    // An instant ahead (a quota's next free slot), on its local day.
+    expect(formatWeekday(at(2026, 12, 16, 10, 30), new Date(at(2026, 12, 12)))).toBe('Wed, Dec 16')
+    // Within two days with the time, so "today" is not read as "now".
+    expect(formatWeekday(at(2026, 12, 13, 22, 5), new Date(at(2026, 12, 12, 9)))).toMatch(
+      /^Sun, Dec 13(,| at) 10:05\sPM$/,
+    )
+    // Another year with the year.
+    expect(formatWeekday(at(2027, 3, 2), new Date(at(2026, 12, 12)))).toBe('Tue, Mar 2, 2027')
   })
 
   it('keeps an unparsable calendar day as it came', () => {
@@ -71,6 +80,9 @@ describe('format.ts follows the active i18n language, not the browser', () => {
     await i18n.changeLanguage('de')
     expect(formatDate(at(2026, 11, 6))).toBe('06.11.2026')
     expect(formatNumber(1234.5)).toBe('1.234,5')
+    expect(formatWeekday(at(2026, 12, 16, 10, 30), new Date(at(2026, 12, 12)))).toBe(
+      'Mi., 16. Dez.',
+    )
   })
 })
 

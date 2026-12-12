@@ -5,6 +5,7 @@ import { retryUnlessNotFound } from '@/lib/detail'
 
 import { unwrap } from './errors'
 import { FOLLOWS } from './follows'
+import { refetchMyQuotas } from './me'
 import type { components } from './schema'
 
 export type DiscoverCategory = components['schemas']['DiscoverCategory']
@@ -293,6 +294,8 @@ function useMemberRequestMutation<V, R>(call: (vars: V) => Promise<R>) {
         client.invalidateQueries({ queryKey: FOLLOWS }),
         // Withdraw, cancel and hide also act on the private area's requests.
         client.invalidateQueries({ queryKey: ['private'] }),
+        // What counts against the member's quota.
+        refetchMyQuotas(client),
       ]),
   })
 }

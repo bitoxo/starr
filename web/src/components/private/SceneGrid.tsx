@@ -10,6 +10,7 @@ import {
   type PrivateCard,
   useCreatePrivateRequests,
 } from '@/api/private'
+import { QuotaNote } from '@/components/Allowance'
 import { Cover } from '@/components/Poster'
 import { Skeleton } from '@/components/Skeleton'
 import { StateChip } from '@/components/StateChip'
@@ -285,6 +286,7 @@ export function SelectionBar({
           {t('private.requestSelected', { count })}
         </Button>
       </div>
+      <QuotaNote category="adult" units={count} className="basis-full" />
     </div>
   )
 }

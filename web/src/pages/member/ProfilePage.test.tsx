@@ -137,4 +137,36 @@ describe('Profile', () => {
     const options = Array.from(select.querySelectorAll('option'))
     expect(options.map((o) => o.textContent)).toEqual(['English', 'Deutsch'])
   })
+
+  it('shows "Your allowance" only when a category has a quota', async () => {
+    const profile = ok({ username: 'anna', displayName: 'Anna', email: null, entitlements: [] })
+    const quotas = (list: unknown[]) =>
+      vi
+        .mocked(api.GET)
+        .mockImplementation(((path: string) =>
+          path === '/api/v1/me'
+            ? Promise.resolve(profile)
+            : path === '/api/v1/me/quotas'
+              ? Promise.resolve(ok({ quotas: list }))
+              : new Promise(() => {})) as unknown as typeof api.GET)
+    quotas([])
+    const { unmount } = renderWithProviders(<ProfileAccount />)
+    expect(await screen.findByRole('heading', { name: 'What you can request' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Your allowance' })).toBeNull()
+    unmount()
+
+    quotas([
+      {
+        category: 'series',
+        limit: 5,
+        days: 7,
+        used: 3,
+        nextFreeAt: null,
+        requestMode: 'auto',
+      },
+    ])
+    renderWithProviders(<ProfileAccount />)
+    expect(await screen.findByRole('heading', { name: 'Your allowance' })).toBeTruthy()
+    expect(screen.getByText('3 of 5 used in the last 7 days')).toBeTruthy()
+  })
 })

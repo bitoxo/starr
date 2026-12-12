@@ -12,12 +12,14 @@ import { useNotificationHistory } from '@/api/notifications'
 import {
   useChangePassword,
   useLogOutEverywhere,
+  useMyQuotas,
   useMyServices,
   useProfile,
   useRevokeSession,
   useSessions,
   useUpdateProfile,
 } from '@/api/me'
+import { AllowanceList } from '@/components/Allowance'
 import { PageHeader } from '@/components/AppShell'
 import { FormField } from '@/components/FormField'
 import { canChooseLanguage, LanguageSetting } from '@/components/LanguageSetting'
@@ -126,10 +128,23 @@ export function ProfileAccount() {
         {/* The server lists only categories with requests. */}
         <CategoryList entitlements={profile.data.entitlements} empty={t('profile.off')} />
       </Panel>
+      <AllowancePanel />
       <Panel title={t('profile.password')} description={t('profile.passwordDescription')}>
         <PasswordForm />
       </Panel>
     </>
+  )
+}
+
+/** "Your allowance": only when a category the member may request in has a quota. */
+function AllowancePanel() {
+  const { t } = useTranslation('member')
+  const quotas = useMyQuotas()
+  if (!quotas.data?.length) return null
+  return (
+    <Panel title={t('allowance.title')} description={t('allowance.description')}>
+      <AllowanceList quotas={quotas.data} />
+    </Panel>
   )
 }
 

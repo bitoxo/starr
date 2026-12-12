@@ -284,6 +284,7 @@ export function RequestCard({
   journeys,
   albums,
   action,
+  quota,
   openIn = [],
   openInPrimary = false,
   outcome,
@@ -305,6 +306,8 @@ export function RequestCard({
   albums?: Record<string, string>
   /** The request action, if one applies now. */
   action?: ReactNode
+  /** The member's quota for that action (`QuotaNote`), shown right under it. */
+  quota?: ReactNode
   openIn?: OpenInLink[]
   /** "Open in" is the card's (and the view's) one gold action. */
   openInPrimary?: boolean
@@ -339,6 +342,7 @@ export function RequestCard({
       {(action || openIn.length > 0) && (
         <div className="flex flex-col gap-2">
           {action}
+          {action && quota}
           {openIn.map((link, i) => (
             <Button
               key={link.url}
@@ -516,7 +520,16 @@ export function FollowSwitch({
  * gold request action; "Everything is available" when nothing can be chosen. It sticks to the
  * bottom of the view while the list scrolls.
  */
-export function SelectionBar({ children, action }: { children: ReactNode; action?: ReactNode }) {
+export function SelectionBar({
+  children,
+  action,
+  quota,
+}: {
+  children: ReactNode
+  action?: ReactNode
+  /** The member's quota for the request (`QuotaNote`), on its own line in the bar. */
+  quota?: ReactNode
+}) {
   return (
     <div
       data-selection-bar
@@ -525,6 +538,8 @@ export function SelectionBar({ children, action }: { children: ReactNode; action
     >
       <div className="min-w-0 text-sm text-text-2">{children}</div>
       {action}
+      {/* Hidden while the note renders nothing (no quota in the category). */}
+      <div className="basis-full empty:hidden">{quota}</div>
     </div>
   )
 }

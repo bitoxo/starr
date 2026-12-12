@@ -747,5 +747,48 @@
     "episodesLabel": "Folgen",
     "request": "Podcast anfragen",
     "requestHint": "Nach der Freigabe abonniert Starr ihn in deiner Podcast-Bibliothek mit seiner neuesten Folge. Bis dahin kannst du die Anfrage zurückziehen."
+  },
+  "allowance": {
+    "title": "Dein Kontingent",
+    "description": "Legt dein Admin fest: wie viel du je Kategorie anfragen kannst. Darüber hinaus kannst du weiter anfragen, die Anfrage wartet dann auf Freigabe. Schließt du dich einer Anfrage eines anderen Mitglieds an, zählt das nicht mit.",
+    "used_one": "{{used}} von {{limit}} in den letzten 24 Stunden genutzt",
+    "used_other": "{{used}} von {{limit}} in den letzten {{count}} Tagen genutzt",
+    "nextFree": "Ab {{date}} ist wieder Platz",
+    "approvalAnyway": "Deine Anfragen hier warten ohnehin auf Freigabe.",
+    "over": "Diese Anfrage braucht eine Freigabe: Du hast {{period}} schon {{used}} von {{units}} angefragt.",
+    "overNextFree": "Diese Anfrage braucht eine Freigabe: Du hast {{period}} schon {{used}} von {{units}} angefragt. Ab {{date}} ist in deinem Kontingent wieder Platz.",
+    "maybe": "Das braucht eventuell eine Freigabe: Du hast {{period}} schon {{used}} von {{units}} angefragt. Läuft der Download schon, zählt es nicht mit.",
+    "part_one": "Nur noch {{fits}} passt in dein Kontingent, die übrigen brauchen eine Freigabe: Du hast {{period}} schon {{used}} von {{units}} angefragt.",
+    "part_other": "Nur noch {{fits}} passen in dein Kontingent, die übrigen brauchen eine Freigabe: Du hast {{period}} schon {{used}} von {{units}} angefragt.",
+    "period_one": "in den letzten 24 Stunden",
+    "period_other": "in den letzten {{count}} Tagen",
+    "units": {
+      "movies_one": "{{count}} Film",
+      "movies_other": "{{count}} Filme",
+      "series_one": "{{count}} Staffel",
+      "series_other": "{{count}} Staffeln",
+      "music_one": "{{count}} Album",
+      "music_other": "{{count}} Alben",
+      "adult_one": "{{count}} Szene",
+      "adult_other": "{{count}} Szenen",
+      "podcasts_one": "{{count}} Podcast",
+      "podcasts_other": "{{count}} Podcasts",
+      "audiobooks_one": "{{count}} Hörbuch",
+      "audiobooks_other": "{{count}} Hörbücher"
+    },
+    "ofUnits": {
+      "movies_one": "{{count}} Film",
+      "movies_other": "{{count}} Filmen",
+      "series_one": "{{count}} Staffel",
+      "series_other": "{{count}} Staffeln",
+      "music_one": "{{count}} Album",
+      "music_other": "{{count}} Alben",
+      "adult_one": "{{count}} Szene",
+      "adult_other": "{{count}} Szenen",
+      "podcasts_one": "{{count}} Podcast",
+      "podcasts_other": "{{count}} Podcasts",
+      "audiobooks_one": "{{count}} Hörbuch",
+      "audiobooks_other": "{{count}} Hörbüchern"
+    }
   }
 }

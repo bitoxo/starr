@@ -34,6 +34,7 @@ import {
   SelectionBar,
   TrailerLink,
 } from '@/components/detail/parts'
+import { QuotaNote } from '@/components/Allowance'
 import { Cover } from '@/components/Poster'
 import { AvailabilityChip, RequestStateChip } from '@/components/RequestStatus'
 import { JourneyStatusChip } from '@/components/StatusJourney'
@@ -92,6 +93,11 @@ function TitleView({ details }: { details: TitleDetails }) {
     isSeries && details.requestable && details.seasons.some((s) => seasonBlock(s) === null)
   const canRequestMovie =
     !isSeries && details.requestable && details.status !== 'available' && !details.requestedByMe
+  // What counts against the quota: chosen seasons nobody asked for yet, and those someone else
+  // did (free only while their download runs).
+  const chosen = details.seasons.filter((s) => selected.has(s.number))
+  const joinedSeasons = chosen.filter((s) => s.status === 'requested').length
+  const newSeasons = chosen.length - joinedSeasons
   // One gold per view: Request while it can be asked for, else "Open in".
   const openInPrimary = !canRequestMovie && !(isSeries && selected.size > 0)
 
@@ -147,6 +153,8 @@ function TitleView({ details }: { details: TitleDetails }) {
                 selected={selected}
                 onSelect={setSelected}
                 pending={create.isPending}
+                newSeasons={newSeasons}
+                joinedSeasons={joinedSeasons}
                 onRequest={(focusAfter) =>
                   submit(
                     {
@@ -214,6 +222,13 @@ function TitleView({ details }: { details: TitleDetails }) {
               journeys={details.journeys}
               openIn={details.openIn}
               openInPrimary={openInPrimary}
+              quota={
+                <QuotaNote
+                  category={details.category}
+                  units={isSeries ? newSeasons : details.status === 'requested' ? 0 : 1}
+                  joined={isSeries ? joinedSeasons : details.status === 'requested' ? 1 : 0}
+                />
+              }
               action={
                 canRequestMovie ? (
                   <Button
@@ -553,12 +568,17 @@ function Seasons({
   selected,
   onSelect,
   pending,
+  newSeasons,
+  joinedSeasons,
   onRequest,
 }: {
   details: TitleDetails
   selected: Set<number>
   onSelect: (next: Set<number>) => void
   pending: boolean
+  /** Chosen seasons nobody asked for yet, and those someone else did (for the quota). */
+  newSeasons: number
+  joinedSeasons: number
   /** `focusAfter`: where focus goes once the button gives way (the selection bar). */
   onRequest: (focusAfter: HTMLElement | null) => void
 }) {
@@ -606,6 +626,11 @@ function Seasons({
       </ul>
       {details.requestable && (
         <SelectionBar
+          quota={
+            choosable.length > 0 && (
+              <QuotaNote category={details.category} units={newSeasons} joined={joinedSeasons} />
+            )
+          }
           action={
             selected.size > 0 && (
               <Button
