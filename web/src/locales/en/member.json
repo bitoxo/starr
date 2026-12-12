@@ -482,6 +482,8 @@
       "account_activate": "Account needs your password",
       "follow_requested": "New season or album you follow",
       "follow_capped": "More new scenes than your weekly limit",
+      "follow_capped_music": "More new albums than your weekly limit",
+      "follow_capped_both": "More new albums or scenes than your weekly limit",
       "request_approved": "Approved",
       "request_rejected": "Declined",
       "request_revoked": "Revoked",
@@ -491,8 +493,10 @@
     },
     "kindHints": {
       "account_activate": "Starr needs your password once to set up an account in a media server.",
-      "follow_requested": "Starr asked for it in your name because you follow the series or artist.",
+      "follow_requested": "Starr asked for it in your name because you follow the series, artist or label.",
       "follow_capped": "A followed performer or studio has more new scenes this week than Starr asks for on its own.",
+      "follow_capped_music": "A followed label has more new albums this week than Starr asks for on its own.",
+      "follow_capped_both": "A followed label, performer or studio has more new albums or scenes this week than Starr asks for on its own.",
       "request_approved": "An admin said yes; Starr is fetching it.",
       "request_rejected": "An admin said no, with the reason.",
       "request_revoked": "An admin took back a request, with the reason.",
@@ -507,7 +511,7 @@
       },
       "music": {
         "label": "New album you follow",
-        "hint": "Starr asked for it in your name because you follow the artist."
+        "hint": "Starr asked for it in your name because you follow the artist or label."
       },
       "other": {
         "label": "New title you follow",

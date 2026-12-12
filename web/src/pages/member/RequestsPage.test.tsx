@@ -712,7 +712,10 @@ describe('Requests page', () => {
     renderWithProviders(<RequestsPage />)
     // The request says why it came.
     await screen.findByRole('heading', { name: /Radiohead/ })
-    expect(within(row('Radiohead')).getByText('New on label Nordlicht Records')).toBeTruthy()
+    const why = within(row('Radiohead')).getByRole('link', {
+      name: 'New on label Nordlicht Records',
+    })
+    expect(why.getAttribute('href')).toContain('title=label-4e0b1ab3-5c1d-4f2e-9a3b-6c7d8e9f0a1b')
     const following = await screen.findByRole('region', { name: 'Following' })
     expect(await within(following).findByRole('heading', { name: /Nordlicht/ })).toBeTruthy()
     expect(within(following).getByText('Up to 10 new albums a week')).toBeTruthy()

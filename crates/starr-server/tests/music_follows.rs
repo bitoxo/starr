@@ -902,6 +902,19 @@ async fn a_busy_label_asks_for_its_oldest_new_albums_up_to_the_weekly_cap() {
     assert_eq!(capped.len(), 1, "{capped:?}");
     assert_eq!(capped[0]["title"], "Nordlicht Records");
     assert_eq!(capped[0]["category"], "music");
+    // A music member can have it sent by email too.
+    let prefs = s
+        .as_member(&s.m.mia, get("/api/v1/me/notification-preferences"))
+        .await;
+    assert_eq!(prefs.status, StatusCode::OK, "{}", prefs.raw);
+    assert!(
+        prefs.body["kinds"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("follow_capped")),
+        "{}",
+        prefs.raw
+    );
 
     // A day later the week is used up: nothing more, told once a week.
     s.a_day_later().await;
@@ -910,4 +923,52 @@ async fn a_busy_label_asks_for_its_oldest_new_albums_up_to_the_weekly_cap() {
     assert_eq!(report["counters"]["albums_capped"], 1, "{report}");
     assert_eq!(s.requests(&s.m.mia).await.len(), 1);
     assert_eq!(s.notifications(&s.m.mia, "follow_capped").await.len(), 1);
+}
+
+#[tokio::test]
+async fn an_album_whose_artist_cannot_be_read_waits_without_holding_up_the_label() {
+    let s = setup().await;
+    s.label_lists(&[], 3).await;
+    assert_eq!(s.follow_label(&s.m.mia).await.status, StatusCode::CREATED);
+    // The oldest new album's artist cannot be read (gone from MusicBrainz
+    // for now); the next one is by Radiohead, whom Starr has not recorded
+    // yet.
+    Mock::given(path(format!("/ws/2/artist/{PLACEHOLDER_ARTIST}")))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&s.m.mb)
+        .await;
+    s.announce().await;
+    s.label_lists(
+        &[
+            on_label(
+                LATER,
+                "Placeholder Album",
+                Some("2099-02-01"),
+                (PLACEHOLDER_ARTIST, "Placeholder Artist"),
+                &[],
+            ),
+            on_label(
+                MOON_SHAPED_POOL,
+                "Next Album",
+                Some("2099-03-01"),
+                (RADIOHEAD, "Radiohead"),
+                &[],
+            ),
+        ],
+        1,
+    )
+    .await;
+    s.a_day_later().await;
+    let report = s.check().await;
+    assert_eq!(report["expectation"]["status"], "met", "{report}");
+    assert_eq!(report["counters"]["albums_requested"], 1, "{report}");
+    assert_eq!(report["counters"]["albums_capped"], 0, "{report}");
+    let mia = s.requests(&s.m.mia).await;
+    assert_eq!(mia.len(), 1, "{mia:?}");
+    assert_eq!(mia[0]["titleId"], RADIOHEAD);
+    assert_eq!(album_ids(&mia[0]), [MOON_SHAPED_POOL]);
+    // The album that waited is still new on the next check.
+    s.a_day_later().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["new_albums"], 1, "{report}");
 }

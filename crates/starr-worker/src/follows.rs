@@ -647,8 +647,9 @@ async fn unasked_albums<'a>(
 }
 
 /// Request one album of a label under its first credited artist, as from
-/// the album page. `Ok(None)` when it is no longer wanted (asked for or
-/// available meanwhile); an outcome when the follow must stop here.
+/// the album page. `Ok(None)` when it is not asked for now (asked for or
+/// available meanwhile, or its artist cannot be read); an outcome when the
+/// member stopped following.
 async fn request_album(
     ctx: &JobContext,
     jobs: &SystemJobs,
@@ -661,8 +662,19 @@ async fn request_album(
     let Some(artist) = album.album.as_ref().and_then(|f| f.artist) else {
         return Ok(Ok(None));
     };
+    // An artist that cannot be read now holds back only its own album: it
+    // stays new and is tried again on the next check.
     let artist = match label_artist(ctx, jobs, ready, artist, now).await? {
         Ok(artist) => artist,
+        Err(Outcome::Failed { code, detail }) => {
+            tracing::warn!(
+                follow = follow.id,
+                code,
+                detail,
+                "the artist of a label's new album cannot be read"
+            );
+            return Ok(Ok(None));
+        }
         Err(outcome) => return Ok(Err(outcome)),
     };
     let albums = db
@@ -696,7 +708,10 @@ async fn request_album(
 }
 
 /// The artist a label's album is requested under, as recorded: the stored
-/// one, or read (the artist page's default view) and recorded now.
+/// one, or read (the artist page's default view) and recorded now. That
+/// read goes through the catalog's cache and request budget like a visit
+/// to the artist page; it costs a few `MusicBrainz` requests once per artist
+/// Starr has not recorded yet, at most the weekly cap per label and run.
 async fn label_artist(
     ctx: &JobContext,
     jobs: &SystemJobs,

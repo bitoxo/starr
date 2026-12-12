@@ -482,6 +482,8 @@
       "account_activate": "Konto braucht dein Passwort",
       "follow_requested": "Neues von Serien und Künstlern, denen du folgst",
       "follow_capped": "Mehr neue Szenen als dein Wochenlimit",
+      "follow_capped_music": "Mehr neue Alben als dein Wochenlimit",
+      "follow_capped_both": "Mehr neue Alben oder Szenen als dein Wochenlimit",
       "request_approved": "Freigegeben",
       "request_rejected": "Abgelehnt",
       "request_revoked": "Widerrufen",
@@ -491,8 +493,10 @@
     },
     "kindHints": {
       "account_activate": "Starr braucht einmal dein Passwort, um ein Konto auf einem Medienserver einzurichten.",
-      "follow_requested": "Starr hat es in deinem Namen angefragt, weil du der Serie oder dem Künstler folgst.",
+      "follow_requested": "Starr hat es in deinem Namen angefragt, weil du der Serie, dem Künstler oder dem Label folgst.",
       "follow_capped": "Ein Darsteller oder Studio, dem du folgst, hat diese Woche mehr neue Szenen, als Starr von selbst anfragt.",
+      "follow_capped_music": "Ein Label, dem du folgst, hat diese Woche mehr neue Alben, als Starr von selbst anfragt.",
+      "follow_capped_both": "Ein Label, Darsteller oder Studio, dem du folgst, hat diese Woche mehr neue Alben oder Szenen, als Starr von selbst anfragt.",
       "request_approved": "Ein Admin hat zugestimmt; Starr besorgt es.",
       "request_rejected": "Ein Admin hat abgelehnt, mit Begründung.",
       "request_revoked": "Ein Admin hat eine Anfrage widerrufen, mit Begründung.",
@@ -506,8 +510,8 @@
         "hint": "Starr hat sie in deinem Namen angefragt, weil du der Serie folgst."
       },
       "music": {
-        "label": "Neues Album eines Künstlers, dem du folgst",
-        "hint": "Starr hat es in deinem Namen angefragt, weil du dem Künstler folgst."
+        "label": "Neues Album eines Künstlers oder Labels, dem du folgst",
+        "hint": "Starr hat es in deinem Namen angefragt, weil du dem Künstler oder Label folgst."
       },
       "other": {
         "label": "Neuer Titel, dem du folgst",

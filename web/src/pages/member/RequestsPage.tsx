@@ -220,6 +220,23 @@ function useDetailsTarget(
   }
 }
 
+/** "New on label Nordlicht Records", linked to the label's page when its ID is known. */
+function LabelLink({ label, id }: { label: string; id: string | null }) {
+  const { t } = useTranslation('member')
+  const target = useDetailsTarget({ kind: 'label', titleId: id })
+  const text = t('requests.newOnLabel', { label })
+  if (!target) return text
+  return (
+    <Link
+      to={target.to}
+      onClick={target.onClick}
+      className="relative underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:text-text-2 hover:underline"
+    >
+      {text}
+    </Link>
+  )
+}
+
 /** "Silent Tide (1999)": the title with its year, read with brackets, shown without. */
 function TitleWithYear({ title, year }: { title: string; year?: number | null }) {
   return (
@@ -661,13 +678,15 @@ function RequestRow({
           {request.follow && (
             <span className="flex items-center gap-1.5">
               <RepeatIcon aria-hidden className="size-3.5" strokeWidth={1.75} />
-              {request.followLabel
-                ? t('requests.newOnLabel', { label: request.followLabel })
-                : request.kind === 'artist'
-                  ? t('requests.followingArtist')
-                  : request.kind === 'scene'
-                    ? t('requests.foundByFollow')
-                    : t('requests.following')}
+              {request.followLabel ? (
+                <LabelLink label={request.followLabel} id={request.followLabelId ?? null} />
+              ) : request.kind === 'artist' ? (
+                t('requests.followingArtist')
+              ) : request.kind === 'scene' ? (
+                t('requests.foundByFollow')
+              ) : (
+                t('requests.following')
+              )}
             </span>
           )}
           {request.hidden && <StatusChip tone="neutral">{t('requests.hiddenChip')}</StatusChip>}
