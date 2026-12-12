@@ -43,6 +43,17 @@ describe('AppShell', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Discover' }))
   })
 
+  it('clips what a page draws past its end, so no page scrolls into empty space', async () => {
+    renderWithProviders(<AppShell variant="member" />)
+    const main = await screen.findByRole('main')
+    // A page's decoration (the ambient cover layer is 64 rem tall) may run past a short page;
+    // the content column clips it instead of growing the document. `clip`, not `hidden`: the
+    // column must not become a scroll container, or the sticky top bar stops sticking.
+    const column = main.parentElement as HTMLElement
+    expect(column.className).toContain('overflow-y-clip')
+    expect(column.className).not.toMatch(/overflow(-y)?-(hidden|auto|scroll)/)
+  })
+
   it('names no private category for accounts that may not unlock it', async () => {
     renderWithProviders(<AppShell variant="member" />)
     const menu = await openAccountMenu()

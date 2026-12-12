@@ -50,12 +50,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { ElevationCancelled, useElevation, useEnsureElevated } from '@/lib/elevation'
 import { formatRelative } from '@/lib/format'
 import { toggleKind } from '@/lib/notifications'
 import { serviceErrorKey } from '@/lib/services'
-import { cn } from '@/lib/utils'
 import { email as emailField, required } from '@/lib/validation'
 
 /** The admin kinds of a stored list (the server only stores those). */
@@ -564,16 +564,9 @@ function SelectField({
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <select
-        id={id}
-        className={cn(
-          'h-10 w-full cursor-pointer rounded-control border border-line bg-night-0 px-3 text-base text-text transition-colors outline-hidden',
-          'hover:border-text-3 focus-visible:border-polaris focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-0 focus-visible:outline-polaris/40',
-        )}
-        {...props}
-      >
+      <NativeSelect id={id} {...props}>
         {children}
-      </select>
+      </NativeSelect>
     </div>
   )
 }

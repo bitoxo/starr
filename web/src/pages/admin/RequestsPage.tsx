@@ -42,6 +42,7 @@ import { StateCell, ThumbSlot } from '@/components/RowCells'
 import { StateChip } from '@/components/StateChip'
 import { JourneyCard } from '@/components/StatusJourney'
 import { Button } from '@/components/ui/button'
+import { NativeSelect } from '@/components/ui/native-select'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { inboxLink } from '@/lib/attention'
 import { formatDateTime, formatRelative } from '@/lib/format'
@@ -149,13 +150,13 @@ function FilterSelect({
   return (
     <label className="flex items-center gap-2 text-sm text-text-2">
       <span>{label}</span>
-      <select
+      <NativeSelect
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 max-w-48 cursor-pointer rounded-full max-lg:h-11 border border-line bg-night-1 px-3 text-sm text-text hover:border-text-3 focus-visible:border-polaris focus-visible:outline-2 focus-visible:outline-polaris/40"
+        className="h-9 max-w-48 rounded-full bg-night-1 text-sm"
       >
         {children}
-      </select>
+      </NativeSelect>
     </label>
   )
 }

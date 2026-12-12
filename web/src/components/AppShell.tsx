@@ -302,7 +302,10 @@ function Frame({
         )}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* Clips what a page draws past its end (the 64 rem ambient layer behind a short page),
+          so the document never scrolls into empty space. `clip`, not `hidden`: no scroll
+          container, so the sticky bars keep sticking to the viewport. */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-clip">
         {/* One sticky stack, so the strips never overlap each other or the top bar. */}
         <div className="sticky top-0 z-40">
           {variant === 'member' && <MemberViewStrip />}

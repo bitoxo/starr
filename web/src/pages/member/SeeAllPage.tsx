@@ -22,6 +22,7 @@ import { ProviderLogo, ProviderSwitcher } from '@/components/ProviderSwitcher'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
+import { NativeSelect } from '@/components/ui/native-select'
 import { isBrowseCategory } from '@/components/shell/nav'
 import { defaultSort, gridFilters, isSeeAllList, listParams } from '@/lib/categoryPage'
 import { formatUpcomingDay } from '@/lib/format'
@@ -240,17 +241,17 @@ function SeeAllGrid({ category, list }: { category: DiscoverCategory; list: Page
           {filters.sort && (
             <label className="flex items-center gap-2 text-sm text-text-2">
               {t('category.grid.sort')}
-              <select
+              <NativeSelect
                 value={chosen.sort}
                 onChange={(e) => setSort(e.target.value as ListSort)}
-                className="h-9 cursor-pointer rounded-full border border-line bg-night-1 px-3 text-sm text-text max-lg:h-11"
+                className="h-9 rounded-full bg-night-1 text-sm"
               >
                 {SORTS.map((s) => (
                   <option key={s} value={s}>
                     {t(`category.grid.sortBy.${s}`)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
           <button
