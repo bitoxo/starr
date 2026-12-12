@@ -274,6 +274,7 @@ async fn search_finds_artists_and_albums() {
         );
         assert_eq!(res.body["items"][3]["secondaryTypes"], Value::Null);
         assert_eq!(res.body["next"], 2);
+        assert_eq!(res.body["unavailable"], json!([]));
         // Artists, albums and labels: three searches, once.
         assert_eq!(mb_requests(&m.mb).await.len(), mb_start + 3);
         assert_eq!(popularity_requests(&m.lb).await, 1);
@@ -826,6 +827,8 @@ async fn a_failing_music_catalog_does_not_hide_movie_results() {
         .collect();
     assert!(kinds.contains(&"movie"), "{kinds:?}");
     assert!(!kinds.contains(&"artist"), "{kinds:?}");
+    // Music could not be searched: said so, not shown as "nothing found".
+    assert_eq!(res.body["unavailable"], json!(["music"]));
     // Music alone: the failure shows, without a raw upstream error.
     let res = m.mia(get("/api/v1/search?query=x")).await;
     assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);

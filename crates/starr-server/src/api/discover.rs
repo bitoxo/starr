@@ -209,6 +209,17 @@ pub struct TitlePage {
     next: Option<u32>,
 }
 
+/// One page of search results; `next` is the page to ask for next, absent
+/// at the end. `unavailable` lists the categories whose catalog could not
+/// be searched while others answered (empty when every catalog answered).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchPage {
+    items: Vec<TitleCard>,
+    next: Option<u32>,
+    unavailable: Vec<CategoryDto>,
+}
+
 /// A season with the member's view of it.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1096,9 +1107,9 @@ fn interleave<T>(ranked: &mut [(u32, usize, Category, T)]) {
 #[utoipa::path(get, path = "/api/v1/search", tag = "discover",
     params(SearchParams),
     responses(
-        (status = 200, body = TitlePage, description = "Empty for blank text or without browsable categories"),
+        (status = 200, body = SearchPage, description = "Empty for blank text or without browsable categories; `unavailable` names the categories whose catalog failed while others answered"),
         (status = 422, body = ErrorBody, description = "`validation.page` (1 to 500), `validation.search_query`"),
-        (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`"),
+        (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`: every catalog failed"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -1107,42 +1118,46 @@ pub async fn search(
     MemberSession(session): MemberSession,
     State(state): State<AppState>,
     Query(params): Query<SearchParams>,
-) -> Result<Json<TitlePage>, ApiError> {
+) -> Result<Json<SearchPage>, ApiError> {
     let page = page_of(params.page)?;
     let text = params.query.trim();
     if text.chars().count() > SEARCH_MAX_CHARS {
         return Err(ApiError::Validation("validation.search_query"));
     }
     if text.is_empty() {
-        return Ok(Json(TitlePage {
+        return Ok(Json(SearchPage {
             items: Vec::new(),
             next: None,
+            unavailable: Vec::new(),
         }));
     }
     let member_id = session.subject.id;
     let mut found = Page::end();
-    // One search per catalog over the kinds it is the default for.
-    let mut by_catalog: BTreeMap<i64, Vec<MediaKind>> = BTreeMap::new();
+    // One search per catalog over the kinds it is the default for, and the
+    // categories it serves.
+    let mut by_catalog: BTreeMap<i64, (Vec<MediaKind>, Vec<Category>)> = BTreeMap::new();
     for c in member_categories(&state, member_id).await? {
         if let Some(catalog) = c.catalog {
-            by_catalog
-                .entry(catalog.instance_id)
-                .or_default()
-                .extend(catalog_kinds(c.category));
+            let (kinds, categories) = by_catalog.entry(catalog.instance_id).or_default();
+            kinds.extend(catalog_kinds(c.category));
+            categories.push(c.category);
         }
     }
     // The catalogs answer side by side (MusicBrainz is slow by budget), and
-    // one failing catalog does not hide the others' results: the search
-    // fails only when every catalog failed.
+    // one failing catalog does not hide the others' results: its
+    // categories are named as unavailable, and the search fails only when
+    // every catalog failed.
     let language = state.db.content_language().await?.code;
     let mut searches = tokio::task::JoinSet::new();
     let mut names = GenreNames::new();
     let mut failure = None;
-    for (index, (catalog_id, kinds)) in by_catalog.into_iter().enumerate() {
+    let mut unavailable = Vec::new();
+    for (index, (catalog_id, (kinds, categories))) in by_catalog.into_iter().enumerate() {
         let catalog = match open_catalog(&state, catalog_id).await {
             Ok(catalog) => catalog,
             Err(err) => {
                 failure.get_or_insert(err);
+                unavailable.extend(categories);
                 continue;
             }
         };
@@ -1156,19 +1171,20 @@ pub async fn search(
                 language,
             };
             let (result, genres) = tokio::join!(catalog.search(&query), genre_names(&catalog));
-            (index, result, genres)
+            (index, categories, result, genres)
         });
     }
     let mut results = Vec::new();
     while let Some(joined) = searches.join_next().await {
         match joined? {
-            (index, Ok(page), genres) => {
+            (index, _, Ok(page), genres) => {
                 names.extend(genres);
                 results.push((index, page));
             }
-            (_, Err(err), _) => {
+            (_, categories, Err(err), _) => {
                 let err = adapter_error(&err);
                 failure.get_or_insert(err);
+                unavailable.extend(categories);
             }
         }
     }
@@ -1183,9 +1199,12 @@ pub async fn search(
         found.items.extend(result.items);
         found.next = found.next.max(result.next);
     }
-    Ok(Json(TitlePage {
+    // In category order, whichever catalog failed first.
+    unavailable.sort_by_key(|c| Category::ALL.iter().position(|a| a == c));
+    Ok(Json(SearchPage {
         items: cards(&state, member_id, found.items, &names).await?,
         next: found.next,
+        unavailable: unavailable.into_iter().map(CategoryDto::from).collect(),
     }))
 }
 

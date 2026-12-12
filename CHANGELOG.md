@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Fixed
+- Search no longer looks empty when a catalog is down: if MusicBrainz (or TMDB) does not answer while the other catalogs do, the category's tab says "Music search is unavailable right now. Try again in a moment." with a retry instead of "No music for …", and "All" shows the same note beside the other results. A brief MusicBrainz overload (a 503 with a short pause) is waited out and asked once more before the search gives up. API: `GET /api/v1/search` returns `unavailable`, the categories whose catalog could not be searched; it still fails with `catalog.unavailable` when every catalog failed.
+
 ## 0.9.1 — 2026-12-12 · Polish
 
 ### Changed
