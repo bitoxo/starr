@@ -1130,3 +1130,6 @@ async fn imported_but_not_in_jellyfin_waits_for_the_library_and_refreshes_it_ear
 
 #[path = "removal_tests.rs"]
 mod removal;
+
+#[path = "late_albums_tests.rs"]
+mod late_albums;

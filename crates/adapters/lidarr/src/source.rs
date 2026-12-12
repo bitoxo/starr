@@ -192,6 +192,16 @@ fn album_scope(scope: &MonitorScope) -> Result<BTreeSet<Uuid>, AdapterError> {
     }
 }
 
+/// An HTTP 404 from an album write's other requests (an endpoint that is
+/// not there): not to be taken for an album Lidarr's metadata does not
+/// know, which Starr waits for.
+fn not_an_unknown_album(err: AdapterError) -> AdapterError {
+    match err {
+        AdapterError::NotFound(context) => AdapterError::Unknown(context),
+        other => other,
+    }
+}
+
 /// Whether a JSON id field names `mbid`.
 fn names(value: Option<&Value>, mbid: Uuid) -> bool {
     value
@@ -247,8 +257,26 @@ impl Lidarr {
             .ok_or_else(|| AdapterError::NotFound(format!("mbartist:{mbid} is not in Lidarr")))
     }
 
+    /// The artist as Lidarr has it during or after an album write. Gone by
+    /// then is not "not found": in an album add or extend that means only
+    /// "Lidarr's metadata does not know the album yet" (Starr waits for it).
+    async fn read_back(&self, mbid: Uuid) -> Result<InLidarr, AdapterError> {
+        self.find(mbid)
+            .await
+            .map_err(not_an_unknown_album)?
+            .ok_or_else(|| {
+                AdapterError::Unknown(format!(
+                    "mbartist:{mbid} is no longer in Lidarr after the write"
+                ))
+            })
+    }
+
     /// Lidarr's metadata for release group `release_group` of artist `mbid`
     /// (`GET /album/lookup?term=lidarr:<mbid>`), the body of an add.
+    /// [`AdapterError::NotFound`] when Lidarr's metadata does not know the
+    /// album (yet): the lookup answers 200 with an empty list (observed,
+    /// 3.1.6.5079). In album adds and extends this is the only "not found"
+    /// besides an absent artist in [`Source::extend_monitoring`].
     async fn album_metadata(
         &self,
         mbid: Uuid,
@@ -259,7 +287,8 @@ impl Lidarr {
             .get_json(&format!(
                 "api/v1/album/lookup?term=lidarr%3A{release_group}"
             ))
-            .await?;
+            .await
+            .map_err(not_an_unknown_album)?;
         let album = results
             .into_iter()
             .find(|r| names(r.get("foreignAlbumId"), release_group))
@@ -303,6 +332,7 @@ impl Lidarr {
                 &json!({ "albumIds": album_ids, "monitored": monitored }),
             )
             .await
+            .map_err(not_an_unknown_album)
     }
 
     async fn search(&self, album_ids: Vec<i64>) -> Result<(), AdapterError> {
@@ -312,7 +342,8 @@ impl Lidarr {
                 "api/v1/command",
                 &json!({ "name": "AlbumSearch", "albumIds": album_ids }),
             )
-            .await?;
+            .await
+            .map_err(not_an_unknown_album)?;
         Ok(())
     }
 
@@ -343,6 +374,12 @@ impl Lidarr {
             .copied()
             .filter(|&rg| found.album(rg).is_none())
             .collect();
+        // Read before writing: an album Lidarr's metadata does not know yet
+        // fails the call before anything is written.
+        let mut metadata = Vec::with_capacity(missing.len());
+        for &release_group in &missing {
+            metadata.push(self.album_metadata(mbid, release_group).await?);
+        }
         let mut written = false;
         if !switch_on.is_empty() {
             self.set_monitored(switch_on, true).await?;
@@ -350,11 +387,10 @@ impl Lidarr {
         }
         let artist_monitored = found.artist.monitored;
         let mut raw = Some(found.raw);
-        for &release_group in &missing {
-            let album = self.album_metadata(mbid, release_group).await?;
+        for album in metadata {
             let artist = match raw.take() {
                 Some(artist) => artist,
-                None => self.find_required(mbid).await?.raw,
+                None => self.read_back(mbid).await?.raw,
             };
             // Searched with the add: Lidarr searches a new album itself.
             self.post_album(album, artist, search && artist_monitored)
@@ -363,7 +399,7 @@ impl Lidarr {
         }
 
         let after = if written {
-            self.find_required(mbid).await?
+            self.read_back(mbid).await?
         } else {
             InLidarr {
                 artist: found.artist,
@@ -478,6 +514,12 @@ impl Source for Lidarr {
             return Err(AdapterError::Rejected("no album to add".to_owned()));
         };
         let mut album = self.album_metadata(mbid, first).await?;
+        // Read before writing: an album Lidarr's metadata does not know yet
+        // fails the add before the artist is created (the other albums are
+        // read again once the artist exists).
+        for release_group in rest.clone() {
+            self.album_metadata(mbid, release_group).await?;
+        }
         let Some(Value::Object(metadata)) = album.remove("artist") else {
             return Err(AdapterError::Unknown(format!(
                 "Lidarr's metadata for album {first} has no artist"
@@ -500,11 +542,11 @@ impl Source for Lidarr {
         // already list them (unmonitored) after its refresh.
         let rest: BTreeSet<Uuid> = rest.collect();
         if !rest.is_empty() {
-            let found = self.find_required(mbid).await?;
+            let found = self.read_back(mbid).await?;
             self.monitor(mbid, found, &rest, request.search).await?;
         }
         // The reply is not the result: read it back.
-        let item = self.find_required(mbid).await?.item(mbid);
+        let item = self.read_back(mbid).await?.item(mbid);
         let deviations = check_added(request, &item);
         Ok(AddOutcome::Added(WriteReport {
             item,

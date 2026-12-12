@@ -49,7 +49,7 @@ use super::catalog::{MediaKindDto, adapter_error, file_name, open_catalog};
 use super::common::{CategoryDto, OpenInLink, OverQuotaDto, audit, audit_session, open_in_links};
 use super::error::{ApiError, ErrorBody};
 use super::follows::follow_series;
-use super::journey::{JourneyDto, acquisition_journey, item_journey};
+use super::journey::{JourneyDto, acquisition_journey, item_journey, metadata_wait_day};
 use super::notifications;
 use super::privacy;
 use crate::AppState;
@@ -2157,6 +2157,9 @@ pub struct AcquisitionDto {
     submit_attempts: u32,
     /// Pending: the next submission attempt.
     next_attempt_at: Option<DateTime<Utc>>,
+    /// Pending: the day (from 1) of its wait for the source's metadata to
+    /// know the album; tried again daily, failed after 30 days.
+    metadata_wait_day: Option<u32>,
     submitted_at: Option<DateTime<Utc>>,
     available_at: Option<DateTime<Utc>>,
     synced_at: Option<DateTime<Utc>>,
@@ -2218,6 +2221,7 @@ impl AcquisitionDto {
             last_error: a.last_error,
             submit_attempts: a.submit_attempts,
             next_attempt_at: a.next_attempt_at,
+            metadata_wait_day: metadata_wait_day(a.metadata_wait_since),
             submitted_at: a.submitted_at,
             available_at: a.available_at,
             synced_at: a.synced_at,
@@ -2435,6 +2439,7 @@ mod tests {
                 submitted_at: None,
                 available_at: None,
                 stage_since: None,
+                metadata_wait_since: None,
             }),
             over_quota: None,
         }

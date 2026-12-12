@@ -3027,6 +3027,12 @@ export interface components {
       /** @description The readable reason of the last failure, from the source. */
       lastError?: string | null
       /**
+       * Format: int32
+       * @description Pending: the day (from 1) of its wait for the source's metadata to
+       *     know the album; tried again daily, failed after 30 days.
+       */
+      metadataWaitDay?: number | null
+      /**
        * Format: date-time
        * @description Pending: the next submission attempt.
        */
@@ -4232,6 +4238,7 @@ export interface components {
       | 'stuck_at_import'
       | 'partly_ready'
       | 'request_again'
+      | 'awaiting_metadata'
     /** @description One point of a status journey. */
     JourneyStepDto: {
       /** @description Admins only: who approved, declined, cancelled or revoked. */
@@ -4254,6 +4261,11 @@ export interface components {
       progress?: number | null
       status: components['schemas']['JourneyStepStatus']
       step: components['schemas']['JourneyStepKind']
+      /**
+       * Format: int32
+       * @description With note `awaiting_metadata`: the day of the wait, from 1.
+       */
+      waitDay?: number | null
     }
     /**
      * @description One point of a status journey. `getting_it` stands for searching,

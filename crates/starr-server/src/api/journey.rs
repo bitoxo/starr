@@ -65,6 +65,7 @@ from_core!(
     /// A sentence shown with a step.
     JourneyNote from Note {
         ByFollow, CanWithdraw, AdminTold, StuckAtImport, PartlyReady, RequestAgain,
+        AwaitingMetadata,
     }
 );
 
@@ -84,6 +85,8 @@ pub struct JourneyStepDto {
     detail: Option<String>,
     /// Admins only: who approved, declined, cancelled or revoked.
     actor: Option<String>,
+    /// With note `awaiting_metadata`: the day of the wait, from 1.
+    wait_day: Option<u32>,
 }
 
 /// The steps behind a status chip, left to right.
@@ -118,6 +121,7 @@ impl From<JourneyStep> for JourneyStepDto {
             note: s.note.map(Into::into),
             detail: s.detail,
             actor: s.actor,
+            wait_day: s.wait_day,
         }
     }
 }
@@ -130,6 +134,15 @@ impl From<Journey> for JourneyDto {
             library: j.library,
         }
     }
+}
+
+/// Today's day of a wait for the source's metadata that began at `since`.
+pub(crate) fn metadata_wait_day(since: Option<DateTime<Utc>>) -> Option<u32> {
+    // The last try is on the last day; a late run never reads past it.
+    since.map(|since| {
+        starr_core::requests::metadata_wait_day(since, Utc::now())
+            .min(starr_core::requests::METADATA_WAIT_DAYS)
+    })
 }
 
 /// Whether the request was made by the member's follow (its first event).
@@ -206,6 +219,7 @@ pub(crate) fn item_journey(
             submitted_at: a.submitted_at,
             available_at: a.available_at,
             stage_since: a.stage_since,
+            metadata_wait_day: metadata_wait_day(a.metadata_wait_since),
         }),
         source: acquisition.and_then(|a| a.service_name.as_deref()),
         library: acquisition.and_then(|a| a.library_name.as_deref()),
@@ -230,6 +244,7 @@ pub(crate) fn acquisition_journey(a: &AcquisitionRecord) -> JourneyDto {
             submitted_at: a.submitted_at,
             available_at: a.available_at,
             stage_since: a.stage_since,
+            metadata_wait_day: metadata_wait_day(a.metadata_wait_since),
         }),
         source: a.service_name.as_deref(),
         library: a.library_name.as_deref(),

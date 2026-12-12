@@ -553,6 +553,9 @@ pub(crate) async fn submit_title(
         return Ok(());
     };
     let now = Utc::now();
+    // The error came from the write itself (add or extend), where "not
+    // found" for an album means its source's metadata does not know it yet.
+    let mut from_write = false;
     // Taxonomy code, reason, and the adapter error deciding on a retry
     // (`None`: a Starr-side problem an admin has to fix).
     let (code, reason, error): (&str, String, Option<AdapterError>) = 'write: {
@@ -624,22 +627,88 @@ pub(crate) async fn submit_title(
                 record_written(ctx, &conn.name, group, &report, before.as_ref(), tally).await?;
                 return Ok(());
             }
-            Err(err) => (err.code(), err.to_string(), Some(err)),
+            Err(err) => {
+                from_write = true;
+                (err.code(), err.to_string(), Some(err))
+            }
         }
     };
+    record_failures(
+        ctx,
+        openers,
+        group,
+        (code, &reason, error.as_ref()),
+        from_write,
+        now,
+        tally,
+    )
+    .await
+}
+
+/// Record the failed submission of `group` with its code, reason and the
+/// adapter error deciding on a retry (albums of one artist that an unknown
+/// album failed are submitted again one by one instead); `from_write`: the
+/// error came from the write itself (add or extend), not the lookup.
+async fn record_failures(
+    ctx: &JobContext,
+    openers: Openers<'_>,
+    group: &[SubmitUnit],
+    (code, reason, error): (&str, &str, Option<&AdapterError>),
+    from_write: bool,
+    now: DateTime<Utc>,
+    tally: &mut Tally,
+) -> Result<(), JobError> {
+    let Some(first) = group.first() else {
+        return Ok(());
+    };
+    // Albums of one artist go out together and fail together: when one is
+    // unknown to the source's metadata, each goes alone, so only that one
+    // waits and the others are not held back.
+    if from_write
+        && group.len() > 1
+        && matches!(error, Some(AdapterError::NotFound(_)))
+        && matches!(first.keys().unit(), Some(UnitId::ReleaseGroup(_)))
+    {
+        for unit in group {
+            Box::pin(submit_title(
+                ctx,
+                openers,
+                std::slice::from_ref(unit),
+                tally,
+            ))
+            .await?;
+        }
+        return Ok(());
+    }
     tracing::warn!(
         title = %first.log_title(),
         code,
-        reason = %LogTitle::new(first.category, &reason),
+        reason = %LogTitle::new(first.category, reason),
         "submission failed"
     );
     for unit in group {
+        // "Not found" counts only from the write; a transient failure of
+        // the lookup during a wait keeps the wait going too.
+        let waiting = |err: &AdapterError| {
+            from_write
+                || (unit.metadata_wait_since.is_some()
+                    && matches!(
+                        err,
+                        AdapterError::Transient(_) | AdapterError::Throttled { .. }
+                    ))
+        };
+        let wait = error.filter(|err| waiting(err)).and_then(|err| {
+            rules::metadata_wait(err, unit.keys().unit(), unit.metadata_wait_since, now)
+        });
+        if let Some(wait) = wait {
+            record_wait(ctx, unit, (code, reason), wait, now, tally).await?;
+            continue;
+        }
         let retry_at = error
-            .as_ref()
             .and_then(|err| rules::resubmit_after(err, unit.attempts + 1))
             .map(|delay| now + delay);
         ctx.db
-            .record_submit_failure(unit.acquisition_id, code, &reason, retry_at, SUBMIT, now)
+            .record_submit_failure(unit.acquisition_id, code, reason, retry_at, SUBMIT, now)
             .await?;
         if retry_at.is_some() {
             tally.retrying += 1;
@@ -648,9 +717,36 @@ pub(crate) async fn submit_title(
             unit.target(),
             ItemOutcome::Failed,
             Some(code),
-            unit.report_detail(&reason),
+            unit.report_detail(reason),
         );
     }
+    Ok(())
+}
+
+/// Unit `unit` waits for its source's metadata to know the album (failed
+/// with `code` and `reason`): due again at `wait.retry_at`. Waiting is not
+/// a failure (yet): the run stays quiet about it.
+async fn record_wait(
+    ctx: &JobContext,
+    unit: &SubmitUnit,
+    (code, reason): (&str, &str),
+    wait: rules::MetadataWait,
+    now: DateTime<Utc>,
+    tally: &mut Tally,
+) -> Result<(), JobError> {
+    ctx.db
+        .record_metadata_wait(unit.acquisition_id, code, reason, wait, SUBMIT, now)
+        .await?;
+    let day = rules::metadata_wait_day(wait.since, now);
+    tally.push(
+        unit.target(),
+        ItemOutcome::Skipped,
+        Some(code),
+        unit.report_detail(&format!(
+            "waiting for the source's metadata (day {day} of {}): {reason}",
+            rules::METADATA_WAIT_DAYS
+        )),
+    );
     Ok(())
 }
 
@@ -1149,8 +1245,17 @@ pub(crate) async fn submit(ctx: &JobContext, openers: Openers<'_>) -> Result<Rep
             break;
         }
         let mut sorted = due;
-        sorted.sort_by_key(|u| (u.service_instance_id, u.title_item_id));
-        for group in groups(sorted, |u| (u.service_instance_id, u.title_item_id)) {
+        // One write per title; an album waiting for its source's metadata
+        // goes alone, so it holds back no other album of its artist.
+        let title = |u: &SubmitUnit| {
+            (
+                u.service_instance_id,
+                u.title_item_id,
+                u.metadata_wait_since.map(|_| u.acquisition_id),
+            )
+        };
+        sorted.sort_by_key(title);
+        for group in groups(sorted, title) {
             if ctx.cancel.is_cancelled() {
                 return Err(JobError::Cancelled);
             }

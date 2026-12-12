@@ -1083,6 +1083,13 @@ function AcquisitionNote({ acquisition }: { acquisition: Acquisition }) {
   if (acquisition.state === 'failed' && acquisition.lastError) {
     return <span className="line-clamp-2 text-bad">{acquisition.lastError}</span>
   }
+  if (acquisition.state === 'pending' && acquisition.metadataWaitDay != null) {
+    return (
+      <span className="line-clamp-2 text-text-2">
+        {t('acquisitions.awaitingMetadata', { name: source, day: acquisition.metadataWaitDay })}
+      </span>
+    )
+  }
   if (acquisition.state === 'pending' && acquisition.lastError && acquisition.nextAttemptAt) {
     return (
       <span className="line-clamp-2 text-warn">

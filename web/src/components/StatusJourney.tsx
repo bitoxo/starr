@@ -545,11 +545,18 @@ function Now({
     sentence = admin ? t('journey.adminExplain.held', names) : null
   } else if (step.step === 'getting_it' || step.step === 'requested') {
     sentence = null
+  } else if (step.note === 'awaiting_metadata') {
+    sentence = t(`journey.${ns}.awaiting_metadata`, { ...names, day: step.waitDay ?? 1 })
   } else {
     sentence = t(`journey.${ns}.${step.step}`, names)
   }
   const note =
-    step.note && step.note !== 'by_follow' && step.note !== 'partly_ready' ? step.note : null
+    step.note &&
+    step.note !== 'by_follow' &&
+    step.note !== 'partly_ready' &&
+    step.note !== 'awaiting_metadata'
+      ? step.note
+      : null
   return (
     <div className="flex flex-col gap-1 text-sm text-text-2">
       {sentence && <p>{sentence}</p>}
