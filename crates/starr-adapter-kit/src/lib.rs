@@ -215,7 +215,9 @@ pub struct ClientOptions {
     /// process's share in split mode).
     pub rate_limit: RateLimit,
     /// The service answers overload with 503 instead of 429 (`MusicBrainz`):
-    /// a 503 is [`AdapterError::Throttled`] and pauses every caller.
+    /// a 503 is [`AdapterError::Throttled`] and pauses every caller. A GET
+    /// whose pause is at most half of [`Self::max_wait`] waits it out and
+    /// is retried once (so such a request can take about twice as long).
     pub unavailable_is_throttle: bool,
     /// Longest a request waits for the limiter before failing as
     /// [`AdapterError::Throttled`], so requests do not pile up behind a
@@ -1369,8 +1371,11 @@ impl ServiceClient {
         // the path, which can carry a title's key, nor foreign text).
         let log_path = self.log_path(path);
         // A 429 seen by anyone pauses everyone; fail fast and let the job
-        // layer decide when to come back.
-        if let Some(remaining) = self.throttle_remaining() {
+        // layer decide when to come back. A retry after a brief 503 has
+        // waited out its own pause and goes once, whoever paused since.
+        if !extra.retried
+            && let Some(remaining) = self.throttle_remaining()
+        {
             return Err(AdapterError::Throttled {
                 retry_after: Some(remaining),
             });
@@ -1394,6 +1399,7 @@ impl ServiceClient {
             builder = builder.header(ACCEPT, accept);
         }
         let started = Instant::now();
+        let had_body = body.is_some();
         if let Some(body) = body {
             builder = builder.header(CONTENT_TYPE, "application/json").body(body);
         }
@@ -1405,20 +1411,9 @@ impl ServiceClient {
         let status = response.status();
         let headers = response.headers().clone();
         let answered = response.url().clone();
-        let mut body = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|err| {
-            let detail = self.inner.redactor.redact(&describe(&err));
-            tracing::warn!(service, %method, path = log_path, %status, detail = %self.log_text(&detail), "reading response failed");
-            AdapterError::Transient(detail)
-        })? {
-            if body.len() + chunk.len() > max_body {
-                tracing::warn!(service, %method, path = log_path, max_body, "response body too large");
-                return Err(AdapterError::Rejected(format!(
-                    "{method} {log_path}: response larger than {max_body} bytes"
-                )));
-            }
-            body.extend_from_slice(&chunk);
-        }
+        let body = self
+            .read_body(&mut response, &method, log_path, max_body)
+            .await?;
         tracing::debug!(service, %method, path = log_path, status = status.as_u16(), elapsed_ms = started.elapsed().as_millis(), "service request");
 
         if status.is_success() {
@@ -1452,16 +1447,40 @@ impl ServiceClient {
             return Err(AdapterError::NotFound(context));
         }
         let mut err = self.classify(status, &headers, &context);
-        // A permanent rejection carries the service's reason (validation
-        // messages), so admins see why without digging in logs.
-        // Validation messages of the Servarr family are extracted from the
-        // JSON body; other bodies are kept as a (redacted) snippet.
-        if let AdapterError::Rejected(detail) = &mut err
-            && status.is_client_error()
-            && !extra.sensitive
+        if status.is_client_error() && !extra.sensitive {
+            self.add_reason(&mut err, &body, &snippet);
+        }
+        if let AdapterError::Throttled { retry_after } = &err {
+            let pause = retry_after.unwrap_or(DEFAULT_THROTTLE);
+            self.throttle_for(pause);
+            if status == StatusCode::SERVICE_UNAVAILABLE
+                && self.retries_busy(&method, had_body, extra, pause)
+            {
+                tracing::debug!(service, path = log_path, "busy; retrying once");
+                tokio::time::sleep(pause).await;
+                let extra = Extra {
+                    retried: true,
+                    ..extra
+                };
+                return Box::pin(
+                    self.request_with(method, path, query, None, accept, max_body, extra),
+                )
+                .await;
+            }
+        }
+        Err(err)
+    }
+
+    /// A permanent rejection carries the service's reason (validation
+    /// messages), so admins see why without digging in logs. Validation
+    /// messages of the Servarr family are extracted from the JSON body;
+    /// other bodies are kept as a (redacted) snippet. Never for private
+    /// content.
+    fn add_reason(&self, err: &mut AdapterError, body: &[u8], snippet: &str) {
+        if let AdapterError::Rejected(detail) = err
             && !self.inner.private_content
         {
-            let reason = match servarr::error_messages(&body) {
+            let reason = match servarr::error_messages(body) {
                 Some(messages) => self.snippet(messages.as_bytes()),
                 None => snippet.trim().to_owned(),
             };
@@ -1470,10 +1489,46 @@ impl ServiceClient {
                 detail.push_str(&reason);
             }
         }
-        if let AdapterError::Throttled { retry_after } = &err {
-            self.throttle_for(retry_after.unwrap_or(DEFAULT_THROTTLE));
+    }
+
+    /// Whether a request refused with 503 by a service that means "slow
+    /// down" by it (`MusicBrainz` when busy) waits the `pause` out and asks
+    /// once more: a read without a body, not yet retried, with a pause of
+    /// at most half the client's longest wait (a short `Retry-After`, or
+    /// none), so a busy service is not waited on at length.
+    fn retries_busy(&self, method: &Method, had_body: bool, extra: Extra, pause: Duration) -> bool {
+        self.inner.unavailable_is_throttle
+            && *method == Method::GET
+            && !had_body
+            && !extra.retried
+            && self.inner.max_wait.is_some_and(|wait| pause <= wait / 2)
+    }
+
+    /// The response body, at most `max_body` bytes.
+    async fn read_body(
+        &self,
+        response: &mut reqwest::Response,
+        method: &Method,
+        log_path: &str,
+        max_body: usize,
+    ) -> Result<Vec<u8>, AdapterError> {
+        let service = self.inner.service;
+        let status = response.status();
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|err| {
+            let detail = self.inner.redactor.redact(&describe(&err));
+            tracing::warn!(service, %method, path = log_path, %status, detail = %self.log_text(&detail), "reading response failed");
+            AdapterError::Transient(detail)
+        })? {
+            if body.len() + chunk.len() > max_body {
+                tracing::warn!(service, %method, path = log_path, max_body, "response body too large");
+                return Err(AdapterError::Rejected(format!(
+                    "{method} {log_path}: response larger than {max_body} bytes"
+                )));
+            }
+            body.extend_from_slice(&chunk);
         }
-        Err(err)
+        Ok(body)
     }
 }
 
@@ -1578,6 +1633,8 @@ struct Extra {
     /// Sent without waiting for the limiter (a redirect hop to another
     /// host, which this client's budget does not cover).
     unmetered: bool,
+    /// The retry after a brief 503; no further one.
+    retried: bool,
 }
 
 /// A successful response before decoding.

@@ -455,7 +455,8 @@ mod tests {
         );
         assert!(is_missing(&cache, "250", A).unwrap());
         assert!(is_missing(&cache, "500", A).unwrap());
-        assert_eq!(caa.received_requests().await.unwrap().len(), 3);
+        // A, A, and B asked twice: a brief 503 is retried once.
+        assert_eq!(caa.received_requests().await.unwrap().len(), 4);
     }
 
     /// Other failures (here an answer that is no image) count as failed,

@@ -727,3 +727,116 @@ async fn a_panicking_refresh_frees_its_key() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
+
+/// A client that treats 503 as "slow down" and waits at most `max_wait`.
+fn bounded(uri: &str, unavailable_is_throttle: bool, max_wait: Duration) -> ServiceClient {
+    ServiceClient::with_options(
+        &DESCRIPTOR,
+        Endpoint {
+            base_url: Url::parse(uri).unwrap(),
+            auth: AuthScheme::None,
+            credential: SecretString::from(String::new()),
+        },
+        ClientOptions {
+            rate_limit: DESCRIPTOR.budgets.rate_limit,
+            unavailable_is_throttle,
+            max_wait: Some(max_wait),
+            private_content: false,
+        },
+    )
+    .unwrap()
+}
+
+/// A read that earns a 503 with a pause shorter than the client's longest
+/// wait (`MusicBrainz` when busy) waits the pause out and asks once more,
+/// so a brief overload does not fail the page. Once only: a second 503
+/// fails as throttled.
+#[tokio::test]
+async fn a_503_with_a_short_pause_is_retried_once() {
+    let server = MockServer::start().await;
+    Mock::given(path("/blip"))
+        .respond_with(ResponseTemplate::new(503).insert_header("retry-after", "1"))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/blip"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("{}"))
+        .mount(&server)
+        .await;
+    Mock::given(path("/down"))
+        .respond_with(ResponseTemplate::new(503).insert_header("retry-after", "1"))
+        .mount(&server)
+        .await;
+    let client = bounded(&server.uri(), true, Duration::from_secs(5));
+    let started = std::time::Instant::now();
+    let value: serde_json::Value = client.get_json("blip").await.unwrap();
+    assert_eq!(value, serde_json::json!({}));
+    assert!(started.elapsed() >= Duration::from_secs(1));
+    assert_eq!(server.received_requests().await.unwrap().len(), 2);
+    assert_eq!(
+        client.get_json::<serde_json::Value>("down").await,
+        Err(AdapterError::Throttled {
+            retry_after: Some(Duration::from_secs(1))
+        })
+    );
+    assert_eq!(server.received_requests().await.unwrap().len(), 4);
+}
+
+/// No retry where the pause is longer than the client waits, where 503 is
+/// not "slow down", or for a write.
+#[tokio::test]
+async fn a_503_is_not_retried_for_a_long_pause_a_plain_service_or_a_write() {
+    let server = MockServer::start().await;
+    Mock::given(path("/busy"))
+        .respond_with(ResponseTemplate::new(503).insert_header("retry-after", "30"))
+        .mount(&server)
+        .await;
+    Mock::given(path("/blip"))
+        .respond_with(ResponseTemplate::new(503).insert_header("retry-after", "1"))
+        .mount(&server)
+        .await;
+    let strict = bounded(&server.uri(), true, Duration::from_secs(5));
+    assert_eq!(
+        strict.get_json::<serde_json::Value>("busy").await,
+        Err(AdapterError::Throttled {
+            retry_after: Some(Duration::from_secs(30))
+        })
+    );
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    let plain = bounded(&server.uri(), false, Duration::from_secs(5));
+    assert!(matches!(
+        plain.get_json::<serde_json::Value>("blip").await,
+        Err(AdapterError::Transient(_))
+    ));
+    assert_eq!(server.received_requests().await.unwrap().len(), 2);
+    let writer = bounded(&server.uri(), true, Duration::from_secs(5));
+    assert!(matches!(
+        writer
+            .post_json::<_, serde_json::Value>("blip", &serde_json::json!({}))
+            .await,
+        Err(AdapterError::Throttled { .. })
+    ));
+    assert_eq!(server.received_requests().await.unwrap().len(), 3);
+}
+
+/// `MusicBrainz` usually sends its 503 without `Retry-After`: the short
+/// default pause is waited out and the read asked once more.
+#[tokio::test]
+async fn a_503_without_retry_after_is_retried_once_where_the_client_waits() {
+    let server = MockServer::start().await;
+    Mock::given(path("/blip"))
+        .respond_with(ResponseTemplate::new(503))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/blip"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("{}"))
+        .mount(&server)
+        .await;
+    let client = bounded(&server.uri(), true, Duration::from_secs(10));
+    let value: serde_json::Value = client.get_json("blip").await.unwrap();
+    assert_eq!(value, serde_json::json!({}));
+    assert_eq!(server.received_requests().await.unwrap().len(), 2);
+}

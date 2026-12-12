@@ -41,12 +41,12 @@ const RESULTS = [
   card('album', 'a', 'Harbor Songs', 2022),
 ]
 
-function serve(items: TitleCard[] = RESULTS) {
+function serve(items: TitleCard[] = RESULTS, unavailable: string[] = []) {
   api.GET.mockImplementation((path: string) =>
     Promise.resolve(
       path === '/api/v1/discover'
         ? ok([category('movies'), category('series'), category('music')])
-        : ok({ items, next: null }),
+        : ok({ items, next: null, unavailable }),
     ),
   )
 }
@@ -142,6 +142,45 @@ describe('Search', () => {
     renderAt('/search?q=zzz')
     expect(await screen.findByText('No matches')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Back to Discover' }).getAttribute('href')).toBe('/')
+  })
+
+  it('says music could not be searched instead of finding no music', async () => {
+    serve([card('movie', '1', 'Harbor Lights', 2001)], ['music'])
+    renderAt('/search?q=harbor&category=music')
+    const error = await screen.findByRole('alert')
+    expect(error.textContent).toContain(
+      'Music search is unavailable right now. Try again in a moment.',
+    )
+    expect(screen.queryByText('No music for “harbor”')).toBeNull()
+    const searches = () => api.GET.mock.calls.filter(([path]) => path === '/api/v1/search').length
+    const before = searches()
+    fireEvent.click(within(error).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(searches()).toBe(before + 1))
+  })
+
+  it('notes in "All" which category could not be searched, beside the results', async () => {
+    serve([card('movie', '1', 'Harbor Lights', 2001)], ['music'])
+    renderAt('/search?q=harbor')
+    expect(await screen.findByRole('button', { name: /Harbor Lights/ })).toBeTruthy()
+    expect(
+      screen.getByText('Music search is unavailable right now. Try again in a moment.'),
+    ).toBeTruthy()
+  })
+
+  it("keeps a failed category out of another category's view", async () => {
+    serve([card('movie', '1', 'Harbor Lights', 2001)], ['music'])
+    renderAt('/search?q=harbor&category=movies')
+    expect(await screen.findByRole('button', { name: /Harbor Lights/ })).toBeTruthy()
+    expect(screen.queryByText(/Music search is unavailable/)).toBeNull()
+  })
+
+  it('does not claim "No matches" while a category could not be searched', async () => {
+    serve([], ['music'])
+    renderAt('/search?q=harbor')
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Music search is unavailable right now.',
+    )
+    expect(screen.queryByText('No matches')).toBeNull()
   })
 
   it('offers the categories to browse before anything is typed', async () => {
