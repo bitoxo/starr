@@ -633,6 +633,34 @@ pub(crate) async fn submit_title(
             }
         }
     };
+    record_failures(
+        ctx,
+        openers,
+        group,
+        (code, &reason, error.as_ref()),
+        from_write,
+        now,
+        tally,
+    )
+    .await
+}
+
+/// Record the failed submission of `group` with its code, reason and the
+/// adapter error deciding on a retry (albums of one artist that an unknown
+/// album failed are submitted again one by one instead); `from_write`: the
+/// error came from the write itself (add or extend), not the lookup.
+async fn record_failures(
+    ctx: &JobContext,
+    openers: Openers<'_>,
+    group: &[SubmitUnit],
+    (code, reason, error): (&str, &str, Option<&AdapterError>),
+    from_write: bool,
+    now: DateTime<Utc>,
+    tally: &mut Tally,
+) -> Result<(), JobError> {
+    let Some(first) = group.first() else {
+        return Ok(());
+    };
     // Albums of one artist go out together and fail together: when one is
     // unknown to the source's metadata, each goes alone, so only that one
     // waits and the others are not held back.
@@ -655,31 +683,9 @@ pub(crate) async fn submit_title(
     tracing::warn!(
         title = %first.log_title(),
         code,
-        reason = %LogTitle::new(first.category, &reason),
+        reason = %LogTitle::new(first.category, reason),
         "submission failed"
     );
-    record_failures(
-        ctx,
-        group,
-        (code, &reason, error.as_ref()),
-        from_write,
-        now,
-        tally,
-    )
-    .await
-}
-
-/// Record the failed submission of `group` with its code, reason and the
-/// adapter error deciding on a retry; `from_write`: the error came from the
-/// write itself (add or extend), not the lookup before it.
-async fn record_failures(
-    ctx: &JobContext,
-    group: &[SubmitUnit],
-    (code, reason, error): (&str, &str, Option<&AdapterError>),
-    from_write: bool,
-    now: DateTime<Utc>,
-    tally: &mut Tally,
-) -> Result<(), JobError> {
     for unit in group {
         // "Not found" counts only from the write; a transient failure of
         // the lookup during a wait keeps the wait going too.
