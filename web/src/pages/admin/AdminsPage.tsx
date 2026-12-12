@@ -63,12 +63,12 @@ export default function AdminsPage() {
           <span className="font-medium text-text">
             {admin.displayName}
             {admin.current && (
-              <span className="type-data ml-2 rounded-full border border-line px-2 py-0.5 text-xs text-text-2">
+              <span className="ml-2 rounded-full border border-line px-2 py-0.5 text-xs text-text-2">
                 {t('admins.you')}
               </span>
             )}
           </span>
-          <span className="type-data text-sm text-text-3">{admin.username}</span>
+          <span className="text-sm text-text-3">{admin.username}</span>
         </span>
       ),
     },

@@ -961,7 +961,7 @@ function ConflictActions({
               />
               <span>
                 {t('inbox.conflict.link', { username: c.username })}{' '}
-                <span className="type-data text-text-2">{c.remoteName ?? remoteId}</span>
+                <span className="text-text-2">{c.remoteName ?? remoteId}</span>
               </span>
             </label>
             <label className="flex cursor-pointer items-center gap-2.5">

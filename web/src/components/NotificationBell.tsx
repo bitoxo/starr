@@ -222,10 +222,7 @@ function AdminBellList({ onNavigate }: { onNavigate: () => void }) {
           )}
           {earlier.length > 0 && (
             <>
-              <h3
-                id={earlierId}
-                className="type-data px-4 pt-3 pb-1 text-xs tracking-wide text-text-3 uppercase"
-              >
+              <h3 id={earlierId} className="type-label px-4 pt-3 pb-1 text-xs text-text-3">
                 {t('notifications.earlier')}
               </h3>
               <ul aria-labelledby={earlierId}>

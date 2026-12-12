@@ -1,11 +1,11 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
-/* Fonts are bundled (no font host at runtime). Axes: Bricolage wght+wdth+opsz,
-   Instrument Sans wght+wdth, Geist Mono wght. */
+/* Fonts are bundled (no font host at runtime). Two faces: Bricolage (display; axes
+   wght+wdth+opsz) and Instrument Sans (everything else, data included; axes wght+wdth).
+   There is no monospace face: numbers align through tabular figures (`type-data`). */
 @import '@fontsource-variable/bricolage-grotesque/standard.css';
 @import '@fontsource-variable/instrument-sans/wdth.css';
-@import '@fontsource-variable/geist-mono/index.css';
 
 /* Design tokens: "Nachtaufnahme", source of truth is docs/design/README.md.
    The default Tailwind palette is removed so only these tokens can be used. */
@@ -41,7 +41,8 @@
 
   --font-display: 'Bricolage Grotesque Variable', sans-serif;
   --font-sans: 'Instrument Sans Variable', sans-serif;
-  --font-mono: 'Geist Mono Variable', monospace;
+  /* No monospace face: drop Tailwind's default so `font-mono` does not exist. */
+  --font-mono: initial;
 
   /* Type scale (px): 12 · 13 · 15 · 18 · 21 · 28 · 40 · 52 */
   --text-xs: 0.75rem;
@@ -111,6 +112,14 @@
     outline-color: var(--color-polaris);
   }
 
+  /* Preflight gives code, kbd, samp and pre the system monospace stack; Starr has none. */
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: inherit;
+  }
+
   ::selection {
     background-color: color-mix(in oklab, var(--color-polaris) 35%, transparent);
   }
@@ -147,10 +156,24 @@
   letter-spacing: -0.035em;
 }
 
-/* Meta and data: Geist Mono with tabular numbers. */
+/* Numbers that line up (tables, lengths, counters, dates in lists): the surrounding
+   Instrument Sans with tabular figures. Words, names and URLs do not need it. */
 @utility type-data {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Uppercase labels: table heads, `dt`, small section headings, sidebar groups. */
+@utility type-label {
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Codes read or typed character by character (setup token, TOTP key, recovery codes):
+   tabular figures and open tracking, so characters stay apart without a monospace face. */
+@utility type-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
 }
 
 /* Chip: tinted background (16 %), text 82 % toward white, colour from --chip. */

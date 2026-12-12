@@ -273,7 +273,7 @@ function StudioLink({ studio }: { studio: PrivateRef }) {
         <EntityShape kind="studio" image={studio.image} name={studio.name} compact />
       </span>
       <span className="flex min-w-0 flex-col">
-        <span aria-hidden className="type-data text-xs text-text-3">
+        <span aria-hidden className="text-xs text-text-3">
           {t('private.studio')}
         </span>
         <span className="truncate text-base font-semibold text-text group-hover:underline group-hover:underline-offset-4">
@@ -290,7 +290,7 @@ function Performers({ performers }: { performers: PrivateRef[] }) {
   const id = useId()
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2.5">
-      <h2 id={id} className="type-data text-xs text-text-3">
+      <h2 id={id} className="text-xs text-text-3">
         {t('private.performers')}
       </h2>
       <ul className="flex flex-wrap gap-x-5 gap-y-3">

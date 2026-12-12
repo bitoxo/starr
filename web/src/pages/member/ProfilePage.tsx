@@ -113,7 +113,7 @@ export function ProfileAccount() {
       <Panel title={t('profile.account')} description={t('profile.accountDescription')}>
         <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-base">
           <dt className="text-text-3">{t('profile.username')}</dt>
-          <dd className="type-data text-text">{profile.data.username}</dd>
+          <dd className="text-text">{profile.data.username}</dd>
           {profile.data.email && (
             <>
               <dt className="text-text-3">{t('profile.email')}</dt>
@@ -220,11 +220,11 @@ export function ProfilePreferences() {
           </p>
           <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm text-text-2">
             <dt>
-              <kbd className="type-data rounded-[4px] border border-line px-1.5 text-text">[</kbd>
+              <kbd className="rounded-[4px] border border-line px-1.5 text-text">[</kbd>
             </dt>
             <dd>{t('profile.preferences.keySidebar')}</dd>
             <dt>
-              <kbd className="type-data rounded-[4px] border border-line px-1.5 text-text">/</kbd>
+              <kbd className="rounded-[4px] border border-line px-1.5 text-text">/</kbd>
             </dt>
             <dd>{t('profile.preferences.keySearch')}</dd>
           </dl>

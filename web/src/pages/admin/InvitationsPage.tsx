@@ -97,7 +97,7 @@ export default function InvitationsPage() {
       cell: (i) => (
         <div className="flex flex-col leading-tight">
           <span className="text-text">{label(i)}</span>
-          <span className="type-data text-sm text-text-3">
+          <span className="text-sm text-text-3">
             {i.usedBy
               ? t('invitations.usedBy', { name: i.usedBy })
               : [

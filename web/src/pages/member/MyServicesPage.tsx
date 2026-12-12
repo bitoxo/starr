@@ -173,14 +173,14 @@ function ServiceCard({ service, onSwitch }: { service: MyService; onSwitch: () =
                     href={href}
                     target="_blank"
                     rel="noreferrer"
-                    className="type-data inline-flex min-h-6 items-center gap-1.5 break-all text-text underline-offset-4 hover:underline max-lg:min-h-11"
+                    className="inline-flex min-h-6 items-center gap-1.5 break-all text-text underline-offset-4 hover:underline max-lg:min-h-11"
                   >
                     {service.serverAddress}
                     <ExternalLinkIcon aria-hidden className="size-3.5 shrink-0 text-text-3" />
                     <span className="sr-only">{t('services.opensInNewTab')}</span>
                   </a>
                 ) : (
-                  <span className="type-data break-all text-text">{service.serverAddress}</span>
+                  <span className="break-all text-text">{service.serverAddress}</span>
                 )}
                 <CopyButton
                   value={service.serverAddress}
@@ -195,7 +195,7 @@ function ServiceCard({ service, onSwitch }: { service: MyService; onSwitch: () =
             <>
               <dt className="text-text-3">{t('services.usernameThere')}</dt>
               <dd className="flex min-w-0 flex-wrap items-center gap-x-1">
-                <span className="type-data text-text">{service.username}</span>
+                <span className="text-text">{service.username}</span>
                 <CopyButton
                   value={service.username}
                   label={t('services.copyUsername', { name: service.name })}

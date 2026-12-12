@@ -270,7 +270,7 @@ export function JourneyCard({
         return (
           <section key={album ?? unit.season ?? 'movie'} className="flex flex-col gap-2.5">
             {unit.season != null && !single && (
-              <h3 className="type-data text-xs tracking-wide text-text-3 uppercase">
+              <h3 className="type-label text-xs text-text-3">
                 {t('journey.season', { number: unit.season })}
               </h3>
             )}
@@ -432,9 +432,7 @@ function Track({ journey, admin }: { journey: Journey; admin: boolean }) {
               live &&
               s.status !== 'failed' &&
               s.status !== 'ended' && (
-                <span className="type-data text-[11px] leading-tight text-text-3">
-                  {t('journey.now')}
-                </span>
+                <span className="text-[11px] leading-tight text-text-3">{t('journey.now')}</span>
               )
             )}
             {s.actor && (
@@ -501,7 +499,7 @@ function TrackColumn({ journey, admin }: { journey: Journey; admin: boolean }) {
                 live &&
                 s.status !== 'failed' &&
                 s.status !== 'ended' && (
-                  <span className="type-data text-xs text-text-3">{t('journey.now')}</span>
+                  <span className="text-xs text-text-3">{t('journey.now')}</span>
                 )
               )}
             </span>

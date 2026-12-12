@@ -54,9 +54,7 @@ export function CategoryList({
           <CategoryDot category={e.category} />
           {t(`categories.${e.category}`)}
           {(modes || e.requestMode === 'auto') && (requestable?.has(e.category) ?? true) && (
-            <span className="type-data text-xs text-text-3">
-              {t(`requestModes.${e.requestMode}`)}
-            </span>
+            <span className="text-xs text-text-3">{t(`requestModes.${e.requestMode}`)}</span>
           )}
         </li>
       ))}
@@ -239,7 +237,7 @@ export function CopyLink({ url, label }: { url: string; label: string }) {
           readOnly
           value={link}
           onFocus={(e) => e.currentTarget.select()}
-          className="type-data h-10 min-w-0 flex-1 rounded-control border border-line bg-night-0 px-3 text-sm text-text"
+          className="h-10 min-w-0 flex-1 rounded-control border border-line bg-night-0 px-3 text-sm text-text"
         />
         <Button type="button" variant="primary" onClick={() => void copy()}>
           {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}

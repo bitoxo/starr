@@ -48,7 +48,7 @@ export function CopyId({ id, name }: { id: string; name: string }) {
           </Button>
         </TooltipTrigger>
         <TooltipContent>
-          <span className="type-data text-xs">{id}</span>
+          <span className="text-xs">{id}</span>
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

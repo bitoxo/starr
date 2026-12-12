@@ -143,9 +143,7 @@ export function MultiSelect<V extends string | number>({
                       </span>
                       {o.icon}
                       <span className="truncate">{o.label}</span>
-                      {o.meta && (
-                        <span className="type-data ml-auto text-xs text-text-3">{o.meta}</span>
-                      )}
+                      {o.meta && <span className="ml-auto text-xs text-text-3">{o.meta}</span>}
                     </li>
                   )
                 })}

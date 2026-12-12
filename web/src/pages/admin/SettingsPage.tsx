@@ -32,17 +32,13 @@ export default function SettingsPage() {
         </CardHeader>
         <Separator />
         <dl className="grid grid-cols-[max-content_1fr] items-center gap-x-8 gap-y-3 px-5 py-4 text-base">
-          <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
-            {t('settings.version')}
-          </dt>
+          <dt className="type-label text-xs text-text-3">{t('settings.version')}</dt>
           <dd className="type-data text-text">
             {status.isPending && <span className="text-text-3">{t('common:status.loading')}</span>}
             {status.isError && <StatusChip tone="bad">{t('settings.unreachable')}</StatusChip>}
             {status.data?.version}
           </dd>
-          <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
-            {t('settings.database')}
-          </dt>
+          <dt className="type-label text-xs text-text-3">{t('settings.database')}</dt>
           <dd>
             {status.data &&
               (status.data.database === 'ok' ? (
