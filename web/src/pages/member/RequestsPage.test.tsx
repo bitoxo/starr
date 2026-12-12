@@ -683,6 +683,45 @@ describe('Requests page', () => {
     expect(cover?.getAttribute('src')).toContain('/api/v1/images/caa/')
   })
 
+  it('lists a followed label with its weekly limit and what it left over', async () => {
+    serve(
+      [
+        request(11, 'Radiohead', {
+          kind: 'artist',
+          category: 'music',
+          follow: true,
+          followLabel: 'Nordlicht Records',
+          followLabelId: '4e0b1ab3-5c1d-4f2e-9a3b-6c7d8e9f0a1b',
+          items: [{ album: { id: 'pool', title: 'Next Album' }, state: 'pending_approval' }],
+        }),
+      ],
+      [
+        {
+          id: 9,
+          kind: 'label',
+          titleId: '4e0b1ab3-5c1d-4f2e-9a3b-6c7d8e9f0a1b',
+          title: 'Nordlicht Records',
+          category: 'music',
+          knownThrough: '2026-12-12',
+          weeklyCap: 10,
+          cappedAlbums: 2,
+          createdAt: '2026-12-12T12:00:00Z',
+        },
+      ],
+    )
+    renderWithProviders(<RequestsPage />)
+    // The request says why it came.
+    await screen.findByRole('heading', { name: /Radiohead/ })
+    const why = within(row('Radiohead')).getByRole('link', {
+      name: 'New on label Nordlicht Records',
+    })
+    expect(why.getAttribute('href')).toContain('title=label-4e0b1ab3-5c1d-4f2e-9a3b-6c7d8e9f0a1b')
+    const following = await screen.findByRole('region', { name: 'Following' })
+    expect(await within(following).findByRole('heading', { name: /Nordlicht/ })).toBeTruthy()
+    expect(within(following).getByText('Up to 10 new albums a week')).toBeTruthy()
+    expect(within(following).getByText(/^2 more new albums this week/)).toBeTruthy()
+  })
+
   it('never shows or asks for private requests or follows, even unlocked', async () => {
     for (const unlocked of [false, true]) {
       api.GET.mockImplementation((path: string) =>

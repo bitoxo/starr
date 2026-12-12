@@ -296,6 +296,10 @@ pub struct RequestRecord {
     /// The member hid it from their own list.
     pub hidden_at: Option<DateTime<Utc>>,
     pub follow: bool,
+    /// Created by the member's follow of a label: the label's name.
+    pub follow_label: Option<String>,
+    /// That label's MBID.
+    pub follow_label_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub items: Vec<RequestItemRecord>,
@@ -710,6 +714,9 @@ const RESTART: Actor<'static> = Actor {
 pub const FOUND_BY_FOLLOW: &str = "new season of a followed series";
 /// The same for an artist follow.
 pub const FOUND_BY_ARTIST_FOLLOW: &str = "new album of a followed artist";
+/// The same for a label follow (the request names the label through its
+/// follow).
+pub const FOUND_BY_LABEL_FOLLOW: &str = "new album on a followed label";
 /// The same for a performer or studio follow; names neither.
 pub const FOUND_BY_PRIVATE_FOLLOW: &str = "new scene of a followed performer or studio";
 
@@ -1410,6 +1417,8 @@ struct RequestRow {
     revoke_reason: Option<String>,
     hidden_at: Option<DateTime<Utc>>,
     follow: bool,
+    follow_label: Option<String>,
+    follow_label_id: Option<String>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -1639,11 +1648,14 @@ macro_rules! request_select {
             " AS stash_scene, ",
             itunes_podcast_key!("c.id"),
             " AS itunes_podcast, r.category, r.state,
-                r.reject_reason, r.revoke_reason, r.hidden_at, r.follow, r.created_at,
-                r.updated_at
+                r.reject_reason, r.revoke_reason, r.hidden_at, r.follow, fl.title AS follow_label, ",
+            key_value!("fl.id", "'mb_label'"),
+            " AS follow_label_id, r.created_at, r.updated_at
          FROM request r
          JOIN member m ON m.id = r.member_id
          JOIN catalog_item c ON c.id = r.catalog_item_id
+         LEFT JOIN follow rf ON rf.id = r.follow_id
+         LEFT JOIN catalog_item fl ON fl.id = rf.catalog_item_id AND fl.kind = 'label'
          WHERE (?1 IS NULL OR r.id = ?1) AND (?2 IS NULL OR r.member_id = ?2)
            AND (?3 IS NULL OR r.state = ?3) AND (?4 IS NULL OR r.category = ?4)
            AND (?5 = 0 OR EXISTS (SELECT 1 FROM request_item p WHERE p.request_id = r.id
@@ -1784,8 +1796,11 @@ async fn admit_units<'a>(
 
 /// The note of a request `follows.check` created: which kind of follow
 /// found it (naming nothing it follows).
-fn found_by(new: &NewRequest<'_>) -> Option<&'static str> {
-    match new.follow {
+async fn found_by(
+    conn: &mut SqliteConnection,
+    new: &NewRequest<'_>,
+) -> Result<Option<&'static str>, DbError> {
+    Ok(match new.follow {
         RequestFollow::Found {
             cutoff: Cutoff::Seasons(_),
             ..
@@ -1793,9 +1808,22 @@ fn found_by(new: &NewRequest<'_>) -> Option<&'static str> {
         RequestFollow::Found { .. } if is_private(new.source.category) => {
             Some(FOUND_BY_PRIVATE_FOLLOW)
         }
-        RequestFollow::Found { .. } => Some(FOUND_BY_ARTIST_FOLLOW),
+        RequestFollow::Found { follow_id, .. } => {
+            let label: Option<(i64,)> = sqlx::query_as(
+                "SELECT 1 FROM follow f JOIN catalog_item c ON c.id = f.catalog_item_id
+                 WHERE f.id = ? AND c.kind = 'label'",
+            )
+            .bind(follow_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+            Some(if label.is_some() {
+                FOUND_BY_LABEL_FOLLOW
+            } else {
+                FOUND_BY_ARTIST_FOLLOW
+            })
+        }
         RequestFollow::No | RequestFollow::Start { .. } => None,
-    }
+    })
 }
 
 impl Database {
@@ -1871,7 +1899,11 @@ impl Database {
             }
             attached += usize::from(*admission == Admission::Attached);
         }
-        let mut notes: Vec<String> = found_by(new).map(str::to_owned).into_iter().collect();
+        let mut notes: Vec<String> = found_by(&mut tx, new)
+            .await?
+            .map(str::to_owned)
+            .into_iter()
+            .collect();
         if attached > 0 {
             notes.push(format!("{attached} attached to running acquisitions"));
         }
@@ -2381,6 +2413,8 @@ impl Database {
                 revoke_reason: row.revoke_reason,
                 hidden_at: row.hidden_at,
                 follow: row.follow,
+                follow_label: row.follow_label,
+                follow_label_id: mbid(row.follow_label_id.as_deref()),
                 created_at: row.created_at,
                 updated_at: row.updated_at,
             })

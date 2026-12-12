@@ -10,6 +10,7 @@ import {
   useNotificationPreferences,
   useUpdateNotificationPreferences,
 } from '@/api/notifications'
+import { useSession } from '@/auth/session'
 import { ErrorNotice } from '@/components/members'
 import { Switch } from '@/components/ui/switch'
 import { toggleKind } from '@/lib/notifications'
@@ -21,6 +22,9 @@ function memberKinds(kinds: string[]): MemberKind[] {
 
 /** Which follows `follow_requested` is about: the member's series, music, or both. */
 type FollowScope = 'both' | 'series' | 'music' | 'other'
+
+/** Which follows the weekly cap is about: labels, the private category's, or both. */
+type CapScope = 'music' | 'private' | 'both'
 
 function followScope(follows: string[]): FollowScope {
   const series = follows.includes('series')
@@ -42,15 +46,18 @@ export function NotificationPreferences() {
   const prefs = useNotificationPreferences()
   const update = useUpdateNotificationPreferences()
   const errorMessage = useApiErrorMessage()
+  const privateOpen = useSession().me?.privateCategory?.unlocked === true
 
   if (prefs.isError) return <ErrorNotice>{errorMessage(prefs.error)}</ErrorNotice>
   if (!prefs.data) return null
   const { email, emailAvailable, emailAddress } = prefs.data
   const canEmail = emailAvailable && emailAddress != null
   const offered = memberKinds(prefs.data.kinds)
-  // While the private category is open (its weekly cap is offered), follows also cover
-  // performers and studios: the wording then names no kind of title.
-  const scope = offered.includes('follow_capped') ? 'other' : followScope(prefs.data.follows)
+  // While the private category is open, follows also cover performers and studios: the wording
+  // then names no kind of title.
+  const scope = privateOpen ? 'other' : followScope(prefs.data.follows)
+  const music = prefs.data.follows.includes('music')
+  const capScope: CapScope = !privateOpen ? 'music' : music ? 'both' : 'private'
 
   const toggle = (kind: MemberKind) =>
     // The switch itself is the confirmation; only failures speak up.
@@ -93,6 +100,7 @@ export function NotificationPreferences() {
             key={kind}
             kind={kind}
             scope={scope}
+            capScope={capScope}
             checked={memberKinds(email).includes(kind)}
             canEmail={canEmail}
             disabled={update.isPending}
@@ -107,6 +115,7 @@ export function NotificationPreferences() {
 function KindRow({
   kind,
   scope,
+  capScope,
   checked,
   canEmail,
   disabled,
@@ -114,6 +123,7 @@ function KindRow({
 }: {
   kind: MemberKind
   scope: FollowScope
+  capScope: CapScope
   checked: boolean
   canEmail: boolean
   disabled: boolean
@@ -121,15 +131,16 @@ function KindRow({
 }) {
   const { t } = useTranslation('member')
   const id = useId()
-  // "New season or album you follow" names only what the member can follow.
+  // "New season or album you follow" and the weekly cap name only what the member can follow.
+  const context = kind === 'follow_capped' && capScope !== 'private' ? capScope : undefined
   const label =
     kind === 'follow_requested' && scope !== 'both'
       ? t(`notifications.followRequested.${scope}.label`)
-      : t(`notifications.kinds.${kind}`)
+      : t(`notifications.kinds.${kind}`, { context })
   const hint =
     kind === 'follow_requested' && scope !== 'both'
       ? t(`notifications.followRequested.${scope}.hint`)
-      : t(`notifications.kindHints.${kind}`)
+      : t(`notifications.kindHints.${kind}`, { context })
   if (!canEmail) {
     return (
       <li className="flex items-center gap-4 px-4 py-3">

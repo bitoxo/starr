@@ -578,8 +578,11 @@
     "followCap": {
       "title": "Follows",
       "description": "Members follow performers and studios; Starr asks for their new scenes in the member's name.",
+      "description_music": "Members follow labels; Starr asks for their new albums in the member's name. Artist follows have no limit.",
       "label": "Automatic requests per follow and week",
+      "label_music": "Automatic requests per label and week",
       "hint": "Counted per follow over the last 7 days. More new scenes are shown to the member to request themselves. Applies from the next daily check.",
+      "hint_music": "Counted per label follow over the last 7 days. More new albums are shown to the member to request themselves. Applies from the next daily check.",
       "range": "Between 1 and 100.",
       "save": "Save",
       "saved": "Weekly limit saved"

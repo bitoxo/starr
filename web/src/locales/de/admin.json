@@ -578,8 +578,11 @@
     "followCap": {
       "title": "Gefolgt",
       "description": "Mitglieder folgen Darstellern und Studios; Starr fragt deren neue Szenen im Namen des Mitglieds an.",
+      "description_music": "Mitglieder folgen Labels; Starr fragt deren neue Alben im Namen des Mitglieds an. Für Künstler gilt kein Limit.",
       "label": "Automatische Anfragen pro Darsteller oder Studio und Woche",
+      "label_music": "Automatische Anfragen pro Label und Woche",
       "hint": "Gezählt je Darsteller oder Studio über die letzten 7 Tage. Weitere neue Szenen werden dem Mitglied angezeigt, damit es sie selbst anfragt. Gilt ab der nächsten täglichen Prüfung.",
+      "hint_music": "Gezählt je Label über die letzten 7 Tage. Weitere neue Alben werden dem Mitglied angezeigt, damit es sie selbst anfragt. Gilt ab der nächsten täglichen Prüfung.",
       "range": "Zwischen 1 und 100.",
       "save": "Speichern",
       "saved": "Wochenlimit gespeichert"

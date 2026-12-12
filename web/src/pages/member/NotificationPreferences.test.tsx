@@ -53,6 +53,21 @@ describe('notification preferences', () => {
     expect(document.body.textContent).not.toMatch(/album|artist/i)
   })
 
+  it('names the weekly cap of a followed label for a music member', async () => {
+    api.GET.mockResolvedValue(
+      ok(
+        prefs({
+          kinds: ['follow_requested', 'follow_capped', ...REQUEST_KINDS],
+          follows: ['music'],
+        }),
+      ),
+    )
+    renderWithProviders(<NotificationPreferences />)
+    expect(await screen.findByText('More new albums than your weekly limit')).toBeTruthy()
+    expect(screen.getByText(/A followed label has more new albums/)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/scene|performer|studio/i)
+  })
+
   it('saves the offered kinds in display order', async () => {
     api.GET.mockResolvedValue(ok(prefs({ email: ['request_available'] })))
     api.PUT.mockResolvedValue(ok(prefs({ email: ['request_approved', 'request_available'] })))

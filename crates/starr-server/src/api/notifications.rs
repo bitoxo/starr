@@ -116,6 +116,9 @@ pub struct NotificationDto {
     /// Admin stream, `approval_pending`: it waits because of the member's
     /// request quota.
     quota: Option<OverQuotaDto>,
+    /// `follow_requested` by a label follow: the label the album is new
+    /// on ("New on label X").
+    label: Option<String>,
     /// Admin stream, about the private category while the session has not
     /// unlocked it: title, year, seasons, reason, member and quota are left out;
     /// show the neutral line ("A request in a private category was
@@ -161,6 +164,7 @@ impl NotificationDto {
             reason: n.payload.reason,
             member: n.payload.member,
             quota: n.payload.quota.map(Into::into),
+            label: n.payload.label,
             request_state: None,
         }
     }
@@ -414,7 +418,8 @@ struct Applicable {
 
 /// The member kinds that apply to `session` now: follows only with a
 /// category that has them (series, music, or the private category while
-/// unlocked), the weekly cap only while the private category is open.
+/// unlocked), the weekly cap with music (label follows) or while the
+/// private category is open.
 /// Everything else applies to every member.
 async fn applicable(state: &AppState, session: &Session) -> Result<Applicable, ApiError> {
     let entitled = state.db.entitlements(session.subject.id).await?;
@@ -431,7 +436,8 @@ async fn applicable(state: &AppState, session: &Session) -> Result<Applicable, A
         .into_iter()
         .filter(|kind| match kind {
             NotificationKind::FollowRequested => !follows.is_empty() || private_open,
-            NotificationKind::FollowCapped => private_open,
+            // Label follows have a weekly cap too.
+            NotificationKind::FollowCapped => private_open || follows.contains(&Category::Music),
             _ => true,
         })
         .collect();

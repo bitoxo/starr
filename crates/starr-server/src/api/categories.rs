@@ -182,9 +182,9 @@ pub struct CatalogRoleDto {
     is_default: bool,
     /// Absent until the admin saved one; Discover needs it.
     relevance: Option<RelevanceDto>,
-    /// The private category's catalog only: automatic requests per
-    /// performer or studio follow and week (10 until set). Absent for
-    /// other catalogs.
+    /// The default catalog of music and of the private category only:
+    /// automatic requests per label, performer or studio follow and week
+    /// (10 until set). Absent for other catalogs.
     follow_cap_per_week: Option<u32>,
 }
 
@@ -979,16 +979,20 @@ pub async fn set_relevance(
 }
 
 /// Whether catalog role `role` has a weekly follow cap: the private
-/// category's default `StashDB`, the one `follows.check` reads.
+/// category's default `StashDB` (performer and studio follows) or the
+/// music category's default `MusicBrainz` (label follows), the ones
+/// `follows.check` reads.
 fn offers_follow_cap(role: &ServiceRole) -> bool {
     role.kind == RoleKind::Catalog
         && role.is_default
-        && is_private(role.category)
-        && role.adapter_type == starr_adapter_stashdb::DESCRIPTOR.type_id
+        && ((is_private(role.category)
+            && role.adapter_type == starr_adapter_stashdb::DESCRIPTOR.type_id)
+            || (role.category == Category::Music
+                && role.adapter_type == starr_adapter_musicbrainz::DESCRIPTOR.type_id))
 }
 
-/// Set the weekly cap of automatic requests per performer or studio
-/// follow (default 10). It applies from the next `follows.check` run on;
+/// Set the weekly cap of automatic requests per label, performer or
+/// studio follow (default 10). It applies from the next `follows.check` run on;
 /// requests already made stay.
 #[utoipa::path(put, path = "/api/v1/categories/{category}/roles/{id}/follow-cap", tag = "categories",
     params(
@@ -999,7 +1003,7 @@ fn offers_follow_cap(role: &ServiceRole) -> bool {
     responses(
         (status = 200, body = CategorySettings),
         (status = 404, body = ErrorBody, description = "`categories.not_found`, `categories.role_not_found`"),
-        (status = 422, body = ErrorBody, description = "`categories.follow_cap_not_offered` (not the private category's catalog), `validation.follow_cap` (1 to 100)"),
+        (status = 422, body = ErrorBody, description = "`categories.follow_cap_not_offered` (not the default catalog of music or the private category), `validation.follow_cap` (1 to 100)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
         (status = 500, body = ErrorBody),

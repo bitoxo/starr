@@ -767,6 +767,7 @@ function LabelView({ label }: { label: LabelDetails }) {
   const { t } = useTranslation(['member', 'common'])
   const [tab, setTab] = useState('albums')
   const albumsId = useId()
+  const card = useRef<HTMLElement>(null)
   const years = useActiveYears()(label)
   useDetailDocumentTitle(label.name)
   const typeKey = labelTypeKey(label.labelType)
@@ -797,10 +798,19 @@ function LabelView({ label }: { label: LabelDetails }) {
 
       <DetailBody
         aside={
-          // Labels are never requested: a later follow switch joins here.
-          <p className="rounded-card border border-line px-4 py-3 text-sm text-text-2">
-            {t('music.label.notRequestable')}
-          </p>
+          // Labels are never requested, only followed.
+          <RequestCard
+            cardRef={card}
+            state={null}
+            note={t('music.label.notRequestable')}
+            heading={t('follows.follow')}
+            journeyTitle={label.name}
+            journeys={[]}
+          >
+            {label.followable && (
+              <FollowSwitch titleRef={{ kind: 'label', id: label.id }} title={label.name} />
+            )}
+          </RequestCard>
         }
       >
         <DetailTabs

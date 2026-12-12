@@ -21,10 +21,17 @@
 //! private category, default 10): counted over a rolling week of the
 //! requests the follow itself created, oldest scenes first; the rest
 //! stay new for a later run or the member's own request.
+//!
+//! Label follows start at a date too: an album is new when it is one of
+//! the label's own records ([`crate::catalog::label_albums`]) and its
+//! release group was first released after the follow date. The date is the
+//! release group's, never the release's: a reissue of an older record on
+//! the label is not new. They are capped per week like performer and
+//! studio follows (an admin setting of the music category, default 10).
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 
-use crate::catalog::{CatalogEntry, Relevance, Season};
+use crate::catalog::{CatalogEntry, Relevance, Season, label_albums};
 
 /// The window the follow cap counts over: a rolling week of the follow's
 /// own automatic requests.
@@ -87,6 +94,32 @@ pub fn new_scenes<'a>(
             .then_with(|| a.item.id.cmp(&b.item.id))
     });
     new.dedup_by(|a, b| a.item.id == b.item.id);
+    new
+}
+
+/// The albums of a label that are new for a follow with date cutoff
+/// `known_through`: the label's own records under `relevance`
+/// ([`label_albums`]), whose release group was first released after the
+/// cutoff (a partial date counts as its first day; undated never; a
+/// reissue keeps its release group's first date and is never new), and
+/// that credit an artist to request them under. Oldest first, so the
+/// weekly cap requests the earliest ones (ties by id).
+#[must_use]
+pub fn new_label_albums(
+    relevance: &Relevance,
+    albums: impl IntoIterator<Item = CatalogEntry>,
+    known_through: NaiveDate,
+) -> Vec<CatalogEntry> {
+    let mut new: Vec<CatalogEntry> = label_albums(relevance, albums)
+        .into_iter()
+        .filter(|a| a.release_date.is_some_and(|d| d > known_through))
+        .filter(|a| a.album.as_ref().is_some_and(|f| f.artist.is_some()))
+        .collect();
+    new.sort_by(|a, b| {
+        a.release_date
+            .cmp(&b.release_date)
+            .then_with(|| a.item.id.cmp(&b.item.id))
+    });
     new
 }
 
@@ -393,6 +426,95 @@ mod tests {
         assert_eq!(cap_week(start, start + TimeDelta::days(15)), 2);
         // A clock behind the follow counts as its first week.
         assert_eq!(cap_week(start, start - TimeDelta::days(1)), 0);
+    }
+
+    /// An album on a label by `artist` (none: no credited artist).
+    fn on_label(
+        id: &str,
+        artist: Option<uuid::Uuid>,
+        secondary: &[SecondaryType],
+        released: Option<(i32, u32, u32)>,
+    ) -> CatalogEntry {
+        let mut entry = album(id, ReleaseType::Album, secondary, released);
+        if let Some(facts) = entry.album.as_mut() {
+            facts.artist = artist;
+        }
+        entry
+    }
+
+    const ARTIST: uuid::Uuid = uuid::uuid!("a74b1b7f-71a5-4011-9441-d0b5e4122711");
+
+    #[test]
+    fn a_label_album_is_new_when_its_release_group_is_first_released_after_the_follow_date() {
+        // The browse lists releases: a reissue on the label today carries
+        // its release group's first date (1997) and is not new; the same
+        // release group listed twice counts once.
+        let albums = vec![
+            on_label("late", Some(ARTIST), &[], Some((2026, 12, 20))),
+            on_label("reissue", Some(ARTIST), &[], Some((1997, 5, 21))),
+            on_label("on_the_day", Some(ARTIST), &[], Some((2026, 11, 2))),
+            on_label("early", Some(ARTIST), &[], Some((2026, 11, 3))),
+            on_label("undated", Some(ARTIST), &[], None),
+            on_label("late", Some(ARTIST), &[], Some((2026, 12, 20))),
+            on_label("month", Some(ARTIST), &[], Some((2026, 11, 1))),
+        ];
+        let found = new_label_albums(&Relevance::music_default(), albums, today());
+        let ids: Vec<&str> = found.iter().map(|a| a.item.id.as_str()).collect();
+        assert_eq!(ids, ["early", "late"], "oldest first, each once");
+    }
+
+    #[test]
+    fn only_the_labels_own_records_with_an_artist_are_new_on_it() {
+        let albums = vec![
+            on_label("own", Some(ARTIST), &[], Some((2027, 1, 1))),
+            on_label(
+                "live",
+                Some(ARTIST),
+                &[SecondaryType::Live],
+                Some((2027, 1, 1)),
+            ),
+            on_label(
+                "sampler",
+                Some(crate::catalog::VARIOUS_ARTISTS),
+                &[],
+                Some((2027, 1, 1)),
+            ),
+            on_label("uncredited", None, &[], Some((2027, 1, 1))),
+        ];
+        let found = new_label_albums(&Relevance::music_default(), albums, today());
+        let ids: Vec<&str> = found.iter().map(|a| a.item.id.as_str()).collect();
+        assert_eq!(ids, ["own"]);
+    }
+
+    #[test]
+    fn a_busy_labels_new_albums_are_capped_per_week_oldest_first() {
+        // Twelve new albums with the default cap: the ten oldest now, two
+        // over the cap and noted.
+        let albums: Vec<CatalogEntry> = (1..=12)
+            .map(|day| {
+                on_label(
+                    &format!("a{day:02}"),
+                    Some(ARTIST),
+                    &[],
+                    Some((2026, 12, day)),
+                )
+            })
+            .collect();
+        let found = new_label_albums(&Relevance::music_default(), albums, today());
+        let split = split_by_cap(found.len(), 0, DEFAULT_CAP_PER_WEEK);
+        assert_eq!(
+            split,
+            CapSplit {
+                request: 10,
+                over: 2
+            }
+        );
+        let first: Vec<&str> = found[..split.request]
+            .iter()
+            .map(|a| a.item.id.as_str())
+            .collect();
+        assert_eq!(first.first(), Some(&"a01"));
+        assert_eq!(first.last(), Some(&"a10"));
     }
 
     #[test]

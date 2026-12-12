@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useEffect, useState } from 'react'
 import { type NavigateFunction, useLocation, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -239,6 +239,7 @@ const LABEL: LabelDetails = {
   founded: 1896,
   dissolved: null,
   ended: false,
+  followable: true,
   albums: [
     {
       id: KID_A,
@@ -717,6 +718,64 @@ describe('DetailView: music', () => {
     expect(within(dialog).getByText('Available')).toBeTruthy()
     fireEvent.click(albums[1]!)
     await waitFor(() => expect(location).toBe(`?title=album-${OK_COMPUTER}`))
+  })
+
+  it('follows a label from its page', async () => {
+    serve({})
+    api.POST.mockResolvedValueOnce(
+      ok(
+        {
+          id: 6,
+          kind: 'label',
+          titleId: PARLOPHONE,
+          title: 'Parlophone',
+          category: 'music',
+          knownThrough: '2026-12-12',
+          weeklyCap: 10,
+          createdAt: '2026-12-12T12:00:00Z',
+        },
+        201,
+      ),
+    )
+    host(`/?title=label-${PARLOPHONE}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Parlophone' })
+    const toggle = await within(dialog).findByRole('switch', {
+      name: 'Follow new albums on this label',
+    })
+    await waitFor(() => expect((toggle as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/follows', {
+        body: { kind: 'label', titleId: PARLOPHONE },
+      }),
+    )
+  })
+
+  it('says how a followed label asks for its albums, and offers no switch without a source', async () => {
+    serve({
+      follows: [
+        {
+          id: 6,
+          kind: 'label',
+          titleId: PARLOPHONE,
+          title: 'Parlophone',
+          category: 'music',
+          knownThrough: '2026-12-12',
+          weeklyCap: 10,
+          createdAt: '2026-12-12T12:00:00Z',
+        },
+      ],
+    })
+    host(`/?title=label-${PARLOPHONE}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Parlophone' })
+    expect(await within(dialog).findByText(/up to 10 a week/)).toBeTruthy()
+    expect(within(dialog).getByRole('switch').getAttribute('data-state')).toBe('checked')
+    cleanup()
+    serve({ label: { ...LABEL, followable: false } })
+    host(`/?title=label-${PARLOPHONE}`)
+    const other = await screen.findByRole('dialog', { name: 'Parlophone' })
+    await waitFor(() => expect(within(other).getByText('UK label')).toBeTruthy())
+    expect(within(other).queryByRole('switch')).toBeNull()
   })
 
   it('says so when a label has no albums of its own among its recent releases', async () => {

@@ -456,8 +456,8 @@ export function TrailerLink({ url }: { url: string }) {
 }
 
 /**
- * The one follow control: a switch for a series' new seasons or an artist's new albums. `ended`
- * softens it: hidden for an ended series nobody follows, a note when followed.
+ * The one follow control: a switch for a series' new seasons or an artist's or label's new albums.
+ * `ended` softens it: hidden for an ended series nobody follows, a note when followed.
  */
 export function FollowSwitch({
   titleRef,
@@ -475,7 +475,8 @@ export function FollowSwitch({
   const errorMessage = useApiErrorMessage()
   const id = useId()
   const current = followOf(follows.data, titleRef)
-  const context = titleRef.kind === 'artist' ? 'artist' : undefined
+  const context =
+    titleRef.kind === 'artist' || titleRef.kind === 'label' ? titleRef.kind : undefined
   if (ended && !current) return null
   const busy = follow.isPending || unfollow.isPending || follows.isPending
   const onError = (error: unknown) => toast.error(errorMessage(error))
@@ -483,7 +484,11 @@ export function FollowSwitch({
     if (ended) return t('detail.seriesEnded')
     if (!current) return t('follows.followHint', { context })
     if (current.knownThrough != null) {
-      return t('follows.followingHint_artist', { date: formatDay(current.knownThrough) })
+      return t('follows.followingHint', {
+        context: context ?? 'artist',
+        date: formatDay(current.knownThrough),
+        count: current.weeklyCap ?? undefined,
+      })
     }
     const cutoff = followCutoff(current)
     return cutoff === null

@@ -12,7 +12,9 @@
 //! Performer and studio follows start at a date like artists; a scene is
 //! asked for once ([`Database::requested_scenes`]). Their requests carry
 //! the follow (`request.follow_id`), which is what the weekly cap counts
-//! ([`Database::follow_requests_since`]).
+//! ([`Database::follow_requests_since`]). Label follows start at a date
+//! too, ask for an album once like artist follows and are capped like
+//! performer and studio follows.
 
 use std::collections::BTreeSet;
 
@@ -31,8 +33,8 @@ pub enum Cutoff {
     /// Series: regular seasons up to this number were known; later ones
     /// are new. Only ever moves up.
     Seasons(u32),
-    /// Artists, performers and studios: release groups or scenes released
-    /// after this date are new (the follow date). Never moves.
+    /// Artists, labels, performers and studios: release groups or scenes
+    /// released after this date are new (the follow date). Never moves.
     Date(NaiveDate),
 }
 
@@ -68,13 +70,15 @@ pub struct FollowRecord {
     pub member_status: MemberStatus,
     /// The series, artist, performer or studio.
     pub catalog_item_id: i64,
-    /// [`ItemKind::Series`], [`ItemKind::Artist`], [`ItemKind::Performer`]
-    /// or [`ItemKind::Studio`].
+    /// [`ItemKind::Series`], [`ItemKind::Artist`], [`ItemKind::Label`],
+    /// [`ItemKind::Performer`] or [`ItemKind::Studio`].
     pub kind: ItemKind,
     /// Series.
     pub tmdb_id: Option<u64>,
     /// Artists.
     pub mb_artist: Option<Uuid>,
+    /// Labels: the label MBID.
+    pub mb_label: Option<Uuid>,
     /// Performers and studios: the `StashDB` UUID (private: never logged).
     pub stash_id: Option<Uuid>,
     pub title: String,
@@ -85,8 +89,8 @@ pub struct FollowRecord {
     pub created_at: DateTime<Utc>,
     /// The last time `follows.check` looked at it, whatever came of it.
     pub checked_at: Option<DateTime<Utc>>,
-    /// Performers and studios: how many new scenes the last check left
-    /// beyond the weekly cap; `None` when none.
+    /// Labels, performers and studios: how many new albums or scenes the
+    /// last check left beyond the weekly cap; `None` when none.
     pub capped_scenes: Option<u32>,
 }
 
@@ -113,6 +117,7 @@ struct FollowRow {
     kind: String,
     tmdb_id: Option<i64>,
     mb_artist: Option<String>,
+    mb_label: Option<String>,
     stash_id: Option<String>,
     title: String,
     year: Option<i64>,
@@ -130,32 +135,38 @@ impl TryFrom<FollowRow> for FollowRecord {
 
     fn try_from(row: FollowRow) -> Result<Self, DbError> {
         let kind = ItemKind::parse(&row.kind)?;
-        let cutoff =
-            match (kind, row.seasons_through, row.known_through.as_deref()) {
-                // A cutoff of 0 would ask for every season: refuse bad data.
-                (ItemKind::Series, Some(n), _) => Cutoff::Seasons(
-                    u32::try_from(n)
-                        .map_err(|_| DbError::InvalidData(format!("invalid cutoff {n}")))?,
-                ),
-                (ItemKind::Artist | ItemKind::Performer | ItemKind::Studio, _, Some(date)) => {
-                    Cutoff::Date(NaiveDate::parse_from_str(date, DATE_FORMAT).map_err(|_| {
-                        DbError::InvalidData(format!("invalid follow date `{date}`"))
-                    })?)
-                }
-                (
-                    ItemKind::Series | ItemKind::Artist | ItemKind::Performer | ItemKind::Studio,
-                    _,
-                    _,
-                ) => {
-                    return Err(DbError::InvalidData(format!(
-                        "follow {} of a {} has no cutoff of its kind",
-                        row.id,
-                        kind.as_str()
-                    )));
-                }
-                // Kinds a newer release may follow: left out of lists.
-                (other, _, _) => return Err(crate::unknown("followed kind", other.as_str())),
-            };
+        let cutoff = match (kind, row.seasons_through, row.known_through.as_deref()) {
+            // A cutoff of 0 would ask for every season: refuse bad data.
+            (ItemKind::Series, Some(n), _) => Cutoff::Seasons(
+                u32::try_from(n)
+                    .map_err(|_| DbError::InvalidData(format!("invalid cutoff {n}")))?,
+            ),
+            (
+                ItemKind::Artist | ItemKind::Label | ItemKind::Performer | ItemKind::Studio,
+                _,
+                Some(date),
+            ) => Cutoff::Date(
+                NaiveDate::parse_from_str(date, DATE_FORMAT)
+                    .map_err(|_| DbError::InvalidData(format!("invalid follow date `{date}`")))?,
+            ),
+            (
+                ItemKind::Series
+                | ItemKind::Artist
+                | ItemKind::Label
+                | ItemKind::Performer
+                | ItemKind::Studio,
+                _,
+                _,
+            ) => {
+                return Err(DbError::InvalidData(format!(
+                    "follow {} of a {} has no cutoff of its kind",
+                    row.id,
+                    kind.as_str()
+                )));
+            }
+            // Kinds a newer release may follow: left out of lists.
+            (other, _, _) => return Err(crate::unknown("followed kind", other.as_str())),
+        };
         Ok(Self {
             id: row.id,
             member_id: row.member_id,
@@ -167,6 +178,10 @@ impl TryFrom<FollowRow> for FollowRecord {
             tmdb_id: row.tmdb_id.and_then(|v| u64::try_from(v).ok()),
             mb_artist: row
                 .mb_artist
+                .as_deref()
+                .and_then(|v| Uuid::parse_str(v).ok()),
+            mb_label: row
+                .mb_label
                 .as_deref()
                 .and_then(|v| Uuid::parse_str(v).ok()),
             stash_id: row
@@ -196,6 +211,8 @@ const FOLLOW_SELECT: &str = concat!(
     " AS tmdb_id, ",
     mb_artist_key!("c.id"),
     " AS mb_artist, ",
+    key_value!("c.id", "'mb_label'"),
+    " AS mb_label, ",
     key_value!("c.id", "'stashdb_performer', 'stashdb_studio'"),
     " AS stash_id, c.title, c.year, c.poster_path, f.category, f.seasons_through,
            f.known_through, f.created_at, f.checked_at, f.capped_scenes
@@ -480,7 +497,7 @@ impl Database {
             concat!(
                 "SELECT 1 FROM follow f JOIN catalog_item c ON c.id = f.catalog_item_id
                  WHERE f.ended_at IS NULL AND (f.checked_at IS NULL OR f.checked_at <= ?)
-                   AND c.kind IN ('series', 'artist', 'performer', 'studio')
+                   AND c.kind IN ('series', 'artist', 'label', 'performer', 'studio')
                    AND f.category IN ",
                 known_categories!(),
                 " LIMIT 1"

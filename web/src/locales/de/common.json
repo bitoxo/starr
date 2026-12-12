@@ -231,7 +231,7 @@
     },
     "categories": {
       "not_found": "Diese Kategorie gibt es nicht.",
-      "follow_cap_not_offered": "Nur der Katalog der privaten Kategorie hat ein wöchentliches Limit fürs Folgen.",
+      "follow_cap_not_offered": "Nur der Standardkatalog von Musik oder der privaten Kategorie hat ein wöchentliches Limit fürs Folgen.",
       "statement_required": "Bestätige die Betreibererklärung, um diese Kategorie einzuschalten.",
       "no_request_flow": "Kataloge und Quellen für diese Kategorie kommen in einer späteren Phase; vorerst lässt sie sich nur zum Schauen nutzen.",
       "capability_missing": "Dieser Dienst kann diese Rolle nicht übernehmen.",
@@ -374,6 +374,7 @@
       "follow_requested_music": "Neues Album für dich angefragt",
       "follow_requested_adult": "Neue Szene für dich angefragt",
       "follow_capped": "Mehr neue Szenen als dein Wochenlimit – frag den Rest selbst an",
+      "follow_capped_music": "Mehr neue Alben als dein Wochenlimit – frag den Rest selbst an",
       "account_activate": "Aktiviere dein Konto mit deinem Passwort",
       "account_privileged": "Das Konto von {{member}} hat dort jetzt Admin-Rechte; Starr lässt die Finger davon",
       "account_locked": "Das Konto von {{member}} wurde nach fehlgeschlagenen Anmeldungen gesperrt"
@@ -407,6 +408,7 @@
     "now": "jetzt",
     "byFollow": "Angefragt, weil du dieser Serie folgst.",
     "byFollow_music": "Angefragt, weil du diesem Künstler folgst.",
+    "newOnLabel": "Neu auf dem Label {{label}}",
     "step": {
       "requested": "Angefragt",
       "awaiting_approval": "Wartet auf Freigabe",

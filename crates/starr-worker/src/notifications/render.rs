@@ -139,9 +139,10 @@ fn follow_text(
     kind: NotificationKind,
     title: &str,
     private: bool,
-    category: &str,
+    payload: &Payload,
 ) -> (String, String) {
-    let (_, unit, followed) = wording(category);
+    let (_, unit, followed) = wording(&payload.category);
+    let label = payload.label.as_deref().filter(|_| !private).map(clean);
     match (kind, private) {
         (NotificationKind::FollowCapped, true) => (
             "More new titles than your weekly limit".to_owned(),
@@ -149,7 +150,7 @@ fn follow_text(
              Open Starr to request them yourself."
                 .to_owned(),
         ),
-        // Only private follows are capped today; a shareable one may name it.
+        // A label follow names its label.
         (NotificationKind::FollowCapped, false) => (
             "More new titles than your weekly limit".to_owned(),
             format!(
@@ -162,7 +163,15 @@ fn follow_text(
         ),
         (_, false) => (
             format!("New {unit} requested"),
-            format!("Starr requested {title} for you, because you follow the {followed}."),
+            match label {
+                Some(label) => format!(
+                    "Starr requested {title} for you, because it is new on the label {label}, \
+                     which you follow."
+                ),
+                None => {
+                    format!("Starr requested {title} for you, because you follow the {followed}.")
+                }
+            },
         ),
     }
 }
@@ -231,7 +240,7 @@ fn english(kind: NotificationKind, payload: &Payload) -> (String, String) {
             format!("{title} is ready to {verb}."),
         ),
         NotificationKind::FollowRequested | NotificationKind::FollowCapped => {
-            follow_text(kind, &title, private, &payload.category)
+            follow_text(kind, &title, private, payload)
         }
         NotificationKind::AccountActivate => (
             "Activate your account".to_owned(),
@@ -647,6 +656,20 @@ mod tests {
             found.body,
             "Starr requested Radiohead – Next Album (2027) for you, because you follow the artist."
         );
+        // A label follow's album names the label it is new on.
+        p.label = Some("Nordlicht Records".into());
+        let on_label = render(
+            NotificationKind::FollowRequested,
+            &p,
+            None,
+            Language::English,
+        );
+        assert_eq!(on_label.headline, "New album requested");
+        assert_eq!(
+            on_label.body,
+            "Starr requested Radiohead – Next Album (2027) for you, because it is new on the label \
+             Nordlicht Records, which you follow."
+        );
         let series = render(
             NotificationKind::FollowRequested,
             &payload("Dark"),
@@ -704,9 +727,11 @@ mod tests {
                 limit: 999,
                 days: 365,
             }),
+            label: Some("Label L".into()),
         };
         let markers = [
             "Scene A",
+            "Label L",
             "Performer P",
             "Studio S",
             "1987",
@@ -1053,6 +1078,15 @@ mod tests {
             de(NotificationKind::FollowRequested, &podcast)
                 .body
                 .ends_with("weil du dem Podcast folgst.")
+        );
+        let on_label = Payload {
+            label: Some("Nordlicht Records".into()),
+            ..music.clone()
+        };
+        assert_eq!(
+            de(NotificationKind::FollowRequested, &on_label).body,
+            "Starr hat Radiohead – OK Computer (1999) für dich angefragt, weil es neu auf dem \
+             Label Nordlicht Records ist, dem du folgst."
         );
         assert_eq!(
             de(NotificationKind::AccountLocked, &account).body,
