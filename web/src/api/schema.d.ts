@@ -3233,6 +3233,7 @@ export interface components {
       journey: components['schemas']['JourneyDto']
       /** @description The source's reason when the acquisition failed. */
       lastError?: string | null
+      overQuota?: components['schemas']['OverQuota'] | null
       /** Format: double */
       progress?: number | null
       /** Format: int32 */
@@ -4794,6 +4795,7 @@ export interface components {
       kind: components['schemas']['NotificationKind']
       /** @description Admin stream only: who asked. */
       member?: string | null
+      quota?: components['schemas']['OverQuota'] | null
       read: boolean
       /**
        * @description Reject reason, why an acquisition failed, or the source's message
@@ -4802,7 +4804,7 @@ export interface components {
       reason?: string | null
       /**
        * @description Admin stream, about the private category while the session has not
-       *     unlocked it: title, year, seasons, reason and member are left out;
+       *     unlocked it: title, year, seasons, reason, member and quota are left out;
        *     show the neutral line ("A request in a private category was
        *     approved"). Members never get these: their private notifications
        *     are left out until they unlock.
@@ -4896,6 +4898,19 @@ export interface components {
       at: string
       /** @description The admin's username. */
       by: string
+    }
+    /**
+     * @description Why an item waits for an admin: request mode `auto` would have approved
+     *     it, but the member had used `used` of `limit` units in the last `days`
+     *     days when they asked ("over quota: 5 of 5 in 7 days"). As it was then.
+     */
+    OverQuota: {
+      /** Format: int32 */
+      days: number
+      /** Format: int32 */
+      limit: number
+      /** Format: int32 */
+      used: number
     }
     /** @description The signed-in admin's own settings. */
     OwnAdminSettings: {

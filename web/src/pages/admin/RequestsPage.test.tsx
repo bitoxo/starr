@@ -362,6 +362,33 @@ describe('admin Requests on the DataTable', () => {
     expect(within(hidden).queryByText(/Submit again/)).toBeNull()
   })
 
+  it('says in the row and the detail when the member’s quota holds a request', async () => {
+    const OVER = request(14, 'Dark', {
+      kind: 'series',
+      category: 'series',
+      items: [
+        item(140, { season: 1, decision: 'approved', state: 'approved' }),
+        item(141, { season: 2, overQuota: { used: 1, limit: 1, days: 30 } }),
+      ],
+    })
+    serve([OVER, WAITING])
+    page()
+    await screen.findByText('2 entries')
+    const stateOf = (title: string) =>
+      screen
+        .getByRole('button', { name: `Open ${title}` })
+        .closest('[role="row"]')
+        ?.querySelector('[data-state-cell]') as HTMLElement
+    expect(within(stateOf('Dark')).getByText('Over quota: 1 of 1 in the last 30 days')).toBeTruthy()
+    // A waiting request without the marker keeps the chip alone.
+    expect(stateOf('Inception').childElementCount).toBe(1)
+    // Only the item the quota holds says so in the detail.
+    fireEvent.click(screen.getByRole('button', { name: 'Open Dark' }))
+    const sheet = await screen.findByRole('dialog')
+    expect(await within(sheet).findByText('Over quota: 1 of 1 in the last 30 days')).toBeTruthy()
+    expect(within(sheet).getAllByText(/Over quota/)).toHaveLength(1)
+  })
+
   it('stacks rows as cards on phones', async () => {
     serve([WAITING])
     page()

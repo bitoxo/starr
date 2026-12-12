@@ -344,6 +344,8 @@
     "someLibrary": "the media server",
     "someSource": "the source"
   },
+  "overQuota_one": "Over quota: {{used}} of {{limit}} in the last 24 hours",
+  "overQuota_other": "Over quota: {{used}} of {{limit}} in the last {{count}} days",
   "notifications": {
     "bell": "Notifications",
     "bellUnread_one": "Notifications, {{count}} unread",

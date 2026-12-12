@@ -3,6 +3,7 @@
 use chrono::TimeDelta;
 use starr_core::adapters::SecretClass;
 use starr_core::members::{Entitlement, RequestMode};
+use starr_core::quotas::OverQuota;
 use starr_core::requests::RequestState;
 
 use super::*;
@@ -493,6 +494,155 @@ async fn over_quota_an_auto_request_waits_for_an_admin() {
         .await
         .unwrap();
     assert_eq!(f.usage(f.noah, Category::Movies, day(7)).await.used, 2);
+}
+
+/// The over-quota markers of a request's items, in order.
+async fn markers(db: &Database, request: i64) -> Vec<Option<OverQuota>> {
+    db.get_request(request)
+        .await
+        .unwrap()
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|i| i.over_quota)
+        .collect()
+}
+
+#[tokio::test]
+async fn an_item_held_by_the_quota_says_so() {
+    let f = fixture().await;
+    f.db.set_category_quota(Category::Movies, Some(q(2, 7)))
+        .await
+        .unwrap();
+    let first = f.movie(f.noah, 0, RequestMode::Auto, day(0)).await;
+    f.movie(f.noah, 1, RequestMode::Auto, day(0)).await;
+    // Within the quota: no marker.
+    assert_eq!(markers(&f.db, first.request_id).await, [None]);
+
+    // The third waits because of the quota, with the usage then.
+    let third = f.movie(f.noah, 2, RequestMode::Auto, day(1)).await;
+    assert_eq!(third.state, RequestState::PendingApproval);
+    let over = |used| {
+        Some(OverQuota {
+            used,
+            limit: 2,
+            days: 7,
+        })
+    };
+    assert_eq!(markers(&f.db, third.request_id).await, [over(2)]);
+    // A pending item counts: the next one is further over.
+    let fourth = f.movie(f.noah, 3, RequestMode::Auto, day(1)).await;
+    assert_eq!(markers(&f.db, fourth.request_id).await, [over(3)]);
+
+    // Attaching is approved over quota and carries no marker.
+    f.movie(f.mia, 4, RequestMode::Auto, day(1)).await;
+    let attached = f.movie(f.noah, 4, RequestMode::Auto, day(1)).await;
+    assert_eq!(attached.state, RequestState::Approved);
+    assert_eq!(markers(&f.db, attached.request_id).await, [None]);
+
+    // In mode `approval` it would wait anyway: no marker.
+    let approval = f.movie(f.noah, 5, RequestMode::Approval, day(1)).await;
+    assert_eq!(approval.state, RequestState::PendingApproval);
+    assert_eq!(markers(&f.db, approval.request_id).await, [None]);
+
+    // Approving keeps the marker: why it waited stays readable.
+    f.db.approve_requests(
+        &[DecisionTarget {
+            request_id: third.request_id,
+            member_id: f.noah,
+        }],
+        &[f.movie_source()],
+        ADMIN,
+        day(2),
+    )
+    .await
+    .unwrap();
+    assert_eq!(markers(&f.db, third.request_id).await, [over(2)]);
+}
+
+#[tokio::test]
+async fn only_the_items_over_the_quota_are_marked() {
+    let f = fixture().await;
+    f.db.set_category_quota(Category::Series, Some(q(1, 30)))
+        .await
+        .unwrap();
+    let created = f.seasons(f.mia, &[1, 2, 3], t0()).await;
+    let over = |used| {
+        Some(OverQuota {
+            used,
+            limit: 1,
+            days: 30,
+        })
+    };
+    assert_eq!(
+        markers(&f.db, created.request_id).await,
+        [None, over(1), over(2)]
+    );
+}
+
+/// The over-quota usage the admin notification about `request` names.
+async fn notified_quota(db: &Database, request: i64) -> Option<OverQuota> {
+    db.list_notifications(crate::notifications::Stream::Admin, None, 100)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|n| n.payload.request_id == Some(request))
+        .unwrap()
+        .payload
+        .quota
+}
+
+#[tokio::test]
+async fn the_notification_names_the_quota_only_when_it_alone_holds_the_request() {
+    let f = fixture().await;
+    f.db.set_category_quota(Category::Series, Some(q(1, 30)))
+        .await
+        .unwrap();
+    f.seasons(f.noah, &[5], t0()).await;
+    // Both seasons are held by the quota: the least used one is named.
+    let held = f.seasons(f.noah, &[1, 2], t0()).await;
+    assert_eq!(
+        notified_quota(&f.db, held.request_id).await,
+        Some(OverQuota {
+            used: 1,
+            limit: 1,
+            days: 30,
+        })
+    );
+
+    // Mia was refused season 3: asking again waits for an admin whatever
+    // the quota, so it carries no marker, and the notification of a
+    // request mixing it with a season the quota holds names no quota.
+    f.db.set_category_quota(Category::Series, None)
+        .await
+        .unwrap();
+    let refused = f.seasons(f.mia, &[3], t0()).await;
+    f.db.revoke_requests(
+        &[DecisionTarget {
+            request_id: refused.request_id,
+            member_id: f.mia,
+        }],
+        "No",
+        ADMIN,
+        day(1),
+    )
+    .await
+    .unwrap();
+    f.db.set_category_quota(Category::Series, Some(q(1, 30)))
+        .await
+        .unwrap();
+    let mixed = f.seasons(f.mia, &[3, 4], day(1)).await;
+    assert_eq!(
+        f.decisions(mixed.request_id).await,
+        ["pending_approval", "pending_approval"]
+    );
+    let over = Some(OverQuota {
+        used: 1,
+        limit: 1,
+        days: 30,
+    });
+    assert_eq!(markers(&f.db, mixed.request_id).await, [None, over]);
+    assert_eq!(notified_quota(&f.db, mixed.request_id).await, None);
 }
 
 #[tokio::test]

@@ -208,6 +208,19 @@ describe('Inbox', () => {
     expect(within(decide()).queryByRole('button', { name: /Waiting for approval/ })).toBeNull()
   })
 
+  it('says when a request waits because of the member’s quota', async () => {
+    const over = request(7, 2, 'Dark', [1, 2])
+    over.items = over.items.map((item, i) => ({
+      ...item,
+      overQuota: { used: 5 + i, limit: 5, days: 7 },
+    }))
+    serve([approval(over), approval(INCEPTION)])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    expect(await screen.findByText('Over quota: 5 of 5 in the last 7 days')).toBeTruthy()
+    // Only the request the quota held says so.
+    expect(within(decide()).getAllByText(/Over quota/)).toHaveLength(1)
+  })
+
   it('folds an empty section into one line', async () => {
     serve([SETUP])
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })

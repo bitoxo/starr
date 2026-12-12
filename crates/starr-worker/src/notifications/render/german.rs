@@ -6,6 +6,7 @@
 use std::fmt::Write as _;
 
 use starr_core::notifications::{NotificationKind, Payload};
+use starr_core::quotas::OverQuota;
 
 use super::{EmailWords, clean};
 
@@ -75,6 +76,15 @@ fn reason(payload: &Payload) -> Option<String> {
             .reason
             .as_ref()
             .map(|_| "Details stehen in Starr".to_owned())
+    }
+}
+
+/// „5 von 5 in den letzten 7 Tagen“ (one day: „in den letzten 24 Stunden“).
+fn usage(quota: OverQuota) -> String {
+    let OverQuota { used, limit, days } = quota;
+    match days {
+        1 => format!("{used} von {limit} in den letzten 24 Stunden"),
+        _ => format!("{used} von {limit} in den letzten {days} Tagen"),
     }
 }
 
@@ -227,22 +237,26 @@ fn admin_text(
     let acc = || title(payload, Slot::Accusative);
     let dat = || title(payload, Slot::Dative);
     let start = || title(payload, Slot::Start);
+    let shareable = payload.title_shareable();
     Some(match kind {
-        NotificationKind::ApprovalPending => (
-            "Wartet auf dich: Freigabe".to_owned(),
-            match payload
-                .member
-                .as_deref()
-                .filter(|_| payload.title_shareable())
-            {
+        NotificationKind::ApprovalPending => ("Wartet auf dich: Freigabe".to_owned(), {
+            let waits = match payload.member.as_deref().filter(|_| shareable) {
                 Some(member) => format!(
-                    "{} hat {} angefragt. Die Anfrage wartet auf deine Freigabe.",
+                    "{} hat {} angefragt. Die Anfrage wartet auf deine Freigabe",
                     clean(member),
                     acc()
                 ),
-                None => format!("Eine Anfrage für {} wartet auf deine Freigabe.", acc()),
-            },
-        ),
+                None => format!("Eine Anfrage für {} wartet auf deine Freigabe", acc()),
+            };
+            // A private one names nothing beyond kind and category.
+            match payload.quota.filter(|_| shareable) {
+                Some(quota) => format!(
+                    "{waits}: Anfragekontingent überschritten, {}.",
+                    usage(quota)
+                ),
+                None => format!("{waits}."),
+            }
+        }),
         NotificationKind::AcquisitionFailed => (
             "Download fehlgeschlagen".to_owned(),
             with_reason(

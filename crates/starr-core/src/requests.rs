@@ -524,6 +524,23 @@ pub const fn admit(
     }
 }
 
+/// Whether over the member's quota is the only reason an item [`admit`]
+/// leaves waiting for an admin: within the quota mode `auto` would have
+/// approved it. Admins see such items marked "over quota".
+#[must_use]
+pub const fn held_by_quota(
+    mode: RequestMode,
+    existing: Option<AcquisitionState>,
+    needs_approval: bool,
+    over_quota: bool,
+) -> bool {
+    over_quota
+        && matches!(
+            admit(mode, existing, needs_approval, false),
+            Admission::Approved
+        )
+}
+
 /// Whether a member's next request for a unit waits for an admin whatever
 /// their mode: they were rejected for it or an admin revoked their request
 /// for it, and the unit has not left the library since (after removal it
@@ -1363,6 +1380,12 @@ mod tests {
                 over,
                 "{mode:?} {existing:?} {needs} over"
             );
+            assert_eq!(
+                held_by_quota(mode, existing, needs, true),
+                within == Admission::Approved && over == Admission::Pending,
+                "{mode:?} {existing:?} {needs} held by quota"
+            );
+            assert!(!held_by_quota(mode, existing, needs, false));
         }
     }
 

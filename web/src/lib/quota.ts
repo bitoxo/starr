@@ -1,4 +1,5 @@
 import type { Quota, QuotaMode } from '@/api/members'
+import type { AdminRequestItem, OverQuota } from '@/api/requests'
 
 /** Windows offered as presets; any other number of days is "custom". */
 export const PRESETS = [7, 30] as const
@@ -44,4 +45,22 @@ export function sameSetting(draft: QuotaDraft, mode: QuotaMode, quota: Quota | n
     setting.quota?.limit === quota?.limit &&
     setting.quota?.days === quota?.days
   )
+}
+
+/**
+ * Why a request waits, when the member's quota alone held it: the marker of its waiting items, the
+ * least used one ("5 of 5" rather than "6 of 5" for the second season of the same request). Null
+ * once decided, or when any waiting item waits for another reason (the detail tells them apart).
+ */
+export function overQuotaOf(
+  items: readonly Pick<AdminRequestItem, 'decision' | 'overQuota'>[],
+): OverQuota | null {
+  let first: OverQuota | null = null
+  for (const item of items) {
+    if (item.decision !== 'pending_approval') continue
+    const marker = item.overQuota
+    if (!marker) return null
+    if (!first || marker.used < first.used) first = marker
+  }
+  return first
 }

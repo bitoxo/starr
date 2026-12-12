@@ -394,6 +394,7 @@ pub(crate) async fn follow_capped(
         seasons: vec![],
         reason: None,
         member: None,
+        quota: None,
     };
     let key = format!("follow:{}:capped:{week}", follow.id);
     Ok(insert(
@@ -457,6 +458,29 @@ async fn request_notification(
     if !albums.is_empty() {
         (title, year) = album_title(&title, &albums);
     }
+    // Why it waits, when the quota alone held every waiting item: the
+    // least used marker. Mixed with items an admin must decide again for
+    // other reasons, it says nothing (the request detail tells them apart).
+    let quota = match kind {
+        NotificationKind::ApprovalPending => {
+            type Marker = (Option<i64>, Option<i64>, Option<i64>);
+            let marker: Option<Marker> = sqlx::query_as(
+                "SELECT quota_used, quota_limit, quota_days FROM request_item
+                 WHERE request_id = ?1 AND decision = 'pending_approval'
+                   AND NOT EXISTS (SELECT 1 FROM request_item o WHERE o.request_id = ?1
+                                   AND o.decision = 'pending_approval'
+                                   AND o.quota_used IS NULL)
+                 ORDER BY quota_used, id LIMIT 1",
+            )
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?;
+            marker.and_then(|(used, limit, days)| {
+                crate::requests::stored_over_quota(used, limit, days)
+            })
+        }
+        _ => None,
+    };
     let admin = kind.is_admin();
     let payload = Payload {
         title,
@@ -474,6 +498,7 @@ async fn request_notification(
             _ => None,
         },
         member: admin.then_some(username),
+        quota,
     };
     let key = format!("request:{id}:{}", kind.as_str());
     insert(
@@ -509,6 +534,7 @@ pub(crate) async fn account_activate(
         seasons: vec![],
         reason: None,
         member: None,
+        quota: None,
     };
     let key = format!("account:{service_id}:activate:{generation}");
     Ok(insert(
@@ -562,6 +588,7 @@ async fn acquisition_payload(
             .collect(),
         reason: Some(reason.to_owned()),
         member: None,
+        quota: None,
     })
 }
 
@@ -859,6 +886,7 @@ impl Database {
             seasons: vec![],
             reason: None,
             member: Some(username.to_owned()),
+            quota: None,
         };
         let key = format!("account:{service_id}:{remote_id}:{}", kind.as_str());
         let mut tx = self.begin_write().await?;

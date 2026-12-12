@@ -857,9 +857,9 @@ async fn declined_journeys_end_with_the_reason_and_held_is_for_admins() {
     assert_eq!(journey["steps"][2]["status"], "warning");
 }
 
-/// A quota set for the category (no API yet: slice 2) turns what request
-/// mode `auto` would approve into a wait for an admin, unit by unit: a
-/// request can be approved in part. Nothing is refused.
+/// A quota set for the category turns what request mode `auto` would
+/// approve into a wait for an admin, unit by unit: a request can be
+/// approved in part. Nothing is refused; admins see the reason.
 #[tokio::test]
 async fn auto_requests_over_the_quota_wait_for_an_admin() {
     use starr_core::members::Category;
@@ -882,6 +882,50 @@ async fn auto_requests_over_the_quota_wait_for_an_admin() {
     assert_eq!(items[0], (&json!(1), &json!("approved")));
     assert_eq!(items[1], (&json!(2), &json!("pending_approval")));
     assert_eq!(res.body["request"]["state"], "pending_approval");
+    let first = res.body["request"]["id"].as_i64().unwrap();
+    // Admins see why season 2 waits: in Needs you, the request list and
+    // its detail, and the approval notification.
+    let over = json!({"used": 1, "limit": 1, "days": 7});
+    let attention = s.admin(get("/api/v1/admin/attention")).await;
+    let approval = attention.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == format!("approval:{first}"))
+        .unwrap();
+    let markers: Vec<&Value> = approval["request"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| &i["overQuota"])
+        .collect();
+    assert_eq!(markers, [&Value::Null, &over], "{}", attention.raw);
+    let detail = s
+        .admin(get(&format!("/api/v1/admin/requests/{first}")))
+        .await;
+    assert_eq!(
+        detail.body["request"]["items"][1]["overQuota"], over,
+        "{}",
+        detail.raw
+    );
+    let list = s.admin(get("/api/v1/admin/requests")).await;
+    let row = list
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == first)
+        .unwrap();
+    assert_eq!(row["items"][1]["overQuota"], over);
+    let bell = s.admin(get("/api/v1/admin/notifications")).await;
+    let pending = bell.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["kind"] == "approval_pending" && n["requestId"] == first)
+        .unwrap();
+    assert_eq!(pending["quota"], over, "{}", bell.raw);
+
     // The next one waits as well; an admin can still approve it.
     let res = s.request_seasons(&s.noah, &[0]).await;
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);

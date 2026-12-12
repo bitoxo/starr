@@ -371,6 +371,7 @@ mod tests {
             decided_at,
             ended_at: None,
             acquisition: None,
+            over_quota: None,
         }
     }
 

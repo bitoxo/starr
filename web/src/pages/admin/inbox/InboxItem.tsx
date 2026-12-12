@@ -33,6 +33,7 @@ import { Button } from '@/components/ui/button'
 import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { formatRelative } from '@/lib/format'
 import { PRIVATE_TOAST_PREFIX } from '@/lib/privateGate'
+import { overQuotaOf } from '@/lib/quota'
 import { cn } from '@/lib/utils'
 import { heldLabel } from '@/lib/writes'
 
@@ -134,16 +135,25 @@ export function ItemBody({ item }: { item: AttentionItem }) {
       if (request.redacted)
         return <p className="text-sm text-text-2">{t('inbox.private.hidden')}</p>
       const units = unitsLabel(request.items.filter((i) => i.decision === 'pending_approval'))
+      // Why it waits when the member's quota held it, so the admin can decide.
+      const over = overQuotaOf(request.items)
       return (
-        <p className="text-sm text-text-2">
-          {[
-            units,
-            request.year != null ? String(request.year) : null,
-            request.follow ? t('inbox.approval.follows') : null,
-          ]
-            .filter(Boolean)
-            .join(' · ') || category(request.category)}
-        </p>
+        <div className="text-sm text-text-2">
+          <p>
+            {[
+              units,
+              request.year != null ? String(request.year) : null,
+              request.follow ? t('inbox.approval.follows') : null,
+            ]
+              .filter(Boolean)
+              .join(' · ') || category(request.category)}
+          </p>
+          {over && (
+            <p className="text-warn">
+              {t('common:overQuota', { used: over.used, limit: over.limit, count: over.days })}
+            </p>
+          )}
+        </div>
       )
     }
     case 'failed':
