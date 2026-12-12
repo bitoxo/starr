@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * A title's facts in one row (A3, A4): rating · year · runtime, seasons or artist · certification ·
- * genres, numbers in Geist Mono. A card carries rating, year, artist and genres; runtime, seasons
+ * genres, numbers in tabular figures. A card carries rating, year, artist and genres; runtime, seasons
  * and certification come once the title's details are loaded.
  */
 export function TitleFacts({

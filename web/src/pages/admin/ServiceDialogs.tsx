@@ -402,7 +402,6 @@ function ServiceForm({
                   autoCapitalize="none"
                   spellCheck={false}
                   inputMode="url"
-                  className="type-data"
                   {...form.register('baseUrl')}
                 />
                 {!takesKey && !login && (
@@ -460,7 +459,6 @@ function ServiceForm({
                     type="password"
                     autoComplete="off"
                     spellCheck={false}
-                    className="type-data"
                     {...form.register('apiKey')}
                   />
                 )}
@@ -474,7 +472,6 @@ function ServiceForm({
                     autoCapitalize="none"
                     spellCheck={false}
                     inputMode="url"
-                    className="type-data"
                     {...form.register('publicUrl')}
                   />
                 )}
@@ -533,27 +530,21 @@ function ServiceFacts({
         className,
       )}
     >
-      <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
-        {t('services.columns.status')}
-      </dt>
+      <dt className="type-label text-xs text-text-3">{t('services.columns.status')}</dt>
       <dd>
         <ServiceStatusChip service={service} />
       </dd>
-      <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
-        {t('services.columns.version')}
-      </dt>
+      <dt className="type-label text-xs text-text-3">{t('services.columns.version')}</dt>
       <dd className="type-data text-text">
         {service.detectedVersion ?? '–'}
         {type && (
-          <span className="block font-sans text-xs text-text-3">
+          <span className="block text-xs text-text-3">
             {t('services.detail.minVersion', { min: type.minVersion })}
           </span>
         )}
-        <ServiceNotices service={service} className="mt-1 font-sans" />
+        <ServiceNotices service={service} className="mt-1" />
       </dd>
-      <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
-        {t('services.detail.capabilities')}
-      </dt>
+      <dt className="type-label text-xs text-text-3">{t('services.detail.capabilities')}</dt>
       <dd className="text-text">
         {service.capabilities.length > 0
           ? service.capabilities
@@ -568,18 +559,14 @@ function ServiceFacts({
               .join(', ')
           : t('services.detail.noCapabilities')}
       </dd>
-      <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
-        {t('services.detail.writes')}
-      </dt>
+      <dt className="type-label text-xs text-text-3">{t('services.detail.writes')}</dt>
       <dd className="text-text">
         <WritesControl service={service} action={false} />
       </dd>
-      <dt className="type-data text-xs tracking-wide text-text-3 uppercase">
-        {t('services.columns.lastCheck')}
-      </dt>
+      <dt className="type-label text-xs text-text-3">{t('services.columns.lastCheck')}</dt>
       <dd className="type-data text-text-2">
         {service.lastCheckAt ? formatRelative(service.lastCheckAt) : t('services.never')}
-        <span className="ml-2 font-sans text-xs text-text-3">
+        <span className="ml-2 text-xs text-text-3">
           {t('services.detail.created')} {formatDateTime(service.createdAt)}
         </span>
       </dd>

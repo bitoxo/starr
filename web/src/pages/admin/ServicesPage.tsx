@@ -89,7 +89,7 @@ export default function ServicesPage() {
       header: t('services.columns.url'),
       className: 'w-40 max-w-40',
       cell: (service) => (
-        <span className="type-data block truncate text-sm text-text-2" title={service.baseUrl}>
+        <span className="block truncate text-sm text-text-2" title={service.baseUrl}>
           {service.baseUrl}
         </span>
       ),
@@ -278,7 +278,7 @@ function CandidateNote({ service }: { service: Service }) {
         </>
       )}
       {candidate.baseUrl && (
-        <p className="type-data w-full truncate text-xs text-text-3" title={candidate.baseUrl}>
+        <p className="w-full truncate text-xs text-text-3" title={candidate.baseUrl}>
           {t('services.candidate.newUrl', { url: candidate.baseUrl })}
         </p>
       )}

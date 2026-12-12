@@ -4,6 +4,9 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ## Unreleased
 
+### Changed
+- The web UI no longer uses a monospace font: years, runtimes, dates, counters, usernames, URLs and codes are set in the same typeface as the text around them, with numbers that still line up in tables and lists. Column headers and small labels stay uppercase, slightly bolder and more widely spaced. The UI loads one font less.
+
 ### Fixed
 - Polish: dropdowns have their own chevron, inset and centred like the text of input fields, and are 44 px high below 1024 px; a Discover preview card's shadow grows with the card instead of popping in at the end; short pages such as Podcasts no longer scroll into empty space; the tab bar of the detail view no longer scrolls on its own and swallows the scroll wheel; a watch provider without a logo shows a rounded square like the logos beside it, not a circle.
 

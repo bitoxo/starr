@@ -102,7 +102,7 @@ export function DetailTitle({ children }: { children: ReactNode }) {
   )
 }
 
-/** Header facts in one row, numbers in Geist Mono. */
+/** Header facts in one row, numbers in tabular figures. */
 export function Facts({ children }: { children: ReactNode }) {
   return (
     <p className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-text-2 [&>*]:shrink-0">

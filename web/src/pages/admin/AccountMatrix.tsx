@@ -99,9 +99,7 @@ export function AccountMatrixView() {
                 <dl className="flex flex-col gap-3">
                   {services.map((s) => (
                     <div key={s.id}>
-                      <dt className="type-data mb-1 text-xs tracking-wide text-text-3 uppercase">
-                        {s.name}
-                      </dt>
+                      <dt className="type-label mb-1 text-xs text-text-3">{s.name}</dt>
                       <dd>
                         <Cell member={m} service={s} cell={m.cells[s.index]} />
                       </dd>
@@ -115,7 +113,7 @@ export function AccountMatrixView() {
           <div className="hidden max-w-full min-w-0 overflow-x-auto rounded-panel border border-line bg-night-1 md:block">
             <table className="w-full border-separate border-spacing-0 text-left text-base">
               <thead>
-                <tr className="type-data text-xs tracking-wide text-text-3 uppercase [&>th]:border-b [&>th]:border-line">
+                <tr className="type-label text-xs text-text-3 [&>th]:border-b [&>th]:border-line">
                   <th className="sticky left-0 z-[1] bg-night-1 px-4 py-3 font-medium">
                     {t('accounts.matrix.member')}
                   </th>
@@ -174,7 +172,7 @@ function MemberName({ member }: { member: MatrixMember }) {
       >
         {member.displayName}
       </Link>
-      <div className="type-data text-xs text-text-3">
+      <div className="text-xs text-text-3">
         {member.username}
         {member.status !== 'active' && <> · {t(`memberStatus.${member.status}`)}</>}
       </div>

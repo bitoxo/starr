@@ -35,7 +35,7 @@ export function AuthLayout({
       >
         <div className="flex w-full max-w-md flex-col gap-8">
           <div className="flex flex-col gap-2">
-            {eyebrow && <p className="type-data text-sm text-text-3">{eyebrow}</p>}
+            {eyebrow && <p className="text-sm text-text-3">{eyebrow}</p>}
             <h1 className="type-display text-3xl font-extrabold text-text">{title}</h1>
             {description && <p className="text-base text-text-2">{description}</p>}
           </div>

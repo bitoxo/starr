@@ -570,7 +570,7 @@ export function PrivateEntityPage({ kind }: { kind: 'performer' | 'studio' }) {
                   <EntityShape kind={kind} image={entity.data.image} name={entity.data.name} />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <p className="type-data flex items-center gap-2 text-xs text-text-3 uppercase">
+                  <p className="type-label flex items-center gap-2 text-xs text-text-3">
                     <CategoryDot category="adult" className="size-2" />
                     {t(`private.kinds.${kind}`)}
                   </p>

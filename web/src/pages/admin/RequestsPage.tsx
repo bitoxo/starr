@@ -386,7 +386,7 @@ function RequestsView() {
             aria-label={t('requests.openMember', { name: r.member.displayName })}
           >
             <span className="text-text">{r.member.displayName}</span>
-            <span className="type-data text-sm text-text-3">{r.member.username}</span>
+            <span className="text-sm text-text-3">{r.member.username}</span>
           </Link>
         ),
     },
@@ -571,7 +571,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="type-data text-xs tracking-wide text-text-3 uppercase">{title}</h3>
+      <h3 className="type-label text-xs text-text-3">{title}</h3>
       {children}
     </section>
   )
@@ -754,7 +754,7 @@ function RequestDetailPanel({
           ) : (
             <Link to={`/admin/people/members/${request.member.id}`} className="hover:underline">
               {request.member.displayName}{' '}
-              <span className="type-data text-text-3">{request.member.username}</span>
+              <span className="text-text-3">{request.member.username}</span>
             </Link>
           )}
         </Fact>
@@ -1155,9 +1155,7 @@ function AcquisitionDetailPanel({ acquisition }: { acquisition: Acquisition }) {
       {acquisition.state === 'failed' && (
         <Section title={t('acquisitions.detail.failure')}>
           <Reason tone="bad">{acquisition.lastError}</Reason>
-          {acquisition.errorCode && (
-            <p className="type-data text-xs text-text-3">{acquisition.errorCode}</p>
-          )}
+          {acquisition.errorCode && <p className="text-xs text-text-3">{acquisition.errorCode}</p>}
           <div>
             <Button
               variant="primary"

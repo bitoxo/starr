@@ -357,7 +357,7 @@ function RunDetailPanel({ id }: { id: number }) {
           )}
 
           <details className="text-sm">
-            <summary className="type-data cursor-pointer rounded-control text-xs tracking-wide text-text-3 uppercase hover:text-text">
+            <summary className="type-label cursor-pointer rounded-control text-xs text-text-3 hover:text-text">
               {t('runs.detail.report')}
             </summary>
             <pre className="type-data mt-2 max-h-80 overflow-auto rounded-card border border-line bg-night-0 p-3 text-xs leading-relaxed text-text-2">
@@ -396,7 +396,7 @@ function RunDetailPanel({ id }: { id: number }) {
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt className="type-data text-xs tracking-wide text-text-3 uppercase">{label}</dt>
+      <dt className="type-label text-xs text-text-3">{label}</dt>
       <dd className="text-text">{children}</dd>
     </>
   )
@@ -405,7 +405,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="type-data text-xs tracking-wide text-text-3 uppercase">{title}</h3>
+      <h3 className="type-label text-xs text-text-3">{title}</h3>
       {children}
     </section>
   )

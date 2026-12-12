@@ -262,7 +262,7 @@ export function DataTable<T>({
                         : undefined
                     }
                     className={cn(
-                      'type-data px-4 py-2.5 align-middle text-xs font-medium tracking-wide whitespace-nowrap text-text-3 uppercase',
+                      'type-label px-4 py-2.5 align-middle text-xs whitespace-nowrap text-text-3',
                       i === 0 && cn('sticky z-[1] bg-night-1', firstLeft),
                       column.align === 'end' && 'text-right',
                       column.className,
@@ -356,7 +356,7 @@ export function DataTable<T>({
                             // column's desktop width never squeezes its card line.
                             'max-md:flex max-md:w-auto max-md:max-w-none max-md:min-w-0 max-md:items-baseline max-md:justify-between max-md:gap-4 max-md:p-0',
                             i > 0 &&
-                              'max-md:before:type-data max-md:before:text-xs max-md:before:text-text-3 max-md:before:content-[attr(data-label)]',
+                              'max-md:before:text-xs max-md:before:text-text-3 max-md:before:content-[attr(data-label)]',
                             i === 0 && 'max-md:text-base max-md:font-medium',
                             // Actions span the card's width on phones.
                             // (The selection checkbox and switches keep their size; their hit area grows by itself.)

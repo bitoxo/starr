@@ -342,10 +342,8 @@ function EnrollmentPanel({
           className="rounded-card bg-white"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="type-data text-xs tracking-wide text-text-3 uppercase">
-            {t('security.manualKey')}
-          </span>
-          <code className="type-data text-sm break-all text-text select-all">
+          <span className="type-label text-xs text-text-3">{t('security.manualKey')}</span>
+          <code className="type-code text-sm break-all text-text select-all">
             {enrollment.secret.replace(/(.{4})/g, '$1 ').trim()}
           </code>
         </div>
@@ -422,7 +420,7 @@ export function RecoveryCodesPanel({ codes, onDone }: { codes: string[]; onDone:
       </div>
       <ol
         aria-label={t('security.codesTitle')}
-        className="type-data grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-card border border-line bg-night-0 px-4 py-3 text-sm text-text select-all"
+        className="type-code grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-card border border-line bg-night-0 px-4 py-3 text-sm text-text select-all"
       >
         {codes.map((code) => (
           <li key={code}>{code}</li>
@@ -621,7 +619,7 @@ function LinkedMemberCard() {
         <div className="flex flex-wrap items-center gap-3">
           <span className="flex flex-col leading-tight">
             <span className="font-medium text-text">{linked.displayName}</span>
-            <span className="type-data text-sm text-text-3">{linked.username}</span>
+            <span className="text-sm text-text-3">{linked.username}</span>
           </span>
           {!linked.active && <StatusChip tone="warn">{t('security.memberSuspended')}</StatusChip>}
           <Button
