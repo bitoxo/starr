@@ -750,7 +750,7 @@ describe('Discover', () => {
     expect(api.GET).not.toHaveBeenCalledWith('/api/v1/titles/{kind}/{id}', expect.anything())
   })
 
-  it('makes an album card narrower, its square cover blurred in place of a backdrop', async () => {
+  it('opens an album Info-first: small cover, kicker, artist and its facts, no header image', async () => {
     const album = '78570bea-2a26-467c-a3db-c52723ceb394'
     serve([{ ...MOVIES, category: 'music', kind: 'album', lists: ['trending'] }], {
       items: [
@@ -759,6 +759,8 @@ describe('Discover', () => {
           id: album,
           title: 'After Hours',
           year: 2020,
+          releaseType: 'album',
+          secondaryTypes: ['live'],
           poster: album,
           artist: 'The Weeknd',
           status: 'new',
@@ -775,9 +777,115 @@ describe('Discover', () => {
     fireEvent.pointerEnter(cover.closest('li') as HTMLElement, { pointerType: 'mouse' })
     act(() => vi.advanceTimersByTime(PREVIEW_DELAY))
     const card = document.querySelector<HTMLElement>('[data-preview-card]') as HTMLElement
-    expect(card.style.width).toBe('340px')
-    expect(card.querySelector('[data-square]')).not.toBeNull()
+    expect(card.style.width).toBe('392px')
+    // No blurred cover as a header: the poster lands small at the top left.
+    expect(card.querySelector('[data-square]')).toBeNull()
+    const poster = card.querySelector<HTMLElement>('[data-preview-poster]') as HTMLElement
+    expect([poster.style.width, poster.style.top]).toEqual(['96px', '16px'])
+    expect(within(card).getByText('Album · Live')).toBeTruthy()
     expect(within(card).getByText('The Weeknd')).toBeTruthy()
+    // One fact (the year): a chip, not the sheet.
+    expect(card.querySelector('[data-fact-chips]')?.textContent).toBe('2020')
+    expect(card.querySelector('[data-fact-sheet]')).toBeNull()
+  })
+
+  it('shows an album’s tracks only when they were cached before the card opened', async () => {
+    const album = '78570bea-2a26-467c-a3db-c52723ceb394'
+    const card = {
+      kind: 'album' as const,
+      id: album,
+      title: 'After Hours',
+      year: 2020,
+      releaseDate: '2020-03-20',
+      poster: album,
+      artist: 'The Weeknd',
+      status: 'available' as const,
+      requestedByMe: false,
+      journeys: [],
+      genres: [],
+    }
+    const details = {
+      ...DETAILS,
+      trackCount: 14,
+      label: 'XO',
+      genres: ['r&b'],
+      secondaryTypes: [],
+      tracks: [1, 2, 3, 4].map((n) => ({ disc: 1, discTitle: '', position: n, title: `T${n}` })),
+    }
+    const categories = [{ ...MOVIES, category: 'music', kind: 'album', lists: ['trending'] }]
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/api/v1/discover'
+          ? ok(categories)
+          : path === '/api/v1/discover/highlights'
+            ? ok([])
+            : path === '/api/v1/albums/{id}'
+              ? ok(details)
+              : ok({ items: [card], next: null }),
+      ),
+    )
+    renderWithProviders(<DiscoverPage />)
+    const cover = await screen.findByRole('button', { name: /^After Hours \(2020\)/ })
+    const tile = cover.closest('li') as HTMLElement
+    vi.useFakeTimers()
+    fireEvent.pointerEnter(tile, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(PREVIEW_DELAY))
+    // The "Open in" link asks for the album; its tracks arriving now do not grow the card.
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    let preview = document.querySelector<HTMLElement>('[data-preview-card]') as HTMLElement
+    expect(api.GET).toHaveBeenCalledWith('/api/v1/albums/{id}', expect.anything())
+    expect(within(preview).queryByText('T1')).toBeNull()
+    expect(preview.querySelector('[data-fact-chips]')?.textContent).toBe('Mar 20, 2020')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    // Next time they are cached: the first three tracks and the details' facts as the sheet.
+    fireEvent.pointerEnter(tile, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(PREVIEW_DELAY))
+    preview = document.querySelector<HTMLElement>('[data-preview-card]') as HTMLElement
+    expect(['T1', 'T2', 'T3'].map((t) => within(preview).queryByText(t) !== null)).toEqual([
+      true,
+      true,
+      true,
+    ])
+    expect(within(preview).queryByText('T4')).toBeNull()
+    expect(within(preview).getByText('+ 1 more')).toBeTruthy()
+    const sheet = preview.querySelector('[data-fact-sheet]') as HTMLElement
+    expect(within(sheet).getByText('Tracks')).toBeTruthy()
+    expect(within(sheet).getByText('14')).toBeTruthy()
+    expect(within(sheet).getByText('XO')).toBeTruthy()
+  })
+
+  it('offers no request on a label’s card', async () => {
+    serve([{ ...MOVIES, category: 'music', kind: 'album', lists: ['trending'] }], {
+      items: [
+        {
+          kind: 'label',
+          id: 'dc940013-b8a8-4362-a465-291026c04b42',
+          title: 'Ninja Tune',
+          year: 1990,
+          labelType: 'Original Production',
+          country: 'GB',
+          overview: 'London-based label',
+          poster: null,
+          status: 'new',
+          requestedByMe: false,
+          journeys: [],
+          genres: [],
+        },
+      ],
+      next: null,
+    })
+    renderWithProviders(<DiscoverPage />)
+    const cover = await screen.findByRole('button', { name: /^Ninja Tune/ })
+    vi.useFakeTimers()
+    fireEvent.pointerEnter(cover.closest('li') as HTMLElement, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(PREVIEW_DELAY))
+    const card = document.querySelector<HTMLElement>('[data-preview-card]') as HTMLElement
+    const sheet = card.querySelector('[data-fact-sheet]') as HTMLElement
+    expect(within(sheet).getByText('Original production')).toBeTruthy()
+    expect(within(sheet).getByText('since 1990')).toBeTruthy()
+    expect(within(card).queryByRole('button', { name: /request/i, hidden: true })).toBeNull()
   })
 
   it('times the morph from the tokens as the build writes them (seconds)', async () => {

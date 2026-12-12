@@ -459,6 +459,7 @@ mod tests {
             album: None,
             scene: None,
             podcast: None,
+            label: None,
         }
     }
 

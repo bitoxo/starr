@@ -65,7 +65,29 @@
       "about": "Über {{title}}",
       "stateIn": "{{state}} in {{service}}"
     },
-    "browseOnly": "Stöbere darin, was andere hören, und sieh, was schon in deiner Bibliothek ist."
+    "browseOnly": "Stöbere darin, was andere hören, und sieh, was schon in deiner Bibliothek ist.",
+    "peek": {
+      "released": "Erschienen",
+      "tracks": "Titel",
+      "label": "Label",
+      "genres": "Genres",
+      "type": "Art",
+      "country": "Land",
+      "active": "Aktiv",
+      "latestEpisode": "Neueste Folge",
+      "episodes": "Folgen",
+      "explicit": "Explizit",
+      "tracklist": "Titelliste",
+      "newest": "Neueste Alben",
+      "more_one": "+ {{count}} weiterer",
+      "more_other": "+ {{count}} weitere",
+      "tracksCount_one": "{{count}} Titel",
+      "tracksCount_other": "{{count}} Titel",
+      "episodesCount_one": "{{count}} Folge",
+      "episodesCount_other": "{{count}} Folgen",
+      "latestChip": "Neue Folge am {{date}}",
+      "activeChip": "Aktiv {{years}}"
+    }
   },
   "categories": {
     "movies": "Filme",

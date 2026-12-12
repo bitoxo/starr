@@ -6183,6 +6183,23 @@ export interface components {
       artist?: string | null
       /** @description Backdrop file for the image proxy (movies, series). */
       backdrop?: string | null
+      /** @description Labels: ISO 3166-1 code (or `XW` for worldwide). */
+      country?: string | null
+      /**
+       * Format: int32
+       * @description Labels: the last year active, once it ended.
+       */
+      dissolved?: number | null
+      /** @description Labels: it ended, also where no year is known; absent otherwise. */
+      ended?: boolean
+      /**
+       * Format: int32
+       * @description Podcasts: episodes the directory counts, if it says (search only,
+       *     not charts).
+       */
+      episodeCount?: number | null
+      /** @description Podcasts: the directory marks it explicit; absent otherwise. */
+      explicit?: boolean
       /** @description Genre names, at most three. */
       genres: string[]
       /**
@@ -6196,6 +6213,11 @@ export interface components {
        */
       journeys: components['schemas']['UnitJourney'][]
       kind: components['schemas']['MediaKind']
+      /**
+       * @description Labels: `MusicBrainz`'s type name as it spells it (`Original
+       *     Production`, `Imprint`, ...); `year` is the founding year.
+       */
+      labelType?: string | null
       /** @description At most 200 characters, cut at a word. */
       overview?: string | null
       /**
@@ -6220,6 +6242,11 @@ export interface components {
       releaseType?: components['schemas']['ReleaseType'] | null
       /** @description The member has an open request for (part of) it. */
       requestedByMe: boolean
+      /**
+       * @description Albums: live, compilation, ... as the list or search has them;
+       *     absent when there are none.
+       */
+      secondaryTypes?: components['schemas']['SecondaryType'][]
       status: components['schemas']['Availability']
       title: string
       /** Format: int32 */

@@ -207,6 +207,7 @@ impl Tmdb {
             album: None,
             scene: None,
             podcast: None,
+            label: None,
         };
         Ok(CatalogDetails {
             entry,

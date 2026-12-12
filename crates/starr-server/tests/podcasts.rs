@@ -274,6 +274,9 @@ async fn members_discover_top_podcasts_without_a_source() {
     assert_eq!(daily["genres"], json!(["News"]));
     assert_eq!(daily["status"], "new");
     assert_eq!(daily["requestedByMe"], false);
+    // Charts count no episodes.
+    assert_eq!(daily["episodeCount"], Value::Null);
+    assert_eq!(daily["explicit"], Value::Null, "absent unless explicit");
     // The artwork reference for the proxy, without its source prefix.
     let poster = daily["poster"].as_str().unwrap();
     assert!(poster.starts_with("is1-ssl~Podcasts"), "{poster}");
@@ -287,6 +290,9 @@ async fn members_discover_top_podcasts_without_a_source() {
     let found = p.mia(get("/api/v1/search?query=history")).await;
     assert_eq!(found.status, StatusCode::OK, "{}", found.raw);
     assert_eq!(titles(&found)[0], "History That Doesn't Suck");
+    // The facts the directory's search has, for the preview card.
+    assert_eq!(found.body["items"][0]["episodeCount"], 240);
+    assert_eq!(found.body["items"][0]["explicit"], Value::Null);
     assert!(
         found.body["items"]
             .as_array()

@@ -267,6 +267,12 @@ async fn search_finds_artists_and_albums() {
         assert_eq!(res.body["items"][3]["id"], OK_COMPUTER);
         assert_eq!(res.body["items"][3]["artist"], "Radiohead");
         assert_eq!(res.body["items"][3]["releaseType"], "album");
+        // The secondary types the search has, for the preview card.
+        assert_eq!(
+            res.body["items"][2]["secondaryTypes"],
+            json!(["compilation"])
+        );
+        assert_eq!(res.body["items"][3]["secondaryTypes"], Value::Null);
         assert_eq!(res.body["next"], 2);
         // Artists, albums and labels: three searches, once.
         assert_eq!(mb_requests(&m.mb).await.len(), mb_start + 3);
@@ -1020,6 +1026,23 @@ async fn search_finds_labels() {
     assert_eq!(labels[0]["title"], "Ninja Tune");
     assert_eq!(labels[0]["status"], "new");
     assert_eq!(labels[0]["poster"], Value::Null);
+    // The facts the label search already has, for the preview card.
+    assert_eq!(labels[0]["labelType"], "Original Production");
+    assert_eq!(labels[0]["country"], "GB");
+    assert_eq!(labels[0]["year"], 1990);
+    assert_eq!(labels[0]["dissolved"], Value::Null);
+    assert_eq!(labels[0]["ended"], Value::Null, "absent while it runs");
+    assert_eq!(labels[1]["labelType"], "Imprint");
+    assert_eq!(labels[1]["year"], Value::Null);
+    // Other kinds carry none of them.
+    let other = res.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["kind"] != "label")
+        .expect("an artist or album in the results");
+    assert_eq!(other["labelType"], Value::Null);
+    assert_eq!(other["ended"], Value::Null);
 }
 
 #[tokio::test]

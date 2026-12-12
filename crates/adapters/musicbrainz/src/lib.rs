@@ -494,7 +494,7 @@ impl MusicBrainz {
         Ok((
             wire.labels
                 .into_iter()
-                .filter_map(|l| l.into_entry().map(|(entry, _)| entry))
+                .filter_map(wire::LabelEntityWire::into_entry)
                 .collect(),
             more,
         ))
@@ -740,7 +740,7 @@ impl MusicBrainz {
                 DETAILS_CACHE,
             )
             .await?;
-        let (entry, facts) = label
+        let mut entry = label
             .into_entry()
             .ok_or_else(|| AdapterError::Unknown("label without a valid id".to_owned()))?;
         let first = self.label_releases(id, 0).await?;
@@ -758,8 +758,9 @@ impl MusicBrainz {
             .filter(|a| seen.insert(a.item.id.clone()))
             .map(|a| Child::Album(Box::new(a)))
             .collect();
+        let facts = entry.label.take();
         let mut found = details(entry, vec![ExternalId::MbLabel(id)], albums);
-        found.facts.label = Some(facts);
+        found.facts.label = facts;
         Ok(found)
     }
 

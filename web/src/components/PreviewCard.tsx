@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDownIcon, PlayIcon } from 'lucide-react'
 import {
   type CSSProperties,
@@ -12,7 +13,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
 import { isSquare, squareImage, tmdbImage } from '@/api/categories'
-import { type TitleCard, useOpenIn } from '@/api/discover'
+import { cachedMusicDetails, type TitleCard, useOpenIn } from '@/api/discover'
 import { Cover } from '@/components/Poster'
 import { QuickRequest } from '@/components/QuickRequest'
 import { ProgressBar } from '@/components/RequestStatus'
@@ -20,6 +21,7 @@ import { Skeleton } from '@/components/Skeleton'
 import { TitleFacts } from '@/components/TitleFacts'
 import { Button } from '@/components/ui/button'
 import { cssTime, useReducedMotion } from '@/lib/motion'
+import { type Peek, type PeekFact, peekOf } from '@/lib/peek'
 import type { PreviewAnchor } from '@/lib/preview'
 import { cardState, STATES, stateLabel, type StateTone, type StateView } from '@/lib/states'
 import { sampleCoverTint } from '@/lib/tint'
@@ -30,8 +32,11 @@ import { cn } from '@/lib/utils'
  * card. Its area grows out of the cover's rectangle (clip-path), the poster flies (FLIP) to land as
  * a small poster over the backdrop's lower edge, the backdrop fades into the cover's flat tint (no
  * edge, no divider, no text on the image), and the cover's colour glows softly behind the card.
- * Closing runs the same way back, 0.7× as long. The card overlaps the neighbours and stays 8 px
- * inside the content area. It is `aria-hidden` and nothing in it takes focus: keyboard and touch
+ * Closing runs the same way back, 0.7× as long. Albums, artists, labels and podcasts open
+ * "Info-first" instead: no header image, the poster lands small at the top left beside kicker,
+ * title and subtitle, and the card shows what is inside (`lib/peek.ts`). The card overlaps the
+ * neighbours and stays 8 px inside the content area. It is `aria-hidden` and nothing in it takes
+ * focus: keyboard and touch
  * users get the actions in the info strip. Reduced motion: a 120 ms cross-fade in place, nothing
  * flies or grows.
  */
@@ -65,13 +70,32 @@ function motion() {
   }
 }
 
-/** Card geometry: width, backdrop height and the landed poster's size. */
-function geometry(square: boolean) {
-  const width = square ? 340 : 380
+/** A landed movie or series poster's corners (the control radius). */
+const POSTER_RADIUS = '6px'
+/** A lane cover's corners (`rounded-card`): where the poster flies from, where a cover lands. */
+const COVER_RADIUS = '10px'
+
+/**
+ * Card geometry: width, backdrop height (none Info-first) and the landed poster's size, place
+ * and corners. Movies and series land a 2:3 poster over the backdrop's lower edge; the rest a
+ * square cover (round for artists) at the top left.
+ */
+function geometry(infoFirst: boolean, round: boolean) {
+  if (infoFirst) {
+    return {
+      width: 392,
+      media: 0,
+      poster: { w: 96, h: 96, top: 16 },
+      radius: round ? '50%' : COVER_RADIUS,
+    }
+  }
+  const width = 380
+  const media = Math.round((width * 9) / 16)
   return {
     width,
-    media: square ? 112 : Math.round((width * 9) / 16),
-    poster: square ? { w: 84, h: 84 } : { w: 76, h: 114 },
+    media,
+    poster: { w: 76, h: 114, top: media - 114 * 0.58 },
+    radius: POSTER_RADIUS,
   }
 }
 
@@ -115,7 +139,14 @@ export function PreviewCard({
   const reduced = useReducedMotion()
   const { card, el, keyboard } = anchor
   const square = isSquare(card.kind)
-  const geo = geometry(square)
+  // Movies and series keep their backdrop header; everything else opens Info-first.
+  const infoFirst = card.kind !== 'movie' && card.kind !== 'series'
+  const round = card.kind === 'artist'
+  const geo = geometry(infoFirst, round)
+  // Cached details as they are now (read once): the card's height is settled when it opens.
+  const client = useQueryClient()
+  const [cache] = useState(() => (infoFirst ? cachedMusicDetails(client, card) : {}))
+  const peek = infoFirst ? peekOf(card, cache, t) : null
   // From the cover the lane already loaded: its tint (in memory only, design README A1) and its
   // picture, so the flying poster is the same image from the cache.
   const [art] = useState(() => {
@@ -231,8 +262,8 @@ export function PreviewCard({
       start.flies
         ? poster.current.animate(
             [
-              { transform: start.poster, borderRadius: '10px' },
-              { transform: 'none', borderRadius: '6px' },
+              { transform: start.poster, borderRadius: round ? '50%' : COVER_RADIUS },
+              { transform: 'none', borderRadius: geo.radius },
             ],
             timing,
           )
@@ -314,7 +345,10 @@ export function PreviewCard({
       }),
       start.flies
         ? poster.current.animate(
-            [{ transform: 'none' }, { transform: start.poster, borderRadius: '10px' }],
+            [
+              { transform: 'none' },
+              { transform: start.poster, borderRadius: round ? '50%' : COVER_RADIUS },
+            ],
             timing,
           )
         : poster.current.animate([{ opacity: 1 }, { opacity: 0 }], timing),
@@ -386,32 +420,44 @@ export function PreviewCard({
           onClick={openDetails}
           className="block w-full cursor-pointer text-left"
         >
-          <span
-            ref={media}
-            data-square={square || undefined}
-            style={{ height: geo.media }}
-            className="preview-media block overflow-hidden"
-          >
-            {backdrop && <img src={backdrop} alt="" decoding="async" />}
-          </span>
-          <span
-            data-stagger
-            className="block px-4 pt-2.5"
-            style={{ minHeight: geo.poster.h * 0.42, paddingLeft: geo.poster.w + 30 }}
-          >
-            <span className="type-display line-clamp-2 block text-xl leading-tight font-bold text-text decoration-text/40 underline-offset-4 group-has-[[data-details]:hover]/card:underline">
-              {card.title}
-            </span>
-            {card.artist && <span className="mt-0.5 block text-sm text-text-2">{card.artist}</span>}
-            <TitleFacts card={{ ...card, artist: null }} genres={false} className="mt-1.5" />
-          </span>
-          {card.genres.length > 0 && (
-            <span data-stagger className="mt-1 block px-4 text-sm text-text-2">
-              {card.genres.join(', ')}
-            </span>
+          {peek ? (
+            <PeekBody peek={peek} title={card.title} poster={geo.poster} />
+          ) : (
+            <>
+              <span
+                ref={media}
+                style={{ height: geo.media }}
+                className="preview-media block overflow-hidden"
+              >
+                {backdrop && <img src={backdrop} alt="" decoding="async" />}
+              </span>
+              <span
+                data-stagger
+                className="block px-4 pt-2.5"
+                style={{ minHeight: geo.poster.h * 0.42, paddingLeft: geo.poster.w + 30 }}
+              >
+                <span
+                  className={cn(
+                    'type-display line-clamp-2 block text-xl leading-tight font-bold text-text',
+                    TITLE_HOVER,
+                  )}
+                >
+                  {card.title}
+                </span>
+                {card.artist && (
+                  <span className="mt-0.5 block text-sm text-text-2">{card.artist}</span>
+                )}
+                <TitleFacts card={{ ...card, artist: null }} genres={false} className="mt-1.5" />
+              </span>
+              {card.genres.length > 0 && (
+                <span data-stagger className="mt-1 block px-4 text-sm text-text-2">
+                  {card.genres.join(', ')}
+                </span>
+              )}
+            </>
           )}
         </button>
-        <div data-stagger className="px-4 pt-1 pb-4">
+        <div data-stagger className={cn('px-4 pb-4', peek ? 'pt-0.5' : 'pt-1')}>
           <PreviewActions
             card={card}
             requestable={requestable}
@@ -428,12 +474,13 @@ export function PreviewCard({
         data-preview-poster
         onClick={openDetails}
         style={{
-          top: geo.media - geo.poster.h * 0.58,
+          top: geo.poster.top,
           width: geo.poster.w,
           height: geo.poster.h,
+          borderRadius: geo.radius,
         }}
         className={cn(
-          'absolute left-4 z-10 origin-top-left cursor-pointer overflow-hidden rounded-control shadow-[0_10px_26px_color-mix(in_oklab,var(--color-night-0)_55%,transparent),0_0_0_1px_color-mix(in_oklab,var(--color-text)_10%,transparent)]',
+          'absolute left-4 z-10 origin-top-left cursor-pointer overflow-hidden shadow-[0_10px_26px_color-mix(in_oklab,var(--color-night-0)_55%,transparent),0_0_0_1px_color-mix(in_oklab,var(--color-text)_10%,transparent)]',
           // Opened by keyboard: the focus ring travels with the cover (WCAG 2.4.11).
           keyboard && 'ring-2 ring-polaris ring-offset-2 ring-offset-night-1',
         )}
@@ -446,7 +493,7 @@ export function PreviewCard({
             file={card.poster}
             title={card.title}
             kind={card.kind}
-            sizes="84px"
+            sizes={`${geo.poster.w}px`}
             className="size-full rounded-none"
           />
         )}
@@ -530,5 +577,118 @@ function StateLine({ state, service }: { state: StateView; service?: string }) {
       <Icon aria-hidden className={cn('size-4 shrink-0', TONE_TEXT[tone])} strokeWidth={2} />
       {service ? t('discover.card.stateIn', { state: label, service }) : label}
     </p>
+  )
+}
+
+/** The title's underline while the pointer is on the card's details target. */
+const TITLE_HOVER =
+  'decoration-text/40 underline-offset-4 group-has-[[data-details]:hover]/card:underline'
+
+/** Small uppercase labels: the kicker, the list's title and the sheet's left column. */
+const LABEL = 'type-label text-[11px] leading-4 text-text-3'
+
+/**
+ * The Info-first body: a slot the flying poster lands in, beside it kicker, title and
+ * subtitle; then the description (at most three lines) or the short list, then the facts.
+ */
+function PeekBody({
+  peek,
+  title,
+  poster,
+}: {
+  peek: Peek
+  title: string
+  poster: { w: number; h: number }
+}) {
+  return (
+    <>
+      <span className="flex gap-3.5 p-4 pb-3">
+        <span aria-hidden className="shrink-0" style={{ width: poster.w, height: poster.h }} />
+        <span data-stagger className="flex min-w-0 flex-1 flex-col justify-center">
+          <span className={cn(LABEL, 'block truncate')}>{peek.kicker.join(' · ')}</span>
+          <span
+            className={cn(
+              'type-display mt-1 line-clamp-2 block text-xl leading-tight font-bold text-text',
+              TITLE_HOVER,
+            )}
+          >
+            {title}
+          </span>
+          {peek.subtitle && (
+            <span className="mt-0.5 line-clamp-2 block text-sm text-text-2">{peek.subtitle}</span>
+          )}
+        </span>
+      </span>
+      {peek.description ? (
+        <span data-stagger className="line-clamp-3 block px-4 text-sm text-text-2">
+          {peek.description}
+        </span>
+      ) : (
+        peek.rows.length > 0 && (
+          <span data-stagger className="block px-4">
+            {peek.rowsTitle && <span className={cn(LABEL, 'mb-1 block')}>{peek.rowsTitle}</span>}
+            {peek.rows.map((row, i) => (
+              <span
+                // Same-named albums of one year or two discs' track 1 can repeat lead and text.
+                key={i}
+                className="flex items-baseline gap-3 py-0.5 text-sm"
+              >
+                <span className="type-data w-9 shrink-0 text-xs text-text-3">{row.lead}</span>
+                <span className="min-w-0 flex-1 truncate text-text">{row.text}</span>
+                {row.trail && (
+                  <span className="type-data max-w-[40%] shrink-0 truncate text-xs text-text-3">
+                    {row.trail}
+                  </span>
+                )}
+              </span>
+            ))}
+            {peek.more && (
+              <span className="mt-0.5 block pl-12 text-xs text-text-3">{peek.more}</span>
+            )}
+          </span>
+        )
+      )}
+      {peek.facts.length > 0 && (
+        <span data-stagger className="block px-4 pt-3">
+          {peek.sheet ? <FactSheet facts={peek.facts} /> : <FactChips facts={peek.facts} />}
+        </span>
+      )}
+    </>
+  )
+}
+
+/** Three facts or more: a ruled sheet, the label left in small caps, the value right. */
+function FactSheet({ facts }: { facts: PeekFact[] }) {
+  return (
+    <span data-fact-sheet className="grid grid-cols-[auto_1fr] text-sm">
+      {facts.map((f) => (
+        <span
+          key={f.key}
+          className="col-span-2 grid grid-cols-subgrid items-baseline border-t border-line py-1.5"
+        >
+          <span className={cn(LABEL, 'pr-5')}>{f.label}</span>
+          <span className={cn('truncate text-text', f.data && 'type-data')}>{f.value}</span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/** Fewer facts: quiet chips that read on their own ("240 episodes"). */
+function FactChips({ facts }: { facts: PeekFact[] }) {
+  return (
+    <span data-fact-chips className="flex flex-wrap gap-1.5">
+      {facts.map((f) => (
+        <span
+          key={f.key}
+          title={f.label}
+          className="inline-flex max-w-full items-center rounded-full bg-text/[0.07] px-2.5 py-1 text-xs text-text"
+        >
+          <span className={cn('truncate', f.data && f.chip === f.value && 'type-data')}>
+            {f.chip}
+          </span>
+        </span>
+      ))}
+    </span>
   )
 }

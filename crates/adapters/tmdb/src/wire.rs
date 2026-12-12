@@ -113,6 +113,7 @@ impl ItemWire {
             album: None,
             scene: None,
             podcast: None,
+            label: None,
         }
     }
 }

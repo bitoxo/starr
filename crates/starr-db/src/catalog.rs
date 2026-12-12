@@ -955,6 +955,7 @@ mod tests {
                 album: None,
                 scene: None,
                 podcast: None,
+                label: None,
             },
             external_ids: ids,
             genres: vec![Genre {
@@ -1095,6 +1096,7 @@ mod tests {
             }),
             scene: None,
             podcast: None,
+            label: None,
         }
     }
 

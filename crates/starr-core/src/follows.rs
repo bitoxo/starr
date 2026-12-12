@@ -220,6 +220,7 @@ mod tests {
             }),
             scene: None,
             podcast: None,
+            label: None,
         }
     }
 

@@ -47,7 +47,8 @@ export function QuickRequest({
 
   if (state && renderState) return renderState(state)
   if (state) return <StateChip state={state} className={size === 'sm' ? 'text-xs' : undefined} />
-  if (!requestable || card.kind === 'artist') return null
+  // Artists are requested album by album; labels never (each of their albums is).
+  if (!requestable || card.kind === 'artist' || card.kind === 'label') return null
   if (card.kind === 'series') {
     return (
       <Button
