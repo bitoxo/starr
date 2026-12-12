@@ -373,10 +373,9 @@ async fn adult_titles_never_reach_the_logs() {
         "{runs:?}"
     );
     assert!(
-        runs.iter()
-            .any(|(k, r)| k == "follows.check"
-                && r.as_deref().is_some_and(|r| r.contains("[adult] follow #")
-                    && r.contains("1 scenes over the weekly cap"))),
+        runs.iter().any(|(k, r)| k == "follows.check"
+            && r.as_deref().is_some_and(|r| r.contains("[adult] follow #")
+                && r.contains("1 scenes and 0 albums over the weekly cap"))),
         "{runs:?}"
     );
     assert!(

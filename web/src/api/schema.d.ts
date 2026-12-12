@@ -999,8 +999,8 @@ export interface paths {
     }
     get?: never
     /**
-     * Set the weekly cap of automatic requests per performer or studio
-     *     follow (default 10). It applies from the next `follows.check` run on;
+     * Set the weekly cap of automatic requests per label, performer or
+     *     studio follow (default 10). It applies from the next `follows.check` run on;
      *     requests already made stay.
      */
     put: operations['set_follow_cap']
@@ -1183,13 +1183,16 @@ export interface paths {
     get: operations['list_follows']
     put?: never
     /**
-     * Follow a series or an artist without requesting anything. A series:
-     *     its seasons listed with an air date now are known; every later one is
-     *     asked for in the member's name with their request mode once the
+     * Follow a series, an artist or a label without requesting anything. A
+     *     series: its seasons listed with an air date now are known; every later
+     *     one is asked for in the member's name with their request mode once the
      *     catalog lists it with an air date. An artist: every album of the
      *     category's release types first released after today is asked for the
-     *     same way. Following a title already followed returns that follow
-     *     (200).
+     *     same way. A label: every album of its own (the category's release
+     *     types, no compilations, live or remix records, no "Various Artists")
+     *     first released after today, under its first credited artist, at most
+     *     the music category's weekly cap per follow. Following a title already
+     *     followed returns that follow (200).
      */
     post: operations['create_follow']
     delete?: never
@@ -3470,9 +3473,9 @@ export interface components {
       adapterType: string
       /**
        * Format: int32
-       * @description The private category's catalog only: automatic requests per
-       *     performer or studio follow and week (10 until set). Absent for
-       *     other catalogs.
+       * @description The default catalog of music and of the private category only:
+       *     automatic requests per label, performer or studio follow and week
+       *     (10 until set). Absent for other catalogs.
        */
       followCapPerWeek?: number | null
       /** Format: int64 */
@@ -3651,11 +3654,11 @@ export interface components {
       secret?: string | null
     }
     CreateFollow: {
-      /** @description `series` (new seasons) or `artist` (new albums). */
+      /** @description `series` (new seasons), `artist` or `label` (new albums). */
       kind: components['schemas']['MediaKind']
       /**
        * @description The title's id in the category's catalog (TMDB for series, the
-       *     artist MBID for artists), as in `TitleCard.id`.
+       *     artist or label MBID for music), as in `TitleCard.id`.
        */
       titleId: string
     }
@@ -4042,6 +4045,13 @@ export interface components {
     }
     /** @description A follow of the logged-in member. Carries no other member's data. */
     Follow: {
+      /**
+       * Format: int32
+       * @description Labels: new albums the last check (within the past week) left
+       *     beyond the weekly cap ("N more new albums this week — request them
+       *     yourself"). Absent when none.
+       */
+      cappedAlbums?: number | null
       category: components['schemas']['Category']
       /**
        * Format: date-time
@@ -4052,18 +4062,18 @@ export interface components {
       createdAt: string
       /** Format: int64 */
       id: number
-      /** @description `series` or `artist`. */
+      /** @description `series`, `artist` or `label`. */
       kind: components['schemas']['MediaKind']
       /**
        * Format: date
-       * @description Artists: albums first released after this day (the day following
-       *     started) are asked for, of the category's release types. Absent for
-       *     series.
+       * @description Artists and labels: albums first released after this day (the day
+       *     following started) are asked for, of the category's release types.
+       *     Absent for series.
        */
       knownThrough?: string | null
       /**
        * @description Poster file (series: `/api/v1/images/tmdb/{size}/{file}`) or cover
-       *     (artists: `/api/v1/images/caa/{size}/{ref}`).
+       *     (artists: `/api/v1/images/caa/{size}/{ref}`); labels have none.
        */
       poster?: string | null
       /**
@@ -4079,6 +4089,12 @@ export interface components {
        *     title.
        */
       titleId?: string | null
+      /**
+       * Format: int32
+       * @description Labels: the music category's weekly cap per follow ("up to N new
+       *     albums a week"). Absent for series and artists.
+       */
+      weeklyCap?: number | null
       /** Format: int32 */
       year?: number | null
     }
@@ -4280,6 +4296,7 @@ export interface components {
      */
     JourneyNote:
       | 'by_follow'
+      | 'new_on_label'
       | 'can_withdraw'
       | 'admin_told'
       | 'stuck_at_import'
@@ -4296,8 +4313,8 @@ export interface components {
        */
       at?: string | null
       /**
-       * @description Shown as is: the reject or revoke reason; for admins also the
-       *     source's message or error.
+       * @description Shown as is: the reject or revoke reason; with note `new_on_label`
+       *     the label's name; for admins also the source's message or error.
        */
       detail?: string | null
       note?: components['schemas']['JourneyNote'] | null
@@ -4386,6 +4403,11 @@ export interface components {
       dissolved?: number | null
       /** @description The label ended, also where no year is known. */
       ended: boolean
+      /**
+       * @description The member can follow it: music takes requests (a source is set),
+       *     so its new albums can be requested.
+       */
+      followable: boolean
       /**
        * Format: int32
        * @description Years active: the first year, and the last once it ended.
@@ -4716,6 +4738,13 @@ export interface components {
       /** Format: date-time */
       createdAt: string
       follow: boolean
+      /**
+       * @description Created by the member's follow of a label: the label's name ("New
+       *     on label X"). Absent otherwise.
+       */
+      followLabel?: string | null
+      /** @description That label's MBID: with kind `label` it opens the label. */
+      followLabelId?: string | null
       /** @description The member hid it (listed only with `hidden=true`). */
       hidden: boolean
       /** Format: int64 */
@@ -4848,6 +4877,11 @@ export interface components {
       /** Format: int64 */
       id: number
       kind: components['schemas']['NotificationKind']
+      /**
+       * @description `follow_requested` by a label follow: the label the album is new
+       *     on ("New on label X").
+       */
+      label?: string | null
       /** @description Admin stream only: who asked. */
       member?: string | null
       quota?: components['schemas']['OverQuota'] | null
@@ -9369,7 +9403,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `categories.follow_cap_not_offered` (not the private category's catalog), `validation.follow_cap` (1 to 100) */
+      /** @description `categories.follow_cap_not_offered` (not the default catalog of music or the private category), `validation.follow_cap` (1 to 100) */
       422: {
         headers: {
           [name: string]: unknown
@@ -10080,7 +10114,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `requests.not_entitled`, `follows.not_followable` (only series and artists), `requests.no_tvdb_id` */
+      /** @description `requests.not_entitled`, `follows.not_followable` (only series, artists and labels), `requests.no_tvdb_id` */
       422: {
         headers: {
           [name: string]: unknown

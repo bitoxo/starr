@@ -459,6 +459,9 @@ pub struct LabelDetails {
     dissolved: Option<i32>,
     /// The label ended, also where no year is known.
     ended: bool,
+    /// The member can follow it: music takes requests (a source is set),
+    /// so its new albums can be requested.
+    followable: bool,
     /// The albums of its newest releases (at most 200 releases read) that
     /// count as its own: the category's release types, no secondary types,
     /// not "Various Artists"; each once, newest first, undated last.
@@ -523,6 +526,7 @@ pub async fn label_details(
         founded: facts.founded,
         dissolved: facts.dissolved,
         ended: facts.ended,
+        followable: source_target(&state, Category::Music).await?.is_some(),
         albums,
     }))
 }

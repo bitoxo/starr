@@ -932,6 +932,8 @@ export function FollowCapForm({
   const value = Number(draft)
   const valid = Number.isInteger(value) && value >= 1 && value <= 100
   const dirty = valid && value !== catalog.followCapPerWeek
+  // Music caps label follows; the private category performer and studio follows.
+  const context = category === 'music' ? 'music' : undefined
 
   const onSave = async () => {
     setFailure(null)
@@ -954,8 +956,8 @@ export function FollowCapForm({
     >
       <UnsavedChangesGuard when={dirty} />
       <FormField
-        label={t('categories.followCap.label')}
-        hint={t('categories.followCap.hint')}
+        label={t('categories.followCap.label', { context })}
+        hint={t('categories.followCap.hint', { context })}
         type="number"
         inputMode="numeric"
         min={1}

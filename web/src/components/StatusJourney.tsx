@@ -244,6 +244,10 @@ export function JourneyCard({
 }) {
   const { t } = useTranslation()
   const byFollow = units.some((u) => u.journey.steps[0]?.note === 'by_follow')
+  // A label follow names the label the album is new on.
+  const onLabel = units
+    .map((u) => u.journey.steps[0])
+    .find((step) => step?.note === 'new_on_label')?.detail
   const single = units.length === 1
   // Albums of a music request each open on their own; one unit opens from the card.
   const cardLinks = openIn.length > 0 ? openIn : single ? (units[0]?.openIn ?? []) : []
@@ -257,6 +261,9 @@ export function JourneyCard({
           {/* Albums come from an artist follow. */}
           {t('journey.byFollow', { context: units.some(albumOf) ? 'music' : undefined })}
         </p>
+      )}
+      {onLabel && (
+        <p className="-mt-2 text-sm text-text-3">{t('journey.newOnLabel', { label: onLabel })}</p>
       )}
       {units.map((unit) => {
         const album = albumOf(unit)
@@ -553,6 +560,7 @@ function Now({
   const note =
     step.note &&
     step.note !== 'by_follow' &&
+    step.note !== 'new_on_label' &&
     step.note !== 'partly_ready' &&
     step.note !== 'awaiting_metadata'
       ? step.note
@@ -561,7 +569,7 @@ function Now({
     <div className="flex flex-col gap-1 text-sm text-text-2">
       {sentence && <p>{sentence}</p>}
       {note && <p>{t(`journey.note.${note}`)}</p>}
-      {step.detail && (
+      {step.detail && step.note !== 'new_on_label' && (
         <p
           className={cn(
             'border-l-2 pl-2.5 text-text',

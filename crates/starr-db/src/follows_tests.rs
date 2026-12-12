@@ -956,3 +956,149 @@ async fn performer_follows_count_their_own_requests_for_the_weekly_cap() {
     assert!(!f.db.note_follow_cap(&mia, 5, 2, t0()).await.unwrap());
     assert_eq!(f.capped(f.mia).await.len(), 2);
 }
+
+const NORDLICHT: &str = "4e0b1ab3-5c1d-4f2e-9a3b-6c7d8e9f0a1b";
+
+/// The label Nordlicht Records with its MBID.
+async fn label(db: &Database) -> i64 {
+    let label = scalar(
+        db,
+        "INSERT INTO catalog_item (kind, title, created_at, updated_at)
+         VALUES ('label', 'Nordlicht Records', ?1, ?1) RETURNING id"
+            .to_owned(),
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO catalog_key (catalog_item_id, scheme, value) VALUES (?, 'mb_label', ?)",
+    )
+    .bind(label)
+    .bind(NORDLICHT)
+    .execute(db.pool())
+    .await
+    .unwrap();
+    label
+}
+
+impl Fixture {
+    /// Request `album` under `artist` as found by `follow`.
+    async fn found_album(
+        &self,
+        follow: &FollowRecord,
+        artist: i64,
+        album: i64,
+    ) -> crate::requests::Created {
+        self.db
+            .create_request(
+                &NewRequest {
+                    member_id: follow.member_id,
+                    catalog_item_id: artist,
+                    follow: RequestFollow::Found {
+                        follow_id: follow.id,
+                        cutoff: follow.cutoff,
+                    },
+                    units: &[Unit {
+                        catalog_item_id: album,
+                        season_number: None,
+                    }],
+                    mode: RequestMode::Approval,
+                    source: &self.music_source(),
+                },
+                SYSTEM,
+                t0(),
+            )
+            .await
+            .unwrap()
+    }
+
+    fn music_source(&self) -> SourceTarget {
+        SourceTarget {
+            category: Category::Music,
+            service_instance_id: self.sonarr,
+            quality_profile_id: 1,
+            root_folder_path: "/music".into(),
+            minimum_availability: None,
+            metadata_profile_id: Some(1),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_label_follow_keeps_its_date_and_names_the_label_on_what_it_found() {
+    let f = fixture().await;
+    let label = label(&f.db).await;
+    let (artist, album) = artist(&f.db).await;
+    let (mia, created) =
+        f.db.follow(
+            f.mia,
+            label,
+            Category::Music,
+            Cutoff::Date(day(2026, 11, 1)),
+            t0(),
+        )
+        .await
+        .unwrap();
+    assert!(created);
+    assert_eq!(mia.kind, ItemKind::Label);
+    assert_eq!(mia.mb_label, Some(Uuid::parse_str(NORDLICHT).unwrap()));
+    assert_eq!(mia.mb_artist, None);
+    assert_eq!(mia.cutoff, Cutoff::Date(day(2026, 11, 1)));
+    assert_eq!(f.db.due_follows(t0()).await.unwrap().len(), 1);
+    assert!(f.db.has_due_follows(t0()).await.unwrap());
+
+    // The album it finds is requested under its artist, carrying the
+    // follow; the request names the label it is new on.
+    let found = f.found_album(&mia, artist, album).await;
+    let request = f.db.get_request(found.request_id).await.unwrap().unwrap();
+    assert!(request.follow);
+    assert_eq!(request.follow_label.as_deref(), Some("Nordlicht Records"));
+    assert_eq!(
+        request.follow_label_id,
+        Some(Uuid::parse_str(NORDLICHT).unwrap())
+    );
+    let (detail,): (Option<String>,) =
+        sqlx::query_as("SELECT detail FROM request_event WHERE request_id = ? ORDER BY id LIMIT 1")
+            .bind(found.request_id)
+            .fetch_one(f.db.pool())
+            .await
+            .unwrap();
+    assert_eq!(
+        detail.as_deref(),
+        Some(crate::requests::FOUND_BY_LABEL_FOLLOW)
+    );
+    let told: Vec<_> =
+        f.db.list_notifications(crate::notifications::Stream::Member(f.mia), None, 50)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|n| n.kind == starr_core::notifications::NotificationKind::FollowRequested)
+            .collect();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].payload.title, "Radiohead – OK Computer");
+    assert_eq!(told[0].payload.label.as_deref(), Some("Nordlicht Records"));
+    // The weekly cap counts it.
+    let week_ago = t0() - starr_core::follows::CAP_WINDOW;
+    assert_eq!(
+        f.db.follow_requests_since(mia.id, week_ago).await.unwrap(),
+        1
+    );
+
+    // An artist follow's request names no label.
+    let (noah, _) =
+        f.db.follow(
+            f.noah,
+            artist,
+            Category::Music,
+            Cutoff::Date(day(2026, 11, 1)),
+            t0(),
+        )
+        .await
+        .unwrap();
+    let by_artist = f.found_album(&noah, artist, album).await;
+    let request =
+        f.db.get_request(by_artist.request_id)
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(request.follow_label, None);
+    assert_eq!(request.follow_label_id, None);
+}

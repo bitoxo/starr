@@ -213,6 +213,10 @@ pub struct Payload {
     /// first item held by it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quota: Option<OverQuota>,
+    /// `follow_requested` by a label follow: the label the album is new
+    /// on ("New on label X").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 impl Payload {
@@ -248,6 +252,7 @@ impl Payload {
             reason: None,
             member: None,
             quota: None,
+            label: None,
         }
     }
 }
@@ -437,6 +442,7 @@ mod tests {
                 limit: 5,
                 days: 7,
             }),
+            label: Some("Label L".into()),
         };
         assert_eq!(
             payload.neutral(),

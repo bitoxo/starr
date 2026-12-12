@@ -80,6 +80,9 @@ pub enum StepStatus {
 pub enum Note {
     /// The request was made by the member's follow of the series.
     ByFollow,
+    /// The request was made by the member's follow of a label: the album
+    /// is new on it ([`JourneyStep::detail`] names the label).
+    NewOnLabel,
     /// Members can withdraw until it is approved.
     CanWithdraw,
     /// Failed or stuck: members are told the admin knows.
@@ -160,6 +163,8 @@ pub struct RequestFacts<'a> {
     pub requested_at: DateTime<Utc>,
     /// Created by the member's follow of the series (`follows.check`).
     pub by_follow: bool,
+    /// Created by the member's follow of this label (with `by_follow`).
+    pub by_label: Option<&'a str>,
     pub decision: Decision,
     pub decided_at: Option<DateTime<Utc>>,
     /// The admin who decided, from the request's history; `None` when no
@@ -322,7 +327,10 @@ fn request_steps(
     let mut requested =
         JourneyStep::new(Step::Requested, StepStatus::Done).at(Some(r.requested_at));
     if r.by_follow {
-        requested = requested.note(Note::ByFollow);
+        requested = match r.by_label {
+            Some(label) => requested.note(Note::NewOnLabel).detail(Some(label)),
+            None => requested.note(Note::ByFollow),
+        };
     }
     steps.push(requested);
     let actor = r.decided_by.filter(|_| admin).map(str::to_owned);
@@ -515,6 +523,7 @@ mod tests {
         RequestFacts {
             requested_at: t(10),
             by_follow: false,
+            by_label: None,
             decision,
             decided_at,
             decided_by: Some("root"),
@@ -891,6 +900,12 @@ mod tests {
         assert_eq!(j.steps[0].note, Some(Note::ByFollow));
         assert_eq!(j.steps[0].at, Some(t(10)));
         assert_eq!(j.steps[1].note, Some(Note::CanWithdraw));
+
+        // A label follow's request names the label it is new on.
+        r.by_label = Some("Nordlicht Records");
+        let j = journey(&facts(Audience::Member, Some(r), None));
+        assert_eq!(j.steps[0].note, Some(Note::NewOnLabel));
+        assert_eq!(j.steps[0].detail.as_deref(), Some("Nordlicht Records"));
 
         let mut declined = request(Decision::Rejected, Some(t(30)));
         declined.reject_reason = Some("Not in 4K");

@@ -206,7 +206,7 @@ async fn new_seasons_become_requests_in_the_members_name_once() {
     assert_eq!(report["expectation"]["status"], "met", "{report}");
     assert_eq!(
         report["expectation"]["detail"],
-        "checked 2 follows, 0 new seasons, 0 new albums, 0 new scenes, 0 requests created, 0 scenes over the weekly cap"
+        "checked 2 follows, 0 new seasons, 0 new albums, 0 new scenes, 0 requests created, 0 scenes and 0 albums over the weekly cap"
     );
     assert_eq!(report["total"], 2);
     assert_eq!(report["succeeded"], 2);
@@ -217,7 +217,7 @@ async fn new_seasons_become_requests_in_the_members_name_once() {
     assert_eq!(report["expectation"]["status"], "met", "{report}");
     assert_eq!(
         report["expectation"]["detail"],
-        "checked 2 follows, 2 new seasons, 0 new albums, 0 new scenes, 2 requests created, 0 scenes over the weekly cap",
+        "checked 2 follows, 2 new seasons, 0 new albums, 0 new scenes, 2 requests created, 0 scenes and 0 albums over the weekly cap",
     );
     assert_eq!(report["counters"]["requests_created"], 2);
 
@@ -268,7 +268,7 @@ async fn new_seasons_become_requests_in_the_members_name_once() {
     let report = check(&s).await;
     assert_eq!(
         report["expectation"]["detail"],
-        "checked 2 follows, 0 new seasons, 0 new albums, 0 new scenes, 0 requests created, 0 scenes over the weekly cap",
+        "checked 2 follows, 0 new seasons, 0 new albums, 0 new scenes, 0 requests created, 0 scenes and 0 albums over the weekly cap",
     );
     assert_eq!(requests_of(&s, &s.mia).await.len(), 3);
     assert_eq!(requests_of(&s, &s.noah).await.len(), 1);
@@ -439,7 +439,7 @@ async fn a_new_season_the_member_asked_for_already_is_not_asked_again() {
     let report = check(&s).await;
     assert_eq!(
         report["expectation"]["detail"],
-        "checked 1 follows, 1 new seasons, 0 new albums, 0 new scenes, 0 requests created, 0 scenes over the weekly cap",
+        "checked 1 follows, 1 new seasons, 0 new albums, 0 new scenes, 0 requests created, 0 scenes and 0 albums over the weekly cap",
         "{report}"
     );
     assert_eq!(requests_of(&s, &s.mia).await.len(), 1);
@@ -460,7 +460,7 @@ async fn an_announced_season_airing_later_is_asked_for() {
     let report = check(&s).await;
     assert_eq!(
         report["expectation"]["detail"],
-        "checked 1 follows, 1 new seasons, 0 new albums, 0 new scenes, 1 requests created, 0 scenes over the weekly cap",
+        "checked 1 follows, 1 new seasons, 0 new albums, 0 new scenes, 1 requests created, 0 scenes and 0 albums over the weekly cap",
         "{report}"
     );
     let mia = requests_of(&s, &s.mia).await;
