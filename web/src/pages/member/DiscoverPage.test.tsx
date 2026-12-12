@@ -508,6 +508,60 @@ describe('Discover', () => {
     expect(coverIn(other.closest('li') as HTMLElement).style.opacity).toBe('0')
   })
 
+  it('grows the card’s shadow with the morph instead of popping it in at the end', async () => {
+    const calls = recordAnimations()
+    serve([MOVIES])
+    renderWithProviders(<DiscoverPage />)
+    const cover = await screen.findByRole('button', { name: 'Parasite (2019)' })
+    // Layout jsdom lacks: the card's surface at (100, 50) 400 × 500, the cover inside it at
+    // (120, 80) 200 × 300, so the clip starts 30 px down, 180 px from the right, 170 px from the
+    // bottom and 20 px in from the left.
+    const tile = cover.closest('li') as HTMLElement
+    const rect = (left: number, top: number, width: number, height: number) =>
+      ({
+        left,
+        top,
+        width,
+        height,
+        right: left + width,
+        bottom: top + height,
+        x: left,
+        y: top,
+      }) as DOMRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this === coverIn(tile)) return rect(120, 80, 200, 300)
+      if (this.classList.contains('tint-surface')) return rect(100, 50, 400, 500)
+      if (this.hasAttribute('data-preview-poster')) return rect(116, 200, 76, 114)
+      return rect(0, 0, 0, 0)
+    })
+    vi.useFakeTimers()
+    fireEvent.pointerEnter(tile, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(PREVIEW_DELAY))
+    const card = document.querySelector<HTMLElement>('[data-preview-card]') as HTMLElement
+    const shadow = card.querySelector('[data-preview-shadow]') as HTMLElement
+    // The shadow lives outside the clipped surface (a clip-path cuts a box-shadow off).
+    const surface = card.querySelector('.tint-surface') as HTMLElement
+    expect(surface.className).not.toMatch(/shadow-/)
+    expect(shadow.className).toMatch(/shadow-/)
+    const area = calls.find((c) => 'clipPath' in (c.keyframes[0] ?? {}))
+    const grow = calls.find((c) => c.el === shadow)
+    expect(grow?.keyframes.map((k) => Object.keys(k))).toEqual([['transform'], ['transform']])
+    // It starts on exactly the clip's rectangle: moved to its corner, shrunk to its size.
+    expect(area?.keyframes[0]?.clipPath).toBe('inset(30.0px 180.0px 170.0px 20.0px round 10px)')
+    expect(grow?.keyframes[0]?.transform).toBe('translate(20px, 30px) scale(0.5, 0.6)')
+    expect(grow?.keyframes[1]?.transform).toBe('none')
+    expect(grow?.options).toEqual(area?.options)
+    // Closing shrinks it back with the area.
+    calls.length = 0
+    fireEvent.keyDown(document, { key: 'Escape' })
+    const back = calls.find((c) => 'clipPath' in (c.keyframes[0] ?? {}))
+    const shrink = calls.find((c) => c.el === shadow)
+    expect(shrink?.keyframes[0]?.transform).toBe('none')
+    expect(shrink?.options).toEqual(back?.options)
+  })
+
   it('opens details from the preview card with focus on the cover', async () => {
     serve([MOVIES])
     renderWithProviders(
