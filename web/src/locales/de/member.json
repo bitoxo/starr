@@ -782,7 +782,7 @@
   },
   "allowance": {
     "title": "Dein Kontingent",
-    "description": "Legt dein Admin fest: wie viel du je Kategorie anfragen kannst. Darüber hinaus kannst du weiter anfragen, die Anfrage wartet dann auf Freigabe. Schließt du dich einer Anfrage eines anderen Mitglieds an, zählt das nicht mit.",
+    "description": "Legt dein Admin fest: wie viel du je Kategorie anfragen kannst. Darüber hinaus kannst du weiter anfragen, die Anfrage wartet dann auf Freigabe. Schließt du dich einem Download an, der schon läuft, zählt das nicht mit.",
     "used_one": "{{used}} von {{limit}} in den letzten 24 Stunden genutzt",
     "used_other": "{{used}} von {{limit}} in den letzten {{count}} Tagen genutzt",
     "nextFree": "Ab {{date}} ist wieder Platz",
