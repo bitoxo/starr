@@ -1153,7 +1153,17 @@ mod tests {
             sqlx::query_as(indexes).fetch_all(db.pool()).await.unwrap();
         db.pool().close().await;
 
-        let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
+        // Up to the rebuild: later migrations may add columns.
+        let rebuilt = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version <= REBUILD)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &rebuilt)
+            .await
+            .unwrap();
         for (table, before) in TABLES.into_iter().zip(rows) {
             assert!(!before.is_empty(), "{table}");
             assert_eq!(dump(&db, table).await, before, "{table}");

@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Changed
+- An album Lidarr cannot add yet because its metadata does not know the release (new albums can reach Lidarr's metadata hours to days after MusicBrainz) no longer fails at once: Starr tries again once a day for up to 30 days, shows members and admins "waiting for Lidarr's metadata (day n of 30)", and tells the admins only if it still fails after that. Other albums of the same artist go out without waiting for it. API: acquisitions carry `metadataWaitDay`, journey steps the note `awaiting_metadata` with `waitDay`. The database gains one nullable column; 0.8.0 still runs on the same data.
+
 ## 0.8.0 — 2026-12-11 · Deutsch
 
 For admins: Starr now speaks German as well as English. Each member and admin picks their UI language under their account settings (members: Profile → Account; admins: Security); before signing in, Starr follows the browser. Existing accounts stay in English until their owner switches; new members start in the language their invitation page was shown in. Notification emails follow each recipient's language. A new instance setting under Media → Categories → Movies or Series → Discover sets the language of movie and series data from TMDB (titles, overviews, posters) and of Discord messages. No database migration; 0.7.0 still runs on the same data if you need to roll back.

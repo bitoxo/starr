@@ -1001,6 +1001,7 @@
     "shared_one": "{{count}} Anfrage",
     "shared_other": "von {{count}} Anfragen geteilt",
     "retrying": "Neuer Versuch {{when}}",
+    "awaitingMetadata": "Wartet auf die Metadaten von {{name}} (Tag {{day}} von 30)",
     "retry": "Erneut einreichen",
     "retried": "Erneut eingereicht",
     "detail": {

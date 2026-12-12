@@ -446,7 +446,8 @@
       "cancelled": "You cancelled this request.",
       "revoked": "An admin revoked this request.",
       "removed": "It was in the library and is gone now.",
-      "failed": "Something went wrong on the way."
+      "failed": "Something went wrong on the way.",
+      "awaiting_metadata": "Waiting for Lidarr's metadata to know this album (day {{day}} of 30). Starr tries again every day."
     },
     "adminExplain": {
       "awaiting_approval": "Waiting in Needs you.",
@@ -471,7 +472,8 @@
       "cancelled": "Cancelled; nothing more is sent to {{source}} for it.",
       "revoked": "Revoked.",
       "removed": "Gone from {{library}} and without a file in {{source}}: requestable again.",
-      "failed": "Submitting to {{source}} failed."
+      "failed": "Submitting to {{source}} failed.",
+      "awaiting_metadata": "Waiting for {{source}}'s metadata to know this album (day {{day}} of 30). Starr tries again daily and tells you only if it still fails after 30 days."
     },
     "note": {
       "can_withdraw": "You can withdraw until it's approved.",

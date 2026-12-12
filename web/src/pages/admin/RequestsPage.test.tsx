@@ -411,6 +411,28 @@ describe('Downloads (held, failed, stuck filters)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Stuck' }))
     await waitFor(() => expect(screen.getByText('1 entry')).toBeTruthy())
   })
+
+  it('shows an album waiting for the metadata as waiting, not as needing attention', async () => {
+    const list = [
+      acquisition(5, {
+        state: 'pending',
+        category: 'music',
+        serviceName: 'Lidarr',
+        errorCode: 'not_found',
+        lastError: "Lidarr's metadata does not know album x",
+        nextAttemptAt: '2026-11-02T12:00:00Z',
+        metadataWaitDay: 4,
+      }),
+    ]
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/admin/acquisitions' ? list : null)),
+    )
+    page('/admin/downloads')
+    expect(await screen.findByText("Waiting for Lidarr's metadata (day 4 of 30)")).toBeTruthy()
+    expect(screen.queryByText(/Retrying/)).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Needs attention' }))
+    await waitFor(() => expect(screen.getByText('0 entries')).toBeTruthy())
+  })
 })
 
 describe('PosterThumb', () => {
