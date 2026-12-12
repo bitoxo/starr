@@ -448,7 +448,7 @@
       "revoked": "Ein Admin hat diese Anfrage widerrufen.",
       "removed": "Es war in der Bibliothek und ist jetzt weg.",
       "failed": "Unterwegs ist etwas schiefgelaufen.",
-      "awaiting_metadata": "Wartet, bis die Metadaten von Lidarr dieses Album kennen (Tag {{day}} von 30). Starr versucht es jeden Tag erneut."
+      "awaiting_metadata": "Wartet, bis das Album in den Musikdaten bekannt ist (Tag {{day}} von 30). Starr versucht es jeden Tag erneut."
     },
     "adminExplain": {
       "awaiting_approval": "Wartet unter „Wartet auf dich“.",

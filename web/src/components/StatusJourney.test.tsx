@@ -188,7 +188,7 @@ describe('JourneyChip', () => {
     keyboardFocus()
     expect(
       screen.getByText(
-        "Waiting for Lidarr's metadata to know this album (day 3 of 30). Starr tries again every day.",
+        'Waiting until this album is known in the music data (day 3 of 30). Starr tries again every day.',
       ),
     ).toBeTruthy()
     expect(screen.queryByText(/hands it on in a moment/)).toBeNull()

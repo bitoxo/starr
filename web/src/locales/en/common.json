@@ -448,7 +448,7 @@
       "revoked": "An admin revoked this request.",
       "removed": "It was in the library and is gone now.",
       "failed": "Something went wrong on the way.",
-      "awaiting_metadata": "Waiting for Lidarr's metadata to know this album (day {{day}} of 30). Starr tries again every day."
+      "awaiting_metadata": "Waiting until this album is known in the music data (day {{day}} of 30). Starr tries again every day."
     },
     "adminExplain": {
       "awaiting_approval": "Waiting in Needs you.",
