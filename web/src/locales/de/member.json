@@ -283,7 +283,9 @@
     "filteredEmptyTitle_music": "Keine Musik für „{{query}}“",
     "filteredEmptyTitle_podcasts": "Keine Podcasts für „{{query}}“",
     "filteredEmptyMore": "Unter den bisher geladenen Ergebnissen ist nichts aus dieser Kategorie.",
-    "loadMore": "Mehr Ergebnisse laden"
+    "loadMore": "Mehr Ergebnisse laden",
+    "credit": "Ergebnisse von {{source}}",
+    "terms": "Bedingungen"
   },
   "music": {
     "notRequestable": "Anfragen für Musik sind noch nicht offen. Umsehen kannst du dich schon.",
@@ -366,7 +368,8 @@
         "manufacturer": "Hersteller",
         "rightsSociety": "Verwertungsgesellschaft"
       }
-    }
+    },
+    "deezerReadOnly": "Von Deezer, nur zum Ansehen. Zum Anfragen finde es bei MusicBrainz: Öffne es über einen MusicBrainz-Künstler."
   },
   "title": {
     "loadError": "Dieser Titel konnte nicht geladen werden.",

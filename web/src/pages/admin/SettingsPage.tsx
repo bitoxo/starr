@@ -56,6 +56,7 @@ export default function SettingsPage() {
 
 const CC0 = 'https://creativecommons.org/publicdomain/zero/1.0/'
 const CC_BY_NC_SA = 'https://creativecommons.org/licenses/by-nc-sa/3.0/'
+const DEEZER_TERMS = 'https://developers.deezer.com/termsofuse'
 
 function Licence({ href, children }: { href: string; children: string }) {
   return (
@@ -74,7 +75,7 @@ function Licence({ href, children }: { href: string; children: string }) {
  * Where Starr's catalog data comes from and under which terms: TMDB's notice and logo (less
  * prominent than Starr's own), JustWatch for streaming offers, MusicBrainz core data (CC0) and
  * genres (CC BY-NC-SA, displayed and cached only), ListenBrainz listens, Apple's podcast
- * directory.
+ * directory, Deezer's search results (shown live, never stored).
  */
 function Attribution() {
   const { t } = useTranslation('admin')
@@ -115,6 +116,13 @@ function Attribution() {
         </li>
         <li className="px-5 py-4">
           <p>{t('settings.attribution.apple')}</p>
+        </li>
+        <li className="flex flex-col gap-1.5 px-5 py-4">
+          <p className="font-medium text-text">{t('settings.attribution.deezer')}</p>
+          <p>
+            {t('settings.attribution.deezerText')}{' '}
+            <Licence href={DEEZER_TERMS}>{t('settings.attribution.deezerTerms')}</Licence>
+          </p>
         </li>
       </ul>
     </Card>

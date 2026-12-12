@@ -71,6 +71,22 @@ describe('Search', () => {
     api.GET.mockReset()
   })
 
+  it("credits Deezer and links its terms only when Deezer's results show", async () => {
+    serve([...RESULTS, card('album', 'deezer:9000', 'Harbor Songs (Deezer)', 1997)])
+    const { unmount } = renderAt('/search?q=harbor')
+    await screen.findByRole('button', { name: /Harbor Songs \(Deezer\)/ })
+    expect(screen.getByText(/Results from Deezer/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe(
+      'https://developers.deezer.com/termsofuse',
+    )
+    unmount()
+
+    serve()
+    renderAt('/search?q=harbor')
+    await screen.findByRole('button', { name: /Harbor Lights/ })
+    expect(screen.queryByText(/Results from Deezer/)).toBeNull()
+  })
+
   it('marks every result with its category, keeping the caption in the grid', async () => {
     serve()
     renderAt('/search?q=harbor')

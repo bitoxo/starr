@@ -1,0 +1,317 @@
+//! The Deezer API shapes Starr reads, and their mapping to catalog
+//! entries. Fields Starr does not use are not read (the `upc` among them:
+//! barcodes are read only to map a title to `MusicBrainz`); missing
+//! optional fields are `None`. Nothing read here is stored.
+
+use chrono::NaiveDate;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
+use starr_core::catalog::{
+    AlbumFacts, CatalogEntry, CatalogRef, MediaKind, ReleaseType, SecondaryType, Track,
+};
+
+use crate::images::{self, ImageKind};
+
+/// A list whose entries are read one by one: an entry Starr cannot read is
+/// left out instead of failing the whole answer.
+fn lenient<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let raw = Vec::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(raw
+        .into_iter()
+        .filter_map(|entry| serde_json::from_value(entry).ok())
+        .collect())
+}
+
+/// The error object Deezer answers with HTTP 200 (`{"error": {...}}`).
+#[derive(Debug, Deserialize)]
+pub(crate) struct ErrorWire {
+    #[serde(default)]
+    pub(crate) code: Option<i64>,
+    #[serde(default, rename = "type")]
+    pub(crate) kind: Option<String>,
+}
+
+/// `GET /search/{artist|album}` and `GET /artist/{id}/albums`.
+#[derive(Debug, Deserialize)]
+pub(crate) struct ListWire<T: DeserializeOwned> {
+    #[serde(default = "Vec::new", deserialize_with = "lenient")]
+    pub(crate) data: Vec<T>,
+    #[serde(default)]
+    pub(crate) total: Option<u64>,
+    /// Set when there is a next page.
+    #[serde(default)]
+    pub(crate) next: Option<String>,
+}
+
+/// An artist (search result, `GET /artist/{id}`, an album's artist).
+#[derive(Debug, Deserialize)]
+pub(crate) struct ArtistWire {
+    pub(crate) id: u64,
+    #[serde(default)]
+    pub(crate) name: Option<String>,
+    #[serde(default)]
+    picture_xl: Option<String>,
+    #[serde(default)]
+    picture_big: Option<String>,
+}
+
+impl ArtistWire {
+    /// The artist's name, trimmed; `None` when blank.
+    pub(crate) fn name(&self) -> Option<String> {
+        self.name
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned)
+    }
+
+    /// The entry of an artist; `None` without an id or a name.
+    pub(crate) fn into_entry(self) -> Option<CatalogEntry> {
+        if self.id == 0 {
+            return None;
+        }
+        let name = self.name()?;
+        let poster = self
+            .picture_xl
+            .as_deref()
+            .or(self.picture_big.as_deref())
+            .and_then(images::url_ref)
+            .map(|r| images::poster(&r));
+        Some(entry(
+            CatalogRef {
+                kind: MediaKind::Artist,
+                id: crate::item_id(self.id),
+            },
+            name,
+            None,
+            poster,
+            None,
+        ))
+    }
+}
+
+/// An album: a search result, an item of an artist's albums, or
+/// `GET /album/{id}` (with tracks, label and genres).
+#[derive(Debug, Deserialize)]
+pub(crate) struct AlbumWire {
+    pub(crate) id: u64,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    md5_image: Option<String>,
+    #[serde(default)]
+    cover_xl: Option<String>,
+    #[serde(default)]
+    record_type: Option<String>,
+    #[serde(default)]
+    release_date: Option<String>,
+    #[serde(default)]
+    nb_tracks: Option<u32>,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    genres: Option<ListWire<GenreWire>>,
+    #[serde(default)]
+    pub(crate) artist: Option<ArtistWire>,
+    #[serde(default)]
+    tracks: Option<ListWire<TrackWire>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct GenreWire {
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct TrackWire {
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    duration: Option<u32>,
+    #[serde(default)]
+    track_position: Option<u32>,
+    #[serde(default)]
+    disk_number: Option<u32>,
+    #[serde(default)]
+    artist: Option<ArtistWire>,
+}
+
+impl AlbumWire {
+    /// The entry of an album; `None` without an id or a title. Its
+    /// tracklist, label and genres are filled only where Deezer sent them
+    /// (`GET /album/{id}`).
+    pub(crate) fn into_entry(self) -> Option<CatalogEntry> {
+        if self.id == 0 {
+            return None;
+        }
+        let title = self
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())?
+            .to_owned();
+        let poster = self
+            .md5_image
+            .as_deref()
+            .and_then(|md5| images::image_ref(ImageKind::Cover, md5))
+            .or_else(|| self.cover_xl.as_deref().and_then(images::url_ref))
+            .map(|r| images::poster(&r));
+        let (primary_type, secondary_types) = record_type(self.record_type.as_deref());
+        let credit = self.artist.as_ref().and_then(ArtistWire::name);
+        let tracks: Vec<Track> = self
+            .tracks
+            .map_or_default(|t| t.data)
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, track)| track.into_track(index, credit.as_deref()))
+            .collect();
+        let genres = self
+            .genres
+            .map_or_default(|g| g.data)
+            .into_iter()
+            .filter_map(|g| g.name.map(|n| n.trim().to_owned()))
+            .filter(|n| !n.is_empty())
+            .collect();
+        let album = AlbumFacts {
+            artist_credit: credit.unwrap_or_default(),
+            artist: None,
+            primary_type,
+            secondary_types,
+            track_count: self
+                .nb_tracks
+                .or_else(|| u32::try_from(tracks.len()).ok().filter(|n| *n > 0)),
+            tracks,
+            tracklist_release: None,
+            label: self
+                .label
+                .map(|l| l.trim().to_owned())
+                .filter(|l| !l.is_empty()),
+            label_id: None,
+            genres,
+            listens: None,
+        };
+        Some(entry(
+            CatalogRef {
+                kind: MediaKind::Album,
+                id: crate::item_id(self.id),
+            },
+            title,
+            self.release_date.as_deref().and_then(date),
+            poster,
+            Some(album),
+        ))
+    }
+}
+
+impl TrackWire {
+    /// Track `index` (0-based) of the list; the artist only where it
+    /// differs from the album's.
+    fn into_track(self, index: usize, album_artist: Option<&str>) -> Option<Track> {
+        let title = self
+            .title
+            .map(|t| t.trim().to_owned())
+            .filter(|t| !t.is_empty())?;
+        let artist = self.artist.as_ref().and_then(ArtistWire::name);
+        Some(Track {
+            disc: self.disk_number.filter(|d| *d > 0).unwrap_or(1),
+            disc_title: String::new(),
+            position: self
+                .track_position
+                .filter(|p| *p > 0)
+                .or_else(|| u32::try_from(index + 1).ok())?,
+            title,
+            length_seconds: self.duration.filter(|d| *d > 0),
+            artist_credit: artist.filter(|a| Some(a.as_str()) != album_artist),
+        })
+    }
+}
+
+fn entry(
+    item: CatalogRef,
+    title: String,
+    release_date: Option<NaiveDate>,
+    poster: Option<String>,
+    album: Option<AlbumFacts>,
+) -> CatalogEntry {
+    CatalogEntry {
+        item,
+        original_title: title.clone(),
+        title,
+        original_language: String::new(),
+        overview: String::new(),
+        release_date,
+        poster,
+        backdrop: None,
+        genre_ids: Vec::new(),
+        rating: None,
+        vote_count: 0,
+        album,
+        scene: None,
+        podcast: None,
+        label: None,
+    }
+}
+
+/// Deezer's `record_type` as a release type: `album`, `ep`, `single`, and
+/// `compile` (a compilation album). Anything else is unknown.
+fn record_type(raw: Option<&str>) -> (Option<ReleaseType>, Vec<SecondaryType>) {
+    match raw {
+        Some("album") => (Some(ReleaseType::Album), Vec::new()),
+        Some("ep") => (Some(ReleaseType::Ep), Vec::new()),
+        Some("single") => (Some(ReleaseType::Single), Vec::new()),
+        Some("compile") => (Some(ReleaseType::Album), vec![SecondaryType::Compilation]),
+        _ => (None, Vec::new()),
+    }
+}
+
+/// A Deezer date (`1997-05-21`); Deezer's `0000-00-00` and anything else
+/// unreadable is none.
+fn date(raw: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d").ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn record_types_map_to_release_types() {
+        assert_eq!(
+            record_type(Some("album")),
+            (Some(ReleaseType::Album), vec![])
+        );
+        assert_eq!(record_type(Some("ep")), (Some(ReleaseType::Ep), vec![]));
+        assert_eq!(
+            record_type(Some("single")),
+            (Some(ReleaseType::Single), vec![])
+        );
+        assert_eq!(
+            record_type(Some("compile")),
+            (Some(ReleaseType::Album), vec![SecondaryType::Compilation])
+        );
+        assert_eq!(record_type(Some("audiobook")), (None, vec![]));
+        assert_eq!(record_type(None), (None, vec![]));
+    }
+
+    #[test]
+    fn dates_without_a_day_are_none() {
+        assert_eq!(date("1997-05-21"), NaiveDate::from_ymd_opt(1997, 5, 21));
+        assert_eq!(date("0000-00-00"), None);
+        assert_eq!(date(""), None);
+    }
+
+    #[test]
+    fn an_entry_without_id_or_title_is_left_out() {
+        let album: AlbumWire = serde_json::from_str(r#"{"id": 0, "title": "X"}"#).unwrap();
+        assert!(album.into_entry().is_none());
+        let album: AlbumWire = serde_json::from_str(r#"{"id": 5, "title": " "}"#).unwrap();
+        assert!(album.into_entry().is_none());
+        let artist: ArtistWire = serde_json::from_str(r#"{"id": 5}"#).unwrap();
+        assert!(artist.into_entry().is_none());
+    }
+}

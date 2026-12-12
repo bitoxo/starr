@@ -1054,3 +1054,44 @@ async fn itunes_searches_in_the_podcast_country_and_reads_charts_from_their_host
     apple.verify().await;
     charts.verify().await;
 }
+
+/// Deezer opens without a credential and without a response cache: every
+/// search asks Deezer, and `catalog_cache` holds nothing of it.
+#[tokio::test]
+async fn deezer_opens_without_a_cache_and_stores_nothing() {
+    let db = Database::open_in_memory().await.unwrap();
+    let deezer = MockServer::start().await;
+    for kind in ["artist", "album"] {
+        Mock::given(path(format!("/search/{kind}")))
+            .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+            .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"data":[],"total":0}"#))
+            .expect(2)
+            .mount(&deezer)
+            .await;
+    }
+    let access = CatalogAccess::new(CatalogTokenKey::generate());
+    let credential = seal_catalog(&access, "");
+    let id = insert(&db, "deezer", &deezer.uri(), &credential).await;
+    let catalog = access.catalog(&db, id).await.unwrap();
+    assert!(matches!(catalog, AnyCatalog::Deezer(_)));
+    for _ in 0..2 {
+        let found = catalog
+            .search(&starr_core::catalog::SearchQuery {
+                text: "radiohead",
+                kinds: &[MediaKind::Artist, MediaKind::Album],
+                page: 1,
+                language: "en-US",
+            })
+            .await
+            .unwrap();
+        assert_eq!(found.items.len(), 0);
+    }
+    let (rows,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM catalog_cache WHERE service_instance_id = ?")
+            .bind(id)
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(rows, 0);
+    deezer.verify().await;
+}

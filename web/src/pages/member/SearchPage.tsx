@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { z } from 'zod'
 
+import { isDeezerId } from '@/api/categories'
 import { type TitleCard, uniqueCards, useDiscoverCategories, useSearch } from '@/api/discover'
 import { Button } from '@/components/ui/button'
 import { useApiErrorMessage } from '@/api/errors'
@@ -83,6 +84,8 @@ export default function SearchPage() {
   const all = uniqueCards(pages)
   const cards = all.filter((card) => inCategory(card, filter))
   const groups = searchGroups(cards)
+  // Deezer's terms ask for its name beside what it found.
+  const fromDeezer = cards.some((card) => isDeezerId(card.id))
   // Headings only once music or podcasts are in the results.
   const headed = groups.some(([g]) => g !== 'video')
   // After a failed page, wait for "Try again" instead of asking in a loop.
@@ -249,6 +252,7 @@ export default function SearchPage() {
           </section>
         ))}
       </div>
+      {fromDeezer && <DeezerCredit />}
       <div ref={sentinel} aria-hidden className="h-px" />
       {search.isFetchingNextPage && (
         <p className="mt-6 text-text-3">{t('common:status.loading')}</p>
@@ -262,5 +266,26 @@ export default function SearchPage() {
         </div>
       )}
     </>
+  )
+}
+
+/** Deezer's terms of use; linked wherever its results show. */
+const DEEZER_TERMS = 'https://developers.deezer.com/termsofuse'
+
+/** "Results from Deezer · Terms" under results that came from Deezer. */
+function DeezerCredit() {
+  const { t } = useTranslation('member')
+  return (
+    <p className="mt-10 text-sm text-text-3">
+      {t('search.credit', { source: 'Deezer' })} ·{' '}
+      <a
+        href={DEEZER_TERMS}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="rounded-control underline underline-offset-4 hover:text-text-2"
+      >
+        {t('search.terms')}
+      </a>
+    </p>
   )
 }

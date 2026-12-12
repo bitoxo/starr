@@ -246,7 +246,7 @@ pub struct ArtistQuery {
 /// `ListenBrainz` listens, read in parallel and left out (`null`) when
 /// `ListenBrainz` fails or does not answer within two seconds.
 #[utoipa::path(get, path = "/api/v1/artists/{id}", tag = "discover",
-    params(("id" = String, Path, description = "Artist MBID (lower case), as in `TitleCard.id`"), ArtistQuery),
+    params(("id" = String, Path, description = "Artist MBID (lower case), as in `TitleCard.id`; or `deezer:<id>` for Deezer's read-only view (music with Deezer as a catalog only)"), ArtistQuery),
     responses(
         (status = 200, body = ArtistDetails),
         (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found`"),
@@ -262,6 +262,9 @@ pub async fn artist_details(
     Query(query): Query<ArtistQuery>,
 ) -> Result<Json<ArtistDetails>, ApiError> {
     let member_id = session.subject.id;
+    if let Some(deezer_id) = starr_adapter_deezer::parse_id(&id) {
+        return deezer_artist(&state, member_id, deezer_id).await.map(Json);
+    }
     let title = title_ref_or_404(MediaKind::Artist, &id)?;
     let catalog = browsable(&state, member_id, Category::Music).await?;
     let reader = open_catalog(&state, catalog.instance_id).await?;
@@ -336,7 +339,7 @@ pub async fn artist_details(
 
 /// An album with artist, year, type, track count and the member's status.
 #[utoipa::path(get, path = "/api/v1/albums/{id}", tag = "discover",
-    params(("id" = String, Path, description = "Release-group MBID (lower case), as in `TitleCard.id`")),
+    params(("id" = String, Path, description = "Release-group MBID (lower case), as in `TitleCard.id`; or `deezer:<id>` for Deezer's read-only view (music with Deezer as a catalog only)")),
     responses(
         (status = 200, body = AlbumDetails),
         (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found`"),
@@ -351,6 +354,9 @@ pub async fn album_details(
     Path(id): Path<String>,
 ) -> Result<Json<AlbumDetails>, ApiError> {
     let member_id = session.subject.id;
+    if let Some(deezer_id) = starr_adapter_deezer::parse_id(&id) {
+        return deezer_album(&state, member_id, deezer_id).await.map(Json);
+    }
     let title = title_ref_or_404(MediaKind::Album, &id)?;
     let catalog = browsable(&state, member_id, Category::Music).await?;
     let details = open_catalog(&state, catalog.instance_id)
@@ -413,6 +419,90 @@ pub async fn album_details(
         open_in,
         journeys,
     }))
+}
+
+/// Deezer, when the member may browse music and Deezer is one of its
+/// catalogs; else nothing is found by a `deezer:` id.
+async fn deezer_catalog(
+    state: &AppState,
+    member_id: i64,
+) -> Result<(Relevance, starr_adapter_deezer::Deezer), ApiError> {
+    let catalog = browsable(state, member_id, Category::Music).await?;
+    let role = super::categories::music_catalog(state, starr_adapter_deezer::DESCRIPTOR.type_id)
+        .await?
+        .ok_or(ApiError::NotFound("catalog.not_found"))?;
+    match open_catalog(state, role.service_instance_id).await? {
+        AnyCatalog::Deezer(deezer) => Ok((catalog.relevance, deezer)),
+        _ => Err(ApiError::NotFound("catalog.not_found")),
+    }
+}
+
+/// Deezer's album `id`, read live and kept nowhere: shown only, never
+/// requestable (Lidarr takes MBIDs only), credited to Deezer.
+async fn deezer_album(state: &AppState, member_id: i64, id: u64) -> Result<AlbumDetails, ApiError> {
+    let (_, deezer) = deezer_catalog(state, member_id).await?;
+    let found = deezer.album(id).await.map_err(|e| adapter_error(&e))?;
+    let entry = found.details.entry;
+    let album = entry.album.unwrap_or_default();
+    Ok(AlbumDetails {
+        id: entry.item.id,
+        category: Category::Music.into(),
+        title: entry.title,
+        artist: album.artist_credit,
+        artist_id: found.artist.map(|a| a.id),
+        year: entry.release_date.map(|d| d.year()),
+        release_date: entry.release_date,
+        release_type: album.primary_type.map(Into::into),
+        secondary_types: album.secondary_types.into_iter().map(Into::into).collect(),
+        track_count: album.track_count,
+        disambiguation: String::new(),
+        cover: file_name(entry.poster),
+        status: AvailabilityDto::New,
+        requested_by_me: false,
+        requestable: false,
+        journeys: Vec::new(),
+        open_in: Vec::new(),
+        tracks: album.tracks.into_iter().map(Into::into).collect(),
+        tracklist_release: None,
+        label: album.label,
+        label_id: None,
+        genres: album.genres,
+        attributions: vec![Attribution::deezer()],
+    })
+}
+
+/// Deezer's artist `id` with their albums, read live and kept nowhere:
+/// shown only (no follow, no request), albums marked by the category's
+/// release types, credited to Deezer.
+async fn deezer_artist(
+    state: &AppState,
+    member_id: i64,
+    id: u64,
+) -> Result<ArtistDetails, ApiError> {
+    let (relevance, deezer) = deezer_catalog(state, member_id).await?;
+    let details = deezer.artist(id).await.map_err(|e| adapter_error(&e))?;
+    let nothing_known = BTreeMap::new();
+    let albums = details
+        .children
+        .into_iter()
+        .filter_map(|child| match child {
+            Child::Album(album) => Some(discography_album(*album, &relevance, &nothing_known)),
+            Child::Season(_) | Child::Scene(_) => None,
+        })
+        .collect();
+    let entry = details.entry;
+    Ok(ArtistDetails {
+        id: entry.item.id,
+        category: Category::Music.into(),
+        name: entry.title,
+        disambiguation: String::new(),
+        cover: file_name(entry.poster),
+        albums,
+        requestable: false,
+        journeys: Vec::new(),
+        genres: Vec::new(),
+        attributions: vec![Attribution::deezer()],
+    })
 }
 
 /// An album on a label's page.

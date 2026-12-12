@@ -303,12 +303,26 @@ export function tmdbImage(file: string, size: ImageSize) {
 
 export type CoverSize = '250' | '500' | '1200'
 
+/** Deezer's images come as `deezer:<ref>` and in 1000 px at most. */
+const DEEZER_IMAGE = 'deezer:'
+const DEEZER_SIZE: Record<CoverSize, string> = { '250': '250', '500': '500', '1200': '1000' }
+
 /**
  * URL of an album cover (release-group MBID) through Starr's proxy; the browser never contacts
- * the Cover Art Archive. Albums without a cover answer 404.
+ * the Cover Art Archive. Albums without a cover answer 404. A `deezer:` reference (Deezer's
+ * covers and artist pictures) goes to the `deezer` source instead, which forwards and never
+ * stores them.
  */
-export function coverImage(mbid: string, size: CoverSize) {
-  return `/api/v1/images/caa/${size}/${mbid}`
+export function coverImage(ref: string, size: CoverSize) {
+  if (ref.startsWith(DEEZER_IMAGE)) {
+    return `/api/v1/images/deezer/${DEEZER_SIZE[size]}/${ref.slice(DEEZER_IMAGE.length)}`
+  }
+  return `/api/v1/images/caa/${size}/${ref}`
+}
+
+/** Whether a title id is one of Deezer's (`deezer:<id>`): shown read-only, never requested. */
+export function isDeezerId(id: string): boolean {
+  return /^deezer:[1-9][0-9]*$/.test(id)
 }
 
 /**

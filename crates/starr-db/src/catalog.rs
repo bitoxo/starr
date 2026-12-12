@@ -130,6 +130,21 @@ pub struct Provenance<'a> {
     pub expires_at: DateTime<Utc>,
 }
 
+/// Catalogs whose answers are never stored: Deezer (its terms allow no
+/// local copies; Starr keeps `MusicBrainz` facts only).
+const NEVER_STORED: &[&str] = &["deezer"];
+
+/// Refuse to store what a [`NEVER_STORED`] catalog answered.
+fn refuse_unstored(provenance: &Provenance<'_>) -> Result<(), DbError> {
+    if NEVER_STORED.contains(&provenance.adapter_type) {
+        return Err(DbError::InvalidData(format!(
+            "{} answers are never stored",
+            provenance.adapter_type
+        )));
+    }
+    Ok(())
+}
+
 /// The id a service uses for an item, and when that was last confirmed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternalRef {
@@ -558,6 +573,7 @@ impl Database {
         provenance: &Provenance<'_>,
         now: DateTime<Utc>,
     ) -> Result<CatalogItem, DbError> {
+        refuse_unstored(provenance)?;
         let entry = &details.entry;
         let kind = ItemKind::from(entry.item.kind);
         if kind == ItemKind::Album {
@@ -654,6 +670,7 @@ impl Database {
         provenance: &Provenance<'_>,
         now: DateTime<Utc>,
     ) -> Result<Vec<CatalogItem>, DbError> {
+        refuse_unstored(provenance)?;
         let expires_at = capped(provenance);
         let mut tx = self.begin_write().await?;
         let mut ids = Vec::with_capacity(entries.len());
@@ -1152,6 +1169,39 @@ mod tests {
         .execute(db.pool())
         .await;
         assert!(bad.is_err());
+    }
+
+    /// Deezer's terms allow no local copies: nothing it answered becomes a
+    /// catalog item, whatever ids the entries carry.
+    #[tokio::test]
+    async fn nothing_with_deezer_provenance_is_stored() {
+        let db = Database::open_in_memory().await.unwrap();
+        let mb = instance(&db, "musicbrainz", "MB").await;
+        let deezer = instance(&db, "deezer", "Deezer").await;
+        let from_deezer = Provenance {
+            adapter_type: "deezer",
+            ..provenance(deezer)
+        };
+        let err = db
+            .upsert_catalog_item(&artist_details(RADIOHEAD, "Radiohead"), &from_deezer, t0())
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DbError::InvalidData(_)), "{err:?}");
+        let artist = db
+            .upsert_catalog_item(
+                &artist_details(RADIOHEAD, "Radiohead"),
+                &mb_provenance(mb),
+                t0(),
+            )
+            .await
+            .unwrap();
+        let ok = music(MediaKind::Album, OK_COMPUTER, "OK Computer");
+        let err = db
+            .upsert_albums(artist.id, &[&ok], &from_deezer, t0())
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DbError::InvalidData(_)), "{err:?}");
+        assert_eq!(count(&db).await, 1);
     }
 
     #[tokio::test]

@@ -543,6 +543,27 @@ pub(crate) fn title_ref(kind: MediaKind, id: &str) -> Option<CatalogRef> {
     })
 }
 
+/// A title a read path shows: what [`title_ref`] accepts, plus Deezer's
+/// artists and albums as `deezer:<id>` (search cards and the read-only
+/// Deezer views). Never for request or follow bodies: those take MBIDs
+/// only.
+pub(crate) fn read_ref(kind: MediaKind, id: &str) -> Option<CatalogRef> {
+    title_ref(kind, id).or_else(|| {
+        (matches!(kind, MediaKind::Artist | MediaKind::Album)
+            && starr_adapter_deezer::parse_id(id).is_some())
+        .then(|| CatalogRef {
+            kind,
+            id: id.to_owned(),
+        })
+    })
+}
+
+/// Whether `title` is one of Deezer's (`deezer:<id>`): shown, never
+/// recorded or requested.
+pub(crate) fn is_deezer(title: &CatalogRef) -> bool {
+    title.id.starts_with(starr_adapter_deezer::ID_PREFIX)
+}
+
 /// [`title_ref`] for a path or body: an id that names no title is not
 /// found.
 pub(crate) fn title_ref_or_404(kind: MediaKind, id: &str) -> Result<CatalogRef, ApiError> {
@@ -2419,6 +2440,18 @@ mod tests {
     #[test]
     fn music_titles_are_canonical_mbids() {
         assert!(title_ref(MediaKind::Movie, "603").is_some());
+        // Deezer ids: on read paths for artists and albums only.
+        assert_eq!(title_ref(MediaKind::Album, "deezer:9000"), None);
+        assert!(read_ref(MediaKind::Album, "deezer:9000").is_some());
+        assert!(read_ref(MediaKind::Artist, "deezer:399").is_some());
+        for (kind, id) in [
+            (MediaKind::Label, "deezer:1"),
+            (MediaKind::Movie, "deezer:1"),
+            (MediaKind::Album, "deezer:01"),
+            (MediaKind::Album, "deezer:"),
+        ] {
+            assert_eq!(read_ref(kind, id), None, "{id}");
+        }
         assert!(title_ref(MediaKind::Series, "1396").is_some());
         assert_eq!(title_ref(MediaKind::Movie, "0603"), None);
         assert_eq!(

@@ -3427,7 +3427,7 @@ export interface components {
      */
     AttentionSection: 'decide' | 'fix' | 'paused' | 'setup'
     /** @enum {string} */
-    AttributedData: 'watch_providers' | 'genres' | 'podcast_directory'
+    AttributedData: 'watch_providers' | 'genres' | 'podcast_directory' | 'catalog'
     /**
      * @description Data that must be credited where it is shown: watch providers
      *     (`JustWatch`, TMDB terms) and `MusicBrainz` genres (CC
@@ -3435,8 +3435,8 @@ export interface components {
      */
     Attribution: {
       /**
-       * @description What is credited: `watch_providers`, `genres` or
-       *     `podcast_directory`.
+       * @description What is credited: `watch_providers`, `genres`,
+       *     `podcast_directory` or `catalog`.
        */
       data: components['schemas']['AttributedData']
       /** @description The licence of the data, where it has one. */
@@ -3741,6 +3741,11 @@ export interface components {
        *     address members use, if it differs from `baseUrl`.
        */
       publicUrl?: string | null
+      /**
+       * @description Types with terms of their own (`ServiceType.termsUrl`, Deezer): the
+       *     admin read and accepted them; required for those, audited.
+       */
+      termsAccepted?: boolean
       /**
        * @description Types that take a login (`ServiceType.credential` = `login`,
        *     Navidrome): the account's username, with `password`.
@@ -5890,6 +5895,12 @@ export interface components {
       minVersion: string
       /** @description Whether the type takes an API key or token (`MusicBrainz` takes none). */
       needsCredential: boolean
+      /**
+       * @description Terms the admin must read and accept before adding the type
+       *     (Deezer's API terms: private, non-commercial use, no local copies);
+       *     absent for types without such terms.
+       */
+      termsUrl?: string | null
       typeId: string
     }
     /** @description A service with the check job that was queued for it. */
@@ -8103,7 +8114,7 @@ export interface operations {
       query?: never
       header?: never
       path: {
-        /** @description Release-group MBID (lower case), as in `TitleCard.id` */
+        /** @description Release-group MBID (lower case), as in `TitleCard.id`; or `deezer:<id>` for Deezer's read-only view (music with Deezer as a catalog only) */
         id: string
       }
       cookie?: never
@@ -8175,7 +8186,7 @@ export interface operations {
       }
       header?: never
       path: {
-        /** @description Artist MBID (lower case), as in `TitleCard.id` */
+        /** @description Artist MBID (lower case), as in `TitleCard.id`; or `deezer:<id>` for Deezer's read-only view (music with Deezer as a catalog only) */
         id: string
       }
       cookie?: never
@@ -9207,7 +9218,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `categories.source_taken` (switch instead), `categories.role_taken` */
+      /** @description `categories.source_taken` (switch instead), `categories.role_taken`, `categories.deezer_needs_musicbrainz` (Deezer is a music catalog only beside MusicBrainz) */
       409: {
         headers: {
           [name: string]: unknown
@@ -9290,7 +9301,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `categories.confirm_required` (a source whose removal has `effects`; nothing changed) */
+      /** @description `categories.confirm_required` (a source whose removal has `effects`; nothing changed); also an `ErrorBody` with `categories.musicbrainz_needed` (music's MusicBrainz while Deezer is a music catalog: remove Deezer first) */
       409: {
         headers: {
           [name: string]: unknown
@@ -9351,6 +9362,15 @@ export interface operations {
       }
       /** @description `categories.not_found`, `categories.role_not_found` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `categories.deezer_not_default` (Deezer searches beside MusicBrainz, which stays the default) */
+      409: {
         headers: {
           [name: string]: unknown
         }
@@ -10257,11 +10277,11 @@ export interface operations {
       query?: never
       header?: never
       path: {
-        /** @description Image source: `tmdb`, `caa` (Cover Art Archive), `itunes` (podcast artwork from Apple's CDN) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`) */
+        /** @description Image source: `tmdb`, `caa` (Cover Art Archive), `itunes` (podcast artwork from Apple's CDN), `deezer` (Deezer's covers and artist pictures, forwarded and never stored: `Cache-Control: private, no-store`, no `ETag`; only while a Deezer service exists) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`) */
         source: string
-        /** @description Image size of the source; TMDB: from its configuration, e.g. `w500`; CAA and iTunes: `250`, `500` or `1200`; StashDB: `300`, `600` or `1280` */
+        /** @description Image size of the source; TMDB: from its configuration, e.g. `w500`; CAA and iTunes: `250`, `500` or `1200`; Deezer: `250`, `500` or `1000`; StashDB: `300`, `600` or `1280` */
         size: string
-        /** @description Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; iTunes: the artwork reference of a podcast's `poster` (after `itunes:`); StashDB: image UUID in lower case */
+        /** @description Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; iTunes: the artwork reference of a podcast's `poster` (after `itunes:`); Deezer: `cover:<md5>` or `artist:<md5>` (a `poster` or `cover` after `deezer:`); StashDB: image UUID in lower case */
         ref: string
       }
       cookie?: never
@@ -10293,7 +10313,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `images.not_found`: unknown source, the source has no such image (an album without a cover), or a private image the session may not see */
+      /** @description `images.not_found`: unknown source, the source has no such image (an album without a cover), a private image the session may not see, or a Deezer image without a Deezer service */
       404: {
         headers: {
           [name: string]: unknown
@@ -13833,7 +13853,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `services.name_taken`, `services.musicbrainz_exists` (one MusicBrainz per Starr: its budget is per IP), `services.stashdb_exists` (one StashDB per Starr: its budget is per host), `services.itunes_exists` (one iTunes directory per Starr: its budget is per IP) */
+      /** @description `services.name_taken`, `services.musicbrainz_exists` (one MusicBrainz per Starr: its budget is per IP), `services.stashdb_exists` (one StashDB per Starr: its budget is per host), `services.itunes_exists` (one iTunes directory per Starr: its budget is per IP), `services.deezer_exists` (one Deezer per Starr: its budget is per IP) */
       409: {
         headers: {
           [name: string]: unknown
@@ -13842,7 +13862,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `validation.adapter_type`, `validation.service_name`, `validation.base_url`, `validation.api_key` (missing, invalid, or given for a type that takes none), `validation.tmdb_read_token` (a TMDB v3 API key instead of the read access token), `validation.tmdb_base_url` (a TMDB URL with a path), `validation.public_url` (invalid, or the type builds no links), `validation.api_key_refused` (StashDB refused the key), `validation.stashdb_not_read_only` (the StashDB account can do more than read) */
+      /** @description `validation.adapter_type`, `validation.service_name`, `validation.terms_not_accepted` (a type with terms, `ServiceType.termsUrl`, without `termsAccepted`), `validation.base_url`, `validation.api_key` (missing, invalid, or given for a type that takes none), `validation.tmdb_read_token` (a TMDB v3 API key instead of the read access token), `validation.tmdb_base_url` (a TMDB URL with a path), `validation.public_url` (invalid, or the type builds no links), `validation.api_key_refused` (StashDB refused the key), `validation.stashdb_not_read_only` (the StashDB account can do more than read) */
       422: {
         headers: {
           [name: string]: unknown
@@ -13966,6 +13986,15 @@ export interface operations {
       }
       /** @description `services.not_found` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.musicbrainz_needed` (the music category's MusicBrainz while Deezer is a music catalog: remove that first) */
+      409: {
         headers: {
           [name: string]: unknown
         }

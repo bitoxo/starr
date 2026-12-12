@@ -5,6 +5,7 @@ use std::time::Duration;
 use anyhow::Context;
 use clap::Parser;
 use secrecy::ExposeSecret;
+use starr_adapter_deezer::images::DeezerImages;
 use starr_adapter_itunes::artwork::ArtworkCdn;
 use starr_adapter_musicbrainz::covers::CoverArchive;
 use starr_adapter_tmdb::images::ImageCdn;
@@ -193,7 +194,7 @@ fn cover_archive(percent: u32) -> anyhow::Result<CoverArchive> {
 
 /// Development builds only: a fake's URL instead of a public service that
 /// is not an operator setting (`ListenBrainz`, the Cover Art Archive,
-/// Apple's podcast charts and artwork CDN), so
+/// Apple's podcast charts and artwork CDN, Deezer's image CDN), so
 /// local runs and end-to-end tests never contact the real one. Release
 /// builds ignore these variables.
 fn dev_url(name: &str) -> anyhow::Result<Option<url::Url>> {
@@ -240,6 +241,12 @@ async fn start_web(
     );
     let images = match dev_url("STARR_DEV_ITUNES_ARTWORK_URL")? {
         Some(url) => images.with_artwork(ArtworkCdn::with_base(url)),
+        None => images,
+    };
+    let images = match dev_url("STARR_DEV_DEEZER_IMAGES_URL")? {
+        Some(url) => images.with_deezer_images(
+            DeezerImages::with_base(url).context("building the Deezer image client")?,
+        ),
         None => images,
     };
     let state = AppState::new(db, http_settings(config))

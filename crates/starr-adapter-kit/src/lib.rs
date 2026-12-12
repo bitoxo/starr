@@ -1308,6 +1308,13 @@ impl ServiceClient {
         self.throttle_remaining()
     }
 
+    /// Pause every caller of this client for `pause` (at most an hour), as
+    /// a 429 does: for services that say "slow down" in a successful
+    /// answer's body (Deezer's quota error comes as HTTP 200).
+    pub fn pause_for(&self, pause: Duration) {
+        self.throttle_for(pause);
+    }
+
     fn throttle_remaining(&self) -> Option<Duration> {
         let gate = self
             .inner

@@ -5,6 +5,7 @@
 # 1. Starts the current build on a fresh data dir, completes setup through the
 #    API and creates an admin, a member with a password, an invitation, podcasts
 #    switched on (granted to the member; audiobooks preset in the invitation),
+#    MusicBrainz and Deezer (unreachable) as music catalogs,
 #    and a Lidarr (unreachable, nothing is contacted) as the music source, a
 #    Navidrome (unreachable, a login credential) as its consume service, a
 #    Whisparr (unreachable) as the adult source, the podcast directory
@@ -197,6 +198,25 @@ expect 200 "$status" "set the music source"
 status=$(req PUT /categories/music/source/settings "$admin_jar" '{}')
 expect 200 "$status" "save music source settings"
 echo "Lidarr set as the music source"
+
+# MusicBrainz and Deezer as music catalogs: Deezer is a type older releases
+# do not know, a second catalog role of music beside the default. Both point
+# nowhere: nothing is contacted.
+status=$(req POST /services "$admin_jar" \
+  '{"adapterType": "musicbrainz", "name": "Rollback MusicBrainz", "baseUrl": "http://127.0.0.1:9"}')
+expect 202 "$status" "create MusicBrainz"
+mb_id=$(jq -r '.service.id' "$work/body")
+status=$(req POST /categories/music/roles "$admin_jar" \
+  "$(jq -nc --argjson id "$mb_id" '{kind: "catalog", serviceId: $id}')")
+expect 201 "$status" "set MusicBrainz as music catalog"
+status=$(req POST /services "$admin_jar" \
+  '{"adapterType": "deezer", "name": "Rollback Deezer", "baseUrl": "http://127.0.0.1:9", "termsAccepted": true}')
+expect 202 "$status" "create Deezer"
+deezer_id=$(jq -r '.service.id' "$work/body")
+status=$(req POST /categories/music/roles "$admin_jar" \
+  "$(jq -nc --argjson id "$deezer_id" '{kind: "catalog", serviceId: $id}')")
+expect 201 "$status" "add Deezer as a second music catalog"
+echo "MusicBrainz and Deezer set as music catalogs"
 
 # Navidrome as music's consume service: a login, not an API key, and a type
 # older releases do not know. Points nowhere as well.

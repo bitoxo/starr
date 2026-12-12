@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { CircleAlertIcon, CircleCheckIcon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
 import { type ComponentProps, useId, useRef, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -46,6 +46,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { required } from '@/lib/validation'
@@ -73,6 +74,7 @@ const addSchema = z.object({
   username: z.string().trim(),
   password: z.string(),
   publicUrl,
+  termsAccepted: z.boolean(),
 })
 
 const editSchema = z.object({
@@ -83,6 +85,7 @@ const editSchema = z.object({
   username: z.string().trim(),
   password: z.string(),
   publicUrl,
+  termsAccepted: z.boolean(),
 })
 
 type FormValues = z.infer<typeof addSchema>
@@ -103,7 +106,15 @@ function addSchemaFor(types: ServiceType[]) {
     if (login && values.password === '') {
       ctx.addIssue({ code: 'custom', path: ['password'], message: 'required' })
     }
+    if (termsUrl(types, values.adapterType) && !values.termsAccepted) {
+      ctx.addIssue({ code: 'custom', path: ['termsAccepted'], message: 'terms' })
+    }
   })
+}
+
+/** The terms of use a service type asks the admin to accept (Deezer's API terms). */
+function termsUrl(types: ServiceType[], typeId: string): string | null {
+  return types.find((ty) => ty.typeId === typeId)?.termsUrl ?? null
 }
 
 /** Public services (TMDB, MusicBrainz) have a fixed address the form fills in. */
@@ -229,6 +240,7 @@ function ServiceForm({
           apiKey: credential ? values.apiKey : undefined,
           ...loginFields,
           publicUrl: links && values.publicUrl !== '' ? values.publicUrl : undefined,
+          termsAccepted: termsUrl(types, values.adapterType) ? values.termsAccepted : undefined,
         })
         setTarget(res.service)
         if (res.jobId != null) setPhase({ kind: 'check', jobId: res.jobId, candidate: false })
@@ -269,6 +281,7 @@ function ServiceForm({
   const isTmdb = adapterType === 'tmdb'
   const isMusicBrainz = adapterType === 'musicbrainz'
   const isStashDb = adapterType === 'stashdb'
+  const terms = editing ? null : termsUrl(types, adapterType)
   const fixedUrl = defaultUrl(types, adapterType)
   const login = takesLogin(types, adapterType)
   const takesKey = needsCredential(types, adapterType) && !login
@@ -392,9 +405,11 @@ function ServiceForm({
                         ? t('services.form.baseUrlHintMusicBrainz')
                         : adapterType === 'itunes'
                           ? t('services.form.baseUrlHintItunes')
-                          : isStashDb
-                            ? t('services.form.baseUrlHintStashDb')
-                            : t('services.form.baseUrlHint', { example: exampleUrl(adapterType) })
+                          : adapterType === 'deezer'
+                            ? t('services.form.baseUrlHintDeezer')
+                            : isStashDb
+                              ? t('services.form.baseUrlHintStashDb')
+                              : t('services.form.baseUrlHint', { example: exampleUrl(adapterType) })
                   }
                   error={form.formState.errors.baseUrl?.message}
                   placeholder={exampleUrl(adapterType, fixedUrl)}
@@ -404,11 +419,12 @@ function ServiceForm({
                   inputMode="url"
                   {...form.register('baseUrl')}
                 />
-                {!takesKey && !login && (
+                {!takesKey && !login && !termsUrl(types, adapterType) && (
                   <p role="note" className="text-sm text-text-2">
                     {t('services.form.noKeyMusicBrainz')}
                   </p>
                 )}
+                {terms && <TermsField url={terms} control={form.control} />}
                 {login && (
                   <>
                     <FormField
@@ -509,7 +525,71 @@ function formDefaults(service: Service | undefined, types: ServiceType[]): FormV
     username: '',
     password: '',
     publicUrl: service?.publicUrl ?? '',
+    termsAccepted: false,
   }
+}
+
+/**
+ * A service's terms of use (Deezer): what they allow in short, a link to them and a tick the
+ * add form requires.
+ */
+function TermsField({
+  url,
+  control,
+}: {
+  url: string
+  control: ReturnType<typeof useForm<FormValues>>['control']
+}) {
+  const { t } = useTranslation('admin')
+  const id = useId()
+  return (
+    <Controller
+      control={control}
+      name="termsAccepted"
+      render={({ field, fieldState }) => (
+        <fieldset
+          aria-describedby={`${id}-summary`}
+          className="flex flex-col gap-3 rounded-card border border-line bg-night-1 px-4 py-3"
+        >
+          <legend className="sr-only">{t('services.form.termsTitle')}</legend>
+          <p aria-hidden className="text-sm font-medium text-text">
+            {t('services.form.termsTitle')}
+          </p>
+          <p id={`${id}-summary`} className="text-sm text-text-2">
+            {t('services.form.termsSummary')}{' '}
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-control text-text underline underline-offset-4 hover:text-text-2"
+            >
+              {t('services.form.termsLink')}
+            </a>
+          </p>
+          <div className="flex items-start gap-3">
+            <Checkbox
+              id={id}
+              ref={field.ref}
+              checked={field.value}
+              onCheckedChange={(on) => field.onChange(on === true)}
+              onBlur={field.onBlur}
+              aria-invalid={fieldState.error ? true : undefined}
+              aria-describedby={fieldState.error ? `${id}-error` : undefined}
+              className="mt-0.5"
+            />
+            <label htmlFor={id} className="text-sm text-text">
+              {t('services.form.termsAccept')}
+            </label>
+          </div>
+          {fieldState.error && (
+            <p id={`${id}-error`} className="text-sm text-bad">
+              {t('services.form.termsRequired')}
+            </p>
+          )}
+        </fieldset>
+      )}
+    />
+  )
 }
 
 /** What Starr knows about a service from its last check. */

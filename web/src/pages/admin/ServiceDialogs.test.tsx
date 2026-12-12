@@ -360,6 +360,71 @@ describe('Adding a service', () => {
   })
 })
 
+describe('Adding Deezer', () => {
+  const deezer = {
+    typeId: 'deezer',
+    displayName: 'Deezer',
+    capabilities: ['metadata'],
+    categories: ['music'],
+    minVersion: '1.0.0.0',
+    needsCredential: false,
+    credential: 'none',
+    defaultBaseUrl: 'https://api.deezer.com',
+    termsUrl: 'https://developers.deezer.com/termsofuse',
+  } satisfies ServiceType
+
+  beforeEach(() => {
+    api.GET.mockReset()
+    api.POST.mockReset()
+    api.GET.mockResolvedValue(ok([deezer]))
+    api.POST.mockResolvedValue(
+      ok({
+        service: {
+          id: 6,
+          adapterType: 'deezer',
+          name: 'Deezer',
+          baseUrl: 'https://api.deezer.com',
+          publicUrl: null,
+          writes: { kind: 'none', automatic: false },
+          capabilities: ['metadata'],
+          notices: [],
+          createdAt: '2026-12-12T10:00:00Z',
+          updatedAt: '2026-12-12T10:00:00Z',
+        },
+        jobId: null,
+      }),
+    )
+  })
+
+  it('sums up and links its terms and adds it only once they are accepted', async () => {
+    renderWithProviders(<ServiceFormDialog open onOpenChange={() => {}} />)
+    const accept = await screen.findByRole('checkbox', { name: /accept Deezer's terms/ })
+    expect(screen.queryByLabelText(/API key/)).toBeNull()
+    expect(screen.getByText(/private, non-commercial use only/)).toBeTruthy()
+    expect(
+      screen.getByRole('link', { name: "Read Deezer's terms of use" }).getAttribute('href'),
+    ).toBe('https://developers.deezer.com/termsofuse')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add and check' }))
+    await screen.findByText("Accept Deezer's terms to add it.")
+    expect(accept.getAttribute('aria-invalid')).toBe('true')
+    expect(api.POST).not.toHaveBeenCalled()
+
+    fireEvent.click(accept)
+    fireEvent.click(screen.getByRole('button', { name: 'Add and check' }))
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/services', {
+        body: {
+          adapterType: 'deezer',
+          name: 'Deezer',
+          baseUrl: 'https://api.deezer.com',
+          termsAccepted: true,
+        },
+      }),
+    )
+  })
+})
+
 describe('Removing a service in use', () => {
   it('lists what it takes away and asks for the name', async () => {
     api.GET.mockResolvedValue(

@@ -3,7 +3,7 @@ import { type CSSProperties, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { coverImage } from '@/api/categories'
+import { coverImage, isDeezerId } from '@/api/categories'
 import {
   type AlbumDetails,
   type ArtistDetails,
@@ -96,7 +96,9 @@ function AlbumView({ album }: { album: AlbumDetails }) {
   const requestable = album.requestable && canRequest(album.status, album.requestedByMe)
   const state = cardState(album)
   const note = !album.requestable
-    ? t('music.notRequestable')
+    ? isDeezerId(album.id)
+      ? t('music.deezerReadOnly')
+      : t('music.notRequestable')
     : album.status === 'available' && album.openIn.length === 0
       ? t('music.isAvailable')
       : album.status === 'requested' && !album.requestedByMe && album.journeys.length === 0
@@ -207,56 +209,60 @@ function AlbumView({ album }: { album: AlbumDetails }) {
 
       <DetailBody
         aside={
-          <RequestCard
-            cardRef={card}
-            target={{ kind: 'album', id: album.id }}
-            state={state}
-            note={note}
-            journeyTitle={journeyTitle(album.artist, 'artist', null, album.title)}
-            journeys={album.journeys}
-            openIn={album.openIn}
-            openInPrimary={!requestable}
-            quota={
-              <QuotaNote
-                category="music"
-                units={album.status === 'requested' ? 0 : 1}
-                joined={album.status === 'requested' ? 1 : 0}
-              />
-            }
-            action={
-              requestable && (
-                <Button
-                  variant="primary"
-                  className="w-full"
-                  aria-disabled={create.isPending || undefined}
-                  onClick={(event) => {
-                    if (create.isPending) return
-                    const hadFocus = event.currentTarget === document.activeElement
-                    create.mutate(
-                      { kind: 'album', titleId: album.id },
-                      {
-                        onSuccess: ({ request }) => {
-                          const pending = request.state === 'pending_approval'
-                          toast(
-                            t(
-                              pending
-                                ? 'discover.card.requestedPending'
-                                : 'discover.card.requestedApproved',
-                              { title: album.title },
-                            ),
-                          )
-                          if (hadFocus && card.current) focusElement(card.current, { quiet: true })
+          <>
+            <RequestCard
+              cardRef={card}
+              target={{ kind: 'album', id: album.id }}
+              state={state}
+              note={note}
+              journeyTitle={journeyTitle(album.artist, 'artist', null, album.title)}
+              journeys={album.journeys}
+              openIn={album.openIn}
+              openInPrimary={!requestable}
+              quota={
+                <QuotaNote
+                  category="music"
+                  units={album.status === 'requested' ? 0 : 1}
+                  joined={album.status === 'requested' ? 1 : 0}
+                />
+              }
+              action={
+                requestable && (
+                  <Button
+                    variant="primary"
+                    className="w-full"
+                    aria-disabled={create.isPending || undefined}
+                    onClick={(event) => {
+                      if (create.isPending) return
+                      const hadFocus = event.currentTarget === document.activeElement
+                      create.mutate(
+                        { kind: 'album', titleId: album.id },
+                        {
+                          onSuccess: ({ request }) => {
+                            const pending = request.state === 'pending_approval'
+                            toast(
+                              t(
+                                pending
+                                  ? 'discover.card.requestedPending'
+                                  : 'discover.card.requestedApproved',
+                                { title: album.title },
+                              ),
+                            )
+                            if (hadFocus && card.current)
+                              focusElement(card.current, { quiet: true })
+                          },
+                          onError: (error) => toast.error(errorMessage(error)),
                         },
-                        onError: (error) => toast.error(errorMessage(error)),
-                      },
-                    )
-                  }}
-                >
-                  {t('detail.requestAlbum')}
-                </Button>
-              )
-            }
-          />
+                      )
+                    }}
+                  >
+                    {t('detail.requestAlbum')}
+                  </Button>
+                )
+              }
+            />
+            <Credit attributions={album.attributions} data="catalog" />
+          </>
         }
       >
         <DetailTabs
@@ -452,23 +458,28 @@ function ArtistView({
 
       <DetailBody
         aside={
-          <RequestCard
-            cardRef={card}
-            target={titleRef}
-            state={state}
-            note={
-              !artist.requestable
-                ? t('music.notRequestable')
-                : anyChoosable && selected.size === 0
-                  ? t('detail.chooseAlbumsHint')
-                  : null
-            }
-            journeyTitle={journeyTitle(artist.name, 'artist')}
-            journeys={artist.journeys}
-            albums={Object.fromEntries(artist.albums.map((a) => [a.id, a.title]))}
-          >
-            {artist.requestable && <FollowSwitch titleRef={titleRef} title={artist.name} />}
-          </RequestCard>
+          <>
+            <RequestCard
+              cardRef={card}
+              target={titleRef}
+              state={state}
+              note={
+                !artist.requestable
+                  ? isDeezerId(artist.id)
+                    ? t('music.deezerReadOnly')
+                    : t('music.notRequestable')
+                  : anyChoosable && selected.size === 0
+                    ? t('detail.chooseAlbumsHint')
+                    : null
+              }
+              journeyTitle={journeyTitle(artist.name, 'artist')}
+              journeys={artist.journeys}
+              albums={Object.fromEntries(artist.albums.map((a) => [a.id, a.title]))}
+            >
+              {artist.requestable && <FollowSwitch titleRef={titleRef} title={artist.name} />}
+            </RequestCard>
+            <Credit attributions={artist.attributions} data="catalog" />
+          </>
         }
       >
         <DetailTabs

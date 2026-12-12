@@ -3233,6 +3233,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "starr-adapter-deezer"
+version = "0.9.1"
+dependencies = [
+ "chrono",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "starr-adapter-kit",
+ "starr-core",
+ "tokio",
+ "url",
+ "wiremock",
+]
+
+[[package]]
 name = "starr-adapter-emby"
 version = "0.9.1"
 dependencies = [
@@ -3477,6 +3492,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sqlx",
+ "starr-adapter-deezer",
  "starr-adapter-itunes",
  "starr-adapter-kit",
  "starr-adapter-musicbrainz",
@@ -3514,6 +3530,7 @@ dependencies = [
  "sha2",
  "sqlx",
  "starr-adapter-audiobookshelf",
+ "starr-adapter-deezer",
  "starr-adapter-emby",
  "starr-adapter-itunes",
  "starr-adapter-jellyfin",

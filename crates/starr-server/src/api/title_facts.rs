@@ -27,8 +27,8 @@ pub(crate) const CARD_GENRES: usize = 3;
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Attribution {
-    /// What is credited: `watch_providers`, `genres` or
-    /// `podcast_directory`.
+    /// What is credited: `watch_providers`, `genres`,
+    /// `podcast_directory` or `catalog`.
     pub(crate) data: AttributedData,
     /// Who provides it (`JustWatch`, `MusicBrainz`).
     pub(crate) source: String,
@@ -45,6 +45,9 @@ pub enum AttributedData {
     Genres,
     /// Podcast titles, facts and artwork (the Apple Podcasts directory).
     PodcastDirectory,
+    /// Everything a read-only catalog view shows (Deezer's albums and
+    /// artists); `url` is the source's terms.
+    Catalog,
 }
 
 impl Attribution {
@@ -64,6 +67,17 @@ impl Attribution {
             source: "Apple".to_owned(),
             licence: None,
             url: "https://podcasts.apple.com".to_owned(),
+        }
+    }
+
+    /// "From Deezer", linking Deezer's API terms (members are told whose
+    /// data they see and under which terms).
+    pub(crate) fn deezer() -> Self {
+        Self {
+            data: AttributedData::Catalog,
+            source: "Deezer".to_owned(),
+            licence: None,
+            url: starr_adapter_deezer::TERMS_URL.to_owned(),
         }
     }
 

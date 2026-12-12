@@ -283,7 +283,9 @@
     "filteredEmptyTitle_music": "No music for “{{query}}”",
     "filteredEmptyTitle_podcasts": "No podcasts for “{{query}}”",
     "filteredEmptyMore": "Nothing in this category among the results loaded so far.",
-    "loadMore": "Load more results"
+    "loadMore": "Load more results",
+    "credit": "Results from {{source}}",
+    "terms": "Terms"
   },
   "music": {
     "notRequestable": "Requests for music aren't open yet. You can look around already.",
@@ -366,7 +368,8 @@
         "manufacturer": "Manufacturer",
         "rightsSociety": "Rights society"
       }
-    }
+    },
+    "deezerReadOnly": "From Deezer, for a look only. To request it, open it from a MusicBrainz artist."
   },
   "title": {
     "loadError": "This title couldn't load.",

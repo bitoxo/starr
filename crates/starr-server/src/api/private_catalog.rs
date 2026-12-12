@@ -370,7 +370,10 @@ pub(crate) async fn private_catalog(state: &AppState) -> Result<Option<StashDb>,
     }
     match open_catalog(state, role.service_instance_id).await? {
         AnyCatalog::StashDb(catalog) => Ok(Some(catalog)),
-        AnyCatalog::Tmdb(_) | AnyCatalog::MusicBrainz(_) | AnyCatalog::Itunes(_) => Ok(None),
+        AnyCatalog::Tmdb(_)
+        | AnyCatalog::MusicBrainz(_)
+        | AnyCatalog::Itunes(_)
+        | AnyCatalog::Deezer(_) => Ok(None),
     }
 }
 
