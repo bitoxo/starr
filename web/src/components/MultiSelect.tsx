@@ -3,6 +3,7 @@ import { Popover } from 'radix-ui'
 import { type ReactNode, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { NativeSelect } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
 
 export interface MultiOption<V extends string | number> {
@@ -159,7 +160,7 @@ export function MultiSelect<V extends string | number>({
   )
 }
 
-/** Native select styled to the tokens, with a label. */
+/** Native select styled to the tokens (`NativeSelect`), with a label. */
 export function SelectField({
   label,
   value,
@@ -184,19 +185,14 @@ export function SelectField({
       <label htmlFor={id} className={cn('text-sm font-medium text-text', hideLabel && 'sr-only')}>
         {label}
       </label>
-      <select
+      <NativeSelect
         id={id}
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className={cn(
-          'h-10 w-full cursor-pointer rounded-control border border-line bg-night-0 px-3 text-base text-text transition-colors outline-hidden',
-          'hover:border-text-3 focus-visible:border-polaris focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-0 focus-visible:outline-polaris/40',
-          'disabled:cursor-not-allowed disabled:opacity-60',
-        )}
       >
         {children}
-      </select>
+      </NativeSelect>
       {hint && <div className="text-sm text-text-3">{hint}</div>}
     </div>
   )

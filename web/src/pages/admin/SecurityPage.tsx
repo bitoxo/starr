@@ -50,6 +50,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
 import { Separator } from '@/components/ui/separator'
 import { deviceLabel, formatRelative } from '@/lib/format'
 import {
@@ -671,19 +672,14 @@ function LinkedMemberCard() {
         >
           <div className="flex min-w-56 flex-1 flex-col gap-1.5">
             <Label htmlFor={selectId}>{t('security.memberPick')}</Label>
-            <select
-              id={selectId}
-              value={choice}
-              onChange={(e) => setChoice(e.target.value)}
-              className="h-10 rounded-control border border-line bg-night-0 px-3 text-base text-text"
-            >
+            <NativeSelect id={selectId} value={choice} onChange={(e) => setChoice(e.target.value)}>
               <option value="">{t('security.memberPickPlaceholder')}</option>
               {members.data?.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.displayName} ({m.username})
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div className="flex min-w-48 flex-1 flex-col gap-1.5">
             <Label htmlFor={passwordId}>{t('security.memberPassword')}</Label>

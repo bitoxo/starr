@@ -47,6 +47,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
 import { required } from '@/lib/validation'
 import { cn } from '@/lib/utils'
 
@@ -592,21 +593,13 @@ function TypeSelect({ types, ...props }: { types: ServiceType[] } & ComponentPro
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{t('services.form.type')}</Label>
-      <select
-        id={id}
-        className={cn(
-          'h-10 w-full cursor-pointer rounded-control border border-line bg-night-0 px-3 text-base text-text transition-colors outline-hidden',
-          'hover:border-text-3 focus-visible:border-polaris focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-0 focus-visible:outline-polaris/40',
-          'disabled:cursor-not-allowed disabled:opacity-60',
-        )}
-        {...props}
-      >
+      <NativeSelect id={id} {...props}>
         {types.map((type) => (
           <option key={type.typeId} value={type.typeId}>
             {type.displayName}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </div>
   )
 }

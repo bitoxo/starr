@@ -19,6 +19,7 @@ import { QueryError } from '@/components/QueryError'
 import { StatusChip, type StatusTone } from '@/components/StatusChip'
 import { TechnicalDetails } from '@/components/TechnicalDetails'
 import { Button } from '@/components/ui/button'
+import { NativeSelect } from '@/components/ui/native-select'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { formatDateTime, formatElapsed, formatRelative } from '@/lib/format'
 import { serviceErrorKey } from '@/lib/services'
@@ -73,8 +74,7 @@ function RunStateChip({ run }: { run: RunSummary }) {
   return <StatusChip tone={STATE_TONE[run.state]}>{t(`runs.state.${run.state}`)}</StatusChip>
 }
 
-const selectClass =
-  'h-9 cursor-pointer rounded-full border border-line bg-night-1 px-3 text-sm text-text hover:border-text-3'
+const selectClass = 'h-9 rounded-full bg-night-1 text-sm'
 
 export default function RunsPage() {
   const { t } = useTranslation(['admin', 'common'])
@@ -160,18 +160,22 @@ export default function RunsPage() {
     <>
       <label className="flex items-center gap-2 text-sm text-text-2">
         {t('runs.filters.job')}
-        <select value={kind} onChange={(e) => setKind(e.target.value)} className={selectClass}>
+        <NativeSelect
+          value={kind}
+          onChange={(e) => setKind(e.target.value)}
+          className={selectClass}
+        >
           <option value="">{t('runs.filters.allJobs')}</option>
           {KINDS.map((k) => (
             <option key={k} value={k}>
               {kindLabel(k)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       <label className="flex items-center gap-2 text-sm text-text-2">
         {t('runs.filters.outcome')}
-        <select
+        <NativeSelect
           value={outcome}
           onChange={(e) => setOutcome(e.target.value)}
           className={selectClass}
@@ -182,7 +186,7 @@ export default function RunsPage() {
               {t(`runs.filters.outcomes.${o}`)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       {filtered && (
         <Button

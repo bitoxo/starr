@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { type MatrixService, useAccountMatrix, useAccounts } from '@/api/accounts'
-import { cn } from '@/lib/utils'
+import { NativeSelect } from '@/components/ui/native-select'
 
 /** Chosen accounts: service id → remote id. */
 export type PresetChoice = Record<number, string>
@@ -65,22 +65,14 @@ function ServicePick({
       <label htmlFor={id} className="text-sm text-text">
         {service.name}
       </label>
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(
-          'h-10 w-full cursor-pointer rounded-control border border-line bg-night-0 px-3 text-base text-text transition-colors outline-hidden',
-          'hover:border-text-3 focus-visible:border-polaris focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-polaris/40 focus-visible:outline-solid',
-        )}
-      >
+      <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{t('invitations.dialog.accountNone')}</option>
         {linkable.map((a) => (
           <option key={a.remoteId} value={a.remoteId}>
             {a.username}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </div>
   )
 }

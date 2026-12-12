@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Fixed
+- Polish: dropdowns have their own chevron, inset and centred like the text of input fields, and are 44 px high below 1024 px; a Discover preview card's shadow grows with the card instead of popping in at the end; short pages such as Podcasts no longer scroll into empty space; the tab bar of the detail view no longer scrolls on its own and swallows the scroll wheel; a watch provider without a logo shows a rounded square like the logos beside it, not a circle.
+
 ## 0.9.0 — 2026-12-12 · Quotas and labels
 
 For admins: you can now give each category a request quota (a number of new movies, seasons, albums, scenes or podcasts per rolling number of days), with exceptions per member. Over the quota nobody is blocked: the request waits for your approval instead of going through on its own, Needs you says "Over quota", and members see their allowance before they ask. Quotas start unlimited, so nothing changes until you set one. Music gains labels: label pages, links from albums, and label follows that request a label's new albums (at most 10 a week per follow, adjustable). Albums that MusicBrainz knows before Lidarr's metadata does no longer fail: Starr retries daily for up to 30 days. Additive database migrations; 0.8.0 still runs on the same data if you need to roll back.
@@ -150,19 +155,19 @@ Music joins movies and series: members request albums and follow artists, Lidarr
 
 ### Changed
 - New navigation: collapsible sidebar, bottom tab bar on phones, grouped admin sections; old admin URLs redirect (#73).
-- One state vocabulary across chips, journeys, admin labels and notifications; requests not yet sent to their source show as "Queued" to admins (#74, #87).
-- Admins confirm consequences before they happen: changing a source's URL, removing a source, a catalog or a watch-in server; source settings are kept and come back when that instance becomes the source again (#70, #87).
-- The admin bell names how an approval turned out (approved, declined, withdrawn, revoked) (#87).
+- One state vocabulary across chips, journeys, admin labels and notifications; requests not yet sent to their source show as "Queued" to admins (#74).
+- Admins confirm consequences before they happen: changing a source's URL, removing a source, a catalog or a watch-in server; source settings are kept and come back when that instance becomes the source again (#70).
+- The admin bell names how an approval turned out (approved, declined, withdrawn, revoked).
 - Notifications of the private category are deleted after 90 days instead of 180; switching the category off purges its caches (#63).
 - Webhook payloads name the private category `private`, never `adult`; email and Discord carry no category name (#64).
-- The member bundle is split by route; pages other than Discover load on first use (#87).
+- The member bundle is split by route; pages other than Discover load on first use.
 - Adapters honour `X-RateLimit-*` headers and pause all callers until the window resets, at most 60 s (#75).
 - The install guide covers building from source, the image tag scheme, reverse proxy exposure, volume ownership under rootless Docker and LXC, consistent backups, and that Starr logs in UTC (#95, #97).
 
 ### Fixed
-- Focus returns to its opener after dialogs, the detail overlay and inline steps instead of dropping to the page; 44 px touch targets below 1024 px; no layout shift on load at 390 px; request rows wrap at 320 px (#74, #87).
+- Focus returns to its opener after dialogs, the detail overlay and inline steps instead of dropping to the page; 44 px touch targets below 1024 px; no layout shift on load at 390 px; request rows wrap at 320 px (#74).
 - Table selection has its own column; row dividers stay continuous; dialogs fit the viewport with a scrolling body (#88).
-- A chunk that fails to load (offline, or gone after an update) no longer takes the page down (#87).
+- A chunk that fails to load (offline, or gone after an update) no longer takes the page down.
 
 ### Security
 - Every leak point of the private category is covered by tests: member API, admin views, audit entries, run reports, logs, image route, external notification channels; the private image cache logs no file paths and is served `no-store` (#56, #59, #63).

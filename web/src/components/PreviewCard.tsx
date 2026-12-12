@@ -128,6 +128,7 @@ export function PreviewCard({
   const surface = useRef<HTMLDivElement>(null)
   const poster = useRef<HTMLDivElement>(null)
   const glow = useRef<HTMLDivElement>(null)
+  const shadow = useRef<HTMLDivElement>(null)
   const media = useRef<HTMLSpanElement>(null)
   // The lane's cover is hidden while its morph is on show (the card's poster stands in).
   const hidden = useRef<HTMLElement | null>(null)
@@ -172,16 +173,22 @@ export function PreviewCard({
     if (!box || !landed) return null
     const scale = landed.width > 0 ? rect.width / landed.width : 1
     const ratio = (r: { width: number; height: number }) => (r.height > 0 ? r.width / r.height : 0)
-    const inset = [
+    const [top, right, bottom, left] = [
       rect.top - box.top,
       box.right - rect.right,
       box.bottom - rect.bottom,
       rect.left - box.left,
-    ]
-      .map((v) => `${Math.max(0, v).toFixed(1)}px`)
-      .join(' ')
+    ].map((v) => Math.max(0, v))
+    const inset = [top, right, bottom, left].map((v) => `${v.toFixed(1)}px`).join(' ')
+    // Never below 0: a cover entirely outside the card clips the surface to nothing, and the
+    // shadow must vanish with it, not flip over.
+    const fraction = (whole: number, cut: number) =>
+      whole > 0 ? Math.max(0, (whole - cut) / whole) : 1
     return {
       clip: `inset(${inset} round 10px)`,
+      // The shadow's layer shrunk onto the same rectangle as the clip (a transform, so the
+      // shadow grows with the area instead of appearing once the clip is gone).
+      shadow: `translate(${left}px, ${top}px) scale(${fraction(box.width, left + right)}, ${fraction(box.height, top + bottom)})`,
       poster: `translate(${rect.left - landed.left}px, ${rect.top - landed.top}px) scale(${scale})`,
       flies: Math.abs(ratio(rect) - ratio(landed)) < 0.15,
     }
@@ -218,6 +225,9 @@ export function PreviewCard({
         [{ clipPath: start.clip }, { clipPath: 'inset(0px 0px 0px 0px round 16px)' }],
         timing,
       ),
+      ...(shadow.current
+        ? [shadow.current.animate([{ transform: start.shadow }, { transform: 'none' }], timing)]
+        : []),
       start.flies
         ? poster.current.animate(
             [
@@ -308,6 +318,7 @@ export function PreviewCard({
             timing,
           )
         : poster.current.animate([{ opacity: 1 }, { opacity: 0 }], timing),
+      shadow.current?.animate([{ transform: 'none' }, { transform: start.shadow }], timing),
     ]
     const area = surface.current.animate(
       [{ clipPath: 'inset(0px 0px 0px 0px round 16px)' }, { clipPath: start.clip }],
@@ -355,10 +366,17 @@ export function PreviewCard({
       <div ref={glow} className="preview-glow">
         {backdrop && <img src={backdrop} alt="" decoding="async" />}
       </div>
+      {/* The card's shadow, on its own layer: the surface's clip-path would cut a box-shadow
+          off until the morph ends. It grows and shrinks with the area (see `flip`). */}
+      <div
+        ref={shadow}
+        data-preview-shadow
+        className="pointer-events-none absolute inset-0 origin-top-left rounded-panel shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-text)_7%,transparent),0_26px_60px_color-mix(in_oklab,var(--color-night-0)_70%,transparent)]"
+      />
       <div
         ref={surface}
         style={art.tint ? ({ '--tint': art.tint } as CSSProperties) : undefined}
-        className="tint-surface relative overflow-hidden rounded-panel shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-text)_7%,transparent),0_26px_60px_color-mix(in_oklab,var(--color-night-0)_70%,transparent)]"
+        className="tint-surface relative overflow-hidden rounded-panel"
       >
         {/* Backdrop and title are one target: interest in the image means "show me more". */}
         <button
