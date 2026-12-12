@@ -296,7 +296,9 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
       {section === 'follows' && defaultCatalog?.followCapPerWeek != null && (
         <Panel
           title={t('categories.followCap.title')}
-          description={t('categories.followCap.description')}
+          description={t('categories.followCap.description', {
+            context: category === 'music' ? 'music' : undefined,
+          })}
         >
           <FollowCapForm
             key={`${defaultCatalog.id}-${defaultCatalog.followCapPerWeek}`}

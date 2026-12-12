@@ -279,6 +279,11 @@ function AdminBellItem({ entry, onOpen }: { entry: BellEntry; onOpen: (e: BellEn
             {/* A private notification behind a closed gate. */}
             {n.redacted ? t('privacy.title') : subjectLabel(n)}
           </span>
+          {n.label && (
+            <span className="text-sm text-text-2">
+              {t('journey.newOnLabel', { label: n.label })}
+            </span>
+          )}
           {n.reason && (
             <span className="line-clamp-2 text-sm text-text-2">
               {t('notifications.reason', { reason: n.reason })}
@@ -396,6 +401,9 @@ function MemberNotificationItem({
           </span>
           <span className="truncate text-sm text-text">{subjectLabel(n)}</span>
         </Link>
+        {n.label && (
+          <span className="text-sm text-text-2">{t('journey.newOnLabel', { label: n.label })}</span>
+        )}
         {n.reason && (
           <span className="line-clamp-2 text-sm text-text-2">
             {t('notifications.reason', { reason: n.reason })}

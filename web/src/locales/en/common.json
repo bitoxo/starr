@@ -231,7 +231,7 @@
     },
     "categories": {
       "not_found": "This category doesn't exist.",
-      "follow_cap_not_offered": "Only the private category's catalog has a weekly follow limit.",
+      "follow_cap_not_offered": "Only the default catalog of music or of the private category has a weekly follow limit.",
       "statement_required": "Confirm the operator statement to switch this category on.",
       "no_request_flow": "Catalogs and sources for this category arrive in a later phase; it can only be watched in for now.",
       "capability_missing": "This service can't take that role.",
@@ -374,6 +374,7 @@
       "follow_requested_music": "New album requested for you",
       "follow_requested_adult": "New scene requested for you",
       "follow_capped": "More new scenes than your weekly limit — request the rest yourself",
+      "follow_capped_music": "More new albums than your weekly limit — request the rest yourself",
       "account_activate": "Activate your account with your password",
       "account_privileged": "{{member}}'s account has admin rights there now; Starr keeps its hands off",
       "account_locked": "{{member}}'s account was locked after failed sign-ins"
@@ -407,6 +408,7 @@
     "now": "now",
     "byFollow": "Requested by your follow of this series.",
     "byFollow_music": "Requested by your follow of this artist.",
+    "newOnLabel": "New on label {{label}}",
     "step": {
       "requested": "Requested",
       "awaiting_approval": "Waiting for approval",

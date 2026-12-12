@@ -22,6 +22,16 @@
 //!   so an album announced later with an earlier date than another is
 //!   still found. Albums are stored under the artist when they are
 //!   requested, as on the artist page.
+//! - A label: the label's own records (`catalog::label_albums`: the
+//!   category's release types, no secondary types, no "Various Artists")
+//!   among its newest releases, read as the label page reads them (cached
+//!   a day, at most four `MusicBrainz` requests), whose release group was
+//!   first released after the follow date: a reissue of an older record
+//!   is not new. Albums the member has asked for before and albums
+//!   available already are left out. Each is its own request under its
+//!   first credited artist (as from the album page, so Lidarr adds it
+//!   there), oldest first, at most the music category's weekly cap per
+//!   follow, the rest noted as for studios below.
 //! - A performer or studio: the scenes it lists released after the follow
 //!   date, oldest first, without those the member asked for before or
 //!   that are available. Each is its own request (as from the performer
@@ -39,7 +49,7 @@
 //! follow and its next check tries again. Every follow looked at is noted
 //! as checked, whatever came of it. The report says "checked n follows, m
 //! new seasons, a new albums, s new scenes, k requests created, c scenes
-//! over the weekly cap"; a run without a report is a failure.
+//! and l albums over the weekly cap"; a run without a report is a failure.
 //!
 //! Requests created here carry a `request_event` with trigger `system`,
 //! actor `follows.check` and the units as detail, and notify the member
@@ -97,8 +107,8 @@ struct Ready {
     /// The catalog's relevance; for music, the release types a follow
     /// asks for (default album and EP).
     relevance: Relevance,
-    /// Performer and studio follows: automatic requests per follow and
-    /// week, read anew every run.
+    /// Label, performer and studio follows: automatic requests per follow
+    /// and week, read anew every run.
     cap: u32,
     source: SourceTarget,
 }
@@ -191,6 +201,7 @@ struct Tally {
     albums_requested: u64,
     scenes_requested: u64,
     scenes_capped: u64,
+    albums_capped: u64,
     submit: bool,
     items: Vec<ReportItem>,
 }
@@ -247,7 +258,7 @@ pub(crate) async fn check(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report,
             Err(other) => return Err(other),
         };
         let unit = match follow.kind {
-            ItemKind::Artist => "album",
+            ItemKind::Artist | ItemKind::Label => "album",
             ItemKind::Performer | ItemKind::Studio => "scene",
             _ => "season",
         };
@@ -289,13 +300,14 @@ pub(crate) async fn check(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report,
 fn report(checked: u64, tally: Tally) -> Result<Report, starr_core::jobs::ReportError> {
     let summary = format!(
         "checked {} follows, {} new seasons, {} new albums, {} new scenes, {} requests created, \
-         {} scenes over the weekly cap",
+         {} scenes and {} albums over the weekly cap",
         checked,
         tally.new_seasons,
         tally.new_albums,
         tally.new_scenes,
         tally.requests,
-        tally.scenes_capped
+        tally.scenes_capped,
+        tally.albums_capped
     );
     let expectation = if tally.failed == 0 {
         Expectation::Met(summary)
@@ -311,7 +323,8 @@ fn report(checked: u64, tally: Tally) -> Result<Report, starr_core::jobs::Report
         .with_counter("albums_requested", tally.albums_requested)
         .with_counter("new_scenes", tally.new_scenes)
         .with_counter("scenes_requested", tally.scenes_requested)
-        .with_counter("scenes_capped", tally.scenes_capped);
+        .with_counter("scenes_capped", tally.scenes_capped)
+        .with_counter("albums_capped", tally.albums_capped);
     for item in tally.items {
         report = report.with_item(item);
     }
@@ -330,8 +343,10 @@ async fn noted(db: &Database, follow: &FollowRecord, now: DateTime<Utc>) {
     }
     // A check that got nowhere says nothing about this week's scenes: the
     // hint of an earlier check goes (never a notification).
-    if matches!(follow.kind, ItemKind::Performer | ItemKind::Studio)
-        && let Err(err) = db.note_follow_cap(follow, 0, 0, now).await
+    if matches!(
+        follow.kind,
+        ItemKind::Label | ItemKind::Performer | ItemKind::Studio
+    ) && let Err(err) = db.note_follow_cap(follow, 0, 0, now).await
     {
         tracing::error!(follow = follow.id, error = %err, "clearing a follow hint failed");
     }
@@ -354,6 +369,9 @@ async fn check_one(
         }
         (ItemKind::Performer | ItemKind::Studio, Cutoff::Date(known_through)) => {
             check_scenes(ctx, jobs, follow, mode, ready, known_through, tally).await
+        }
+        (ItemKind::Label, Cutoff::Date(known_through)) => {
+            check_label(ctx, jobs, follow, mode, ready, known_through, tally).await
         }
         (_, Cutoff::Date(known_through)) => {
             check_artist(ctx, jobs, follow, mode, ready, known_through, tally).await
@@ -523,6 +541,188 @@ async fn check_artist(
         }
         Err(outcome) => outcome,
     })
+}
+
+async fn check_label(
+    ctx: &JobContext,
+    jobs: &SystemJobs,
+    follow: &FollowRecord,
+    mode: RequestMode,
+    ready: &Ready,
+    known_through: NaiveDate,
+    tally: &mut Tally,
+) -> Result<Outcome, JobError> {
+    let db = &ctx.db;
+    let Some(mbid) = follow.mb_label else {
+        return Ok(Outcome::Failed {
+            code: CODE_NO_MBID,
+            detail: "the label has no MusicBrainz ID".to_owned(),
+        });
+    };
+    let reference = CatalogRef {
+        kind: MediaKind::Label,
+        id: mbid.hyphenated().to_string(),
+    };
+    let details = match read_title(ctx, jobs, ready, &reference).await? {
+        Ok(details) => details,
+        Err(outcome) => return Ok(outcome),
+    };
+    let now = tally.started;
+    let new = follows::new_label_albums(&ready.relevance, details.albums().cloned(), known_through);
+    let wanted = unasked_albums(db, follow, &new).await?;
+    tally.new_albums += wanted.len() as u64;
+    let used = db
+        .follow_requests_since(follow.id, now - follows::CAP_WINDOW)
+        .await?;
+    let room = follows::split_by_cap(wanted.len(), used, ready.cap).request;
+    let mut requested = 0usize;
+    let mut tried = 0usize;
+    let mut stopped = None;
+    for album in &wanted {
+        if requested == room {
+            break;
+        }
+        tried += 1;
+        match request_album(ctx, jobs, follow, (mode, ready), album, now).await? {
+            Ok(None) => {}
+            Ok(Some(submit)) => {
+                requested += 1;
+                tally.submit |= submit;
+            }
+            Err(outcome) => {
+                stopped = Some(outcome);
+                break;
+            }
+        }
+    }
+    tally.requests += requested as u64;
+    tally.albums_requested += requested as u64;
+    if let Some(outcome) = stopped {
+        return Ok(outcome);
+    }
+    let left = wanted.len() - tried;
+    tally.albums_capped += left as u64;
+    let over = u32::try_from(left).unwrap_or(u32::MAX);
+    let week = follows::cap_week(follow.created_at, now);
+    if !db
+        .follow_checked(follow.id, follow.member_id, None, now)
+        .await?
+        || !db.note_follow_cap(follow, over, week, now).await?
+    {
+        return Ok(Outcome::Skipped {
+            code: CODE_UNFOLLOWED,
+            detail: "the member stopped following while the job ran".to_owned(),
+        });
+    }
+    Ok(Outcome::Checked {
+        new: wanted.len(),
+        requested,
+    })
+}
+
+/// The new albums still to ask for: asked for once (by any follow or by
+/// hand), never again by the follow; available ones are not asked for
+/// either.
+async fn unasked_albums<'a>(
+    db: &Database,
+    follow: &FollowRecord,
+    new: &'a [CatalogEntry],
+) -> Result<Vec<&'a CatalogEntry>, JobError> {
+    let asked = db.requested_albums(follow.member_id).await?;
+    let release_groups: Vec<Uuid> = new
+        .iter()
+        .filter_map(|a| Uuid::parse_str(&a.item.id).ok())
+        .collect();
+    let presence = db.album_presence(follow.category, &release_groups).await?;
+    Ok(new
+        .iter()
+        .filter(|a| {
+            Uuid::parse_str(&a.item.id).is_ok_and(|rg| {
+                !asked.contains(&rg)
+                    && rules::unit_availability(None, false, presence.unit(None, Some(rg)), None)
+                        != Availability::Available
+            })
+        })
+        .collect())
+}
+
+/// Request one album of a label under its first credited artist, as from
+/// the album page. `Ok(None)` when it is no longer wanted (asked for or
+/// available meanwhile); an outcome when the follow must stop here.
+async fn request_album(
+    ctx: &JobContext,
+    jobs: &SystemJobs,
+    follow: &FollowRecord,
+    (mode, ready): (RequestMode, &Ready),
+    album: &CatalogEntry,
+    now: DateTime<Utc>,
+) -> Result<Result<Option<bool>, Outcome>, JobError> {
+    let db = &ctx.db;
+    let Some(artist) = album.album.as_ref().and_then(|f| f.artist) else {
+        return Ok(Ok(None));
+    };
+    let artist = match label_artist(ctx, jobs, ready, artist, now).await? {
+        Ok(artist) => artist,
+        Err(outcome) => return Ok(Err(outcome)),
+    };
+    let albums = db
+        .upsert_albums(artist.id, &[album], &provenance(ready), now)
+        .await?;
+    let units = wanted_albums(db, follow, artist.id, &albums).await?;
+    if units.is_empty() {
+        return Ok(Ok(None));
+    }
+    Ok(
+        match request(
+            db,
+            follow,
+            (mode, ready),
+            (artist.id, follow.cutoff),
+            &units,
+            now,
+        )
+        .await?
+        {
+            Ok(submit) => Ok(Some(submit)),
+            Err(
+                outcome @ Outcome::Skipped {
+                    code: CODE_UNFOLLOWED,
+                    ..
+                },
+            ) => Err(outcome),
+            Err(_) => Ok(None),
+        },
+    )
+}
+
+/// The artist a label's album is requested under, as recorded: the stored
+/// one, or read (the artist page's default view) and recorded now.
+async fn label_artist(
+    ctx: &JobContext,
+    jobs: &SystemJobs,
+    ready: &Ready,
+    mbid: Uuid,
+    now: DateTime<Utc>,
+) -> Result<Result<CatalogItem, Outcome>, JobError> {
+    if let Some(artist) = ctx
+        .db
+        .resolve_catalog_item(MediaKind::Artist, &[ExternalId::MbArtist(mbid)])
+        .await?
+    {
+        return Ok(Ok(artist));
+    }
+    let reference = CatalogRef {
+        kind: MediaKind::Artist,
+        id: mbid.hyphenated().to_string(),
+    };
+    let details = match read_title(ctx, jobs, ready, &reference).await? {
+        Ok(details) => details,
+        Err(outcome) => return Ok(Err(outcome)),
+    };
+    Ok(Ok(ctx
+        .db
+        .upsert_catalog_item(&details, &provenance(ready), now)
+        .await?))
 }
 
 async fn check_scenes(

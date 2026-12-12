@@ -191,6 +191,8 @@ pub(crate) fn redact_request(r: &mut RequestRecord) {
     r.stash_scene = None;
     r.reject_reason = None;
     r.revoke_reason = None;
+    r.follow_label = None;
+    r.follow_label_id = None;
     for item in &mut r.items {
         item.album = None;
         item.over_quota = None;

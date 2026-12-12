@@ -395,6 +395,7 @@ pub(crate) async fn follow_capped(
         reason: None,
         member: None,
         quota: None,
+        label: None,
     };
     let key = format!("follow:{}:capped:{week}", follow.id);
     Ok(insert(
@@ -407,6 +408,19 @@ pub(crate) async fn follow_capped(
     )
     .await?
     .is_some())
+}
+
+/// The label request `id` is new on, when a label follow found it.
+async fn follow_label(conn: &mut SqliteConnection, id: i64) -> Result<Option<String>, DbError> {
+    let label: Option<(String,)> = sqlx::query_as(
+        "SELECT c.title FROM request r JOIN follow f ON f.id = r.follow_id
+         JOIN catalog_item c ON c.id = f.catalog_item_id
+         WHERE r.id = ? AND c.kind = 'label'",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(label.map(|(title,)| title))
 }
 
 /// Write notification `kind` about request `id` (once per request and kind).
@@ -481,6 +495,10 @@ async fn request_notification(
         }
         _ => None,
     };
+    let label = match kind {
+        NotificationKind::FollowRequested => follow_label(conn, id).await?,
+        _ => None,
+    };
     let admin = kind.is_admin();
     let payload = Payload {
         title,
@@ -499,6 +517,7 @@ async fn request_notification(
         },
         member: admin.then_some(username),
         quota,
+        label,
     };
     let key = format!("request:{id}:{}", kind.as_str());
     insert(
@@ -535,6 +554,7 @@ pub(crate) async fn account_activate(
         reason: None,
         member: None,
         quota: None,
+        label: None,
     };
     let key = format!("account:{service_id}:activate:{generation}");
     Ok(insert(
@@ -589,6 +609,7 @@ async fn acquisition_payload(
         reason: Some(reason.to_owned()),
         member: None,
         quota: None,
+        label: None,
     })
 }
 
@@ -887,6 +908,7 @@ impl Database {
             reason: None,
             member: Some(username.to_owned()),
             quota: None,
+            label: None,
         };
         let key = format!("account:{service_id}:{remote_id}:{}", kind.as_str());
         let mut tx = self.begin_write().await?;

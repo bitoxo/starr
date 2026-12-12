@@ -16,7 +16,8 @@ use starr_core::members::Category;
 use starr_core::requests::Decision;
 use starr_db::requests::{
     AcquisitionRecord, EventTrigger, FOUND_BY_ARTIST_FOLLOW, FOUND_BY_FOLLOW,
-    FOUND_BY_PRIVATE_FOLLOW, RequestEvent, RequestFilter, RequestItemRecord, RequestRecord,
+    FOUND_BY_LABEL_FOLLOW, FOUND_BY_PRIVATE_FOLLOW, RequestEvent, RequestFilter, RequestItemRecord,
+    RequestRecord,
 };
 use utoipa::ToSchema;
 
@@ -64,8 +65,8 @@ from_core!(
 from_core!(
     /// A sentence shown with a step.
     JourneyNote from Note {
-        ByFollow, CanWithdraw, AdminTold, StuckAtImport, PartlyReady, RequestAgain,
-        AwaitingMetadata,
+        ByFollow, NewOnLabel, CanWithdraw, AdminTold, StuckAtImport, PartlyReady,
+        RequestAgain, AwaitingMetadata,
     }
 );
 
@@ -80,8 +81,8 @@ pub struct JourneyStepDto {
     /// Downloading: downloaded fraction 0–1.
     progress: Option<f64>,
     note: Option<JourneyNote>,
-    /// Shown as is: the reject or revoke reason; for admins also the
-    /// source's message or error.
+    /// Shown as is: the reject or revoke reason; with note `new_on_label`
+    /// the label's name; for admins also the source's message or error.
     detail: Option<String>,
     /// Admins only: who approved, declined, cancelled or revoked.
     actor: Option<String>,
@@ -155,6 +156,7 @@ fn by_follow(events: &[RequestEvent]) -> bool {
                 [
                     FOUND_BY_FOLLOW,
                     FOUND_BY_ARTIST_FOLLOW,
+                    FOUND_BY_LABEL_FOLLOW,
                     FOUND_BY_PRIVATE_FOLLOW,
                 ]
                 .contains(&part)
@@ -194,6 +196,7 @@ pub(crate) fn item_journey(
         request: Some(RequestFacts {
             requested_at: request.created_at,
             by_follow: by_follow(events),
+            by_label: request.follow_label.as_deref(),
             decision: item.decision,
             decided_at: item.decided_at,
             decided_by: decided_by(item, events),

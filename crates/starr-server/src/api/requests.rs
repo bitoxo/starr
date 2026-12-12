@@ -243,6 +243,11 @@ pub struct MyRequest {
     /// Set when an admin revoked the request.
     revoke_reason: Option<String>,
     follow: bool,
+    /// Created by the member's follow of a label: the label's name ("New
+    /// on label X"). Absent otherwise.
+    follow_label: Option<String>,
+    /// That label's MBID: with kind `label` it opens the label.
+    follow_label_id: Option<String>,
     /// Some items still wait for approval (withdraw until approved).
     can_withdraw: bool,
     /// Something can still be cancelled: waiting for approval, or approved
@@ -388,6 +393,8 @@ impl MyRequest {
             state: r.state.into(),
             reject_reason: r.reject_reason,
             follow: r.follow,
+            follow_label: r.follow_label,
+            follow_label_id: r.follow_label_id.map(|id| id.hyphenated().to_string()),
             created_at: r.created_at,
             updated_at: r.updated_at,
         })

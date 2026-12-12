@@ -140,10 +140,18 @@ fn follow_text(kind: NotificationKind, payload: &Payload) -> (String, String) {
         ),
         (_, false) => (
             headline.to_owned(),
-            format!(
-                "Starr hat {} für dich angefragt, weil du {thing} folgst.",
-                title(payload, Slot::Accusative)
-            ),
+            match payload.label.as_deref() {
+                Some(label) => format!(
+                    "Starr hat {} für dich angefragt, weil es neu auf dem Label {} ist, dem du \
+                     folgst.",
+                    title(payload, Slot::Accusative),
+                    clean(label)
+                ),
+                None => format!(
+                    "Starr hat {} für dich angefragt, weil du {thing} folgst.",
+                    title(payload, Slot::Accusative)
+                ),
+            },
         ),
     }
 }

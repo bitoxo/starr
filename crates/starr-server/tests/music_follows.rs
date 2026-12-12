@@ -317,7 +317,7 @@ async fn a_new_album_becomes_a_request_in_each_members_name_once() {
     assert_eq!(report["expectation"]["status"], "met", "{report}");
     assert_eq!(
         report["expectation"]["detail"],
-        "checked 2 follows, 0 new seasons, 2 new albums, 0 new scenes, 2 requests created, 0 scenes over the weekly cap",
+        "checked 2 follows, 0 new seasons, 2 new albums, 0 new scenes, 2 requests created, 0 scenes and 0 albums over the weekly cap",
         "{report}"
     );
     assert_eq!(report["counters"]["albums_requested"], 2);
@@ -397,7 +397,7 @@ async fn a_new_album_becomes_a_request_in_each_members_name_once() {
     let report = s.check().await;
     assert_eq!(
         report["expectation"]["detail"],
-        "checked 2 follows, 0 new seasons, 0 new albums, 0 new scenes, 0 requests created, 0 scenes over the weekly cap",
+        "checked 2 follows, 0 new seasons, 0 new albums, 0 new scenes, 0 requests created, 0 scenes and 0 albums over the weekly cap",
         "{report}"
     );
     assert_eq!(s.requests(&s.noah).await.len(), 1);
@@ -614,4 +614,300 @@ async fn a_daily_check_reads_the_discography_once_for_every_follower() {
             .all(|r| !r.url.path().contains("top-release-groups-for-artist")),
         "no listens read"
     );
+}
+
+/// A placeholder label: Nordlicht Records.
+const NORDLICHT: &str = "4e0b1ab3-5c1d-4f2e-9a3b-6c7d8e9f0a1b";
+/// A second new album on it, by an artist Starr has not recorded yet.
+const LATER: &str = "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d";
+const PLACEHOLDER_ARTIST: &str = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const VARIOUS_ARTISTS: &str = "89ad4ac3-39f7-470e-963a-56509c546377";
+
+/// A release on the label of release group `id` by `artist`, first
+/// released on `date`.
+fn on_label(
+    id: &str,
+    title: &str,
+    date: Option<&str>,
+    artist: (&str, &str),
+    secondary: &[&str],
+) -> Value {
+    let credit = json!([{ "name": artist.1, "joinphrase": "",
+        "artist": { "id": artist.0, "name": artist.1, "sort-name": artist.1 } }]);
+    json!({
+        "id": format!("{}-release", &id[..8]),
+        "title": title,
+        "status": "Official",
+        "date": "2026-12-01",
+        "artist-credit": credit,
+        "release-group": {
+            "id": id, "title": title, "primary-type": "Album", "secondary-types": secondary,
+            "first-release-date": date, "disambiguation": "", "artist-credit": credit,
+        },
+    })
+}
+
+impl Setup {
+    /// `MusicBrainz` lists Nordlicht Records with `releases` (one browse
+    /// page), ahead of lists mounted with a higher `priority` number.
+    async fn label_lists(&self, releases: &[Value], priority: u8) {
+        Mock::given(path(format!("/ws/2/label/{NORDLICHT}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": NORDLICHT, "name": "Nordlicht Records", "sort-name": "Nordlicht Records",
+                "disambiguation": "", "type": "Original Production", "country": "DE",
+                "life-span": { "begin": "2004", "end": null, "ended": false },
+            })))
+            .mount(&self.m.mb)
+            .await;
+        Mock::given(path("/ws/2/release"))
+            .and(query_param("label", NORDLICHT))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "release-count": releases.len(),
+                "release-offset": 0,
+                "releases": releases,
+            })))
+            .with_priority(priority)
+            .mount(&self.m.mb)
+            .await;
+    }
+
+    /// The label lists, released after any follow date: a new album by
+    /// Radiohead, a reissue of OK Computer (first released 1997), a live
+    /// album and a "Various Artists" sampler; with `later`, a second new
+    /// album by another artist released after the first.
+    async fn label_announces(&self, later: bool) {
+        let radiohead = (RADIOHEAD, "Radiohead");
+        let mut releases = vec![
+            on_label(
+                OK_COMPUTER,
+                "OK Computer",
+                Some("1997-05-21"),
+                radiohead,
+                &[],
+            ),
+            on_label(
+                MOON_SHAPED_POOL,
+                "Next Album",
+                Some("2099-03-01"),
+                radiohead,
+                &[],
+            ),
+            on_label(
+                LIVE,
+                "Live at the Astoria",
+                Some("2099-02"),
+                radiohead,
+                &["Live"],
+            ),
+            on_label(
+                COMPILATION,
+                "Nordlicht Sampler",
+                Some("2099-01-15"),
+                (VARIOUS_ARTISTS, "Various Artists"),
+                &[],
+            ),
+        ];
+        if later {
+            releases.push(on_label(
+                LATER,
+                "Placeholder Album",
+                Some("2099-06-01"),
+                (PLACEHOLDER_ARTIST, "Placeholder Artist"),
+                &[],
+            ));
+        }
+        self.label_lists(&releases, 1).await;
+    }
+
+    async fn follow_label(&self, who: &Member) -> TestResponse {
+        self.as_member(
+            who,
+            post(
+                "/api/v1/follows",
+                json!({ "kind": "label", "titleId": NORDLICHT }),
+            ),
+        )
+        .await
+    }
+
+    async fn notifications(&self, who: &Member, kind: &str) -> Vec<Value> {
+        let res = self.as_member(who, get("/api/v1/notifications")).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|n| n["kind"] == kind)
+            .cloned()
+            .collect()
+    }
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one story: follow a label, its new album, once
+async fn a_new_album_on_a_followed_label_is_requested_under_its_artist_once() {
+    let s = setup().await;
+    let today = s.m.env.app.clock.now().date_naive().to_string();
+    s.label_lists(&[], 3).await;
+    // The label page offers the follow.
+    let page = s
+        .as_member(&s.m.mia, get(&format!("/api/v1/labels/{NORDLICHT}")))
+        .await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.raw);
+    assert_eq!(page.body["followable"], true);
+
+    let mia = s.follow_label(&s.m.mia).await;
+    assert_eq!(mia.status, StatusCode::CREATED, "{}", mia.raw);
+    assert_eq!(mia.body["kind"], "label");
+    assert_eq!(mia.body["titleId"], NORDLICHT);
+    assert_eq!(mia.body["title"], "Nordlicht Records");
+    assert_eq!(mia.body["knownThrough"], today.as_str());
+    assert_eq!(mia.body["weeklyCap"], 10);
+    assert!(mia.body["cappedAlbums"].is_null(), "{}", mia.raw);
+    let again = s.follow_label(&s.m.mia).await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.raw);
+    assert_eq!(again.body["id"], mia.body["id"]);
+    assert_eq!(s.follow_label(&s.noah).await.status, StatusCode::CREATED);
+    // The follows page lists the label beside artists; an artist follow
+    // has no weekly cap.
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    let mine = s.follows(&s.m.mia).await;
+    let kinds: Vec<&str> = mine
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["artist", "label"], "{mine}");
+    assert!(mine[0]["weeklyCap"].is_null(), "{mine}");
+    let artist_follow = mine[0]["id"].as_i64().unwrap();
+    let res = s
+        .as_member(
+            &s.m.mia,
+            delete(&format!("/api/v1/follows/{artist_follow}")),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+
+    // The label lists a new album, a reissue of an old one, a live album
+    // and a sampler: only the new album counts, for each member.
+    s.label_announces(false).await;
+    s.a_day_later().await;
+    let report = s.check().await;
+    assert_eq!(report["expectation"]["status"], "met", "{report}");
+    assert_eq!(
+        report["expectation"]["detail"],
+        "checked 2 follows, 0 new seasons, 2 new albums, 0 new scenes, 2 requests created, 0 scenes and 0 albums over the weekly cap",
+        "{report}"
+    );
+
+    // Requested under the album's artist, in each member's name and mode,
+    // naming the label it is new on.
+    let noah = s.requests(&s.noah).await;
+    assert_eq!(noah.len(), 1, "{noah:?}");
+    assert_eq!(noah[0]["kind"], "artist");
+    assert_eq!(noah[0]["titleId"], RADIOHEAD);
+    assert_eq!(album_ids(&noah[0]), [MOON_SHAPED_POOL]);
+    assert_eq!(noah[0]["followLabel"], "Nordlicht Records");
+    assert_eq!(noah[0]["followLabelId"], NORDLICHT);
+    assert_ne!(noah[0]["state"], "pending_approval", "{noah:?}");
+    let step = &noah[0]["items"][0]["journey"]["steps"][0];
+    assert_eq!(step["note"], "new_on_label", "{step}");
+    assert_eq!(step["detail"], "Nordlicht Records", "{step}");
+    let mia = s.requests(&s.m.mia).await;
+    assert_eq!(mia.len(), 1, "{mia:?}");
+    assert_eq!(album_ids(&mia[0]), [MOON_SHAPED_POOL]);
+    // Mia's joins the acquisition Noah's started.
+    assert_eq!(mia[0]["followLabel"], "Nordlicht Records");
+    // Lidarr adds it under its artist, once.
+    let added: Vec<String> = s
+        .lidarr
+        .state()
+        .writes
+        .iter()
+        .filter(|(method, path, _)| method == "POST" && path == "/api/v1/album")
+        .map(|(_, _, body)| body["foreignAlbumId"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(added, [MOON_SHAPED_POOL]);
+    let (detail,): (Option<String>,) =
+        sqlx::query_as("SELECT detail FROM request_event WHERE request_id = ? ORDER BY id LIMIT 1")
+            .bind(noah[0]["id"].as_i64().unwrap())
+            .fetch_one(s.m.env.app.state.db.pool())
+            .await
+            .unwrap();
+    assert!(
+        detail
+            .as_deref()
+            .unwrap()
+            .starts_with("new album on a followed label"),
+        "{detail:?}"
+    );
+    // Both are told, with the label.
+    for who in [&s.m.mia, &s.noah] {
+        let found = s.notifications(who, "follow_requested").await;
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0]["title"], "Radiohead – Next Album");
+        assert_eq!(found[0]["label"], "Nordlicht Records");
+    }
+
+    // The next day nothing is asked again.
+    s.a_day_later().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["requests_created"], 0, "{report}");
+    assert_eq!(s.requests(&s.m.mia).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_busy_label_asks_for_its_oldest_new_albums_up_to_the_weekly_cap() {
+    let s = setup().await;
+    s.label_lists(&[], 3).await;
+    // The admin lowers the music category's weekly cap to one.
+    let categories = s.m.admin(get("/api/v1/categories")).await;
+    let music = categories
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["category"] == "music")
+        .unwrap()
+        .clone();
+    assert_eq!(music["catalogs"][0]["followCapPerWeek"], 10, "{music}");
+    let res =
+        s.m.admin(put(
+            &format!(
+                "/api/v1/categories/music/roles/{}/follow-cap",
+                s.m.catalog_role
+            ),
+            json!({ "perWeek": 1 }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["catalogs"][0]["followCapPerWeek"], 1);
+
+    assert_eq!(s.follow_label(&s.m.mia).await.status, StatusCode::CREATED);
+    s.label_announces(true).await;
+    s.a_day_later().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["albums_requested"], 1, "{report}");
+    assert_eq!(report["counters"]["albums_capped"], 1, "{report}");
+
+    // The oldest new album now; the other shows on the follow.
+    let mia = s.requests(&s.m.mia).await;
+    assert_eq!(mia.len(), 1, "{mia:?}");
+    assert_eq!(album_ids(&mia[0]), [MOON_SHAPED_POOL]);
+    let follows = s.follows(&s.m.mia).await;
+    assert_eq!(follows[0]["weeklyCap"], 1, "{follows}");
+    assert_eq!(follows[0]["cappedAlbums"], 1, "{follows}");
+    let capped = s.notifications(&s.m.mia, "follow_capped").await;
+    assert_eq!(capped.len(), 1, "{capped:?}");
+    assert_eq!(capped[0]["title"], "Nordlicht Records");
+    assert_eq!(capped[0]["category"], "music");
+
+    // A day later the week is used up: nothing more, told once a week.
+    s.a_day_later().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["albums_requested"], 0, "{report}");
+    assert_eq!(report["counters"]["albums_capped"], 1, "{report}");
+    assert_eq!(s.requests(&s.m.mia).await.len(), 1);
+    assert_eq!(s.notifications(&s.m.mia, "follow_capped").await.len(), 1);
 }

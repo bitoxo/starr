@@ -661,11 +661,13 @@ function RequestRow({
           {request.follow && (
             <span className="flex items-center gap-1.5">
               <RepeatIcon aria-hidden className="size-3.5" strokeWidth={1.75} />
-              {request.kind === 'artist'
-                ? t('requests.followingArtist')
-                : request.kind === 'scene'
-                  ? t('requests.foundByFollow')
-                  : t('requests.following')}
+              {request.followLabel
+                ? t('requests.newOnLabel', { label: request.followLabel })
+                : request.kind === 'artist'
+                  ? t('requests.followingArtist')
+                  : request.kind === 'scene'
+                    ? t('requests.foundByFollow')
+                    : t('requests.following')}
             </span>
           )}
           {request.hidden && <StatusChip tone="neutral">{t('requests.hiddenChip')}</StatusChip>}
@@ -790,6 +792,8 @@ function FollowRow({ follow }: { follow: Follow }) {
   const cutoff = followCutoff(follow)
   const target = useDetailsTarget(follow)
   const link = useRef<HTMLAnchorElement>(null)
+  // A label's year is when it was founded: not shown beside its name.
+  const year = follow.kind === 'label' ? null : follow.year
 
   return (
     // The requests' grid, thumb slot and action column; a follow has no state of its own.
@@ -812,10 +816,10 @@ function FollowRow({ follow }: { follow: Follow }) {
               onClick={target.onClick}
               className="relative underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:underline"
             >
-              <TitleWithYear title={follow.title} year={follow.year} />
+              <TitleWithYear title={follow.title} year={year} />
             </Link>
           ) : (
-            <TitleWithYear title={follow.title} year={follow.year} />
+            <TitleWithYear title={follow.title} year={year} />
           )}
         </h3>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-3">
@@ -828,7 +832,15 @@ function FollowRow({ follow }: { follow: Follow }) {
                 : t('follows.after', { season: cutoff })}
           </span>
           <span>{t('follows.since', { date: formatDate(follow.createdAt) })}</span>
+          {follow.weeklyCap != null && (
+            <span>{t('follows.weeklyCap', { count: follow.weeklyCap })}</span>
+          )}
         </p>
+        {follow.cappedAlbums != null && (
+          <p className="text-sm text-warn">
+            {t('follows.cappedAlbums', { count: follow.cappedAlbums })}
+          </p>
+        )}
       </div>
       <div aria-hidden className="max-md:hidden" />
       <RowActions>
@@ -850,7 +862,7 @@ function FollowRow({ follow }: { follow: Follow }) {
   )
 }
 
-/** "Following": the member's follows of series and artists, each with unfollow. */
+/** "Following": the member's follows of series, artists and labels, each with unfollow. */
 function FollowingSection() {
   const { t } = useTranslation(['member', 'common'])
   const follows = useFollows()
