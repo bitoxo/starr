@@ -18,7 +18,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
-use starr_core::adapters::AdapterDescriptor;
+use starr_core::adapters::{AdapterDescriptor, AdapterError};
 use starr_core::catalog::{
     Catalog, CatalogEntry, CatalogRef, Child, GenreRef, ListFilter, ListKind, ListQuery, MediaKind,
     Page, Relevance, SearchQuery, Trailer,
@@ -38,7 +38,8 @@ use super::error::{ApiError, ErrorBody};
 use super::journey::{MemberRequests, UnitJourney};
 use super::requests::{
     AvailabilityDto, DownloadStageDto, MemberTitleStatus, Record, arriving_in, category_of,
-    member_title_status, record_title, source_target, title_ref, title_ref_or_404,
+    is_deezer, member_title_status, read_ref, record_title, source_target, title_ref,
+    title_ref_or_404,
 };
 use super::title_facts::{
     Attribution, CARD_GENRES, CastDto, CertificationDto, CrewDto, EpisodeDto, GenreNames,
@@ -609,7 +610,7 @@ async fn card(
     entry: CatalogEntry,
     genres: &GenreNames,
 ) -> Result<Option<TitleCard>, ApiError> {
-    let Some(title) = title_ref(entry.item.kind, &entry.item.id) else {
+    let Some(title) = read_ref(entry.item.kind, &entry.item.id) else {
         return Ok(None);
     };
     let Some(kind) = MediaKindDto::of(title.kind) else {
@@ -628,7 +629,13 @@ async fn card(
         None => (None, None, Vec::new()),
     };
     let label = entry.label.unwrap_or_default();
-    let found = member_title_status(state, member_id, &title).await?;
+    // A Deezer title is shown only: nobody requested it by that id.
+    let (status, requested_by_me) = if is_deezer(&title) {
+        (AvailabilityDto::New, false)
+    } else {
+        let found = member_title_status(state, member_id, &title).await?;
+        (found.status.into(), found.requested_by_me)
+    };
     // An album's journey is that of its item in the artist's request.
     let journeys = match uuid::Uuid::parse_str(&title.id) {
         Ok(release_group) if title.kind == MediaKind::Album => mine.album(release_group),
@@ -649,8 +656,8 @@ async fn card(
         poster: file_name(entry.poster),
         artist,
         release_type,
-        status: found.status.into(),
-        requested_by_me: found.requested_by_me,
+        status,
+        requested_by_me,
         backdrop: file_name(entry.backdrop),
         overview: short_overview(&entry.overview),
         genres: genre_names,
@@ -1102,7 +1109,8 @@ fn interleave<T>(ranked: &mut [(u32, usize, Category, T)]) {
 }
 
 /// Search the member's browsable categories: movies and series (TMDB),
-/// artists, albums and labels (`MusicBrainz`); the relevance does not apply and
+/// artists, albums and labels (`MusicBrainz`; artists and albums from
+/// Deezer when it is a music catalog too); the relevance does not apply and
 /// people are left out.
 #[utoipa::path(get, path = "/api/v1/search", tag = "discover",
     params(SearchParams),
@@ -1133,45 +1141,19 @@ pub async fn search(
     }
     let member_id = session.subject.id;
     let mut found = Page::end();
-    // One search per catalog over the kinds it is the default for, and the
-    // categories it serves.
-    let mut by_catalog: BTreeMap<i64, (Vec<MediaKind>, Vec<Category>)> = BTreeMap::new();
-    for c in member_categories(&state, member_id).await? {
-        if let Some(catalog) = c.catalog {
-            let (kinds, categories) = by_catalog.entry(catalog.instance_id).or_default();
-            kinds.extend(catalog_kinds(c.category));
-            categories.push(c.category);
-        }
-    }
+    let language = state.db.content_language().await?.code;
+    let (plans, mut failure, mut unavailable) = search_plans(&state, member_id).await?;
     // The catalogs answer side by side (MusicBrainz is slow by budget), and
     // one failing catalog does not hide the others' results: its
     // categories are named as unavailable, and the search fails only when
     // every catalog failed.
-    let language = state.db.content_language().await?.code;
     let mut searches = tokio::task::JoinSet::new();
     let mut names = GenreNames::new();
-    let mut failure = None;
-    let mut unavailable = Vec::new();
-    for (index, (catalog_id, (kinds, categories))) in by_catalog.into_iter().enumerate() {
-        let catalog = match open_catalog(&state, catalog_id).await {
-            Ok(catalog) => catalog,
-            Err(err) => {
-                failure.get_or_insert(err);
-                unavailable.extend(categories);
-                continue;
-            }
-        };
+    for (index, plan) in plans.into_iter().enumerate() {
         let text = text.to_owned();
         searches.spawn(async move {
-            // Genre names for the cards, read beside the search.
-            let query = SearchQuery {
-                text: &text,
-                kinds: &kinds,
-                page,
-                language,
-            };
-            let (result, genres) = tokio::join!(catalog.search(&query), genre_names(&catalog));
-            (index, categories, result, genres)
+            let (result, genres) = plan.run(&text, page, language).await;
+            (index, plan.categories, result, genres)
         });
     }
     let mut results = Vec::new();
@@ -1199,13 +1181,163 @@ pub async fn search(
         found.items.extend(result.items);
         found.next = found.next.max(result.next);
     }
-    // In category order, whichever catalog failed first.
+    // In category order, whichever catalog failed first (music once, if
+    // both its searches failed).
     unavailable.sort_by_key(|c| Category::ALL.iter().position(|a| a == c));
+    unavailable.dedup();
     Ok(Json(SearchPage {
         items: cards(&state, member_id, found.items, &names).await?,
         next: found.next,
         unavailable: unavailable.into_iter().map(CategoryDto::from).collect(),
     }))
+}
+
+/// One search per catalog over the kinds it is the default for and the
+/// categories it serves, the music category's split between Deezer and
+/// `MusicBrainz` when it has both; the first catalog that could not be
+/// opened, and the categories left without a search by that.
+async fn search_plans(
+    state: &AppState,
+    member_id: i64,
+) -> Result<(Vec<SearchPlan>, Option<ApiError>, Vec<Category>), ApiError> {
+    let mut by_catalog: BTreeMap<i64, (Vec<MediaKind>, Vec<Category>)> = BTreeMap::new();
+    let mut music_catalog = None;
+    for c in member_categories(state, member_id).await? {
+        if let Some(catalog) = c.catalog {
+            if c.category == Category::Music {
+                music_catalog = Some(catalog.instance_id);
+            }
+            let (kinds, categories) = by_catalog.entry(catalog.instance_id).or_default();
+            kinds.extend(catalog_kinds(c.category));
+            categories.push(c.category);
+        }
+    }
+    let mut failure = None;
+    let mut unavailable = Vec::new();
+    let mut plans = Vec::with_capacity(by_catalog.len() + 1);
+    for (catalog_id, (kinds, categories)) in by_catalog {
+        let catalog = match open_catalog(state, catalog_id).await {
+            Ok(catalog) => catalog,
+            Err(err) => {
+                failure.get_or_insert(err);
+                unavailable.extend(categories);
+                continue;
+            }
+        };
+        if music_catalog == Some(catalog_id)
+            && let Some(deezer) = deezer_search(state, &catalog, &kinds).await
+        {
+            // Deezer searches artists and albums first; MusicBrainz searches
+            // them only when Deezer fails, and labels beside it.
+            let (theirs, ours): (Vec<MediaKind>, Vec<MediaKind>) =
+                kinds.into_iter().partition(|k| DEEZER_KINDS.contains(k));
+            plans.push(SearchPlan {
+                catalog: deezer,
+                kinds: theirs,
+                categories: categories.clone(),
+                fallback: Some(catalog.clone()),
+            });
+            if !ours.is_empty() {
+                plans.push(SearchPlan {
+                    catalog,
+                    kinds: ours,
+                    categories,
+                    fallback: None,
+                });
+            }
+            continue;
+        }
+        plans.push(SearchPlan {
+            catalog,
+            kinds,
+            categories,
+            fallback: None,
+        });
+    }
+    Ok((plans, failure, unavailable))
+}
+
+impl SearchPlan {
+    /// Search `text` (page `page`), with genre names for the cards read
+    /// beside it; when it fails on the first page and there is a fallback,
+    /// the fallback searches instead (on later pages the results end).
+    async fn run(
+        &self,
+        text: &str,
+        page: u32,
+        language: &str,
+    ) -> (Result<Page<CatalogEntry>, AdapterError>, GenreNames) {
+        let query = SearchQuery {
+            text,
+            kinds: &self.kinds,
+            page,
+            language,
+        };
+        let (result, genres) =
+            tokio::join!(self.catalog.search(&query), genre_names(&self.catalog));
+        match (result, &self.fallback) {
+            (Err(err), Some(fallback)) if page == 1 => {
+                tracing::warn!(error = %err, "the Deezer search failed; MusicBrainz answers");
+                tokio::join!(fallback.search(&query), genre_names(fallback))
+            }
+            // A later page: MusicBrainz's would follow a first page the
+            // member never saw, so Deezer's results end here.
+            (Err(err), Some(_)) => {
+                tracing::warn!(error = %err, page, "the Deezer search failed on a later page");
+                (Ok(Page::end()), genres)
+            }
+            (result, _) => (result, genres),
+        }
+    }
+}
+
+/// The kinds Deezer searches for music (labels stay on `MusicBrainz`).
+const DEEZER_KINDS: [MediaKind; 2] = [MediaKind::Artist, MediaKind::Album];
+
+/// One catalog's search over `kinds`, and the catalog that searches them
+/// instead when it fails.
+struct SearchPlan {
+    catalog: AnyCatalog,
+    kinds: Vec<MediaKind>,
+    /// The categories whose results go missing when it fails.
+    categories: Vec<Category>,
+    fallback: Option<AnyCatalog>,
+}
+
+/// Deezer, when the music category has it as a catalog beside its default
+/// `catalog` (`MusicBrainz`), a search over `kinds` has some of its kinds
+/// and it opens; `None` otherwise (then `MusicBrainz` searches
+/// everything, as without Deezer).
+async fn deezer_search(
+    state: &AppState,
+    catalog: &AnyCatalog,
+    kinds: &[MediaKind],
+) -> Option<AnyCatalog> {
+    if !matches!(catalog, AnyCatalog::MusicBrainz(_))
+        || !kinds.iter().any(|k| DEEZER_KINDS.contains(k))
+    {
+        return None;
+    }
+    let role = match super::categories::music_catalog(
+        state,
+        starr_adapter_deezer::DESCRIPTOR.type_id,
+    )
+    .await
+    {
+        Ok(Some(role)) => role,
+        Ok(None) => return None,
+        Err(err) => {
+            tracing::warn!(error = ?err, "Deezer's role could not be read; MusicBrainz searches music");
+            return None;
+        }
+    };
+    match open_catalog(state, role.service_instance_id).await {
+        Ok(deezer) => Some(deezer),
+        Err(err) => {
+            tracing::warn!(error = ?err, "Deezer cannot be opened; MusicBrainz searches music");
+            None
+        }
+    }
 }
 
 /// `YouTube` link of a trailer; other sites and odd keys give none.

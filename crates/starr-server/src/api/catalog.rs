@@ -331,9 +331,13 @@ pub struct PreviewItem {
 /// paths come as `/abc.jpg` and become the file name; `caa:<mbid>` becomes
 /// the MBID, `stashdb:<uuid>` the `StashDB` image id (scenes, served only
 /// through the privacy gate). Which proxy source serves it follows from
-/// the title's kind or category.
+/// the title's kind or category, except for Deezer: `deezer:<ref>` stays
+/// as it is, and the web picks the `deezer` source from the prefix.
 pub(crate) fn file_name(path: Option<String>) -> Option<String> {
     path.map(|p| {
+        if p.starts_with(starr_adapter_deezer::images::POSTER_PREFIX) {
+            return p;
+        }
         match p
             .strip_prefix("caa:")
             .or_else(|| p.strip_prefix("stashdb:"))

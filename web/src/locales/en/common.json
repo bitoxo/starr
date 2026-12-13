@@ -188,7 +188,8 @@
       "too_many": "Too many entries.",
       "kind": "This kind of title isn't offered here.",
       "language": "That language isn't available.",
-      "content_language": "The language must be one of those offered."
+      "content_language": "The language must be one of those offered.",
+      "terms_not_accepted": "Accept the service's terms of use to add it."
     },
     "member": {
       "not_found": "This member doesn't exist (anymore).",
@@ -243,7 +244,10 @@
       "no_source": "Set a source first.",
       "not_a_consumer": "Only a service members watch in has libraries.",
       "library_unknown": "That library isn't in the server's last listing. Scan it again.",
-      "library_overlap": "That library already belongs to another category on this server."
+      "library_overlap": "That library already belongs to another category on this server.",
+      "deezer_needs_musicbrainz": "Add MusicBrainz as the music catalog first; Deezer works beside it.",
+      "musicbrainz_needed": "Deezer needs MusicBrainz as the music catalog. Remove Deezer from music first.",
+      "deezer_not_default": "Deezer can't be the default catalog: requests go by MusicBrainz."
     },
     "catalog": {
       "unavailable": "TMDB can't be reached right now. Check the TMDB service under Services.",
@@ -258,7 +262,9 @@
       "not_found": "This service no longer exists.",
       "secrets_unavailable": "The worker has not started yet, so secrets cannot be stored. Try again in a moment.",
       "nothing_to_activate": "Nothing waits for your password right now.",
-      "already_starr_password": "This account already uses your Starr password."
+      "already_starr_password": "This account already uses your Starr password.",
+      "deezer_exists": "Deezer is already set up. Starr uses one Deezer.",
+      "musicbrainz_needed": "Deezer needs MusicBrainz as the music catalog. Remove Deezer first."
     },
     "requests": {
       "not_found": "This request no longer exists.",

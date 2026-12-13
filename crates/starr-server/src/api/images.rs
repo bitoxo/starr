@@ -13,6 +13,13 @@
 //! `starr_adapter_itunes::artwork`), so only `https://*.mzstatic.com` can
 //! ever be asked; sizes as for covers.
 //!
+//! Deezer's covers and artist pictures (`deezer`, `ref` is `cover:<md5>`
+//! or `artist:<md5>`, see `starr_adapter_deezer::images`) are forwarded
+//! and **never stored**: no disk tree, `private, no-store` without `ETag`
+//! (Deezer's terms allow no local copies), only from Deezer's one image
+//! host, only while Deezer is a music catalog, and only when the bytes are a
+//! JPEG, PNG or WebP image.
+//!
 //! The private category's source `stashdb` (`ref` is a `StashDB` image id)
 //! is different in every way: the privacy gate comes first (closed: 404
 //! before any cache or upstream is touched), the files live in their own
@@ -25,6 +32,7 @@ use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use starr_adapter_deezer::images::{self as deezer, DeezerImages};
 use starr_adapter_itunes::artwork::{self, ArtworkCdn};
 use starr_adapter_musicbrainz::covers::{self as caa, CoverArchive};
 use starr_adapter_tmdb::images::{ImageCdn, valid_file, valid_size};
@@ -53,6 +61,8 @@ const BROWSER_CACHE: &str = "private, max-age=31536000, immutable";
 const STASHDB: &str = "stashdb";
 /// Adult images are never stored by a browser or an intermediary.
 const ADULT_BROWSER_CACHE: &str = "private, no-store";
+/// Source name of Deezer's images (forwarded, never stored).
+const DEEZER: &str = "deezer";
 
 /// Upstream clients, disk cache and the fetch limit, shared by all
 /// requests.
@@ -61,6 +71,8 @@ pub struct ImageProxy {
     cdn: ImageCdn,
     covers: CoverArchive,
     artwork: ArtworkCdn,
+    /// Deezer's image CDN; `None` if its client could not be built.
+    deezer: Option<DeezerImages>,
     cache: ImageCache,
     /// The adult image cache (its own tree).
     adult: ImageCache,
@@ -72,6 +84,8 @@ pub struct ImageProxy {
     adult_fetches: Semaphore,
     /// Podcast artwork fetches; their own permits too.
     artwork_fetches: Semaphore,
+    /// Deezer image fetches; their own permits too.
+    deezer_fetches: Semaphore,
 }
 
 impl ImageProxy {
@@ -81,13 +95,27 @@ impl ImageProxy {
             cdn,
             covers,
             artwork: ArtworkCdn::new(),
+            deezer: DeezerImages::new()
+                .inspect_err(
+                    |err| tracing::warn!(error = %err, "Deezer's image client could not be built"),
+                )
+                .ok(),
             adult: cache.adult(),
             cache,
             fetches: Semaphore::new(MAX_FETCHES),
             cover_fetches: Semaphore::new(MAX_FETCHES),
             adult_fetches: Semaphore::new(MAX_FETCHES),
             artwork_fetches: Semaphore::new(MAX_FETCHES),
+            deezer_fetches: Semaphore::new(MAX_FETCHES),
         }
+    }
+
+    /// Fetch Deezer's images from `images` instead of its CDN (tests,
+    /// development fakes).
+    #[must_use]
+    pub fn with_deezer_images(mut self, images: DeezerImages) -> Self {
+        self.deezer = Some(images);
+        self
     }
 
     /// Fetch podcast artwork from `artwork` instead of Apple's CDN (tests,
@@ -225,15 +253,15 @@ fn not_modified_response(etag: &str) -> Response {
 /// own validator. Prefers WebP when the browser accepts it.
 #[utoipa::path(get, path = "/api/v1/images/{source}/{size}/{ref}", tag = "images",
     params(
-        ("source" = String, Path, description = "Image source: `tmdb`, `caa` (Cover Art Archive), `itunes` (podcast artwork from Apple's CDN) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`)"),
-        ("size" = String, Path, description = "Image size of the source; TMDB: from its configuration, e.g. `w500`; CAA and iTunes: `250`, `500` or `1200`; StashDB: `300`, `600` or `1280`"),
-        ("ref" = String, Path, description = "Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; iTunes: the artwork reference of a podcast's `poster` (after `itunes:`); StashDB: image UUID in lower case"),
+        ("source" = String, Path, description = "Image source: `tmdb`, `caa` (Cover Art Archive), `itunes` (podcast artwork from Apple's CDN), `deezer` (Deezer's covers and artist pictures, forwarded and never stored: `Cache-Control: private, no-store`, no `ETag`; only while Deezer is a music catalog) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`)"),
+        ("size" = String, Path, description = "Image size of the source; TMDB: from its configuration, e.g. `w500`; CAA and iTunes: `250`, `500` or `1200`; Deezer: `250`, `500` or `1000`; StashDB: `300`, `600` or `1280`"),
+        ("ref" = String, Path, description = "Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; iTunes: the artwork reference of a podcast's `poster` (after `itunes:`); Deezer: `cover:<md5>` or `artist:<md5>` (a `poster` or `cover` after `deezer:`); StashDB: image UUID in lower case"),
     ),
     responses(
         (status = 200, description = "The image (`image/webp`, `image/jpeg` or `image/png`)", content_type = "image/*"),
         (status = 304, description = "Not modified (`If-None-Match`)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
-        (status = 404, description = "`images.not_found`: unknown source, the source has no such image (an album without a cover), or a private image the session may not see", body = ErrorBody),
+        (status = 404, description = "`images.not_found`: unknown source, the source has no such image (an album without a cover), a private image the session may not see, or a Deezer image while Deezer is no music catalog", body = ErrorBody),
         (status = 422, description = "`validation.image_path`: size or reference not valid", body = ErrorBody),
         (status = 503, description = "`images.unavailable` (proxy not configured) or `images.upstream_unavailable` (source unreachable or asking Starr to slow down)", body = ErrorBody),
     ))]
@@ -247,6 +275,11 @@ pub async fn image(
         SOURCE => tmdb_image(&state, &size, &file, &headers).await,
         covers::SOURCE => cover(&state, &size, &file, &headers).await,
         ITUNES => podcast_artwork(&state, &size, &file, &headers).await,
+        DEEZER => Ok(private_no_store(
+            deezer_image(&state, &size, &file)
+                .await
+                .unwrap_or_else(IntoResponse::into_response),
+        )),
         STASHDB => Ok(private_no_store(
             adult_image(&state, &session, &size, &file)
                 .await
@@ -381,6 +414,75 @@ fn private_no_store(mut res: Response) -> Response {
     );
     headers.remove(header::ETAG);
     res
+}
+
+/// A Deezer cover or artist picture, forwarded and never stored: no disk
+/// tree, no `ETag`, `private, no-store` (set by the caller). Validated
+/// before anything else; only while Deezer is a music catalog; the body must
+/// be a JPEG, PNG or WebP image by its first bytes, whatever its
+/// `Content-Type` says.
+async fn deezer_image(state: &AppState, size: &str, reference: &str) -> Result<Response, ApiError> {
+    if !deezer::valid_size(size) || !deezer::valid_ref(reference) {
+        return Err(ApiError::Validation("validation.image_path"));
+    }
+    // As for search and the Deezer views: only while Deezer is a music
+    // catalog (one query over the music roles).
+    let deezer_role =
+        super::categories::music_catalog(state, starr_adapter_deezer::DESCRIPTOR.type_id).await?;
+    if deezer_role.is_none() {
+        return Err(ApiError::NotFound("images.not_found"));
+    }
+    let proxy = state
+        .images
+        .clone()
+        .ok_or(ApiError::Unavailable("images.unavailable"))?;
+    let client = proxy
+        .deezer
+        .as_ref()
+        .ok_or(ApiError::Unavailable("images.unavailable"))?;
+    let _permit = proxy
+        .deezer_fetches
+        .acquire()
+        .await
+        .map_err(|_| ApiError::Internal)?;
+    let fetched = match client.fetch(size, reference).await {
+        Ok(fetched) => fetched,
+        Err(AdapterError::NotFound(_)) => return Err(ApiError::NotFound("images.not_found")),
+        Err(err) => {
+            tracing::warn!(error = %err, %size, "fetching an image from Deezer failed");
+            return Err(ApiError::Unavailable("images.upstream_unavailable"));
+        }
+    };
+    let Some(format) = sniff(&fetched.body) else {
+        tracing::warn!(%size, "Deezer answered an image request with something else");
+        return Err(ApiError::Unavailable("images.upstream_unavailable"));
+    };
+    Ok(respond_private(fetched.body, format))
+}
+
+/// The format of an image by its first bytes: JPEG, PNG or WebP; `None`
+/// for anything else (never pass through e.g. HTML or SVG).
+fn sniff(body: &[u8]) -> Option<ImageFormat> {
+    match body {
+        [0xFF, 0xD8, 0xFF, ..] => Some(ImageFormat::Jpeg),
+        [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, ..] => Some(ImageFormat::Png),
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => Some(ImageFormat::Webp),
+        _ => None,
+    }
 }
 
 /// A Cover Art Archive front cover: `mbid` is a release-group MBID. Named,
@@ -637,6 +739,23 @@ mod tests {
             res.headers().get(header::CACHE_CONTROL).unwrap(),
             BROWSER_CACHE
         );
+    }
+
+    #[test]
+    fn only_image_bytes_are_images() {
+        assert_eq!(sniff(&[0xFF, 0xD8, 0xFF, 0xE0]), Some(ImageFormat::Jpeg));
+        assert_eq!(sniff(b"\x89PNG\r\n\x1a\n\0\0"), Some(ImageFormat::Png));
+        assert_eq!(sniff(b"RIFF\0\0\0\0WEBPVP8 "), Some(ImageFormat::Webp));
+        for bad in [
+            &b"<html>"[..],
+            b"GIF89a",
+            b"<svg",
+            b"RIFF\0\0\0\0WAVE",
+            b"",
+            &[0xFF, 0xD8],
+        ] {
+            assert_eq!(sniff(bad), None, "{bad:?}");
+        }
     }
 
     #[test]

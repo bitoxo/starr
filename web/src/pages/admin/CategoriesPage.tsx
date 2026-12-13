@@ -456,6 +456,9 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
               badge={
                 c.isDefault ? (
                   <StatusChip tone="neutral">{t('categories.roles.default')}</StatusChip>
+                ) : c.adapterType === 'deezer' ? (
+                  // Deezer only searches beside MusicBrainz: it never becomes the default.
+                  <StatusChip tone="neutral">{t('categories.roles.searchOnly')}</StatusChip>
                 ) : (
                   <Button
                     variant="ghost"

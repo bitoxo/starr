@@ -151,7 +151,13 @@
       "publicUrlHint": "Adresse, unter der Mitglieder Titel öffnen, z.\u00a0B. https://watch.example.com. Die URL oben bleibt intern.",
       "publicUrlMissing": "Ohne öffentliche URL bekommen Mitglieder für diesen Dienst keinen Link „Öffnen in“.",
       "baseUrlHintStashDb": "Die Adresse der stash-box, meist https://stashdb.org. Starr fragt dort höchstens zwei Dinge pro Sekunde an und schickt nichts über dich.",
-      "apiKeyHintStashDb": "Dein eigener StashDB-API-Schlüssel (Profilseite), von einem Konto, das nur lesen darf: Starr lehnt einen Schlüssel ab, der bearbeiten könnte. Konto und Schlüssel bekommst du über das Einladungsverfahren von StashDB; für die Einhaltung seiner Regeln bist du verantwortlich. Wird verschlüsselt gespeichert und nie wieder angezeigt."
+      "apiKeyHintStashDb": "Dein eigener StashDB-API-Schlüssel (Profilseite), von einem Konto, das nur lesen darf: Starr lehnt einen Schlüssel ab, der bearbeiten könnte. Konto und Schlüssel bekommst du über das Einladungsverfahren von StashDB; für die Einhaltung seiner Regeln bist du verantwortlich. Wird verschlüsselt gespeichert und nie wieder angezeigt.",
+      "baseUrlHintDeezer": "Deezers öffentliche API; behalte den Standard. Sie braucht keinen Schlüssel, und Starr schickt weder Login noch Cookies noch etwas über dich.",
+      "termsTitle": "Deezers API-Bedingungen",
+      "termsSummary": "Deezer erlaubt seine API nur für private, nicht-kommerzielle Nutzung und verbietet, Kopien seiner Daten aufzubewahren. Starr zeigt Deezers Ergebnisse und Cover live und speichert nichts davon. Musiksuchen nutzen Deezer für Künstler und Alben; MusicBrainz bleibt der Standard, und Anfragen laufen weiter über MusicBrainz.",
+      "termsLink": "Deezers Nutzungsbedingungen lesen",
+      "termsAccept": "Dieser Server ist privat und nicht-kommerziell, und ich akzeptiere Deezers Nutzungsbedingungen.",
+      "termsRequired": "Akzeptiere Deezers Bedingungen, um es hinzuzufügen."
     },
     "check": {
       "queued": "Wartet auf den Worker\u00a0…",
@@ -349,7 +355,10 @@
       "musicbrainzShareAlike": "Starr zeigt und speichert diese Genres nur zwischen; es exportiert sie nie, und alles, was sie weitergibt, steht unter derselben Lizenz.",
       "listenbrainz": "ListenBrainz",
       "listenbrainzText": "Neuerscheinungen, die Reihenfolge der Musik-Genre-Listen und die Wiedergabezahlen auf Künstlerseiten stammen aus Hördaten von ListenBrainz, Daten unter",
-      "apple": "Daten und Artwork des Podcast-Verzeichnisses von Apple."
+      "apple": "Daten und Artwork des Podcast-Verzeichnisses von Apple.",
+      "deezer": "Deezer",
+      "deezerText": "Mit einem Deezer-Dienst zeigt die Musiksuche Künstler und Alben samt Covern aus Deezers API. Starr zeigt sie live und speichert nichts davon, gemäß",
+      "deezerTerms": "Deezers Nutzungsbedingungen"
     }
   },
   "memberDetail": {
@@ -556,6 +565,7 @@
       "consumeHint": "Wo Mitglieder öffnen, was verfügbar ist.",
       "default": "Standard",
       "makeDefault": "Als Standard",
+      "searchOnly": "Nur Suche",
       "switch": "Wechseln",
       "remove": "{{name}} aus dieser Kategorie entfernen",
       "removeShort": "Entfernen",

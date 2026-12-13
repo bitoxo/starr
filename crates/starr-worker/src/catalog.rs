@@ -1,6 +1,8 @@
 //! Catalog access: the catalog adapter of a service instance (TMDB,
-//! `MusicBrainz`, `StashDB` or the iTunes podcast directory) over the instance's shared client, with responses cached
-//! in the `catalog_cache` table.
+//! `MusicBrainz`, `StashDB`, the iTunes podcast directory or Deezer) over
+//! the instance's shared client, with responses cached in the
+//! `catalog_cache` table; Deezer's never are (its terms allow no local
+//! copies).
 //!
 //! Catalog read tokens are sealed to the web-held key, so [`CatalogAccess`]
 //! works in the web process (interactive search, discover, the relevance
@@ -14,6 +16,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use secrecy::SecretString;
+use starr_adapter_deezer::Deezer;
 use starr_adapter_itunes::ITunes;
 use starr_adapter_kit::{AgedBody, BoxFuture, ClientPool, ResponseCache, ServiceClient};
 pub use starr_adapter_musicbrainz::DiscographyRead;
@@ -146,6 +149,9 @@ pub enum AnyCatalog {
     StashDb(StashDb),
     /// The podcasts category's directory.
     Itunes(ITunes),
+    /// The music category's optional search source: opened without a
+    /// response cache, so nothing it answers is stored.
+    Deezer(Deezer),
 }
 
 impl Probe for AnyCatalog {
@@ -155,6 +161,7 @@ impl Probe for AnyCatalog {
             Self::MusicBrainz(c) => c.descriptor(),
             Self::StashDb(c) => c.descriptor(),
             Self::Itunes(c) => c.descriptor(),
+            Self::Deezer(c) => c.descriptor(),
         }
     }
 
@@ -164,6 +171,7 @@ impl Probe for AnyCatalog {
             Self::MusicBrainz(c) => c.probe().await,
             Self::StashDb(c) => c.probe().await,
             Self::Itunes(c) => c.probe().await,
+            Self::Deezer(c) => c.probe().await,
         }
     }
 }
@@ -175,6 +183,7 @@ impl Catalog for AnyCatalog {
             Self::MusicBrainz(c) => c.configuration().await,
             Self::StashDb(c) => c.configuration().await,
             Self::Itunes(c) => c.configuration().await,
+            Self::Deezer(c) => c.configuration().await,
         }
     }
 
@@ -188,6 +197,7 @@ impl Catalog for AnyCatalog {
             Self::MusicBrainz(c) => c.providers(kind, region).await,
             Self::StashDb(c) => c.providers(kind, region).await,
             Self::Itunes(c) => c.providers(kind, region).await,
+            Self::Deezer(c) => c.providers(kind, region).await,
         }
     }
 
@@ -197,6 +207,7 @@ impl Catalog for AnyCatalog {
             Self::MusicBrainz(c) => c.search(query).await,
             Self::StashDb(c) => c.search(query).await,
             Self::Itunes(c) => c.search(query).await,
+            Self::Deezer(c) => c.search(query).await,
         }
     }
 
@@ -206,6 +217,7 @@ impl Catalog for AnyCatalog {
             Self::MusicBrainz(c) => c.list(query).await,
             Self::StashDb(c) => c.list(query).await,
             Self::Itunes(c) => c.list(query).await,
+            Self::Deezer(c) => c.list(query).await,
         }
     }
 
@@ -219,6 +231,7 @@ impl Catalog for AnyCatalog {
             Self::MusicBrainz(c) => c.details(item, language).await,
             Self::StashDb(c) => c.details(item, language).await,
             Self::Itunes(c) => c.details(item, language).await,
+            Self::Deezer(c) => c.details(item, language).await,
         }
     }
 }
@@ -513,7 +526,7 @@ impl CatalogAccess {
     }
 
     /// The catalog adapter of service instance `instance_id`, caching
-    /// responses in the database.
+    /// responses in the database (Deezer: none, ever).
     pub async fn catalog(
         &self,
         db: &Database,
@@ -527,13 +540,18 @@ impl CatalogAccess {
         let is_musicbrainz = conn.adapter_type == starr_adapter_musicbrainz::DESCRIPTOR.type_id;
         let is_stashdb = conn.adapter_type == starr_adapter_stashdb::DESCRIPTOR.type_id;
         let is_itunes = conn.adapter_type == starr_adapter_itunes::DESCRIPTOR.type_id;
-        if !is_tmdb && !is_musicbrainz && !is_stashdb && !is_itunes {
+        let is_deezer = conn.adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id;
+        if !is_tmdb && !is_musicbrainz && !is_stashdb && !is_itunes && !is_deezer {
             return Err(CatalogOpenError::NotACatalog {
                 id: instance_id,
                 adapter_type: conn.adapter_type,
             });
         }
         let (_, client) = self.client(&conn)?;
+        if is_deezer {
+            // No cache at all: Deezer's answers are never stored.
+            return Ok(AnyCatalog::Deezer(Deezer::new(client)));
+        }
         let cache = Arc::new(DbResponseCache::new(db.clone(), instance_id));
         Ok(if is_tmdb {
             AnyCatalog::Tmdb(Tmdb::new(client).with_cache(cache))

@@ -151,7 +151,13 @@
       "publicUrlHint": "Address members open titles at, e.g. https://watch.example.com. The URL above stays internal.",
       "publicUrlMissing": "Without a public URL, members get no \"Open in\" link for this service.",
       "baseUrlHintStashDb": "The stash-box address, usually https://stashdb.org. Starr asks it for at most two things per second and sends nothing about you.",
-      "apiKeyHintStashDb": "Your own StashDB API key (profile page), from an account that can only read: Starr refuses a key that could edit. Get the account and key through StashDB’s own invite process; you are responsible for following its rules. Stored encrypted; never shown again."
+      "apiKeyHintStashDb": "Your own StashDB API key (profile page), from an account that can only read: Starr refuses a key that could edit. Get the account and key through StashDB’s own invite process; you are responsible for following its rules. Stored encrypted; never shown again.",
+      "baseUrlHintDeezer": "Deezer's public API; keep the default. It takes no key and Starr sends no login, cookies or anything about you.",
+      "termsTitle": "Deezer's API terms",
+      "termsSummary": "Deezer allows its API for private, non-commercial use only and forbids keeping copies of its data. Starr shows Deezer's results and covers live and stores none of them. Music searches use Deezer for artists and albums; MusicBrainz stays the default and requests still go by MusicBrainz.",
+      "termsLink": "Read Deezer's terms of use",
+      "termsAccept": "This server is private and non-commercial, and I accept Deezer's terms of use.",
+      "termsRequired": "Accept Deezer's terms to add it."
     },
     "check": {
       "queued": "Waiting for the worker…",
@@ -349,7 +355,10 @@
       "musicbrainzShareAlike": "Starr only shows and caches these genres; it never exports them, and anything that passes them on carries the same licence.",
       "listenbrainz": "ListenBrainz",
       "listenbrainzText": "Fresh releases, the order of the music genre lanes and the play counts on artist pages come from ListenBrainz listens, data under",
-      "apple": "Podcast directory data and artwork from Apple."
+      "apple": "Podcast directory data and artwork from Apple.",
+      "deezer": "Deezer",
+      "deezerText": "With a Deezer service, music search shows artists and albums and their covers from Deezer's API. Starr shows them live and stores none of them, under",
+      "deezerTerms": "Deezer's terms of use"
     }
   },
   "memberDetail": {
@@ -556,6 +565,7 @@
       "consumeHint": "Where members open what is available.",
       "default": "Default",
       "makeDefault": "Make default",
+      "searchOnly": "Search only",
       "switch": "Switch",
       "remove": "Remove {{name}} from this category",
       "removeShort": "Remove",

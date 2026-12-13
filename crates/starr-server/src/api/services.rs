@@ -185,6 +185,10 @@ pub struct CreateService {
     /// address members use, if it differs from `baseUrl`.
     #[serde(default)]
     public_url: Option<String>,
+    /// Types with terms of their own (`ServiceType.termsUrl`, Deezer): the
+    /// admin read and accepted them; required for those, audited.
+    #[serde(default)]
+    terms_accepted: bool,
 }
 
 /// Fields to change; omitted fields stay as they are.
@@ -238,6 +242,10 @@ pub struct ServiceType {
     /// The URL most operators enter (public services such as TMDB and
     /// `MusicBrainz`); absent for self-hosted services.
     default_base_url: Option<&'static str>,
+    /// Terms the admin must read and accept before adding the type
+    /// (Deezer's API terms: private, non-commercial use, no local copies);
+    /// absent for types without such terms.
+    terms_url: Option<&'static str>,
 }
 
 impl From<&AdapterDescriptor> for ServiceType {
@@ -254,8 +262,14 @@ impl From<&AdapterDescriptor> for ServiceType {
             needs_credential: adapters::needs_credential(d.type_id),
             credential: CredentialKind::of(d.type_id),
             default_base_url: adapters::default_base_url(d.type_id),
+            terms_url: terms_url(d.type_id),
         }
     }
+}
+
+/// The terms an admin accepts with adapter type `type_id`, if it has any.
+fn terms_url(type_id: &str) -> Option<&'static str> {
+    (type_id == starr_adapter_deezer::DESCRIPTOR.type_id).then_some(starr_adapter_deezer::TERMS_URL)
 }
 
 /// What credential an adapter type takes.
@@ -479,6 +493,22 @@ async fn check_stashdb_key(
     }
 }
 
+/// One Deezer per Starr: its budget is per source IP, so a second
+/// instance would double the requests Starr sends there.
+async fn refuse_second_deezer(state: &AppState, adapter_type: &str) -> Result<(), ApiError> {
+    if adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id
+        && state
+            .db
+            .list_services()
+            .await?
+            .iter()
+            .any(|s| s.adapter_type == adapter_type)
+    {
+        return Err(ApiError::Conflict("services.deezer_exists"));
+    }
+    Ok(())
+}
+
 /// One `StashDB` per Starr: its budget is per host, so a second
 /// instance would double the requests Starr sends there.
 async fn refuse_second_stashdb(state: &AppState, adapter_type: &str) -> Result<(), ApiError> {
@@ -661,8 +691,8 @@ pub async fn get_service(
     request_body = CreateService,
     responses(
         (status = 202, body = ServiceWithCheck, description = "Stored; the check runs in the background"),
-        (status = 409, body = ErrorBody, description = "`services.name_taken`, `services.musicbrainz_exists` (one MusicBrainz per Starr: its budget is per IP), `services.stashdb_exists` (one StashDB per Starr: its budget is per host), `services.itunes_exists` (one iTunes directory per Starr: its budget is per IP)"),
-        (status = 422, body = ErrorBody, description = "`validation.adapter_type`, `validation.service_name`, `validation.base_url`, `validation.api_key` (missing, invalid, or given for a type that takes none), `validation.tmdb_read_token` (a TMDB v3 API key instead of the read access token), `validation.tmdb_base_url` (a TMDB URL with a path), `validation.public_url` (invalid, or the type builds no links), `validation.api_key_refused` (StashDB refused the key), `validation.stashdb_not_read_only` (the StashDB account can do more than read)"),
+        (status = 409, body = ErrorBody, description = "`services.name_taken`, `services.musicbrainz_exists` (one MusicBrainz per Starr: its budget is per IP), `services.stashdb_exists` (one StashDB per Starr: its budget is per host), `services.itunes_exists` (one iTunes directory per Starr: its budget is per IP), `services.deezer_exists` (one Deezer per Starr: its budget is per IP)"),
+        (status = 422, body = ErrorBody, description = "`validation.adapter_type`, `validation.service_name`, `validation.terms_not_accepted` (a type with terms, `ServiceType.termsUrl`, without `termsAccepted`), `validation.base_url`, `validation.api_key` (missing, invalid, or given for a type that takes none), `validation.tmdb_read_token` (a TMDB v3 API key instead of the read access token), `validation.tmdb_base_url` (a TMDB URL with a path), `validation.public_url` (invalid, or the type builds no links), `validation.api_key_refused` (StashDB refused the key), `validation.stashdb_not_read_only` (the StashDB account can do more than read)"),
         (status = 503, body = ErrorBody, description = "`services.secrets_unavailable` (worker has not initialised the key yet), `services.check_unavailable` (StashDB could not be asked to check the key)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
@@ -676,6 +706,9 @@ pub async fn create_service(
     let descriptor = adapters::descriptor(&body.adapter_type)
         .ok_or(ApiError::Validation("validation.adapter_type"))?;
     let name = validate_name(&body.name)?;
+    if terms_url(descriptor.type_id).is_some() && !body.terms_accepted {
+        return Err(ApiError::Validation("validation.terms_not_accepted"));
+    }
     let base_url = validate_base_url(&body.base_url)?;
     check_tmdb_base_url(descriptor.type_id, &base_url)?;
     let api_key = credential_for(
@@ -699,6 +732,7 @@ pub async fn create_service(
         return Err(ApiError::Conflict("services.musicbrainz_exists"));
     }
     refuse_second_stashdb(&state, descriptor.type_id).await?;
+    refuse_second_deezer(&state, descriptor.type_id).await?;
     // The iTunes directory's budget is per source IP too.
     if descriptor.type_id == starr_adapter_itunes::DESCRIPTOR.type_id
         && state
@@ -734,14 +768,11 @@ pub async fn create_service(
             state.clock.now(),
         )
         .await?;
-    audit(
-        &state,
-        &admin,
-        "services.create",
-        &created.name,
-        &json!({ "id": created.id, "adapterType": created.adapter_type, "baseUrl": created.base_url, "publicUrl": created.public_url }),
-    )
-    .await?;
+    let mut details = json!({ "id": created.id, "adapterType": created.adapter_type, "baseUrl": created.base_url, "publicUrl": created.public_url });
+    if terms_url(descriptor.type_id).is_some() {
+        details["termsAccepted"] = json!(body.terms_accepted);
+    }
+    audit(&state, &admin, "services.create", &created.name, &details).await?;
     let job_id = enqueue_check(&state, created.id, false).await?;
     Ok((
         StatusCode::ACCEPTED,
@@ -955,6 +986,7 @@ pub async fn discard_candidate(
     responses(
         (status = 204, description = "Removed"),
         (status = 404, body = ErrorBody, description = "`services.not_found`"),
+        (status = 409, body = ErrorBody, description = "`services.musicbrainz_needed` (the music category's MusicBrainz while Deezer is a music catalog: remove that first)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -965,6 +997,9 @@ pub async fn delete_service(
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
     let current = load(&state, id).await?;
+    if super::categories::musicbrainz_needed(&state, id).await? {
+        return Err(ApiError::Conflict("services.musicbrainz_needed"));
+    }
     if !state.db.delete_service(id, state.clock.now()).await? {
         return Err(ApiError::NotFound("services.not_found"));
     }

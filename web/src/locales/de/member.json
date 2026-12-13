@@ -284,6 +284,8 @@
     "filteredEmptyTitle_podcasts": "Keine Podcasts für „{{query}}“",
     "filteredEmptyMore": "Unter den bisher geladenen Ergebnissen ist nichts aus dieser Kategorie.",
     "loadMore": "Mehr Ergebnisse laden",
+    "credit": "Ergebnisse von {{source}} ·",
+    "terms": "Bedingungen",
     "unavailable_movies": "Die Filmsuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
     "unavailable_series": "Die Seriensuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
     "unavailable_music": "Die Musiksuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
@@ -370,7 +372,8 @@
         "manufacturer": "Hersteller",
         "rightsSociety": "Verwertungsgesellschaft"
       }
-    }
+    },
+    "deezerReadOnly": "Von Deezer, nur zum Ansehen. Zum Anfragen finde es bei MusicBrainz: Öffne es über einen MusicBrainz-Künstler."
   },
   "title": {
     "loadError": "Dieser Titel konnte nicht geladen werden.",

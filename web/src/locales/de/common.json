@@ -188,7 +188,8 @@
       "too_many": "Zu viele Einträge.",
       "kind": "Diese Art von Titel gibt es hier nicht.",
       "language": "Diese Sprache ist nicht verfügbar.",
-      "content_language": "Wähle eine der angebotenen Sprachen."
+      "content_language": "Wähle eine der angebotenen Sprachen.",
+      "terms_not_accepted": "Akzeptiere die Nutzungsbedingungen des Dienstes, um ihn hinzuzufügen."
     },
     "member": {
       "not_found": "Dieses Mitglied gibt es (nicht mehr).",
@@ -243,7 +244,10 @@
       "no_source": "Lege zuerst eine Quelle fest.",
       "not_a_consumer": "Bibliotheken hat nur ein Dienst, in dem Mitglieder schauen.",
       "library_unknown": "Diese Bibliothek steht nicht in der letzten Liste des Servers. Lies sie neu ein.",
-      "library_overlap": "Diese Bibliothek gehört auf diesem Server schon zu einer anderen Kategorie."
+      "library_overlap": "Diese Bibliothek gehört auf diesem Server schon zu einer anderen Kategorie.",
+      "deezer_needs_musicbrainz": "Füge zuerst MusicBrainz als Musikkatalog hinzu; Deezer arbeitet daneben.",
+      "musicbrainz_needed": "Deezer braucht MusicBrainz als Musikkatalog. Entferne zuerst Deezer aus Musik.",
+      "deezer_not_default": "Deezer kann nicht der Standardkatalog sein: Anfragen laufen über MusicBrainz."
     },
     "catalog": {
       "unavailable": "TMDB ist gerade nicht erreichbar. Prüfe den Dienst TMDB unter Dienste.",
@@ -258,7 +262,9 @@
       "not_found": "Diesen Dienst gibt es nicht mehr.",
       "secrets_unavailable": "Der Worker ist noch nicht gestartet, deshalb lassen sich keine Geheimnisse speichern. Versuch es gleich noch einmal.",
       "nothing_to_activate": "Gerade wartet nichts auf dein Passwort.",
-      "already_starr_password": "Dieses Konto nutzt schon dein Starr-Passwort."
+      "already_starr_password": "Dieses Konto nutzt schon dein Starr-Passwort.",
+      "deezer_exists": "Deezer ist schon eingerichtet. Starr nutzt ein Deezer.",
+      "musicbrainz_needed": "Deezer braucht MusicBrainz als Musikkatalog. Entferne zuerst Deezer."
     },
     "requests": {
       "not_found": "Diese Anfrage gibt es nicht mehr.",

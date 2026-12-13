@@ -36,7 +36,7 @@ const MEDIA_SERVER_CATEGORIES: &[Category] = &[
     Category::Adult,
 ];
 
-const REGISTRY: [Entry; 12] = [
+const REGISTRY: [Entry; 13] = [
     Entry {
         descriptor: &starr_adapter_radarr::DESCRIPTOR,
         auth: starr_adapter_radarr::AUTH,
@@ -65,6 +65,11 @@ const REGISTRY: [Entry; 12] = [
     Entry {
         descriptor: &starr_adapter_musicbrainz::DESCRIPTOR,
         auth: starr_adapter_musicbrainz::AUTH,
+        categories: &[Category::Music],
+    },
+    Entry {
+        descriptor: &starr_adapter_deezer::DESCRIPTOR,
+        auth: starr_adapter_deezer::AUTH,
         categories: &[Category::Music],
     },
     Entry {
@@ -147,6 +152,7 @@ pub fn default_base_url(type_id: &str) -> Option<&'static str> {
     match type_id {
         "tmdb" => Some(starr_adapter_tmdb::API_BASE),
         "musicbrainz" => Some(starr_adapter_musicbrainz::API_BASE),
+        "deezer" => Some(starr_adapter_deezer::API_BASE),
         "stashdb" => Some(starr_adapter_stashdb::API_BASE),
         "itunes" => Some(starr_adapter_itunes::API_BASE),
         _ => None,
@@ -155,7 +161,7 @@ pub fn default_base_url(type_id: &str) -> Option<&'static str> {
 
 /// How the client of an instance of `type_id` at `base_url` is built in a
 /// process that holds `percent` of the host's budget for it: `MusicBrainz`,
-/// `StashDB` and the iTunes directory split their per-host budget between
+/// `StashDB`, Deezer and the iTunes directory split their per-host budget between
 /// web and worker in split mode (`MusicBrainz` and `StashDB` read 503 as
 /// "slow down"; a `MusicBrainz` mirror, any host but `musicbrainz.org` and
 /// its subdomains, gets the higher mirror budget); `StashDB` and Whisparr
@@ -169,6 +175,7 @@ pub(crate) fn client_options(
     match descriptor.type_id {
         "musicbrainz" => starr_adapter_musicbrainz::service_options(base_url, percent),
         "stashdb" => starr_adapter_stashdb::client_options(percent),
+        "deezer" => starr_adapter_deezer::client_options(percent),
         "itunes" => starr_adapter_itunes::client_options(percent),
         "whisparr" => starr_adapter_whisparr::client_options(),
         _ => ClientOptions::of(descriptor),
@@ -373,6 +380,7 @@ async fn adapter_probe(type_id: &str, client: ServiceClient) -> Result<ProbeRepo
         }
         "stashdb" => starr_adapter_stashdb::StashDb::new(client).probe().await,
         "itunes" => starr_adapter_itunes::ITunes::new(client).probe().await,
+        "deezer" => starr_adapter_deezer::Deezer::new(client).probe().await,
         "jellyfin" => starr_adapter_jellyfin::Jellyfin::new(client).probe().await,
         "emby" => starr_adapter_emby::Emby::new(client).probe().await,
         "navidrome" => {
@@ -637,6 +645,26 @@ mod tests {
             client_options(itunes, &base, 30),
             starr_adapter_itunes::client_options(30)
         );
+    }
+
+    #[test]
+    fn deezer_is_a_keyless_music_catalog_with_a_split_budget() {
+        assert_eq!(categories("deezer"), [Category::Music]);
+        assert!(!needs_credential("deezer") && !takes_login("deezer"));
+        assert_eq!(default_base_url("deezer"), Some("https://api.deezer.com"));
+        let deezer = descriptor("deezer").unwrap();
+        assert_eq!(
+            deezer.secret_class,
+            starr_core::adapters::SecretClass::CatalogReadToken
+        );
+        assert_eq!(deezer.lists.len(), 0);
+        let base = Url::parse("https://api.deezer.com").unwrap();
+        for percent in [30, 70, 100] {
+            assert_eq!(
+                client_options(deezer, &base, percent),
+                starr_adapter_deezer::client_options(percent)
+            );
+        }
     }
 
     #[test]
