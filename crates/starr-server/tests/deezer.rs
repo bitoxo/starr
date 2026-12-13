@@ -1231,3 +1231,230 @@ async fn an_artist_stays_unknown_while_musicbrainz_fails() {
     assert_eq!(res.body["musicbrainzMatch"], "unknown");
     assert_eq!(mappings(&m).await.len(), 0);
 }
+
+/// Store a found mapping, as an earlier open would have.
+async fn mapped(m: &Music, kind: starr_db::deezer::DeezerKind, id: u64, mbid: &str) {
+    m.env
+        .app
+        .state
+        .db
+        .record_deezer_mapping(
+            kind,
+            id,
+            &starr_db::deezer::DeezerMapping::found(
+                uuid::Uuid::parse_str(mbid).unwrap(),
+                starr_db::deezer::MappingMethod::Url,
+                m.env.app.clock.now(),
+            ),
+        )
+        .await
+        .unwrap();
+}
+
+/// `MusicBrainz` answers `status` to every lookup of `route`.
+async fn mb_fails(m: &Music, route: &str, status: u16) {
+    Mock::given(path(route))
+        .respond_with(ResponseTemplate::new(status))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+}
+
+/// While `MusicBrainz` fails, a mapped album's own page (its MBID) shows
+/// Deezer's data read live, says so and credits Deezer; the member's
+/// status and the request button stay as `MusicBrainz`'s page has them.
+/// Nothing of Deezer is stored. Without a mapping the page fails as
+/// before.
+#[tokio::test]
+async fn a_mapped_album_page_shows_deezer_while_musicbrainz_fails() {
+    use starr_db::deezer::DeezerKind;
+    let (m, deezer, id) = both().await;
+    mapped(&m, DeezerKind::Album, 9000, OK_COMPUTER).await;
+    mapped(&m, DeezerKind::Artist, 399, RADIOHEAD).await;
+    mb_fails(&m, &format!("/ws/2/release-group/{OK_COMPUTER}"), 500).await;
+
+    let res = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let album = &res.body;
+    assert_eq!(album["id"], OK_COMPUTER);
+    assert_eq!(album["fallback"], "musicbrainzUnreachable");
+    assert_eq!(album["title"], "OK Computer");
+    assert_eq!(album["artist"], "Radiohead");
+    // The artist opens as MusicBrainz's page, mapped.
+    assert_eq!(album["artistId"], RADIOHEAD);
+    assert_eq!(album["cover"], format!("deezer:cover:{MD5}"));
+    assert_eq!(album["tracks"].as_array().unwrap().len(), 3);
+    assert_eq!(album["status"], "new");
+    assert_eq!(album["musicbrainzMatch"], Value::Null);
+    assert_eq!(album["labelId"], Value::Null);
+    assert_eq!(album["attributions"][0]["source"], "Deezer");
+    assert_eq!(album["attributions"].as_array().unwrap().len(), 1);
+    // Requestable as far as the category is (no source here).
+    assert_eq!(album["requestable"], false);
+    assert!(paths(&deezer).await.contains(&"/album/9000".to_owned()));
+    assert_eq!(deezer_rows(&m, id).await, 0);
+
+    // An unmapped album: MusicBrainz's failure as before.
+    mb_fails(&m, &format!("/ws/2/release-group/{SOLO}"), 500).await;
+    let res = m.mia(get(&format!("/api/v1/albums/{SOLO}"))).await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    assert_eq!(res.code(), "catalog.unavailable");
+}
+
+/// The fallback needs Deezer to answer too, and Deezer as a music catalog.
+#[tokio::test]
+async fn no_fallback_without_deezer_or_when_it_fails_too() {
+    use starr_db::deezer::DeezerKind;
+    let (m, deezer, id) = both().await;
+    mb_fails(&m, &format!("/ws/2/release-group/{OK_COMPUTER}"), 500).await;
+    mapped(&m, DeezerKind::Album, 9000, OK_COMPUTER).await;
+    Mock::given(path("/album/9000"))
+        .respond_with(ResponseTemplate::new(500))
+        .with_priority(1)
+        .mount(&deezer)
+        .await;
+    let res = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    assert_eq!(res.code(), "catalog.unavailable");
+
+    // Deezer removed from music: no fallback either.
+    let categories = m.admin(get("/api/v1/categories")).await;
+    let music = categories
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["category"] == "music")
+        .unwrap()
+        .clone();
+    let role = music["catalogs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["serviceId"] == id)
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let res = m
+        .admin(delete(&format!("/api/v1/categories/music/roles/{role}")))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let res = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+}
+
+/// A mapped artist's page shows Deezer's albums while `MusicBrainz`
+/// fails: the mapped ones under their MBID with the member's status, the
+/// others mapped in one batched URL lookup where `MusicBrainz` links a
+/// release group, the rest as Deezer's.
+#[tokio::test]
+async fn a_mapped_artist_page_shows_deezer_while_musicbrainz_fails() {
+    use starr_db::deezer::DeezerKind;
+    let (m, _deezer, id) = both().await;
+    mapped(&m, DeezerKind::Artist, 399, RADIOHEAD).await;
+    mapped(&m, DeezerKind::Album, 9000, OK_COMPUTER).await;
+    mb_fails(&m, &format!("/ws/2/artist/{RADIOHEAD}"), 500).await;
+    // One lookup for the two unmapped albums: 9001 is a release group.
+    Mock::given(path("/ws/2/url"))
+        .and(query_param_contains("resource", "deezer.com/album/9001"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "url-count": 1, "url-offset": 0,
+            "urls": [{
+                "id": "3f2a7c4e-0000-4000-8000-000000009001",
+                "resource": "https://www.deezer.com/album/9001",
+                "relations": [{ "target-type": "release_group",
+                    "release_group": { "id": SOLO, "title": "Placeholder" } }],
+            }],
+        })))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    mb_knows_nothing(&m.mb).await;
+
+    let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["id"], RADIOHEAD);
+    assert_eq!(res.body["name"], "Radiohead");
+    assert_eq!(res.body["fallback"], "musicbrainzUnreachable");
+    assert_eq!(res.body["attributions"][0]["source"], "Deezer");
+    assert_eq!(res.body["genres"], json!([]));
+    let ids: Vec<&str> = res.body["albums"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["deezer:9002", SOLO, OK_COMPUTER]);
+    assert_eq!(mb_requests(&m, "/ws/2/url").await, 1);
+    let rows = mappings(&m).await;
+    assert!(
+        rows.iter()
+            .any(|r| r.0 == "album" && r.1 == 9001 && r.2.as_deref() == Some(SOLO)),
+        "{rows:?}"
+    );
+    // Only mappings: none for 9002, which MusicBrainz did not link.
+    assert!(!rows.iter().any(|r| r.1 == 9002), "{rows:?}");
+    assert_eq!(deezer_rows(&m, id).await, 0);
+
+    // "Show all" falls back the same way.
+    let res = m
+        .mia(get(&format!("/api/v1/artists/{RADIOHEAD}?all=true")))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["fallback"], "musicbrainzUnreachable");
+}
+
+/// A mapped release group `MusicBrainz` merged into another follows it
+/// when its page is opened; one `MusicBrainz` deleted is forgotten, so
+/// the Deezer album is mapped afresh next time.
+#[tokio::test]
+async fn mappings_follow_merged_and_deleted_release_groups_on_open() {
+    use starr_db::deezer::DeezerKind;
+    const OLD: &str = "2d6b4ba0-0000-4000-8000-0000000000b2";
+    let (m, _deezer, _) = both().await;
+    mapped(&m, DeezerKind::Album, 9000, OLD).await;
+    // The old MBID answers with the release group it was merged into.
+    Mock::given(path(format!("/ws/2/release-group/{OLD}")))
+        .respond_with(mb_ok("ws2/release_group_ok_computer.json"))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    let res = m.mia(get(&format!("/api/v1/albums/{OLD}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let rows = mappings(&m).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].2.as_deref(), Some(OK_COMPUTER));
+
+    // Deleted: 404.
+    mb_fails(&m, &format!("/ws/2/release-group/{OK_COMPUTER}"), 404).await;
+    let res = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    assert_eq!(mappings(&m).await.len(), 0);
+}
+
+/// While `MusicBrainz` pauses Starr (a 503 with a long `Retry-After`),
+/// opening a Deezer album asks no barcode search: it would only pause
+/// everyone again. The mapping stays unknown.
+#[tokio::test]
+async fn no_barcode_search_while_musicbrainz_pauses() {
+    let (m, deezer, _) = both().await;
+    deezer_album(&deezer, 9300, "0724385522925", "1997-05-21").await;
+    Mock::given(path("/ws/2/url"))
+        .respond_with(ResponseTemplate::new(503).insert_header("retry-after", "120"))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    mb_knows_nothing(&m.mb).await;
+    let res = m.mia(get("/api/v1/albums/deezer:9300")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["musicbrainzMatch"], "unknown");
+    let barcode =
+        m.mb.received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.path() == "/ws/2/release")
+            .count();
+    assert_eq!(barcode, 0);
+    assert_eq!(mappings(&m).await.len(), 0);
+}

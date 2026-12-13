@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use starr_adapter_deezer::{Deezer, DeezerAlbum};
-use starr_adapter_musicbrainz::{MusicBrainz, UrlLinks};
+use starr_adapter_musicbrainz::{MusicBrainz, URL_BATCH, UrlLinks};
 use starr_core::adapters::AdapterError;
 use starr_core::catalog::{Catalog, CatalogEntry, CatalogRef, ExternalId, MediaKind};
 use starr_db::deezer::{DeezerKind, DeezerMapping, MappingMethod};
@@ -33,6 +33,10 @@ pub(crate) const BARCODE_WAIT: Duration = Duration::from_secs(4);
 const RETRY_NEW: TimeDelta = TimeDelta::days(1);
 const RETRY_OLD: TimeDelta = TimeDelta::days(14);
 const NEW_ALBUM_DAYS: i64 = 60;
+
+/// Longest an artist page waiting on Deezer's data waits for the URL
+/// lookup that maps its albums.
+pub(crate) const BATCH_WAIT: Duration = Duration::from_secs(3);
 
 /// Mapped albums an artist's credit is tried on at most.
 const CREDIT_CANDIDATES: usize = 3;
@@ -265,6 +269,12 @@ impl Resolver<'_> {
         if found.is_none()
             && let Some(upc) = album.upc.as_ref().filter(|u| is_barcode(u))
         {
+            // While MusicBrainz pauses Starr the search would fail at once;
+            // once the pause ends it must not be the one to start the next.
+            if self.mb.paused() {
+                tracing::debug!("MusicBrainz pauses Starr; no barcode search");
+                return Ok(Match::Unknown);
+            }
             let asked = tokio::time::timeout(
                 BARCODE_WAIT,
                 self.mb.barcode_release_groups(std::slice::from_ref(upc)),
@@ -334,6 +344,50 @@ impl Resolver<'_> {
         Ok(())
     }
 
+    /// Map those of Deezer albums `ids` that are not mapped yet by their
+    /// URL relations alone, in one lookup for up to [`URL_BATCH`] of them
+    /// (the rest wait for another time), within [`BATCH_WAIT`]: an album
+    /// `MusicBrainz` links to one release group is stored. Nothing is
+    /// stored for the others (their barcode was not asked), and nothing is
+    /// asked while `MusicBrainz` pauses Starr.
+    pub(crate) async fn albums_by_url(&self, ids: &[u64]) -> Result<(), DbError> {
+        if self.mb.paused() {
+            return Ok(());
+        }
+        let known = self.db.deezer_mappings(DeezerKind::Album, ids).await?;
+        let open: Vec<u64> = ids
+            .iter()
+            .copied()
+            .filter(|id| !known.get(id).is_some_and(|m| m.holds_at(self.now)))
+            .take(URL_BATCH)
+            .collect();
+        if open.is_empty() {
+            return Ok(());
+        }
+        let urls: Vec<String> = open
+            .iter()
+            .map(|id| deezer_url(DeezerKind::Album, *id))
+            .collect();
+        let links = match tokio::time::timeout(BATCH_WAIT, self.mb.url_links(&urls)).await {
+            Ok(Ok(links)) => links,
+            Ok(Err(err)) => {
+                url_lookup_failed(&err);
+                return Ok(());
+            }
+            Err(_) => {
+                tracing::debug!("MusicBrainz URL lookup too slow for an artist's albums");
+                return Ok(());
+            }
+        };
+        for (id, url) in open.iter().zip(&urls) {
+            if let Some(group) = links_of(&links, url).and_then(|l| single(&l.release_groups)) {
+                self.found(DeezerKind::Album, *id, group, MappingMethod::Url)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
     /// Map Deezer artist `id` to its artist: their URL relation, else the
     /// single credit of one of `albums` (their Deezer albums in Deezer's
     /// order) that is mapped, by a stored mapping or the same URL lookup
@@ -342,11 +396,7 @@ impl Resolver<'_> {
         if let Some(known) = self.stored(DeezerKind::Artist, id).await? {
             return Ok(known);
         }
-        let albums: Vec<u64> = albums
-            .iter()
-            .copied()
-            .take(starr_adapter_musicbrainz::URL_BATCH - 1)
-            .collect();
+        let albums: Vec<u64> = albums.iter().copied().take(URL_BATCH - 1).collect();
         let artist_url = deezer_url(DeezerKind::Artist, id);
         let urls: Vec<String> = std::iter::once(deezer_url(DeezerKind::Artist, id))
             .chain(albums.iter().map(|a| deezer_url(DeezerKind::Album, *a)))

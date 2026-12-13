@@ -192,6 +192,57 @@ impl Database {
             .collect()
     }
 
+    /// The reverse read: the Deezer ID mapped to `mbid` (release group or
+    /// artist, by `kind`), the most recently confirmed one when several
+    /// Deezer editions share it.
+    pub async fn deezer_id_of(&self, kind: DeezerKind, mbid: Uuid) -> Result<Option<u64>, DbError> {
+        let row: Option<(i64,)> = sqlx::query_as(
+            "SELECT deezer_id FROM deezer_mapping WHERE kind = ?1 AND mbid = ?2
+             ORDER BY checked_at DESC, deezer_id DESC LIMIT 1",
+        )
+        .bind(kind.as_str())
+        .bind(mbid.hyphenated().to_string())
+        .fetch_optional(self.pool())
+        .await?;
+        row.map(|(id,)| {
+            u64::try_from(id).map_err(|_| DbError::InvalidData(format!("invalid deezer id `{id}`")))
+        })
+        .transpose()
+    }
+
+    /// `MusicBrainz` merged `from` into `to`: every mapping to `from`
+    /// points at `to`, confirmed at `now`. Returns how many moved.
+    pub async fn remap_deezer_mbid(
+        &self,
+        kind: DeezerKind,
+        from: Uuid,
+        to: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<u64, DbError> {
+        let done = sqlx::query(
+            "UPDATE deezer_mapping SET mbid = ?3, checked_at = ?4
+             WHERE kind = ?1 AND mbid = ?2",
+        )
+        .bind(kind.as_str())
+        .bind(from.hyphenated().to_string())
+        .bind(to.hyphenated().to_string())
+        .bind(ts(now))
+        .execute(self.pool())
+        .await?;
+        Ok(done.rows_affected())
+    }
+
+    /// `MusicBrainz` no longer knows `mbid`: its mappings go, so the next
+    /// open maps those Deezer titles afresh. Returns how many went.
+    pub async fn forget_deezer_mbid(&self, kind: DeezerKind, mbid: Uuid) -> Result<u64, DbError> {
+        let done = sqlx::query("DELETE FROM deezer_mapping WHERE kind = ?1 AND mbid = ?2")
+            .bind(kind.as_str())
+            .bind(mbid.hyphenated().to_string())
+            .execute(self.pool())
+            .await?;
+        Ok(done.rows_affected())
+    }
+
     /// Store `mapping` for Deezer `id` of `kind`, replacing what was there.
     pub async fn record_deezer_mapping(
         &self,
@@ -293,6 +344,81 @@ mod tests {
         assert_eq!(db.deezer_mbids(&[], &[]).await.unwrap().len(), 0);
         let none = db.deezer_mappings(DeezerKind::Artist, &[]).await.unwrap();
         assert_eq!(none.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn an_mbid_reads_back_its_latest_deezer_id_and_follows_merges() {
+        let db = Database::open_in_memory().await.unwrap();
+        let now = t0();
+        let group = uuid(OK_COMPUTER);
+        assert_eq!(
+            db.deezer_id_of(DeezerKind::Album, group).await.unwrap(),
+            None
+        );
+        // Two Deezer editions of one release group: the one confirmed last.
+        for (id, at) in [(9000, now), (9001, now + TimeDelta::days(2)), (9002, now)] {
+            db.record_deezer_mapping(
+                DeezerKind::Album,
+                id,
+                &DeezerMapping::found(group, MappingMethod::Url, at),
+            )
+            .await
+            .unwrap();
+        }
+        // Not found, and another kind, never answer.
+        db.record_deezer_mapping(
+            DeezerKind::Album,
+            9003,
+            &DeezerMapping::not_found(MappingMethod::Url, now, now + TimeDelta::days(1)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            db.deezer_id_of(DeezerKind::Album, group).await.unwrap(),
+            Some(9001)
+        );
+        assert_eq!(
+            db.deezer_id_of(DeezerKind::Artist, group).await.unwrap(),
+            None
+        );
+
+        // MusicBrainz merged the release group into another: every mapping
+        // of it follows, confirmed now.
+        let merged = uuid(RADIOHEAD);
+        let later = now + TimeDelta::days(5);
+        assert_eq!(
+            db.remap_deezer_mbid(DeezerKind::Album, group, merged, later)
+                .await
+                .unwrap(),
+            3
+        );
+        let read = db
+            .deezer_mappings(DeezerKind::Album, &[9000, 9001, 9002])
+            .await
+            .unwrap();
+        assert!(
+            read.values()
+                .all(|m| m.mbid == Some(merged) && m.checked_at == later)
+        );
+        // Deleted in MusicBrainz: the mappings go, so the next open maps
+        // the Deezer album afresh.
+        assert_eq!(
+            db.forget_deezer_mbid(DeezerKind::Album, merged)
+                .await
+                .unwrap(),
+            3
+        );
+        assert_eq!(
+            db.deezer_id_of(DeezerKind::Album, merged).await.unwrap(),
+            None
+        );
+        assert_eq!(
+            db.deezer_mappings(DeezerKind::Album, &[9003])
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     #[tokio::test]

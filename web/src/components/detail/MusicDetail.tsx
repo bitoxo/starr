@@ -1,9 +1,9 @@
-import { CalendarIcon, DiscIcon, ExternalLinkIcon } from 'lucide-react'
+import { CalendarIcon, CloudOffIcon, DiscIcon, ExternalLinkIcon } from 'lucide-react'
 import { type CSSProperties, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { coverImage, deezerPage } from '@/api/categories'
+import { coverImage, deezerPage, isDeezerId } from '@/api/categories'
 import {
   type AlbumDetails,
   type ArtistDetails,
@@ -133,6 +133,22 @@ function useDeezerNote(kind: 'album' | 'artist', match: MusicBrainzMatch | null 
   if (match == null || match === 'found') return null
   if (match === 'unknown') return t('music.musicBrainzUnknown')
   return kind === 'album' ? t('music.notInMusicBrainz') : t('music.artistNotInMusicBrainz')
+}
+
+/** Says that MusicBrainz could not be reached and the page shows Deezer's data instead. */
+function FallbackNote({ fallback }: { fallback: AlbumDetails['fallback'] }) {
+  const { t } = useTranslation('member')
+  if (fallback == null) return null
+  return (
+    <p className="flex items-start gap-1.5 text-sm text-text-2">
+      <CloudOffIcon
+        aria-hidden
+        className="mt-0.5 size-3.5 shrink-0 text-text-3"
+        strokeWidth={1.75}
+      />
+      {t('music.fallbackNote')}
+    </p>
+  )
 }
 
 /** An album in the detail overlay: flat cover tint, tracklist first (A7). */
@@ -273,6 +289,7 @@ function AlbumView({ album }: { album: AlbumDetails }) {
             </StatusChip>
           ))}
         </Facts>
+        <FallbackNote fallback={album.fallback} />
       </DetailHeader>
 
       <DetailBody
@@ -451,8 +468,9 @@ function ArtistView({
   useDetailDocumentTitle(artist.name)
   const titleRef = { kind: 'artist', id: artist.id } as const
   const deezerNote = useDeezerNote('artist', artist.musicbrainzMatch)
+  // Deezer's albums MusicBrainz does not know (yet) open their own view, never a request.
   const choosable = (a: DiscographyAlbum) =>
-    artist.requestable && canRequest(a.status, a.requestedByMe)
+    artist.requestable && !isDeezerId(a.id) && canRequest(a.status, a.requestedByMe)
   // Only what can still be chosen counts: a request may have taken some meanwhile.
   const selected = new Set(
     picked.filter((pid) => artist.albums.some((a) => a.id === pid && choosable(a))),
@@ -529,6 +547,7 @@ function ArtistView({
             {t('detail.releases', { count: artist.albums.length })}
           </span>
         </Facts>
+        <FallbackNote fallback={artist.fallback} />
       </DetailHeader>
 
       <DetailBody
