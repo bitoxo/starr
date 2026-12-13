@@ -2053,3 +2053,54 @@ async fn the_charts_mapping_makes_few_release_lookups() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0].2.as_deref(), Some(OK_COMPUTER));
 }
+
+/// The `MusicBrainz` service can be removed once Deezer is music's
+/// priority 1, with its catalog role still in place (priority 2).
+#[tokio::test]
+async fn musicbrainz_service_is_removable_as_priority_2() {
+    musicbrainz_service_is_removable_after_deezer_took_over(false).await;
+}
+
+/// ...and after its role was removed from music first.
+#[tokio::test]
+async fn musicbrainz_service_is_removable_after_its_role_went() {
+    musicbrainz_service_is_removable_after_deezer_took_over(true).await;
+}
+
+/// Music keeps Deezer as its only catalog, still priority 1.
+async fn musicbrainz_service_is_removable_after_deezer_took_over(remove_role_first: bool) {
+    let (m, _deezer, _) = deezer_first().await;
+    let mb_service = music_catalogs(&m)
+        .await
+        .iter()
+        .find(|c| c["adapterType"] == "musicbrainz")
+        .unwrap()["serviceId"]
+        .as_i64()
+        .unwrap();
+    if remove_role_first {
+        let role = role_of(&m, "musicbrainz").await;
+        let res = m
+            .admin(delete(&format!("/api/v1/categories/music/roles/{role}")))
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    }
+    let res = m
+        .admin(delete(&format!("/api/v1/services/{mb_service}")))
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    let services = m.admin(get("/api/v1/services")).await;
+    assert!(
+        !services
+            .body
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["id"] == mb_service),
+        "{}",
+        services.raw
+    );
+    let catalogs = music_catalogs(&m).await;
+    assert_eq!(catalogs.len(), 1, "{catalogs:?}");
+    assert_eq!(catalogs[0]["adapterType"], "deezer");
+    assert_eq!(catalogs[0]["isDefault"], true);
+}

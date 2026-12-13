@@ -129,6 +129,7 @@
       "submitAdd": "Add and check",
       "submitSave": "Save",
       "cancel": "Cancel",
+      "remove": "Remove service",
       "done": "Done",
       "back": "Edit settings",
       "addDescription": "Starr stores the connection and checks it in the background.",

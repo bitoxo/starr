@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Added
+- A service can now also be removed from its own dialog: open it under Admin → Services (by its name or Edit) and choose "Remove service". Until now removing needed the trash icon at the end of its row, which can sit off-screen on narrower windows. It asks for confirmation the same way (typing the name when a category uses the service). No API change.
+
 ## 0.10.0 — 2026-12-13 · Music without waiting on MusicBrainz
 
 Music no longer stops when MusicBrainz is overloaded. You can add Deezer as a second music catalog (optional, no account or key) and choose under Media → Categories → Music which of the two comes first; members just see music, not which service answered. Search, album and artist pages fall back to the other catalog, requests no longer need MusicBrainz search, albums MusicBrainz doesn't know yet say so with a link to add them, and Discover gains a "Charts" lane. Nothing from Deezer is stored; Starr keeps only which Deezer title is which MusicBrainz ID. One additive database migration.
