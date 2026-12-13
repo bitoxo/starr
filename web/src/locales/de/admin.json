@@ -639,7 +639,7 @@
       "notSaved": "Noch nicht gespeichert: Entdecken bleibt für diese Kategorie aus.",
       "needsCatalog": "Füge zuerst unter Dienste einen Katalog hinzu.",
       "music": {
-        "description": "Welche Arten von Veröffentlichungen zählen: Sie füllen Neuerscheinungen und die Standard-Diskografie eines Künstlers und entscheiden später, was das Folgen eines Künstlers anfragt. Die Suche findet immer alles.",
+        "description": "Welche Arten von Veröffentlichungen zählen: Sie bestimmen die Standard-Diskografie eines Künstlers und was das Folgen eines Künstlers anfragt, und mit MusicBrainz füllen sie Neuerscheinungen. Die Suche findet immer alles.",
         "releaseTypes": "Veröffentlichungstypen",
         "releaseTypesHint": "Standardmäßig angezeigt. Keine Auswahl heißt: jeder Typ.",
         "secondaryTypes": "Ausgeblendete Arten",
@@ -675,6 +675,9 @@
       "title": "Vorschau: Im Trend",
       "hint": "Im Trend folgt dem Wochentrend von TMDB und wird nur nach Originalsprache gefiltert.",
       "hintMusic": "Im Trend sind die seitenweiten Wochencharts von ListenBrainz; Veröffentlichungstypen filtern sie nicht.",
+      "titleCharts": "Vorschau: Charts",
+      "hintCharts": "Die Album-Charts von Deezer, die Charts-Reihe in Entdecken; diese Einstellungen filtern sie nicht.",
+      "emptyCharts": "Deezer hat gerade keine Charts geliefert.",
       "updating": "Wird aktualisiert\u00a0…",
       "count_one": "{{count}} Titel",
       "count_other": "{{count}} Titel",

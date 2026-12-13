@@ -5,6 +5,7 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 ## Unreleased
 
 ### Fixed
+- Media → Categories → Music → Discover: saving the release types with Singles ticked no longer leaves the form unsaved (which kept asking before you could leave the page). The form now compares the types regardless of the order they were ticked in, and continues from what was saved; the movie and series relevance form does the same. With Deezer as music's priority 1 the preview beside the form now shows Deezer's album charts, as Discover does, instead of staying empty; the release types don't filter them. API: `POST /api/v1/services/{id}/catalog/preview` returns Deezer's charts for a Deezer catalog. No database migration.
 - Albums requested for an artist that wasn't in Lidarr yet are now searched right after the add: Starr added such artists to Lidarr unmonitored, so Lidarr never searched their albums and the request showed as not monitored. New artists now stay monitored with only the requested albums monitored; the artist's new releases are still not monitored automatically. Artists added before this fix stay unmonitored in Lidarr, since Starr never changes an existing artist: switch them on in Lidarr and search their missing albums there.
 
 ## 0.10.0 — 2026-12-13 · Music without waiting on MusicBrainz

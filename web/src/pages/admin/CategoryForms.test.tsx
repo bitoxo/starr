@@ -1,11 +1,12 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { CategorySettings } from '@/api/categories'
+import { type CategorySettings, useCategories } from '@/api/categories'
 import { fail, ok, renderWithProviders } from '@/test/render'
 
 import {
   ContentLanguageForm,
+  MusicRelevanceEditor,
   PodcastRelevanceEditor,
   RelevanceEditor,
   SourceSettingsForm,
@@ -99,7 +100,10 @@ describe('relevance editor', () => {
   })
 
   it('starts from the series defaults and saves the edited relevance', async () => {
-    api.PUT.mockResolvedValueOnce(ok(settingsWith(SERIES_DEFAULTS)))
+    // The server answers with what it stored: the relevance as sent.
+    api.PUT.mockImplementationOnce((_path: string, init: { body: unknown }) =>
+      Promise.resolve(ok(settingsWith(init.body))),
+    )
     renderWithProviders(
       <RelevanceEditor
         category="series"
@@ -177,6 +181,136 @@ describe('relevance editor', () => {
         }),
       { timeout: 2_000 },
     )
+  })
+})
+
+describe('music relevance', () => {
+  const MUSICBRAINZ: CategorySettings['catalogs'][number] = {
+    ...CATALOG,
+    serviceName: 'MusicBrainz',
+    adapterType: 'musicbrainz',
+  }
+  const MUSIC_DEFAULTS = {
+    ...SERIES_DEFAULTS,
+    excludedGenres: [],
+    releaseTypes: ['album' as const, 'ep' as const],
+    excludedSecondaryTypes: ['live' as const],
+  }
+  /** Music's settings as the server answers them, with `catalog`. */
+  const musicSettings = (catalog: CategorySettings['catalogs'][number]): CategorySettings => ({
+    ...settingsWith(null),
+    category: 'music',
+    discoverReady: true,
+    catalogs: [catalog],
+    defaultRelevance: MUSIC_DEFAULTS,
+  })
+
+  beforeEach(() => {
+    api.GET.mockReset()
+    api.POST.mockReset().mockResolvedValue(
+      ok([{ kind: 'album', id: 'deezer:9010', title: 'Placeholder Chart Album', year: null }]),
+    )
+    api.PUT.mockReset()
+  })
+
+  /** The editor as the page renders it: from the categories the server last answered. */
+  function MusicPage() {
+    const { data } = useCategories()
+    const catalog = data?.find((c) => c.category === 'music')?.catalogs[0]
+    return catalog ? (
+      <MusicRelevanceEditor category="music" catalog={catalog} defaults={MUSIC_DEFAULTS} />
+    ) : null
+  }
+
+  it('is saved, not dirty, after adding Singles (the server keeps its own order)', async () => {
+    const saved = { ...MUSICBRAINZ, relevance: MUSIC_DEFAULTS }
+    api.GET.mockResolvedValue(ok([musicSettings(saved)]))
+    // The server sorts the types: album, single, ep.
+    const answer = {
+      ...MUSIC_DEFAULTS,
+      releaseTypes: ['album' as const, 'single' as const, 'ep' as const],
+    }
+    api.PUT.mockResolvedValueOnce(ok(musicSettings({ ...saved, relevance: answer })))
+    renderWithProviders(<MusicPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Singles' }))
+    expect(screen.getByRole('button', { name: 'Discard changes' })).toBeTruthy()
+    fireEvent.click(await enabledButton('Save relevance'))
+    await waitFor(() => expect(api.PUT).toHaveBeenCalled())
+    expect(api.PUT.mock.calls[0][1].body.releaseTypes).toEqual(['album', 'ep', 'single'])
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull(),
+    )
+    expect(screen.getByRole('button', { name: 'Singles' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+  })
+
+  it('keeps an edit made while saving', async () => {
+    const saved = { ...MUSICBRAINZ, relevance: MUSIC_DEFAULTS }
+    api.GET.mockResolvedValue(ok([musicSettings(saved)]))
+    let answer: (value: unknown) => void = () => {}
+    api.PUT.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    renderWithProviders(<MusicPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Singles' }))
+    fireEvent.click(await enabledButton('Save relevance'))
+    await waitFor(() => expect(api.PUT).toHaveBeenCalled())
+    // Live is shown again while the save is on its way.
+    fireEvent.click(screen.getByRole('button', { name: 'Live' }))
+    answer(
+      ok(
+        musicSettings({
+          ...saved,
+          relevance: { ...MUSIC_DEFAULTS, releaseTypes: ['album', 'single', 'ep'] },
+        }),
+      ),
+    )
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save relevance' }).hasAttribute('disabled')).toBe(
+        false,
+      ),
+    )
+    expect(screen.getByRole('button', { name: 'Live' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Discard changes' })).toBeTruthy()
+  })
+
+  it('is not dirty when a type is taken out and put back in another order', async () => {
+    const saved = {
+      ...MUSICBRAINZ,
+      relevance: {
+        ...MUSIC_DEFAULTS,
+        releaseTypes: ['album' as const, 'single' as const, 'ep' as const],
+      },
+    }
+    renderWithProviders(
+      <MusicRelevanceEditor category="music" catalog={saved} defaults={MUSIC_DEFAULTS} />,
+    )
+    const singles = await screen.findByRole('button', { name: 'Singles' })
+    fireEvent.click(singles)
+    fireEvent.click(singles)
+    expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull()
+  })
+
+  it("previews Deezer's charts for a Deezer catalog, unfiltered by the types", async () => {
+    const deezer = {
+      ...CATALOG,
+      serviceId: 11,
+      serviceName: 'Deezer',
+      adapterType: 'deezer',
+      relevance: MUSIC_DEFAULTS,
+    }
+    renderWithProviders(
+      <MusicRelevanceEditor category="music" catalog={deezer} defaults={MUSIC_DEFAULTS} />,
+    )
+    const lane = await screen.findByRole('list', { name: 'Charts preview' })
+    await within(lane).findAllByText('Placeholder Chart Album')
+    expect(screen.getByText(/these settings do not filter them/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Singles' }))
+    // The charts are asked for without the types, so editing them does not re-read.
+    expect(api.POST).toHaveBeenCalledWith('/api/v1/services/{id}/catalog/preview', {
+      params: { path: { id: 11 } },
+      body: { kind: 'album', relevance: {} },
+    })
   })
 })
 

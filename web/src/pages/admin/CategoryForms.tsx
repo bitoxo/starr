@@ -64,6 +64,32 @@ function normalise(r: Relevance | null | undefined): Relevance {
 }
 
 /**
+ * Whether two relevances mean the same: lists compare as sets, since the server keeps them in its
+ * own order (music's types in their enum order, not in the order they were ticked).
+ */
+function sameRelevance(a: Relevance | null, b: Relevance | null): boolean {
+  if (!a || !b) return a === b
+  const set = <T extends string | number>(list: T[] | undefined) => [...new Set(list ?? [])].sort()
+  const canonical = (r: Relevance) =>
+    JSON.stringify([
+      set(r.originalLanguages),
+      r.providerRegion ?? null,
+      set(r.providers),
+      r.releaseRegion ?? null,
+      set(r.excludedGenres),
+      set(r.releaseTypes),
+      set(r.excludedSecondaryTypes),
+      r.country ?? null,
+    ])
+  return canonical(a) === canonical(b)
+}
+
+/** The relevance the server stored for the catalog role `roleId`, from its answer to a save. */
+function storedRelevance(answer: CategorySettings, roleId: number): Relevance | null {
+  return answer.catalogs.find((c) => c.id === roleId)?.relevance ?? null
+}
+
+/**
  * Relevance of a category's default catalog: original languages, release region, provider region
  * with providers, hidden genres. Next to it a live preview of the Trending lane with the values
  * being edited.
@@ -88,7 +114,7 @@ export function RelevanceEditor({
   const providers = useProviders(catalog.serviceId, kind, region)
   const save = useSaveRelevance(category)
   const [failure, setFailure] = useState<string | null>(null)
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
+  const dirty = !sameRelevance(draft, saved)
   const set = (patch: Partial<Relevance>) => setDraft((d) => ({ ...d, ...patch }))
 
   const languages = useMemo(
@@ -117,7 +143,12 @@ export function RelevanceEditor({
   const onSave = async () => {
     setFailure(null)
     try {
-      await save.mutateAsync({ roleId: catalog.id, relevance: draft })
+      const submitted = draft
+      const answer = await save.mutateAsync({ roleId: catalog.id, relevance: submitted })
+      // Continue from what the server stored (trimmed, deduplicated, in its order), unless the
+      // form was edited while saving.
+      const stored = storedRelevance(answer, catalog.id)
+      if (stored) setDraft((d) => (sameRelevance(d, submitted) ? normalise(stored) : d))
       toast(t('categories.relevance.saved'))
     } catch (err) {
       setFailure(errorMessage(err))
@@ -271,10 +302,14 @@ function toggled<T>(list: T[] | undefined, value: T): T[] {
   return current.includes(value) ? current.filter((v) => v !== value) : [...current, value]
 }
 
+/** What the charts preview asks with: the charts ignore relevance, so editing does not re-read. */
+const UNFILTERED: Relevance = {}
+
 /**
- * Relevance of a music catalog (MusicBrainz): which release types count and which kinds (live,
- * compilations, ...) stay hidden. Starts at albums and EPs without any of those kinds. Next to it
- * the Trending preview, which these settings do not filter.
+ * Relevance of a music catalog (MusicBrainz or Deezer, whichever is priority 1): which release
+ * types count and which kinds (live, compilations, ...) stay hidden. Starts at albums and EPs
+ * without any of those kinds. Next to it the preview of what Discover shows first, which these
+ * settings do not filter: ListenBrainz' Trending for MusicBrainz, Deezer's charts for Deezer.
  */
 export function MusicRelevanceEditor({
   category,
@@ -295,12 +330,19 @@ export function MusicRelevanceEditor({
   const [draft, setDraft] = useState<Relevance>(saved ?? pick(defaults))
   const save = useSaveRelevance(category)
   const [failure, setFailure] = useState<string | null>(null)
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
+  const dirty = !sameRelevance(draft, saved)
+  // Deezer has no lists of its own: Discover shows its charts, which these settings do not filter.
+  const charts = catalog.adapterType === 'deezer'
 
   const onSave = async () => {
     setFailure(null)
     try {
-      await save.mutateAsync({ roleId: catalog.id, relevance: draft })
+      const submitted = draft
+      const answer = await save.mutateAsync({ roleId: catalog.id, relevance: submitted })
+      // Continue from what the server stored (the types in their own order), unless the form was
+      // edited while saving.
+      const stored = storedRelevance(answer, catalog.id)
+      if (stored) setDraft((d) => (sameRelevance(d, submitted) ? pick(stored) : d))
       toast(t('categories.relevance.saved'))
     } catch (err) {
       setFailure(errorMessage(err))
@@ -400,7 +442,12 @@ export function MusicRelevanceEditor({
           )}
         </div>
       </form>
-      <TrendingPreview serviceId={catalog.serviceId} kind="album" relevance={draft} />
+      <TrendingPreview
+        serviceId={catalog.serviceId}
+        kind="album"
+        relevance={charts ? UNFILTERED : draft}
+        charts={charts}
+      />
     </div>
   )
 }
@@ -495,15 +542,20 @@ export function PodcastRelevanceEditor({
   )
 }
 
-/** First page of the Trending lane for `relevance`, refreshed as it changes. */
+/**
+ * First page of the Trending lane for `relevance`, refreshed as it changes; with `charts`, Deezer's
+ * album charts (the catalog's preview for Deezer), which no relevance filters.
+ */
 export function TrendingPreview({
   serviceId,
   kind,
   relevance,
+  charts = false,
 }: {
   serviceId: number
   kind: MediaKind
   relevance: Relevance
+  charts?: boolean
 }) {
   const { t } = useTranslation('admin')
   const errorMessage = useApiErrorMessage()
@@ -514,7 +566,7 @@ export function TrendingPreview({
     <section aria-labelledby="trending-preview" className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 id="trending-preview" className="type-display text-lg font-bold text-text">
-          {t('categories.preview.title')}
+          {charts ? t('categories.preview.titleCharts') : t('categories.preview.title')}
         </h3>
         <span className="text-sm text-text-3">
           {preview.isFetching ? (
@@ -528,7 +580,11 @@ export function TrendingPreview({
         </span>
       </div>
       <p className="text-sm text-text-3">
-        {isMusic(kind) ? t('categories.preview.hintMusic') : t('categories.preview.hint')}
+        {charts
+          ? t('categories.preview.hintCharts')
+          : isMusic(kind)
+            ? t('categories.preview.hintMusic')
+            : t('categories.preview.hint')}
       </p>
       {preview.isError && (
         <p role="alert" className="text-sm text-bad">
@@ -537,11 +593,11 @@ export function TrendingPreview({
       )}
       {preview.isSuccess && items.length === 0 && (
         <p className="rounded-card border border-dashed border-line px-4 py-8 text-center text-text-3">
-          {t('categories.preview.empty')}
+          {charts ? t('categories.preview.emptyCharts') : t('categories.preview.empty')}
         </p>
       )}
       <ul
-        aria-label={t('categories.preview.title')}
+        aria-label={charts ? t('categories.preview.titleCharts') : t('categories.preview.title')}
         className={cn(
           'grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6',
           preview.isFetching && 'opacity-70 transition-opacity',
