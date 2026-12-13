@@ -505,21 +505,6 @@ pub(crate) async fn music_catalog(
         .find(|r| r.kind == RoleKind::Catalog && r.adapter_type == type_id))
 }
 
-/// Whether service `id` is the music category's `MusicBrainz` while Deezer
-/// is a music catalog too: Deezer searches beside `MusicBrainz` only
-/// (Deezer-only music is not offered), so `MusicBrainz` stays until Deezer
-/// goes.
-pub(crate) async fn musicbrainz_needed(state: &AppState, id: i64) -> Result<bool, ApiError> {
-    let Some(mb) = music_catalog(state, starr_adapter_musicbrainz::DESCRIPTOR.type_id).await?
-    else {
-        return Ok(false);
-    };
-    Ok(mb.service_instance_id == id
-        && music_catalog(state, starr_adapter_deezer::DESCRIPTOR.type_id)
-            .await?
-            .is_some())
-}
-
 async fn load_role(state: &AppState, category: Category, id: i64) -> Result<ServiceRole, ApiError> {
     state
         .db
@@ -645,7 +630,7 @@ async fn enqueue_now(state: &AppState, kind: JobKind) -> Result<(), ApiError> {
     responses(
         (status = 201, body = CategorySettings),
         (status = 404, body = ErrorBody, description = "`categories.not_found`, `services.not_found`"),
-        (status = 409, body = ErrorBody, description = "`categories.source_taken` (switch instead), `categories.role_taken`, `categories.deezer_needs_musicbrainz` (Deezer is a music catalog only beside MusicBrainz)"),
+        (status = 409, body = ErrorBody, description = "`categories.source_taken` (switch instead), `categories.role_taken`"),
         (status = 422, body = ErrorBody, description = "`categories.no_request_flow` (a catalog for adult), `categories.capability_missing` (e.g. Radarr as catalog), `categories.adapter_unsuited` (e.g. Sonarr for movies, TMDB for music)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
@@ -660,16 +645,6 @@ pub async fn add_role(
     let category = parse_category(&category)?;
     let kind = RoleKind::from(body.kind);
     let candidate = role_candidate(&state, category, kind, body.service_id).await?;
-    // Deezer searches beside MusicBrainz, which stays the default: never
-    // the first (and so default) music catalog.
-    if candidate.adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id
-        && kind == RoleKind::Catalog
-        && music_catalog(&state, starr_adapter_musicbrainz::DESCRIPTOR.type_id)
-            .await?
-            .is_none()
-    {
-        return Err(ApiError::Conflict("categories.deezer_needs_musicbrainz"));
-    }
     let role = state
         .db
         .add_role(
@@ -766,7 +741,7 @@ async fn source_removal_effects(
     ),
     responses(
         (status = 200, body = CategorySettings),
-        (status = 409, body = ConfirmRequired, description = "`categories.confirm_required` (a source whose removal has `effects`; nothing changed); also an `ErrorBody` with `categories.musicbrainz_needed` (music's MusicBrainz while Deezer is a music catalog: remove Deezer first)"),
+        (status = 409, body = ConfirmRequired, description = "`categories.confirm_required` (a source whose removal has `effects`; nothing changed)"),
         (status = 404, body = ErrorBody, description = "`categories.not_found`, `categories.role_not_found`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
@@ -780,12 +755,6 @@ pub async fn remove_role(
 ) -> Result<Result<Json<CategorySettings>, ConfirmRequired>, ApiError> {
     let category = parse_category(&category)?;
     let role = load_role(&state, category, id).await?;
-    if role.kind == RoleKind::Catalog
-        && category == Category::Music
-        && musicbrainz_needed(&state, role.service_instance_id).await?
-    {
-        return Err(ApiError::Conflict("categories.musicbrainz_needed"));
-    }
     if role.kind == RoleKind::Source && !query.confirm {
         let effects = source_removal_effects(&state, category, &role).await?;
         if !effects.is_empty() {
@@ -814,7 +783,9 @@ pub async fn remove_role(
     Ok(Ok(Json(settings_of(&state, category).await?)))
 }
 
-/// Make a catalog the category's default.
+/// Make a catalog the category's default (for music: its priority 1,
+/// the other music catalog priority 2). Music's relevance and follow cap
+/// move along.
 #[utoipa::path(post, path = "/api/v1/categories/{category}/roles/{id}/default", tag = "categories",
     params(
         ("category" = String, Path, description = "Category"),
@@ -823,7 +794,6 @@ pub async fn remove_role(
     responses(
         (status = 200, body = CategorySettings),
         (status = 404, body = ErrorBody, description = "`categories.not_found`, `categories.role_not_found`"),
-        (status = 409, body = ErrorBody, description = "`categories.deezer_not_default` (Deezer searches beside MusicBrainz, which stays the default)"),
         (status = 422, body = ErrorBody, description = "`categories.not_a_catalog`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
@@ -838,9 +808,6 @@ pub async fn set_default_catalog(
     let role = load_role(&state, category, id).await?;
     if role.kind != RoleKind::Catalog {
         return Err(ApiError::Validation("categories.not_a_catalog"));
-    }
-    if role.adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id {
-        return Err(ApiError::Conflict("categories.deezer_not_default"));
     }
     state.db.set_default_catalog(id, state.clock.now()).await?;
     audit(
@@ -984,7 +951,10 @@ pub async fn set_relevance(
     if role.kind != RoleKind::Catalog {
         return Err(ApiError::Validation("categories.not_a_catalog"));
     }
-    let relevance = if role.adapter_type == starr_adapter_musicbrainz::DESCRIPTOR.type_id {
+    // Music's relevance is its priority 1's, whichever catalog that is.
+    let relevance = if role.adapter_type == starr_adapter_musicbrainz::DESCRIPTOR.type_id
+        || role.adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id
+    {
         validate_music_relevance(Relevance::from(body))
             .map_err(|e| ApiError::Validation(e.code()))?
     } else if role.adapter_type == starr_adapter_itunes::DESCRIPTOR.type_id {
@@ -994,9 +964,6 @@ pub async fn set_relevance(
             &starr_adapter_itunes::directory_configuration(),
         )
         .map_err(|e| ApiError::Validation(e.code()))?
-    } else if role.adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id {
-        // Deezer only searches: no lists, nothing to restrict.
-        return Err(ApiError::Validation("validation.relevance_not_offered"));
     } else if role.adapter_type == starr_adapter_stashdb::DESCRIPTOR.type_id {
         // StashDB has nothing to restrict (its weekly follow cap has its
         // own route and column): saving the empty relevance readies the
@@ -1031,15 +998,14 @@ pub async fn set_relevance(
 
 /// Whether catalog role `role` has a weekly follow cap: the private
 /// category's default `StashDB` (performer and studio follows) or the
-/// music category's default `MusicBrainz` (label follows), the ones
+/// music category's priority 1 (label follows), the ones
 /// `follows.check` reads.
 fn offers_follow_cap(role: &ServiceRole) -> bool {
     role.kind == RoleKind::Catalog
         && role.is_default
         && ((is_private(role.category)
             && role.adapter_type == starr_adapter_stashdb::DESCRIPTOR.type_id)
-            || (role.category == Category::Music
-                && role.adapter_type == starr_adapter_musicbrainz::DESCRIPTOR.type_id))
+            || role.category == Category::Music)
 }
 
 /// Set the weekly cap of automatic requests per label, performer or

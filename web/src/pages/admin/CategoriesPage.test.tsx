@@ -399,6 +399,55 @@ describe('CategoriesPage', () => {
     )
   })
 
+  it("lists music's catalogs by priority and swaps them", async () => {
+    const base = api.GET.getMockImplementation()
+    const music: CategorySettings = {
+      ...category('music', false),
+      catalogs: [
+        {
+          id: 1,
+          serviceId: 1,
+          serviceName: 'MusicBrainz',
+          adapterType: 'musicbrainz',
+          isDefault: false,
+          relevance: null,
+        },
+        {
+          id: 2,
+          serviceId: 2,
+          serviceName: 'Deezer',
+          adapterType: 'deezer',
+          isDefault: true,
+          relevance: null,
+        },
+      ],
+    } as CategorySettings
+    api.GET.mockImplementation((path: string, init: unknown) =>
+      path === '/api/v1/categories' ? Promise.resolve(ok([music])) : base?.(path, init),
+    )
+    api.POST.mockResolvedValue(ok(music))
+    renderCategories('music')
+
+    const first = await screen.findByText('Priority 1')
+    const second = screen.getByText('Priority 2')
+    // Deezer is priority 1, listed first.
+    expect(
+      first.compareDocumentPosition(screen.getByText('MusicBrainz')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(second).toBeTruthy()
+    expect(screen.getByText(/Search and album and artist pages ask priority 1 first/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Make default' })).toBeNull()
+    const swap = screen.getAllByRole('button', { name: 'Make priority 1' })
+    expect(swap).toHaveLength(1)
+    fireEvent.click(swap[0])
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/categories/{category}/roles/{id}/default', {
+        params: { path: { category: 'music', id: 1 } },
+      }),
+    )
+  })
+
   it('splits the settings into sections kept in the URL', async () => {
     renderCategories('movies')
     const tabs = await screen.findByRole('tablist', { name: 'Movies settings' })

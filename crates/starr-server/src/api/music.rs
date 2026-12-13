@@ -40,10 +40,12 @@ use starr_worker::catalog::{AnyCatalog, Discography, DiscographyRead};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, adapter_error, file_name, open_catalog};
+use super::catalog::{
+    ReleaseTypeDto, SecondaryTypeDto, adapter_error, file_name, open_catalog, open_error,
+};
 use super::common::{CategoryDto, OpenInLink, audit_session, open_in_links};
 use super::deezer_mapping::{Match, Resolver, swap_in_mbids};
-use super::discover::browsable;
+use super::discover::{BrowsableCatalog, browsable};
 use super::error::{ApiError, ErrorBody};
 use super::follows::{artist_cutoff, follow_artist};
 use super::journey::{MemberRequests, UnitJourney};
@@ -93,6 +95,9 @@ pub enum FallbackDto {
     /// `MusicBrainz` could not be reached: Deezer's data, read live for
     /// a title mapped to it, stands in.
     MusicbrainzUnreachable,
+    /// Deezer is music's priority 1: a title mapped to Deezer shows
+    /// Deezer's data, read live.
+    DeezerFirst,
 }
 
 /// An album in an artist's discography.
@@ -157,6 +162,11 @@ pub struct ArtistDetails {
     /// live: their Deezer albums, the mapped ones under their MBID, no
     /// genres, no listens. `null` for `MusicBrainz`'s own data.
     fallback: Option<FallbackDto>,
+    /// Whether "Show all" can list albums beyond those `inDefaultView`:
+    /// `false` for Deezer's albums (`fallback` set, or Deezer's view) and
+    /// where music runs on Deezer alone (the page has every album it can
+    /// get and shows those the relevance admits).
+    show_all: bool,
 }
 
 /// An album.
@@ -304,7 +314,7 @@ pub struct ArtistQuery {
     params(("id" = String, Path, description = "Artist MBID (lower case), as in `TitleCard.id`; or `deezer:<id>` for Deezer's read-only view (music with Deezer as a catalog only)"), ArtistQuery),
     responses(
         (status = 200, body = ArtistDetails),
-        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found`"),
+        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found` (also: Deezer is the only music catalog, so there are no labels)"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable` (also while MusicBrainz asks Starr to slow down), unless Deezer stands in for an MBID mapped to it (200 with `fallback`)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
@@ -322,25 +332,7 @@ pub async fn artist_details(
     }
     let title = title_ref_or_404(MediaKind::Artist, &id)?;
     let catalog = browsable(&state, member_id, Category::Music).await?;
-    let reader = open_catalog(&state, catalog.instance_id).await?;
-    let listens = reader.artist_listens(&title);
-    let read = if query.all {
-        read_artist(&reader, &title, Discography::All).await
-    } else {
-        default_view(&reader, &title, &catalog.relevance).await
-    };
-    let (details, fallback) = match read {
-        Ok(mut details) => {
-            follow_merge(&state, DeezerKind::Artist, &title, &details.entry.item.id).await;
-            listens.add_to(&mut details).await;
-            (details, None)
-        }
-        Err(err) => {
-            forget_if_deleted(&state, DeezerKind::Artist, &title, &err).await;
-            let details = deezer_artist_for(&state, &reader, &title, &err).await?;
-            (details, Some(FallbackDto::MusicbrainzUnreachable))
-        }
-    };
+    let (details, fallback) = read_artist_page(&state, &catalog, &title, query.all).await?;
     let mut known: BTreeMap<String, (Availability, bool)> =
         member_title_status(&state, member_id, &title)
             .await?
@@ -393,6 +385,9 @@ pub async fn artist_details(
     };
     Ok(Json(ArtistDetails {
         fallback,
+        // Deezer's albums are all there is; Deezer alone has no full
+        // discography to show (lookups only).
+        show_all: fallback.is_none() && !catalog.deezer_alone(),
         genres,
         attributions,
         id: title.id,
@@ -406,6 +401,199 @@ pub async fn artist_details(
         musicbrainz_match: None,
         musicbrainz_id: None,
     }))
+}
+
+/// The artist page's artist with their albums, by music's priority.
+/// `MusicBrainz` first: its default view (or all for `all`), Deezer's
+/// artist standing in for a mapped one while `MusicBrainz` fails. Deezer
+/// first: Deezer's artist for a mapped one, `MusicBrainz` (as before)
+/// when it fails or for one not mapped. Deezer alone: Deezer's for a
+/// mapped artist, else `MusicBrainz`'s whole discography by browse
+/// (lookups only), without genres; no fallback either way.
+async fn read_artist_page(
+    state: &AppState,
+    catalog: &BrowsableCatalog,
+    title: &CatalogRef,
+    all: bool,
+) -> Result<(CatalogDetails, Option<FallbackDto>), ApiError> {
+    if catalog.deezer_first {
+        let records = music_records(state).await?;
+        if let Some((deezer, id)) = mapped_deezer(state, DeezerKind::Artist, title).await? {
+            match deezer_artist_page(state, &records.catalog, &deezer, id).await? {
+                Ok(details) => return Ok((details, Some(FallbackDto::DeezerFirst))),
+                Err(err) if catalog.deezer_alone() => return Err(adapter_error(&err)),
+                Err(err) => {
+                    tracing::warn!(error = %err, "Deezer's artist failed; MusicBrainz answers");
+                }
+            }
+        }
+        if catalog.deezer_alone() {
+            let mut details = match read_artist(&records.catalog, title, Discography::All).await {
+                Ok(details) => details,
+                Err(err) => {
+                    forget_if_deleted(state, DeezerKind::Artist, title, &err).await;
+                    return Err(adapter_error(&err));
+                }
+            };
+            follow_merge(state, DeezerKind::Artist, title, &details.entry.item.id).await;
+            details.genres.clear();
+            return Ok((details, None));
+        }
+    }
+    let reader = open_catalog(state, catalog.instance_id).await?;
+    let listens = reader.artist_listens(title);
+    let read = if all {
+        read_artist(&reader, title, Discography::All).await
+    } else {
+        default_view(&reader, title, &catalog.relevance).await
+    };
+    match read {
+        Ok(mut details) => {
+            follow_merge(state, DeezerKind::Artist, title, &details.entry.item.id).await;
+            listens.add_to(&mut details).await;
+            Ok((details, None))
+        }
+        Err(err) => {
+            forget_if_deleted(state, DeezerKind::Artist, title, &err).await;
+            // Deezer first was asked already.
+            if catalog.deezer_first {
+                return Err(adapter_error(&err));
+            }
+            let details = deezer_artist_for(state, &reader, title, &err).await?;
+            Ok((details, Some(FallbackDto::MusicbrainzUnreachable)))
+        }
+    }
+}
+
+/// What an album page shows: `MusicBrainz`'s album, or Deezer's (with
+/// where its artist opens).
+struct AlbumRead {
+    details: CatalogDetails,
+    /// Deezer's album only (`fallback` set): its artist's MBID once
+    /// mapped, else Deezer's view of them.
+    deezer_artist: Option<String>,
+    fallback: Option<FallbackDto>,
+}
+
+/// The album page's album, by music's priority. `MusicBrainz` first: its
+/// album, Deezer's standing in for a mapped one while `MusicBrainz`
+/// fails. Deezer first: Deezer's for a mapped album, `MusicBrainz`'s when
+/// it fails or for one not mapped. Deezer alone: Deezer's for a mapped
+/// album, else `MusicBrainz`'s by lookup; no fallback either way.
+async fn read_album_page(
+    state: &AppState,
+    catalog: &BrowsableCatalog,
+    title: &CatalogRef,
+) -> Result<AlbumRead, ApiError> {
+    if catalog.deezer_first
+        && let Some((deezer, id)) = mapped_deezer(state, DeezerKind::Album, title).await?
+    {
+        match deezer.album(id).await {
+            Ok(found) => {
+                let artist = deezer_artist_link(state, found.artist.as_ref()).await?;
+                return Ok(AlbumRead {
+                    details: found.details,
+                    deezer_artist: artist,
+                    fallback: Some(FallbackDto::DeezerFirst),
+                });
+            }
+            Err(err) if catalog.deezer_alone() => return Err(adapter_error(&err)),
+            Err(err) => tracing::warn!(error = %err, "Deezer's album failed; MusicBrainz answers"),
+        }
+    }
+    let reader = if catalog.deezer_alone() {
+        music_records(state).await?.catalog
+    } else {
+        open_catalog(state, catalog.instance_id).await?
+    };
+    match reader.details(title, LANGUAGE).await {
+        Ok(details) => {
+            follow_merge(state, DeezerKind::Album, title, &details.entry.item.id).await;
+            Ok(AlbumRead {
+                details,
+                deezer_artist: None,
+                fallback: None,
+            })
+        }
+        Err(err) => {
+            forget_if_deleted(state, DeezerKind::Album, title, &err).await;
+            // Deezer first was asked already.
+            if catalog.deezer_first {
+                return Err(adapter_error(&err));
+            }
+            let found = deezer_album_for(state, title, &err).await?;
+            let artist = deezer_artist_link(state, found.artist.as_ref()).await?;
+            Ok(AlbumRead {
+                details: found.details,
+                deezer_artist: artist,
+                fallback: Some(FallbackDto::MusicbrainzUnreachable),
+            })
+        }
+    }
+}
+
+/// The `MusicBrainz` music records are read from (album requests, artist
+/// and label follows), stored with its provenance: music's `MusicBrainz`
+/// catalog, whatever its priority (requests take MBIDs), or, with Deezer
+/// alone, `MusicBrainz` by lookups.
+pub(crate) struct MusicRecords {
+    pub(crate) catalog: AnyCatalog,
+    /// Its service instance; `None` for the built-in client.
+    instance_id: Option<i64>,
+    /// The music category's default catalog, priority 1 (its relevance
+    /// and cap).
+    pub(crate) role: ServiceRole,
+    /// Deezer is music's only catalog: `catalog` is the `MusicBrainz` for
+    /// lookups (the admin's service, or the built-in public client),
+    /// asked by lookup and browse only, never by search.
+    pub(crate) lookups_only: bool,
+}
+
+impl MusicRecords {
+    /// Where facts read now come from, kept for `METADATA_TTL`.
+    pub(crate) fn provenance(&self, now: chrono::DateTime<chrono::Utc>) -> Provenance<'_> {
+        Provenance {
+            adapter_type: starr_adapter_musicbrainz::DESCRIPTOR.type_id,
+            instance_id: self.instance_id,
+            fetched_at: now,
+            expires_at: now + METADATA_TTL,
+        }
+    }
+}
+
+/// The music category's [`MusicRecords`].
+pub(crate) async fn music_records(state: &AppState) -> Result<MusicRecords, ApiError> {
+    let role = state
+        .db
+        .default_catalog(Category::Music)
+        .await?
+        .ok_or(ApiError::Conflict("requests.category_not_ready"))?;
+    let musicbrainz = if role.adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id {
+        super::categories::music_catalog(state, starr_adapter_musicbrainz::DESCRIPTOR.type_id)
+            .await?
+            .map(|mb| mb.service_instance_id)
+    } else {
+        Some(role.service_instance_id)
+    };
+    let Some(instance_id) = musicbrainz else {
+        let lookups = state
+            .catalog
+            .musicbrainz_lookups(&state.db)
+            .await
+            .map_err(|err| open_error(None, err))?;
+        return Ok(MusicRecords {
+            catalog: AnyCatalog::MusicBrainz(lookups.catalog),
+            instance_id: lookups.instance_id,
+            role,
+            lookups_only: true,
+        });
+    };
+    Ok(MusicRecords {
+        catalog: open_catalog(state, instance_id).await?,
+        instance_id: Some(instance_id),
+        role,
+        lookups_only: false,
+    })
 }
 
 /// An album with artist, year, type, track count and the member's status.
@@ -430,24 +618,11 @@ pub async fn album_details(
     }
     let title = title_ref_or_404(MediaKind::Album, &id)?;
     let catalog = browsable(&state, member_id, Category::Music).await?;
-    let reader = open_catalog(&state, catalog.instance_id).await?;
-    // Deezer's album standing in: where its artist opens.
-    let (details, deezer_artist, fallback) = match reader.details(&title, LANGUAGE).await {
-        Ok(details) => {
-            follow_merge(&state, DeezerKind::Album, &title, &details.entry.item.id).await;
-            (details, None, None)
-        }
-        Err(err) => {
-            forget_if_deleted(&state, DeezerKind::Album, &title, &err).await;
-            let found = deezer_album_for(&state, &title, &err).await?;
-            let artist = deezer_artist_link(&state, found.artist.as_ref()).await?;
-            (
-                found.details,
-                artist,
-                Some(FallbackDto::MusicbrainzUnreachable),
-            )
-        }
-    };
+    let AlbumRead {
+        details,
+        deezer_artist,
+        fallback,
+    } = read_album_page(&state, &catalog, &title).await?;
     // Deezer's editions count their tracks their own way: availability
     // compares `MusicBrainz`'s count only.
     let tracks = details
@@ -483,8 +658,8 @@ pub async fn album_details(
         // Deezer's genres, as its own view shows them.
         let genres = details.genres.into_iter().map(|g| g.name).collect();
         (genres, Vec::new())
-    } else if album.genres.is_empty() {
-        (album.genres, Vec::new())
+    } else if album.genres.is_empty() || catalog.deezer_alone() {
+        (Vec::new(), Vec::new())
     } else {
         (album.genres, vec![Attribution::musicbrainz_genres()])
     };
@@ -505,7 +680,11 @@ pub async fn album_details(
         tracks: album.tracks.into_iter().map(Into::into).collect(),
         tracklist_release: album.tracklist_release.map(Into::into),
         label: album.label,
-        label_id: album.label_id.map(|l| l.hyphenated().to_string()),
+        // Deezer alone has no label pages.
+        label_id: album
+            .label_id
+            .filter(|_| !catalog.deezer_alone())
+            .map(|l| l.hyphenated().to_string()),
         genres,
         attributions,
         requestable: credits_artist && source_target(&state, Category::Music).await?.is_some(),
@@ -619,10 +798,27 @@ async fn deezer_artist_for(
     let Some((deezer, id)) = stand_in(state, DeezerKind::Artist, title, err).await? else {
         return Err(adapter_error(err));
     };
-    let mut details = deezer.artist(id).await.map_err(|deezer_err| {
-        tracing::warn!(error = %deezer_err, "Deezer cannot stand in for MusicBrainz either");
-        adapter_error(err)
-    })?;
+    deezer_artist_page(state, reader, &deezer, id)
+        .await?
+        .map_err(|deezer_err| {
+            tracing::warn!(error = %deezer_err, "Deezer cannot stand in for MusicBrainz either");
+            adapter_error(err)
+        })
+}
+
+/// Deezer's artist `id` with their Deezer albums, read live: the albums
+/// mapped carry their MBID, those `MusicBrainz` (`reader`) links by URL
+/// are mapped in one lookup first. No genres. Deezer's failure as is.
+async fn deezer_artist_page(
+    state: &AppState,
+    reader: &AnyCatalog,
+    deezer: &starr_adapter_deezer::Deezer,
+    id: u64,
+) -> Result<Result<CatalogDetails, AdapterError>, ApiError> {
+    let mut details = match deezer.artist(id).await {
+        Ok(details) => details,
+        Err(err) => return Ok(Err(err)),
+    };
     let mut albums: Vec<CatalogEntry> = std::mem::take(&mut details.children)
         .into_iter()
         .filter_map(|child| match child {
@@ -643,7 +839,7 @@ async fn deezer_artist_for(
         .map(|a| Child::Album(Box::new(a)))
         .collect();
     details.genres.clear();
-    Ok(details)
+    Ok(Ok(details))
 }
 
 /// Where Deezer's `artist` of a page standing in opens: their artist MBID
@@ -726,8 +922,11 @@ async fn deezer_catalog(state: &AppState, member_id: i64) -> Result<DeezerCatalo
     let AnyCatalog::Deezer(deezer) = open_catalog(state, role.service_instance_id).await? else {
         return Err(ApiError::NotFound("catalog.not_found"));
     };
-    let musicbrainz = match open_catalog(state, catalog.instance_id).await {
-        Ok(AnyCatalog::MusicBrainz(mb)) => Some(mb),
+    let musicbrainz = match music_records(state).await {
+        Ok(MusicRecords {
+            catalog: AnyCatalog::MusicBrainz(mb),
+            ..
+        }) => Some(mb),
         Ok(_) => None,
         Err(err) => {
             tracing::warn!(error = ?err, "MusicBrainz cannot be opened; Deezer titles stay unmapped");
@@ -854,6 +1053,7 @@ async fn deezer_artist(
         musicbrainz_match,
         musicbrainz_id,
         fallback: None,
+        show_all: false,
     })
 }
 
@@ -932,6 +1132,10 @@ pub async fn label_details(
     let member_id = session.subject.id;
     let title = title_ref_or_404(MediaKind::Label, &id)?;
     let catalog = browsable(&state, member_id, Category::Music).await?;
+    // Labels are MusicBrainz's: Deezer-only music has none.
+    if catalog.deezer_alone() {
+        return Err(ApiError::NotFound("catalog.not_found"));
+    }
     let details = open_catalog(&state, catalog.instance_id)
         .await?
         .details(&title, LANGUAGE)
@@ -1091,12 +1295,8 @@ async fn record_albums(
     title: &CatalogRef,
     wanted: &[CatalogRef],
 ) -> Result<(CatalogItem, Vec<CatalogItem>), ApiError> {
-    let role = state
-        .db
-        .default_catalog(Category::Music)
-        .await?
-        .ok_or(ApiError::Conflict("requests.category_not_ready"))?;
-    let catalog = open_catalog(state, role.service_instance_id).await?;
+    let records = music_records(state).await?;
+    let catalog = &records.catalog;
     // The album view's album, read in full (it has the track count).
     let mut read: Vec<CatalogEntry> = Vec::new();
     let artist_ref = match title.kind {
@@ -1135,12 +1335,17 @@ async fn record_albums(
             .and_then(|item| item.poster_path);
         artist.entry.poster = recorded.or_else(|| read.first().and_then(|a| a.poster.clone()));
         artist
+    } else if records.lookups_only {
+        // Lookups only: the whole discography by browse, never a search.
+        read_artist(catalog, &artist_ref, Discography::All)
+            .await
+            .map_err(|e| musicbrainz_unreachable(&e))?
     } else {
         // The default view, as the artist page read it (cached); "Show
         // all" only if an album is not in it (cached too once the member
         // saw it).
-        let relevance = music_relevance(&role);
-        default_view(&catalog, &artist_ref, &relevance)
+        let relevance = music_relevance(&records.role);
+        default_view(catalog, &artist_ref, &relevance)
             .await
             .map_err(|e| adapter_error(&e))?
     };
@@ -1152,7 +1357,7 @@ async fn record_albums(
         None
     } else {
         Some(
-            read_artist(&catalog, &artist_ref, Discography::All)
+            read_artist(catalog, &artist_ref, Discography::All)
                 .await
                 .map_err(|e| adapter_error(&e))?,
         )
@@ -1162,14 +1367,9 @@ async fn record_albums(
         .chain(artist.albums())
         .chain(all.iter().flat_map(CatalogDetails::albums))
         .collect();
-    let entries = wanted_entries(&catalog, wanted, &loaded, artist_mbid).await?;
+    let entries = wanted_entries(catalog, wanted, &loaded, artist_mbid).await?;
     let now = state.clock.now();
-    let provenance = Provenance {
-        adapter_type: &role.adapter_type,
-        instance_id: role.service_instance_id,
-        fetched_at: now,
-        expires_at: now + METADATA_TTL,
-    };
+    let provenance = records.provenance(now);
     let item = state
         .db
         .upsert_catalog_item(&artist, &provenance, now)

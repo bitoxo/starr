@@ -1095,3 +1095,90 @@ async fn deezer_opens_without_a_cache_and_stores_nothing() {
     assert_eq!(rows, 0);
     deezer.verify().await;
 }
+
+/// Lookups by MBID where music runs on Deezer alone: the built-in client
+/// for the public server while no `MusicBrainz` service exists (built
+/// once per process), the admin's service (a mirror too, no music role
+/// needed) once there is one.
+#[tokio::test]
+async fn musicbrainz_lookups_use_the_service_or_else_the_built_in_client() {
+    let db = Database::open_in_memory().await.unwrap();
+    let public = MockServer::start().await;
+    let mirror = MockServer::start().await;
+    for server in [&public, &mirror] {
+        Mock::given(path("/ws/2/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711"))
+            .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_string(
+                    std::fs::read_to_string(format!(
+                        "{}/../adapters/musicbrainz/fixtures/ws2/artist_radiohead.json",
+                        env!("CARGO_MANIFEST_DIR")
+                    ))
+                    .unwrap(),
+                ),
+            )
+            .mount(server)
+            .await;
+    }
+    let access = CatalogAccess::new(CatalogTokenKey::generate())
+        .with_musicbrainz_base(&url::Url::parse(&public.uri()).unwrap());
+    let radiohead = CatalogRef {
+        kind: MediaKind::Artist,
+        id: "a74b1b7f-71a5-4011-9441-d0b5e4122711".to_owned(),
+    };
+    let built_in = access.musicbrainz_lookups(&db).await.unwrap();
+    assert_eq!(built_in.instance_id, None);
+    let artist = built_in.catalog.artist_alone(&radiohead).await.unwrap();
+    assert_eq!(artist.entry.title, "Radiohead");
+    assert_eq!(public.received_requests().await.unwrap().len(), 1);
+
+    let credential = seal_catalog(&access, "");
+    let id = insert(&db, "musicbrainz", &mirror.uri(), &credential).await;
+    let service = access.musicbrainz_lookups(&db).await.unwrap();
+    assert_eq!(service.instance_id, Some(id));
+    service.catalog.artist_alone(&radiohead).await.unwrap();
+    assert_eq!(mirror.received_requests().await.unwrap().len(), 1);
+    assert_eq!(public.received_requests().await.unwrap().len(), 1);
+}
+
+/// With Deezer as music's priority 1 the lanes still come from music's
+/// `MusicBrainz` catalog, with priority 1's relevance; with Deezer alone
+/// there are none.
+#[tokio::test]
+async fn music_lanes_come_from_musicbrainz_whatever_its_priority() {
+    use starr_core::categories::RoleKind;
+    use starr_core::members::Category;
+    let db = Database::open_in_memory().await.unwrap();
+    let access = CatalogAccess::new(CatalogTokenKey::generate());
+    let credential = seal_catalog(&access, "");
+    let deezer = insert(&db, "deezer", "https://api.deezer.com", &credential).await;
+    let mb = insert(&db, "musicbrainz", "https://musicbrainz.org", &credential).await;
+    let role = |id| starr_db::categories::NewRole {
+        category: Category::Music,
+        kind: RoleKind::Catalog,
+        service_instance_id: id,
+        offered: &[starr_core::adapters::Capability::Metadata],
+    };
+    let first = db.add_role(&role(deezer), Utc::now()).await.unwrap();
+    db.set_role_settings(first.id, r#"{"releaseTypes":["single"]}"#, Utc::now())
+        .await
+        .unwrap();
+    db.set_category_enabled(Category::Music, true, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(
+        crate::catalog::music_lanes_catalog(&db).await.unwrap(),
+        None
+    );
+    let second = db.add_role(&role(mb), Utc::now()).await.unwrap();
+    assert!(!second.is_default);
+    let (instance, relevance) = crate::catalog::music_lanes_catalog(&db)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(instance, mb);
+    assert_eq!(
+        relevance.release_types,
+        vec![starr_core::catalog::ReleaseType::Single]
+    );
+}

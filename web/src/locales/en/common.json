@@ -244,10 +244,7 @@
       "no_source": "Set a source first.",
       "not_a_consumer": "Only a service members watch in has libraries.",
       "library_unknown": "That library isn't in the server's last listing. Scan it again.",
-      "library_overlap": "That library already belongs to another category on this server.",
-      "deezer_needs_musicbrainz": "Add MusicBrainz as the music catalog first; Deezer works beside it.",
-      "musicbrainz_needed": "Deezer needs MusicBrainz as the music catalog. Remove Deezer from music first.",
-      "deezer_not_default": "Deezer can't be the default catalog: requests go by MusicBrainz."
+      "library_overlap": "That library already belongs to another category on this server."
     },
     "catalog": {
       "unavailable": "TMDB can't be reached right now. Check the TMDB service under Services.",
@@ -263,8 +260,7 @@
       "secrets_unavailable": "The worker has not started yet, so secrets cannot be stored. Try again in a moment.",
       "nothing_to_activate": "Nothing waits for your password right now.",
       "already_starr_password": "This account already uses your Starr password.",
-      "deezer_exists": "Deezer is already set up. Starr uses one Deezer.",
-      "musicbrainz_needed": "Deezer needs MusicBrainz as the music catalog. Remove Deezer first."
+      "deezer_exists": "Deezer is already set up. Starr uses one Deezer."
     },
     "requests": {
       "not_found": "This request no longer exists.",

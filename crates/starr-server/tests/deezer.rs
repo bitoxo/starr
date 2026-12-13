@@ -87,8 +87,49 @@ async fn add_catalog(m: &Music, service: i64) -> common::TestResponse {
     .await
 }
 
-/// `MusicBrainz` and Deezer as music catalogs, Discover ready with albums
-/// and EPs without compilations.
+/// Music's catalogs as the admin sees them.
+async fn music_catalogs(m: &Music) -> Vec<Value> {
+    m.admin(get("/api/v1/categories"))
+        .await
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["category"] == "music")
+        .unwrap()["catalogs"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+/// The role id of music's catalog of `adapter`.
+async fn role_of(m: &Music, adapter: &str) -> i64 {
+    music_catalogs(m)
+        .await
+        .iter()
+        .find(|c| c["adapterType"] == adapter)
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap()
+}
+
+/// [`both`] with Deezer as priority 1: search and mapped pages read
+/// Deezer first.
+async fn deezer_first() -> (Music, MockServer, i64) {
+    let (m, deezer, id) = both().await;
+    let role = role_of(&m, "deezer").await;
+    let res = m
+        .admin(post(
+            &format!("/api/v1/categories/music/roles/{role}/default"),
+            json!({}),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    (m, deezer, id)
+}
+
+/// `MusicBrainz` and Deezer as music catalogs, `MusicBrainz` priority 1,
+/// Discover ready with albums and EPs without compilations.
 async fn both() -> (Music, MockServer, i64) {
     let m = music(Some(
         json!({ "releaseTypes": ["album", "ep"], "excludedSecondaryTypes": ["compilation"] }),
@@ -215,91 +256,86 @@ async fn deezer_takes_no_key_but_its_terms_and_exists_once() {
     assert_eq!(paths(&fake).await, ["/album/302127"]);
 }
 
+/// Music's two catalogs go by priority: the first one added is priority
+/// 1 (the default), either may be made priority 1, the relevance moves
+/// along, and either may go, leaving the other alone.
 #[tokio::test]
-async fn deezer_is_a_music_catalog_beside_musicbrainz_and_never_the_default() {
-    let m = music(Some(json!({}))).await;
+async fn either_music_catalog_may_be_priority_one() {
+    let m = music(Some(json!({ "releaseTypes": ["album"] }))).await;
     let fake = fake_deezer().await;
     let deezer = add_deezer(&m, &fake.uri()).await;
-    // Not without MusicBrainz: Deezer-only music is not offered yet.
-    let mb_service = m
-        .admin(get("/api/v1/categories"))
+    let res = add_catalog(&m, deezer).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let mb_service = music_catalogs(&m)
         .await
-        .body
-        .as_array()
-        .unwrap()
         .iter()
-        .find(|c| c["category"] == "music")
-        .unwrap()["catalogs"][0]["serviceId"]
+        .find(|c| c["adapterType"] == "musicbrainz")
+        .unwrap()["serviceId"]
         .as_i64()
         .unwrap();
-    let res = m
-        .admin(delete(&format!(
-            "/api/v1/categories/music/roles/{}",
-            m.catalog_role
-        )))
-        .await;
-    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
-    let res = add_catalog(&m, deezer).await;
-    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
-    assert_eq!(res.code(), "categories.deezer_needs_musicbrainz");
-
-    let res = add_catalog(&m, mb_service).await;
-    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
-    let res = add_catalog(&m, deezer).await;
-    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
-    let catalogs = res.body["catalogs"].as_array().unwrap().clone();
-    let role = |adapter: &str| {
+    let (mb_role, deezer_role) = (
+        role_of(&m, "musicbrainz").await,
+        role_of(&m, "deezer").await,
+    );
+    let default_of = |catalogs: &[Value], adapter: &str| {
         catalogs
             .iter()
             .find(|c| c["adapterType"] == adapter)
-            .unwrap()
+            .unwrap()["isDefault"]
             .clone()
     };
-    let (mb_role, deezer_role) = (role("musicbrainz"), role("deezer"));
-    assert_eq!(mb_role["isDefault"], true);
-    assert_eq!(deezer_role["isDefault"], false);
-    let deezer_role = deezer_role["id"].as_i64().unwrap();
-    let mb_role = mb_role["id"].as_i64().unwrap();
+    assert_eq!(default_of(&music_catalogs(&m).await, "musicbrainz"), true);
 
+    // Deezer as priority 1 takes the relevance along.
     let res = m
         .admin(post(
             &format!("/api/v1/categories/music/roles/{deezer_role}/default"),
             json!({}),
         ))
         .await;
-    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
-    assert_eq!(res.code(), "categories.deezer_not_default");
-    // Deezer takes no relevance (search does not use one).
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let catalogs = music_catalogs(&m).await;
+    assert_eq!(default_of(&catalogs, "deezer"), true);
+    assert_eq!(default_of(&catalogs, "musicbrainz"), false);
+    let deezer_now = catalogs
+        .iter()
+        .find(|c| c["adapterType"] == "deezer")
+        .unwrap();
+    assert_eq!(deezer_now["relevance"]["releaseTypes"], json!(["album"]));
+    assert_eq!(res.body["discoverReady"], true, "{}", res.raw);
+    // Its relevance is a music relevance.
     let res = m
         .admin(common::media::put(
             &format!("/api/v1/categories/music/roles/{deezer_role}/relevance"),
-            json!({}),
+            json!({ "language": "en" }),
         ))
         .await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
-    assert_eq!(res.code(), "validation.relevance_not_offered");
-    // MusicBrainz stays while Deezer is there: as a role and as a service.
+
+    // MusicBrainz first again, then gone as a role: Deezer alone.
+    let res = m
+        .admin(post(
+            &format!("/api/v1/categories/music/roles/{mb_role}/default"),
+            json!({}),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     let res = m
         .admin(delete(&format!("/api/v1/categories/music/roles/{mb_role}")))
         .await;
-    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
-    assert_eq!(res.code(), "categories.musicbrainz_needed");
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(default_of(&music_catalogs(&m).await, "deezer"), true);
+    // Back as priority 2, then gone as a service.
+    let res = add_catalog(&m, mb_service).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(default_of(&music_catalogs(&m).await, "musicbrainz"), false);
     let res = m
         .admin(delete(&format!("/api/v1/services/{mb_service}")))
         .await;
-    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
-    assert_eq!(res.code(), "services.musicbrainz_needed");
-    // Deezer goes first, then MusicBrainz can.
-    let res = m
-        .admin(delete(&format!(
-            "/api/v1/categories/music/roles/{deezer_role}"
-        )))
-        .await;
-    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
-    let res = m
-        .admin(delete(&format!("/api/v1/categories/music/roles/{mb_role}")))
-        .await;
-    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    let catalogs = music_catalogs(&m).await;
+    assert_eq!(catalogs.len(), 1);
+    assert_eq!(default_of(&catalogs, "deezer"), true);
 }
 
 /// With both, artists and albums come from Deezer (popular first, `deezer:`
@@ -307,7 +343,7 @@ async fn deezer_is_a_music_catalog_beside_musicbrainz_and_never_the_default() {
 /// `MusicBrainz` is not asked for artists or albums.
 #[tokio::test]
 async fn search_takes_artists_and_albums_from_deezer_and_labels_from_musicbrainz() {
-    let (m, deezer, id) = both().await;
+    let (m, deezer, id) = deezer_first().await;
     let mb_before = paths(&m.mb).await.len();
     let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
@@ -371,7 +407,7 @@ async fn musicbrainz_answers_when_deezer_fails() {
         ok("error_quota.json"),
         ok("error_other.json"),
     ] {
-        let (m, deezer, _) = both().await;
+        let (m, deezer, _) = deezer_first().await;
         Mock::given(path("/search/album"))
             .respond_with(answer)
             .with_priority(1)
@@ -401,7 +437,7 @@ async fn musicbrainz_answers_when_deezer_fails() {
 /// `MusicBrainz`'s page 2 would follow a page 1 the member never saw.
 #[tokio::test]
 async fn a_later_deezer_page_that_fails_ends_artists_and_albums() {
-    let (m, deezer, _) = both().await;
+    let (m, deezer, _) = deezer_first().await;
     Mock::given(path("/search/album"))
         .and(query_param("index", "25"))
         .respond_with(ok("error_quota.json"))
@@ -822,7 +858,7 @@ fn days_between(from: &str, to: &str) -> i64 {
 /// shows the album under its MBID with its status, as a `MusicBrainz` card.
 #[tokio::test]
 async fn an_album_musicbrainz_links_opens_as_its_release_group() {
-    let (m, _deezer, id) = both().await;
+    let (m, _deezer, id) = deezer_first().await;
     mb_knows_nothing(&m.mb).await;
     mb_url(
         &m.mb,
@@ -1171,7 +1207,7 @@ async fn an_artist_musicbrainz_does_not_know_lists_their_mapped_albums_by_mbid()
 /// the first appears.
 #[tokio::test]
 async fn two_deezer_editions_of_one_release_group_show_once_in_search() {
-    let (m, _deezer, _) = both().await;
+    let (m, _deezer, _) = deezer_first().await;
     for album in [9000, 9001] {
         m.env
             .app
@@ -1517,4 +1553,129 @@ async fn artist_mappings_follow_merges_and_deletes_on_open() {
     let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
     assert_eq!(mappings(&m).await.len(), 0);
+}
+
+/// `MusicBrainz` as priority 1 searches artists, albums and labels; Deezer
+/// is not asked unless `MusicBrainz` fails, then it searches artists and
+/// albums.
+#[tokio::test]
+async fn musicbrainz_first_searches_first_and_deezer_stands_in() {
+    let (m, deezer, _) = both().await;
+    let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert!(
+        summary(&res)
+            .iter()
+            .all(|(_, id, _)| !id.starts_with("deezer:")),
+        "{}",
+        res.raw
+    );
+    assert_eq!(paths(&deezer).await, Vec::<String>::new());
+
+    for route in ["/ws/2/artist", "/ws/2/release-group", "/ws/2/label"] {
+        mb_fails(&m, route, 500).await;
+    }
+    // Another text: the first one is cached.
+    let res = m.mia(get("/api/v1/search?query=radiohead")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert!(
+        summary(&res)
+            .iter()
+            .any(|(_, id, _)| id.starts_with("deezer:")),
+        "{}",
+        res.raw
+    );
+}
+
+/// Deezer as priority 1: a mapped album's and artist's MBID pages read
+/// Deezer, not `MusicBrainz`; `MusicBrainz` answers when Deezer fails,
+/// (and for titles not mapped).
+#[tokio::test]
+async fn deezer_first_pages_read_deezer_for_mapped_titles() {
+    use starr_db::deezer::DeezerKind;
+    let (m, deezer, _) = deezer_first().await;
+    mapped(&m, DeezerKind::Album, 9000, OK_COMPUTER).await;
+    mapped(&m, DeezerKind::Artist, 399, RADIOHEAD).await;
+    mb_knows_nothing(&m.mb).await;
+    let before = mb_requests(&m, "/ws/2/release-group").await;
+    let res = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["id"], OK_COMPUTER);
+    assert_eq!(res.body["fallback"], "deezerFirst");
+    assert_eq!(res.body["cover"], format!("deezer:cover:{MD5}"));
+    assert_eq!(res.body["attributions"], json!([]));
+    assert_eq!(mb_requests(&m, "/ws/2/release-group").await, before);
+
+    let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["fallback"], "deezerFirst");
+    // Deezer's albums are all there is.
+    assert_eq!(res.body["showAll"], false);
+
+    // Deezer fails: MusicBrainz answers.
+    Mock::given(path("/album/9000"))
+        .respond_with(ResponseTemplate::new(500))
+        .with_priority(1)
+        .mount(&deezer)
+        .await;
+    let res = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["fallback"], Value::Null);
+}
+
+/// Deezer as the only music catalog: search asks Deezer alone (no
+/// labels), an album MBID not mapped is read from `MusicBrainz` by lookup
+/// (the built-in client, here the fake), never by search; there are no
+/// label pages and no "Show all".
+#[tokio::test]
+async fn deezer_alone_reads_musicbrainz_by_lookup_only() {
+    let (m, _deezer, _) = deezer_first().await;
+    let mb_service = music_catalogs(&m)
+        .await
+        .iter()
+        .find(|c| c["adapterType"] == "musicbrainz")
+        .unwrap()["serviceId"]
+        .as_i64()
+        .unwrap();
+    let res = m
+        .admin(delete(&format!("/api/v1/services/{mb_service}")))
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    let before = paths(&m.mb).await.len();
+
+    let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert!(
+        summary(&res).iter().all(|(kind, _, _)| kind != "label"),
+        "{}",
+        res.raw
+    );
+
+    let res = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["labelId"], Value::Null);
+    assert_eq!(res.body["genres"], json!([]));
+    let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["showAll"], false);
+    let res = m
+        .mia(get(&format!(
+            "/api/v1/labels/{}",
+            common::music::NINJA_TUNE
+        )))
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+
+    // Lookups and browses only: no MusicBrainz search went out.
+    let asked = m.mb.received_requests().await.unwrap();
+    assert!(
+        !asked[before..]
+            .iter()
+            .any(|r| r.url.query_pairs().any(|(k, _)| k == "query")),
+        "{:?}",
+        asked[before..]
+            .iter()
+            .map(|r| r.url.to_string())
+            .collect::<Vec<_>>()
+    );
 }

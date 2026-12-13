@@ -575,7 +575,7 @@ function ArtistView({
                     <SectionHeading id={discographyId}>{t('music.discography')}</SectionHeading>
                     <div className="flex flex-wrap items-center gap-2">
                       {anyListens && <OrderChoice value={order} onChange={setOrder} />}
-                      {!onlyOthers && (all || artist.albums.length > 0) && (
+                      {artist.showAll && !onlyOthers && (all || artist.albums.length > 0) && (
                         <Button
                           variant="ghost"
                           size="sm"

@@ -1,4 +1,11 @@
-import { ArrowLeftRightIcon, PlusIcon, StarIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
+import {
+  ArrowLeftRightIcon,
+  ArrowUpIcon,
+  PlusIcon,
+  StarIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+} from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
@@ -255,7 +262,8 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
           title={t('categories.relevance.title')}
           description={t('categories.relevance.description')}
         >
-          {defaultCatalog?.adapterType === 'musicbrainz' ? (
+          {defaultCatalog?.adapterType === 'musicbrainz' ||
+          defaultCatalog?.adapterType === 'deezer' ? (
             <MusicRelevanceEditor
               key={defaultCatalog.id}
               category={category}
@@ -441,24 +449,48 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
     )
     .map((ty) => ty.displayName)
   const source = settings.source
+  // Music's catalogs in their priority: the default first.
+  const music = category === 'music'
+  // Priorities only mean something with both music catalogs.
+  const twoMusic = music && settings.catalogs.length > 1
+  const catalogs = music
+    ? [...settings.catalogs].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
+    : settings.catalogs
   const serviceOf = (id: number) => services.find((s) => s.id === id)
   const sourceService = source ? serviceOf(source.serviceId) : undefined
 
   return (
     <div className="flex flex-col divide-y divide-line">
       {settings.catalogFlow && (
-        <RoleRow label={t('categories.roles.catalog')} hint={t('categories.roles.catalogHint')}>
-          {settings.catalogs.map((c) => (
+        <RoleRow
+          label={t('categories.roles.catalog')}
+          hint={t(twoMusic ? 'categories.roles.priorityHint' : 'categories.roles.catalogHint')}
+        >
+          {catalogs.map((c, index) => (
             <RoleItem
               key={c.id}
               name={c.serviceName}
               type={typeName(c.adapterType)}
               badge={
-                c.isDefault ? (
+                twoMusic ? (
+                  // Music's catalogs go by priority: the default is priority 1.
+                  <>
+                    <StatusChip tone="neutral">
+                      {t('categories.roles.priority', { rank: index + 1 })}
+                    </StatusChip>
+                    {!c.isDefault && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => run(() => setDefault.mutateAsync(c.id))}
+                      >
+                        <ArrowUpIcon aria-hidden />
+                        {t('categories.roles.makeFirst')}
+                      </Button>
+                    )}
+                  </>
+                ) : c.isDefault ? (
                   <StatusChip tone="neutral">{t('categories.roles.default')}</StatusChip>
-                ) : c.adapterType === 'deezer' ? (
-                  // Deezer only searches beside MusicBrainz: it never becomes the default.
-                  <StatusChip tone="neutral">{t('categories.roles.searchOnly')}</StatusChip>
                 ) : (
                   <Button
                     variant="ghost"

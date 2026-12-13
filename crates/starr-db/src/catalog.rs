@@ -124,7 +124,9 @@ pub struct CatalogItem {
 pub struct Provenance<'a> {
     /// Adapter type, e.g. `tmdb`.
     pub adapter_type: &'a str,
-    pub instance_id: i64,
+    /// The service instance it was read from; `None` for a built-in
+    /// client (`MusicBrainz` lookups in Deezer-only music).
+    pub instance_id: Option<i64>,
     pub fetched_at: DateTime<Utc>,
     /// Capped at [`METADATA_MAX_AGE`] after `fetched_at`.
     pub expires_at: DateTime<Utc>,
@@ -1008,7 +1010,7 @@ mod tests {
     fn provenance(instance_id: i64) -> Provenance<'static> {
         Provenance {
             adapter_type: "tmdb",
-            instance_id,
+            instance_id: Some(instance_id),
             fetched_at: t0(),
             expires_at: t0() + TimeDelta::days(1),
         }
@@ -1169,6 +1171,25 @@ mod tests {
         .execute(db.pool())
         .await;
         assert!(bad.is_err());
+    }
+
+    /// `MusicBrainz` facts read over the built-in client (Deezer-only
+    /// music) come from no service instance.
+    #[tokio::test]
+    async fn facts_from_a_built_in_client_name_no_instance() {
+        let db = Database::open_in_memory().await.unwrap();
+        let built_in = Provenance {
+            adapter_type: "musicbrainz",
+            instance_id: None,
+            fetched_at: t0(),
+            expires_at: t0() + TimeDelta::days(1),
+        };
+        let item = db
+            .upsert_catalog_item(&artist_details(RADIOHEAD, "Radiohead"), &built_in, t0())
+            .await
+            .unwrap();
+        assert_eq!(item.metadata_source.as_deref(), Some("musicbrainz"));
+        assert_eq!(item.metadata_instance_id, None);
     }
 
     /// Deezer's terms allow no local copies: nothing it answered becomes a

@@ -982,7 +982,11 @@ export interface paths {
     }
     get?: never
     put?: never
-    /** Make a catalog the category's default. */
+    /**
+     * Make a catalog the category's default (for music: its priority 1,
+     *     the other music catalog priority 2). Music's relevance and follow cap
+     *     move along.
+     */
     post: operations['set_default_catalog']
     delete?: never
     options?: never
@@ -2282,9 +2286,9 @@ export interface paths {
     }
     /**
      * Search the member's browsable categories: movies and series (TMDB),
-     *     artists, albums and labels (`MusicBrainz`; artists and albums from
-     *     Deezer when it is a music catalog too); the relevance does not apply and
-     *     people are left out.
+     *     artists and albums from music's priority 1 (`MusicBrainz` or Deezer;
+     *     priority 2 when it fails) and labels from `MusicBrainz`; the relevance
+     *     does not apply and people are left out.
      */
     get: operations['search']
     put?: never
@@ -3376,6 +3380,13 @@ export interface components {
        *     set up completely).
        */
       requestable: boolean
+      /**
+       * @description Whether "Show all" can list albums beyond those `inDefaultView`:
+       *     `false` for Deezer's albums (`fallback` set, or Deezer's view) and
+       *     where music runs on Deezer alone (the page has every album it can
+       *     get and shows those the relevance admits).
+       */
+      showAll: boolean
     }
     /**
      * @description One thing that needs an admin. `kind` says which of the optional
@@ -4064,7 +4075,7 @@ export interface components {
      * @description Why an album or artist page shows Deezer's data under its MBID.
      * @enum {string}
      */
-    FallbackDto: 'musicbrainzUnreachable'
+    FallbackDto: 'musicbrainzUnreachable' | 'deezerFirst'
     /** @description A follow of the logged-in member. Carries no other member's data. */
     Follow: {
       /**
@@ -8252,7 +8263,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found` */
+      /** @description `discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found` (also: Deezer is the only music catalog, so there are no labels) */
       404: {
         headers: {
           [name: string]: unknown
@@ -9251,7 +9262,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `categories.source_taken` (switch instead), `categories.role_taken`, `categories.deezer_needs_musicbrainz` (Deezer is a music catalog only beside MusicBrainz) */
+      /** @description `categories.source_taken` (switch instead), `categories.role_taken` */
       409: {
         headers: {
           [name: string]: unknown
@@ -9334,7 +9345,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `categories.confirm_required` (a source whose removal has `effects`; nothing changed); also an `ErrorBody` with `categories.musicbrainz_needed` (music's MusicBrainz while Deezer is a music catalog: remove Deezer first) */
+      /** @description `categories.confirm_required` (a source whose removal has `effects`; nothing changed) */
       409: {
         headers: {
           [name: string]: unknown
@@ -9395,15 +9406,6 @@ export interface operations {
       }
       /** @description `categories.not_found`, `categories.role_not_found` */
       404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorBody']
-        }
-      }
-      /** @description `categories.deezer_not_default` (Deezer searches beside MusicBrainz, which stays the default) */
-      409: {
         headers: {
           [name: string]: unknown
         }
@@ -10194,7 +10196,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `requests.not_entitled`, `follows.not_followable` (only series, artists and labels), `requests.no_tvdb_id` */
+      /** @description `requests.not_entitled`, `follows.not_followable` (only series, artists and labels; no labels with Deezer as the only music catalog), `requests.no_tvdb_id` */
       422: {
         headers: {
           [name: string]: unknown
@@ -14019,15 +14021,6 @@ export interface operations {
       }
       /** @description `services.not_found` */
       404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorBody']
-        }
-      }
-      /** @description `services.musicbrainz_needed` (the music category's MusicBrainz while Deezer is a music catalog: remove that first) */
-      409: {
         headers: {
           [name: string]: unknown
         }

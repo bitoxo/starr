@@ -608,6 +608,63 @@ pub(crate) fn title_id_of(r: &RequestRecord) -> Option<String> {
     }
 }
 
+/// Where a category's titles are read from to be recorded: its default
+/// catalog; for music the [`super::music::MusicRecords`] (`MusicBrainz`,
+/// for lookups only where music runs on Deezer alone).
+enum TitleSource {
+    Music(super::music::MusicRecords),
+    Default {
+        catalog: starr_worker::catalog::AnyCatalog,
+        role: starr_db::categories::ServiceRole,
+    },
+}
+
+impl TitleSource {
+    async fn of(state: &AppState, category: Category) -> Result<Self, ApiError> {
+        if category == Category::Music {
+            return Ok(Self::Music(super::music::music_records(state).await?));
+        }
+        let role = state
+            .db
+            .default_catalog(category)
+            .await?
+            .ok_or(ApiError::Conflict("requests.category_not_ready"))?;
+        let catalog = open_catalog(state, role.service_instance_id).await?;
+        Ok(Self::Default { catalog, role })
+    }
+
+    fn catalog(&self) -> &starr_worker::catalog::AnyCatalog {
+        match self {
+            Self::Music(records) => &records.catalog,
+            Self::Default { catalog, .. } => catalog,
+        }
+    }
+
+    fn role(&self) -> &starr_db::categories::ServiceRole {
+        match self {
+            Self::Music(records) => &records.role,
+            Self::Default { role, .. } => role,
+        }
+    }
+
+    /// Music on Deezer alone: `MusicBrainz` by lookup and browse only.
+    fn lookups_only(&self) -> bool {
+        matches!(self, Self::Music(records) if records.lookups_only)
+    }
+
+    fn provenance(&self, now: DateTime<Utc>) -> Provenance<'_> {
+        match self {
+            Self::Music(records) => records.provenance(now),
+            Self::Default { role, .. } => Provenance {
+                adapter_type: &role.adapter_type,
+                instance_id: Some(role.service_instance_id),
+                fetched_at: now,
+                expires_at: now + METADATA_TTL,
+            },
+        }
+    }
+}
+
 /// Read `title` from the category's catalog, record it (with its seasons)
 /// as `record` says and return both.
 pub(crate) async fn record_title(
@@ -617,17 +674,16 @@ pub(crate) async fn record_title(
     record: Record,
 ) -> Result<(CatalogDetails, CatalogItem), ApiError> {
     let kind = title.kind;
-    let role = state
-        .db
-        .default_catalog(category)
-        .await?
-        .ok_or(ApiError::Conflict("requests.category_not_ready"))?;
-    let catalog = open_catalog(state, role.service_instance_id).await?;
+    let source = TitleSource::of(state, category).await?;
+    let catalog = source.catalog();
     let language = state.db.content_language_for(kind).await?;
     // An artist (a follow) is recorded without its albums: the artist
-    // page's default view is the cheapest read, and usually cached.
-    let details = if kind == MediaKind::Artist {
-        let relevance = super::music::music_relevance(&role);
+    // page's default view is the cheapest read, and usually cached; where
+    // music runs on Deezer alone, the artist by lookup.
+    let details = if kind == MediaKind::Artist && source.lookups_only() {
+        catalog.artist_alone(title, language).await
+    } else if kind == MediaKind::Artist {
+        let relevance = super::music::music_relevance(source.role());
         catalog
             .artist(
                 title,
@@ -658,16 +714,7 @@ pub(crate) async fn record_title(
     }
     let item = state
         .db
-        .upsert_catalog_item(
-            &details,
-            &Provenance {
-                adapter_type: &role.adapter_type,
-                instance_id: role.service_instance_id,
-                fetched_at: now,
-                expires_at: now + METADATA_TTL,
-            },
-            now,
-        )
+        .upsert_catalog_item(&details, &source.provenance(now), now)
         .await?;
     Ok((details, item))
 }

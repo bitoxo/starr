@@ -59,9 +59,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use starr_core::catalog::{
-    Catalog, CatalogDetails, CatalogEntry, CatalogRef, ExternalId, MediaKind, Relevance,
+    Catalog, CatalogDetails, CatalogEntry, CatalogRef, Child, ExternalId, MediaKind, Relevance,
 };
-use starr_core::categories::is_private;
+use starr_core::categories::{RoleKind, is_private};
 use starr_core::follows;
 use starr_core::jobs::{Expectation, ItemOutcome, JobKind, Report, ReportItem, Trigger};
 use starr_core::members::{Category, MemberStatus, RequestMode};
@@ -75,7 +75,7 @@ use starr_db::requests::{
 use starr_db::{Database, DbError};
 use uuid::Uuid;
 
-use crate::catalog::{CatalogOpenError, Discography, DiscographyRead};
+use crate::catalog::{AnyCatalog, CatalogOpenError, Discography, DiscographyRead};
 use crate::handlers::SystemJobs;
 use crate::{JobContext, JobError};
 
@@ -102,8 +102,16 @@ const CODE_DATABASE: &str = "database";
 /// What a category needs for follows: switched on, a default catalog and a
 /// complete source.
 struct Ready {
-    catalog_instance: i64,
+    /// Where titles are read from.
+    metadata: Metadata,
+    /// The adapter type of what `metadata` reads (recorded as the facts'
+    /// source).
     catalog_adapter: String,
+    /// Music with Deezer as its only catalog: artists are read from
+    /// `MusicBrainz` by lookup and browse only
+    /// ([`crate::catalog::CatalogAccess::musicbrainz_lookups`]); labels
+    /// are not followed.
+    lookups_only: bool,
     /// The catalog's relevance; for music, the release types a follow
     /// asks for (default album and EP).
     relevance: Relevance,
@@ -154,12 +162,43 @@ async fn ready(db: &Database, category: Category) -> Result<Option<Ready>, DbErr
         }
         _ => Relevance::default(),
     };
+    // Deezer as music's priority 1: follows read MusicBrainz all the same
+    // (requests take MBIDs), the music catalog when it is one, else by
+    // lookups (Deezer alone).
+    let musicbrainz = starr_adapter_musicbrainz::DESCRIPTOR.type_id;
+    let deezer_first = catalog.adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id;
+    let (metadata, lookups_only) = if deezer_first {
+        let role = db
+            .list_roles(Some(Category::Music))
+            .await?
+            .into_iter()
+            .find(|r| r.kind == RoleKind::Catalog && r.adapter_type == musicbrainz);
+        if let Some(role) = role {
+            (Metadata::Catalog(role.service_instance_id), false)
+        } else {
+            let service = db
+                .list_services()
+                .await?
+                .into_iter()
+                .find(|s| s.adapter_type == musicbrainz)
+                .map(|s| s.id);
+            (Metadata::Lookups(service), true)
+        }
+    } else {
+        (Metadata::Catalog(catalog.service_instance_id), false)
+    };
+    let catalog_adapter = if deezer_first {
+        musicbrainz.to_owned()
+    } else {
+        catalog.adapter_type
+    };
     Ok(Some(Ready {
         cap: catalog
             .follow_cap_per_week
             .unwrap_or(follows::DEFAULT_CAP_PER_WEEK),
-        catalog_instance: catalog.service_instance_id,
-        catalog_adapter: catalog.adapter_type,
+        metadata,
+        catalog_adapter,
+        lookups_only,
         relevance,
         source,
     }))
@@ -869,6 +908,26 @@ async fn scene_wanted(db: &Database, follow: &FollowRecord, uuid: Uuid) -> Resul
         .is_none_or(|f| wanted(f, &TitlePresence::NoService)))
 }
 
+/// Where a follow check reads titles from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Metadata {
+    /// The catalog of this service instance (the category's default, or
+    /// music's `MusicBrainz` when Deezer is priority 1).
+    Catalog(i64),
+    /// `MusicBrainz` by lookups: the `MusicBrainz` service named, or the
+    /// built-in public client.
+    Lookups(Option<i64>),
+}
+
+impl Metadata {
+    fn instance(self) -> Option<i64> {
+        match self {
+            Self::Catalog(id) => Some(id),
+            Self::Lookups(id) => id,
+        }
+    }
+}
+
 /// A scene from a performer's or studio's list as catalog details to
 /// record (the list carries every field a scene page shows).
 fn scene_details(scene: &CatalogEntry, uuid: Uuid) -> CatalogDetails {
@@ -888,7 +947,7 @@ fn provenance(ready: &Ready) -> Provenance<'_> {
     let now = Utc::now();
     Provenance {
         adapter_type: &ready.catalog_adapter,
-        instance_id: ready.catalog_instance,
+        instance_id: ready.metadata.instance(),
         fetched_at: now,
         expires_at: now + METADATA_TTL,
     }
@@ -984,7 +1043,20 @@ async fn read_title(
     ready: &Ready,
     reference: &CatalogRef,
 ) -> Result<Result<CatalogDetails, Outcome>, JobError> {
-    let catalog = match jobs.catalog(&ctx.db, ready.catalog_instance).await {
+    if ready.lookups_only && reference.kind == MediaKind::Label {
+        return Ok(Err(Outcome::Skipped {
+            code: CODE_CATEGORY_NOT_READY,
+            detail: "labels are MusicBrainz's: music runs on Deezer alone".to_owned(),
+        }));
+    }
+    let opened = match ready.metadata {
+        Metadata::Lookups(_) => jobs
+            .musicbrainz_lookups(&ctx.db)
+            .await
+            .map(|lookups| AnyCatalog::MusicBrainz(lookups.catalog)),
+        Metadata::Catalog(id) => jobs.catalog(&ctx.db, id).await,
+    };
+    let catalog = match opened {
         Ok(catalog) => catalog,
         Err(CatalogOpenError::Db(err)) => return Err(err.into()),
         Err(CatalogOpenError::Unavailable { code, detail }) => {
@@ -1002,7 +1074,19 @@ async fn read_title(
     // An artist: only the albums of the category's release types, the
     // artist page's default view (and its cache entry).
     let read = async {
-        if reference.kind == MediaKind::Artist {
+        if reference.kind == MediaKind::Artist && ready.lookups_only {
+            // Lookups and browse only: the whole discography, then the
+            // albums the relevance admits.
+            catalog
+                .artist(
+                    reference,
+                    Discography::All,
+                    DiscographyRead::FreshOnly,
+                    language,
+                )
+                .await
+                .map(|details| admitted_albums(details, &ready.relevance))
+        } else if reference.kind == MediaKind::Artist {
             catalog
                 .artist(
                     reference,
@@ -1023,6 +1107,21 @@ async fn read_title(
         code: err.code(),
         detail: err.to_string(),
     }))
+}
+
+/// `details` with only the albums `relevance` admits (its release types),
+/// as the default view lists them.
+fn admitted_albums(mut details: CatalogDetails, relevance: &Relevance) -> CatalogDetails {
+    details.children.retain(|child| match child {
+        Child::Album(album) => {
+            let (primary, secondary) = album.album.as_ref().map_or((None, &[][..]), |a| {
+                (a.primary_type, a.secondary_types.as_slice())
+            });
+            relevance.admits_album(primary, secondary)
+        }
+        Child::Season(_) | Child::Scene(_) => true,
+    });
+    details
 }
 
 /// Whether the member wants unit `f`: not asked for by them, not available.
