@@ -81,6 +81,19 @@ describe('Search', () => {
     )
     unmount()
 
+    // A Deezer result MusicBrainz knows comes with its MBID, still with Deezer's cover.
+    serve([
+      ...RESULTS,
+      {
+        ...card('album', '00000000-0000-4000-8000-000000009000', 'Harbor Songs (mapped)', 1997),
+        poster: 'deezer:cover:00112233445566778899aabbccddeeff',
+      },
+    ])
+    const mapped = renderAt('/search?q=harbor')
+    await screen.findByRole('button', { name: /Harbor Songs \(mapped\)/ })
+    expect(screen.getByText(/Results from Deezer/)).toBeTruthy()
+    mapped.unmount()
+
     serve()
     renderAt('/search?q=harbor')
     await screen.findByRole('button', { name: /Harbor Lights/ })

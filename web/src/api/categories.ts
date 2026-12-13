@@ -328,6 +328,11 @@ export function isDeezerId(id: string): boolean {
   return /^deezer:[1-9][0-9]*$/.test(id)
 }
 
+/** The Deezer page of a Deezer title id (`deezer:<id>`), as MusicBrainz links it; `null` else. */
+export function deezerPage(kind: 'album' | 'artist', id: string): string | null {
+  return isDeezerId(id) ? `https://www.deezer.com/${kind}/${id.slice('deezer:'.length)}` : null
+}
+
 /**
  * URL of podcast artwork (Apple's artwork reference) through Starr's proxy; the browser never
  * contacts Apple.

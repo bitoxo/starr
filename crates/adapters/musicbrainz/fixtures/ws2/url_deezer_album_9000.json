@@ -1,0 +1,34 @@
+{
+  "id": "3f2a7c4e-0000-4000-8000-000000009000",
+  "resource": "https://www.deezer.com/album/9000",
+  "relations": [
+    {
+      "type": "free streaming",
+      "type-id": "08445ccf-7b99-4438-9f9a-fb9ac18099ee",
+      "direction": "backward",
+      "target-type": "release",
+      "ended": false,
+      "begin": null,
+      "end": null,
+      "attributes": [],
+      "attribute-values": {},
+      "attribute-ids": {},
+      "source-credit": "",
+      "target-credit": "",
+      "release": {
+        "id": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29",
+        "title": "OK Computer",
+        "disambiguation": "",
+        "quality": "normal",
+        "status": "Official",
+        "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+        "packaging": null,
+        "packaging-id": null,
+        "date": "1997-05-21",
+        "country": "GB",
+        "barcode": "0724385522925",
+        "text-representation": {"language": "eng", "script": "Latn"}
+      }
+    }
+  ]
+}

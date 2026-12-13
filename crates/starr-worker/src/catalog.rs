@@ -268,6 +268,19 @@ impl AnyCatalog {
             (_, Discography::Relevant(_) | Discography::All) => self.details(item, language).await,
         }
     }
+
+    /// Artist `item` alone, without a discography (`MusicBrainz`: one
+    /// lookup, no search); other catalogs answer with their details.
+    pub async fn artist_alone(
+        &self,
+        item: &CatalogRef,
+        language: &str,
+    ) -> Result<CatalogDetails, AdapterError> {
+        match self {
+            Self::MusicBrainz(c) => c.artist_alone(item).await,
+            _ => self.details(item, language).await,
+        }
+    }
 }
 
 /// Longest an artist page waits for its `ListenBrainz` listens, counted

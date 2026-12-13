@@ -1185,6 +1185,8 @@ pub async fn search(
     // both its searches failed).
     unavailable.sort_by_key(|c| Category::ALL.iter().position(|a| a == c));
     unavailable.dedup();
+    // Deezer titles MusicBrainz is known to have behave as MusicBrainz's.
+    super::deezer_mapping::swap_in_mbids(&state.db, &mut found.items).await?;
     Ok(Json(SearchPage {
         items: cards(&state, member_id, found.items, &names).await?,
         next: found.next,

@@ -1135,3 +1135,74 @@ describe('DetailView: motion (A2)', () => {
     expect(clickPoster()?.style.getPropertyValue('view-transition-name')).toBe('')
   })
 })
+
+describe('DetailView: Deezer titles', () => {
+  const DEEZER_ALBUM: AlbumDetails = {
+    ...ALBUM,
+    id: 'deezer:9000',
+    artistId: 'deezer:399',
+    cover: null,
+    label: 'Placeholder Records',
+    labelId: null,
+    tracklistRelease: null,
+    genres: [],
+    attributions: [],
+    requestable: false,
+    musicbrainzMatch: 'notFound',
+    musicbrainzId: null,
+  }
+
+  /** Albums by id; everything else as `serve` answers it. */
+  function serveAlbums(byId: Record<string, AlbumDetails>) {
+    serve({})
+    const base = api.GET.getMockImplementation()!
+    api.GET.mockImplementation((path: string, init?: { params?: { path?: { id?: string } } }) => {
+      const album = path === '/api/v1/albums/{id}' && byId[init?.params?.path?.id ?? '']
+      return album ? Promise.resolve(ok(album)) : base(path, init)
+    })
+  }
+
+  it('opens a Deezer album MusicBrainz knows as the MusicBrainz album, in place', async () => {
+    serveAlbums({
+      'deezer:9000': { ...DEEZER_ALBUM, musicbrainzMatch: 'found', musicbrainzId: OK_COMPUTER },
+      [OK_COMPUTER]: ALBUM,
+    })
+    host(`/?title=album-deezer:9000`)
+    await waitFor(() => expect(location).toBe(`?title=album-${OK_COMPUTER}`))
+    const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
+    expect(within(dialog).getByRole('button', { name: 'Request album' })).toBeTruthy()
+  })
+
+  it('says when MusicBrainz lacks a Deezer album, links to adding it, offers no request', async () => {
+    serveAlbums({ 'deezer:9000': DEEZER_ALBUM })
+    host(`/?title=album-deezer:9000`)
+    const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
+    expect(
+      within(dialog).getByText(/Lidarr can only fetch albums that exist in MusicBrainz/),
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByRole('link', { name: 'Add it to MusicBrainz' }).getAttribute('href'),
+    ).toBe('https://musicbrainz.org/release/add')
+    expect(
+      within(dialog)
+        .getByRole('link', { name: 'Import it from Deezer with Harmony' })
+        .getAttribute('href'),
+    ).toBe(
+      'https://harmony.pulsewidth.org.uk/release?url=https%3A%2F%2Fwww.deezer.com%2Falbum%2F9000',
+    )
+    expect(within(dialog).queryByRole('button', { name: 'Request album' })).toBeNull()
+    expect(location).toBe('?title=album-deezer:9000')
+  })
+
+  it('says when MusicBrainz could not be asked, without links', async () => {
+    serveAlbums({ 'deezer:9000': { ...DEEZER_ALBUM, musicbrainzMatch: 'unknown' } })
+    host(`/?title=album-deezer:9000`)
+    const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
+    expect(
+      within(dialog).getByText(
+        /MusicBrainz can’t be reached right now|MusicBrainz can't be reached right now/,
+      ),
+    ).toBeTruthy()
+    expect(within(dialog).queryByRole('link', { name: 'Add it to MusicBrainz' })).toBeNull()
+  })
+})

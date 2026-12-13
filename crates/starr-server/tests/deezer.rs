@@ -22,7 +22,7 @@ use starr_adapter_tmdb::images::ImageCdn;
 use starr_server::{ImageProxy, app};
 use starr_worker::image_cache::ImageCache;
 use url::Url;
-use wiremock::matchers::{header, path, query_param};
+use wiremock::matchers::{header, path, query_param, query_param_contains};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const MD5: &str = "00112233445566778899aabbccddeeff";
@@ -732,4 +732,502 @@ async fn deezer_covers_need_deezer() {
         .await;
     assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
     assert!(cdn.received_requests().await.unwrap().is_empty());
+}
+
+// --- Mapping Deezer titles to MusicBrainz ----------------------------------
+
+const OK_COMPUTER: &str = "b1392450-e666-3926-a536-22c65f834433";
+const OK_COMPUTER_RELEASE: &str = "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29";
+const RADIOHEAD: &str = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+/// A made-up release group crediting Radiohead alone.
+const SOLO: &str = "2d6b4ba0-0000-4000-8000-0000000000a1";
+
+fn mb_ok(name: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_string(common::music::fixture(name))
+}
+
+/// `MusicBrainz` knows no Deezer URL (a 404 for one, an empty list for
+/// several) and no barcode, unless a test mounts more.
+async fn mb_knows_nothing(mb: &MockServer) {
+    Mock::given(path("/ws/2/url"))
+        .respond_with(ResponseTemplate::new(404).set_body_string(r#"{"error":"Not Found"}"#))
+        .with_priority(9)
+        .mount(mb)
+        .await;
+    Mock::given(path("/ws/2/release"))
+        .and(query_param_contains("query", "barcode:"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "count": 0, "offset": 0, "releases": [] })),
+        )
+        .with_priority(9)
+        .mount(mb)
+        .await;
+}
+
+/// The URL lookup naming `resource` answers `answer`.
+async fn mb_url(mb: &MockServer, resource: &str, answer: ResponseTemplate) {
+    Mock::given(path("/ws/2/url"))
+        .and(query_param("resource", resource))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .respond_with(answer)
+        .with_priority(1)
+        .mount(mb)
+        .await;
+}
+
+/// OK Computer's release names its release group.
+async fn mb_release_group_of(mb: &MockServer) {
+    Mock::given(path(format!("/ws/2/release/{OK_COMPUTER_RELEASE}")))
+        .and(query_param("inc", "release-groups"))
+        .respond_with(mb_ok("ws2/release_ok_computer_release_group.json"))
+        .with_priority(1)
+        .mount(mb)
+        .await;
+}
+
+/// A Deezer album answered inline (placeholders), Radiohead (399) its
+/// only main artist.
+async fn deezer_album(deezer: &MockServer, id: u64, upc: &str, released: &str) {
+    Mock::given(path(format!("/album/{id}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": id, "title": format!("Placeholder Album {id}"), "upc": upc,
+            "release_date": released, "record_type": "album", "nb_tracks": 1,
+            "md5_image": MD5,
+            "contributors": [{ "id": 399, "name": "Radiohead", "role": "Main" }],
+            "artist": { "id": 399, "name": "Radiohead" },
+            "tracks": { "data": [{ "title": "Track One", "duration": 100 }] },
+        })))
+        .with_priority(1)
+        .mount(deezer)
+        .await;
+}
+
+async fn mb_requests(m: &Music, prefix: &str) -> usize {
+    paths(&m.mb)
+        .await
+        .iter()
+        .filter(|p| p.starts_with(prefix))
+        .count()
+}
+
+type MappingRow = (String, i64, Option<String>, String, String, Option<String>);
+
+async fn mappings(m: &Music) -> Vec<MappingRow> {
+    sqlx::query_as(
+        "SELECT kind, deezer_id, mbid, method, checked_at, retry_after FROM deezer_mapping
+         ORDER BY kind, deezer_id",
+    )
+    .fetch_all(m.env.app.state.db.pool())
+    .await
+    .unwrap()
+}
+
+fn days_between(from: &str, to: &str) -> i64 {
+    let at = |t: &str| chrono::DateTime::parse_from_rfc3339(t).unwrap();
+    (at(to) - at(from)).num_days()
+}
+
+/// An album `MusicBrainz` links to its Deezer page opens as its release
+/// group: the answer names the MBID, the mapping is stored (only the
+/// IDs), and the next open reads it instead of asking again. Search then
+/// shows the album under its MBID with its status, as a `MusicBrainz` card.
+#[tokio::test]
+async fn an_album_musicbrainz_links_opens_as_its_release_group() {
+    let (m, _deezer, id) = both().await;
+    mb_knows_nothing(&m.mb).await;
+    mb_url(
+        &m.mb,
+        "https://www.deezer.com/album/9000",
+        mb_ok("ws2/url_deezer_album_9000.json"),
+    )
+    .await;
+    mb_release_group_of(&m.mb).await;
+
+    let res = m.mia(get("/api/v1/albums/deezer:9000")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["musicbrainzMatch"], "found");
+    assert_eq!(res.body["musicbrainzId"], OK_COMPUTER);
+    assert_eq!(res.body["requestable"], false);
+    let rows = mappings(&m).await;
+    // OK Computer credits two artists in MusicBrainz: no artist by credit.
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let (kind, deezer_id, mbid, method, _, retry) = &rows[0];
+    assert_eq!(
+        (
+            kind.as_str(),
+            *deezer_id,
+            mbid.as_deref(),
+            method.as_str(),
+            retry
+        ),
+        ("album", 9000, Some(OK_COMPUTER), "url", &None)
+    );
+    // No barcode search once the URL answered.
+    assert_eq!(mb_requests(&m, "/ws/2/release?").await, 0);
+    assert!(
+        !paths(&m.mb).await.iter().any(|p| p == "/ws/2/release"),
+        "barcode searched"
+    );
+
+    // Stored: no lookup again.
+    let urls = mb_requests(&m, "/ws/2/url").await;
+    let res = m.mia(get("/api/v1/albums/deezer:9000")).await;
+    assert_eq!(res.body["musicbrainzId"], OK_COMPUTER);
+    assert_eq!(mb_requests(&m, "/ws/2/url").await, urls);
+
+    // Search swaps in the MBID: a MusicBrainz card with Deezer's cover.
+    let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let album = res.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["title"] == "OK Computer")
+        .unwrap();
+    assert_eq!(album["id"], OK_COMPUTER);
+    assert_eq!(album["poster"], format!("deezer:cover:{MD5}"));
+    assert_eq!(album["status"], "new");
+    // Nothing of Deezer's content was kept.
+    assert_eq!(deezer_rows(&m, id).await, 0);
+}
+
+/// Without a URL relation, the barcode Deezer lists (read live) finds the
+/// release group in one search; the artist credited alone on both sides
+/// maps the Deezer artist as well.
+#[tokio::test]
+async fn an_album_is_found_by_its_barcode_and_maps_its_sole_artist() {
+    let (m, deezer, _) = both().await;
+    mb_knows_nothing(&m.mb).await;
+    deezer_album(&deezer, 9100, "0724385522925", "1997-05-21").await;
+    Mock::given(path("/ws/2/release"))
+        .and(query_param(
+            "query",
+            "barcode:0724385522925 OR barcode:724385522925",
+        ))
+        .respond_with(mb_ok("ws2/search_release_barcode.json"))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    // The release group credits Radiohead alone here.
+    Mock::given(path(format!("/ws/2/release-group/{OK_COMPUTER}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": OK_COMPUTER, "title": "OK Computer", "primary-type": "Album",
+            "first-release-date": "1997-05-21",
+            "artist-credit": [{ "name": "Radiohead", "joinphrase": "",
+                "artist": { "id": RADIOHEAD, "name": "Radiohead" } }],
+            "releases": [],
+        })))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+
+    let res = m.mia(get("/api/v1/albums/deezer:9100")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["musicbrainzMatch"], "found");
+    assert_eq!(res.body["musicbrainzId"], OK_COMPUTER);
+    let rows: Vec<(String, i64, Option<String>, String)> = mappings(&m)
+        .await
+        .into_iter()
+        .map(|(k, i, mb, method, _, _)| (k, i, mb, method))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                "album".to_owned(),
+                9100,
+                Some(OK_COMPUTER.to_owned()),
+                "barcode".to_owned()
+            ),
+            (
+                "artist".to_owned(),
+                399,
+                Some(RADIOHEAD.to_owned()),
+                "credit".to_owned()
+            ),
+        ]
+    );
+    // The artist opens as MusicBrainz's from now on, without a lookup.
+    let urls = mb_requests(&m, "/ws/2/url").await;
+    let res = m.mia(get("/api/v1/artists/deezer:399")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["musicbrainzMatch"], "found");
+    assert_eq!(res.body["musicbrainzId"], RADIOHEAD);
+    assert_eq!(mb_requests(&m, "/ws/2/url").await, urls);
+}
+
+/// A barcode several release groups carry maps nothing (no guessing).
+#[tokio::test]
+async fn a_barcode_of_several_release_groups_maps_nothing() {
+    let (m, deezer, _) = both().await;
+    mb_knows_nothing(&m.mb).await;
+    deezer_album(&deezer, 9101, "0000000000017", "1997-05-21").await;
+    Mock::given(path("/ws/2/release"))
+        .and(query_param_contains("query", "barcode:0000000000017"))
+        .respond_with(mb_ok("ws2/search_release_barcode.json"))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    let res = m.mia(get("/api/v1/albums/deezer:9101")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["musicbrainzMatch"], "notFound");
+    assert_eq!(res.body["musicbrainzId"], Value::Null);
+}
+
+/// An album `MusicBrainz` does not know: "not found", stored with a time
+/// to try again (a day for a new album, two weeks for an old one), and
+/// not asked again before that.
+#[tokio::test]
+async fn an_album_musicbrainz_does_not_know_is_tried_again_later() {
+    let (m, deezer, id) = both().await;
+    mb_knows_nothing(&m.mb).await;
+    let today = m.env.app.clock.now().date_naive();
+    let recent = (today - chrono::TimeDelta::days(10)).to_string();
+    deezer_album(&deezer, 9200, "0000000000031", &recent).await;
+    deezer_album(&deezer, 9201, "0000000000048", "1997-05-21").await;
+    for album in [9200, 9201] {
+        let res = m.mia(get(&format!("/api/v1/albums/deezer:{album}"))).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert_eq!(res.body["musicbrainzMatch"], "notFound");
+        assert_eq!(res.body["requestable"], false);
+    }
+    let rows = mappings(&m).await;
+    let retry: Vec<(i64, Option<&str>, &str, i64)> = rows
+        .iter()
+        .map(|(_, i, mb, method, at, retry)| {
+            (
+                *i,
+                mb.as_deref(),
+                method.as_str(),
+                days_between(at, retry.as_deref().unwrap()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        retry,
+        [(9200, None, "barcode", 1), (9201, None, "barcode", 14)]
+    );
+    // Asked once each: the URL lookup and the barcode search.
+    let asked = paths(&m.mb).await.len();
+    assert_eq!(mb_requests(&m, "/ws/2/url").await, 2);
+    let res = m.mia(get("/api/v1/albums/deezer:9201")).await;
+    assert_eq!(res.body["musicbrainzMatch"], "notFound");
+    assert_eq!(paths(&m.mb).await.len(), asked);
+    // The search keeps it a Deezer card.
+    assert_eq!(deezer_rows(&m, id).await, 0);
+}
+
+/// `MusicBrainz` failing (lookup and search refused) leaves the mapping
+/// unknown: nothing is stored, the next open asks again.
+#[tokio::test]
+async fn an_unreachable_musicbrainz_leaves_the_mapping_unknown() {
+    let (m, _deezer, _) = both().await;
+    Mock::given(path("/ws/2/url"))
+        .respond_with(ResponseTemplate::new(500))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    Mock::given(path("/ws/2/release"))
+        .and(query_param_contains("query", "barcode:"))
+        .respond_with(ResponseTemplate::new(500))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    let res = m.mia(get("/api/v1/albums/deezer:9000")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["musicbrainzMatch"], "unknown");
+    assert_eq!(res.body["musicbrainzId"], Value::Null);
+    assert_eq!(mappings(&m).await.len(), 0);
+}
+
+/// An artist: by their own URL relation, in the same lookup as their
+/// albums' pages.
+#[tokio::test]
+async fn an_artist_musicbrainz_links_opens_as_that_artist() {
+    let (m, _deezer, _) = both().await;
+    mb_knows_nothing(&m.mb).await;
+    mb_url(
+        &m.mb,
+        "https://www.deezer.com/artist/399",
+        mb_ok("ws2/url_deezer_batch.json"),
+    )
+    .await;
+    let res = m.mia(get("/api/v1/artists/deezer:399")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["musicbrainzMatch"], "found");
+    assert_eq!(res.body["musicbrainzId"], RADIOHEAD);
+    // One lookup with the artist's page and their albums' pages.
+    let requests = m.mb.received_requests().await.unwrap();
+    let lookup: Vec<&wiremock::Request> = requests
+        .iter()
+        .filter(|r| r.url.path() == "/ws/2/url")
+        .collect();
+    assert_eq!(lookup.len(), 1);
+    let resources: Vec<String> = lookup[0]
+        .url
+        .query_pairs()
+        .filter(|(k, _)| k == "resource")
+        .map(|(_, v)| v.into_owned())
+        .collect();
+    assert_eq!(
+        resources,
+        [
+            "https://www.deezer.com/artist/399",
+            "https://www.deezer.com/album/9002",
+            "https://www.deezer.com/album/9001",
+            "https://www.deezer.com/album/9000",
+        ]
+    );
+    let rows = mappings(&m).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].3, "url");
+}
+
+/// Without their own URL relation, an artist maps by an album of theirs
+/// that `MusicBrainz` links, when both sides credit the artist alone; the
+/// album is stored on the way. Otherwise "not found" for two weeks, and
+/// the albums the view lists that are mapped carry their MBIDs.
+#[tokio::test]
+async fn an_artist_maps_by_the_sole_credit_of_a_linked_album() {
+    let (m, deezer, _) = both().await;
+    mb_knows_nothing(&m.mb).await;
+    deezer_album(&deezer, 9000, "0000000000000", "1997-05-21").await;
+    Mock::given(path("/ws/2/url"))
+        .and(query_param("resource", "https://www.deezer.com/artist/399"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "url-count": 1, "url-offset": 0,
+            "urls": [{ "resource": "https://www.deezer.com/album/9000",
+                "relations": [{ "target-type": "release_group",
+                    "release_group": { "id": SOLO } }] }],
+        })))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    Mock::given(path(format!("/ws/2/release-group/{SOLO}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": SOLO, "title": "Placeholder Album A", "primary-type": "Album",
+            "artist-credit": [{ "name": "Radiohead", "joinphrase": "",
+                "artist": { "id": RADIOHEAD, "name": "Radiohead" } }],
+            "releases": [],
+        })))
+        .mount(&m.mb)
+        .await;
+    let res = m.mia(get("/api/v1/artists/deezer:399")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["musicbrainzMatch"], "found");
+    assert_eq!(res.body["musicbrainzId"], RADIOHEAD);
+    let rows: Vec<(String, i64, Option<String>, String)> = mappings(&m)
+        .await
+        .into_iter()
+        .map(|(k, i, mb, method, _, _)| (k, i, mb, method))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                "album".to_owned(),
+                9000,
+                Some(SOLO.to_owned()),
+                "url".to_owned()
+            ),
+            (
+                "artist".to_owned(),
+                399,
+                Some(RADIOHEAD.to_owned()),
+                "credit".to_owned()
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_artist_musicbrainz_does_not_know_lists_their_mapped_albums_by_mbid() {
+    let (m, _deezer, _) = both().await;
+    mb_knows_nothing(&m.mb).await;
+    // OK Computer is known from an earlier open.
+    m.env
+        .app
+        .state
+        .db
+        .record_deezer_mapping(
+            starr_db::deezer::DeezerKind::Album,
+            9000,
+            &starr_db::deezer::DeezerMapping::found(
+                uuid::Uuid::parse_str(OK_COMPUTER).unwrap(),
+                starr_db::deezer::MappingMethod::Url,
+                m.env.app.clock.now(),
+            ),
+        )
+        .await
+        .unwrap();
+    let res = m.mia(get("/api/v1/artists/deezer:399")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    // OK Computer credits two artists in MusicBrainz: no credit.
+    assert_eq!(res.body["musicbrainzMatch"], "notFound");
+    let ids: Vec<&str> = res.body["albums"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["deezer:9002", "deezer:9001", OK_COMPUTER]);
+    let rows = mappings(&m).await;
+    let artist = rows.iter().find(|r| r.0 == "artist").unwrap();
+    assert_eq!(artist.2, None);
+    assert_eq!(artist.3, "credit");
+    assert_eq!(days_between(&artist.4, artist.5.as_deref().unwrap()), 14);
+}
+
+/// Two Deezer editions mapped to one release group show as one card, where
+/// the first appears.
+#[tokio::test]
+async fn two_deezer_editions_of_one_release_group_show_once_in_search() {
+    let (m, _deezer, _) = both().await;
+    for album in [9000, 9001] {
+        m.env
+            .app
+            .state
+            .db
+            .record_deezer_mapping(
+                starr_db::deezer::DeezerKind::Album,
+                album,
+                &starr_db::deezer::DeezerMapping::found(
+                    uuid::Uuid::parse_str(OK_COMPUTER).unwrap(),
+                    starr_db::deezer::MappingMethod::Url,
+                    m.env.app.clock.now(),
+                ),
+            )
+            .await
+            .unwrap();
+    }
+    let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let albums: Vec<(String, String)> = summary(&res)
+        .into_iter()
+        .filter(|(k, _, _)| k == "album")
+        .map(|(_, i, t)| (i, t))
+        .collect();
+    assert_eq!(
+        albums,
+        [(
+            OK_COMPUTER.to_owned(),
+            "OK Computer OKNOTOK 1997 2017".to_owned()
+        )]
+    );
+}
+
+/// An artist whose URL lookup fails stays unknown: nothing is stored.
+#[tokio::test]
+async fn an_artist_stays_unknown_while_musicbrainz_fails() {
+    let (m, _deezer, _) = both().await;
+    Mock::given(path("/ws/2/url"))
+        .respond_with(ResponseTemplate::new(500))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    let res = m.mia(get("/api/v1/artists/deezer:399")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["musicbrainzMatch"], "unknown");
+    assert_eq!(mappings(&m).await.len(), 0);
 }

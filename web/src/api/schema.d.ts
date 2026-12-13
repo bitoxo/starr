@@ -3294,6 +3294,12 @@ export interface components {
       /** @description That label's MBID, for the label view (`/api/v1/labels/{id}`). */
       labelId?: string | null
       /**
+       * @description Deezer's view only: the release-group MBID it is, whose page to
+       *     open instead.
+       */
+      musicbrainzId?: string | null
+      musicbrainzMatch?: components['schemas']['MusicBrainzMatchDto'] | null
+      /**
        * @description Available (or partly): where to listen to it (Navidrome, the music
        *     libraries of Jellyfin/Emby with a public URL).
        */
@@ -3359,6 +3365,9 @@ export interface components {
        *     one per album (`album` set).
        */
       journeys: components['schemas']['UnitJourney'][]
+      /** @description Deezer's view only: the artist MBID it is, whose page to open instead. */
+      musicbrainzId?: string | null
+      musicbrainzMatch?: components['schemas']['MusicBrainzMatchDto'] | null
       name: string
       /**
        * @description Requests can be made in the category right now (the music source is
@@ -4691,6 +4700,11 @@ export interface components {
      * @enum {string}
      */
     MinimumAvailability: 'announced' | 'inCinemas' | 'released'
+    /**
+     * @description Whether `MusicBrainz` knows a Deezer album or artist.
+     * @enum {string}
+     */
+    MusicBrainzMatchDto: 'found' | 'notFound' | 'unknown'
     /** @description The member's quota in one category and how much of it is used. */
     MyQuota: {
       category: components['schemas']['Category']
@@ -13272,7 +13286,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `catalog.unavailable`, `catalog.credentials_invalid` */
+      /** @description `catalog.unavailable`, `catalog.credentials_invalid`; `requests.musicbrainz_unreachable` (an album request whose MusicBrainz lookups failed: try again later) */
       503: {
         headers: {
           [name: string]: unknown

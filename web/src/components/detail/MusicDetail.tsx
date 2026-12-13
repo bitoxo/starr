@@ -1,9 +1,9 @@
-import { CalendarIcon, DiscIcon } from 'lucide-react'
-import { type CSSProperties, useId, useRef, useState } from 'react'
+import { CalendarIcon, DiscIcon, ExternalLinkIcon } from 'lucide-react'
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { coverImage, isDeezerId } from '@/api/categories'
+import { coverImage, deezerPage } from '@/api/categories'
 import {
   type AlbumDetails,
   type ArtistDetails,
@@ -11,6 +11,7 @@ import {
   type DiscographyAlbum,
   type LabelAlbum,
   type LabelDetails,
+  type MusicBrainzMatch,
   useAlbum,
   useArtist,
   useCreateRequest,
@@ -70,10 +71,76 @@ function GenresCredit({ attributions }: { attributions: AlbumDetails['attributio
   )
 }
 
+/**
+ * A Deezer title MusicBrainz knows opens as MusicBrainz's own page, in place of the Deezer view
+ * (same history entry): that page can be requested.
+ */
+function useOpenMapped(kind: 'album' | 'artist', mbid: string | null | undefined) {
+  const { replace } = useTitleSheet()
+  const opened = useRef<string | null>(null)
+  useEffect(() => {
+    if (!mbid || opened.current === mbid) return
+    opened.current = mbid
+    replace({ kind, id: mbid })
+  }, [kind, mbid, replace])
+}
+
+/** MusicBrainz's pages to add what it lacks (and Harmony, which imports a Deezer release). */
+const MB_ADD_RELEASE = 'https://musicbrainz.org/release/add'
+const MB_ADD_ARTIST = 'https://musicbrainz.org/artist/create'
+const HARMONY = 'https://harmony.pulsewidth.org.uk/release'
+
+/** Where a member can add a Deezer title MusicBrainz does not know (yet). */
+function AddToMusicBrainz({ kind, id }: { kind: 'album' | 'artist'; id: string }) {
+  const { t } = useTranslation('member')
+  const page = deezerPage(kind, id)
+  const links =
+    kind === 'album'
+      ? [
+          { href: MB_ADD_RELEASE, label: t('music.addRelease') },
+          ...(page
+            ? [
+                {
+                  href: `${HARMONY}?url=${encodeURIComponent(page)}`,
+                  label: t('music.importWithHarmony'),
+                },
+              ]
+            : []),
+        ]
+      : [{ href: MB_ADD_ARTIST, label: t('music.addArtist') }]
+  return (
+    <ul className="flex flex-col gap-2 border-t border-line pt-4 text-sm">
+      {links.map((link) => (
+        <li key={link.href}>
+          <a
+            href={link.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-control text-text underline decoration-text-3 underline-offset-4 hover:decoration-text"
+          >
+            <ExternalLinkIcon aria-hidden className="size-3.5 text-text-3" strokeWidth={1.75} />
+            {link.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** What a Deezer view says instead of offering a request; `null` for MusicBrainz's pages. */
+function useDeezerNote(kind: 'album' | 'artist', match: MusicBrainzMatch | null | undefined) {
+  const { t } = useTranslation('member')
+  if (match == null || match === 'found') return null
+  if (match === 'unknown') return t('music.musicBrainzUnknown')
+  return kind === 'album' ? t('music.notInMusicBrainz') : t('music.artistNotInMusicBrainz')
+}
+
 /** An album in the detail overlay: flat cover tint, tracklist first (A7). */
 export function AlbumDetail({ id }: { id: string }) {
   const album = useAlbum(id)
-  if (!album.data) {
+  const mapped = album.data?.musicbrainzId
+  useOpenMapped('album', mapped)
+  if (!album.data || mapped) {
     return <DetailLoad kind="album" error={album.error} onRetry={() => void album.refetch()} />
   }
   return <AlbumView album={album.data} />
@@ -95,17 +162,18 @@ function AlbumView({ album }: { album: AlbumDetails }) {
   const { totalSeconds } = discs(album.tracks)
   const requestable = album.requestable && canRequest(album.status, album.requestedByMe)
   const state = cardState(album)
-  const note = !album.requestable
-    ? isDeezerId(album.id)
-      ? t('music.deezerReadOnly')
-      : t('music.notRequestable')
-    : album.status === 'available' && album.openIn.length === 0
-      ? t('music.isAvailable')
-      : album.status === 'requested' && !album.requestedByMe && album.journeys.length === 0
-        ? t('title.isRequestedByOthers')
-        : requestable
-          ? t('detail.requestHint')
-          : null
+  const deezerNote = useDeezerNote('album', album.musicbrainzMatch)
+  const note =
+    deezerNote ??
+    (!album.requestable
+      ? t('music.notRequestable')
+      : album.status === 'available' && album.openIn.length === 0
+        ? t('music.isAvailable')
+        : album.status === 'requested' && !album.requestedByMe && album.journeys.length === 0
+          ? t('title.isRequestedByOthers')
+          : requestable
+            ? t('detail.requestHint')
+            : null)
 
   const artistLink = (className?: string) =>
     album.artistId ? (
@@ -260,7 +328,11 @@ function AlbumView({ album }: { album: AlbumDetails }) {
                   </Button>
                 )
               }
-            />
+            >
+              {album.musicbrainzMatch === 'notFound' && (
+                <AddToMusicBrainz kind="album" id={album.id} />
+              )}
+            </RequestCard>
             <Credit attributions={album.attributions} data="catalog" />
           </>
         }
@@ -328,8 +400,10 @@ export function ArtistDetail({ id }: { id: string }) {
   // "Show all" survives a visit to an album and back.
   const [all, setAll] = useDetailMemory(`artist:${id}:all`, false)
   const artist = useArtist(id)
+  const mapped = artist.data?.musicbrainzId
+  useOpenMapped('artist', mapped)
   const full = useArtist(id, { all: true, enabled: all })
-  if (!artist.data) {
+  if (!artist.data || mapped) {
     return <DetailLoad kind="artist" error={artist.error} onRetry={() => void artist.refetch()} />
   }
   return (
@@ -376,6 +450,7 @@ function ArtistView({
   const [picked, setPicked] = useDetailMemory<string[]>(`artist:${artist.id}:picked`, [])
   useDetailDocumentTitle(artist.name)
   const titleRef = { kind: 'artist', id: artist.id } as const
+  const deezerNote = useDeezerNote('artist', artist.musicbrainzMatch)
   const choosable = (a: DiscographyAlbum) =>
     artist.requestable && canRequest(a.status, a.requestedByMe)
   // Only what can still be chosen counts: a request may have taken some meanwhile.
@@ -464,19 +539,21 @@ function ArtistView({
               target={titleRef}
               state={state}
               note={
-                !artist.requestable
-                  ? isDeezerId(artist.id)
-                    ? t('music.deezerReadOnly')
-                    : t('music.notRequestable')
+                deezerNote ??
+                (!artist.requestable
+                  ? t('music.notRequestable')
                   : anyChoosable && selected.size === 0
                     ? t('detail.chooseAlbumsHint')
-                    : null
+                    : null)
               }
               journeyTitle={journeyTitle(artist.name, 'artist')}
               journeys={artist.journeys}
               albums={Object.fromEntries(artist.albums.map((a) => [a.id, a.title]))}
             >
               {artist.requestable && <FollowSwitch titleRef={titleRef} title={artist.name} />}
+              {artist.musicbrainzMatch === 'notFound' && (
+                <AddToMusicBrainz kind="artist" id={artist.id} />
+              )}
             </RequestCard>
             <Credit attributions={artist.attributions} data="catalog" />
           </>

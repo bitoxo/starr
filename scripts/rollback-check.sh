@@ -5,7 +5,8 @@
 # 1. Starts the current build on a fresh data dir, completes setup through the
 #    API and creates an admin, a member with a password, an invitation, podcasts
 #    switched on (granted to the member; audiobooks preset in the invitation),
-#    MusicBrainz and Deezer (unreachable) as music catalogs,
+#    MusicBrainz and Deezer (unreachable) as music catalogs with two Deezer
+#    mappings (written into the database, see below),
 #    and a Lidarr (unreachable, nothing is contacted) as the music source, a
 #    Navidrome (unreachable, a login credential) as its consume service, a
 #    Whisparr (unreachable) as the adult source, the podcast directory
@@ -379,9 +380,17 @@ cur.execute(
     ("00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000f1", abs_id),
 )
 assert cur.rowcount == 1, "no podcasts source role"
+# Deezer mappings as the current build stores them (placeholder ids): an
+# album mapped to a release group, an artist not found yet.
+cur.executemany(
+    "INSERT INTO deezer_mapping (kind, deezer_id, mbid, method, checked_at, retry_after)"
+    " VALUES (?, ?, ?, ?, ?, ?)",
+    [("album", 1000001, "00000000-0000-4000-8000-0000000000d1", "url", at, None),
+     ("artist", 1000002, None, "credit", at, "2026-11-15T11:00:00.000Z")],
+)
 con.commit()
 con.close()
-print("two adult scene requests, a podcast with its request and the podcast source's library added")
+print("two adult scene requests, a podcast with its request, the podcast source's library and two Deezer mappings added")
 PY
 
 # --- 2. previous release on the migrated database --------------------------

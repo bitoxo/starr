@@ -205,7 +205,7 @@ Then use `image: starr:0.9.1`. Expect a few minutes and several GB of build cach
 | Navidrome | availability, "Open in", accounts | 0.58 |
 | Audiobookshelf | podcast requests, podcast and audiobook libraries, accounts | 2.26 |
 | TMDB, MusicBrainz, StashDB, Apple Podcasts directory | catalogs | |
-| Deezer (public API, no account) | optional music search beside MusicBrainz: artists, albums and covers shown live, never stored; private, non-commercial use under [Deezer's terms](https://developers.deezer.com/termsofuse) | |
+| Deezer (public API, no account) | optional music search beside MusicBrainz: artists, albums and covers shown live, never stored; a result MusicBrainz knows (by its Deezer link or barcode) opens as the MusicBrainz page and can be requested; private, non-commercial use under [Deezer's terms](https://developers.deezer.com/termsofuse) | |
 | Email, Discord, webhooks | notifications | |
 
 Newer versions are accepted too, including releases Starr has not been tested with yet. Below the minimum Starr keeps reading but stops writing to that service, and says so under Services. Several Jellyfin and Emby instances work side by side.
@@ -254,7 +254,7 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 
 **Locked out?** `docker exec -it starr starr admin recover <username>` (split setup: `starr-web`) prints a set-password link valid for 7 days; the old password works until it's used. `--reset-totp` also turns TOTP off and ends all sessions; `--create` with a new name makes a fresh admin (removed admins stay removed). Every recovery lands in the audit log.
 
-**Music pages are slow.** The public MusicBrainz server allows about one request per second, and Starr keeps to it, so an artist page or search nobody opened before takes a second or two (repeat visits and the Discover lanes come from Starr's cache). With your own MusicBrainz mirror Starr lifts that limit: [Faster music with your own MusicBrainz mirror](docs/musicbrainz-mirror.md), which also lists every service Starr contacts for music. For faster music search without a mirror, add Deezer under Services and as a second music catalog under Media → Categories → Music: artist and album searches then come from Deezer's public API (no account), labels and requests still from MusicBrainz. Deezer's results open as a read-only view for now.
+**Music pages are slow.** The public MusicBrainz server allows about one request per second, and Starr keeps to it, so an artist page or search nobody opened before takes a second or two (repeat visits and the Discover lanes come from Starr's cache). With your own MusicBrainz mirror Starr lifts that limit: [Faster music with your own MusicBrainz mirror](docs/musicbrainz-mirror.md), which also lists every service Starr contacts for music. For faster music search without a mirror, add Deezer under Services and as a second music catalog under Media → Categories → Music: artist and album searches then come from Deezer's public API (no account), labels and requests still from MusicBrainz. A Deezer result opens as the MusicBrainz album or artist when MusicBrainz knows it (by the Deezer link or the album's barcode, never by name), and can be requested there; one MusicBrainz doesn't know yet says so and links to adding it.
 
 **An album I have looks requestable.** Music availability matches by MusicBrainz ID. Untagged albums aren't recognised; Lidarr with "Write Audio Tags" tags them.
 

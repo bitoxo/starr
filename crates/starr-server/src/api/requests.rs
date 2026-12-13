@@ -984,7 +984,7 @@ fn wanted_seasons(
         (status = 404, body = ErrorBody, description = "`catalog.not_found` (also for `kind=scene`: scenes are requested at `/api/v1/private/requests`)"),
         (status = 409, body = ErrorBody, description = "`requests.category_not_ready`, `requests.already_requested`, `requests.already_available` (with `follow`, the series or artist is followed even then)"),
         (status = 422, body = ErrorBody, description = "`requests.not_entitled`, `requests.seasons_required`, `requests.seasons_unexpected`, `requests.unknown_season`, `requests.follow_movie`, `requests.follow_podcast`, `requests.no_tvdb_id`, `requests.albums_required`, `requests.albums_unexpected`, `requests.unknown_album`"),
-        (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`"),
+        (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`; `requests.musicbrainz_unreachable` (an album request whose MusicBrainz lookups failed: try again later)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
         (status = 500, body = ErrorBody),
