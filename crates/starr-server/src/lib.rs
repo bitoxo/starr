@@ -101,6 +101,9 @@ pub struct AppState {
     /// The login posters last listed, so serving the login wall's images
     /// does not rebuild the list per image.
     pub(crate) login_art: Arc<api::LoginArtMemo>,
+    /// When the background `MusicBrainz` mapping of the Deezer charts'
+    /// albums last started; views within a while of it start none.
+    pub(crate) chart_mapping: Arc<std::sync::Mutex<Option<chrono::DateTime<chrono::Utc>>>>,
 }
 
 impl AppState {
@@ -123,6 +126,7 @@ impl AppState {
             // In-memory until `with_catalog` installs the key file's key.
             catalog: Arc::new(CatalogAccess::new(CatalogTokenKey::generate())),
             login_art: Arc::default(),
+            chart_mapping: Arc::default(),
         }
     }
 

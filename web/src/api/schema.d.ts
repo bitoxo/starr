@@ -3944,7 +3944,13 @@ export interface components {
      * @enum {string}
      */
     DiscoverList:
-      'trending' | 'popular' | 'upcoming' | 'on_services' | 'top_rated' | 'fresh_releases'
+      | 'trending'
+      | 'popular'
+      | 'upcoming'
+      | 'on_services'
+      | 'top_rated'
+      | 'fresh_releases'
+      | 'charts'
     /**
      * @description How far a download got once nothing is left to load: `importing`
      *     (the source imports the finished download) or `arriving` (the source
@@ -10014,7 +10020,7 @@ export interface operations {
       path: {
         /** @description Category (`movies`, `series`, `music`) */
         category: string
-        /** @description A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`. Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air` */
+        /** @description A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`; with Deezer as a music catalog `charts` (read live, one page, no filters; empty while Deezer fails). Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air` */
         list: string
       }
       cookie?: never

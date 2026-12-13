@@ -12,6 +12,7 @@
 //! unknown (nothing is stored) when a step could not be asked.
 
 use std::collections::BTreeSet;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
@@ -165,6 +166,15 @@ async fn sole_artist(mb: &MusicBrainz, group: Uuid) -> Result<Option<Uuid>, Adap
         .collect();
     Ok(single(&artists))
 }
+
+/// Release lookups one background mapping of the charts makes at most, so
+/// it costs `MusicBrainz` a few requests, not one per album.
+pub(crate) const CHART_RELEASE_LOOKUPS: usize = 5;
+
+/// How often the charts' albums are mapped in the background at most:
+/// every Discover view reads the charts, but only the first view in this
+/// time asks `MusicBrainz` (the web process's budget is for pages).
+pub(crate) const CHART_MAPPING_EVERY: TimeDelta = TimeDelta::minutes(10);
 
 /// Longest a member waits for a mapping when opening a Deezer title:
 /// a URL lookup and a release lookup at 7–9 s each under load, plus the
@@ -343,11 +353,17 @@ impl Resolver<'_> {
 
     /// Map those of Deezer albums `ids` that are not mapped yet by their
     /// URL relations alone, in one lookup for up to [`URL_BATCH`] of them
-    /// (the rest wait for another time): an album
-    /// `MusicBrainz` links to one release group is stored. Nothing is
-    /// stored for the others (their barcode was not asked), and nothing is
-    /// asked while `MusicBrainz` pauses Starr.
-    pub(crate) async fn albums_by_url(&self, ids: &[u64]) -> Result<(), DbError> {
+    /// (the rest wait for another time): an album `MusicBrainz` links to
+    /// one release group, directly or (with `release_lookups` > 0) through
+    /// its releases, at most `release_lookups` release lookups in all, is
+    /// stored.
+    /// Nothing is stored for the others (their barcode was not asked), and
+    /// nothing is asked while `MusicBrainz` pauses Starr.
+    pub(crate) async fn albums_by_url(
+        &self,
+        ids: &[u64],
+        release_lookups: usize,
+    ) -> Result<(), DbError> {
         if self.mb.paused() {
             return Ok(());
         }
@@ -372,8 +388,30 @@ impl Resolver<'_> {
                 return Ok(());
             }
         };
+        let mut lookups_left = release_lookups;
         for (id, url) in open.iter().zip(&urls) {
-            if let Some(group) = links_of(&links, url).and_then(|l| single(&l.release_groups)) {
+            let Some(found) = links_of(&links, url) else {
+                continue;
+            };
+            let group = if found.release_groups.is_empty() {
+                // Linked to releases (Deezer pages usually are): their
+                // release group by lookup, while the run has lookups left.
+                let needed = found.releases.len().min(RELEASE_LOOKUPS);
+                if needed == 0 || needed > lookups_left || self.mb.paused() {
+                    continue;
+                }
+                lookups_left -= needed;
+                match release_group(self.mb, found, needed).await {
+                    Ok(group) => group,
+                    Err(err) => {
+                        tracing::debug!(error = %err, "a release of a Deezer album could not be read");
+                        None
+                    }
+                }
+            } else {
+                single(&found.release_groups)
+            };
+            if let Some(group) = group {
                 self.found(DeezerKind::Album, *id, group, MappingMethod::Url)
                     .await?;
             }
@@ -381,25 +419,39 @@ impl Resolver<'_> {
         Ok(())
     }
 
-    /// [`Self::albums_by_url`] in the background: the page that asks
-    /// does not wait for `MusicBrainz` (which may be slow just then); the
-    /// albums found show mapped from the next read on.
+    /// [`Self::albums_by_url`] (URL relations only) in the background:
+    /// the page that asks does not wait for `MusicBrainz` (which may be
+    /// slow just then); the albums found show mapped from the next read on.
     pub(crate) fn albums_by_url_later(
         db: Database,
         mb: MusicBrainz,
         now: DateTime<Utc>,
         ids: Vec<u64>,
     ) {
-        tokio::spawn(async move {
-            let resolver = Resolver {
-                db: &db,
-                mb: &mb,
-                now,
-            };
-            if let Err(err) = resolver.albums_by_url(&ids).await {
-                tracing::warn!(error = %err, "Deezer albums could not be mapped");
+        tokio::spawn(albums_by_url_owned(db, mb, now, ids, 0));
+    }
+
+    /// The charts' albums `ids` mapped in the background like
+    /// [`Self::albums_by_url_later`], plus up to [`CHART_RELEASE_LOOKUPS`]
+    /// release lookups, unless the last run started through `last` (its
+    /// start) is less than [`CHART_MAPPING_EVERY`] ago: then nothing is
+    /// asked.
+    pub(crate) fn chart_albums_later(
+        last: &Mutex<Option<DateTime<Utc>>>,
+        db: Database,
+        mb: MusicBrainz,
+        now: DateTime<Utc>,
+        ids: Vec<u64>,
+    ) {
+        {
+            let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+            if last.is_some_and(|t| now - t < CHART_MAPPING_EVERY) {
+                tracing::debug!("the charts were mapped a short while ago; none started");
+                return;
             }
-        });
+            *last = Some(now);
+        }
+        tokio::spawn(albums_by_url_owned(db, mb, now, ids, CHART_RELEASE_LOOKUPS));
     }
 
     /// Map Deezer artist `id` to its artist: their URL relation, else the
@@ -504,6 +556,24 @@ impl Resolver<'_> {
         self.found(DeezerKind::Album, album, group, MappingMethod::Url)
             .await?;
         Ok(sole_artist(self.mb, group).await)
+    }
+}
+
+/// [`Resolver::albums_by_url`] on owned values.
+async fn albums_by_url_owned(
+    db: Database,
+    mb: MusicBrainz,
+    now: DateTime<Utc>,
+    ids: Vec<u64>,
+    release_lookups: usize,
+) {
+    let resolver = Resolver {
+        db: &db,
+        mb: &mb,
+        now,
+    };
+    if let Err(err) = resolver.albums_by_url(&ids, release_lookups).await {
+        tracing::warn!(error = %err, "Deezer albums could not be mapped");
     }
 }
 

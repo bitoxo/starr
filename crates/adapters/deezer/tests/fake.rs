@@ -473,3 +473,68 @@ async fn requests_carry_starrs_user_agent() {
         .await
         .unwrap();
 }
+
+/// The charts are one read of `chart/0/albums` (Deezer picks the country
+/// by the asking IP), in chart order; an entry Starr cannot read is left
+/// out, and a Deezer error fails the read.
+#[tokio::test]
+async fn the_charts_are_albums_in_chart_order() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/chart/0/albums"))
+        .and(header("user-agent", USER_AGENT))
+        .and(query_param("limit", "50"))
+        .respond_with(json("chart_albums.json"))
+        .mount(&server)
+        .await;
+    let deezer = Deezer::new(client(&server.uri()));
+    let albums = deezer.chart_albums().await.unwrap();
+    let found: Vec<(&str, &str, Option<ReleaseType>, &str, Option<&str>)> = albums
+        .iter()
+        .map(|a| {
+            let facts = a.album.as_ref().unwrap();
+            (
+                a.item.id.as_str(),
+                a.title.as_str(),
+                facts.primary_type,
+                facts.artist_credit.as_str(),
+                a.poster.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                "deezer:9010",
+                "Placeholder Chart Album",
+                Some(ReleaseType::Album),
+                "Placeholder Artist",
+                Some("deezer:cover:aabbccddeeff00112233445566778899"),
+            ),
+            (
+                "deezer:9000",
+                "OK Computer",
+                Some(ReleaseType::Album),
+                "Radiohead",
+                Some(COVER),
+            ),
+            (
+                "deezer:9011",
+                "Placeholder Single",
+                Some(ReleaseType::Single),
+                "Placeholder Artist",
+                Some("deezer:cover:ffeeddccbbaa99887766554433221100"),
+            ),
+        ]
+    );
+    assert!(albums.iter().all(|a| a.item.kind == MediaKind::Album));
+
+    let failing = MockServer::start().await;
+    mount(&failing, "/chart/0/albums", json("error_other.json")).await;
+    let err = Deezer::new(client(&failing.uri()))
+        .chart_albums()
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AdapterError::Transient(_)), "{err:?}");
+}

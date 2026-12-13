@@ -107,10 +107,10 @@ function Section({
  * The curated sections of a category: for movies and series the category's own hero with its top
  * 10, "More trending" with ranks 11–20, "On \<provider\>" with the provider switcher and a
  * spotlight, genre tiles in their covers' tint (A1), then Top rated, "New episodes this week"
- * (series) and Upcoming with exact days; for music the trending top 10 with ranks, "From artists
- * you follow" with an artist switcher, a lane per genre, genre tiles, fresh releases, "Out soon"
- * with exact days, and the MusicBrainz credit; for podcasts the directory's top podcasts and
- * Apple's credit.
+ * (series) and Upcoming with exact days; for music the trending top 10 with ranks, the charts
+ * (with Deezer as a catalog), "From artists you follow" with an artist switcher, a lane per genre,
+ * genre tiles, fresh releases, "Out soon" with exact days, and the MusicBrainz credit; for
+ * podcasts the directory's top podcasts and Apple's credit.
  */
 function CategoryView({ category }: { category: DiscoverCategory }) {
   const { t } = useTranslation(['member', 'common'])
@@ -171,6 +171,20 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
               },
             )}
           />
+        </Section>
+      ),
+    })
+  }
+  // Deezer's charts (music with Deezer): left out while they have nothing.
+  const charts = useDiscoverList(category.category, 'charts', {}, { enabled: has('charts') })
+  if (has('charts') && !(charts.isSuccess && (charts.data.pages[0]?.items.length ?? 0) === 0)) {
+    const title = t('discover.lists.charts')
+    sections.push({
+      id: 'charts',
+      title,
+      node: (
+        <Section id="charts" title={title} seeAll={{ to: `${base}/charts`, lane: lane(title) }}>
+          <ListLane {...props} list="charts" label={lane(title)} />
         </Section>
       ),
     })
@@ -336,7 +350,7 @@ function ListLane({
   look,
   ...rest
 }: LaneProps & {
-  list: 'top_rated' | 'upcoming' | 'popular' | 'on_the_air'
+  list: 'top_rated' | 'upcoming' | 'popular' | 'on_the_air' | 'charts'
   label: string
   look?: LaneLook
 }) {

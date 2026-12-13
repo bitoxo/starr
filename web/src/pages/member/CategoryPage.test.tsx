@@ -459,6 +459,40 @@ describe('Category page (/discover/:category)', () => {
       expect(await within(lane).findByRole('button', { name: /^ar-2 album/ })).toBeTruthy()
     })
 
+    it('shows the charts lane after trending, with its "See all"', async () => {
+      serve([{ ...MUSIC, lists: [...MUSIC.lists, 'charts'] }], {
+        trending: albums,
+        charts: [
+          card(1, { kind: 'album', id: 'deezer:9010', title: 'Charting', backdrop: null }),
+          card(2, { kind: 'album', title: 'Mapped', backdrop: null }),
+        ],
+      })
+      renderAt('/discover/music')
+      const lane = await screen.findByRole('list', { name: 'Music: Charts' })
+      expect(await within(lane).findByRole('button', { name: /^Charting/ })).toBeTruthy()
+      expect(within(lane).getByRole('button', { name: /^Mapped/ })).toBeTruthy()
+      const nav = screen.getByRole('navigation', { name: 'On this page' })
+      expect(
+        within(nav)
+          .getAllByRole('link')
+          .map((l) => l.textContent)
+          .slice(0, 2),
+      ).toEqual(['Trending this week', 'Charts'])
+      expect(
+        screen.getByRole('link', { name: 'See all: Music: Charts' }).getAttribute('href'),
+      ).toBe('/discover/music/charts')
+    })
+
+    it('leaves out empty charts, and has no other lanes with Deezer alone', async () => {
+      serve([{ ...MUSIC, lists: ['charts'], genres: [], attributions: [] }], { charts: [] })
+      renderAt('/discover/music')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Music' })).toBeTruthy()
+      await waitFor(() => expect(listCalls('charts')).toHaveLength(1))
+      await waitFor(() => expect(screen.queryByRole('link', { name: 'Charts' })).toBeNull())
+      expect(listCalls('trending')).toHaveLength(0)
+      expect(screen.queryByRole('list', { name: 'Music: Charts' })).toBeNull()
+    })
+
     it('puts future releases into "Out soon" with their day', async () => {
       serve([MUSIC], {
         fresh_releases: [

@@ -1,6 +1,6 @@
 //! Deezer adapter: [`Probe`] and [`Catalog`] over Deezer's public API
-//! (search artists and albums, an album, an artist with their albums),
-//! plus the image client for Starr's image proxy ([`images`]).
+//! (search artists and albums, an album, an artist with their albums,
+//! the album charts), plus the image client for Starr's image proxy ([`images`]).
 //!
 //! An optional, keyless music source an admin switches on next to
 //! `MusicBrainz`: fast and popularity-sorted search. **Nothing Deezer
@@ -62,6 +62,9 @@ pub const PAGE_CAP: u32 = 20;
 /// Albums an artist page lists at most (one request).
 pub const ARTIST_ALBUMS: u32 = 100;
 
+/// Albums the charts list (one request).
+pub const CHART_ALBUMS: u32 = 50;
+
 /// Longest a request waits for its turn in the budget: Deezer is the fast
 /// path, so when it would wait, `MusicBrainz` answers instead.
 pub const MAX_WAIT: Duration = Duration::from_secs(2);
@@ -69,6 +72,9 @@ pub const MAX_WAIT: Duration = Duration::from_secs(2);
 /// Longest a search takes in all (its turn plus about three seconds for
 /// the answer) before it fails and `MusicBrainz` answers.
 pub const SEARCH_WAIT: Duration = Duration::from_secs(5);
+
+/// Longest the charts take in all before they are left out.
+pub const CHART_WAIT: Duration = Duration::from_secs(5);
 
 /// How long every caller pauses after Deezer's quota error (code 4).
 pub const QUOTA_PAUSE: Duration = Duration::from_secs(5);
@@ -304,6 +310,23 @@ impl Deezer {
             upc,
             credited,
         })
+    }
+
+    /// The top [`CHART_ALBUMS`] albums of Deezer's charts, in chart
+    /// order: one request, read live and kept nowhere, within
+    /// [`CHART_WAIT`]. Deezer picks the country by the asking IP (Starr's
+    /// server).
+    pub async fn chart_albums(&self) -> Result<Vec<CatalogEntry>, AdapterError> {
+        let query = [("limit", CHART_ALBUMS.to_string())];
+        let found: wire::ListWire<wire::AlbumWire> =
+            tokio::time::timeout(CHART_WAIT, self.get("chart/0/albums", &query))
+                .await
+                .map_err(|_| AdapterError::Transient("Deezer answered too late".to_owned()))??;
+        Ok(found
+            .data
+            .into_iter()
+            .filter_map(wire::AlbumWire::into_entry)
+            .collect())
     }
 
     /// Artist `id` with up to [`ARTIST_ALBUMS`] of their albums (two
