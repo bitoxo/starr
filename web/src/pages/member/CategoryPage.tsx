@@ -116,7 +116,7 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
   const { t } = useTranslation(['member', 'common'])
   const { open } = useTitleSheet()
   const tmdb = category.kind === 'movie' || category.kind === 'series'
-  const name = t(`common:categories.${category.category}`)
+  const name = t(`member:categories.${category.category}`)
   const highlights = useHighlights(category.category, { enabled: tmdb })
   const hero = tmdb && !highlights.isError && (highlights.data?.length ?? 1) > 0
   const [ambient, setAmbient] = useState<string | null>(null)
@@ -396,7 +396,7 @@ function ProviderSection({
   const spotlight = cards.find((c) => c.backdrop)
   const others = cards.filter((c) => c !== spotlight)
   const title = t('category.onProvider', { provider: provider.name })
-  const name = t(`common:categories.${category.category}`)
+  const name = t(`member:categories.${category.category}`)
   const label = t('category.lane', { category: name, lane: title })
   return (
     <Section
@@ -555,7 +555,7 @@ function GenreLane({ category, ...rest }: LaneProps) {
   const genre = category.genres.find((g) => g.id === chosen) ?? category.genres[0]
   const query = useDiscoverList(category.category, 'genre', { genre: genre?.id })
   if (!genre) return null
-  const name = t(`common:categories.${category.category}`)
+  const name = t(`member:categories.${category.category}`)
   const label = t('category.lane', { category: name, lane: genre.name })
   return (
     <Section

@@ -18,6 +18,7 @@ import {
   useLabel,
 } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
+import { useAdminBehind } from '@/auth/session'
 import { DetailLoad, MorphTarget } from '@/components/detail/states'
 import { useDetailDocumentTitle, useDetailMemory } from '@/lib/detailStage'
 import {
@@ -90,40 +91,48 @@ const MB_ADD_RELEASE = 'https://musicbrainz.org/release/add'
 const MB_ADD_ARTIST = 'https://musicbrainz.org/artist/create'
 const HARMONY = 'https://harmony.pulsewidth.org.uk/release'
 
-/** Where a member can add a Deezer title MusicBrainz does not know (yet). */
+/**
+ * For an admin in member view only: why members can't request a Deezer title MusicBrainz does not
+ * know (yet), and where to add it. Members see the neutral note alone.
+ */
 function AddToMusicBrainz({ kind, id }: { kind: 'album' | 'artist'; id: string }) {
   const { t } = useTranslation('member')
+  const admin = useAdminBehind()
+  if (!admin) return null
   const page = deezerPage(kind, id)
   const links =
     kind === 'album'
       ? [
-          { href: MB_ADD_RELEASE, label: t('music.addRelease') },
+          { href: MB_ADD_RELEASE, label: t('music.adminHelp.addRelease') },
           ...(page
             ? [
                 {
                   href: `${HARMONY}?url=${encodeURIComponent(page)}`,
-                  label: t('music.importWithHarmony'),
+                  label: t('music.adminHelp.importWithHarmony'),
                 },
               ]
             : []),
         ]
-      : [{ href: MB_ADD_ARTIST, label: t('music.addArtist') }]
+      : [{ href: MB_ADD_ARTIST, label: t('music.adminHelp.addArtist') }]
   return (
-    <ul className="flex flex-col gap-2 border-t border-line pt-4 text-sm">
-      {links.map((link) => (
-        <li key={link.href}>
-          <a
-            href={link.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-control text-text underline decoration-text-3 underline-offset-4 hover:decoration-text"
-          >
-            <ExternalLinkIcon aria-hidden className="size-3.5 text-text-3" strokeWidth={1.75} />
-            {link.label}
-          </a>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-2 border-t border-line pt-4 text-sm">
+      <p className="text-text-3">{t('music.adminHelp.explain')}</p>
+      <ul className="flex flex-col gap-2">
+        {links.map((link) => (
+          <li key={link.href}>
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-control text-text underline decoration-text-3 underline-offset-4 hover:decoration-text"
+            >
+              <ExternalLinkIcon aria-hidden className="size-3.5 text-text-3" strokeWidth={1.75} />
+              {link.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

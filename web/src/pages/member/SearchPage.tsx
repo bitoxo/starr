@@ -105,7 +105,7 @@ export default function SearchPage() {
     onLoad: () => void search.fetchNextPage(),
     loaded: pages.length,
   })
-  const categoryName = (c: BrowseCategory) => t(`common:categories.${c}`)
+  const categoryName = (c: BrowseCategory) => t(`member:categories.${c}`)
   // "Show all results" goes away with the empty state: focus moves to the "All" filter.
   const allFilter = useRef<HTMLButtonElement>(null)
   const focusAll = useRef(false)

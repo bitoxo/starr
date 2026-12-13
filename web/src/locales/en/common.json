@@ -247,10 +247,13 @@
       "library_overlap": "That library already belongs to another category on this server."
     },
     "catalog": {
-      "unavailable": "TMDB can't be reached right now. Check the TMDB service under Services.",
-      "credentials_invalid": "TMDB rejected the token. Re-enter it under Services.",
-      "not_a_catalog": "This service is not a catalog.",
-      "not_found": "TMDB doesn't know this."
+      "unavailable": "This can't be loaded right now. Try again in a moment.",
+      "unavailable_admin": "The catalog can't be reached right now. Check its service under Services.",
+      "credentials_invalid": "This can't be loaded right now. Try again in a moment.",
+      "credentials_invalid_admin": "The catalog rejected its token or key. Re-enter it under Services.",
+      "not_a_catalog": "This can't be loaded right now. Try again in a moment.",
+      "not_a_catalog_admin": "This service is not a catalog.",
+      "not_found": "This title can't be found."
     },
     "sources": {
       "not_a_source": "This service is not a source."
@@ -266,7 +269,8 @@
       "not_found": "This request no longer exists.",
       "not_pending": "Nothing in this request waits for approval any more.",
       "owner_mismatch": "This request belongs to someone else now. Reload and try again.",
-      "category_not_ready": "This category has no source with quality profile and root folder yet.",
+      "category_not_ready": "Requests in this category aren't possible yet.",
+      "category_not_ready_admin": "This category has no source with quality profile and root folder yet.",
       "selection_invalid": "Select between 1 and 200 requests.",
       "reason_invalid": "Give a reason of up to 500 characters.",
       "already_requested": "You already asked for this.",
@@ -277,14 +281,19 @@
       "unknown_season": "This season is not listed for the series.",
       "follow_movie": "Only series can be followed.",
       "follow_podcast": "A podcast follows new episodes on its own once it's in your library.",
-      "no_tvdb_id": "This series can't be requested yet: TMDB has no TVDB ID for it, which Sonarr needs.",
+      "no_tvdb_id": "This series can't be requested yet.",
+      "no_tvdb_id_admin": "This series can't be requested yet: TMDB has no TVDB ID for it, which Sonarr needs.",
       "albums_required": "Choose at least one album (at most 300).",
       "albums_unexpected": "Only artists take a list of albums.",
-      "unknown_album": "This album isn't listed for the artist in MusicBrainz.",
-      "musicbrainz_unreachable": "MusicBrainz can't be reached right now. Try again later.",
+      "unknown_album": "This album can't be requested yet.",
+      "unknown_album_admin": "This album isn't listed for the artist in MusicBrainz.",
+      "musicbrainz_unreachable": "This can't be requested right now. Try again in a moment.",
+      "musicbrainz_unreachable_admin": "MusicBrainz can't be reached right now. Try again later.",
       "scenes_required": "Choose at least one scene (at most 20 at a time).",
-      "unknown_scene": "This scene isn't listed in the catalog.",
-      "undo_too_late": "Too late to undo: it went to the source already. Revoke the request instead."
+      "unknown_scene": "This scene can't be found.",
+      "unknown_scene_admin": "This scene isn't listed in the catalog.",
+      "undo_too_late": "Too late to undo: it's on its way already.",
+      "undo_too_late_admin": "Too late to undo: it went to the source already. Revoke the request instead."
     },
     "acquisitions": {
       "not_found": "This acquisition no longer exists.",
