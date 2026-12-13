@@ -772,9 +772,9 @@ async fn an_album_request_needs_lookups_only() {
 }
 
 /// Deezer (a fake that knows nothing) as a music catalog beside
-/// `MusicBrainz`; with `alone`, the `MusicBrainz` service goes and Deezer
-/// is the only music catalog, with a saved relevance. The fake and
-/// Deezer's role.
+/// `MusicBrainz`; with `alone`, `MusicBrainz`'s catalog role goes (the
+/// service stays, for lookups) and Deezer is the only music catalog, with
+/// a saved relevance. The fake and Deezer's role.
 async fn add_deezer(s: &Setup, alone: bool) -> (MockServer, i64) {
     let deezer = MockServer::start().await;
     wiremock::Mock::given(wiremock::matchers::any())
@@ -807,16 +807,16 @@ async fn add_deezer(s: &Setup, alone: bool) -> (MockServer, i64) {
             .as_i64()
             .unwrap()
     };
-    let (mb_service, deezer_role) = (of("musicbrainz", "serviceId"), of("deezer", "id"));
+    let (mb_role, deezer_role) = (of("musicbrainz", "id"), of("deezer", "id"));
     if !alone {
         return (deezer, deezer_role);
     }
     let res = s
         .admin(common::services::delete(&format!(
-            "/api/v1/services/{mb_service}"
+            "/api/v1/categories/music/roles/{mb_role}"
         )))
         .await;
-    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     let res = s
         .admin(put(
             &format!("/api/v1/categories/music/roles/{deezer_role}/relevance"),
@@ -828,12 +828,14 @@ async fn add_deezer(s: &Setup, alone: bool) -> (MockServer, i64) {
 }
 
 /// Music on Deezer alone: Deezer is the only music catalog, `MusicBrainz`
-/// only answers lookups over the built-in client (no service). An album
-/// request records `MusicBrainz` facts without an instance and asks no
-/// search; artist follows work, label follows are not offered.
+/// only answers lookups, through the admin's `MusicBrainz` service (no
+/// catalog role needed). An album request records `MusicBrainz` facts
+/// from that service and asks no search; artist follows work, label
+/// follows are not offered.
 #[tokio::test]
 async fn deezer_only_music_requests_by_musicbrainz_lookups() {
     let s = setup().await;
+    let mb_service = mb_service(&s).await;
     let (_deezer, _) = add_deezer(&s, true).await;
     let before = s.m.mb.received_requests().await.unwrap().len();
 
@@ -853,7 +855,10 @@ async fn deezer_only_music_requests_by_musicbrainz_lookups() {
     .fetch_one(s.m.env.app.state.db.pool())
     .await
     .unwrap();
-    assert_eq!((source.as_deref(), instance), (Some("musicbrainz"), None));
+    assert_eq!(
+        (source.as_deref(), instance),
+        (Some("musicbrainz"), Some(mb_service))
+    );
     // Lookups only: no search went out.
     let asked = s.m.mb.received_requests().await.unwrap();
     assert!(asked.len() > before);
@@ -901,6 +906,132 @@ async fn deezer_only_music_requests_by_musicbrainz_lookups() {
             .any(|r| r.url.query_pairs().any(|(k, _)| k == "query")),
         "searched"
     );
+}
+
+/// The `MusicBrainz` service's id.
+async fn mb_service(s: &Setup) -> i64 {
+    let res = s.admin(get("/api/v1/services")).await;
+    res.body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["adapterType"] == "musicbrainz")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap()
+}
+
+/// Music's settings as the admin sees them.
+async fn music_settings(s: &Setup) -> Value {
+    let res = s.admin(get("/api/v1/categories")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    res.body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["category"] == "music")
+        .unwrap()
+        .clone()
+}
+
+/// Music needs a `MusicBrainz` service (the public server or a mirror):
+/// with Deezer as its only catalog and the `MusicBrainz` service gone, the
+/// admin sees why music is not ready, members see music as not ready (no
+/// service named), requests are refused and the follow check skips, and
+/// no `MusicBrainz` request leaves Starr.
+#[tokio::test]
+async fn music_without_a_musicbrainz_service_is_not_ready() {
+    let s = setup().await;
+    let mb_service = mb_service(&s).await;
+    let (_deezer, _) = add_deezer(&s, true).await;
+    let res = s
+        .as_member(
+            &s.noah,
+            post(
+                "/api/v1/follows",
+                json!({ "kind": "artist", "titleId": RADIOHEAD }),
+            ),
+        )
+        .await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    let music = music_settings(&s).await;
+    assert_eq!(music["musicbrainzNeeded"], false, "{music}");
+    assert_eq!(music["discoverReady"], true, "{music}");
+
+    let res = s
+        .admin(common::services::delete(&format!(
+            "/api/v1/services/{mb_service}"
+        )))
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    let before = s.m.mb.received_requests().await.unwrap().len();
+
+    let music = music_settings(&s).await;
+    assert_eq!(music["musicbrainzNeeded"], true, "{music}");
+    assert_eq!(music["discoverReady"], false, "{music}");
+    assert_eq!(music["requestsReady"], false, "{music}");
+
+    let res = s.as_member(&s.noah, get("/api/v1/discover")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let music = res
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["category"] == "music")
+        .unwrap();
+    assert_eq!(music["discoverReady"], false, "{}", res.raw);
+    assert_eq!(music["requestable"], false, "{}", res.raw);
+    let res = s
+        .as_member(&s.noah, get(&format!("/api/v1/albums/{OK_COMPUTER}")))
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    assert_eq!(res.code(), "discover.unavailable");
+    let res = s
+        .as_member(&s.noah, get("/api/v1/search?query=ok%20computer"))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["items"], json!([]), "{}", res.raw);
+
+    let res = s
+        .as_member(
+            &s.noah,
+            post(
+                "/api/v1/requests",
+                json!({ "kind": "album", "titleId": OK_COMPUTER }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.code(), "requests.category_not_ready");
+    let res = s
+        .as_member(
+            &s.noah,
+            post(
+                "/api/v1/follows",
+                json!({ "kind": "artist", "titleId": "8bfac288-ccc5-448d-9573-c33ea2aa5c30" }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.code(), "requests.category_not_ready");
+
+    s.run("follows.check").await;
+    let (report,): (String,) = sqlx::query_as(
+        "SELECT report FROM run WHERE kind = 'follows.check' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(s.m.env.app.state.db.pool())
+    .await
+    .unwrap();
+    let report: Value = serde_json::from_str(&report).unwrap();
+    let codes: Vec<&str> = report["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|i| i["code"].as_str())
+        .collect();
+    assert_eq!(codes, ["category_not_ready"], "{report}");
+    assert_eq!(s.m.mb.received_requests().await.unwrap().len(), before);
 }
 
 /// Deezer as music's priority 1 beside `MusicBrainz`: requests still read

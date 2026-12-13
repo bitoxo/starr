@@ -426,8 +426,13 @@ async fn member_categories(
             continue;
         }
         let switched_on = enabled.iter().any(|c| c.category == category && c.enabled);
+        // Music needs a MusicBrainz service; members just see music as
+        // not ready without one.
+        let ready = switched_on
+            && !(category == Category::Music
+                && super::categories::lacks_musicbrainz(state).await?);
         let catalog = match state.db.default_catalog(category).await? {
-            Some(role) if switched_on => {
+            Some(role) if ready => {
                 let deezer_first = role.adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id;
                 // Deezer first: MusicBrainz, when it is a catalog too.
                 let musicbrainz = if deezer_first {

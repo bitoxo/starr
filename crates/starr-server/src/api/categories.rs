@@ -224,12 +224,19 @@ pub struct CategorySettings {
     /// A catalog adapter exists for the category, so it can have catalogs
     /// and Discover (movies, series, music).
     catalog_flow: bool,
-    /// Switched on and the default catalog has a saved relevance.
+    /// Switched on and the default catalog has a saved relevance (music:
+    /// and a `MusicBrainz` service, see `musicbrainzNeeded`).
     discover_ready: bool,
     /// The category has requests and a source with a quality profile and a
-    /// root folder (music: and a metadata profile): what a request needs.
-    /// Until then requests are refused with `requests.category_not_ready`.
+    /// root folder (music: and a metadata profile and a `MusicBrainz`
+    /// service): what a request needs. Until then requests are refused
+    /// with `requests.category_not_ready`.
     requests_ready: bool,
+    /// Music has a catalog but no `MusicBrainz` service (the public server
+    /// or a mirror): `MusicBrainz` IDs are what requests and Lidarr need,
+    /// so music is not ready (Discover, search and requests) until one is
+    /// added. Always `false` for other categories.
+    musicbrainz_needed: bool,
     catalogs: Vec<CatalogRoleDto>,
     source: Option<SourceRoleDto>,
     consumers: Vec<ConsumerRoleDto>,
@@ -398,9 +405,12 @@ async fn settings_of(state: &AppState, category: Category) -> Result<CategorySet
             }
         }
     }
+    let musicbrainz_needed =
+        category == Category::Music && !catalogs.is_empty() && lacks_musicbrainz(state).await?;
     // StashDB has no relevance to save: its catalog is ready as soon as it
     // is the default.
     let discover_ready = enabled
+        && !musicbrainz_needed
         && catalogs.iter().any(|c| {
             c.is_default
                 && (c.relevance.is_some()
@@ -408,6 +418,7 @@ async fn settings_of(state: &AppState, category: Category) -> Result<CategorySet
         });
     // The same rule requests are checked with, not a copy of it.
     let requests_ready = has_request_flow(category)
+        && !musicbrainz_needed
         && super::requests::source_target(state, category)
             .await?
             .is_some();
@@ -419,6 +430,7 @@ async fn settings_of(state: &AppState, category: Category) -> Result<CategorySet
         catalog_flow: has_catalog(category),
         discover_ready,
         requests_ready,
+        musicbrainz_needed,
         catalogs,
         source,
         consumers,
@@ -490,6 +502,17 @@ async fn role_candidate(
         name: service.name,
         adapter_type: service.adapter_type,
     })
+}
+
+/// No `MusicBrainz` service exists. Music needs one (the public server or
+/// a mirror, a catalog of music or not): without it music is not ready.
+pub(crate) async fn lacks_musicbrainz(state: &AppState) -> Result<bool, ApiError> {
+    Ok(!state
+        .db
+        .list_services()
+        .await?
+        .iter()
+        .any(|s| s.adapter_type == starr_adapter_musicbrainz::DESCRIPTOR.type_id))
 }
 
 /// The music category's catalog role of adapter type `type_id`, if any.

@@ -3531,9 +3531,19 @@ export interface components {
        *     Reality by default).
        */
       defaultRelevance: components['schemas']['Relevance']
-      /** @description Switched on and the default catalog has a saved relevance. */
+      /**
+       * @description Switched on and the default catalog has a saved relevance (music:
+       *     and a `MusicBrainz` service, see `musicbrainzNeeded`).
+       */
       discoverReady: boolean
       enabled: boolean
+      /**
+       * @description Music has a catalog but no `MusicBrainz` service (the public server
+       *     or a mirror): `MusicBrainz` IDs are what requests and Lidarr need,
+       *     so music is not ready (Discover, search and requests) until one is
+       *     added. Always `false` for other categories.
+       */
+      musicbrainzNeeded: boolean
       operatorStatement?: components['schemas']['OperatorStatementDto'] | null
       quota?: components['schemas']['Quota'] | null
       /**
@@ -3543,8 +3553,9 @@ export interface components {
       requestFlow: boolean
       /**
        * @description The category has requests and a source with a quality profile and a
-       *     root folder (music: and a metadata profile): what a request needs.
-       *     Until then requests are refused with `requests.category_not_ready`.
+       *     root folder (music: and a metadata profile and a `MusicBrainz`
+       *     service): what a request needs. Until then requests are refused
+       *     with `requests.category_not_ready`.
        */
       requestsReady: boolean
       source?: components['schemas']['SourceRoleDto'] | null

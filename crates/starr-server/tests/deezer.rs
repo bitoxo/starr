@@ -1625,22 +1625,12 @@ async fn deezer_first_pages_read_deezer_for_mapped_titles() {
 
 /// Deezer as the only music catalog: search asks Deezer alone (no
 /// labels), an album MBID not mapped is read from `MusicBrainz` by lookup
-/// (the built-in client, here the fake), never by search; there are no
-/// label pages and no "Show all".
+/// (the `MusicBrainz` service, no longer a music catalog), never by
+/// search; there are no label pages and no "Show all".
 #[tokio::test]
 async fn deezer_alone_reads_musicbrainz_by_lookup_only() {
     let (m, _deezer, _) = deezer_first().await;
-    let mb_service = music_catalogs(&m)
-        .await
-        .iter()
-        .find(|c| c["adapterType"] == "musicbrainz")
-        .unwrap()["serviceId"]
-        .as_i64()
-        .unwrap();
-    let res = m
-        .admin(delete(&format!("/api/v1/services/{mb_service}")))
-        .await;
-    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    remove_musicbrainz_role(&m).await;
     let before = paths(&m.mb).await.len();
 
     let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
@@ -1704,18 +1694,14 @@ async fn music_lists(m: &Music) -> Value {
         .clone()
 }
 
-async fn delete_musicbrainz(m: &Music) {
-    let mb_service = music_catalogs(m)
-        .await
-        .iter()
-        .find(|c| c["adapterType"] == "musicbrainz")
-        .unwrap()["serviceId"]
-        .as_i64()
-        .unwrap();
+/// Deezer alone: `MusicBrainz` is no music catalog any more; its service
+/// stays for lookups (music needs one).
+async fn remove_musicbrainz_role(m: &Music) {
+    let role = role_of(m, "musicbrainz").await;
     let res = m
-        .admin(delete(&format!("/api/v1/services/{mb_service}")))
+        .admin(delete(&format!("/api/v1/categories/music/roles/{role}")))
         .await;
-    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
 }
 
 /// The charts lane is Deezer's alone, so it is there whenever Deezer is a
@@ -1742,7 +1728,7 @@ async fn the_charts_lane_is_there_whenever_deezer_is_a_music_catalog() {
         music_lists(&m).await,
         json!(["trending", "fresh_releases", "popular", "charts"])
     );
-    delete_musicbrainz(&m).await;
+    remove_musicbrainz_role(&m).await;
     assert_eq!(music_lists(&m).await, json!(["charts"]));
     let res = m.mia(get("/api/v1/discover/music/trending")).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
@@ -1934,11 +1920,11 @@ async fn failing_charts_are_left_out_quietly() {
 }
 
 /// With Deezer as the only music catalog, the charts map through the
-/// `MusicBrainz` lookups client, by URL lookup only.
+/// `MusicBrainz` service, by URL lookup only.
 #[tokio::test]
 async fn deezer_alone_maps_the_charts_by_lookup() {
     let (m, deezer, _) = deezer_first().await;
-    delete_musicbrainz(&m).await;
+    remove_musicbrainz_role(&m).await;
     mount_chart(&deezer, ok("chart_albums.json")).await;
     mb_knows_nothing(&m.mb).await;
     let before = paths(&m.mb).await.len();
@@ -2067,7 +2053,9 @@ async fn musicbrainz_service_is_removable_after_its_role_went() {
     musicbrainz_service_is_removable_after_deezer_took_over(true).await;
 }
 
-/// Music keeps Deezer as its only catalog, still priority 1.
+/// Music keeps Deezer as its only catalog, still priority 1, and is not
+/// ready until a `MusicBrainz` service is back (no refusal: the admin
+/// sees why on the music category).
 async fn musicbrainz_service_is_removable_after_deezer_took_over(remove_role_first: bool) {
     let (m, _deezer, _) = deezer_first().await;
     let mb_service = music_catalogs(&m)
@@ -2103,6 +2091,16 @@ async fn musicbrainz_service_is_removable_after_deezer_took_over(remove_role_fir
     assert_eq!(catalogs.len(), 1, "{catalogs:?}");
     assert_eq!(catalogs[0]["adapterType"], "deezer");
     assert_eq!(catalogs[0]["isDefault"], true);
+    let res = m.admin(get("/api/v1/categories")).await;
+    let music = res
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["category"] == "music")
+        .unwrap();
+    assert_eq!(music["musicbrainzNeeded"], true, "{music}");
+    assert_eq!(music["discoverReady"], false, "{music}");
 }
 
 /// The admin's relevance preview for Deezer shows what Discover shows for
@@ -2188,7 +2186,7 @@ async fn partly_present(priority: Priority, tracks: u32) -> (Music, MockServer, 
         Priority::DeezerFirst | Priority::DeezerAlone => deezer_first().await,
     };
     if priority == Priority::DeezerAlone {
-        delete_musicbrainz(&m).await;
+        remove_musicbrainz_role(&m).await;
     }
     mapped(&m, DeezerKind::Album, 9000, OK_COMPUTER).await;
     mapped(&m, DeezerKind::Artist, 399, RADIOHEAD).await;

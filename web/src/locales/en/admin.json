@@ -191,7 +191,8 @@
         "catalog": "{{category}}: the catalog members discover and search in",
         "source": "{{category}}: the source requests go to (requests close until you set another)",
         "consume": "{{category}}: where members watch, and the accounts Starr manages there"
-      }
+      },
+      "musicNeedsIt": "Music: the MusicBrainz IDs requests and follows need. Music isn't ready until you add MusicBrainz again."
     },
     "errors": {
       "credentials_invalid": "The service rejected the API key.",
@@ -554,11 +555,17 @@
       "noCatalog": "Needs a catalog",
       "noRelevance": "Discover waits for a saved relevance"
     },
+    "musicbrainz": {
+      "needed": "Needs MusicBrainz",
+      "neededHint": "Music isn't ready: Starr needs a MusicBrainz service, the public server or your own mirror. Requests, artist follows and Lidarr all go by MusicBrainz IDs; Deezer is optional on top, for fast search, pictures and charts. Until you add MusicBrainz under Services, members see music as not ready.",
+      "toServices": "Go to Services"
+    },
     "roles": {
       "title": "Services",
       "description": "Which connected service does what for this category.",
       "catalog": "Catalog",
       "catalogHint": "Discover, search and metadata. The default is the one members see.",
+      "catalogHintMusic": "Music needs MusicBrainz: requests, artist follows and Lidarr go by MusicBrainz IDs. Deezer is optional, as a second catalog for fast search, pictures and charts. The default is the one members see.",
       "source": "Source",
       "sourceHint": "Approved requests go here. One per category.",
       "sourceHintLater": "Approved requests will go here once this category takes requests. One per category.",

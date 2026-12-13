@@ -75,7 +75,7 @@ use starr_db::requests::{
 use starr_db::{Database, DbError};
 use uuid::Uuid;
 
-use crate::catalog::{AnyCatalog, CatalogOpenError, Discography, DiscographyRead};
+use crate::catalog::{CatalogOpenError, Discography, DiscographyRead};
 use crate::handlers::SystemJobs;
 use crate::{JobContext, JobError};
 
@@ -109,8 +109,8 @@ struct Ready {
     catalog_adapter: String,
     /// Music with Deezer as its only catalog: artists are read from
     /// `MusicBrainz` by lookup and browse only
-    /// ([`crate::catalog::CatalogAccess::musicbrainz_lookups`]); labels
-    /// are not followed.
+    /// (through the `MusicBrainz` service, which need not be a music
+    /// catalog); labels are not followed.
     lookups_only: bool,
     /// The catalog's relevance; for music, the release types a follow
     /// asks for (default album and EP).
@@ -164,7 +164,8 @@ async fn ready(db: &Database, category: Category) -> Result<Option<Ready>, DbErr
     };
     // Deezer as music's priority 1: follows read MusicBrainz all the same
     // (requests take MBIDs), the music catalog when it is one, else by
-    // lookups (Deezer alone).
+    // lookups (Deezer alone). Music needs a MusicBrainz service: without
+    // one it is not ready.
     let musicbrainz = starr_adapter_musicbrainz::DESCRIPTOR.type_id;
     let deezer_first = catalog.adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id;
     let (metadata, lookups_only) = if deezer_first {
@@ -176,13 +177,15 @@ async fn ready(db: &Database, category: Category) -> Result<Option<Ready>, DbErr
         if let Some(role) = role {
             (Metadata::Catalog(role.service_instance_id), false)
         } else {
-            let service = db
+            let Some(service) = db
                 .list_services()
                 .await?
                 .into_iter()
                 .find(|s| s.adapter_type == musicbrainz)
-                .map(|s| s.id);
-            (Metadata::Lookups(service), true)
+            else {
+                return Ok(None);
+            };
+            (Metadata::Lookups(service.id), true)
         }
     } else {
         (Metadata::Catalog(catalog.service_instance_id), false)
@@ -914,16 +917,14 @@ enum Metadata {
     /// The catalog of this service instance (the category's default, or
     /// music's `MusicBrainz` when Deezer is priority 1).
     Catalog(i64),
-    /// `MusicBrainz` by lookups: the `MusicBrainz` service named, or the
-    /// built-in public client.
-    Lookups(Option<i64>),
+    /// `MusicBrainz` by lookups through the `MusicBrainz` service named.
+    Lookups(i64),
 }
 
 impl Metadata {
-    fn instance(self) -> Option<i64> {
+    fn instance(self) -> i64 {
         match self {
-            Self::Catalog(id) => Some(id),
-            Self::Lookups(id) => id,
+            Self::Catalog(id) | Self::Lookups(id) => id,
         }
     }
 }
@@ -1027,7 +1028,7 @@ async fn precheck<'a>(
         return Ok(Err(Outcome::Skipped {
             code: CODE_CATEGORY_NOT_READY,
             detail: format!(
-                "{} is switched off or lacks a catalog or source",
+                "{} is switched off or lacks a catalog or source (music: or MusicBrainz)",
                 follow.category.as_str()
             ),
         }));
@@ -1049,14 +1050,7 @@ async fn read_title(
             detail: "labels are MusicBrainz's: music runs on Deezer alone".to_owned(),
         }));
     }
-    let opened = match ready.metadata {
-        Metadata::Lookups(_) => jobs
-            .musicbrainz_lookups(&ctx.db)
-            .await
-            .map(|lookups| AnyCatalog::MusicBrainz(lookups.catalog)),
-        Metadata::Catalog(id) => jobs.catalog(&ctx.db, id).await,
-    };
-    let catalog = match opened {
+    let catalog = match jobs.catalog(&ctx.db, ready.metadata.instance()).await {
         Ok(catalog) => catalog,
         Err(CatalogOpenError::Db(err)) => return Err(err.into()),
         Err(CatalogOpenError::Unavailable { code, detail }) => {

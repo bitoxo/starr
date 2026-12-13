@@ -44,6 +44,7 @@ function category(name: CategorySettings['category'], requestFlow: boolean): Cat
     sourceFlow: true,
     discoverReady: false,
     requestsReady: false,
+    musicbrainzNeeded: false,
     catalogs: [],
     source: null,
     consumers: requestFlow
@@ -112,6 +113,81 @@ describe('CategoriesPage', () => {
     expect(
       screen.queryAllByRole('heading', { name: 'Language of movie and series data' }),
     ).toHaveLength(0)
+  })
+
+  it('says why music on Deezer alone is not ready, and where to add MusicBrainz', async () => {
+    api.GET.mockImplementation((path: string) => {
+      if (path === '/api/v1/categories') {
+        return Promise.resolve(
+          ok([
+            {
+              ...category('music', true),
+              enabled: true,
+              musicbrainzNeeded: true,
+              catalogs: [
+                {
+                  id: 7,
+                  serviceId: 3,
+                  serviceName: 'Deezer',
+                  adapterType: 'deezer',
+                  isDefault: true,
+                  relevance: DEFAULTS,
+                  followCapPerWeek: null,
+                },
+              ],
+            },
+          ]),
+        )
+      }
+      if (path === '/api/v1/services' || path === '/api/v1/service-types') {
+        return Promise.resolve(ok([]))
+      }
+      throw new Error(`unexpected GET ${path}`)
+    })
+    renderCategories('music')
+    expect(await screen.findByText('Needs MusicBrainz')).toBeTruthy()
+    expect(screen.getByText(/Starr needs a MusicBrainz service/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Go to Services' }).getAttribute('href')).toBe(
+      '/admin/media/services',
+    )
+  })
+
+  it('does not blame a complete source when only MusicBrainz is missing', async () => {
+    api.GET.mockImplementation((path: string) => {
+      if (path === '/api/v1/categories') {
+        return Promise.resolve(
+          ok([
+            {
+              ...category('music', true),
+              enabled: true,
+              musicbrainzNeeded: true,
+              source: {
+                id: 8,
+                serviceId: 5,
+                serviceName: 'Lidarr',
+                adapterType: 'lidarr',
+                settings: { qualityProfileId: 2, metadataProfileId: 1, rootFolderPath: '/music' },
+              },
+            },
+          ]),
+        )
+      }
+      if (path === '/api/v1/services/{id}/source-lists') {
+        return Promise.resolve(
+          ok({ qualityProfiles: [], rootFolders: [], metadataProfiles: [], attemptedAt: null }),
+        )
+      }
+      if (path === '/api/v1/services' || path === '/api/v1/service-types') {
+        return Promise.resolve(ok([]))
+      }
+      throw new Error(`unexpected GET ${path}`)
+    })
+    api.POST.mockResolvedValue(ok({}))
+    renderCategories('music')
+    const tabs = await screen.findByRole('tablist', { name: 'Music settings' })
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Source' }))
+    expect(await screen.findByText('Requests closed')).toBeTruthy()
+    expect(screen.queryByText(/Requests stay closed until/)).toBeNull()
   })
 
   it('offers adult with consume roles and a source, without roadmap text', async () => {
