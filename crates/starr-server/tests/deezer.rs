@@ -2165,3 +2165,237 @@ async fn the_deezer_preview_reports_failing_charts_and_knows_albums_only() {
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     assert_eq!(res.body, json!([]));
 }
+
+// --- Albums the library has part of ----------------------------------------
+
+/// Which music catalog answers the album page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Priority {
+    MusicBrainzFirst,
+    DeezerFirst,
+    DeezerAlone,
+    /// `MusicBrainz` first, its lookups failing: Deezer stands in.
+    MusicBrainzUnreachable,
+}
+
+/// Music under `priority`, OK Computer mapped to Deezer's 9000 (3 tracks
+/// on its page, 12 in its search), Lidarr (fake) as the source and a music
+/// library holding `tracks` tracks of OK Computer (14 in `MusicBrainz`).
+async fn partly_present(priority: Priority, tracks: u32) -> (Music, MockServer, MockServer) {
+    use starr_db::deezer::DeezerKind;
+    let (m, deezer, _) = match priority {
+        Priority::MusicBrainzFirst | Priority::MusicBrainzUnreachable => both().await,
+        Priority::DeezerFirst | Priority::DeezerAlone => deezer_first().await,
+    };
+    if priority == Priority::DeezerAlone {
+        delete_musicbrainz(&m).await;
+    }
+    mapped(&m, DeezerKind::Album, 9000, OK_COMPUTER).await;
+    mapped(&m, DeezerKind::Artist, 399, RADIOHEAD).await;
+    mb_knows_nothing(&m.mb).await;
+    let (_lidarr, lidarr) = common::lidarr::fake_lidarr().await;
+    let res = m
+        .admin(post(
+            "/api/v1/services",
+            json!({ "adapterType": "lidarr", "name": "Lidarr", "baseUrl": lidarr.uri(),
+                    "apiKey": common::services::API_KEY }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::ACCEPTED, "{}", res.raw);
+    let lidarr_id = res.body["service"]["id"].as_i64().unwrap();
+    m.env.drain().await;
+    let res = m
+        .admin(common::media::put(
+            "/api/v1/categories/music/source",
+            json!({ "serviceId": lidarr_id }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    m.admin(post(
+        &format!("/api/v1/services/{lidarr_id}/source-lists/refresh"),
+        json!({}),
+    ))
+    .await;
+    m.env.drain().await;
+    let res = m
+        .admin(common::media::put(
+            "/api/v1/categories/music/source/settings",
+            json!({ "qualityProfileId": 2, "metadataProfileId": 1, "rootFolderPath": "/music" }),
+        ))
+        .await;
+    assert_eq!(res.body["requestsReady"], true, "{}", res.raw);
+    // A music library (never asked here) that has part of the album.
+    let library = MockServer::start().await;
+    let res = m
+        .admin(post(
+            "/api/v1/services",
+            json!({ "adapterType": "navidrome", "name": "Navidrome", "baseUrl": library.uri(),
+                    "username": "admin", "password": "placeholder" }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::ACCEPTED, "{}", res.raw);
+    let navidrome = res.body["service"]["id"].as_i64().unwrap();
+    let res = m
+        .admin(post(
+            "/api/v1/categories/music/roles",
+            json!({ "kind": "consume", "serviceId": navidrome }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    sqlx::query(
+        "INSERT INTO inventory (service_instance_id, natural_key, kind, remote_id, title,
+             present_since, last_seen, tracks)
+         VALUES (?, ?, 'album', 'nd1', 'OK Computer', '2026-11-01T00:00:00.000Z',
+             '2026-11-01T00:00:00.000Z', ?)",
+    )
+    .bind(navidrome)
+    .bind(format!("album:mbrg:{OK_COMPUTER}"))
+    .bind(tracks)
+    .execute(m.env.app.state.db.pool())
+    .await
+    .unwrap();
+    if priority == Priority::MusicBrainzUnreachable {
+        mb_fails(&m, &format!("/ws/2/release-group/{OK_COMPUTER}"), 500).await;
+    }
+    (m, deezer, lidarr)
+}
+
+/// The status of OK Computer's card in a search for it.
+async fn searched_status(m: &Music) -> Value {
+    let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    res.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == OK_COMPUTER)
+        .unwrap_or_else(|| panic!("no OK Computer: {}", res.raw))["status"]
+        .clone()
+}
+
+/// An album the library has fewer tracks of than the album has is
+/// partially available on its page and its card, whichever catalog
+/// answers, and a request for it is not skipped as available.
+#[tokio::test]
+async fn a_partly_present_album_is_partially_available_and_requestable() {
+    for priority in [
+        Priority::MusicBrainzFirst,
+        Priority::DeezerFirst,
+        Priority::DeezerAlone,
+        Priority::MusicBrainzUnreachable,
+    ] {
+        let (m, _deezer, _lidarr) = partly_present(priority, 2).await;
+        let page = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+        assert_eq!(page.status, StatusCode::OK, "{priority:?}: {}", page.raw);
+        assert_eq!(
+            page.body["status"], "partially_available",
+            "{priority:?}: {}",
+            page.raw
+        );
+        assert_eq!(page.body["requestable"], true, "{priority:?}");
+        assert_eq!(
+            searched_status(&m).await,
+            "partially_available",
+            "{priority:?}"
+        );
+        if priority == Priority::MusicBrainzUnreachable {
+            // Requests read MusicBrainz by lookup: none while it fails.
+            continue;
+        }
+        let res = m
+            .mia(post(
+                "/api/v1/requests",
+                json!({ "kind": "album", "titleId": OK_COMPUTER }),
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::CREATED, "{priority:?}: {}", res.raw);
+        assert_eq!(res.body["skipped"], json!([]), "{priority:?}");
+    }
+}
+
+/// Deezer's count makes the album whole when the library has that many
+/// tracks; a card without any count never says available.
+#[tokio::test]
+async fn deezers_count_completes_an_album_and_unknown_counts_stay_partial() {
+    let (m, _deezer, _lidarr) = partly_present(Priority::DeezerAlone, 3).await;
+    let page = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+    assert_eq!(page.body["status"], "available", "{}", page.raw);
+
+    // MusicBrainz's search carries no track count.
+    let (m, _deezer, _lidarr) = partly_present(Priority::MusicBrainzFirst, 14).await;
+    assert_eq!(searched_status(&m).await, "partially_available");
+    let page = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+    assert_eq!(page.body["status"], "available", "{}", page.raw);
+}
+
+/// An album requested from its artist's page, which the library has part
+/// of, is read in full for its track count: stored, and the request is
+/// not skipped. The artist page lists it as partially available.
+#[tokio::test]
+async fn an_artist_page_request_of_a_partly_present_album_counts_its_tracks() {
+    for priority in [Priority::MusicBrainzFirst, Priority::DeezerAlone] {
+        let (m, _deezer, _lidarr) = partly_present(priority, 7).await;
+        let artist = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+        assert_eq!(
+            artist.status,
+            StatusCode::OK,
+            "{priority:?}: {}",
+            artist.raw
+        );
+        let listed = artist.body["albums"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["id"] == OK_COMPUTER)
+            .unwrap_or_else(|| panic!("{priority:?}: {}", artist.raw))["status"]
+            .clone();
+        assert_eq!(listed, "partially_available", "{priority:?}");
+
+        let res = m
+            .mia(post(
+                "/api/v1/requests",
+                json!({ "kind": "artist", "titleId": RADIOHEAD, "albums": [OK_COMPUTER] }),
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::CREATED, "{priority:?}: {}", res.raw);
+        assert_eq!(res.body["skipped"], json!([]), "{priority:?}");
+        let (count,): (Option<i64>,) = sqlx::query_as(
+            "SELECT json_extract(metadata, '$.trackCount') FROM catalog_item
+             WHERE kind = 'album' AND title = 'OK Computer'",
+        )
+        .fetch_one(m.env.app.state.db.pool())
+        .await
+        .unwrap();
+        assert_eq!(count, Some(14), "{priority:?}");
+        let page = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+        assert_eq!(
+            page.body["status"], "partially_available",
+            "{priority:?}: {}",
+            page.raw
+        );
+    }
+}
+
+/// When the album cannot be read for its count, an artist-page request
+/// still goes out (the album counts as partly there), without a count.
+#[tokio::test]
+async fn an_unreadable_track_count_does_not_hold_back_a_request() {
+    let (m, _deezer, _lidarr) = partly_present(Priority::MusicBrainzFirst, 14).await;
+    mb_fails(&m, &format!("/ws/2/release-group/{OK_COMPUTER}"), 500).await;
+    let res = m
+        .mia(post(
+            "/api/v1/requests",
+            json!({ "kind": "artist", "titleId": RADIOHEAD, "albums": [OK_COMPUTER] }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["skipped"], json!([]));
+    let (count,): (Option<i64>,) = sqlx::query_as(
+        "SELECT json_extract(metadata, '$.trackCount') FROM catalog_item
+         WHERE kind = 'album' AND title = 'OK Computer'",
+    )
+    .fetch_one(m.env.app.state.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(count, None);
+}
