@@ -210,6 +210,17 @@ pub struct TitlePage {
     next: Option<u32>,
 }
 
+/// One page of search results; `next` is the page to ask for next, absent
+/// at the end. `unavailable` lists the categories whose catalog could not
+/// be searched while others answered (empty when every catalog answered).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchPage {
+    items: Vec<TitleCard>,
+    next: Option<u32>,
+    unavailable: Vec<CategoryDto>,
+}
+
 /// A season with the member's view of it.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1098,14 +1109,15 @@ fn interleave<T>(ranked: &mut [(u32, usize, Category, T)]) {
 }
 
 /// Search the member's browsable categories: movies and series (TMDB),
-/// artists, albums and labels (`MusicBrainz`); the relevance does not apply and
+/// artists, albums and labels (`MusicBrainz`; artists and albums from
+/// Deezer when it is a music catalog too); the relevance does not apply and
 /// people are left out.
 #[utoipa::path(get, path = "/api/v1/search", tag = "discover",
     params(SearchParams),
     responses(
-        (status = 200, body = TitlePage, description = "Empty for blank text or without browsable categories"),
+        (status = 200, body = SearchPage, description = "Empty for blank text or without browsable categories; `unavailable` names the categories whose catalog failed while others answered"),
         (status = 422, body = ErrorBody, description = "`validation.page` (1 to 500), `validation.search_query`"),
-        (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`"),
+        (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`: every catalog failed"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -1114,44 +1126,47 @@ pub async fn search(
     MemberSession(session): MemberSession,
     State(state): State<AppState>,
     Query(params): Query<SearchParams>,
-) -> Result<Json<TitlePage>, ApiError> {
+) -> Result<Json<SearchPage>, ApiError> {
     let page = page_of(params.page)?;
     let text = params.query.trim();
     if text.chars().count() > SEARCH_MAX_CHARS {
         return Err(ApiError::Validation("validation.search_query"));
     }
     if text.is_empty() {
-        return Ok(Json(TitlePage {
+        return Ok(Json(SearchPage {
             items: Vec::new(),
             next: None,
+            unavailable: Vec::new(),
         }));
     }
     let member_id = session.subject.id;
     let mut found = Page::end();
     let language = state.db.content_language().await?.code;
-    let (plans, mut failure) = search_plans(&state, member_id).await?;
+    let (plans, mut failure, mut unavailable) = search_plans(&state, member_id).await?;
     // The catalogs answer side by side (MusicBrainz is slow by budget), and
-    // one failing catalog does not hide the others' results: the search
-    // fails only when every catalog failed.
+    // one failing catalog does not hide the others' results: its
+    // categories are named as unavailable, and the search fails only when
+    // every catalog failed.
     let mut searches = tokio::task::JoinSet::new();
     let mut names = GenreNames::new();
     for (index, plan) in plans.into_iter().enumerate() {
         let text = text.to_owned();
         searches.spawn(async move {
             let (result, genres) = plan.run(&text, page, language).await;
-            (index, result, genres)
+            (index, plan.categories, result, genres)
         });
     }
     let mut results = Vec::new();
     while let Some(joined) = searches.join_next().await {
         match joined? {
-            (index, Ok(page), genres) => {
+            (index, _, Ok(page), genres) => {
                 names.extend(genres);
                 results.push((index, page));
             }
-            (_, Err(err), _) => {
+            (_, categories, Err(err), _) => {
                 let err = adapter_error(&err);
                 failure.get_or_insert(err);
+                unavailable.extend(categories);
             }
         }
     }
@@ -1166,39 +1181,46 @@ pub async fn search(
         found.items.extend(result.items);
         found.next = found.next.max(result.next);
     }
-    Ok(Json(TitlePage {
+    // In category order, whichever catalog failed first (music once, if
+    // both its searches failed).
+    unavailable.sort_by_key(|c| Category::ALL.iter().position(|a| a == c));
+    unavailable.dedup();
+    Ok(Json(SearchPage {
         items: cards(&state, member_id, found.items, &names).await?,
         next: found.next,
+        unavailable: unavailable.into_iter().map(CategoryDto::from).collect(),
     }))
 }
 
-/// One search per catalog over the kinds it is the default for, the music
-/// category's split between Deezer and `MusicBrainz` when it has both; and
-/// the first catalog that could not be opened.
+/// One search per catalog over the kinds it is the default for and the
+/// categories it serves, the music category's split between Deezer and
+/// `MusicBrainz` when it has both; the first catalog that could not be
+/// opened, and the categories left without a search by that.
 async fn search_plans(
     state: &AppState,
     member_id: i64,
-) -> Result<(Vec<SearchPlan>, Option<ApiError>), ApiError> {
-    let mut by_catalog: BTreeMap<i64, Vec<MediaKind>> = BTreeMap::new();
+) -> Result<(Vec<SearchPlan>, Option<ApiError>, Vec<Category>), ApiError> {
+    let mut by_catalog: BTreeMap<i64, (Vec<MediaKind>, Vec<Category>)> = BTreeMap::new();
     let mut music_catalog = None;
     for c in member_categories(state, member_id).await? {
         if let Some(catalog) = c.catalog {
             if c.category == Category::Music {
                 music_catalog = Some(catalog.instance_id);
             }
-            by_catalog
-                .entry(catalog.instance_id)
-                .or_default()
-                .extend(catalog_kinds(c.category));
+            let (kinds, categories) = by_catalog.entry(catalog.instance_id).or_default();
+            kinds.extend(catalog_kinds(c.category));
+            categories.push(c.category);
         }
     }
     let mut failure = None;
+    let mut unavailable = Vec::new();
     let mut plans = Vec::with_capacity(by_catalog.len() + 1);
-    for (catalog_id, kinds) in by_catalog {
+    for (catalog_id, (kinds, categories)) in by_catalog {
         let catalog = match open_catalog(state, catalog_id).await {
             Ok(catalog) => catalog,
             Err(err) => {
                 failure.get_or_insert(err);
+                unavailable.extend(categories);
                 continue;
             }
         };
@@ -1212,12 +1234,14 @@ async fn search_plans(
             plans.push(SearchPlan {
                 catalog: deezer,
                 kinds: theirs,
+                categories: categories.clone(),
                 fallback: Some(catalog.clone()),
             });
             if !ours.is_empty() {
                 plans.push(SearchPlan {
                     catalog,
                     kinds: ours,
+                    categories,
                     fallback: None,
                 });
             }
@@ -1226,10 +1250,11 @@ async fn search_plans(
         plans.push(SearchPlan {
             catalog,
             kinds,
+            categories,
             fallback: None,
         });
     }
-    Ok((plans, failure))
+    Ok((plans, failure, unavailable))
 }
 
 impl SearchPlan {
@@ -1237,7 +1262,7 @@ impl SearchPlan {
     /// beside it; when it fails on the first page and there is a fallback,
     /// the fallback searches instead (on later pages the results end).
     async fn run(
-        self,
+        &self,
         text: &str,
         page: u32,
         language: &str,
@@ -1274,6 +1299,8 @@ const DEEZER_KINDS: [MediaKind; 2] = [MediaKind::Artist, MediaKind::Album];
 struct SearchPlan {
     catalog: AnyCatalog,
     kinds: Vec<MediaKind>,
+    /// The categories whose results go missing when it fails.
+    categories: Vec<Category>,
     fallback: Option<AnyCatalog>,
 }
 

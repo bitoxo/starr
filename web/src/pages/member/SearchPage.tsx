@@ -1,4 +1,4 @@
-import { CompassIcon, SearchIcon, SearchXIcon } from 'lucide-react'
+import { CompassIcon, SearchIcon, SearchXIcon, TriangleAlertIcon } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
@@ -14,6 +14,7 @@ import { useTitleSheet } from '@/lib/useTitleSheet'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorNotice } from '@/components/members'
 import { Poster } from '@/components/Poster'
+import { QueryError } from '@/components/QueryError'
 import { type BrowseCategory, isBrowseCategory } from '@/components/shell/nav'
 import { searchGroups } from '@/lib/music'
 import { useUrlState } from '@/lib/urlState'
@@ -64,7 +65,8 @@ function ResultsSkeleton() {
 /**
  * `/search?q=&category=`: results as a grid with captions and a category marker per card; a
  * category filter in the URL for the categories the member may browse; empty states that lead
- * somewhere. Search covers no private titles.
+ * somewhere. A category whose catalog could not be searched says so instead of looking empty.
+ * Search covers no private titles.
  */
 export default function SearchPage() {
   const { t } = useTranslation(['member', 'common'])
@@ -86,6 +88,12 @@ export default function SearchPage() {
   const groups = searchGroups(cards)
   // Deezer's terms ask for its name beside what it found.
   const fromDeezer = cards.some((card) => isDeezerId(card.id))
+  // Categories whose catalog failed while others answered: in the filter's view, only its own.
+  // Over every loaded page: a category that failed on a later page has results missing too.
+  const down = [...new Set(pages.flatMap((p) => p.unavailable))].filter(
+    (c): c is BrowseCategory => isBrowseCategory(c) && (filter === 'all' || c === filter),
+  )
+  const downText = (c: BrowseCategory) => t(`search.unavailable_${c}`)
   // Headings only once music or podcasts are in the results.
   const headed = groups.some(([g]) => g !== 'video')
   // After a failed page, wait for "Try again" instead of asking in a loop.
@@ -173,7 +181,22 @@ export default function SearchPage() {
         </ErrorNotice>
       )}
       {query && search.isPending && <ResultsSkeleton />}
-      {search.isSuccess && all.length === 0 && (
+      {search.isSuccess && cards.length === 0 && down.length > 0 && (
+        <QueryError message={down.map(downText).join(' ')} onRetry={() => void search.refetch()} />
+      )}
+      {search.isSuccess && cards.length > 0 && down.length > 0 && (
+        <div role="status" className="-mt-2 mb-8">
+          <ul className="flex flex-col gap-1.5">
+            {down.map((c) => (
+              <li key={c} className="flex items-start gap-2 text-sm text-text-2">
+                <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warn" />
+                {downText(c)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {search.isSuccess && all.length === 0 && down.length === 0 && (
         <EmptyState
           icon={SearchXIcon}
           title={t('search.noResultsTitle')}
@@ -192,6 +215,7 @@ export default function SearchPage() {
         all.length > 0 &&
         cards.length === 0 &&
         filter !== 'all' &&
+        down.length === 0 &&
         !search.isFetchingNextPage && (
           <EmptyState
             icon={SearchXIcon}

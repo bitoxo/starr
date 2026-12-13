@@ -381,6 +381,8 @@ async fn musicbrainz_answers_when_deezer_fails() {
         assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
         let kinds: Vec<String> = summary(&res).into_iter().map(|(k, _, _)| k).collect();
         assert_eq!(kinds, ["artist", "artist", "album", "album"]);
+        // MusicBrainz answered: music is not unavailable.
+        assert_eq!(res.body["unavailable"], json!([]));
         assert!(
             summary(&res)
                 .iter()

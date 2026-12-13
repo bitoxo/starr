@@ -799,8 +799,8 @@ async fn refresh_lists_stops_at_a_503_and_keeps_the_cached_lanes() {
     );
     // ListenBrainz is another host: its lanes are refreshed all the same.
     assert_eq!(outcomes[genres..], [(ItemOutcome::Succeeded, None); 3]);
-    // No request after the 503.
-    assert_eq!(mb.received_requests().await.unwrap().len(), 3);
+    // Jazz's 503 is retried once, then no request after it.
+    assert_eq!(mb.received_requests().await.unwrap().len(), 4);
     let AnyCatalog::MusicBrainz(web) = access.catalog(&db, id).await.unwrap() else {
         panic!("not MusicBrainz");
     };

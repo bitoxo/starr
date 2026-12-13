@@ -2282,7 +2282,8 @@ export interface paths {
     }
     /**
      * Search the member's browsable categories: movies and series (TMDB),
-     *     artists, albums and labels (`MusicBrainz`); the relevance does not apply and
+     *     artists, albums and labels (`MusicBrainz`; artists and albums from
+     *     Deezer when it is a music catalog too); the relevance does not apply and
      *     people are left out.
      */
     get: operations['search']
@@ -5718,6 +5719,17 @@ export interface components {
       from?: components['schemas']['RunState'] | null
       note?: string | null
       to: components['schemas']['RunState']
+    }
+    /**
+     * @description One page of search results; `next` is the page to ask for next, absent
+     *     at the end. `unavailable` lists the categories whose catalog could not
+     *     be searched while others answered (empty when every catalog answered).
+     */
+    SearchPage: {
+      items: components['schemas']['TitleCard'][]
+      /** Format: int32 */
+      next?: number | null
+      unavailable: components['schemas']['Category'][]
     }
     /** @description A season with the member's view of it. */
     SeasonDetails: {
@@ -13676,13 +13688,13 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description Empty for blank text or without browsable categories */
+      /** @description Empty for blank text or without browsable categories; `unavailable` names the categories whose catalog failed while others answered */
       200: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['TitlePage']
+          'application/json': components['schemas']['SearchPage']
         }
       }
       /** @description `auth.unauthenticated` */
@@ -13720,7 +13732,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `catalog.unavailable`, `catalog.credentials_invalid` */
+      /** @description `catalog.unavailable`, `catalog.credentials_invalid`: every catalog failed */
       503: {
         headers: {
           [name: string]: unknown

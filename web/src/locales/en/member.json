@@ -285,7 +285,11 @@
     "filteredEmptyMore": "Nothing in this category among the results loaded so far.",
     "loadMore": "Load more results",
     "credit": "Results from {{source}} ·",
-    "terms": "Terms"
+    "terms": "Terms",
+    "unavailable_movies": "Movie search is unavailable right now. Try again in a moment.",
+    "unavailable_series": "Series search is unavailable right now. Try again in a moment.",
+    "unavailable_music": "Music search is unavailable right now. Try again in a moment.",
+    "unavailable_podcasts": "Podcast search is unavailable right now. Try again in a moment."
   },
   "music": {
     "notRequestable": "Requests for music aren't open yet. You can look around already.",

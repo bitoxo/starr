@@ -285,7 +285,11 @@
     "filteredEmptyMore": "Unter den bisher geladenen Ergebnissen ist nichts aus dieser Kategorie.",
     "loadMore": "Mehr Ergebnisse laden",
     "credit": "Ergebnisse von {{source}} ·",
-    "terms": "Bedingungen"
+    "terms": "Bedingungen",
+    "unavailable_movies": "Die Filmsuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
+    "unavailable_series": "Die Seriensuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
+    "unavailable_music": "Die Musiksuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
+    "unavailable_podcasts": "Die Podcastsuche ist gerade nicht verfügbar. Versuch es gleich noch einmal."
   },
   "music": {
     "notRequestable": "Anfragen für Musik sind noch nicht offen. Umsehen kannst du dich schon.",
