@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Fixed
+- Albums requested for an artist that wasn't in Lidarr yet are now searched right after the add: Starr added such artists to Lidarr unmonitored, so Lidarr never searched their albums and the request showed as not monitored. New artists now stay monitored with only the requested albums monitored; the artist's new releases are still not monitored automatically. Artists added before this fix stay unmonitored in Lidarr, since Starr never changes an existing artist: switch them on in Lidarr and search their missing albums there.
+
 ## 0.10.0 — 2026-12-13 · Music without waiting on MusicBrainz
 
 Music no longer stops when MusicBrainz is overloaded. You can add Deezer as a second music catalog (optional, no account or key) and choose under Media → Categories → Music which of the two comes first; members just see music, not which service answered. Search, album and artist pages fall back to the other catalog, requests no longer need MusicBrainz search, albums MusicBrainz doesn't know yet say so with a link to add them, and Discover gains a "Charts" lane. Nothing from Deezer is stored; Starr keeps only which Deezer title is which MusicBrainz ID. One additive database migration.

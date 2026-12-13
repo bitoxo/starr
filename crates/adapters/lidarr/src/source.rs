@@ -4,8 +4,10 @@
 //! What Starr writes, and nothing else:
 //! - `POST /album` with the album and its artist embedded: for an artist
 //!   not in Lidarr yet the artist gets the category's profiles and folder,
-//!   `monitored: true`, `monitorNewItems: "none"` and `addOptions.monitor:
-//!   "none"`, so only the requested album is monitored; for an artist
+//!   `monitored: true`, `monitorNewItems: "none"` and `addOptions
+//!   {monitor: "unknown", albumsToMonitor: <requested>,
+//!   searchForMissingAlbums: <search>}`, so the artist stays monitored,
+//!   only the requested albums are, and Lidarr searches them; for an artist
 //!   already there the artist is embedded exactly as read (Lidarr keeps
 //!   using it, its settings stay untouched);
 //! - `PUT /album/monitor` with `monitored: true` for albums Lidarr has but
@@ -429,9 +431,20 @@ impl Lidarr {
 
 /// The embedded artist of an add that creates it: Lidarr's metadata with
 /// the category's settings, monitoring only what Starr adds.
-/// `albumsToMonitor` names the requested albums: when Lidarr applies the
-/// artist's add options after its first scan, a non-empty list monitors
-/// exactly those instead of applying `monitor: "none"` to every album.
+///
+/// `monitor` is `"unknown"`, never `"none"`: Lidarr adds an artist with
+/// `monitor: "none"` unmonitored whatever `monitored` says
+/// (`AddArtistService`), and it never searches albums of an unmonitored
+/// artist. `albumsToMonitor` names the requested albums: after the
+/// artist's first scan Lidarr monitors exactly those and unmonitors the
+/// rest (`AlbumMonitoredService`); `"unknown"` with an empty list would
+/// leave every album as it is, `"existing"` would unmonitor the
+/// requested album (it has no files yet).
+///
+/// The search of a new artist's albums is `searchForMissingAlbums`: Lidarr
+/// runs it right after applying `albumsToMonitor`, so it finds exactly the
+/// requested albums. The album's own `searchForNewAlbum` would only run on
+/// the artist's next scan (`ArtistScannedHandler`), hours later.
 fn new_artist(
     mut artist: Map<String, Value>,
     request: &AddRequest,
@@ -448,9 +461,9 @@ fn new_artist(
     artist.insert(
         "addOptions".into(),
         json!({
-            "monitor": "none",
+            "monitor": "unknown",
             "albumsToMonitor": albums.iter().map(Uuid::to_string).collect::<Vec<_>>(),
-            "searchForMissingAlbums": false,
+            "searchForMissingAlbums": request.search,
         }),
     );
     artist
@@ -706,15 +719,25 @@ mod tests {
         assert_eq!(artist["qualityProfileId"], json!(2));
         assert_eq!(artist["metadataProfileId"], json!(5));
         assert_eq!(artist["rootFolderPath"], json!("/music"));
+        // Not `monitor: "none"`: Lidarr would add the artist unmonitored,
+        // and it never searches albums of an unmonitored artist. The
+        // search runs once Lidarr has applied `albumsToMonitor`.
         assert_eq!(
             artist["addOptions"],
             json!({
-                "monitor": "none",
+                "monitor": "unknown",
                 "albumsToMonitor": [rg.to_string()],
-                "searchForMissingAlbums": false
+                "searchForMissingAlbums": true
             })
         );
         assert_eq!(artist["artistName"], json!("Radiohead"));
+
+        let quiet = AddRequest {
+            search: false,
+            ..request
+        };
+        let artist = new_artist(Map::new(), &quiet, 5, &[rg].into());
+        assert_eq!(artist["addOptions"]["searchForMissingAlbums"], json!(false));
     }
 
     #[test]

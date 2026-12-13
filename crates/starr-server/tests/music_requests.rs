@@ -281,7 +281,7 @@ async fn two_albums_of_a_new_artist_reach_lidarr_after_approval() {
         assert_eq!(artist["rootFolderPath"], "/music");
         assert_eq!(artist["monitored"], true);
         assert_eq!(artist["monitorNewItems"], "none");
-        assert_eq!(artist["addOptions"]["monitor"], "none");
+        assert_eq!(artist["addOptions"]["monitor"], "unknown");
         let to_monitor: Vec<&str> = artist["addOptions"]["albumsToMonitor"]
             .as_array()
             .unwrap()
