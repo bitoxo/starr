@@ -247,10 +247,13 @@
       "library_overlap": "Diese Bibliothek gehört auf diesem Server schon zu einer anderen Kategorie."
     },
     "catalog": {
-      "unavailable": "TMDB ist gerade nicht erreichbar. Prüfe den Dienst TMDB unter Dienste.",
-      "credentials_invalid": "TMDB hat den Token abgelehnt. Gib ihn unter Dienste neu ein.",
-      "not_a_catalog": "Dieser Dienst ist kein Katalog.",
-      "not_found": "TMDB kennt das nicht."
+      "unavailable": "Das lässt sich gerade nicht laden. Versuch es gleich noch einmal.",
+      "unavailable_admin": "Der Katalog ist gerade nicht erreichbar. Prüfe seinen Dienst unter Dienste.",
+      "credentials_invalid": "Das lässt sich gerade nicht laden. Versuch es gleich noch einmal.",
+      "credentials_invalid_admin": "Der Katalog hat seinen Token oder Schlüssel abgelehnt. Gib ihn unter Dienste neu ein.",
+      "not_a_catalog": "Das lässt sich gerade nicht laden. Versuch es gleich noch einmal.",
+      "not_a_catalog_admin": "Dieser Dienst ist kein Katalog.",
+      "not_found": "Diesen Titel gibt es nicht."
     },
     "sources": {
       "not_a_source": "Dieser Dienst ist keine Quelle."
@@ -266,7 +269,8 @@
       "not_found": "Diese Anfrage gibt es nicht mehr.",
       "not_pending": "In dieser Anfrage wartet nichts mehr auf Freigabe.",
       "owner_mismatch": "Diese Anfrage gehört jetzt jemand anderem. Lade neu und versuch es noch einmal.",
-      "category_not_ready": "Diese Kategorie hat noch keine Quelle mit Qualitätsprofil und Stammordner.",
+      "category_not_ready": "In dieser Kategorie lässt sich noch nichts anfragen.",
+      "category_not_ready_admin": "Diese Kategorie hat noch keine Quelle mit Qualitätsprofil und Stammordner.",
       "selection_invalid": "Wähle 1 bis 200 Anfragen aus.",
       "reason_invalid": "Gib eine Begründung mit bis zu 500 Zeichen an.",
       "already_requested": "Das hast du schon angefragt.",
@@ -277,14 +281,19 @@
       "unknown_season": "Diese Staffel ist für die Serie nicht aufgeführt.",
       "follow_movie": "Nur Serien kann man folgen.",
       "follow_podcast": "Ein Podcast holt neue Folgen von selbst, sobald er in deiner Bibliothek ist.",
-      "no_tvdb_id": "Diese Serie kann noch nicht angefragt werden: TMDB hat keine TVDB-ID dafür, und die braucht Sonarr.",
+      "no_tvdb_id": "Diese Serie lässt sich noch nicht anfragen.",
+      "no_tvdb_id_admin": "Diese Serie kann noch nicht angefragt werden: TMDB hat keine TVDB-ID dafür, und die braucht Sonarr.",
       "albums_required": "Wähle mindestens ein Album (höchstens 300).",
       "albums_unexpected": "Eine Albenliste gibt es nur bei Künstlern.",
-      "unknown_album": "Dieses Album steht bei MusicBrainz nicht für den Künstler.",
-      "musicbrainz_unreachable": "MusicBrainz ist gerade nicht erreichbar. Versuch es später noch einmal.",
+      "unknown_album": "Dieses Album lässt sich noch nicht anfragen.",
+      "unknown_album_admin": "Dieses Album steht bei MusicBrainz nicht für den Künstler.",
+      "musicbrainz_unreachable": "Das lässt sich gerade nicht anfragen. Versuch es gleich noch einmal.",
+      "musicbrainz_unreachable_admin": "MusicBrainz ist gerade nicht erreichbar. Versuch es später noch einmal.",
       "scenes_required": "Wähle mindestens eine Szene (höchstens 20 auf einmal).",
-      "unknown_scene": "Diese Szene steht nicht im Katalog.",
-      "undo_too_late": "Zu spät zum Rückgängigmachen: Die Anfrage ist schon bei der Quelle. Widerrufe sie stattdessen."
+      "unknown_scene": "Diese Szene gibt es nicht.",
+      "unknown_scene_admin": "Diese Szene steht nicht im Katalog.",
+      "undo_too_late": "Zu spät zum Rückgängigmachen: Die Anfrage ist schon unterwegs.",
+      "undo_too_late_admin": "Zu spät zum Rückgängigmachen: Die Anfrage ist schon bei der Quelle. Widerrufe sie stattdessen."
     },
     "acquisitions": {
       "not_found": "Diese Beschaffung gibt es nicht mehr.",

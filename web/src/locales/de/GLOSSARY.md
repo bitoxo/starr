@@ -13,6 +13,11 @@ change to this table in the same pull request.
 - Product and service names stay as they are: Starr, Radarr, Sonarr, Lidarr, Whisparr, Jellyfin,
   Emby, Navidrome, Audiobookshelf, TMDB, MusicBrainz, ListenBrainz, StashDB, Apple Podcasts,
   Discord, JustWatch, TOTP.
+- Members read no service names and no „Katalog“: their texts say what they can do, not which
+  service does it („Das lässt sich gerade nicht laden. Versuch es gleich noch einmal.“). Names,
+  causes and fixes belong in admin texts. A test guards `member.json` and the member-facing parts of
+  `common.json` and `auth.json`.
+- One word per thing, also across screens: an album is „Album“, never „Platte“.
 - Typography: German quotes „…“, an en dash with spaces ( – ), the ellipsis character … (after a
   non-breaking space when it follows a whole word: „Lädt …“), a non-breaking space between a number
   and its unit („5 min“, „62 %“).
@@ -33,11 +38,11 @@ change to this table in the same pull request.
 | member                                  | Mitglied                                   | member view: Mitgliederansicht                                                                                |
 | admin                                   | Admin                                      | der Admin, die Admins; „Administratorkonto“ only for an admin account on another server                       |
 | category                                | Kategorie                                  |                                                                                                               |
-| private category                        | private Kategorie                          | the area: der private Bereich; nav label: Privat                                                              |
+| private category                        | private Kategorie                          | the area: der private Bereich; its name for members: Privat (admin texts still say NSFW)                      |
 | movies / series / music                 | Filme / Serien / Musik                     |                                                                                                               |
 | podcasts / audiobooks                   | Podcasts / Hörbücher                       |                                                                                                               |
 | season / episode                        | Staffel / Folge                            |                                                                                                               |
-| artist / album / track                  | Künstler / Album / Track                   | „Track“, not „Titel“: „Titel“ already means a movie, series or album title                                    |
+| artist / album / track                  | Künstler / Album / Track                   | „Track“, not „Titel“: „Titel“ already means a movie, series or album title; „Trackliste“                      |
 | scene                                   | Szene                                      |                                                                                                               |
 | performer                               | Darsteller                                 | StashDB performers in the private category; „Darsteller“ also in the plural                                   |
 | title (a catalog item)                  | Titel                                      |                                                                                                               |
@@ -55,11 +60,12 @@ change to this table in the same pull request.
 | library                                 | Bibliothek                                 |                                                                                                               |
 | service                                 | Dienst                                     | a connected app like Radarr or Jellyfin                                                                       |
 | media server                            | Medienserver                               | Jellyfin, Emby, Navidrome, Audiobookshelf                                                                     |
-| catalog                                 | Katalog                                    | where titles are found (TMDB, MusicBrainz, StashDB)                                                           |
+| catalog                                 | Katalog                                    | where titles are found (TMDB, MusicBrainz, StashDB); admin texts only                                         |
 | source                                  | Quelle                                     | where requests are sent (Radarr, Sonarr, Lidarr, Whisparr)                                                    |
 | acquisition                             | Beschaffung                                | one request's way through a source; a failed one reads „Download fehlgeschlagen“, as in the bell              |
 | release (a downloadable file set)       | Release                                    | das Release                                                                                                   |
-| release (a record, an edition)          | Veröffentlichung                           | an artist's album, EP or single as MusicBrainz lists it; not „Release“                                        |
+| release (a record, an edition)          | Veröffentlichung                           | albums, EPs and singles together (a discography count, a label's list) or one edition; not „Release“          |
+| disambiguation                          | Zusatz                                     | the short words that tell two artists or albums of the same name apart; not „Hinweis“                         |
 | air date / release date                 | Sendetermin / Erscheinungsdatum            | „sobald sie einen Sendetermin hat“                                                                            |
 | download / import                       | Download / Import                          | „Download läuft“, „Import läuft“, „Hängt beim Import“                                                         |
 | writes (to a service)                   | Schreibzugriffe                            | Starr changing something in another service (adding a movie, creating an account); „Schreibzugriffe pausiert“ |

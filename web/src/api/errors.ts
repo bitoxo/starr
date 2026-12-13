@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
+import { useAdminBehind } from '@/auth/session'
+
 import type { components } from './schema'
 
 /** A failed API call with the machine-readable code from the server. */
@@ -63,11 +65,17 @@ export function errorCode(error: unknown): string {
   return error instanceof ApiError ? error.code : 'unavailable'
 }
 
-/** Translate an API error into a sentence (`common:apiErrors.<code>`). */
+/**
+ * Translate an API error into a sentence (`common:apiErrors.<code>`). Members read a neutral
+ * sentence; an admin, also in member view, reads the `_admin` variant where one exists: which
+ * service failed and where to fix it.
+ */
 export function useApiErrorMessage() {
   const { t, i18n } = useTranslation()
+  const admin = useAdminBehind()
   return (error: unknown): string => {
     const key = `apiErrors.${errorCode(error)}`
+    if (admin && i18n.exists(`${key}_admin`)) return t(`${key}_admin` as 'apiErrors.unavailable')
     return i18n.exists(key) ? t(key as 'apiErrors.unavailable') : t('apiErrors.unavailable')
   }
 }

@@ -102,7 +102,7 @@
     "tagline": {
       "movies": "What's trending, where it streams, and what's coming to cinemas.",
       "series": "New episodes, where they stream, and what starts soon.",
-      "music": "New records, the artists you follow, and genres worth a listen.",
+      "music": "New albums, the artists you follow, and genres worth a listen.",
       "podcasts": "The most-listened podcasts, and which ones are already in your library."
     },
     "onThisPage": "On this page",
@@ -262,7 +262,7 @@
     "title": "Search",
     "resultsFor": "Results for “{{query}}”",
     "noQueryTitle": "Find something to watch or listen to",
-    "noQueryDescription": "Type a title, an artist or an album above. Search finds everything the catalogs know, not only what Discover shows.",
+    "noQueryDescription": "Type a title, an artist or an album above. Search finds more than Discover shows.",
     "groups": {
       "video": "Movies and series",
       "artist": "Artists",
@@ -303,9 +303,9 @@
     "thisAlbum": "this album",
     "isAvailable": "This is ready to listen to.",
     "discography": "Discography",
-    "showAllReleases": "Show all releases",
-    "loadingAll": "Loading all releases…",
-    "allFailed": "The other releases couldn’t be loaded.",
+    "showAllReleases": "Show all",
+    "loadingAll": "Loading the whole discography…",
+    "allFailed": "The rest of the discography couldn’t be loaded.",
     "showFewer": "Show fewer",
     "order": {
       "label": "Order",
@@ -314,7 +314,7 @@
     },
     "plays_one": "{{plays}} play",
     "plays_other": "{{plays}} plays",
-    "noReleases": "MusicBrainz lists no releases for this artist.",
+    "noReleases": "Nothing to show for this artist yet.",
     "tracks_one": "{{count}} track",
     "tracks_other": "{{count}} tracks",
     "groups": {
@@ -348,7 +348,7 @@
     "label": {
       "notRequestable": "Labels can’t be requested. Open an album to request it.",
       "albums": "Recent albums",
-      "scope": "Albums of the label’s newest releases in MusicBrainz, newest first. Compilations, live and remix records are left out.",
+      "scope": "Albums among the label’s newest releases, newest first. Compilations, live and remix albums are left out.",
       "noAlbums": "No albums of its own among the label’s recent releases.",
       "albumsCount_one": "{{count}} recent album",
       "albumsCount_other": "{{count}} recent albums",
@@ -372,12 +372,15 @@
         "rightsSociety": "Rights society"
       }
     },
-    "notInMusicBrainz": "Not in MusicBrainz yet. Lidarr can only fetch albums that exist in MusicBrainz, so this one can't be requested for now. Starr checks again later.",
-    "artistNotInMusicBrainz": "Not in MusicBrainz yet. Lidarr can only fetch artists and albums that exist in MusicBrainz, so nothing here can be requested for now. Starr checks again later.",
-    "musicBrainzUnknown": "MusicBrainz can't be reached right now, so Starr can't tell whether it has this. Try again later.",
-    "addRelease": "Add it to MusicBrainz",
-    "importWithHarmony": "Import it from Deezer with Harmony",
-    "addArtist": "Add the artist to MusicBrainz"
+    "notInMusicBrainz": "This album can't be requested yet. Check back later.",
+    "artistNotInMusicBrainz": "Nothing by this artist can be requested yet. Check back later.",
+    "musicBrainzUnknown": "Whether this can be requested can't be checked right now. Try again in a moment.",
+    "adminHelp": {
+      "explain": "Only admins see this: Lidarr can only fetch what MusicBrainz lists, so members can't request this yet. Add it there; Starr checks again later.",
+      "addRelease": "Add it to MusicBrainz",
+      "importWithHarmony": "Import it from Deezer with Harmony",
+      "addArtist": "Add the artist to MusicBrainz"
+    }
   },
   "title": {
     "loadError": "This title couldn't load.",
@@ -597,7 +600,7 @@
     "title": "Private",
     "description": "Only shown in this session. It closes by itself after 30 minutes without activity here.",
     "notReadyTitle": "Nothing to browse yet",
-    "notReadyDescription": "An admin has not connected a catalog for this area.",
+    "notReadyDescription": "An admin hasn't set up this area yet.",
     "searchLabel": "Search Private",
     "searchPlaceholder": "Search Private: scenes, performers, studios",
     "lists": {
@@ -699,7 +702,7 @@
     "loading": "Loading title…",
     "loadError": "This title couldn't load.",
     "notFoundTitle": "This title isn't here",
-    "notFoundText": "The link may be old or mistyped, or the catalog no longer knows this title.",
+    "notFoundText": "The link may be old or mistyped, or this title is gone.",
     "tabsLabel": "About this title",
     "tabs": {
       "overview": "Overview",
@@ -788,11 +791,11 @@
       "selectHint": "Select the albums you want to request.",
       "allTaken": "Everything is available or requested already.",
       "allAvailable": "Everything is available.",
-      "deezerOnly": "Albums MusicBrainz doesn't know yet can't be requested."
+      "deezerOnly": "Some albums can't be requested yet."
     },
     "tracks": {
       "heading": "Tracklist",
-      "empty": "MusicBrainz lists no tracks for this album yet.",
+      "empty": "No tracks are listed for this album yet.",
       "release": "Tracklist of the {{year}} release",
       "disc": "Disc {{number}}",
       "discTitled": "Disc {{number}}: {{title}}"

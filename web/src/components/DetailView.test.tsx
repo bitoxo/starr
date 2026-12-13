@@ -357,7 +357,10 @@ function Spy() {
   return null
 }
 
-function host(path: string) {
+const MEMBER = { kind: 'member', username: 'cara', displayName: 'Cara' }
+const ADMIN_IN_MEMBER_VIEW = { ...MEMBER, switchedFrom: { displayName: 'Ada', totpEnabled: false } }
+
+function host(path: string, me?: unknown) {
   return renderWithProviders(
     <>
       <main>
@@ -366,7 +369,7 @@ function host(path: string) {
       <Spy />
       <DetailViewHost />
     </>,
-    { path },
+    { path, me },
   )
 }
 
@@ -814,7 +817,7 @@ describe('DetailView: music', () => {
       params: { path: { id: RADIOHEAD }, query: { all: true } },
     })
     expect(within(dialog).queryByRole('button', { name: /^Live/ })).toBeNull()
-    const showAll = within(dialog).getByRole('button', { name: 'Show all releases' })
+    const showAll = within(dialog).getByRole('button', { name: 'Show all' })
     expect(showAll.getAttribute('aria-pressed')).toBe('false')
     fireEvent.click(showAll)
     expect(await within(dialog).findByRole('button', { name: /^Live/ })).toBeTruthy()
@@ -825,15 +828,17 @@ describe('DetailView: music', () => {
     expect(fewer.getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(fewer)
     expect(within(dialog).queryByRole('button', { name: /^Live/ })).toBeNull()
-    expect(within(dialog).getByRole('button', { name: 'Show all releases' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Show all' })).toBeTruthy()
   })
 
   it('keeps the default view when "Show all" fails, with a way to try again', async () => {
     serve({ artistAll: 'catalog.unavailable' })
     host(`/?title=artist-${RADIOHEAD}`)
     const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Show all releases' }))
-    expect(await within(dialog).findByText('The other releases couldn’t be loaded.')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show all' }))
+    expect(
+      await within(dialog).findByText('The rest of the discography couldn’t be loaded.'),
+    ).toBeTruthy()
     // The default view stays.
     expect(within(dialog).getByRole('button', { name: /OK Computer/ })).toBeTruthy()
     serve({})
@@ -1174,13 +1179,24 @@ describe('DetailView: Deezer titles', () => {
     expect(within(dialog).getByRole('button', { name: 'Request album' })).toBeTruthy()
   })
 
-  it('says when MusicBrainz lacks a Deezer album, links to adding it, offers no request', async () => {
+  it('says a Deezer album MusicBrainz lacks cannot be requested yet, naming no service', async () => {
     serveAlbums({ 'deezer:9000': DEEZER_ALBUM })
-    host(`/?title=album-deezer:9000`)
+    host(`/?title=album-deezer:9000`, MEMBER)
     const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
     expect(
-      within(dialog).getByText(/Lidarr can only fetch albums that exist in MusicBrainz/),
+      within(dialog).getByText("This album can't be requested yet. Check back later."),
     ).toBeTruthy()
+    expect(within(dialog).queryByText(/MusicBrainz|Lidarr|Deezer/)).toBeNull()
+    expect(within(dialog).queryAllByRole('link', { name: /MusicBrainz|Harmony/ })).toEqual([])
+    expect(within(dialog).queryByRole('button', { name: 'Request album' })).toBeNull()
+    expect(location).toBe('?title=album-deezer:9000')
+  })
+
+  it('tells an admin in member view why, and links to adding the album', async () => {
+    serveAlbums({ 'deezer:9000': DEEZER_ALBUM })
+    host(`/?title=album-deezer:9000`, ADMIN_IN_MEMBER_VIEW)
+    const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
+    expect(within(dialog).getByText(/Lidarr can only fetch what MusicBrainz lists/)).toBeTruthy()
     expect(
       within(dialog).getByRole('link', { name: 'Add it to MusicBrainz' }).getAttribute('href'),
     ).toBe('https://musicbrainz.org/release/add')
@@ -1192,7 +1208,48 @@ describe('DetailView: Deezer titles', () => {
       'https://harmony.pulsewidth.org.uk/release?url=https%3A%2F%2Fwww.deezer.com%2Falbum%2F9000',
     )
     expect(within(dialog).queryByRole('button', { name: 'Request album' })).toBeNull()
-    expect(location).toBe('?title=album-deezer:9000')
+  })
+
+  it('offers a member no MusicBrainz link on a Deezer artist page MusicBrainz lacks', async () => {
+    serve({
+      artist: {
+        ...ARTIST_DEFAULT,
+        id: 'deezer:399',
+        genres: [],
+        attributions: [],
+        requestable: false,
+        musicbrainzMatch: 'notFound',
+        albums: [disc('deezer:9002', 'A Newer Album')],
+      },
+    })
+    host(`/?title=artist-deezer:399`, MEMBER)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(
+      within(dialog).getByText('Nothing by this artist can be requested yet. Check back later.'),
+    ).toBeTruthy()
+    expect(within(dialog).queryByText(/MusicBrainz|Lidarr|Deezer/)).toBeNull()
+    expect(within(dialog).queryAllByRole('link', { name: /MusicBrainz/ })).toEqual([])
+  })
+
+  it('links an admin in member view to adding a Deezer artist to MusicBrainz', async () => {
+    serve({
+      artist: {
+        ...ARTIST_DEFAULT,
+        id: 'deezer:399',
+        genres: [],
+        attributions: [],
+        requestable: false,
+        musicbrainzMatch: 'notFound',
+        albums: [disc('deezer:9002', 'A Newer Album')],
+      },
+    })
+    host(`/?title=artist-deezer:399`, ADMIN_IN_MEMBER_VIEW)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(
+      within(dialog)
+        .getByRole('link', { name: 'Add the artist to MusicBrainz' })
+        .getAttribute('href'),
+    ).toBe('https://musicbrainz.org/artist/create')
   })
 
   it('shows a mapped album from Deezer while MusicBrainz is down, still requestable', async () => {
@@ -1246,18 +1303,16 @@ describe('DetailView: Deezer titles', () => {
     })
     host(`/?title=artist-${RADIOHEAD}`)
     const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
-    expect(
-      within(dialog).getByText("Albums MusicBrainz doesn't know yet can't be requested."),
-    ).toBeTruthy()
+    expect(within(dialog).getByText("Some albums can't be requested yet.")).toBeTruthy()
   })
 
-  it('says when MusicBrainz could not be asked, without links', async () => {
+  it('says when MusicBrainz could not be asked, without links, even to an admin', async () => {
     serveAlbums({ 'deezer:9000': { ...DEEZER_ALBUM, musicbrainzMatch: 'unknown' } })
-    host(`/?title=album-deezer:9000`)
+    host(`/?title=album-deezer:9000`, ADMIN_IN_MEMBER_VIEW)
     const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
     expect(
       within(dialog).getByText(
-        /MusicBrainz can’t be reached right now|MusicBrainz can't be reached right now/,
+        "Whether this can be requested can't be checked right now. Try again in a moment.",
       ),
     ).toBeTruthy()
     expect(within(dialog).queryByRole('link', { name: 'Add it to MusicBrainz' })).toBeNull()
