@@ -373,7 +373,12 @@
         "rightsSociety": "Rights society"
       }
     },
-    "deezerReadOnly": "From Deezer, for a look only. To request it, open it from a MusicBrainz artist."
+    "notInMusicBrainz": "Not in MusicBrainz yet. Lidarr can only fetch albums that exist in MusicBrainz, so this one can't be requested for now. Starr checks again later.",
+    "artistNotInMusicBrainz": "Not in MusicBrainz yet. Lidarr can only fetch artists and albums that exist in MusicBrainz, so nothing here can be requested for now. Starr checks again later.",
+    "musicBrainzUnknown": "MusicBrainz can't be reached right now, so Starr can't tell whether it has this. Try again later.",
+    "addRelease": "Add it to MusicBrainz",
+    "importWithHarmony": "Import it from Deezer with Harmony",
+    "addArtist": "Add the artist to MusicBrainz"
   },
   "title": {
     "loadError": "This title couldn't load.",

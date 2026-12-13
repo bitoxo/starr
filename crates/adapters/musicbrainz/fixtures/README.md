@@ -70,3 +70,14 @@ recorded). Label and release data is MusicBrainz core data (CC0).
 | `ws2/label_ninja_tune.json`, `ws2/label_text_records.json` | `GET /ws/2/label/<mbid>` as recorded: `type`, `country`, `life-span {begin, end, ended}` (`ended` a boolean here), `disambiguation` (empty string when none), `label-code` (`null` when none). |
 | `ws2/browse_label_ninja_tune_offset{0,2128,2228}.json` | `GET /ws/2/release?label=<mbid>&inc=release-groups+artist-credits&limit=100&offset=…` of a big label: `release-count` 2328, `release-offset`, `releases[]` each with its `release-group` (`primary-type` may be `null`, `secondary-types`, `first-release-date` may be empty, and its own `artist-credit` only with `inc=artist-credits`). Releases come in the order they were added (offset 0 holds 1990s releases, the last page 2026 ones). Picked for variety: a release group with two releases on the label, singles, remix, live, DJ-mix and soundtrack types, undated EPs, a "Various Artists" sampler and one without a primary type. |
 | `ws2/browse_label_text_records_offset{0,100}.json` | the same browse for a small label (`release-count` 130). |
+
+Addition for mapping Deezer titles (read in the API docs 2026-12-13, not
+recorded): `ws2/url_deezer_album_9000.json` (one `resource`: a top-level
+url with its `relations`, here a streaming relation to a release),
+`ws2/url_deezer_batch.json` (several `resource`s: the URLs MusicBrainz
+knows as `urls[]`; the list key is assumed by analogy with other lists),
+`ws2/release_ok_computer_release_group.json` (`release/<mbid>?inc=release-groups`)
+and `ws2/search_release_barcode.json` (a barcode search: releases with
+`barcode` and `release-group`, two of them made-up placeholder releases
+sharing one barcode across two release groups). The Deezer ids (9000,
+399) are the Deezer adapter's placeholders.

@@ -60,6 +60,16 @@ export function useTitleSheet() {
       },
       { viewTransition: lendCoverMorph(), state: { [DEPTH]: depth + 1 } },
     )
+  // Swaps the open view for another in place (a Deezer title MusicBrainz knows opens as
+  // MusicBrainz's): same history entry, same depth, so Back and close behave as before.
+  const replace = (next: TitleRef) =>
+    setParams(
+      (p) => {
+        p.set('title', titleRefParam({ kind: next.kind, id: next.id }))
+        return p
+      },
+      { replace: true, state: location.state },
+    )
   const close = () => {
     if (depth > 0) {
       navigate(-depth)
@@ -74,7 +84,7 @@ export function useTitleSheet() {
       { replace: true },
     )
   }
-  return { ref, raw, open, close }
+  return { ref, raw, open, replace, close }
 }
 
 const DEPTH = 'detailDepth'

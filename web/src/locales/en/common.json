@@ -285,6 +285,7 @@
       "albums_required": "Choose at least one album (at most 300).",
       "albums_unexpected": "Only artists take a list of albums.",
       "unknown_album": "This album isn't listed for the artist in MusicBrainz.",
+      "musicbrainz_unreachable": "MusicBrainz can't be reached right now. Try again later.",
       "scenes_required": "Choose at least one scene (at most 20 at a time).",
       "unknown_scene": "This scene isn't listed in the catalog.",
       "undo_too_late": "Too late to undo: it went to the source already. Revoke the request instead."

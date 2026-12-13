@@ -130,11 +130,17 @@ pub fn parse_id(raw: &str) -> Option<u64> {
         .filter(|id| *id > 0 && id.to_string() == digits)
 }
 
-/// An album with the ref of its (first) artist, for the album view's link.
+/// An album with the ref of its (first) artist, for the album view's link,
+/// and what maps it to `MusicBrainz` (read live, never stored).
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeezerAlbum {
     pub details: CatalogDetails,
     pub artist: Option<CatalogRef>,
+    /// The barcode Deezer lists, as it spells it.
+    pub upc: Option<String>,
+    /// The Deezer ids of the credited (main) artists; the album's artist
+    /// when Deezer names no contributors.
+    pub credited: Vec<u64>,
 }
 
 /// The Deezer adapter. Cheap to clone. It has no cache on purpose.
@@ -259,7 +265,23 @@ impl Deezer {
 
     /// Album `id` with its tracklist and its artist's ref.
     pub async fn album(&self, id: u64) -> Result<DeezerAlbum, AdapterError> {
-        let wire: wire::AlbumWire = self.get(&format!("album/{id}"), &[]).await?;
+        let mut wire: wire::AlbumWire = self.get(&format!("album/{id}"), &[]).await?;
+        let upc = wire
+            .upc
+            .take()
+            .map(|u| u.trim().to_owned())
+            .filter(|u| !u.is_empty());
+        let mut credited: Vec<u64> = std::mem::take(&mut wire.contributors)
+            .into_iter()
+            .filter(|c| c.id > 0 && c.role.as_deref() == Some("Main"))
+            .map(|c| c.id)
+            .collect();
+        credited.dedup();
+        if credited.is_empty()
+            && let Some(artist) = wire.artist.as_ref().filter(|a| a.id > 0)
+        {
+            credited.push(artist.id);
+        }
         let artist = wire
             .artist
             .as_ref()
@@ -279,6 +301,8 @@ impl Deezer {
         Ok(DeezerAlbum {
             details: details(entry, genres, Vec::new()),
             artist,
+            upc,
+            credited,
         })
     }
 

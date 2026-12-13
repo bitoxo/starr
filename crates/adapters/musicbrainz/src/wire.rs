@@ -262,6 +262,61 @@ pub struct CreditArtistWire {
     pub name: String,
 }
 
+/// An entity a relation or a release points at, by its MBID.
+#[derive(Debug, Deserialize)]
+pub struct IdWire {
+    pub id: String,
+}
+
+/// `GET /ws/2/url?resource=<url>&inc=…-rels`: one URL (one `resource`).
+#[derive(Debug, Deserialize)]
+pub struct UrlWire {
+    pub resource: String,
+    #[serde(default)]
+    pub relations: Vec<UrlRelationWire>,
+}
+
+/// The same with several `resource`s: the URLs it knows, as a list.
+#[derive(Debug, Deserialize)]
+pub struct UrlListWire {
+    #[serde(default)]
+    pub urls: Vec<UrlWire>,
+}
+
+/// A URL's relation: its target under the key of the target's type.
+#[derive(Debug, Deserialize)]
+pub struct UrlRelationWire {
+    #[serde(default)]
+    pub artist: Option<IdWire>,
+    #[serde(default)]
+    pub release: Option<IdWire>,
+    #[serde(default, rename = "release_group", alias = "release-group")]
+    pub release_group: Option<IdWire>,
+}
+
+/// `GET /ws/2/release/<mbid>?inc=release-groups`.
+#[derive(Debug, Deserialize)]
+pub struct ReleaseGroupOfWire {
+    #[serde(rename = "release-group")]
+    pub release_group: IdWire,
+}
+
+/// `GET /ws/2/release?query=barcode:…`: the releases with their barcode
+/// and release group.
+#[derive(Debug, Deserialize)]
+pub struct BarcodeSearchWire {
+    #[serde(default)]
+    pub releases: Vec<BarcodeReleaseWire>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BarcodeReleaseWire {
+    #[serde(default)]
+    pub barcode: Option<String>,
+    #[serde(rename = "release-group", default)]
+    pub release_group: Option<IdWire>,
+}
+
 /// A release of a release group, as listed with `inc=releases`.
 #[derive(Debug, Deserialize)]
 pub struct ReleaseRefWire {

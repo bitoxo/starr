@@ -87,7 +87,10 @@ export default function SearchPage() {
   const cards = all.filter((card) => inCategory(card, filter))
   const groups = searchGroups(cards)
   // Deezer's terms ask for its name beside what it found.
-  const fromDeezer = cards.some((card) => isDeezerId(card.id))
+  // A Deezer result MusicBrainz knows carries its MBID, but still Deezer's cover.
+  const fromDeezer = cards.some(
+    (card) => isDeezerId(card.id) || card.poster?.startsWith('deezer:') === true,
+  )
   // Categories whose catalog failed while others answered: in the filter's view, only its own.
   // Over every loaded page: a category that failed on a later page has results missing too.
   const down = [...new Set(pages.flatMap((p) => p.unavailable))].filter(

@@ -139,6 +139,7 @@ pub mod auth;
 pub mod catalog;
 pub mod catalog_cache;
 pub mod categories;
+pub mod deezer;
 pub mod follows;
 pub mod inventory;
 pub mod invitations;

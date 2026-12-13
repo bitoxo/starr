@@ -9,6 +9,7 @@ mod auth;
 mod catalog;
 mod categories;
 pub(crate) mod common;
+mod deezer_mapping;
 mod discover;
 pub mod error;
 mod follows;

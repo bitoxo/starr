@@ -17,7 +17,10 @@
 //! sections "`MusicBrainz` and `ListenBrainz`" and "Cover Art Archive".
 
 pub mod covers;
+mod mapping;
 mod wire;
+
+pub use mapping::{BARCODE_BATCH, URL_BATCH, UrlLinks};
 
 use std::sync::Arc;
 use std::time::Duration;

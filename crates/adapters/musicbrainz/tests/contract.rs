@@ -2441,3 +2441,184 @@ async fn a_label_that_is_no_mbid_is_not_found_without_a_request() {
     assert!(matches!(err, AdapterError::NotFound(_)), "{err:?}");
     assert!(mb.received_requests().await.unwrap().is_empty());
 }
+
+/// URL relations: one URL answers as one object, several as a list; both
+/// read the same, with what each URL is linked to. Unknown single URLs are
+/// a 404 and read as nothing. Never cached.
+#[tokio::test]
+async fn url_lookups_read_one_or_many_urls() {
+    let mb = MockServer::start().await;
+    let lb = MockServer::start().await;
+    ws("url")
+        .and(query_param("resource", "https://www.deezer.com/album/9000"))
+        .and(query_param(
+            "inc",
+            "artist-rels+release-rels+release-group-rels",
+        ))
+        .respond_with(json("ws2/url_deezer_album_9000.json"))
+        .mount(&mb)
+        .await;
+    ws("url")
+        .and(query_param("resource", "https://www.deezer.com/album/1"))
+        .respond_with(ResponseTemplate::new(404).set_body_string(r#"{"error":"Not Found"}"#))
+        .mount(&mb)
+        .await;
+    let catalog = adapter(&mb, &lb);
+    let one = catalog
+        .url_links(&["https://www.deezer.com/album/9000".to_owned()])
+        .await
+        .unwrap();
+    assert_eq!(one.len(), 1);
+    assert_eq!(one[0].resource, "https://www.deezer.com/album/9000");
+    assert_eq!(
+        one[0]
+            .releases
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [OK_COMPUTER_RELEASE]
+    );
+    assert!(one[0].release_groups.is_empty() && one[0].artists.is_empty());
+    let unknown = catalog
+        .url_links(&["https://www.deezer.com/album/1".to_owned()])
+        .await
+        .unwrap();
+    assert_eq!(unknown.len(), 0);
+    assert_eq!(catalog.url_links(&[]).await.unwrap().len(), 0);
+
+    // Several URLs: one request with every `resource`, answered as a list.
+    let mb = MockServer::start().await;
+    ws("url")
+        .and(query_param("resource", "https://www.deezer.com/artist/399"))
+        .respond_with(json("ws2/url_deezer_batch.json"))
+        .mount(&mb)
+        .await;
+    let catalog = adapter(&mb, &lb);
+    let asked = [
+        "https://www.deezer.com/album/9000".to_owned(),
+        "https://www.deezer.com/artist/399".to_owned(),
+        "https://www.deezer.com/album/1".to_owned(),
+    ];
+    let many = catalog.url_links(&asked).await.unwrap();
+    assert_eq!(many.len(), 2);
+    assert_eq!(
+        many[1]
+            .artists
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [RADIOHEAD]
+    );
+    let requests = mb.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    let resources: Vec<String> = requests[0]
+        .url
+        .query_pairs()
+        .filter(|(k, _)| k == "resource")
+        .map(|(_, v)| v.into_owned())
+        .collect();
+    assert_eq!(resources, asked);
+    // Again: asked again, nothing cached.
+    catalog.url_links(&asked).await.unwrap();
+    assert_eq!(mb.received_requests().await.unwrap().len(), 2);
+    assert_only_starr_identifies(&mb).await;
+}
+
+/// A release's release group, by lookup.
+#[tokio::test]
+async fn the_release_group_of_a_release_is_a_lookup() {
+    let mb = MockServer::start().await;
+    let lb = MockServer::start().await;
+    ws(&format!("release/{OK_COMPUTER_RELEASE}"))
+        .and(query_param("inc", "release-groups"))
+        .respond_with(json("ws2/release_ok_computer_release_group.json"))
+        .mount(&mb)
+        .await;
+    let catalog = adapter(&mb, &lb);
+    let group = catalog
+        .release_group_of(uuid::Uuid::parse_str(OK_COMPUTER_RELEASE).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(group.to_string(), OK_COMPUTER);
+}
+
+/// Barcodes: one `OR`ed search (EAN-13 also as UPC-A), each barcode with
+/// the release groups of its releases; leading zeros do not count.
+#[tokio::test]
+async fn barcodes_find_release_groups_in_one_search() {
+    let mb = MockServer::start().await;
+    let lb = MockServer::start().await;
+    ws("release")
+        .and(query_param(
+            "query",
+            "barcode:0724385522925 OR barcode:724385522925 OR barcode:0000000000017 OR barcode:000000000017 OR barcode:0000000000024 OR barcode:000000000024",
+        ))
+        .respond_with(json("ws2/search_release_barcode.json"))
+        .mount(&mb)
+        .await;
+    let catalog = adapter(&mb, &lb);
+    let found = catalog
+        .barcode_release_groups(&[
+            "0724385522925".to_owned(),
+            "0000000000017".to_owned(),
+            "0000000000024".to_owned(),
+            "not a barcode".to_owned(),
+        ])
+        .await
+        .unwrap();
+    let groups =
+        |code: &str| -> Vec<String> { found[code].iter().map(ToString::to_string).collect() };
+    assert_eq!(groups("0724385522925"), [OK_COMPUTER]);
+    assert_eq!(groups("0000000000017").len(), 2);
+    assert_eq!(groups("0000000000024").len(), 0);
+    assert!(!found.contains_key("not a barcode"));
+    assert_eq!(mb.received_requests().await.unwrap().len(), 1);
+}
+
+/// A barcode search that `MusicBrainz` refuses fails (the caller goes on
+/// without it).
+#[tokio::test]
+async fn a_refused_barcode_search_fails() {
+    let mb = MockServer::start().await;
+    let lb = MockServer::start().await;
+    ws("release")
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&mb)
+        .await;
+    let err = adapter(&mb, &lb)
+        .barcode_release_groups(&["0724385522925".to_owned()])
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AdapterError::Throttled { .. }), "{err:?}");
+}
+
+/// An artist alone: one lookup, no discography read.
+#[tokio::test]
+async fn an_artist_alone_is_one_lookup() {
+    let mb = MockServer::start().await;
+    let lb = MockServer::start().await;
+    ws(&format!("artist/{RADIOHEAD}"))
+        .respond_with(json("ws2/artist_radiohead.json"))
+        .mount(&mb)
+        .await;
+    let found = adapter(&mb, &lb)
+        .artist_alone(&artist(RADIOHEAD))
+        .await
+        .unwrap();
+    assert_eq!(found.entry.title, "Radiohead");
+    assert_eq!(found.children.len(), 0);
+    assert_eq!(
+        found.external_ids,
+        [ExternalId::MbArtist(
+            uuid::Uuid::parse_str(RADIOHEAD).unwrap()
+        )]
+    );
+    let paths: Vec<String> = mb
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.url.path().to_owned())
+        .collect();
+    assert_eq!(paths, [format!("/ws/2/artist/{RADIOHEAD}")]);
+}

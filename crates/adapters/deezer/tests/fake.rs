@@ -222,6 +222,9 @@ async fn an_album_has_its_tracklist_label_genres_and_artist() {
             id: "deezer:399".to_owned()
         })
     );
+    // What maps it to MusicBrainz: its barcode and its main artists.
+    assert_eq!(album.upc.as_deref(), Some("0000000000000"));
+    assert_eq!(album.credited, [399]);
     let details = album.details;
     assert_eq!(details.entry.item, album_ref("deezer:9000"));
     assert_eq!(details.entry.title, "OK Computer");

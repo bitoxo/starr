@@ -1,0 +1,31 @@
+{
+  "created": "2026-12-13T00:00:00.000Z",
+  "count": 3,
+  "offset": 0,
+  "releases": [
+    {
+      "id": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29",
+      "score": 100,
+      "title": "OK Computer",
+      "status": "Official",
+      "barcode": "724385522925",
+      "release-group": {"id": "b1392450-e666-3926-a536-22c65f834433", "primary-type": "Album", "title": "OK Computer"}
+    },
+    {
+      "id": "1c6b4ba0-0000-4000-8000-000000000001",
+      "score": 100,
+      "title": "Placeholder Album A",
+      "status": "Official",
+      "barcode": "0000000000017",
+      "release-group": {"id": "2d6b4ba0-0000-4000-8000-0000000000a1", "primary-type": "Album", "title": "Placeholder Album A"}
+    },
+    {
+      "id": "1c6b4ba0-0000-4000-8000-000000000002",
+      "score": 100,
+      "title": "Placeholder Album A (deluxe)",
+      "status": "Official",
+      "barcode": "0000000000017",
+      "release-group": {"id": "2d6b4ba0-0000-4000-8000-0000000000a2", "primary-type": "Album", "title": "Placeholder Album A (deluxe)"}
+    }
+  ]
+}

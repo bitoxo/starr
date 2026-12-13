@@ -1,6 +1,6 @@
 //! The Deezer API shapes Starr reads, and their mapping to catalog
-//! entries. Fields Starr does not use are not read (the `upc` among them:
-//! barcodes are read only to map a title to `MusicBrainz`); missing
+//! entries. Fields Starr does not use are not read; the `upc` and the
+//! contributors are read only to map an album to `MusicBrainz`. Missing
 //! optional fields are `None`. Nothing read here is stored.
 
 use chrono::NaiveDate;
@@ -121,6 +121,21 @@ pub(crate) struct AlbumWire {
     pub(crate) artist: Option<ArtistWire>,
     #[serde(default)]
     tracks: Option<ListWire<TrackWire>>,
+    /// The barcode (`GET /album/{id}` only).
+    #[serde(default)]
+    pub(crate) upc: Option<String>,
+    /// Who is credited, with their role (`GET /album/{id}` only).
+    #[serde(default, deserialize_with = "lenient")]
+    pub(crate) contributors: Vec<ContributorWire>,
+}
+
+/// An album's contributor: `Main` for the credited artists.
+#[derive(Debug, Deserialize)]
+pub(crate) struct ContributorWire {
+    #[serde(default)]
+    pub(crate) id: u64,
+    #[serde(default)]
+    pub(crate) role: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

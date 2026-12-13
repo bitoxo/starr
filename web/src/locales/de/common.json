@@ -285,6 +285,7 @@
       "albums_required": "Wähle mindestens ein Album (höchstens 300).",
       "albums_unexpected": "Eine Albenliste gibt es nur bei Künstlern.",
       "unknown_album": "Dieses Album steht bei MusicBrainz nicht für den Künstler.",
+      "musicbrainz_unreachable": "MusicBrainz ist gerade nicht erreichbar. Versuch es später noch einmal.",
       "scenes_required": "Wähle mindestens eine Szene (höchstens 20 auf einmal).",
       "unknown_scene": "Diese Szene steht nicht im Katalog.",
       "undo_too_late": "Zu spät zum Rückgängigmachen: Die Anfrage ist schon bei der Quelle. Widerrufe sie stattdessen."

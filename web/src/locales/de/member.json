@@ -373,7 +373,12 @@
         "rightsSociety": "Verwertungsgesellschaft"
       }
     },
-    "deezerReadOnly": "Von Deezer, nur zum Ansehen. Zum Anfragen finde es bei MusicBrainz: Öffne es über einen MusicBrainz-Künstler."
+    "notInMusicBrainz": "Noch nicht bei MusicBrainz. Lidarr kann nur Alben laden, die es bei MusicBrainz gibt, deshalb geht eine Anfrage vorerst nicht. Starr schaut später wieder nach.",
+    "artistNotInMusicBrainz": "Noch nicht bei MusicBrainz. Lidarr kann nur Künstler und Alben laden, die es bei MusicBrainz gibt, deshalb geht hier vorerst keine Anfrage. Starr schaut später wieder nach.",
+    "musicBrainzUnknown": "MusicBrainz ist gerade nicht erreichbar, daher weiß Starr nicht, ob es das dort gibt. Versuch es später noch einmal.",
+    "addRelease": "Bei MusicBrainz eintragen",
+    "importWithHarmony": "Mit Harmony von Deezer übernehmen",
+    "addArtist": "Künstler bei MusicBrainz eintragen"
   },
   "title": {
     "loadError": "Dieser Titel konnte nicht geladen werden.",

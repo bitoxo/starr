@@ -712,3 +712,61 @@ async fn progress_and_a_blocked_import_come_from_lidarrs_queue() {
     );
     assert_eq!(s.lidarr.state().forbidden, Vec::<String>::new());
 }
+
+/// An album request reads by lookups only (the album, then the artist it
+/// credits): it goes through while `MusicBrainz` search answers 503, and
+/// fails with an honest "try again later" when the lookups fail too.
+#[tokio::test]
+async fn an_album_request_needs_lookups_only() {
+    use wiremock::matchers::{path, query_param_contains};
+    use wiremock::{Mock, ResponseTemplate};
+    let s = setup().await;
+    // Every MusicBrainz search is overloaded; lookups answer.
+    Mock::given(path("/ws/2/release-group"))
+        .and(query_param_contains("query", ""))
+        .respond_with(ResponseTemplate::new(503))
+        .with_priority(1)
+        .mount(&s.m.mb)
+        .await;
+    let before = s.m.mb.received_requests().await.unwrap().len();
+    let res = s
+        .as_member(
+            &s.noah,
+            post(
+                "/api/v1/requests",
+                json!({ "kind": "album", "titleId": OK_COMPUTER }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(album_titles(&res.body["request"]), ["OK Computer"]);
+    let searched =
+        s.m.mb
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .skip(before)
+            .any(|r| r.url.query_pairs().any(|(k, _)| k == "query"));
+    assert!(!searched, "an album request searched MusicBrainz");
+
+    // The lookups fail as well: nothing recorded, try again later.
+    let t = setup().await;
+    Mock::given(path(format!("/ws/2/release-group/{MOON_SHAPED_POOL}")))
+        .respond_with(ResponseTemplate::new(500))
+        .with_priority(1)
+        .mount(&t.m.mb)
+        .await;
+    let res = t
+        .as_member(
+            &t.noah,
+            post(
+                "/api/v1/requests",
+                json!({ "kind": "album", "titleId": MOON_SHAPED_POOL }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    assert_eq!(res.code(), "requests.musicbrainz_unreachable");
+    assert_eq!(t.my_requests(&t.noah).await.as_array().unwrap().len(), 0);
+}
