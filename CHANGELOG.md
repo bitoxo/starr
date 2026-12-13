@@ -2,7 +2,9 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
-## Unreleased
+## 0.10.0 — 2026-12-13 · Music without waiting on MusicBrainz
+
+Music no longer stops when MusicBrainz is overloaded. You can add Deezer as a second music catalog (optional, no account or key) and choose under Media → Categories → Music which of the two comes first; members just see music, not which service answered. Search, album and artist pages fall back to the other catalog, requests no longer need MusicBrainz search, albums MusicBrainz doesn't know yet say so with a link to add them, and Discover gains a "Charts" lane. Nothing from Deezer is stored; Starr keeps only which Deezer title is which MusicBrainz ID. One additive database migration.
 
 ### Added
 - Discover's music has a "Charts" lane whenever Deezer is a music catalog, whatever its priority; with Deezer as the only music catalog it is music's only lane. It shows Deezer's album charts, read live on every view and never stored (Deezer picks the country by your server's IP). Albums Starr has mapped to MusicBrainz show with their request status; the others open Deezer's view as in search, and are looked up in MusicBrainz in the background (at most every ten minutes) so later views show more of them mapped. When Deezer fails the lane stays empty and the rest of Discover loads. API: `DiscoverList` gains `charts` (`GET /api/v1/discover/music/charts`, one page, no filters). No database migration.
