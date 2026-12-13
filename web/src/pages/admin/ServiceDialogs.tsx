@@ -1,6 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
-import { CircleAlertIcon, CircleCheckIcon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
+import {
+  CircleAlertIcon,
+  CircleCheckIcon,
+  LoaderCircleIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+} from 'lucide-react'
 import { type ComponentProps, useId, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -191,6 +197,7 @@ function ServiceForm({
   const [target, setTarget] = useState<Service | undefined>(service)
   const [phase, setPhase] = useState<Phase>({ kind: 'form' })
   const [failure, setFailure] = useState<string | null>(null)
+  const [removing, setRemoving] = useState(false)
   const create = useCreateService()
   const update = useUpdateService()
   const discard = useDiscardCandidate()
@@ -501,6 +508,17 @@ function ServiceForm({
             </div>
           </DialogBody>
           <DialogFooter>
+            {target && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-bad sm:mr-auto"
+                onClick={() => setRemoving(true)}
+              >
+                <Trash2Icon aria-hidden />
+                {t('services.form.remove')}
+              </Button>
+            )}
             <Button type="button" variant="ghost" onClick={onClose}>
               {t('services.form.cancel')}
             </Button>
@@ -511,6 +529,11 @@ function ServiceForm({
         </form>
       )}
       {elevation.dialog}
+      <DeleteServiceDialog
+        service={removing ? (target ?? null) : null}
+        onOpenChange={(open) => !open && setRemoving(false)}
+        onRemoved={onClose}
+      />
     </>
   )
 }
@@ -928,9 +951,12 @@ export function CheckResult({ outcome }: { outcome: CheckOutcome }) {
 export function DeleteServiceDialog({
   service,
   onOpenChange,
+  onRemoved,
 }: {
   service: Service | null
   onOpenChange: (open: boolean) => void
+  /** After the service is gone (e.g. to close the edit dialog it was opened from). */
+  onRemoved?: () => void
 }) {
   const { t } = useTranslation(['admin', 'common'])
   const remove = useDeleteService()
@@ -958,6 +984,7 @@ export function DeleteServiceDialog({
         try {
           await remove.mutateAsync(service.id)
           close(false)
+          onRemoved?.()
           toast(t('services.delete.done', { name: service.name }))
         } catch (error) {
           setFailure(error instanceof ApiError ? error.code : 'unavailable')

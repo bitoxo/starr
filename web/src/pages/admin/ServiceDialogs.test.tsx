@@ -423,6 +423,27 @@ describe('Adding Deezer', () => {
       }),
     )
   })
+  it('can remove the service it just added, by the id the server gave it', async () => {
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/categories' ? [] : [deezer])),
+    )
+    api.DELETE.mockReset()
+    api.DELETE.mockResolvedValue(ok(undefined, 204))
+    const onOpenChange = vi.fn()
+    renderWithProviders(<ServiceFormDialog open onOpenChange={onOpenChange} />)
+    expect(screen.queryByRole('button', { name: 'Remove service' })).toBeNull()
+    fireEvent.click(await screen.findByRole('checkbox', { name: /accept Deezer's terms/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add and check' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove service' }))
+    const confirm = await screen.findByRole('alertdialog', { name: 'Remove Deezer?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
+    await waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith('/api/v1/services/{id}', {
+        params: { path: { id: 6 } },
+      }),
+    )
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
 })
 
 describe('Removing a service in use', () => {

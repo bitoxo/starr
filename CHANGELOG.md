@@ -4,6 +4,9 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ## Unreleased
 
+### Added
+- A service can now also be removed from its own dialog: open it under Admin → Services (by its name or Edit) and choose "Remove service". Until now removing needed the trash icon at the end of its row, which can sit off-screen on narrower windows. It asks for confirmation the same way (typing the name when a category uses the service). No API change.
+
 ### Fixed
 - Media → Categories → Music → Discover: saving the release types with Singles ticked no longer leaves the form unsaved (which kept asking before you could leave the page). The form now compares the types regardless of the order they were ticked in, and continues from what was saved; the movie and series relevance form does the same. With Deezer as music's priority 1 the preview beside the form now shows Deezer's album charts, as Discover does, instead of staying empty; the release types don't filter them. API: `POST /api/v1/services/{id}/catalog/preview` returns Deezer's charts for a Deezer catalog. No database migration.
 

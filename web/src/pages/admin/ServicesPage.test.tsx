@@ -280,3 +280,68 @@ describe('Services: Audiobookshelf', () => {
     expect(screen.getByText('Needs attention')).toBeTruthy()
   })
 })
+
+describe('Services: removing from the edit dialog', () => {
+  beforeEach(() => {
+    api.GET.mockReset()
+    api.DELETE.mockReset()
+    toast.mockReset()
+    api.GET.mockImplementation((path: string) => {
+      if (path === '/api/v1/services') return Promise.resolve(ok([{ ...SONARR, writes: LIVE }]))
+      if (path === '/api/v1/service-types') return Promise.resolve(ok(TYPES))
+      return Promise.resolve(ok([]))
+    })
+  })
+
+  it('offers Remove in the dialog, confirms, and closes both dialogs once removed', async () => {
+    api.DELETE.mockResolvedValue(ok(undefined, 204))
+    renderWithProviders(<ServicesPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit: Sonarr' }))
+    const edit = await screen.findByRole('dialog', { name: 'Edit Sonarr' })
+    fireEvent.click(within(edit).getByRole('button', { name: 'Remove service' }))
+    const confirm = await screen.findByRole('alertdialog', { name: 'Remove Sonarr?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
+    await waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith('/api/v1/services/{id}', {
+        params: { path: { id: 2 } },
+      }),
+    )
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Sonarr removed.'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('keeps both dialogs open and says why when the removal fails', async () => {
+    api.DELETE.mockResolvedValue(fail('services.not_found', 404))
+    renderWithProviders(<ServicesPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit: Sonarr' }))
+    const edit = await screen.findByRole('dialog', { name: 'Edit Sonarr' })
+    fireEvent.click(within(edit).getByRole('button', { name: 'Remove service' }))
+    const confirm = await screen.findByRole('alertdialog', { name: 'Remove Sonarr?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(within(confirm).getByRole('alert')).toBeTruthy())
+    // Still open underneath (hidden from the accessibility tree while the confirmation is up).
+    expect(screen.getByText('Edit Sonarr')).toBeTruthy()
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('cancelling the confirmation keeps the edit dialog open', async () => {
+    renderWithProviders(<ServicesPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit: Sonarr' }))
+    const edit = await screen.findByRole('dialog', { name: 'Edit Sonarr' })
+    fireEvent.click(within(edit).getByRole('button', { name: 'Remove service' }))
+    const confirm = await screen.findByRole('alertdialog', { name: 'Remove Sonarr?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.getByRole('dialog', { name: 'Edit Sonarr' })).toBeTruthy()
+    expect(api.DELETE).not.toHaveBeenCalled()
+  })
+
+  it('has no Remove while adding a service', async () => {
+    renderWithProviders(<ServicesPage />)
+    await screen.findByRole('button', { name: 'Edit: Sonarr' })
+    fireEvent.click(screen.getByRole('button', { name: 'Add service' }))
+    await screen.findByRole('dialog')
+    expect(screen.queryByRole('button', { name: 'Remove service' })).toBeNull()
+  })
+})
