@@ -292,8 +292,9 @@ fn missing_fields(body: &Value) -> Vec<&'static str> {
 
 /// `POST /album` as `AddAlbumService` does it: the embedded artist is
 /// created when Lidarr does not have it (its refresh then brings in the
-/// rest of the discography, unmonitored under `monitor: none`), else the
-/// existing artist is used.
+/// rest of the discography, unmonitored as `albumsToMonitor` leaves it),
+/// else the existing artist is used. As `AddArtistService` does, a new
+/// artist with `addOptions.monitor: "none"` is created unmonitored.
 struct AddAlbum(Shared);
 
 impl Respond for AddAlbum {
@@ -329,6 +330,9 @@ impl Respond for AddAlbum {
         if state.artist.is_none() {
             let mut artist = body["artist"].clone();
             artist["id"] = json!(NEW_ARTIST_ID);
+            if artist["addOptions"]["monitor"] == json!("none") {
+                artist["monitored"] = json!(false);
+            }
             let name = artist["artistName"].as_str().unwrap_or_default().to_owned();
             artist["path"] = json!(format!("/music/{name}"));
             artist.as_object_mut().map(|a| a.remove("addOptions"));
@@ -787,11 +791,12 @@ async fn add_creates_the_artist_monitoring_only_the_requested_albums() {
     assert_eq!(
         artist["addOptions"],
         json!({
-            "monitor": "none",
-            // Should Lidarr apply the add options after its first scan, it
-            // monitors exactly the requested albums, not none of them.
+            // Not "none": Lidarr would add the artist unmonitored. After
+            // its first scan Lidarr monitors exactly the requested albums.
+            "monitor": "unknown",
             "albumsToMonitor": [KID_A.to_string(), OK_COMPUTER.to_string()],
-            "searchForMissingAlbums": false
+            // Lidarr searches the monitored albums after that scan.
+            "searchForMissingAlbums": true
         })
     );
     // The second one uses the artist that exists now, as Lidarr has it.
