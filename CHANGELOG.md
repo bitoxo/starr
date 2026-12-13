@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Fixed
+- Media → Categories → Music → Discover: saving the release types with Singles ticked no longer leaves the form unsaved (which kept asking before you could leave the page). The form now compares the types regardless of the order they were ticked in, and continues from what was saved; the movie and series relevance form does the same. With Deezer as music's priority 1 the preview beside the form now shows Deezer's album charts, as Discover does, instead of staying empty; the release types don't filter them. API: `POST /api/v1/services/{id}/catalog/preview` returns Deezer's charts for a Deezer catalog. No database migration.
+
 ## 0.10.0 — 2026-12-13 · Music without waiting on MusicBrainz
 
 Music no longer stops when MusicBrainz is overloaded. You can add Deezer as a second music catalog (optional, no account or key) and choose under Media → Categories → Music which of the two comes first; members just see music, not which service answered. Search, album and artist pages fall back to the other catalog, requests no longer need MusicBrainz search, albums MusicBrainz doesn't know yet say so with a link to add them, and Discover gains a "Charts" lane. Nothing from Deezer is stored; Starr keeps only which Deezer title is which MusicBrainz ID. One additive database migration.
