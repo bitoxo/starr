@@ -2104,3 +2104,64 @@ async fn musicbrainz_service_is_removable_after_deezer_took_over(remove_role_fir
     assert_eq!(catalogs[0]["adapterType"], "deezer");
     assert_eq!(catalogs[0]["isDefault"], true);
 }
+
+/// The admin's relevance preview for Deezer shows what Discover shows for
+/// it: Deezer's album charts, live and unfiltered (the release types do
+/// not apply to them), under their Deezer ids. Nothing is stored.
+#[tokio::test]
+async fn the_relevance_preview_of_deezer_is_its_charts() {
+    let (m, deezer, id) = both().await;
+    mount_chart(&deezer, ok("chart_albums.json")).await;
+
+    let res = m
+        .admin(post(
+            &format!("/api/v1/services/{id}/catalog/preview"),
+            json!({ "kind": "album", "relevance": { "releaseTypes": ["album"] } }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let titles: Vec<&str> = res
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            "Placeholder Chart Album",
+            "OK Computer",
+            "Placeholder Single"
+        ]
+    );
+    let first = &res.body[0];
+    assert_eq!(first["kind"], "album");
+    assert_eq!(first["id"], "deezer:9010");
+    assert_eq!(
+        first["poster"],
+        "deezer:cover:aabbccddeeff00112233445566778899"
+    );
+    assert_eq!(mappings(&m).await.len(), 0);
+}
+
+/// When Deezer's charts cannot be read, the preview says so (Discover's
+/// lane stays empty instead); kinds other than albums have no preview.
+#[tokio::test]
+async fn the_deezer_preview_reports_failing_charts_and_knows_albums_only() {
+    let (m, deezer, id) = both().await;
+    mount_chart(&deezer, ResponseTemplate::new(502)).await;
+    let preview = |kind: &str| {
+        post(
+            &format!("/api/v1/services/{id}/catalog/preview"),
+            json!({ "kind": kind, "relevance": {} }),
+        )
+    };
+    let res = m.admin(preview("album")).await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    assert_eq!(res.code(), "catalog.unavailable");
+
+    let res = m.admin(preview("artist")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body, json!([]));
+}

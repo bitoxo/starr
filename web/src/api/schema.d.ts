@@ -2507,7 +2507,8 @@ export interface paths {
     put?: never
     /**
      * The first page of the Trending lane with the given relevance
-     *     (preview while editing). Nothing is stored.
+     *     (preview while editing); for Deezer its album charts, as Discover shows
+     *     them, unfiltered. Nothing is stored.
      */
     post: operations['catalog_preview']
     delete?: never
