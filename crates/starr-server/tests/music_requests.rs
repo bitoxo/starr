@@ -770,3 +770,185 @@ async fn an_album_request_needs_lookups_only() {
     assert_eq!(res.code(), "requests.musicbrainz_unreachable");
     assert_eq!(t.my_requests(&t.noah).await.as_array().unwrap().len(), 0);
 }
+
+/// Deezer (a fake that knows nothing) as a music catalog beside
+/// `MusicBrainz`; with `alone`, the `MusicBrainz` service goes and Deezer
+/// is the only music catalog, with a saved relevance. The fake and
+/// Deezer's role.
+async fn add_deezer(s: &Setup, alone: bool) -> (MockServer, i64) {
+    let deezer = MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::any())
+        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(
+            json!({ "error": { "type": "DataException", "message": "no data", "code": 800 } }),
+        ))
+        .mount(&deezer)
+        .await;
+    let res = s
+        .admin(post(
+            "/api/v1/services",
+            json!({ "adapterType": "deezer", "name": "Deezer", "baseUrl": deezer.uri(), "termsAccepted": true }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::ACCEPTED, "{}", res.raw);
+    let deezer_id = res.body["service"]["id"].as_i64().unwrap();
+    let res = s
+        .admin(post(
+            "/api/v1/categories/music/roles",
+            json!({ "kind": "catalog", "serviceId": deezer_id }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let catalogs = res.body["catalogs"].as_array().unwrap().clone();
+    let of = |adapter: &str, field: &str| {
+        catalogs
+            .iter()
+            .find(|c| c["adapterType"] == adapter)
+            .unwrap()[field]
+            .as_i64()
+            .unwrap()
+    };
+    let (mb_service, deezer_role) = (of("musicbrainz", "serviceId"), of("deezer", "id"));
+    if !alone {
+        return (deezer, deezer_role);
+    }
+    let res = s
+        .admin(common::services::delete(&format!(
+            "/api/v1/services/{mb_service}"
+        )))
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    let res = s
+        .admin(put(
+            &format!("/api/v1/categories/music/roles/{deezer_role}/relevance"),
+            json!({}),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    (deezer, deezer_role)
+}
+
+/// Music on Deezer alone: Deezer is the only music catalog, `MusicBrainz`
+/// only answers lookups over the built-in client (no service). An album
+/// request records `MusicBrainz` facts without an instance and asks no
+/// search; artist follows work, label follows are not offered.
+#[tokio::test]
+async fn deezer_only_music_requests_by_musicbrainz_lookups() {
+    let s = setup().await;
+    let (_deezer, _) = add_deezer(&s, true).await;
+    let before = s.m.mb.received_requests().await.unwrap().len();
+
+    let res = s
+        .as_member(
+            &s.noah,
+            post(
+                "/api/v1/requests",
+                json!({ "kind": "album", "titleId": OK_COMPUTER }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let (source, instance): (Option<String>, Option<i64>) = sqlx::query_as(
+        "SELECT metadata_source, metadata_instance_id FROM catalog_item WHERE kind = 'artist'",
+    )
+    .fetch_one(s.m.env.app.state.db.pool())
+    .await
+    .unwrap();
+    assert_eq!((source.as_deref(), instance), (Some("musicbrainz"), None));
+    // Lookups only: no search went out.
+    let asked = s.m.mb.received_requests().await.unwrap();
+    assert!(asked.len() > before);
+    assert!(
+        !asked[before..]
+            .iter()
+            .any(|r| r.url.query_pairs().any(|(k, _)| k == "query")),
+        "searched"
+    );
+
+    // Artists are followed by lookup; labels are not offered.
+    let res = s
+        .as_member(
+            &s.noah,
+            post(
+                "/api/v1/follows",
+                json!({ "kind": "artist", "titleId": RADIOHEAD }),
+            ),
+        )
+        .await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    let res = s
+        .as_member(
+            &s.noah,
+            post(
+                "/api/v1/follows",
+                json!({ "kind": "label", "titleId": common::music::NINJA_TUNE }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
+    assert_eq!(res.code(), "follows.not_followable");
+    // The weekly check reads the followed artist by browse.
+    s.run("follows.check").await;
+    let (checked,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM follow WHERE checked_at IS NOT NULL")
+            .fetch_one(s.m.env.app.state.db.pool())
+            .await
+            .unwrap();
+    assert_eq!(checked, 1);
+    let asked = s.m.mb.received_requests().await.unwrap();
+    assert!(
+        !asked[before..]
+            .iter()
+            .any(|r| r.url.query_pairs().any(|(k, _)| k == "query")),
+        "searched"
+    );
+}
+
+/// Deezer as music's priority 1 beside `MusicBrainz`: requests still read
+/// music's `MusicBrainz` catalog (and record it as their source), and the
+/// relevance moves to Deezer with the priority.
+#[tokio::test]
+async fn deezer_first_requests_read_the_musicbrainz_catalog() {
+    let s = setup().await;
+    let (_deezer, deezer_role) = add_deezer(&s, false).await;
+    let res = s
+        .admin(post(
+            &format!("/api/v1/categories/music/roles/{deezer_role}/default"),
+            json!({}),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let catalogs = res.body["catalogs"].as_array().unwrap();
+    let deezer = catalogs
+        .iter()
+        .find(|c| c["adapterType"] == "deezer")
+        .unwrap();
+    assert_eq!(deezer["isDefault"], true);
+    assert!(!deezer["relevance"].is_null(), "{}", res.raw);
+    let mb_service = catalogs
+        .iter()
+        .find(|c| c["adapterType"] == "musicbrainz")
+        .unwrap()["serviceId"]
+        .as_i64()
+        .unwrap();
+
+    let res = s
+        .as_member(
+            &s.noah,
+            post(
+                "/api/v1/requests",
+                json!({ "kind": "album", "titleId": OK_COMPUTER }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let (source, instance): (Option<String>, Option<i64>) = sqlx::query_as(
+        "SELECT metadata_source, metadata_instance_id FROM catalog_item WHERE kind = 'artist'",
+    )
+    .fetch_one(s.m.env.app.state.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        (source.as_deref(), instance),
+        (Some("musicbrainz"), Some(mb_service))
+    );
+}

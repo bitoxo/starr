@@ -425,8 +425,7 @@ impl Database {
     /// ([`DbError::SourceTaken`]; switch with [`Database::replace_source`]),
     /// for a role the instance already has ([`DbError::RoleTaken`]) and for
     /// an unknown instance ([`DbError::ServiceMissing`]). The first catalog
-    /// of a category becomes its default, unless it is Deezer (then the
-    /// next catalog that is not).
+    /// of a category becomes its default (for music: its priority 1).
     pub async fn add_role(
         &self,
         new: &NewRole<'_>,
@@ -441,9 +440,7 @@ impl Database {
              VALUES (?1, ?2, ?3,
                      ?2 = 'catalog' AND NOT EXISTS (
                          SELECT 1 FROM service_role
-                         WHERE category = ?1 AND kind = 'catalog' AND is_default = 1)
-                     AND NOT EXISTS (
-                         SELECT 1 FROM service_instance WHERE id = ?3 AND adapter_type = ?5),
+                         WHERE category = ?1 AND kind = 'catalog' AND is_default = 1),
                      ?4, ?4)
              RETURNING id",
         )
@@ -451,7 +448,6 @@ impl Database {
         .bind(new.kind.as_str())
         .bind(new.service_instance_id)
         .bind(ts(now))
-        .bind(NEVER_DEFAULT)
         .fetch_one(&mut *tx)
         .await
         .map_err(role_conflict)?;
@@ -522,12 +518,14 @@ impl Database {
         if role.kind == RoleKind::Source {
             keep_source_settings(&mut tx, role.category).await?;
         }
+        let priority = music_priority(&mut tx).await?;
         let deleted = sqlx::query("DELETE FROM service_role WHERE id = ?")
             .bind(id)
             .execute(&mut *tx)
             .await?
             .rows_affected();
         promote_oldest_catalog(&mut tx, role.category).await?;
+        hand_on_music_priority(&mut tx, priority, Utc::now()).await?;
         tx.commit().await?;
         Ok((deleted == 1).then_some(role))
     }
@@ -544,6 +542,7 @@ impl Database {
         let Some((category,)) = target else {
             return Ok(false);
         };
+        let priority = music_priority(&mut tx).await?;
         sqlx::query(
             "UPDATE service_role SET is_default = 0, updated_at = ?
              WHERE category = ? AND kind = 'catalog' AND is_default = 1 AND id <> ?",
@@ -558,6 +557,7 @@ impl Database {
             .bind(id)
             .execute(&mut *tx)
             .await?;
+        hand_on_music_priority(&mut tx, priority, now).await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -747,28 +747,74 @@ async fn restore_source_settings(
     Ok(())
 }
 
+/// What music's priority 1 holds for the whole category: its relevance
+/// (`settings`) and its weekly follow cap. `None` without one.
+pub(crate) struct MusicPriority {
+    settings: Option<String>,
+    follow_cap_per_week: Option<i64>,
+}
+
+/// [`MusicPriority`] of music's default catalog now.
+pub(crate) async fn music_priority(
+    tx: &mut sqlx::SqliteConnection,
+) -> Result<Option<MusicPriority>, DbError> {
+    let row: Option<(Option<String>, Option<i64>)> = sqlx::query_as(
+        "SELECT settings, follow_cap_per_week FROM service_role
+         WHERE category = ? AND kind = 'catalog' AND is_default = 1",
+    )
+    .bind(Category::Music.as_str())
+    .fetch_optional(&mut *tx)
+    .await?;
+    Ok(row.map(|(settings, follow_cap_per_week)| MusicPriority {
+        settings,
+        follow_cap_per_week,
+    }))
+}
+
+/// Music's relevance and follow cap belong to priority 1: after the
+/// default moved (made default, or the old one went), the new default
+/// takes what the old one held (`before`), when it held a relevance.
+pub(crate) async fn hand_on_music_priority(
+    tx: &mut sqlx::SqliteConnection,
+    before: Option<MusicPriority>,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    let Some(MusicPriority {
+        settings: Some(settings),
+        follow_cap_per_week,
+    }) = before
+    else {
+        return Ok(());
+    };
+    sqlx::query(
+        "UPDATE service_role SET settings = ?, follow_cap_per_week = ?, updated_at = ?
+         WHERE category = ? AND kind = 'catalog' AND is_default = 1",
+    )
+    .bind(settings)
+    .bind(follow_cap_per_week)
+    .bind(ts(now))
+    .bind(Category::Music.as_str())
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
 /// Keep "exactly one default catalog while any catalog exists": after a
 /// removal (also by deleting the service instance) the oldest remaining
 /// catalog takes over.
-/// The catalog type that never becomes a default: Deezer only searches
-/// beside the category's default (`MusicBrainz`), whose IDs requests take.
-const NEVER_DEFAULT: &str = "deezer";
-
 async fn promote_oldest_catalog(
     tx: &mut sqlx::SqliteConnection,
     category: Category,
 ) -> Result<(), DbError> {
     sqlx::query(
         "UPDATE service_role SET is_default = 1 WHERE id = (
-             SELECT r.id FROM service_role r
-             JOIN service_instance s ON s.id = r.service_instance_id
-             WHERE r.category = ?1 AND r.kind = 'catalog' AND s.adapter_type <> ?2
-             ORDER BY r.created_at, r.id LIMIT 1)
+             SELECT id FROM service_role
+             WHERE category = ?1 AND kind = 'catalog'
+             ORDER BY created_at, id LIMIT 1)
          AND NOT EXISTS (
              SELECT 1 FROM service_role WHERE category = ?1 AND kind = 'catalog' AND is_default = 1)",
     )
     .bind(category.as_str())
-    .bind(NEVER_DEFAULT)
     .execute(tx)
     .await?;
     Ok(())
@@ -890,11 +936,11 @@ mod tests {
     const REQ: &[Capability] = &[Capability::Requests];
 
     #[tokio::test]
-    async fn deezer_never_becomes_a_default_catalog() {
+    async fn deezer_takes_the_default_like_any_catalog() {
         let db = Database::open_in_memory().await.unwrap();
         let deezer = instance(&db, "deezer", "Deezer").await;
         let mb = instance(&db, "musicbrainz", "MusicBrainz").await;
-        // Not as the first catalog of a category...
+        // The first catalog of a category, Deezer too, is its default...
         let first = db
             .add_role(
                 &role(Category::Music, RoleKind::Catalog, deezer, META),
@@ -902,18 +948,56 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(!first.is_default);
+        assert!(first.is_default);
         let later = t0() + chrono::TimeDelta::seconds(1);
         let mb_role = db
             .add_role(&role(Category::Music, RoleKind::Catalog, mb, META), later)
             .await
             .unwrap();
-        assert!(mb_role.is_default);
-        // ...nor as the oldest one left when the default goes.
-        db.remove_role(mb_role.id).await.unwrap().unwrap();
-        assert_eq!(db.default_catalog(Category::Music).await.unwrap(), None);
-        assert!(db.delete_service(mb, t0()).await.unwrap());
-        assert_eq!(db.default_catalog(Category::Music).await.unwrap(), None);
+        assert!(!mb_role.is_default);
+        // Music's relevance and follow cap go with priority 1, made
+        // default or left when the default goes.
+        db.set_role_settings(first.id, r#"{"releaseTypes":["ep"]}"#, later)
+            .await
+            .unwrap();
+        db.set_follow_cap(first.id, 3, later).await.unwrap();
+        assert!(db.set_default_catalog(mb_role.id, later).await.unwrap());
+        let now = db.default_catalog(Category::Music).await.unwrap().unwrap();
+        assert_eq!(now.id, mb_role.id);
+        assert_eq!(now.settings.as_deref(), Some(r#"{"releaseTypes":["ep"]}"#));
+        assert_eq!(now.follow_cap_per_week, Some(3));
+        db.set_role_settings(mb_role.id, r#"{"releaseTypes":["album"]}"#, later)
+            .await
+            .unwrap();
+        // ...and the oldest one left takes over when the default goes.
+        assert!(db.delete_service(mb, later).await.unwrap());
+        let left = db.default_catalog(Category::Music).await.unwrap().unwrap();
+        assert_eq!(left.id, first.id);
+        assert_eq!(
+            left.settings.as_deref(),
+            Some(r#"{"releaseTypes":["album"]}"#)
+        );
+        // A role removed hands over the same way.
+        let again = db
+            .add_role(
+                &role(
+                    Category::Music,
+                    RoleKind::Catalog,
+                    instance(&db, "musicbrainz", "MusicBrainz 2").await,
+                    META,
+                ),
+                later,
+            )
+            .await
+            .unwrap();
+        db.remove_role(first.id).await.unwrap().unwrap();
+        let last = db.default_catalog(Category::Music).await.unwrap().unwrap();
+        assert_eq!(last.id, again.id);
+        assert_eq!(
+            last.settings.as_deref(),
+            Some(r#"{"releaseTypes":["album"]}"#)
+        );
+        assert_eq!(last.follow_cap_per_week, Some(3));
     }
 
     #[tokio::test]

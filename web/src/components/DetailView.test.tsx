@@ -167,6 +167,7 @@ const ARTIST: ArtistDetails = {
   disambiguation: '',
   cover: OK_COMPUTER,
   requestable: true,
+  showAll: true,
   journeys: [],
   genres: ['alternative rock'],
   attributions: [
@@ -1225,6 +1226,13 @@ describe('DetailView: Deezer titles', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
     expect(within(dialog).queryByText(/shows Deezer|from Deezer/)).toBeNull()
     expect(within(dialog).getAllByRole('checkbox')).toHaveLength(1)
+  })
+
+  it('offers no "Show all" where the page has every album already', async () => {
+    serve({ artist: { ...ARTIST_DEFAULT, showAll: false } })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(within(dialog).queryByRole('button', { name: /Show all/ })).toBeNull()
   })
 
   it('says why Deezer albums of an artist page cannot be chosen', async () => {

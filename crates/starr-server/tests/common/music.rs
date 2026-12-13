@@ -300,8 +300,11 @@ pub async fn music(relevance: Option<Value>) -> Music {
     let mb = fake_musicbrainz().await;
     let lb = fake_listenbrainz().await;
     // This process reads lists from the ListenBrainz fake.
+    // The built-in MusicBrainz lookups (Deezer-only music) ask the same
+    // fake.
     let access = CatalogAccess::new(CatalogTokenKey::generate())
-        .with_listenbrainz_base(&url::Url::parse(&lb.uri()).unwrap());
+        .with_listenbrainz_base(&url::Url::parse(&lb.uri()).unwrap())
+        .with_musicbrainz_base(&url::Url::parse(&mb.uri()).unwrap());
     let access = Arc::new(access);
     env.app.state = env.app.state.clone().with_catalog(Arc::clone(&access));
     // The worker reads the catalog too (`follows.check`), as in one process.

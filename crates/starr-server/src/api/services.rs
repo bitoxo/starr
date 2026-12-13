@@ -986,7 +986,6 @@ pub async fn discard_candidate(
     responses(
         (status = 204, description = "Removed"),
         (status = 404, body = ErrorBody, description = "`services.not_found`"),
-        (status = 409, body = ErrorBody, description = "`services.musicbrainz_needed` (the music category's MusicBrainz while Deezer is a music catalog: remove that first)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -997,9 +996,6 @@ pub async fn delete_service(
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
     let current = load(&state, id).await?;
-    if super::categories::musicbrainz_needed(&state, id).await? {
-        return Err(ApiError::Conflict("services.musicbrainz_needed"));
-    }
     if !state.db.delete_service(id, state.clock.now()).await? {
         return Err(ApiError::NotFound("services.not_found"));
     }

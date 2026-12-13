@@ -594,12 +594,14 @@ impl Database {
             .bind(id)
             .execute(&mut *tx)
             .await?;
+        let music = crate::categories::music_priority(&mut tx).await?;
         let res = sqlx::query("DELETE FROM service_instance WHERE id = ?")
             .bind(id)
             .execute(&mut *tx)
             .await?;
         // Its roles went by cascade; a removed default catalog hands over.
         Self::repair_default_catalogs(&mut tx).await?;
+        crate::categories::hand_on_music_priority(&mut tx, music, now).await?;
         tx.commit().await?;
         Ok(res.rows_affected() == 1)
     }

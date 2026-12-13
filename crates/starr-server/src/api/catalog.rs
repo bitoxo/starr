@@ -425,15 +425,21 @@ pub(crate) async fn open_catalog(state: &AppState, id: i64) -> Result<AnyCatalog
         .catalog
         .catalog(&state.db, id)
         .await
-        .map_err(|err| match err {
-            CatalogOpenError::Missing(_) => ApiError::NotFound("services.not_found"),
-            CatalogOpenError::NotACatalog { .. } => ApiError::Validation("catalog.not_a_catalog"),
-            CatalogOpenError::Unavailable { code, detail } => {
-                tracing::warn!(service = id, code, %detail, "catalog unavailable");
-                ApiError::Unavailable("catalog.unavailable")
-            }
-            CatalogOpenError::Db(err) => err.into(),
-        })
+        .map_err(|err| open_error(Some(id), err))
+}
+
+/// Why a catalog (of instance `id`, if any) could not be opened, as the
+/// API answers it.
+pub(crate) fn open_error(id: Option<i64>, err: CatalogOpenError) -> ApiError {
+    match err {
+        CatalogOpenError::Missing(_) => ApiError::NotFound("services.not_found"),
+        CatalogOpenError::NotACatalog { .. } => ApiError::Validation("catalog.not_a_catalog"),
+        CatalogOpenError::Unavailable { code, detail } => {
+            tracing::warn!(service = ?id, code, %detail, "catalog unavailable");
+            ApiError::Unavailable("catalog.unavailable")
+        }
+        CatalogOpenError::Db(err) => err.into(),
+    }
 }
 
 /// A content language on offer.

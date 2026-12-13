@@ -6,10 +6,10 @@ Starr gets albums, artists, labels and discographies from MusicBrainz. The publi
 
 | Service | Host | What for |
 |---|---|---|
-| MusicBrainz | `musicbrainz.org`, or your mirror | Search, album and artist details, discographies, genre lanes on Discover |
+| MusicBrainz | `musicbrainz.org`, or your mirror | Search, album and artist details, discographies, genre lanes on Discover. With Deezer as the only music catalog: lookups and discographies for requests and artist follows only, through your MusicBrainz service if you have one, otherwise through `musicbrainz.org` at its public limit |
 | ListenBrainz | `api.listenbrainz.org` | The Trending, Popular and Fresh releases lanes, the order of the genre lanes and of album search results by listens, and the listen counts on artist pages (the "Most played" order); it receives only MusicBrainz IDs |
 | Cover Art Archive | `coverartarchive.org`, `archive.org` and its storage hosts | Album covers, through Starr's image proxy; the covers of the music lanes are also fetched ahead in the background |
-| Deezer (only if you add it) | `api.deezer.com`, `cdn-images.dzcdn.net` | Artist and album search, Deezer's album and artist views, and album and artist pages while MusicBrainz can't be reached (for titles mapped to Deezer before); covers through Starr's image proxy. Search text and Deezer IDs are sent, nothing about members. Nothing from Deezer is stored, not even in Starr's cache, except which MusicBrainz ID a Deezer album or artist is |
+| Deezer (only if you add it) | `api.deezer.com`, `cdn-images.dzcdn.net` | Artist and album search and album and artist pages: first when Deezer is music's priority 1, otherwise while MusicBrainz can't be reached (for titles mapped to Deezer before); covers through Starr's image proxy. Search text and Deezer IDs are sent, nothing about members. Nothing from Deezer is stored, not even in Starr's cache, except which MusicBrainz ID a Deezer album or artist is |
 | Your Lidarr | the URL you enter | Album requests |
 | Your Navidrome, Jellyfin or Emby | the URLs you enter | What you already have, "Open in" |
 

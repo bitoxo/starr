@@ -369,11 +369,26 @@ pub struct SearchParams {
 
 /// A category's default catalog when Discover is ready there: the
 /// instance, its saved relevance and its adapter's descriptor (which lists
-/// it serves).
+/// it serves). For music, whose two catalogs go by priority (the default
+/// is priority 1), the catalog is `MusicBrainz` whenever it is one (lanes,
+/// genres and labels exist only there), else Deezer; the relevance is
+/// priority 1's.
 pub(crate) struct BrowsableCatalog {
     pub(crate) instance_id: i64,
     pub(crate) relevance: Relevance,
     pub(crate) descriptor: &'static AdapterDescriptor,
+    /// Music only: Deezer is priority 1, so search and album and artist
+    /// pages read Deezer first. With `descriptor` Deezer's, Deezer is the
+    /// only music catalog.
+    pub(crate) deezer_first: bool,
+}
+
+impl BrowsableCatalog {
+    /// Music with Deezer as its only catalog: `MusicBrainz` is asked by
+    /// lookup only, for MBIDs (no search, labels, lanes or genres).
+    pub(crate) fn deezer_alone(&self) -> bool {
+        self.descriptor.type_id == starr_adapter_deezer::DESCRIPTOR.type_id
+    }
 }
 
 /// A category as the member sees it.
@@ -407,14 +422,27 @@ async fn member_categories(
         let switched_on = enabled.iter().any(|c| c.category == category && c.enabled);
         let catalog = match state.db.default_catalog(category).await? {
             Some(role) if switched_on => {
+                let deezer_first = role.adapter_type == starr_adapter_deezer::DESCRIPTOR.type_id;
+                // Deezer first: MusicBrainz, when it is a catalog too.
+                let musicbrainz = if deezer_first {
+                    super::categories::music_catalog(
+                        state,
+                        starr_adapter_musicbrainz::DESCRIPTOR.type_id,
+                    )
+                    .await?
+                } else {
+                    None
+                };
+                let browsed = musicbrainz.as_ref().unwrap_or(&role);
                 // An adapter this build does not know (rolled back after a
                 // newer one) cannot be browsed.
-                let descriptor = starr_worker::adapters::descriptor(&role.adapter_type);
+                let descriptor = starr_worker::adapters::descriptor(&browsed.adapter_type);
                 match (role.relevance()?, descriptor) {
                     (Some(relevance), Some(descriptor)) => Some(BrowsableCatalog {
-                        instance_id: role.service_instance_id,
+                        instance_id: browsed.service_instance_id,
                         relevance,
                         descriptor,
+                        deezer_first,
                     }),
                     _ => None,
                 }
@@ -685,6 +713,10 @@ async fn page_data(
     // The podcast directory: no genres or providers to browse by.
     if catalog.descriptor.type_id == starr_adapter_itunes::DESCRIPTOR.type_id {
         attributions.push(Attribution::apple_podcasts());
+        return (Vec::new(), Vec::new(), attributions);
+    }
+    // Deezer-only music: no genre lanes (they are MusicBrainz searches).
+    if catalog.descriptor.type_id == starr_adapter_deezer::DESCRIPTOR.type_id {
         return (Vec::new(), Vec::new(), attributions);
     }
     if catalog.descriptor.type_id == starr_adapter_musicbrainz::DESCRIPTOR.type_id {
@@ -1109,9 +1141,9 @@ fn interleave<T>(ranked: &mut [(u32, usize, Category, T)]) {
 }
 
 /// Search the member's browsable categories: movies and series (TMDB),
-/// artists, albums and labels (`MusicBrainz`; artists and albums from
-/// Deezer when it is a music catalog too); the relevance does not apply and
-/// people are left out.
+/// artists and albums from music's priority 1 (`MusicBrainz` or Deezer;
+/// priority 2 when it fails) and labels from `MusicBrainz`; the relevance
+/// does not apply and people are left out.
 #[utoipa::path(get, path = "/api/v1/search", tag = "discover",
     params(SearchParams),
     responses(
@@ -1195,19 +1227,20 @@ pub async fn search(
 }
 
 /// One search per catalog over the kinds it is the default for and the
-/// categories it serves, the music category's split between Deezer and
-/// `MusicBrainz` when it has both; the first catalog that could not be
+/// categories it serves, music's by priority (see [`music_plans`]); the
+/// first catalog that could not be
 /// opened, and the categories left without a search by that.
 async fn search_plans(
     state: &AppState,
     member_id: i64,
 ) -> Result<(Vec<SearchPlan>, Option<ApiError>, Vec<Category>), ApiError> {
     let mut by_catalog: BTreeMap<i64, (Vec<MediaKind>, Vec<Category>)> = BTreeMap::new();
+    // The music catalog's instance and whether Deezer is priority 1.
     let mut music_catalog = None;
     for c in member_categories(state, member_id).await? {
         if let Some(catalog) = c.catalog {
             if c.category == Category::Music {
-                music_catalog = Some(catalog.instance_id);
+                music_catalog = Some((catalog.instance_id, catalog.deezer_first));
             }
             let (kinds, categories) = by_catalog.entry(catalog.instance_id).or_default();
             kinds.extend(catalog_kinds(c.category));
@@ -1226,27 +1259,10 @@ async fn search_plans(
                 continue;
             }
         };
-        if music_catalog == Some(catalog_id)
-            && let Some(deezer) = deezer_search(state, &catalog, &kinds).await
+        if let Some((music, deezer_first)) = music_catalog
+            && music == catalog_id
         {
-            // Deezer searches artists and albums first; MusicBrainz searches
-            // them only when Deezer fails, and labels beside it.
-            let (theirs, ours): (Vec<MediaKind>, Vec<MediaKind>) =
-                kinds.into_iter().partition(|k| DEEZER_KINDS.contains(k));
-            plans.push(SearchPlan {
-                catalog: deezer,
-                kinds: theirs,
-                categories: categories.clone(),
-                fallback: Some(catalog.clone()),
-            });
-            if !ours.is_empty() {
-                plans.push(SearchPlan {
-                    catalog,
-                    kinds: ours,
-                    categories,
-                    fallback: None,
-                });
-            }
+            plans.extend(music_plans(state, catalog, kinds, categories, deezer_first).await);
             continue;
         }
         plans.push(SearchPlan {
@@ -1279,13 +1295,14 @@ impl SearchPlan {
             tokio::join!(self.catalog.search(&query), genre_names(&self.catalog));
         match (result, &self.fallback) {
             (Err(err), Some(fallback)) if page == 1 => {
-                tracing::warn!(error = %err, "the Deezer search failed; MusicBrainz answers");
+                tracing::warn!(error = %err, "music's priority 1 search failed; priority 2 answers");
                 tokio::join!(fallback.search(&query), genre_names(fallback))
             }
-            // A later page: MusicBrainz's would follow a first page the
-            // member never saw, so Deezer's results end here.
-            (Err(err), Some(_)) => {
-                tracing::warn!(error = %err, page, "the Deezer search failed on a later page");
+            // A later page of Deezer: priority 2's would follow a first
+            // page the member never saw, so the results end here
+            // (MusicBrainz's failure stays a failure: music is unavailable).
+            (Err(err), Some(_)) if matches!(self.catalog, AnyCatalog::Deezer(_)) => {
+                tracing::warn!(error = %err, page, "music's priority 1 search failed on a later page");
                 (Ok(Page::end()), genres)
             }
             (result, _) => (result, genres),
@@ -1306,18 +1323,70 @@ struct SearchPlan {
     fallback: Option<AnyCatalog>,
 }
 
-/// Deezer, when the music category has it as a catalog beside its default
-/// `catalog` (`MusicBrainz`), a search over `kinds` has some of its kinds
-/// and it opens; `None` otherwise (then `MusicBrainz` searches
-/// everything, as without Deezer).
-async fn deezer_search(
+/// Music's searches, by priority: artists and albums from priority 1,
+/// priority 2 searching instead when it fails; labels from `MusicBrainz`
+/// whenever it is a catalog. `catalog` is music's catalog (`MusicBrainz`
+/// whenever it is one, else Deezer alone), `kinds` what it is asked for.
+async fn music_plans(
     state: &AppState,
-    catalog: &AnyCatalog,
-    kinds: &[MediaKind],
-) -> Option<AnyCatalog> {
-    if !matches!(catalog, AnyCatalog::MusicBrainz(_))
-        || !kinds.iter().any(|k| DEEZER_KINDS.contains(k))
-    {
+    catalog: AnyCatalog,
+    kinds: Vec<MediaKind>,
+    categories: Vec<Category>,
+    deezer_first: bool,
+) -> Vec<SearchPlan> {
+    let (theirs, labels): (Vec<MediaKind>, Vec<MediaKind>) = kinds
+        .iter()
+        .copied()
+        .partition(|k| DEEZER_KINDS.contains(k));
+    if matches!(catalog, AnyCatalog::Deezer(_)) {
+        // Deezer alone: no labels.
+        return vec![SearchPlan {
+            catalog,
+            kinds: theirs,
+            categories,
+            fallback: None,
+        }];
+    }
+    let Some(deezer) = deezer_beside(state, &theirs).await else {
+        return vec![SearchPlan {
+            catalog,
+            kinds,
+            categories,
+            fallback: None,
+        }];
+    };
+    if !deezer_first {
+        // MusicBrainz searches everything; Deezer artists and albums when
+        // it fails (Deezer passes over labels).
+        return vec![SearchPlan {
+            catalog,
+            kinds,
+            categories,
+            fallback: Some(deezer),
+        }];
+    }
+    let mut plans = vec![SearchPlan {
+        catalog: deezer,
+        kinds: theirs,
+        categories: categories.clone(),
+        fallback: Some(catalog.clone()),
+    }];
+    if !labels.is_empty() {
+        plans.push(SearchPlan {
+            catalog,
+            kinds: labels,
+            categories,
+            fallback: None,
+        });
+    }
+    plans
+}
+
+/// Deezer, when the music category has it as a catalog beside
+/// `MusicBrainz`, `kinds` has some of its kinds and it opens; `None`
+/// otherwise (then `MusicBrainz` searches everything, as without Deezer).
+async fn deezer_beside(state: &AppState, kinds: &[MediaKind]) -> Option<AnyCatalog> {
+    if kinds.is_empty() {
         return None;
     }
     let role = match super::categories::music_catalog(
@@ -1604,6 +1673,7 @@ mod tests {
     fn catalog(descriptor: &'static AdapterDescriptor, relevance: Relevance) -> BrowsableCatalog {
         BrowsableCatalog {
             instance_id: 1,
+            deezer_first: false,
             relevance,
             descriptor,
         }

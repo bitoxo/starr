@@ -174,7 +174,7 @@ pub async fn list_follows(
         (status = 200, body = Follow, description = "Already following"),
         (status = 404, body = ErrorBody, description = "`catalog.not_found`"),
         (status = 409, body = ErrorBody, description = "`requests.category_not_ready`"),
-        (status = 422, body = ErrorBody, description = "`requests.not_entitled`, `follows.not_followable` (only series, artists and labels), `requests.no_tvdb_id`"),
+        (status = 422, body = ErrorBody, description = "`requests.not_entitled`, `follows.not_followable` (only series, artists and labels; no labels with Deezer as the only music catalog), `requests.no_tvdb_id`"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
@@ -198,6 +198,10 @@ pub async fn create_follow(
     // New seasons and albums become requests: the category must take them.
     ready_source(&state, category, kind).await?;
     let title_ref = title_ref_or_404(kind, &body.title_id)?;
+    // Labels are MusicBrainz's: music on Deezer alone follows none.
+    if kind == MediaKind::Label && super::music::music_records(&state).await?.lookups_only {
+        return Err(ApiError::Validation("follows.not_followable"));
+    }
     let (details, title) = record_title(&state, category, &title_ref, Record::IfStale).await?;
     let (follow, created) = if matches!(kind, MediaKind::Artist | MediaKind::Label) {
         follow_artist(&state, &session, &title).await?
