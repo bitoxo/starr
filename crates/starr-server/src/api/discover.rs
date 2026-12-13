@@ -63,6 +63,9 @@ pub enum ListKindDto {
     OnServices,
     TopRated,
     FreshReleases,
+    /// Music with Deezer as a catalog: Deezer's album charts, read live
+    /// on every view and never stored; one page.
+    Charts,
 }
 
 impl ListKindDto {
@@ -381,6 +384,9 @@ pub(crate) struct BrowsableCatalog {
     /// pages read Deezer first. With `descriptor` Deezer's, Deezer is the
     /// only music catalog.
     pub(crate) deezer_first: bool,
+    /// Music only: Deezer's instance when it is one of music's catalogs
+    /// (whatever its priority), so Discover has Deezer's charts.
+    pub(crate) charts: Option<i64>,
 }
 
 impl BrowsableCatalog {
@@ -433,6 +439,18 @@ async fn member_categories(
                 } else {
                     None
                 };
+                let charts = if deezer_first {
+                    Some(role.service_instance_id)
+                } else if category == Category::Music {
+                    super::categories::music_catalog(
+                        state,
+                        starr_adapter_deezer::DESCRIPTOR.type_id,
+                    )
+                    .await?
+                    .map(|deezer| deezer.service_instance_id)
+                } else {
+                    None
+                };
                 let browsed = musicbrainz.as_ref().unwrap_or(&role);
                 // An adapter this build does not know (rolled back after a
                 // newer one) cannot be browsed.
@@ -443,6 +461,7 @@ async fn member_categories(
                         relevance,
                         descriptor,
                         deezer_first,
+                        charts,
                     }),
                     _ => None,
                 }
@@ -473,10 +492,11 @@ pub(crate) async fn browsable(
 }
 
 /// The lists a catalog serves that can show something with this relevance,
-/// in the catalog's order ("On your services" needs providers).
+/// in the catalog's order ("On your services" needs providers), then
+/// Deezer's charts for music with Deezer.
 fn lists_for(catalog: &BrowsableCatalog) -> Vec<ListKindDto> {
     let relevance = &catalog.relevance;
-    catalog
+    let mut lists: Vec<ListKindDto> = catalog
         .descriptor
         .lists
         .iter()
@@ -486,7 +506,11 @@ fn lists_for(catalog: &BrowsableCatalog) -> Vec<ListKindDto> {
                 || (relevance.provider_region.is_some() && !relevance.providers.is_empty())
         })
         .filter_map(ListKindDto::of)
-        .collect()
+        .collect();
+    if catalog.charts.is_some() {
+        lists.push(ListKindDto::Charts);
+    }
+    lists
 }
 
 /// Pages the catalog serves (TMDB stops at 500).
@@ -837,7 +861,7 @@ pub async fn discover_categories(
 #[utoipa::path(get, path = "/api/v1/discover/{category}/{list}", tag = "discover",
     params(
         ("category" = String, Path, description = "Category (`movies`, `series`, `music`)"),
-        ("list" = String, Path, description = "A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`. Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air`"),
+        ("list" = String, Path, description = "A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`; with Deezer as a music catalog `charts` (read live, one page, no filters; empty while Deezer fails). Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air`"),
         ListParams,
     ),
     responses(
@@ -860,6 +884,14 @@ pub async fn discover_list(
     let member_id = session.subject.id;
     let browsable = browsable(&state, member_id, category).await?;
     let kind = lane_kind(category).ok_or(ApiError::NotFound("discover.unavailable"))?;
+    if list == "charts" {
+        let deezer = browsable
+            .charts
+            .ok_or(ApiError::NotFound("discover.unknown_list"))?;
+        return charts(&state, member_id, deezer, page, &params)
+            .await
+            .map(Json);
+    }
     let plan = plan_list(&browsable, kind, &list, &params)?;
     let catalog = open_catalog(&state, browsable.instance_id).await?;
     let language = state.db.content_language().await?.code;
@@ -897,6 +929,86 @@ pub async fn discover_list(
         items,
         next: found.next,
     }))
+}
+
+/// Deezer's album charts as a lane (one page, no filters): read live and
+/// kept nowhere. Albums with a stored mapping are their `MusicBrainz`
+/// cards; the others stay `deezer:` cards, and a `MusicBrainz` URL lookup
+/// for them runs in the background (at most every few minutes), so later
+/// views show more of them mapped. When Deezer fails the lane is empty.
+async fn charts(
+    state: &AppState,
+    member_id: i64,
+    deezer: i64,
+    page: u32,
+    params: &ListParams,
+) -> Result<TitlePage, ApiError> {
+    if params.provider.is_some() {
+        return Err(ApiError::Validation("validation.provider"));
+    }
+    if params.genre.is_some() {
+        return Err(ApiError::Validation("validation.genre"));
+    }
+    if params.sort.is_some() {
+        return Err(ApiError::Validation("validation.sort"));
+    }
+    let empty = || TitlePage {
+        items: Vec::new(),
+        next: None,
+    };
+    if page > 1 {
+        return Ok(empty());
+    }
+    let mut entries = match open_catalog(state, deezer).await {
+        Ok(AnyCatalog::Deezer(deezer)) => match deezer.chart_albums().await {
+            Ok(entries) => entries,
+            Err(err) => {
+                tracing::warn!(error = %err, "Deezer's charts are unavailable");
+                return Ok(empty());
+            }
+        },
+        Ok(_) => return Ok(empty()),
+        Err(err) => {
+            tracing::warn!(error = ?err, "Deezer cannot be opened for its charts");
+            return Ok(empty());
+        }
+    };
+    super::deezer_mapping::swap_in_mbids(&state.db, &mut entries).await?;
+    map_charts_later(state, &entries).await;
+    let mut items = cards(state, member_id, entries, &GenreNames::default()).await?;
+    if params.hide_owned {
+        items.retain(|c| !matches!(c.status, AvailabilityDto::Available));
+    }
+    Ok(TitlePage { items, next: None })
+}
+
+/// Map the charts' albums still under their Deezer id in the background
+/// (one `MusicBrainz` URL lookup and a few release lookups), unless that
+/// started a short while ago. Best effort.
+async fn map_charts_later(state: &AppState, entries: &[CatalogEntry]) {
+    let ids: Vec<u64> = entries
+        .iter()
+        .filter_map(|e| starr_adapter_deezer::parse_id(&e.item.id))
+        .collect();
+    if ids.is_empty() {
+        return;
+    }
+    match super::music::music_records(state).await {
+        Ok(super::music::MusicRecords {
+            catalog: AnyCatalog::MusicBrainz(mb),
+            ..
+        }) => super::deezer_mapping::Resolver::chart_albums_later(
+            &state.chart_mapping,
+            state.db.clone(),
+            mb,
+            state.clock.now(),
+            ids,
+        ),
+        Ok(_) => {}
+        Err(err) => {
+            tracing::debug!(error = ?err, "no MusicBrainz to map Deezer's charts");
+        }
+    }
 }
 
 /// What a list request asks the catalog for.
@@ -1674,6 +1786,7 @@ mod tests {
         BrowsableCatalog {
             instance_id: 1,
             deezer_first: false,
+            charts: None,
             relevance,
             descriptor,
         }

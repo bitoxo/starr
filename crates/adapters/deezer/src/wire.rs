@@ -35,7 +35,8 @@ pub(crate) struct ErrorWire {
     pub(crate) kind: Option<String>,
 }
 
-/// `GET /search/{artist|album}` and `GET /artist/{id}/albums`.
+/// `GET /search/{artist|album}`, `GET /artist/{id}/albums` and
+/// `GET /chart/0/albums`.
 #[derive(Debug, Deserialize)]
 pub(crate) struct ListWire<T: DeserializeOwned> {
     #[serde(default = "Vec::new", deserialize_with = "lenient")]

@@ -1679,3 +1679,377 @@ async fn deezer_alone_reads_musicbrainz_by_lookup_only() {
             .collect::<Vec<_>>()
     );
 }
+
+/// Deezer's charts on Discover, read live per view.
+async fn mount_chart(deezer: &MockServer, answer: ResponseTemplate) {
+    Mock::given(path("/chart/0/albums"))
+        .and(query_param("limit", "50"))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .respond_with(answer)
+        .with_priority(1)
+        .mount(deezer)
+        .await;
+}
+
+/// Music's Discover lists as the member sees them.
+async fn music_lists(m: &Music) -> Value {
+    let res = m.mia(get("/api/v1/discover")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    res.body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["category"] == "music")
+        .unwrap()["lists"]
+        .clone()
+}
+
+async fn delete_musicbrainz(m: &Music) {
+    let mb_service = music_catalogs(m)
+        .await
+        .iter()
+        .find(|c| c["adapterType"] == "musicbrainz")
+        .unwrap()["serviceId"]
+        .as_i64()
+        .unwrap();
+    let res = m
+        .admin(delete(&format!("/api/v1/services/{mb_service}")))
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+}
+
+/// The charts lane is Deezer's alone, so it is there whenever Deezer is a
+/// music catalog, whatever its priority, after `MusicBrainz`'s lanes; with
+/// Deezer alone it is music's only lane. Without Deezer there is none.
+#[tokio::test]
+async fn the_charts_lane_is_there_whenever_deezer_is_a_music_catalog() {
+    let without = music(Some(json!({ "releaseTypes": ["album"] }))).await;
+    assert_eq!(
+        music_lists(&without).await,
+        json!(["trending", "fresh_releases", "popular"])
+    );
+    let res = without.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    assert_eq!(res.code(), "discover.unknown_list");
+
+    let (m, _deezer, _) = both().await;
+    assert_eq!(
+        music_lists(&m).await,
+        json!(["trending", "fresh_releases", "popular", "charts"])
+    );
+    let (m, _deezer, _) = deezer_first().await;
+    assert_eq!(
+        music_lists(&m).await,
+        json!(["trending", "fresh_releases", "popular", "charts"])
+    );
+    delete_musicbrainz(&m).await;
+    assert_eq!(music_lists(&m).await, json!(["charts"]));
+    let res = m.mia(get("/api/v1/discover/music/trending")).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+}
+
+/// The charts are read from Deezer on every view and kept nowhere: an
+/// album with a stored mapping is its `MusicBrainz` card (with its
+/// status), the others are `deezer:` cards. A `MusicBrainz` URL lookup
+/// maps the unmapped ones in the background, at most every ten minutes,
+/// so later views show more `MusicBrainz` cards.
+#[tokio::test]
+async fn the_charts_are_read_live_and_mapped_in_the_background() {
+    use starr_db::deezer::DeezerKind;
+    let (m, deezer, id) = both().await;
+    mount_chart(&deezer, ok("chart_albums.json")).await;
+    mapped(&m, DeezerKind::Album, 9000, OK_COMPUTER).await;
+    // MusicBrainz links 9010 to a release group; 9011 it does not know.
+    Mock::given(path("/ws/2/url"))
+        .and(query_param_contains("resource", "deezer.com/album/9010"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "url-count": 1, "url-offset": 0,
+            "urls": [{
+                "id": "3f2a7c4e-0000-4000-8000-000000009010",
+                "resource": "https://www.deezer.com/album/9010",
+                "relations": [{ "target-type": "release_group",
+                    "release_group": { "id": SOLO, "title": "Placeholder" } }],
+            }],
+        })))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    mb_knows_nothing(&m.mb).await;
+
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(
+        summary(&res),
+        [
+            (
+                "album".to_owned(),
+                "deezer:9010".to_owned(),
+                "Placeholder Chart Album".to_owned()
+            ),
+            (
+                "album".to_owned(),
+                OK_COMPUTER.to_owned(),
+                "OK Computer".to_owned()
+            ),
+            (
+                "album".to_owned(),
+                "deezer:9011".to_owned(),
+                "Placeholder Single".to_owned()
+            ),
+        ]
+    );
+    assert_eq!(res.body["next"], Value::Null);
+    let first = &res.body["items"][0];
+    assert_eq!(first["artist"], "Placeholder Artist");
+    assert_eq!(first["status"], "new");
+    assert_eq!(first["requestedByMe"], false);
+    assert_eq!(
+        first["poster"],
+        "deezer:cover:aabbccddeeff00112233445566778899"
+    );
+
+    // The background lookup maps 9010; the next view shows its MBID.
+    let mut waited = 0;
+    while !mappings(&m).await.iter().any(|r| r.1 == 9010) {
+        assert!(waited < 100, "9010 never mapped");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        waited += 1;
+    }
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let ids: Vec<String> = summary(&res).into_iter().map(|(_, id, _)| id).collect();
+    assert_eq!(ids, [SOLO, OK_COMPUTER, "deezer:9011"]);
+
+    // Read live: one chart request per view, no other Deezer request.
+    let charts = paths(&deezer)
+        .await
+        .iter()
+        .filter(|p| p.as_str() == "/chart/0/albums")
+        .count();
+    assert_eq!(charts, 2);
+    // Within ten minutes of the first lookup no other one; then one,
+    // naming only the albums still unmapped.
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(mb_requests(&m, "/ws/2/url").await, 1);
+    m.env.app.clock.advance(chrono::TimeDelta::minutes(10));
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let mut waited = 0;
+    while mb_requests(&m, "/ws/2/url").await < 2 {
+        assert!(waited < 100, "no second lookup");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        waited += 1;
+    }
+    let lookups: Vec<Vec<String>> =
+        m.mb.received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.path() == "/ws/2/url")
+            .map(|r| {
+                r.url
+                    .query_pairs()
+                    .filter(|(k, _)| k == "resource")
+                    .map(|(_, v)| v.into_owned())
+                    .collect()
+            })
+            .collect();
+    assert_eq!(
+        lookups,
+        [
+            vec![
+                "https://www.deezer.com/album/9010".to_owned(),
+                "https://www.deezer.com/album/9011".to_owned()
+            ],
+            vec!["https://www.deezer.com/album/9011".to_owned()],
+        ]
+    );
+    // Only mappings were stored, nothing from Deezer.
+    assert!(!mappings(&m).await.iter().any(|r| r.1 == 9011));
+    assert_eq!(deezer_rows(&m, id).await, 0);
+}
+
+/// However often the charts are viewed, their albums are mapped in the
+/// background at most every ten minutes.
+#[tokio::test]
+async fn the_charts_are_mapped_at_most_every_ten_minutes() {
+    let (m, deezer, _) = both().await;
+    mount_chart(&deezer, ok("chart_albums.json")).await;
+    mb_knows_nothing(&m.mb).await;
+    for _ in 0..3 {
+        let res = m.mia(get("/api/v1/discover/music/charts")).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(mb_requests(&m, "/ws/2/url").await, 1);
+    m.env.app.clock.advance(chrono::TimeDelta::minutes(9));
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(mb_requests(&m, "/ws/2/url").await, 1);
+    m.env.app.clock.advance(chrono::TimeDelta::minutes(1));
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let mut waited = 0;
+    while mb_requests(&m, "/ws/2/url").await < 2 {
+        assert!(waited < 100, "no second lookup");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        waited += 1;
+    }
+}
+
+/// When Deezer fails, the charts are an empty lane and the rest of
+/// Discover loads; the lane takes no filters and has one page.
+#[tokio::test]
+async fn failing_charts_are_left_out_quietly() {
+    let (m, deezer, _) = both().await;
+    mount_chart(&deezer, ok("error_other.json")).await;
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["items"], json!([]));
+    assert_eq!(res.body["next"], Value::Null);
+    let res = m.mia(get("/api/v1/discover/music/trending")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(
+        music_lists(&m).await,
+        json!(["trending", "fresh_releases", "popular", "charts"])
+    );
+
+    for (query, code) in [
+        ("genre=rock", "validation.genre"),
+        ("provider=8", "validation.provider"),
+        ("sort=rating", "validation.sort"),
+    ] {
+        let res = m
+            .mia(get(&format!("/api/v1/discover/music/charts?{query}")))
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
+        assert_eq!(res.code(), code);
+    }
+    let before = paths(&deezer).await.len();
+    let res = m.mia(get("/api/v1/discover/music/charts?page=2")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["items"], json!([]));
+    assert_eq!(paths(&deezer).await.len(), before);
+}
+
+/// With Deezer as the only music catalog, the charts map through the
+/// `MusicBrainz` lookups client, by URL lookup only.
+#[tokio::test]
+async fn deezer_alone_maps_the_charts_by_lookup() {
+    let (m, deezer, _) = deezer_first().await;
+    delete_musicbrainz(&m).await;
+    mount_chart(&deezer, ok("chart_albums.json")).await;
+    mb_knows_nothing(&m.mb).await;
+    let before = paths(&m.mb).await.len();
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["items"].as_array().unwrap().len(), 3);
+    let mut waited = 0;
+    while mb_requests(&m, "/ws/2/url").await < 1 {
+        assert!(waited < 100, "no lookup");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        waited += 1;
+    }
+    let asked = m.mb.received_requests().await.unwrap();
+    assert!(
+        asked[before..].iter().all(|r| r.url.path() == "/ws/2/url"),
+        "{:?}",
+        asked[before..]
+            .iter()
+            .map(|r| r.url.to_string())
+            .collect::<Vec<_>>()
+    );
+}
+
+/// Deezer album pages are usually linked to releases: the background
+/// mapping of the charts looks up their release group (a few per run).
+#[tokio::test]
+async fn charts_albums_linked_to_releases_map_through_them() {
+    let (m, deezer, _) = both().await;
+    mount_chart(&deezer, ok("chart_albums.json")).await;
+    Mock::given(path("/ws/2/url"))
+        .and(query_param_contains("resource", "deezer.com/album/9010"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "url-count": 1, "url-offset": 0,
+            "urls": [{
+                "id": "3f2a7c4e-0000-4000-8000-000000009010",
+                "resource": "https://www.deezer.com/album/9010",
+                "relations": [{ "target-type": "release",
+                    "release": { "id": OK_COMPUTER_RELEASE, "title": "OK Computer" } }],
+            }],
+        })))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    mb_release_group_of(&m.mb).await;
+    mb_knows_nothing(&m.mb).await;
+
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let mut waited = 0;
+    while !mappings(&m).await.iter().any(|r| r.1 == 9010) {
+        assert!(waited < 100, "9010 never mapped");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        waited += 1;
+    }
+    let rows = mappings(&m).await;
+    assert!(
+        rows.iter()
+            .any(|r| r.1 == 9010 && r.2.as_deref() == Some(OK_COMPUTER) && r.3 == "url"),
+        "{rows:?}"
+    );
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    let ids: Vec<String> = summary(&res).into_iter().map(|(_, id, _)| id).collect();
+    assert_eq!(ids, [OK_COMPUTER, "deezer:9000", "deezer:9011"]);
+}
+
+/// One background mapping of the charts makes at most five release
+/// lookups: an album whose releases would go past them waits for a later
+/// run, and nothing is stored for it.
+#[tokio::test]
+async fn the_charts_mapping_makes_few_release_lookups() {
+    let (m, deezer, _) = both().await;
+    mount_chart(&deezer, ok("chart_albums.json")).await;
+    let urls: Vec<Value> = [9010, 9000, 9011]
+        .iter()
+        .map(|id| {
+            let releases: Vec<Value> = (1..=3)
+                .map(|n| {
+                    json!({ "target-type": "release",
+                        "release": { "id": format!("0b6b4ba0-0000-4000-8000-00000{id}00{n}"), "title": "Placeholder" } })
+                })
+                .collect();
+            json!({ "id": format!("3f2a7c4e-0000-4000-8000-00000000{id}"),
+                "resource": format!("https://www.deezer.com/album/{id}"), "relations": releases })
+        })
+        .collect();
+    Mock::given(path("/ws/2/url"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "url-count": 3, "url-offset": 0, "urls": urls,
+        })))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    Mock::given(wiremock::matchers::path_regex("^/ws/2/release/[0-9a-f-]+$"))
+        .and(query_param("inc", "release-groups"))
+        .respond_with(mb_ok("ws2/release_ok_computer_release_group.json"))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let mut waited = 0;
+    while !mappings(&m).await.iter().any(|r| r.1 == 9010) {
+        assert!(waited < 100, "9010 never mapped");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        waited += 1;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    // 9010 took three lookups; 9000 would need three more than are left.
+    assert_eq!(mb_requests(&m, "/ws/2/release/").await, 3);
+    let rows = mappings(&m).await;
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].2.as_deref(), Some(OK_COMPUTER));
+}
