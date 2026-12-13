@@ -3,7 +3,7 @@ import { type CSSProperties, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { coverImage, deezerPage } from '@/api/categories'
+import { coverImage, deezerPage, isDeezerId } from '@/api/categories'
 import {
   type AlbumDetails,
   type ArtistDetails,
@@ -333,7 +333,6 @@ function AlbumView({ album }: { album: AlbumDetails }) {
                 <AddToMusicBrainz kind="album" id={album.id} />
               )}
             </RequestCard>
-            <Credit attributions={album.attributions} data="catalog" />
           </>
         }
       >
@@ -451,8 +450,9 @@ function ArtistView({
   useDetailDocumentTitle(artist.name)
   const titleRef = { kind: 'artist', id: artist.id } as const
   const deezerNote = useDeezerNote('artist', artist.musicbrainzMatch)
+  // Deezer's albums MusicBrainz does not know (yet) open their own view, never a request.
   const choosable = (a: DiscographyAlbum) =>
-    artist.requestable && canRequest(a.status, a.requestedByMe)
+    artist.requestable && !isDeezerId(a.id) && canRequest(a.status, a.requestedByMe)
   // Only what can still be chosen counts: a request may have taken some meanwhile.
   const selected = new Set(
     picked.filter((pid) => artist.albums.some((a) => a.id === pid && choosable(a))),
@@ -555,7 +555,6 @@ function ArtistView({
                 <AddToMusicBrainz kind="artist" id={artist.id} />
               )}
             </RequestCard>
-            <Credit attributions={artist.attributions} data="catalog" />
           </>
         }
       >
@@ -666,9 +665,11 @@ function ArtistView({
                         ? t('detail.albums.selected', { count: selected.size })
                         : anyChoosable
                           ? t('detail.albums.selectHint')
-                          : artist.albums.every((a) => a.status === 'available')
-                            ? t('detail.albums.allAvailable')
-                            : t('detail.albums.allTaken')}
+                          : artist.albums.some((a) => isDeezerId(a.id))
+                            ? t('detail.albums.deezerOnly')
+                            : artist.albums.every((a) => a.status === 'available')
+                              ? t('detail.albums.allAvailable')
+                              : t('detail.albums.allTaken')}
                     </SelectionBar>
                   )}
                 </section>

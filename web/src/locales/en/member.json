@@ -284,8 +284,6 @@
     "filteredEmptyTitle_podcasts": "No podcasts for “{{query}}”",
     "filteredEmptyMore": "Nothing in this category among the results loaded so far.",
     "loadMore": "Load more results",
-    "credit": "Results from {{source}} ·",
-    "terms": "Terms",
     "unavailable_movies": "Movie search is unavailable right now. Try again in a moment.",
     "unavailable_series": "Series search is unavailable right now. Try again in a moment.",
     "unavailable_music": "Music search is unavailable right now. Try again in a moment.",
@@ -788,7 +786,8 @@
       "selected_other": "{{count}} albums selected",
       "selectHint": "Select the albums you want to request.",
       "allTaken": "Everything is available or requested already.",
-      "allAvailable": "Everything is available."
+      "allAvailable": "Everything is available.",
+      "deezerOnly": "Albums MusicBrainz doesn't know yet can't be requested."
     },
     "tracks": {
       "heading": "Tracklist",

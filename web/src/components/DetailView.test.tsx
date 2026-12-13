@@ -1194,6 +1194,55 @@ describe('DetailView: Deezer titles', () => {
     expect(location).toBe('?title=album-deezer:9000')
   })
 
+  it('shows a mapped album from Deezer while MusicBrainz is down, still requestable', async () => {
+    serveAlbums({
+      [OK_COMPUTER]: {
+        ...ALBUM,
+        labelId: null,
+        tracklistRelease: null,
+        attributions: [],
+        fallback: 'musicbrainzUnreachable',
+      },
+    })
+    host(`/?title=album-${OK_COMPUTER}`)
+    const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
+    // Members aren't told whose data the page shows.
+    expect(within(dialog).queryByText(/Deezer/)).toBeNull()
+    expect(within(dialog).getByRole('button', { name: 'Request album' })).toBeTruthy()
+  })
+
+  it('offers no request for Deezer albums on an artist page shown from Deezer', async () => {
+    serve({
+      artist: {
+        ...ARTIST_DEFAULT,
+        genres: [],
+        attributions: [],
+        fallback: 'musicbrainzUnreachable',
+        albums: [disc(OK_COMPUTER, 'OK Computer'), disc('deezer:9002', 'A Newer Album')],
+      },
+    })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(within(dialog).queryByText(/shows Deezer|from Deezer/)).toBeNull()
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(1)
+  })
+
+  it('says why Deezer albums of an artist page cannot be chosen', async () => {
+    serve({
+      artist: {
+        ...ARTIST_DEFAULT,
+        genres: [],
+        fallback: 'musicbrainzUnreachable',
+        albums: [disc('deezer:9002', 'A Newer Album')],
+      },
+    })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(
+      within(dialog).getByText("Albums MusicBrainz doesn't know yet can't be requested."),
+    ).toBeTruthy()
+  })
+
   it('says when MusicBrainz could not be asked, without links', async () => {
     serveAlbums({ 'deezer:9000': { ...DEEZER_ALBUM, musicbrainzMatch: 'unknown' } })
     host(`/?title=album-deezer:9000`)

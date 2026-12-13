@@ -61,6 +61,14 @@ fn same_barcode(a: &str, b: &str) -> bool {
 }
 
 impl MusicBrainz {
+    /// Whether `MusicBrainz` asked Starr to slow down and the pause still
+    /// holds: every request fails at once until it ends, so a caller can
+    /// skip work that would need one.
+    #[must_use]
+    pub fn paused(&self) -> bool {
+        self.client.throttled_for().is_some()
+    }
+
     /// What `MusicBrainz` links each of `resources` (full URLs) to: one
     /// request per [`URL_BATCH`] URLs. URLs it does not know are left
     /// out. Lookups keep answering while search is overloaded, if slowly.

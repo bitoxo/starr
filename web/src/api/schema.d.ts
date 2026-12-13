@@ -3283,6 +3283,7 @@ export interface components {
       category: components['schemas']['Category']
       cover?: string | null
       disambiguation: string
+      fallback?: components['schemas']['FallbackDto'] | null
       /** @description `MusicBrainz` genre names, most voted first. */
       genres: string[]
       /** @description Release-group MBID. */
@@ -3356,6 +3357,7 @@ export interface components {
       cover?: string | null
       /** @description `MusicBrainz`'s note telling same-named artists apart. */
       disambiguation: string
+      fallback?: components['schemas']['FallbackDto'] | null
       /** @description `MusicBrainz` genre names, most voted first. */
       genres: string[]
       /** @description Artist MBID. */
@@ -3437,7 +3439,7 @@ export interface components {
      */
     AttentionSection: 'decide' | 'fix' | 'paused' | 'setup'
     /** @enum {string} */
-    AttributedData: 'watch_providers' | 'genres' | 'podcast_directory' | 'catalog'
+    AttributedData: 'watch_providers' | 'genres' | 'podcast_directory'
     /**
      * @description Data that must be credited where it is shown: watch providers
      *     (`JustWatch`, TMDB terms) and `MusicBrainz` genres (CC
@@ -4058,6 +4060,11 @@ export interface components {
       serviceName: string
       username: string
     }
+    /**
+     * @description Why an album or artist page shows Deezer's data under its MBID.
+     * @enum {string}
+     */
+    FallbackDto: 'musicbrainzUnreachable'
     /** @description A follow of the logged-in member. Carries no other member's data. */
     Follow: {
       /**
@@ -8190,7 +8197,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `catalog.unavailable` (also while MusicBrainz asks Starr to slow down) */
+      /** @description `catalog.unavailable` (also while MusicBrainz asks Starr to slow down), unless Deezer stands in for an MBID mapped to it (200 with `fallback`) */
       503: {
         headers: {
           [name: string]: unknown
@@ -8262,7 +8269,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `catalog.unavailable` (also while MusicBrainz asks Starr to slow down) */
+      /** @description `catalog.unavailable` (also while MusicBrainz asks Starr to slow down), unless Deezer stands in for an MBID mapped to it (200 with `fallback`) */
       503: {
         headers: {
           [name: string]: unknown

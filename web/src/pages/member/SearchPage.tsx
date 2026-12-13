@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { z } from 'zod'
 
-import { DEEZER_TERMS, isDeezerId } from '@/api/categories'
 import { type TitleCard, uniqueCards, useDiscoverCategories, useSearch } from '@/api/discover'
 import { Button } from '@/components/ui/button'
 import { useApiErrorMessage } from '@/api/errors'
@@ -86,11 +85,6 @@ export default function SearchPage() {
   const all = uniqueCards(pages)
   const cards = all.filter((card) => inCategory(card, filter))
   const groups = searchGroups(cards)
-  // Deezer's terms ask for its name beside what it found.
-  // A Deezer result MusicBrainz knows carries its MBID, but still Deezer's cover.
-  const fromDeezer = cards.some(
-    (card) => isDeezerId(card.id) || card.poster?.startsWith('deezer:') === true,
-  )
   // Categories whose catalog failed while others answered: in the filter's view, only its own.
   // Over every loaded page: a category that failed on a later page has results missing too.
   const down = [...new Set(pages.flatMap((p) => p.unavailable))].filter(
@@ -279,7 +273,6 @@ export default function SearchPage() {
           </section>
         ))}
       </div>
-      {fromDeezer && <DeezerCredit />}
       <div ref={sentinel} aria-hidden className="h-px" />
       {search.isFetchingNextPage && (
         <p className="mt-6 text-text-3">{t('common:status.loading')}</p>
@@ -293,23 +286,5 @@ export default function SearchPage() {
         </div>
       )}
     </>
-  )
-}
-
-/** "Results from Deezer · Terms" under results that came from Deezer. */
-function DeezerCredit() {
-  const { t } = useTranslation('member')
-  return (
-    <p className="mt-10 text-sm text-text-3">
-      {t('search.credit', { source: 'Deezer' })}{' '}
-      <a
-        href={DEEZER_TERMS}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="rounded-control underline underline-offset-4 hover:text-text-2"
-      >
-        {t('search.terms')}
-      </a>
-    </p>
   )
 }
