@@ -114,7 +114,7 @@ function SeeAllGrid({ category, list }: { category: DiscoverCategory; list: Page
   const cards = uniqueCards(pages)
   const roving = useRovingFocus<HTMLButtonElement>(cards.length, { grid: true })
   const square = isSquare(category.kind)
-  const name = t(`common:categories.${category.category}`)
+  const name = t(`member:categories.${category.category}`)
   const providerName = category.providers.find((p) => p.id === chosen.provider)?.name
   const genreName = category.genres.find((g) => g.id === chosen.genre)?.name
   const title =
