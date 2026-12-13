@@ -207,7 +207,7 @@ async fn albums_arrive_until_navidrome_lists_their_release_group() {
         let mut nd = s.navidrome.state();
         nd.scan(ND_OK_COMPUTER, "OK Computer", Some(OK_COMPUTER), 12);
         nd.scan("pool", "A Moon Shaped Pool", Some(MOON_SHAPED_POOL), 5);
-        nd.scan("astoria", "Live at the Astoria", Some(ASTORIA), 9);
+        nd.scan("astoria", "Live at the Astoria", Some(ASTORIA), 14);
     }
     s.lidarr.state().complete(MOON_SHAPED_POOL, 11);
     s.run("inventory.sync").await;
@@ -238,7 +238,8 @@ async fn albums_arrive_until_navidrome_lists_their_release_group() {
     );
 
     // Mia sees the same albums available, opens them, and cannot request
-    // them again; an album only Navidrome has counts too.
+    // them again; an album only Navidrome has counts too, as partly there
+    // while its track count is unknown (the discography carries none).
     let album = s.album(&s.m.mia, OK_COMPUTER).await;
     assert_eq!(album["status"], "available", "{album}");
     assert_eq!(album["openIn"][0]["url"], link.as_str());
@@ -255,7 +256,10 @@ async fn albums_arrive_until_navidrome_lists_their_release_group() {
             .map(|a| a["status"].as_str().unwrap().to_owned())
     };
     assert_eq!(shown(OK_COMPUTER).as_deref(), Some("available"));
-    assert_eq!(shown(ASTORIA).as_deref(), Some("available"));
+    assert_eq!(shown(ASTORIA).as_deref(), Some("partially_available"));
+    // Requested, it is read for its count (14, as the library has it):
+    // available after all, and not requested again.
+    mount_astoria_lookup(&s.m.mb).await;
     let res =
         s.m.mia(post(
             "/api/v1/requests",
@@ -264,6 +268,8 @@ async fn albums_arrive_until_navidrome_lists_their_release_group() {
         .await;
     assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
     assert_eq!(res.code(), "requests.already_available");
+    let album = s.album(&s.m.mia, ASTORIA).await;
+    assert_eq!(album["status"], "available", "{album}");
 
     // OK Computer leaves Navidrome (two complete runs, then six hours):
     // Lidarr still has the files, so it stays; once those are gone too,
@@ -321,6 +327,17 @@ async fn navidromes_libraries_can_be_mapped_to_music() {
 /// A placeholder label whose newest releases are three Radiohead albums.
 const LABEL: &str = "0d4c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b";
 
+/// `MusicBrainz`'s lookup of the Astoria: OK Computer's under its id, so
+/// counted by OK Computer's release (14 tracks).
+async fn mount_astoria_lookup(mb: &MockServer) {
+    let body =
+        common::music::fixture("ws2/release_group_ok_computer.json").replace(OK_COMPUTER, ASTORIA);
+    Mock::given(path(format!("/ws/2/release-group/{ASTORIA}")))
+        .respond_with(ResponseTemplate::new(200).set_body_string(body))
+        .mount(mb)
+        .await;
+}
+
 async fn mount_label(mb: &MockServer) {
     Mock::given(path(format!("/ws/2/label/{LABEL}")))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -371,10 +388,12 @@ async fn label_albums(s: &Setup, who: &Member) -> Vec<(String, String, bool)> {
         .collect()
 }
 
-/// A label page shows each album's status as the album's own page does:
-/// requested by anyone (never by whom), in a music library, or new.
+/// A label page shows each album's status by the album's own rule:
+/// requested by anyone (never by whom), in a music library, or new. Its
+/// list carries no track counts, so an album only the library has is
+/// partly there (its own page counts its tracks).
 #[tokio::test]
-async fn a_label_page_shows_each_album_as_its_own_page_does() {
+async fn a_label_page_shows_each_album_by_its_status() {
     let s = setup().await;
     mount_label(&s.m.mb).await;
     let new = |id: &str| (id.to_owned(), "new".to_owned(), false);
@@ -394,7 +413,8 @@ async fn a_label_page_shows_each_album_as_its_own_page_does() {
         .await;
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
     s.m.env.drain().await;
-    // Navidrome has OK Computer (requested) and the Astoria (nobody's).
+    // Navidrome has OK Computer (requested) and the Astoria (nobody's;
+    // the label's list has no track count, so it is partly there).
     {
         let mut nd = s.navidrome.state();
         nd.scan(ND_OK_COMPUTER, "OK Computer", Some(OK_COMPUTER), 12);
@@ -416,7 +436,7 @@ async fn a_label_page_shows_each_album_as_its_own_page_does() {
             [
                 (MOON_SHAPED_POOL.to_owned(), "requested".to_owned(), mine),
                 (OK_COMPUTER.to_owned(), "available".to_owned(), mine),
-                (ASTORIA.to_owned(), "available".to_owned(), false),
+                (ASTORIA.to_owned(), "partially_available".to_owned(), false),
             ]
         );
     }

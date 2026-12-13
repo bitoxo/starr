@@ -761,6 +761,15 @@ async fn podcast_presence(
     })
 }
 
+/// The track count an album's tracks in the library are compared with:
+/// `known`, else 0, so that without a known count nothing the library has
+/// of an album makes it whole (`unit_availability` calls a unit whole only
+/// against a positive count): partially available, and it can be
+/// requested.
+pub(crate) fn album_tracks(known: Option<u32>) -> u32 {
+    known.unwrap_or(0)
+}
+
 /// A unit's download stage as members see it: only while it shows as
 /// requested (the media server may list it before the next sync).
 pub(crate) fn unit_stage(facts: &UnitFacts, presence: &TitlePresence) -> Option<DownloadStage> {
@@ -770,11 +779,16 @@ pub(crate) fn unit_stage(facts: &UnitFacts, presence: &TitlePresence) -> Option<
 }
 
 pub(crate) fn availability(facts: &UnitFacts, presence: &TitlePresence) -> Availability {
+    let expected = if facts.release_group.is_some() {
+        Some(album_tracks(facts.expected_episodes))
+    } else {
+        facts.expected_episodes
+    };
     let found = rules::unit_availability(
         facts.acquisition,
         facts.open_requests,
         presence.unit(facts.season_number, facts.release_group),
-        facts.expected_episodes,
+        expected,
     );
     // A podcast whose auto-download Starr turned off: its episodes are
     // there, new ones no longer come, so it can be requested again.

@@ -668,6 +668,9 @@ async fn card(
     let Some(kind) = MediaKindDto::of(title.kind) else {
         return Ok(None);
     };
+    // An album's track count as the list read it (Deezer's search and
+    // charts have it, `MusicBrainz`'s lists do not).
+    let tracks = entry.album.as_ref().and_then(|a| a.track_count);
     let (artist, release_type, secondary_types) = match entry.album {
         Some(album) => (
             Some(album.artist_credit),
@@ -685,7 +688,11 @@ async fn card(
     let (status, requested_by_me) = if is_deezer(&title) {
         (AvailabilityDto::New, false)
     } else {
-        let found = member_title_status(state, member_id, &title).await?;
+        let found = if title.kind == MediaKind::Album {
+            super::music::album_status(state, member_id, &title, tracks).await?
+        } else {
+            member_title_status(state, member_id, &title).await?
+        };
         (found.status.into(), found.requested_by_me)
     };
     // An album's journey is that of its item in the artist's request.

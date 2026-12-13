@@ -741,9 +741,11 @@ names!(Availability {
 });
 
 /// The availability of one unit. `expected_episodes` is the season's
-/// episode count from the catalog (`None` for movies): without the source's
-/// aired count at hand, the web side calls a season available when the
-/// consume services have that many episodes.
+/// episode count from the catalog, or an album's track count (`None` for
+/// movies): without the source's aired count at hand, the web side calls a
+/// season available when the consume services have that many episodes.
+/// Against a count of 0 nothing present is whole (an album whose count is
+/// unknown).
 #[must_use]
 pub const fn unit_availability(
     acquisition: Option<AcquisitionState>,
@@ -1784,6 +1786,11 @@ mod tests {
         assert_eq!(
             unit_availability(None, true, present(0), Some(10)),
             Requested
+        );
+        // A count of none: nothing there makes it whole.
+        assert_eq!(
+            unit_availability(None, false, present(14), Some(0)),
+            PartiallyAvailable
         );
         assert_eq!(
             unit_availability(None, false, ConsumePresence::Absent, None),

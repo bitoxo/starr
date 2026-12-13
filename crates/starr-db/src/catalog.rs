@@ -690,9 +690,15 @@ impl Database {
             let year = entry.release_date.map(|d| d.year());
             let metadata = album_metadata(entry);
             let id = if let Some(id) = find_by_keys(&mut tx, ItemKind::Album, &keys).await? {
+                // A list without track counts keeps the stored count.
                 sqlx::query(
                     "UPDATE catalog_item SET title = ?1, year = ?2, poster_path = ?3,
-                         metadata = ?4, metadata_source = ?5, metadata_instance_id = ?6,
+                         metadata = CASE
+                             WHEN json_extract(?4, '$.trackCount') IS NULL
+                                  AND json_extract(metadata, '$.trackCount') IS NOT NULL
+                             THEN json_set(?4, '$.trackCount', json_extract(metadata, '$.trackCount'))
+                             ELSE ?4 END,
+                         metadata_source = ?5, metadata_instance_id = ?6,
                          metadata_fetched_at = ?7, metadata_expires_at = ?8, updated_at = ?9
                      WHERE id = ?10",
                 )
@@ -1280,6 +1286,19 @@ mod tests {
         assert_eq!(again[0].parent_id, Some(artist.id));
         assert_eq!(again[0].title, "OK Computer (reissue)");
         assert_eq!(count(&db).await, 4);
+
+        // Read from a list without a track count: the stored one stays.
+        let mut uncounted = renamed.clone();
+        if let Some(facts) = uncounted.album.as_mut() {
+            facts.track_count = None;
+        }
+        let again = db
+            .upsert_albums(artist.id, &[&uncounted], &mb_provenance(mb), t0())
+            .await
+            .unwrap();
+        let meta: serde_json::Value =
+            serde_json::from_str(again[0].metadata.as_deref().unwrap()).unwrap();
+        assert_eq!(meta["trackCount"], 12);
 
         // Only albums with a release-group MBID are stored.
         let mut bad = ok.clone();

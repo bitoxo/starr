@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Fixed
+- An album your music library has only some tracks of now shows as "Partly available", and can be requested so Lidarr fetches the rest, whichever music catalog answers. With Deezer as music's priority 1 or only catalog, the album page compared nothing and said "Available"; it now counts the album's tracks by MusicBrainz's count when Starr has stored one, else by the catalog showing the page (Deezer's count is read live and never stored; a Deezer edition may count a few tracks differently). Cards in search, Discover, label and artist pages count the same way where their list carries a track count (Deezer's search and charts do). MusicBrainz's lists carry none, so there an album the library has tracks of shows as "Partly available" unless Starr stored its count with a request; its own page tells whether it is complete. An artist counts as partly available while one of their albums does. Cards no longer call an album "Available" without a track count to back it. Requesting albums from an artist page reads the track count of each album the library already has some of (up to ten per request), so a partly present album is no longer skipped as available. No API change, no database migration.
+
 ## 0.10.1 — 2026-12-13 · Fixes for Discover settings, service removal and Lidarr
 
 ### Added

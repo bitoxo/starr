@@ -31,11 +31,11 @@ use starr_core::catalog::{
     label_albums,
 };
 use starr_core::members::{Category, RequestMode};
-use starr_core::requests::{self as rules, Availability};
+use starr_core::requests::{self as rules, Availability, ConsumePresence};
 use starr_db::catalog::{CatalogItem, Provenance};
 use starr_db::categories::ServiceRole;
 use starr_db::deezer::DeezerKind;
-use starr_db::requests::{NewRequest, RequestFollow, TitlePresence, Unit};
+use starr_db::requests::{NewRequest, RequestFollow, TitlePresence, Unit, UnitFacts};
 use starr_worker::catalog::{AnyCatalog, Discography, DiscographyRead};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -51,9 +51,9 @@ use super::follows::{artist_cutoff, follow_artist};
 use super::journey::{MemberRequests, UnitJourney};
 use super::notifications;
 use super::requests::{
-    AvailabilityDto, CreateRequest, CreatedRequest, MemberTitleStatus, SkipReason, availability,
-    enqueue_submit, member_title_status, my_request, natural_key, ready_source, source_target,
-    split_known, title_ref, title_ref_or_404, unit_stage,
+    AvailabilityDto, CreateRequest, CreatedRequest, MemberTitleStatus, SkipReason, album_tracks,
+    availability, enqueue_submit, member_title_status, my_request, natural_key, ready_source,
+    source_target, split_known, title_ref, title_ref_or_404, unit_stage,
 };
 use super::title_facts::{Attribution, TrackDto, TracklistReleaseDto};
 use crate::AppState;
@@ -65,6 +65,10 @@ const LANGUAGE: &str = "en-US";
 const METADATA_TTL: chrono::TimeDelta = chrono::TimeDelta::days(30);
 /// Most albums one request takes (a discography loads at most 300).
 const MAX_ALBUMS: usize = 300;
+/// Most albums one request reads in full for their track count (about
+/// two `MusicBrainz` lookups each at its pace); the others count as
+/// partly there.
+const MAX_TRACK_COUNTS: usize = 10;
 
 /// Whether `MusicBrainz` knows a Deezer album or artist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -356,10 +360,19 @@ pub async fn artist_details(
         .await?
     {
         for (rg, tracks) in present {
-            if tracks > 0 {
-                known
-                    .entry(rg.hyphenated().to_string())
-                    .or_insert((Availability::Available, false));
+            let id = rg.hyphenated().to_string();
+            let count = details
+                .albums()
+                .find(|a| a.item.id == id)
+                .and_then(|a| a.album.as_ref().and_then(|f| f.track_count));
+            let status = rules::unit_availability(
+                None,
+                false,
+                ConsumePresence::Present { episodes: tracks },
+                Some(album_tracks(count)),
+            );
+            if status != Availability::New {
+                known.entry(id).or_insert((status, false));
             }
         }
     }
@@ -623,14 +636,11 @@ pub async fn album_details(
         deezer_artist,
         fallback,
     } = read_album_page(&state, &catalog, &title).await?;
-    // Deezer's editions count their tracks their own way: availability
-    // compares `MusicBrainz`'s count only.
-    let tracks = details
-        .entry
-        .album
-        .as_ref()
-        .and_then(|a| a.track_count)
-        .filter(|_| fallback.is_none());
+    // The count of the album shown, `MusicBrainz`'s or Deezer's (read
+    // live, never stored); a count Starr stored goes first. Deezer's
+    // edition may count differently: better that than a partly present
+    // album shown as available.
+    let tracks = details.entry.album.as_ref().and_then(|a| a.track_count);
     let found = album_status(&state, member_id, &title, tracks).await?;
     let release_group = uuid::Uuid::parse_str(&title.id).ok();
     let journeys = match release_group {
@@ -1145,7 +1155,8 @@ pub async fn label_details(
     // whom; the music libraries): a few local queries per album.
     let mut albums = Vec::new();
     for entry in label_albums(&catalog.relevance, details.albums().cloned()) {
-        let status = album_status(&state, member_id, &entry.item, None).await?;
+        let tracks = entry.album.as_ref().and_then(|a| a.track_count);
+        let status = album_status(&state, member_id, &entry.item, tracks).await?;
         let album = entry.album.unwrap_or_default();
         albums.push(LabelAlbum {
             id: entry.item.id,
@@ -1182,8 +1193,10 @@ pub async fn label_details(
 /// consume services (by release group). An album nobody requested is new
 /// unless a consume service has it (Starr does not read Lidarr from the
 /// web process). `tracks` is the catalog's track count where the caller
-/// has it: fewer tracks in the library are "partially available", as when
-/// a request for it is checked.
+/// has it (a count Starr stored goes first): fewer tracks in the library
+/// are "partially available", as when a request for it is checked. With
+/// no count at all, what the library has is "partially available" too,
+/// rather than "available" where the album's own page may know better.
 pub(crate) async fn album_status(
     state: &AppState,
     member_id: i64,
@@ -1201,7 +1214,7 @@ pub(crate) async fn album_status(
             None,
             false,
             presence.unit(None, release_group),
-            tracks,
+            Some(album_tracks(tracks)),
         ) {
             Availability::Requested => Availability::New,
             other => other,
@@ -1225,10 +1238,15 @@ pub(crate) async fn album_status(
     let Some(fact) = facts.iter().find(|f| f.catalog_item_id == item.id) else {
         return Ok(unrequested);
     };
+    // The stored count first, else the caller's.
+    let fact = UnitFacts {
+        expected_episodes: fact.expected_episodes.or(tracks),
+        ..*fact
+    };
     Ok(MemberTitleStatus {
-        status: availability(fact, &presence),
+        status: availability(&fact, &presence),
         requested_by_me: fact.mine,
-        stage: unit_stage(fact, &presence),
+        stage: unit_stage(&fact, &presence),
         seasons: Vec::new(),
         fetch_stopped: false,
     })
@@ -1367,7 +1385,25 @@ async fn record_albums(
         .chain(artist.albums())
         .chain(all.iter().flat_map(CatalogDetails::albums))
         .collect();
-    let entries = wanted_entries(catalog, wanted, &loaded, artist_mbid).await?;
+    let wanted_groups: Vec<Uuid> = wanted
+        .iter()
+        .filter_map(|w| Uuid::parse_str(&w.id).ok())
+        .collect();
+    let present = match state
+        .db
+        .album_presence(Category::Music, &wanted_groups)
+        .await?
+    {
+        TitlePresence::Albums(albums) => albums
+            .into_iter()
+            .filter(|(_, tracks)| *tracks > 0)
+            .map(|(rg, _)| rg)
+            .collect(),
+        TitlePresence::NoService | TitlePresence::Absent | TitlePresence::Present(_) => {
+            BTreeSet::new()
+        }
+    };
+    let entries = wanted_entries(catalog, wanted, &loaded, artist_mbid, &present).await?;
     let now = state.clock.now();
     let provenance = records.provenance(now);
     let item = state
@@ -1384,17 +1420,24 @@ async fn record_albums(
 
 /// The `wanted` albums of artist `artist_mbid`: as `loaded` (the album
 /// read, the discography as loaded), or else read alone, which must
-/// credit the artist (beyond the discography's 300 albums).
+/// credit the artist (beyond the discography's 300 albums). Those the
+/// library has some of (`present`) get their track count.
 async fn wanted_entries(
     catalog: &AnyCatalog,
     wanted: &[CatalogRef],
     loaded: &[&CatalogEntry],
     artist_mbid: Uuid,
+    present: &BTreeSet<Uuid>,
 ) -> Result<Vec<CatalogEntry>, ApiError> {
     let mut entries = Vec::with_capacity(wanted.len());
+    let mut counts_left = MAX_TRACK_COUNTS;
     for want in wanted {
         if let Some(entry) = loaded.iter().find(|e| e.item.id == want.id) {
-            entries.push((*entry).clone());
+            let mut entry = (*entry).clone();
+            if counts_left > 0 && count_tracks(catalog, &mut entry, present).await {
+                counts_left -= 1;
+            }
+            entries.push(entry);
             continue;
         }
         let album = match catalog.details(want, LANGUAGE).await {
@@ -1411,6 +1454,30 @@ async fn wanted_entries(
         entries.push(album.entry);
     }
     Ok(entries)
+}
+
+/// The track count of album `entry` when the library has some of it
+/// (`present`) and the discography carried none (its lists never do): its
+/// own read, as its page has it. Without one the album counts as partly
+/// there, so a failed read only loses the "already available" skip.
+/// Whether it asked the catalog.
+async fn count_tracks(
+    catalog: &AnyCatalog,
+    entry: &mut CatalogEntry,
+    present: &BTreeSet<Uuid>,
+) -> bool {
+    let Some(facts) = entry.album.as_mut() else {
+        return false;
+    };
+    let in_library = Uuid::parse_str(&entry.item.id).is_ok_and(|rg| present.contains(&rg));
+    if facts.track_count.is_some() || !in_library {
+        return false;
+    }
+    match catalog.details(&entry.item, LANGUAGE).await {
+        Ok(album) => facts.track_count = album.entry.album.and_then(|a| a.track_count),
+        Err(err) => tracing::warn!(error = %err, "an album's track count could not be read"),
+    }
+    true
 }
 
 /// Request albums: one request of the artist with one item per album,
