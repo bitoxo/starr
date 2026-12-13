@@ -2,7 +2,7 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
-## Unreleased
+## 0.10.1 — 2026-12-13 · Fixes for Discover settings, service removal and Lidarr
 
 ### Added
 - A service can now also be removed from its own dialog: open it under Admin → Services (by its name or Edit) and choose "Remove service". Until now removing needed the trash icon at the end of its row, which can sit off-screen on narrower windows. It asks for confirmation the same way (typing the name when a category uses the service). No API change.
