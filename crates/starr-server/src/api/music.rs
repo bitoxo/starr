@@ -331,12 +331,12 @@ pub async fn artist_details(
     };
     let (details, fallback) = match read {
         Ok(mut details) => {
-            follow_merge(&state, DeezerKind::Artist, &title, &details.entry.item.id).await?;
+            follow_merge(&state, DeezerKind::Artist, &title, &details.entry.item.id).await;
             listens.add_to(&mut details).await;
             (details, None)
         }
         Err(err) => {
-            forget_if_deleted(&state, DeezerKind::Artist, &title, &err).await?;
+            forget_if_deleted(&state, DeezerKind::Artist, &title, &err).await;
             let details = deezer_artist_for(&state, &reader, &title, &err).await?;
             (details, Some(FallbackDto::MusicbrainzUnreachable))
         }
@@ -384,9 +384,9 @@ pub async fn artist_details(
         .title(super::catalog::MediaKindDto::Artist, &title.id);
     let entry = details.entry;
     let genres: Vec<String> = details.genres.into_iter().map(|g| g.name).collect();
-    let attributions = if fallback.is_some() {
-        vec![Attribution::deezer()]
-    } else if genres.is_empty() {
+    // Members are not told whose data a page shows (the admin's About
+    // page names Deezer); only MusicBrainz's genres carry their licence.
+    let attributions = if fallback.is_some() || genres.is_empty() {
         Vec::new()
     } else {
         vec![Attribution::musicbrainz_genres()]
@@ -431,22 +431,31 @@ pub async fn album_details(
     let title = title_ref_or_404(MediaKind::Album, &id)?;
     let catalog = browsable(&state, member_id, Category::Music).await?;
     let reader = open_catalog(&state, catalog.instance_id).await?;
-    let (details, stand_in) = match reader.details(&title, LANGUAGE).await {
+    // Deezer's album standing in: where its artist opens.
+    let (details, deezer_artist, fallback) = match reader.details(&title, LANGUAGE).await {
         Ok(details) => {
-            follow_merge(&state, DeezerKind::Album, &title, &details.entry.item.id).await?;
-            (details, None)
+            follow_merge(&state, DeezerKind::Album, &title, &details.entry.item.id).await;
+            (details, None, None)
         }
         Err(err) => {
-            forget_if_deleted(&state, DeezerKind::Album, &title, &err).await?;
+            forget_if_deleted(&state, DeezerKind::Album, &title, &err).await;
             let found = deezer_album_for(&state, &title, &err).await?;
             let artist = deezer_artist_link(&state, found.artist.as_ref()).await?;
-            (found.details, Some(artist))
+            (
+                found.details,
+                artist,
+                Some(FallbackDto::MusicbrainzUnreachable),
+            )
         }
     };
-    let fallback = stand_in
-        .is_some()
-        .then_some(FallbackDto::MusicbrainzUnreachable);
-    let tracks = details.entry.album.as_ref().and_then(|a| a.track_count);
+    // Deezer's editions count their tracks their own way: availability
+    // compares `MusicBrainz`'s count only.
+    let tracks = details
+        .entry
+        .album
+        .as_ref()
+        .and_then(|a| a.track_count)
+        .filter(|_| fallback.is_none());
     let found = album_status(&state, member_id, &title, tracks).await?;
     let release_group = uuid::Uuid::parse_str(&title.id).ok();
     let journeys = match release_group {
@@ -473,7 +482,7 @@ pub async fn album_details(
     let (genres, attributions) = if fallback.is_some() {
         // Deezer's genres, as its own view shows them.
         let genres = details.genres.into_iter().map(|g| g.name).collect();
-        (genres, vec![Attribution::deezer()])
+        (genres, Vec::new())
     } else if album.genres.is_empty() {
         (album.genres, Vec::new())
     } else {
@@ -481,12 +490,15 @@ pub async fn album_details(
     };
     // The artist: MusicBrainz's credit, or Deezer's artist standing in
     // (its MBID once mapped). A request reads the credit by lookup.
-    let (credits_artist, artist_id) = match stand_in {
-        Some(artist) => (artist.is_some(), artist),
-        None => (
+    // Standing in, the request still goes by `MusicBrainz`, which knows
+    // the album's artist.
+    let (credits_artist, artist_id) = if fallback.is_some() {
+        (true, deezer_artist)
+    } else {
+        (
             album.artist.is_some(),
             album.artist.map(|a| a.hyphenated().to_string()),
-        ),
+        )
     };
     Ok(Json(AlbumDetails {
         fallback,
@@ -539,6 +551,22 @@ async fn stand_in(
     if !musicbrainz_down(err) {
         return Ok(None);
     }
+    // Best effort: without it the page fails as `MusicBrainz` did.
+    Ok(mapped_deezer(state, kind, title)
+        .await
+        .unwrap_or_else(|db_err| {
+            tracing::warn!(error = ?db_err, "no Deezer mapping could be read to stand in");
+            None
+        }))
+}
+
+/// Deezer and the Deezer ID mapped to MBID `title` (of `kind`), when
+/// Deezer is a music catalog and the MBID is mapped.
+async fn mapped_deezer(
+    state: &AppState,
+    kind: DeezerKind,
+    title: &CatalogRef,
+) -> Result<Option<(starr_adapter_deezer::Deezer, u64)>, ApiError> {
     let Ok(mbid) = Uuid::parse_str(&title.id) else {
         return Ok(None);
     };
@@ -607,13 +635,7 @@ async fn deezer_artist_for(
             .iter()
             .filter_map(|a| starr_adapter_deezer::parse_id(&a.item.id))
             .collect();
-        Resolver {
-            db: &state.db,
-            mb,
-            now: state.clock.now(),
-        }
-        .albums_by_url(&ids)
-        .await?;
+        Resolver::albums_by_url_later(state.db.clone(), mb.clone(), state.clock.now(), ids);
     }
     swap_in_mbids(&state.db, &mut albums).await?;
     details.children = albums
@@ -646,24 +668,23 @@ async fn deezer_artist_link(
 /// `MusicBrainz` answered MBID `title` with `answered`: another MBID when
 /// it merged `title` into that one, which the Deezer titles mapped to
 /// `title` now follow.
-async fn follow_merge(
-    state: &AppState,
-    kind: DeezerKind,
-    title: &CatalogRef,
-    answered: &str,
-) -> Result<(), ApiError> {
+async fn follow_merge(state: &AppState, kind: DeezerKind, title: &CatalogRef, answered: &str) {
     if let (Ok(asked), Ok(merged)) = (Uuid::parse_str(&title.id), Uuid::parse_str(answered))
         && asked != merged
     {
-        let moved = state
+        match state
             .db
             .remap_deezer_mbid(kind, asked, merged, state.clock.now())
-            .await?;
-        if moved > 0 {
-            tracing::info!(%asked, %merged, moved, "Deezer mappings follow a MusicBrainz merge");
+            .await
+        {
+            Ok(0) => {}
+            Ok(moved) => {
+                tracing::info!(%asked, %merged, moved, "Deezer mappings follow a MusicBrainz merge");
+            }
+            // Best effort: the page answers all the same.
+            Err(err) => tracing::warn!(error = %err, "Deezer mappings could not follow a merge"),
         }
     }
-    Ok(())
 }
 
 /// `MusicBrainz` no longer knows MBID `title` (`err` is "not found"): the
@@ -673,14 +694,17 @@ async fn forget_if_deleted(
     kind: DeezerKind,
     title: &CatalogRef,
     err: &AdapterError,
-) -> Result<(), ApiError> {
+) {
     if let (AdapterError::NotFound(_), Ok(mbid)) = (err, Uuid::parse_str(&title.id)) {
-        let gone = state.db.forget_deezer_mbid(kind, mbid).await?;
-        if gone > 0 {
-            tracing::info!(%mbid, gone, "Deezer mappings of an MBID MusicBrainz no longer knows");
+        match state.db.forget_deezer_mbid(kind, mbid).await {
+            Ok(0) => {}
+            Ok(gone) => {
+                tracing::info!(%mbid, gone, "Deezer mappings of an MBID MusicBrainz no longer knows");
+            }
+            // Best effort: the page answers all the same.
+            Err(err) => tracing::warn!(error = %err, "Deezer mappings of a deleted MBID stay"),
         }
     }
-    Ok(())
 }
 
 /// Deezer and the music category's own catalog, when the member may
@@ -730,7 +754,7 @@ impl DeezerCatalog {
 /// Deezer's album `id`, read live and kept nowhere, mapped to its release
 /// group: when `MusicBrainz` knows it, the answer names the MBID (the web
 /// opens that page, which can be requested); otherwise it is shown only,
-/// never requestable (Lidarr takes MBIDs only). Credited to Deezer.
+/// never requestable (Lidarr takes MBIDs only).
 async fn deezer_album(state: &AppState, member_id: i64, id: u64) -> Result<AlbumDetails, ApiError> {
     let catalog = deezer_catalog(state, member_id).await?;
     let found = catalog
@@ -769,7 +793,7 @@ async fn deezer_album(state: &AppState, member_id: i64, id: u64) -> Result<Album
         label: album.label,
         label_id: None,
         genres,
-        attributions: vec![Attribution::deezer()],
+        attributions: Vec::new(),
         musicbrainz_match,
         musicbrainz_id,
         fallback: None,
@@ -780,7 +804,7 @@ async fn deezer_album(state: &AppState, member_id: i64, id: u64) -> Result<Album
 /// mapped to their `MusicBrainz` artist: when it knows them, the answer
 /// names the MBID (the web opens that page); otherwise shown only (no
 /// follow, no request), albums marked by the category's release types,
-/// the mapped ones under their MBID. Credited to Deezer.
+/// the mapped ones under their MBID.
 async fn deezer_artist(
     state: &AppState,
     member_id: i64,
@@ -826,7 +850,7 @@ async fn deezer_artist(
         requestable: false,
         journeys: Vec::new(),
         genres: Vec::new(),
-        attributions: vec![Attribution::deezer()],
+        attributions: Vec::new(),
         musicbrainz_match,
         musicbrainz_id,
         fallback: None,

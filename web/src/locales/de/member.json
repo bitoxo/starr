@@ -284,8 +284,6 @@
     "filteredEmptyTitle_podcasts": "Keine Podcasts für „{{query}}“",
     "filteredEmptyMore": "Unter den bisher geladenen Ergebnissen ist nichts aus dieser Kategorie.",
     "loadMore": "Mehr Ergebnisse laden",
-    "credit": "Ergebnisse von {{source}} ·",
-    "terms": "Bedingungen",
     "unavailable_movies": "Die Filmsuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
     "unavailable_series": "Die Seriensuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
     "unavailable_music": "Die Musiksuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
@@ -377,7 +375,6 @@
     "artistNotInMusicBrainz": "Noch nicht bei MusicBrainz. Lidarr kann nur Künstler und Alben laden, die es bei MusicBrainz gibt, deshalb geht hier vorerst keine Anfrage. Starr schaut später wieder nach.",
     "musicBrainzUnknown": "MusicBrainz ist gerade nicht erreichbar, daher weiß Starr nicht, ob es das dort gibt. Versuch es später noch einmal.",
     "addRelease": "Bei MusicBrainz eintragen",
-    "fallbackNote": "MusicBrainz ist gerade nicht erreichbar, darum zeigt diese Seite die Daten von Deezer.",
     "importWithHarmony": "Mit Harmony von Deezer übernehmen",
     "addArtist": "Künstler bei MusicBrainz eintragen"
   },
@@ -789,7 +786,8 @@
       "selected_other": "{{count}} Alben ausgewählt",
       "selectHint": "Wähle die Alben aus, die du anfragen willst.",
       "allTaken": "Alles ist schon verfügbar oder angefragt.",
-      "allAvailable": "Alles ist verfügbar."
+      "allAvailable": "Alles ist verfügbar.",
+      "deezerOnly": "Alben, die MusicBrainz noch nicht kennt, lassen sich nicht anfragen."
     },
     "tracks": {
       "heading": "Trackliste",

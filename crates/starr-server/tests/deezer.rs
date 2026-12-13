@@ -434,7 +434,7 @@ async fn without_deezer_musicbrainz_searches_everything() {
 }
 
 /// A Deezer album or artist opens read-only: Deezer's data live, no
-/// request, nothing stored; credited to Deezer with its terms.
+/// request, nothing stored; members are not told it is Deezer's.
 #[tokio::test]
 async fn deezer_albums_and_artists_open_read_only() {
     let (m, _deezer, id) = both().await;
@@ -454,14 +454,8 @@ async fn deezer_albums_and_artists_open_read_only() {
     assert_eq!(album["status"], "new");
     assert_eq!(album["requestable"], false);
     assert_eq!(album["genres"], json!(["Rock", "Alternative"]));
-    let credit = album["attributions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["data"] == "catalog")
-        .unwrap();
-    assert_eq!(credit["source"], "Deezer");
-    assert_eq!(credit["url"], "https://developers.deezer.com/termsofuse");
+    // Members are not told whose data it is.
+    assert_eq!(album["attributions"], json!([]));
 
     let res = m.mia(get("/api/v1/artists/deezer:399")).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
@@ -493,13 +487,7 @@ async fn deezer_albums_and_artists_open_read_only() {
             ("deezer:9000", true)
         ]
     );
-    assert!(
-        artist["attributions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|a| a["data"] == "catalog")
-    );
+    assert_eq!(artist["attributions"], json!([]));
 
     // Unknown and malformed Deezer ids are not found.
     for url in [
@@ -1261,7 +1249,7 @@ async fn mb_fails(m: &Music, route: &str, status: u16) {
 }
 
 /// While `MusicBrainz` fails, a mapped album's own page (its MBID) shows
-/// Deezer's data read live, says so and credits Deezer; the member's
+/// Deezer's data read live (`fallback` set, no credit); the member's
 /// status and the request button stay as `MusicBrainz`'s page has them.
 /// Nothing of Deezer is stored. Without a mapping the page fails as
 /// before.
@@ -1287,8 +1275,7 @@ async fn a_mapped_album_page_shows_deezer_while_musicbrainz_fails() {
     assert_eq!(album["status"], "new");
     assert_eq!(album["musicbrainzMatch"], Value::Null);
     assert_eq!(album["labelId"], Value::Null);
-    assert_eq!(album["attributions"][0]["source"], "Deezer");
-    assert_eq!(album["attributions"].as_array().unwrap().len(), 1);
+    assert_eq!(album["attributions"], json!([]));
     // Requestable as far as the category is (no source here).
     assert_eq!(album["requestable"], false);
     assert!(paths(&deezer).await.contains(&"/album/9000".to_owned()));
@@ -1339,8 +1326,11 @@ async fn no_fallback_without_deezer_or_when_it_fails_too() {
         .admin(delete(&format!("/api/v1/categories/music/roles/{role}")))
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let asked = paths(&deezer).await.len();
     let res = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
     assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    // Deezer was not even asked.
+    assert_eq!(paths(&deezer).await.len(), asked);
 }
 
 /// A mapped artist's page shows Deezer's albums while `MusicBrainz`
@@ -1373,10 +1363,20 @@ async fn a_mapped_artist_page_shows_deezer_while_musicbrainz_fails() {
 
     let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    // The unmapped albums are looked up in the background; the next read
+    // shows what was found.
+    let mut waited = 0;
+    while !mappings(&m).await.iter().any(|r| r.1 == 9001) {
+        assert!(waited < 100, "9001 never mapped");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        waited += 1;
+    }
+    let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     assert_eq!(res.body["id"], RADIOHEAD);
     assert_eq!(res.body["name"], "Radiohead");
     assert_eq!(res.body["fallback"], "musicbrainzUnreachable");
-    assert_eq!(res.body["attributions"][0]["source"], "Deezer");
+    assert_eq!(res.body["attributions"], json!([]));
     assert_eq!(res.body["genres"], json!([]));
     let ids: Vec<&str> = res.body["albums"]
         .as_array()
@@ -1385,7 +1385,14 @@ async fn a_mapped_artist_page_shows_deezer_while_musicbrainz_fails() {
         .map(|a| a["id"].as_str().unwrap())
         .collect();
     assert_eq!(ids, ["deezer:9002", SOLO, OK_COMPUTER]);
-    assert_eq!(mb_requests(&m, "/ws/2/url").await, 1);
+    // One lookup per open (9002 stays unlinked, so it is asked again).
+    let mut waited = 0;
+    while mb_requests(&m, "/ws/2/url").await < 2 {
+        assert!(waited < 100, "no second lookup");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        waited += 1;
+    }
+    assert_eq!(mb_requests(&m, "/ws/2/url").await, 2);
     let rows = mappings(&m).await;
     assert!(
         rows.iter()
@@ -1456,5 +1463,58 @@ async fn no_barcode_search_while_musicbrainz_pauses() {
             .filter(|r| r.url.path() == "/ws/2/release")
             .count();
     assert_eq!(barcode, 0);
+    assert_eq!(mappings(&m).await.len(), 0);
+}
+
+/// A pause (a 503 with a long `Retry-After`) falls back the same way as a
+/// failure, and the artist page then asks `MusicBrainz` nothing more: no
+/// URL lookup for its albums.
+#[tokio::test]
+async fn a_paused_musicbrainz_falls_back_without_asking_more() {
+    use starr_db::deezer::DeezerKind;
+    let (m, _deezer, _) = both().await;
+    mapped(&m, DeezerKind::Artist, 399, RADIOHEAD).await;
+    mapped(&m, DeezerKind::Album, 9000, OK_COMPUTER).await;
+    Mock::given(path(format!("/ws/2/release-group/{OK_COMPUTER}")))
+        .respond_with(ResponseTemplate::new(503).insert_header("retry-after", "120"))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    mb_knows_nothing(&m.mb).await;
+
+    let res = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["fallback"], "musicbrainzUnreachable");
+    let asked = m.mb.received_requests().await.unwrap().len();
+
+    let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["fallback"], "musicbrainzUnreachable");
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(m.mb.received_requests().await.unwrap().len(), asked);
+}
+
+/// Artist mappings follow merges and deletes on open too.
+#[tokio::test]
+async fn artist_mappings_follow_merges_and_deletes_on_open() {
+    use starr_db::deezer::DeezerKind;
+    const OLD: &str = "2d6b4ba0-0000-4000-8000-0000000000a1";
+    let (m, _deezer, _) = both().await;
+    mapped(&m, DeezerKind::Artist, 399, OLD).await;
+    // The old MBID answers with the artist it was merged into.
+    Mock::given(path(format!("/ws/2/artist/{OLD}")))
+        .respond_with(mb_ok("ws2/artist_radiohead.json"))
+        .with_priority(1)
+        .mount(&m.mb)
+        .await;
+    let res = m.mia(get(&format!("/api/v1/artists/{OLD}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let rows = mappings(&m).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].2.as_deref(), Some(RADIOHEAD));
+
+    mb_fails(&m, &format!("/ws/2/artist/{RADIOHEAD}"), 404).await;
+    let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
     assert_eq!(mappings(&m).await.len(), 0);
 }

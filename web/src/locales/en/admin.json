@@ -357,7 +357,7 @@
       "listenbrainzText": "Fresh releases, the order of the music genre lanes and the play counts on artist pages come from ListenBrainz listens, data under",
       "apple": "Podcast directory data and artwork from Apple.",
       "deezer": "Deezer",
-      "deezerText": "With a Deezer service, music search shows artists and albums and their covers from Deezer's API. Starr shows them live and stores none of them, under",
+      "deezerText": "With a Deezer service, music search and album and artist pages can show artists, albums and their covers from Deezer's API; members aren't told which service a result comes from. Starr shows them live and stores none of them, under",
       "deezerTerms": "Deezer's terms of use"
     }
   },

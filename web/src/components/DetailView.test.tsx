@@ -1200,27 +1200,14 @@ describe('DetailView: Deezer titles', () => {
         ...ALBUM,
         labelId: null,
         tracklistRelease: null,
-        attributions: [
-          {
-            data: 'catalog',
-            source: 'Deezer',
-            licence: null,
-            url: 'https://developers.deezer.com/termsofuse',
-          },
-        ],
+        attributions: [],
         fallback: 'musicbrainzUnreachable',
       },
     })
     host(`/?title=album-${OK_COMPUTER}`)
     const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
-    expect(
-      within(dialog).getByText(
-        "MusicBrainz can't be reached right now, so this page shows Deezer's data.",
-      ),
-    ).toBeTruthy()
-    expect(
-      within(dialog).getByRole('link', { name: 'Data from Deezer' }).getAttribute('href'),
-    ).toBe('https://developers.deezer.com/termsofuse')
+    // Members aren't told whose data the page shows.
+    expect(within(dialog).queryByText(/Deezer/)).toBeNull()
     expect(within(dialog).getByRole('button', { name: 'Request album' })).toBeTruthy()
   })
 
@@ -1236,12 +1223,24 @@ describe('DetailView: Deezer titles', () => {
     })
     host(`/?title=artist-${RADIOHEAD}`)
     const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
-    expect(
-      within(dialog).getByText(
-        "MusicBrainz can't be reached right now, so this page shows Deezer's data.",
-      ),
-    ).toBeTruthy()
+    expect(within(dialog).queryByText(/shows Deezer|from Deezer/)).toBeNull()
     expect(within(dialog).getAllByRole('checkbox')).toHaveLength(1)
+  })
+
+  it('says why Deezer albums of an artist page cannot be chosen', async () => {
+    serve({
+      artist: {
+        ...ARTIST_DEFAULT,
+        genres: [],
+        fallback: 'musicbrainzUnreachable',
+        albums: [disc('deezer:9002', 'A Newer Album')],
+      },
+    })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(
+      within(dialog).getByText("Albums MusicBrainz doesn't know yet can't be requested."),
+    ).toBeTruthy()
   })
 
   it('says when MusicBrainz could not be asked, without links', async () => {

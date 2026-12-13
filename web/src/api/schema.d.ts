@@ -3439,7 +3439,7 @@ export interface components {
      */
     AttentionSection: 'decide' | 'fix' | 'paused' | 'setup'
     /** @enum {string} */
-    AttributedData: 'watch_providers' | 'genres' | 'podcast_directory' | 'catalog'
+    AttributedData: 'watch_providers' | 'genres' | 'podcast_directory'
     /**
      * @description Data that must be credited where it is shown: watch providers
      *     (`JustWatch`, TMDB terms) and `MusicBrainz` genres (CC

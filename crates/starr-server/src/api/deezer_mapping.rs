@@ -34,10 +34,6 @@ const RETRY_NEW: TimeDelta = TimeDelta::days(1);
 const RETRY_OLD: TimeDelta = TimeDelta::days(14);
 const NEW_ALBUM_DAYS: i64 = 60;
 
-/// Longest an artist page waiting on Deezer's data waits for the URL
-/// lookup that maps its albums.
-pub(crate) const BATCH_WAIT: Duration = Duration::from_secs(3);
-
 /// Mapped albums an artist's credit is tried on at most.
 const CREDIT_CANDIDATES: usize = 3;
 
@@ -269,8 +265,9 @@ impl Resolver<'_> {
         if found.is_none()
             && let Some(upc) = album.upc.as_ref().filter(|u| is_barcode(u))
         {
-            // While MusicBrainz pauses Starr the search would fail at once;
-            // once the pause ends it must not be the one to start the next.
+            // While MusicBrainz pauses Starr no search is asked (the
+            // client would refuse it unsent anyway): the mapping stays
+            // unknown and is tried again on the next open.
             if self.mb.paused() {
                 tracing::debug!("MusicBrainz pauses Starr; no barcode search");
                 return Ok(Match::Unknown);
@@ -346,7 +343,7 @@ impl Resolver<'_> {
 
     /// Map those of Deezer albums `ids` that are not mapped yet by their
     /// URL relations alone, in one lookup for up to [`URL_BATCH`] of them
-    /// (the rest wait for another time), within [`BATCH_WAIT`]: an album
+    /// (the rest wait for another time): an album
     /// `MusicBrainz` links to one release group is stored. Nothing is
     /// stored for the others (their barcode was not asked), and nothing is
     /// asked while `MusicBrainz` pauses Starr.
@@ -368,14 +365,10 @@ impl Resolver<'_> {
             .iter()
             .map(|id| deezer_url(DeezerKind::Album, *id))
             .collect();
-        let links = match tokio::time::timeout(BATCH_WAIT, self.mb.url_links(&urls)).await {
-            Ok(Ok(links)) => links,
-            Ok(Err(err)) => {
+        let links = match self.mb.url_links(&urls).await {
+            Ok(links) => links,
+            Err(err) => {
                 url_lookup_failed(&err);
-                return Ok(());
-            }
-            Err(_) => {
-                tracing::debug!("MusicBrainz URL lookup too slow for an artist's albums");
                 return Ok(());
             }
         };
@@ -386,6 +379,27 @@ impl Resolver<'_> {
             }
         }
         Ok(())
+    }
+
+    /// [`Self::albums_by_url`] in the background: the page that asks
+    /// does not wait for `MusicBrainz` (which may be slow just then); the
+    /// albums found show mapped from the next read on.
+    pub(crate) fn albums_by_url_later(
+        db: Database,
+        mb: MusicBrainz,
+        now: DateTime<Utc>,
+        ids: Vec<u64>,
+    ) {
+        tokio::spawn(async move {
+            let resolver = Resolver {
+                db: &db,
+                mb: &mb,
+                now,
+            };
+            if let Err(err) = resolver.albums_by_url(&ids).await {
+                tracing::warn!(error = %err, "Deezer albums could not be mapped");
+            }
+        });
     }
 
     /// Map Deezer artist `id` to its artist: their URL relation, else the

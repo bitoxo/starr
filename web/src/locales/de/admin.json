@@ -357,7 +357,7 @@
       "listenbrainzText": "Neuerscheinungen, die Reihenfolge der Musik-Genre-Listen und die Wiedergabezahlen auf Künstlerseiten stammen aus Hördaten von ListenBrainz, Daten unter",
       "apple": "Daten und Artwork des Podcast-Verzeichnisses von Apple.",
       "deezer": "Deezer",
-      "deezerText": "Mit einem Deezer-Dienst zeigt die Musiksuche Künstler und Alben samt Covern aus Deezers API. Starr zeigt sie live und speichert nichts davon, gemäß",
+      "deezerText": "Mit einem Deezer-Dienst zeigen die Musiksuche und Album- und Künstlerseiten Künstler und Alben samt Covern aus Deezers API; Mitglieder sehen nicht, von welchem Dienst ein Ergebnis kommt. Starr zeigt sie live und speichert nichts davon, gemäß",
       "deezerTerms": "Deezers Nutzungsbedingungen"
     }
   },

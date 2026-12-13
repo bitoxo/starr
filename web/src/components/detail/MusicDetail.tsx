@@ -1,4 +1,4 @@
-import { CalendarIcon, CloudOffIcon, DiscIcon, ExternalLinkIcon } from 'lucide-react'
+import { CalendarIcon, DiscIcon, ExternalLinkIcon } from 'lucide-react'
 import { type CSSProperties, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -133,22 +133,6 @@ function useDeezerNote(kind: 'album' | 'artist', match: MusicBrainzMatch | null 
   if (match == null || match === 'found') return null
   if (match === 'unknown') return t('music.musicBrainzUnknown')
   return kind === 'album' ? t('music.notInMusicBrainz') : t('music.artistNotInMusicBrainz')
-}
-
-/** Says that MusicBrainz could not be reached and the page shows Deezer's data instead. */
-function FallbackNote({ fallback }: { fallback: AlbumDetails['fallback'] }) {
-  const { t } = useTranslation('member')
-  if (fallback == null) return null
-  return (
-    <p className="flex items-start gap-1.5 text-sm text-text-2">
-      <CloudOffIcon
-        aria-hidden
-        className="mt-0.5 size-3.5 shrink-0 text-text-3"
-        strokeWidth={1.75}
-      />
-      {t('music.fallbackNote')}
-    </p>
-  )
 }
 
 /** An album in the detail overlay: flat cover tint, tracklist first (A7). */
@@ -289,7 +273,6 @@ function AlbumView({ album }: { album: AlbumDetails }) {
             </StatusChip>
           ))}
         </Facts>
-        <FallbackNote fallback={album.fallback} />
       </DetailHeader>
 
       <DetailBody
@@ -350,7 +333,6 @@ function AlbumView({ album }: { album: AlbumDetails }) {
                 <AddToMusicBrainz kind="album" id={album.id} />
               )}
             </RequestCard>
-            <Credit attributions={album.attributions} data="catalog" />
           </>
         }
       >
@@ -547,7 +529,6 @@ function ArtistView({
             {t('detail.releases', { count: artist.albums.length })}
           </span>
         </Facts>
-        <FallbackNote fallback={artist.fallback} />
       </DetailHeader>
 
       <DetailBody
@@ -574,7 +555,6 @@ function ArtistView({
                 <AddToMusicBrainz kind="artist" id={artist.id} />
               )}
             </RequestCard>
-            <Credit attributions={artist.attributions} data="catalog" />
           </>
         }
       >
@@ -685,9 +665,11 @@ function ArtistView({
                         ? t('detail.albums.selected', { count: selected.size })
                         : anyChoosable
                           ? t('detail.albums.selectHint')
-                          : artist.albums.every((a) => a.status === 'available')
-                            ? t('detail.albums.allAvailable')
-                            : t('detail.albums.allTaken')}
+                          : artist.albums.some((a) => isDeezerId(a.id))
+                            ? t('detail.albums.deezerOnly')
+                            : artist.albums.every((a) => a.status === 'available')
+                              ? t('detail.albums.allAvailable')
+                              : t('detail.albums.allTaken')}
                     </SelectionBar>
                   )}
                 </section>

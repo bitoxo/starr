@@ -71,33 +71,12 @@ describe('Search', () => {
     api.GET.mockReset()
   })
 
-  it("credits Deezer and links its terms only when Deezer's results show", async () => {
+  it("doesn't name Deezer beside its results", async () => {
     serve([...RESULTS, card('album', 'deezer:9000', 'Harbor Songs (Deezer)', 1997)])
-    const { unmount } = renderAt('/search?q=harbor')
-    await screen.findByRole('button', { name: /Harbor Songs \(Deezer\)/ })
-    expect(screen.getByText(/Results from Deezer/)).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe(
-      'https://developers.deezer.com/termsofuse',
-    )
-    unmount()
-
-    // A Deezer result MusicBrainz knows comes with its MBID, still with Deezer's cover.
-    serve([
-      ...RESULTS,
-      {
-        ...card('album', '00000000-0000-4000-8000-000000009000', 'Harbor Songs (mapped)', 1997),
-        poster: 'deezer:cover:00112233445566778899aabbccddeeff',
-      },
-    ])
-    const mapped = renderAt('/search?q=harbor')
-    await screen.findByRole('button', { name: /Harbor Songs \(mapped\)/ })
-    expect(screen.getByText(/Results from Deezer/)).toBeTruthy()
-    mapped.unmount()
-
-    serve()
     renderAt('/search?q=harbor')
-    await screen.findByRole('button', { name: /Harbor Lights/ })
-    expect(screen.queryByText(/Results from Deezer/)).toBeNull()
+    await screen.findByRole('button', { name: /Harbor Songs \(Deezer\)/ })
+    expect(screen.queryByText(/Results from/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Terms' })).toBeNull()
   })
 
   it('marks every result with its category, keeping the caption in the grid', async () => {
