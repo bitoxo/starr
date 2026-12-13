@@ -639,7 +639,7 @@
       "notSaved": "Not saved yet: Discover stays off for this category.",
       "needsCatalog": "Add a catalog under Services first.",
       "music": {
-        "description": "Which kinds of releases count: they fill Fresh releases and an artist's default discography, and later decide what following an artist asks for. Search always finds everything.",
+        "description": "Which kinds of releases count: they decide an artist's default discography and what following an artist asks for, and with MusicBrainz they fill Fresh releases. Search always finds everything.",
         "releaseTypes": "Release types",
         "releaseTypesHint": "Shown by default. None chosen means every type.",
         "secondaryTypes": "Hidden kinds",
@@ -675,6 +675,9 @@
       "title": "Trending preview",
       "hint": "Trending follows TMDB's weekly trend and is filtered by original language only.",
       "hintMusic": "Trending is ListenBrainz' sitewide chart of the week; release types do not filter it.",
+      "titleCharts": "Charts preview",
+      "hintCharts": "Deezer's album charts, Discover's Charts lane; these settings do not filter them.",
+      "emptyCharts": "Deezer sent no charts right now.",
       "updating": "Updating…",
       "count_one": "{{count}} title",
       "count_other": "{{count}} titles",
