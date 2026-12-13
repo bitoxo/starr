@@ -125,6 +125,10 @@ pub enum CatalogOpenError {
     /// `services.check`.
     #[error("{detail}")]
     Unavailable { code: &'static str, detail: String },
+    /// Music needs a `MusicBrainz` service (the public server or a
+    /// mirror): there is none, so nothing is asked.
+    #[error("no MusicBrainz service: music needs one")]
+    NoMusicBrainz,
     #[error(transparent)]
     Db(#[from] DbError),
 }
@@ -356,21 +360,15 @@ pub struct CatalogAccess {
     listenbrainz: Mutex<Option<ServiceClient>>,
     itunes_charts_base: String,
     itunes_charts: Mutex<Option<ServiceClient>>,
-    musicbrainz_base: String,
-    /// The built-in public `MusicBrainz` client for lookups in Deezer-only
-    /// music, built on first use (only while no `MusicBrainz` service
-    /// exists, so one limiter per host and process holds).
-    musicbrainz: Mutex<Option<ServiceClient>>,
 }
 
 /// `MusicBrainz` for lookups by MBID (and the barcode search) where music
-/// runs on Deezer alone: the admin's `MusicBrainz` service, or the
-/// built-in public client.
+/// runs on Deezer alone: the admin's `MusicBrainz` service.
 #[derive(Debug)]
 pub struct MusicBrainzLookups {
     pub catalog: MusicBrainz,
-    /// The service instance; `None` for the built-in client.
-    pub instance_id: Option<i64>,
+    /// The service instance.
+    pub instance_id: i64,
 }
 
 /// The web process's share of the `MusicBrainz` budget in split mode.
@@ -393,48 +391,14 @@ impl CatalogAccess {
             listenbrainz: Mutex::new(None),
             itunes_charts_base: starr_adapter_itunes::CHARTS_BASE.to_owned(),
             itunes_charts: Mutex::new(None),
-            musicbrainz_base: starr_adapter_musicbrainz::API_BASE.to_owned(),
-            musicbrainz: Mutex::new(None),
         }
-    }
-
-    /// Ask the built-in `MusicBrainz` client at `base` instead of the
-    /// public server (tests and development fakes).
-    #[must_use]
-    pub fn with_musicbrainz_base(mut self, base: &Url) -> Self {
-        base.as_str().clone_into(&mut self.musicbrainz_base);
-        self
-    }
-
-    /// The process's built-in `MusicBrainz` client at the public budget,
-    /// built once.
-    fn builtin_musicbrainz(&self) -> Result<ServiceClient, Failure> {
-        let mut client = self
-            .musicbrainz
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some(client) = client.as_ref() {
-            return Ok(client.clone());
-        }
-        let base = Url::parse(&self.musicbrainz_base).map_err(|err| {
-            Failure::from(AdapterError::Unknown(format!(
-                "invalid MusicBrainz base URL: {err}"
-            )))
-        })?;
-        let built = ServiceClient::public_with(
-            "musicbrainz",
-            starr_adapter_musicbrainz::client_options(self.percent),
-            base,
-        )?;
-        *client = Some(built.clone());
-        Ok(built)
     }
 
     /// `MusicBrainz` for lookups by MBID where music runs on Deezer alone:
-    /// the admin's `MusicBrainz` service when there is one (a mirror too;
-    /// it need not be a music catalog), otherwise the built-in client for
-    /// the public server at its budget, without a response cache (there
-    /// is no instance to keep one for). Lookups, browse and the barcode
+    /// the admin's `MusicBrainz` service (a mirror too; it need not be a
+    /// music catalog), with its response cache and budget. Without one,
+    /// [`CatalogOpenError::NoMusicBrainz`]: music needs it, and Starr asks
+    /// `MusicBrainz` through no other path. Lookups, browse and the barcode
     /// search only, never member-facing search.
     pub async fn musicbrainz_lookups(
         &self,
@@ -444,23 +408,18 @@ impl CatalogAccess {
             .list_services()
             .await?
             .into_iter()
-            .find(|s| s.adapter_type == starr_adapter_musicbrainz::DESCRIPTOR.type_id);
-        if let Some(service) = service {
-            return match self.catalog(db, service.id).await? {
-                AnyCatalog::MusicBrainz(catalog) => Ok(MusicBrainzLookups {
-                    catalog,
-                    instance_id: Some(service.id),
-                }),
-                _ => Err(CatalogOpenError::NotACatalog {
-                    id: service.id,
-                    adapter_type: service.adapter_type,
-                }),
-            };
+            .find(|s| s.adapter_type == starr_adapter_musicbrainz::DESCRIPTOR.type_id)
+            .ok_or(CatalogOpenError::NoMusicBrainz)?;
+        match self.catalog(db, service.id).await? {
+            AnyCatalog::MusicBrainz(catalog) => Ok(MusicBrainzLookups {
+                catalog,
+                instance_id: service.id,
+            }),
+            _ => Err(CatalogOpenError::NotACatalog {
+                id: service.id,
+                adapter_type: service.adapter_type,
+            }),
         }
-        Ok(MusicBrainzLookups {
-            catalog: MusicBrainz::new(self.builtin_musicbrainz()?),
-            instance_id: None,
-        })
     }
 
     /// This process holds `percent` of each per-host budget (split mode).
@@ -947,26 +906,12 @@ pub(crate) fn open_error_code(err: &CatalogOpenError) -> &'static str {
     match err {
         CatalogOpenError::Unavailable { code, .. } => code,
         CatalogOpenError::Missing(_) | CatalogOpenError::NotACatalog { .. } => "not_a_catalog",
+        CatalogOpenError::NoMusicBrainz => "category_not_ready",
         CatalogOpenError::Db(_) => "database",
     }
 }
 
 impl SystemJobs {
-    /// [`CatalogAccess::musicbrainz_lookups`] for jobs; needs the web key
-    /// as [`SystemJobs::catalog`] does.
-    pub async fn musicbrainz_lookups(
-        &self,
-        db: &Database,
-    ) -> Result<MusicBrainzLookups, CatalogOpenError> {
-        match &self.catalog {
-            Some(access) => access.musicbrainz_lookups(db).await,
-            None => Err(CatalogOpenError::Unavailable {
-                code: CODE_CATALOG_KEY_UNAVAILABLE,
-                detail: "this worker has no web key to open catalog tokens".to_owned(),
-            }),
-        }
-    }
-
     /// The catalog adapter of service instance `instance_id` for jobs.
     /// Needs the web key ([`SystemJobs::with_catalog`]); a split-mode
     /// worker without it gets [`CODE_CATALOG_KEY_UNAVAILABLE`].

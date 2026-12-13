@@ -177,10 +177,6 @@ fn catalog_access(key: CatalogTokenKey, percent: u32) -> anyhow::Result<CatalogA
         Some(url) => access.with_listenbrainz_base(&url),
         None => access,
     };
-    let access = match dev_url("STARR_DEV_MUSICBRAINZ_URL")? {
-        Some(url) => access.with_musicbrainz_base(&url),
-        None => access,
-    };
     Ok(match dev_url("STARR_DEV_ITUNES_CHARTS_URL")? {
         Some(url) => access.with_itunes_charts_base(&url),
         None => access,
@@ -197,8 +193,7 @@ fn cover_archive(percent: u32) -> anyhow::Result<CoverArchive> {
 }
 
 /// Development builds only: a fake's URL instead of a public service that
-/// is not an operator setting (`ListenBrainz`, the built-in `MusicBrainz`
-/// lookups of Deezer-only music, the Cover Art Archive,
+/// is not an operator setting (`ListenBrainz`, the Cover Art Archive,
 /// Apple's podcast charts and artwork CDN, Deezer's image CDN), so
 /// local runs and end-to-end tests never contact the real one. Release
 /// builds ignore these variables.

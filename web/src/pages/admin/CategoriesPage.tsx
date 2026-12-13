@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
@@ -180,6 +180,16 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
         {category === 'adult' && (
           <p className="basis-full text-sm text-text-3">{t('categories.adultOptIn')}</p>
         )}
+        {settings.musicbrainzNeeded && (
+          <div role="note" className="flex basis-full flex-wrap items-center gap-3">
+            <p className="max-w-prose text-sm text-text-2">
+              {t('categories.musicbrainz.neededHint')}
+            </p>
+            <Button asChild size="sm">
+              <Link to="/admin/media/services">{t('categories.musicbrainz.toServices')}</Link>
+            </Button>
+          </div>
+        )}
         {statementMissing && (
           <div className="flex basis-full flex-wrap items-center gap-3">
             <p className="text-sm text-text-2">{t('categories.statement.missingHint')}</p>
@@ -327,7 +337,7 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
               category={category}
               source={settings.source}
               requestFlow={settings.requestFlow}
-              requestsReady={settings.requestsReady}
+              requestsReady={settings.requestsReady || sourceSaved(settings)}
             />
           ) : (
             <p className="text-text-3">{t('categories.source.needsSource')}</p>
@@ -360,6 +370,20 @@ function ContentLanguagePanel() {
   )
 }
 
+/**
+ * Music without MusicBrainz keeps requests closed whatever its source: the notice above says why,
+ * so the source form only asks for settings that are actually missing.
+ */
+function sourceSaved(settings: CategorySettings) {
+  const saved = settings.source?.settings
+  return (
+    settings.musicbrainzNeeded &&
+    saved?.qualityProfileId != null &&
+    Boolean(saved.rootFolderPath) &&
+    saved.metadataProfileId != null
+  )
+}
+
 function DiscoverState({ settings }: { settings: CategorySettings }) {
   const { t } = useTranslation('admin')
   if (!settings.catalogFlow) return null
@@ -368,9 +392,11 @@ function DiscoverState({ settings }: { settings: CategorySettings }) {
   }
   const missing = !settings.enabled
     ? t('categories.discover.off')
-    : settings.catalogs.length === 0
-      ? t('categories.discover.noCatalog')
-      : t('categories.discover.noRelevance')
+    : settings.musicbrainzNeeded
+      ? t('categories.musicbrainz.needed')
+      : settings.catalogs.length === 0
+        ? t('categories.discover.noCatalog')
+        : t('categories.discover.noRelevance')
   return <StatusChip tone="warn">{missing}</StatusChip>
 }
 
@@ -464,7 +490,13 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
       {settings.catalogFlow && (
         <RoleRow
           label={t('categories.roles.catalog')}
-          hint={t(twoMusic ? 'categories.roles.priorityHint' : 'categories.roles.catalogHint')}
+          hint={t(
+            twoMusic
+              ? 'categories.roles.priorityHint'
+              : music
+                ? 'categories.roles.catalogHintMusic'
+                : 'categories.roles.catalogHint',
+          )}
         >
           {catalogs.map((c, index) => (
             <RoleItem

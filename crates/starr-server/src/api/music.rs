@@ -551,14 +551,14 @@ async fn read_album_page(
 /// alone, `MusicBrainz` by lookups.
 pub(crate) struct MusicRecords {
     pub(crate) catalog: AnyCatalog,
-    /// Its service instance; `None` for the built-in client.
-    instance_id: Option<i64>,
+    /// Its service instance.
+    instance_id: i64,
     /// The music category's default catalog, priority 1 (its relevance
     /// and cap).
     pub(crate) role: ServiceRole,
     /// Deezer is music's only catalog: `catalog` is the `MusicBrainz` for
-    /// lookups (the admin's service, or the built-in public client),
-    /// asked by lookup and browse only, never by search.
+    /// lookups (the admin's `MusicBrainz` service, which need not be a
+    /// music catalog), asked by lookup and browse only, never by search.
     pub(crate) lookups_only: bool,
 }
 
@@ -603,7 +603,7 @@ pub(crate) async fn music_records(state: &AppState) -> Result<MusicRecords, ApiE
     };
     Ok(MusicRecords {
         catalog: open_catalog(state, instance_id).await?,
-        instance_id: Some(instance_id),
+        instance_id,
         role,
         lookups_only: false,
     })

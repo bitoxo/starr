@@ -963,6 +963,11 @@ export function DeleteServiceDialog({
   const categories = useCategories()
   const [failure, setFailure] = useState<string | null>(null)
   const dependencies = service ? serviceDependencies(categories.data ?? [], service.id) : []
+  // Music needs a MusicBrainz service (there is one at most), catalog of music or not.
+  const musicNeedsIt =
+    service?.adapterType === 'musicbrainz' &&
+    (categories.data ?? []).some((c) => c.category === 'music' && c.catalogs.length > 0)
+  const inUse = dependencies.length > 0 || musicNeedsIt
 
   const close = (open: boolean) => {
     if (!open) setFailure(null)
@@ -977,7 +982,7 @@ export function DeleteServiceDialog({
       description={t('services.delete.description')}
       confirmLabel={t('services.delete.confirm')}
       // Unknown dependencies (categories not loaded) count as "in use".
-      confirmPhrase={dependencies.length > 0 || categories.isError ? service?.name : undefined}
+      confirmPhrase={inUse || categories.isError ? service?.name : undefined}
       pending={remove.isPending || categories.isPending}
       onConfirm={async () => {
         if (!service) return
@@ -991,7 +996,7 @@ export function DeleteServiceDialog({
         }
       }}
     >
-      {dependencies.length > 0 && (
+      {inUse && (
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium text-text">{t('services.delete.inUse')}</p>
           <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-text-2 marker:text-text-3">
@@ -1002,6 +1007,7 @@ export function DeleteServiceDialog({
                 })}
               </li>
             ))}
+            {musicNeedsIt && <li>{t('services.delete.musicNeedsIt')}</li>}
           </ul>
         </div>
       )}

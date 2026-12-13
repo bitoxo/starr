@@ -191,7 +191,8 @@
         "catalog": "{{category}}: der Katalog, in dem Mitglieder entdecken und suchen",
         "source": "{{category}}: die Quelle, an die Anfragen gehen (Anfragen sind geschlossen, bis du eine andere festlegst)",
         "consume": "{{category}}: der Ort, an dem Mitglieder schauen, und die Konten, die Starr dort verwaltet"
-      }
+      },
+      "musicNeedsIt": "Musik: die MusicBrainz-IDs, die Anfragen und gefolgte Künstler brauchen. Musik ist nicht bereit, bis du MusicBrainz wieder hinzufügst."
     },
     "errors": {
       "credentials_invalid": "Der Dienst hat den API-Schlüssel abgelehnt.",
@@ -554,11 +555,17 @@
       "noCatalog": "Braucht einen Katalog",
       "noRelevance": "Entdecken wartet auf gespeicherte Relevanz"
     },
+    "musicbrainz": {
+      "needed": "Braucht MusicBrainz",
+      "neededHint": "Musik ist nicht bereit: Starr braucht einen MusicBrainz-Dienst, den öffentlichen Server oder deinen eigenen Mirror. Anfragen, gefolgte Künstler und Lidarr arbeiten mit MusicBrainz-IDs; Deezer ist optional dazu, für schnelle Suche, Bilder und Charts. Bis du MusicBrainz unter Dienste hinzufügst, sehen Mitglieder Musik als nicht bereit.",
+      "toServices": "Zu den Diensten"
+    },
     "roles": {
       "title": "Dienste",
       "description": "Welcher verbundene Dienst was für diese Kategorie übernimmt.",
       "catalog": "Katalog",
       "catalogHint": "Entdecken, Suche und Metadaten. Mitglieder sehen den Standard.",
+      "catalogHintMusic": "Musik braucht MusicBrainz: Anfragen, gefolgte Künstler und Lidarr arbeiten mit MusicBrainz-IDs. Deezer ist optional, als zweiter Katalog für schnelle Suche, Bilder und Charts. Mitglieder sehen den Standard.",
       "source": "Quelle",
       "sourceHint": "Freigegebene Anfragen gehen hierhin. Eine pro Kategorie.",
       "sourceHintLater": "Freigegebene Anfragen gehen hierhin, sobald diese Kategorie Anfragen annimmt. Eine pro Kategorie.",

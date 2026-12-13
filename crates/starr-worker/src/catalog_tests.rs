@@ -1096,49 +1096,41 @@ async fn deezer_opens_without_a_cache_and_stores_nothing() {
     deezer.verify().await;
 }
 
-/// Lookups by MBID where music runs on Deezer alone: the built-in client
-/// for the public server while no `MusicBrainz` service exists (built
-/// once per process), the admin's service (a mirror too, no music role
-/// needed) once there is one.
+/// Lookups by MBID where music runs on Deezer alone go through the
+/// admin's `MusicBrainz` service (a mirror too, no music role needed).
+/// Without one there is no `MusicBrainz` at all: the typed error, and no
+/// request leaves Starr.
 #[tokio::test]
-async fn musicbrainz_lookups_use_the_service_or_else_the_built_in_client() {
+async fn musicbrainz_lookups_need_a_musicbrainz_service() {
     let db = Database::open_in_memory().await.unwrap();
-    let public = MockServer::start().await;
     let mirror = MockServer::start().await;
-    for server in [&public, &mirror] {
-        Mock::given(path("/ws/2/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711"))
-            .and(header("user-agent", starr_adapter_kit::USER_AGENT))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_string(
-                    std::fs::read_to_string(format!(
-                        "{}/../adapters/musicbrainz/fixtures/ws2/artist_radiohead.json",
-                        env!("CARGO_MANIFEST_DIR")
-                    ))
-                    .unwrap(),
-                ),
-            )
-            .mount(server)
-            .await;
-    }
-    let access = CatalogAccess::new(CatalogTokenKey::generate())
-        .with_musicbrainz_base(&url::Url::parse(&public.uri()).unwrap());
+    Mock::given(path("/ws/2/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711"))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(
+                std::fs::read_to_string(format!(
+                    "{}/../adapters/musicbrainz/fixtures/ws2/artist_radiohead.json",
+                    env!("CARGO_MANIFEST_DIR")
+                ))
+                .unwrap(),
+            ),
+        )
+        .mount(&mirror)
+        .await;
+    let access = CatalogAccess::new(CatalogTokenKey::generate());
     let radiohead = CatalogRef {
         kind: MediaKind::Artist,
         id: "a74b1b7f-71a5-4011-9441-d0b5e4122711".to_owned(),
     };
-    let built_in = access.musicbrainz_lookups(&db).await.unwrap();
-    assert_eq!(built_in.instance_id, None);
-    let artist = built_in.catalog.artist_alone(&radiohead).await.unwrap();
-    assert_eq!(artist.entry.title, "Radiohead");
-    assert_eq!(public.received_requests().await.unwrap().len(), 1);
+    let err = access.musicbrainz_lookups(&db).await.unwrap_err();
+    assert!(matches!(err, CatalogOpenError::NoMusicBrainz), "{err:?}");
 
     let credential = seal_catalog(&access, "");
     let id = insert(&db, "musicbrainz", &mirror.uri(), &credential).await;
     let service = access.musicbrainz_lookups(&db).await.unwrap();
-    assert_eq!(service.instance_id, Some(id));
+    assert_eq!(service.instance_id, id);
     service.catalog.artist_alone(&radiohead).await.unwrap();
     assert_eq!(mirror.received_requests().await.unwrap().len(), 1);
-    assert_eq!(public.received_requests().await.unwrap().len(), 1);
 }
 
 /// With Deezer as music's priority 1 the lanes still come from music's

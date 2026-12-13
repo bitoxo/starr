@@ -64,6 +64,7 @@ function settingsWith(relevance: unknown): CategorySettings {
     sourceFlow: true,
     discoverReady: relevance !== null,
     requestsReady: false,
+    musicbrainzNeeded: false,
     catalogs: [
       { ...CATALOG, relevance: relevance as CategorySettings['catalogs'][0]['relevance'] },
     ],

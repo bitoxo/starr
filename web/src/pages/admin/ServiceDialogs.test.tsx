@@ -470,4 +470,43 @@ describe('Removing a service in use', () => {
     fireEvent.change(screen.getByLabelText(/Type Radarr/), { target: { value: 'Radarr' } })
     expect(remove).toHaveProperty('disabled', false)
   })
+
+  it('says music needs MusicBrainz, even where it is no catalog of music', async () => {
+    api.GET.mockResolvedValue(
+      ok([
+        {
+          category: 'music',
+          catalogs: [{ id: 2, serviceId: 9, serviceName: 'Deezer' }],
+          source: null,
+          consumers: [],
+        },
+      ]),
+    )
+    renderWithProviders(
+      <DeleteServiceDialog
+        service={{ id: 4, name: 'MusicBrainz', adapterType: 'musicbrainz' } as Service}
+        onOpenChange={() => {}}
+      />,
+    )
+    expect(
+      await screen.findByText(/Music isn't ready until you add MusicBrainz again/),
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Remove' })).toHaveProperty('disabled', true)
+  })
+
+  it('says nothing of music for MusicBrainz while music has no catalog', async () => {
+    api.GET.mockResolvedValue(
+      ok([{ category: 'music', catalogs: [], source: null, consumers: [] }]),
+    )
+    renderWithProviders(
+      <DeleteServiceDialog
+        service={{ id: 4, name: 'MusicBrainz', adapterType: 'musicbrainz' } as Service}
+        onOpenChange={() => {}}
+      />,
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Remove' })).toHaveProperty('disabled', false),
+    )
+    expect(screen.queryByText(/until you add MusicBrainz again/)).toBeNull()
+  })
 })

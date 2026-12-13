@@ -657,7 +657,7 @@ impl TitleSource {
             Self::Music(records) => records.provenance(now),
             Self::Default { role, .. } => Provenance {
                 adapter_type: &role.adapter_type,
-                instance_id: Some(role.service_instance_id),
+                instance_id: role.service_instance_id,
                 fetched_at: now,
                 expires_at: now + METADATA_TTL,
             },

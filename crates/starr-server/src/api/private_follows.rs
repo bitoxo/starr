@@ -268,7 +268,7 @@ pub async fn create_private_follow(
     let now = state.clock.now();
     let provenance = Provenance {
         adapter_type: &role.adapter_type,
-        instance_id: Some(role.service_instance_id),
+        instance_id: role.service_instance_id,
         fetched_at: now,
         expires_at: now + METADATA_TTL,
     };

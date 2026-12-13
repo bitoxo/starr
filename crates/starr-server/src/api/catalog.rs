@@ -438,6 +438,9 @@ pub(crate) fn open_error(id: Option<i64>, err: CatalogOpenError) -> ApiError {
             tracing::warn!(service = ?id, code, %detail, "catalog unavailable");
             ApiError::Unavailable("catalog.unavailable")
         }
+        // Music needs a MusicBrainz service; members see music as not
+        // ready, the admin the reason on the music category.
+        CatalogOpenError::NoMusicBrainz => ApiError::Conflict("requests.category_not_ready"),
         CatalogOpenError::Db(err) => err.into(),
     }
 }
