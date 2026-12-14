@@ -1102,3 +1102,100 @@ async fn a_label_follow_keeps_its_date_and_names_the_label_on_what_it_found() {
     assert_eq!(request.follow_label, None);
     assert_eq!(request.follow_label_id, None);
 }
+
+/// A follow stored before the catalog was read: the artist is an item
+/// under the followed name without metadata, one per MBID, listed by
+/// `unrecorded_follows` while someone follows it and until it is read
+/// or noted as unknown.
+#[tokio::test]
+async fn artists_followed_before_they_are_read_wait_to_be_recorded() {
+    use starr_core::catalog::{ExternalId, MediaKind};
+    let f = fixture().await;
+    let mbid = Uuid::parse_str(RADIOHEAD).unwrap();
+    let stub =
+        f.db.ensure_catalog_item(
+            MediaKind::Artist,
+            &ExternalId::MbArtist(mbid),
+            "Radiohead",
+            t0(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stub.kind, ItemKind::Artist);
+    assert_eq!(stub.title, "Radiohead");
+    assert!(stub.metadata_fetched_at.is_none());
+    // The same MBID again is the same item, its name kept.
+    let again =
+        f.db.ensure_catalog_item(
+            MediaKind::Artist,
+            &ExternalId::MbArtist(mbid),
+            "other",
+            t0(),
+        )
+        .await
+        .unwrap();
+    assert_eq!((again.id, again.title.as_str()), (stub.id, "Radiohead"));
+    // Seasons, albums and keys of another kind are refused.
+    for (kind, id) in [
+        (MediaKind::Album, ExternalId::MbReleaseGroup(mbid)),
+        (MediaKind::Artist, ExternalId::Tmdb(1)),
+    ] {
+        assert!(matches!(
+            f.db.ensure_catalog_item(kind, &id, "x", t0()).await,
+            Err(DbError::InvalidData(_))
+        ));
+    }
+
+    // Nobody follows it yet: nothing to record.
+    assert_eq!(f.db.unrecorded_follows().await.unwrap(), []);
+    f.db.follow(
+        f.mia,
+        stub.id,
+        Category::Music,
+        Cutoff::Date(day(2026, 11, 1)),
+        t0(),
+    )
+    .await
+    .unwrap();
+    let due = f.db.unrecorded_follows().await.unwrap();
+    assert_eq!(
+        due,
+        [Unrecorded {
+            catalog_item_id: stub.id,
+            kind: ItemKind::Artist,
+            mbid
+        }]
+    );
+    // Noted as unknown: read, kept under its name, not listed again.
+    assert!(f.db.note_unknown_title(stub.id, t0()).await.unwrap());
+    assert!(!f.db.note_unknown_title(stub.id, t0()).await.unwrap());
+    assert_eq!(f.db.unrecorded_follows().await.unwrap(), []);
+    assert_eq!(
+        f.db.get_catalog_item(stub.id).await.unwrap().unwrap().title,
+        "Radiohead"
+    );
+
+    // An ended follow asks for nothing either.
+    let other =
+        f.db.ensure_catalog_item(
+            MediaKind::Artist,
+            &ExternalId::MbArtist(Uuid::from_u128(7)),
+            "Other",
+            t0(),
+        )
+        .await
+        .unwrap();
+    let (ended, _) =
+        f.db.follow(
+            f.noah,
+            other.id,
+            Category::Music,
+            Cutoff::Date(day(2026, 11, 1)),
+            t0(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(f.db.unrecorded_follows().await.unwrap().len(), 1);
+    assert!(f.db.unfollow(f.noah, ended.id, t0()).await.unwrap());
+    assert_eq!(f.db.unrecorded_follows().await.unwrap(), []);
+}

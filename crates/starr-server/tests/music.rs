@@ -182,6 +182,8 @@ async fn members_discover_music_lanes_from_the_catalogs_own_lists() {
         music["lists"],
         json!(["trending", "fresh_releases", "popular"])
     );
+    // What members are offered (and follows ask for): album and EP.
+    assert_eq!(music["releaseTypes"], json!(["album", "ep"]));
 
     let trending = m.mia(get("/api/v1/discover/music/trending")).await;
     assert_eq!(trending.status, StatusCode::OK, "{}", trending.raw);
@@ -865,6 +867,11 @@ async fn music_genre_lanes_come_from_the_background_refresh() {
     assert_eq!(genres[..4], ["indie", "electronic", "jazz", "hip hop"]);
     assert_eq!(music["genres"][3]["name"], "Hip-Hop");
     assert_eq!(music["providers"], json!([]));
+    // No release type chosen: every type is offered.
+    assert_eq!(
+        music["releaseTypes"],
+        json!(["album", "single", "ep", "broadcast", "other"])
+    );
     assert_eq!(
         music["attributions"],
         json!([{ "data": "genres", "source": "MusicBrainz", "licence": "CC BY-NC-SA 3.0",

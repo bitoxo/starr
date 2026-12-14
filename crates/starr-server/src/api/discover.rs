@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use starr_core::adapters::{AdapterDescriptor, AdapterError};
 use starr_core::catalog::{
     Catalog, CatalogEntry, CatalogRef, Child, GenreRef, ListFilter, ListKind, ListQuery, MediaKind,
-    Page, Relevance, SearchQuery, Trailer,
+    Page, ReleaseType, Relevance, SearchQuery, Trailer,
 };
 use starr_core::categories::{catalog_kinds, is_private};
 use starr_core::members::Category;
@@ -122,6 +122,11 @@ pub struct DiscoverCategory {
     /// Credits for what is shown here (`JustWatch` for providers,
     /// `MusicBrainz` for genres with their licence).
     attributions: Vec<Attribution>,
+    /// Music: the release types the admin offers, those an artist page
+    /// shows by default and a follow asks for (album and EP unless the
+    /// admin chose others; every type when the admin chose none). Empty
+    /// for other categories and while the category cannot be browsed.
+    release_types: Vec<ReleaseTypeDto>,
 }
 
 /// A genre to browse by: `id` is the `genre` parameter of a list.
@@ -863,9 +868,27 @@ pub async fn discover_categories(
             providers,
             genres,
             attributions,
+            release_types: c
+                .catalog
+                .as_ref()
+                .map_or_default(|catalog| offered_release_types(c.category, &catalog.relevance)),
         });
     }
     Ok(Json(out))
+}
+
+/// The release types music offers with `relevance` (none chosen: every
+/// type); none for other categories.
+fn offered_release_types(category: Category, relevance: &Relevance) -> Vec<ReleaseTypeDto> {
+    if category != Category::Music {
+        return Vec::new();
+    }
+    let types = if relevance.release_types.is_empty() {
+        ReleaseType::ALL.as_slice()
+    } else {
+        relevance.release_types.as_slice()
+    };
+    types.iter().copied().map(Into::into).collect()
 }
 
 /// One page of a browse list of a category, filtered by its

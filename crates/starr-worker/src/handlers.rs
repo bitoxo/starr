@@ -147,6 +147,7 @@ impl JobHandler for SystemJobs {
                 notifications::deliver(&ctx, &self.credentials, self.public_url.as_ref()).await
             }
             JobKind::FollowsCheck => follows::check(&ctx, self).await,
+            JobKind::FollowsRecord => follows::record(&ctx, self).await,
             JobKind::AccountsScan => accounts::scan(&ctx, self.openers()).await,
             JobKind::AccountsReconcile => provisioning::reconcile(&ctx, self.openers()).await,
             JobKind::AccountsPassword => {
@@ -157,8 +158,8 @@ impl JobHandler for SystemJobs {
     }
 
     /// Inventory sync is only scheduled while some category watches in a
-    /// consume instance; submission, sync and the follow check while they
-    /// have something to do.
+    /// consume instance; submission, sync, the follow check and recording
+    /// followed artists while they have something to do.
     async fn has_work(&self, kind: JobKind, db: &Database) -> Result<bool, DbError> {
         match kind {
             JobKind::InventorySync => Ok(!db.consume_instance_ids().await?.is_empty()),
@@ -183,6 +184,7 @@ impl JobHandler for SystemJobs {
                 db.has_due_follows(Utc::now() - starr_core::follows::CHECK_INTERVAL)
                     .await
             }
+            JobKind::FollowsRecord => follows::record_has_work(db).await,
             JobKind::AccountsScan | JobKind::AccountsReconcile => has_account_instances(db).await,
             // Only while music is on with a MusicBrainz catalog.
             JobKind::CatalogRefreshLists => {

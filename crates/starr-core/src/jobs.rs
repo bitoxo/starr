@@ -45,6 +45,12 @@ pub enum JobKind {
     /// after the follow date, of the category's release types) become
     /// requests in the member's name with their request mode.
     FollowsCheck,
+    /// Records the artists and labels members followed before Starr read
+    /// them (a follow is stored at once, without a catalog read): every
+    /// followed artist or label still without metadata is read from the
+    /// music catalog and recorded (name, year, picture). Enqueued by a
+    /// follow; scheduled as a catch-up while some wait. Idempotent.
+    FollowsRecord,
     /// Reads the accounts of consume services that implement accounts
     /// (Jellyfin, Emby) into the foreign account inventory: every consume
     /// instance with accounts. Reads only; writes nothing to the
@@ -87,7 +93,7 @@ pub struct JobSpec {
 
 impl JobKind {
     /// All kinds, in display order.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Housekeeping,
         Self::Noop,
         Self::ServicesCheck,
@@ -97,6 +103,7 @@ impl JobKind {
         Self::AcquisitionsSync,
         Self::NotificationsDeliver,
         Self::FollowsCheck,
+        Self::FollowsRecord,
         Self::AccountsScan,
         Self::AccountsReconcile,
         Self::AccountsPassword,
@@ -116,6 +123,7 @@ impl JobKind {
             Self::AcquisitionsSync => "acquisitions.sync",
             Self::NotificationsDeliver => "notifications.deliver",
             Self::FollowsCheck => "follows.check",
+            Self::FollowsRecord => "follows.record",
             Self::AccountsScan => "accounts.scan",
             Self::AccountsReconcile => "accounts.reconcile",
             Self::AccountsPassword => "accounts.password",
@@ -208,6 +216,16 @@ impl JobKind {
                 timeout: Duration::from_mins(15),
                 max_attempts: 2,
                 backoff: Duration::from_mins(5),
+                schedule: Some(Duration::from_hours(1)),
+            },
+            // A member just followed: recorded within seconds. A catalog
+            // that is unreachable or answers 503 fails the run, so the
+            // queue tries again after 30 s, 1, 2 and 4 min; the hourly
+            // schedule picks up what is still left after that.
+            Self::FollowsRecord => JobSpec {
+                timeout: Duration::from_mins(10),
+                max_attempts: 5,
+                backoff: Duration::from_secs(30),
                 schedule: Some(Duration::from_hours(1)),
             },
             // Every 15 minutes. Listing failures are part of the report and

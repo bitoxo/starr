@@ -20,12 +20,14 @@ use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use starr_core::catalog::{CatalogDetails, MediaKind};
+use starr_core::catalog::{CatalogDetails, CatalogRef, MediaKind};
 use starr_core::categories::is_private;
 use starr_core::follows::{self, CAP_WINDOW, DEFAULT_CAP_PER_WEEK};
+use starr_core::jobs::{JobKind, Trigger};
 use starr_core::members::Category;
 use starr_db::catalog::{CatalogItem, ItemKind};
 use starr_db::follows::{Cutoff, FollowRecord};
+use starr_db::jobs::NewJob;
 use utoipa::ToSchema;
 
 use super::catalog::{MediaKindDto, file_name};
@@ -33,7 +35,7 @@ use super::common::{CategoryDto, audit_session};
 use super::error::{ApiError, ErrorBody};
 use super::privacy;
 use super::requests::{
-    Record, category_of, entitled, ready_source, record_title, title_ref_or_404,
+    Record, category_of, entitled, natural_key, ready_source, record_title, title_ref_or_404,
 };
 use crate::AppState;
 use crate::auth::{MemberSession, Session};
@@ -46,7 +48,16 @@ pub struct CreateFollow {
     /// The title's id in the category's catalog (TMDB for series, the
     /// artist or label MBID for music), as in `TitleCard.id`.
     title_id: String,
+    /// Artists and labels: the name the page shows. The follow is listed
+    /// under it until Starr has read the artist or label (right after
+    /// following, in the background); ignored when Starr knows it
+    /// already. At most 300 characters are kept.
+    #[serde(default)]
+    name: Option<String>,
 }
+
+/// The most of a client's name kept for an artist or label not read yet.
+const NAME_MAX_CHARS: usize = 300;
 
 /// A follow of the logged-in member. Carries no other member's data.
 #[derive(Debug, Serialize, ToSchema)]
@@ -167,15 +178,21 @@ pub async fn list_follows(
 /// first released after today, under its first credited artist, at most
 /// the music category's weekly cap per follow. Following a title already
 /// followed returns that follow (200).
+///
+/// An artist or label follow is stored at once, without reading the
+/// catalog, so a slow or unreachable catalog never fails it: one Starr
+/// has not read yet is listed under `name` until `follows.record` reads
+/// and records it in the background (and retries while the catalog
+/// fails). A series is read first (its seasons are its cutoff).
 #[utoipa::path(post, path = "/api/v1/follows", tag = "follows",
     request_body = CreateFollow,
     responses(
         (status = 201, body = Follow, description = "Now following"),
         (status = 200, body = Follow, description = "Already following"),
-        (status = 404, body = ErrorBody, description = "`catalog.not_found`"),
+        (status = 404, body = ErrorBody, description = "`catalog.not_found` (an id that names no title; artists and labels are not looked up, so an unknown MBID is followed under `name`)"),
         (status = 409, body = ErrorBody, description = "`requests.category_not_ready`"),
         (status = 422, body = ErrorBody, description = "`requests.not_entitled`, `follows.not_followable` (only series, artists and labels; no labels with Deezer as the only music catalog), `requests.no_tvdb_id`"),
-        (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`"),
+        (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid` (series only)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -198,14 +215,24 @@ pub async fn create_follow(
     // New seasons and albums become requests: the category must take them.
     ready_source(&state, category, kind).await?;
     let title_ref = title_ref_or_404(kind, &body.title_id)?;
+    // Music needs a MusicBrainz service: without one it is not ready (and
+    // nothing could record the artist).
+    if category == Category::Music && super::categories::lacks_musicbrainz(&state).await? {
+        return Err(ApiError::Conflict("requests.category_not_ready"));
+    }
     // Labels are MusicBrainz's: music on Deezer alone follows none.
     if kind == MediaKind::Label && super::music::music_records(&state).await?.lookups_only {
         return Err(ApiError::Validation("follows.not_followable"));
     }
-    let (details, title) = record_title(&state, category, &title_ref, Record::IfStale).await?;
     let (follow, created) = if matches!(kind, MediaKind::Artist | MediaKind::Label) {
-        follow_artist(&state, &session, &title).await?
+        let title = music_title(&state, &title_ref, body.name.as_deref()).await?;
+        let followed = follow_artist(&state, &session, &title).await?;
+        if title.metadata_fetched_at.is_none() {
+            enqueue_record(&state).await?;
+        }
+        followed
     } else {
+        let (details, title) = record_title(&state, category, &title_ref, Record::IfStale).await?;
         // Sonarr keeps series by TVDB id: without one no season could be
         // asked for.
         if title.tvdb_id.is_none() {
@@ -220,6 +247,64 @@ pub async fn create_follow(
     };
     let cap = weekly_cap(&state).await?;
     Ok((status, Json(Follow::of(follow, cap, state.clock.now()))))
+}
+
+/// The artist or label `title` as Starr knows it, or stored now under
+/// `name` (else its MBID) for `follows.record` to read: no catalog read.
+async fn music_title(
+    state: &AppState,
+    title: &CatalogRef,
+    name: Option<&str>,
+) -> Result<CatalogItem, ApiError> {
+    let key = natural_key(title).ok_or(ApiError::NotFound("catalog.not_found"))?;
+    // Printable text only: no control or bidi override characters.
+    let name: String = name
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| {
+            !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        .collect();
+    let name = name.trim();
+    let name = if name.is_empty() {
+        title.id.clone()
+    } else {
+        name.chars().take(NAME_MAX_CHARS).collect()
+    };
+    Ok(state
+        .db
+        .ensure_catalog_item(title.kind, &key, &name, state.clock.now())
+        .await?)
+}
+
+/// Enqueue `follows.record` and wake the worker, unless one is queued
+/// already: a pending one reads this follow's title too, a running one
+/// lists titles until none is left, and one waiting for a retry keeps its
+/// backoff (a follow during a catalog outage does not use up its
+/// attempts).
+async fn enqueue_record(state: &AppState) -> Result<(), ApiError> {
+    let now = Utc::now();
+    let kind = JobKind::FollowsRecord;
+    let key = kind.unique_key();
+    if state.db.job_queued(&key).await? {
+        return Ok(());
+    }
+    state
+        .db
+        .enqueue_job(
+            &NewJob {
+                kind: kind.name(),
+                payload: "{}",
+                unique_key: Some(&key),
+                trigger: Trigger::Manual,
+                run_after: now,
+                max_attempts: kind.spec().max_attempts,
+            },
+            now,
+        )
+        .await?;
+    state.wake.notify_one();
+    Ok(())
 }
 
 /// Follow the series `title` for the session's member from the seasons that

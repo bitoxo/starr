@@ -29,6 +29,7 @@ const MOVIES: DiscoverCategory = {
   providers: [],
   genres: [],
   attributions: [],
+  releaseTypes: [],
 }
 
 const PAGE: TitlePage = {

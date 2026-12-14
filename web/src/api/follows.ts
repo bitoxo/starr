@@ -30,22 +30,80 @@ export function followCutoff(follow: Follow): number | null {
   return follow.seasonsThrough != null && follow.seasonsThrough > 0 ? follow.seasonsThrough : null
 }
 
-function useFollowsMutation<V, R>(call: (vars: V) => Promise<R>) {
+/** What following a title takes: the title, and for an artist or label the name its page shows. */
+export interface FollowTarget {
+  ref: TitleRef
+  /** Listed under it until the server has read the artist or label (right after following). */
+  name?: string
+}
+
+/** A follow shown at once, before the server answers; its negative id names no follow. */
+function pendingFollow({ ref, name }: FollowTarget): Follow {
+  const now = new Date().toISOString()
+  return {
+    id: -Date.now(),
+    kind: ref.kind,
+    titleId: ref.id,
+    title: name ?? '',
+    category: ref.kind === 'series' ? 'series' : 'music',
+    knownThrough: ref.kind === 'series' ? null : now.slice(0, 10),
+    createdAt: now,
+  }
+}
+
+/**
+ * The follows list changed by `change` at once (optimistic), back to what it was if the server
+ * refuses, and read anew either way.
+ */
+function useFollowsMutation<V, R>(
+  call: (vars: V) => Promise<R>,
+  change: (follows: Follow[], vars: V) => Follow[],
+  settle?: (follows: Follow[], result: R) => Follow[],
+) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: call,
-    onSettled: () => client.invalidateQueries({ queryKey: FOLLOWS }),
+    // The server's answer stands in for the shown follow until the list is read anew.
+    onSuccess: (result: R) => {
+      if (settle) client.setQueryData<Follow[]>(FOLLOWS, (follows) => settle(follows ?? [], result))
+    },
+    onMutate: async (vars: V) => {
+      await client.cancelQueries({ queryKey: FOLLOWS })
+      const before = client.getQueryData<Follow[]>(FOLLOWS)
+      client.setQueryData<Follow[]>(FOLLOWS, (follows) => change(follows ?? [], vars))
+      return { before }
+    },
+    onError: (_error, _vars, context) => {
+      if (context) client.setQueryData(FOLLOWS, context.before)
+    },
+    // Not waited for: the button is free again as soon as the server answered.
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: FOLLOWS })
+    },
   })
 }
 
 export function useFollow() {
-  return useFollowsMutation((ref: TitleRef) =>
-    unwrap(api.POST('/api/v1/follows', { body: { kind: ref.kind, titleId: ref.id } })),
+  return useFollowsMutation(
+    ({ ref, name }: FollowTarget) =>
+      unwrap(api.POST('/api/v1/follows', { body: { kind: ref.kind, titleId: ref.id, name } })),
+    (follows, target) =>
+      followOf(follows, target.ref) ? follows : [pendingFollow(target), ...follows],
+    (follows, stored) => [
+      stored,
+      ...follows.filter((f) => !(f.kind === stored.kind && f.titleId === stored.titleId)),
+    ],
   )
 }
 
 export function useUnfollow() {
-  return useFollowsMutation((id: number) =>
-    unwrap(api.DELETE('/api/v1/follows/{id}', { params: { path: { id } } })),
+  return useFollowsMutation(
+    (id: number) => unwrap(api.DELETE('/api/v1/follows/{id}', { params: { path: { id } } })),
+    (follows, id) => follows.filter((f) => f.id !== id),
   )
+}
+
+/** Whether `follow` is only shown so far: the server has not answered yet. */
+export function isPending(follow: Follow): boolean {
+  return follow.id < 0
 }

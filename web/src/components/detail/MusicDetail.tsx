@@ -30,6 +30,7 @@ import {
   DetailTitle,
   Facts,
   FactList,
+  FollowButton,
   FollowSwitch,
   Monogram,
   RequestCard,
@@ -401,7 +402,7 @@ function AlbumView({ album }: { album: AlbumDetails }) {
 }
 
 /**
- * An artist: round monogram, discography with state, album requests, follow switch (A7). The
+ * An artist: round monogram, discography with state, album requests, the follow button (A7). The
  * default view comes first; "Show all" loads the whole discography only when pressed.
  */
 export function ArtistDetail({ id }: { id: string }) {
@@ -538,6 +539,7 @@ function ArtistView({
             {t('detail.releases', { count: artist.albums.length })}
           </span>
         </Facts>
+        {artist.requestable && <FollowButton titleRef={titleRef} name={artist.name} />}
       </DetailHeader>
 
       <DetailBody
@@ -559,7 +561,6 @@ function ArtistView({
               journeys={artist.journeys}
               albums={Object.fromEntries(artist.albums.map((a) => [a.id, a.title]))}
             >
-              {artist.requestable && <FollowSwitch titleRef={titleRef} title={artist.name} />}
               {artist.musicbrainzMatch === 'notFound' && (
                 <AddToMusicBrainz kind="artist" id={artist.id} />
               )}

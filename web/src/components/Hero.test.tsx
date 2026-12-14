@@ -47,6 +47,7 @@ const CATEGORIES: DiscoverCategory[] = ['movies', 'series'].map((category) => ({
   providers: [],
   genres: [],
   attributions: [],
+  releaseTypes: [],
 }))
 
 function serve(items: Highlight[] = ITEMS) {

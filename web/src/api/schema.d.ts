@@ -1197,6 +1197,11 @@ export interface paths {
      *     first released after today, under its first credited artist, at most
      *     the music category's weekly cap per follow. Following a title already
      *     followed returns that follow (200).
+     * @description An artist or label follow is stored at once, without reading the
+     *     catalog, so a slow or unreachable catalog never fails it: one Starr
+     *     has not read yet is listed under `name` until `follows.record` reads
+     *     and records it in the background (and retries while the catalog
+     *     fails). A series is read first (its seasons are its cutoff).
      */
     post: operations['create_follow']
     delete?: never
@@ -3692,6 +3697,13 @@ export interface components {
       /** @description `series` (new seasons), `artist` or `label` (new albums). */
       kind: components['schemas']['MediaKind']
       /**
+       * @description Artists and labels: the name the page shows. The follow is listed
+       *     under it until Starr has read the artist or label (right after
+       *     following, in the background); ignored when Starr knows it
+       *     already. At most 300 characters are kept.
+       */
+      name?: string | null
+      /**
        * @description The title's id in the category's catalog (TMDB for series, the
        *     artist or label MBID for music), as in `TitleCard.id`.
        */
@@ -3942,6 +3954,13 @@ export interface components {
        *     catalogs without providers.
        */
       providers: components['schemas']['ProviderDto'][]
+      /**
+       * @description Music: the release types the admin offers, those an artist page
+       *     shows by default and a follow asks for (album and EP unless the
+       *     admin chose others; every type when the admin chose none). Empty
+       *     for other categories and while the category cannot be browsed.
+       */
+      releaseTypes: components['schemas']['ReleaseType'][]
       /** @description The category's source is set up, so requests can be made. */
       requestable: boolean
     }
@@ -10196,7 +10215,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `catalog.not_found` */
+      /** @description `catalog.not_found` (an id that names no title; artists and labels are not looked up, so an unknown MBID is followed under `name`) */
       404: {
         headers: {
           [name: string]: unknown
@@ -10231,7 +10250,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `catalog.unavailable`, `catalog.credentials_invalid` */
+      /** @description `catalog.unavailable`, `catalog.credentials_invalid` (series only) */
       503: {
         headers: {
           [name: string]: unknown

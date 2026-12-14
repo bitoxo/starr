@@ -10,6 +10,7 @@ import type {
   LabelDetails,
   MyRequest,
   PodcastDetails,
+  ReleaseType,
   TitleDetails,
   TitleRef,
 } from '@/api/discover'
@@ -300,6 +301,8 @@ type Routes = {
   artistAll?: ArtistDetails | string
   follows?: Follow[]
   mine?: MyRequest[]
+  /** The music release types the admin offers (`/api/v1/discover`). */
+  releaseTypes?: ReleaseType[]
 }
 
 function serve({
@@ -311,9 +314,26 @@ function serve({
   artistAll = ARTIST,
   follows = [],
   mine = [],
+  releaseTypes = ['album', 'ep'],
 }: Routes) {
   api.GET.mockImplementation((path: string, init?: { params?: { query?: { all?: boolean } } }) => {
     switch (path) {
+      case '/api/v1/discover':
+        return Promise.resolve(
+          ok([
+            {
+              category: 'music',
+              kind: 'album',
+              discoverReady: true,
+              requestable: true,
+              lists: [],
+              providers: [],
+              genres: [],
+              attributions: [],
+              releaseTypes,
+            },
+          ]),
+        )
       case '/api/v1/podcasts/{id}':
         return Promise.resolve(ok(podcast))
       case '/api/v1/follows':
@@ -377,6 +397,8 @@ beforeEach(() => {
   api.GET.mockReset()
   api.POST.mockReset()
   api.DELETE.mockReset()
+  toast.mockReset()
+  toast.error.mockReset()
 })
 
 describe('DetailView: movie', () => {
@@ -750,7 +772,7 @@ describe('DetailView: music', () => {
     fireEvent.click(toggle)
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith('/api/v1/follows', {
-        body: { kind: 'label', titleId: PARLOPHONE },
+        body: { kind: 'label', titleId: PARLOPHONE, name: 'Parlophone' },
       }),
     )
   })
@@ -789,6 +811,120 @@ describe('DetailView: music', () => {
     expect(
       within(dialog).getByText('No albums of its own among the label’s recent releases.'),
     ).toBeTruthy()
+  })
+
+  it('follows an artist in one tap: the button flips at once, no toast', async () => {
+    serve({})
+    // The server answers late: the button has flipped long before.
+    let answer: (value: unknown) => void = () => {}
+    api.POST.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    // No switch and no hint paragraph: one button, what it brings beside it.
+    expect(within(dialog).queryByRole('switch')).toBeNull()
+    const follow = await within(dialog).findByRole('button', {
+      name: 'Follow',
+      description: 'New albums and EPs',
+    })
+    await waitFor(() => expect((follow as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(follow)
+    // Flipped within 100 ms, while the server has not answered yet.
+    expect(
+      await within(dialog).findByRole('button', { name: 'Following' }, { timeout: 100 }),
+    ).toBeTruthy()
+    expect(api.POST).toHaveBeenCalledWith('/api/v1/follows', {
+      body: { kind: 'artist', titleId: RADIOHEAD, name: 'Radiohead' },
+    })
+    const stored: Follow = {
+      id: 7,
+      kind: 'artist',
+      titleId: RADIOHEAD,
+      title: 'Radiohead',
+      category: 'music',
+      knownThrough: '2026-12-14',
+      createdAt: '2026-12-14T12:00:00Z',
+    }
+    serve({ follows: [stored] })
+    answer(ok(stored, 201))
+    // The follows are read anew once the server answered.
+    await waitFor(() =>
+      expect(api.GET.mock.calls.filter(([path]) => path === '/api/v1/follows').length).toBe(2),
+    )
+    expect(within(dialog).getByRole('button', { name: 'Following' })).toBeTruthy()
+    expect(toast).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+
+    // The same button unfollows, at once too.
+    api.DELETE.mockResolvedValueOnce(ok(undefined, 204))
+    serve({})
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Following' }))
+    expect(
+      await within(dialog).findByRole('button', { name: 'Follow' }, { timeout: 100 }),
+    ).toBeTruthy()
+    await waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith('/api/v1/follows/{id}', {
+        params: { path: { id: 7 } },
+      }),
+    )
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('unfollows with the stored follow right after the answer, before the list is read anew', async () => {
+    serve({})
+    api.POST.mockResolvedValueOnce(
+      ok(
+        {
+          id: 7,
+          kind: 'artist',
+          titleId: RADIOHEAD,
+          title: 'Radiohead',
+          category: 'music',
+          knownThrough: '2026-12-14',
+          createdAt: '2026-12-14T12:00:00Z',
+        },
+        201,
+      ),
+    )
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    const follow = await within(dialog).findByRole('button', { name: 'Follow' })
+    await waitFor(() => expect((follow as HTMLButtonElement).disabled).toBe(false))
+    // Reading the follows anew takes long.
+    const served = api.GET.getMockImplementation()
+    api.GET.mockImplementation((path: string, init?: unknown) =>
+      path === '/api/v1/follows' ? new Promise(() => {}) : served?.(path, init),
+    )
+    fireEvent.click(follow)
+    await waitFor(() => expect(api.POST).toHaveBeenCalled())
+    api.DELETE.mockResolvedValueOnce(ok(undefined, 204))
+    const following = await within(dialog).findByRole('button', { name: 'Following' })
+    await waitFor(() => expect(following.getAttribute('aria-busy')).toBeNull())
+    fireEvent.click(following)
+    await waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith('/api/v1/follows/{id}', {
+        params: { path: { id: 7 } },
+      }),
+    )
+  })
+
+  it('turns the button back when the follow fails, and says why', async () => {
+    serve({})
+    api.POST.mockResolvedValueOnce(fail('requests.category_not_ready', 409))
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    const follow = await within(dialog).findByRole('button', { name: 'Follow' })
+    await waitFor(() => expect((follow as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(follow)
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(within(dialog).getByRole('button', { name: 'Follow' })).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: 'Following' })).toBeNull()
+  })
+
+  it('says what following brings from the release types the admin offers', async () => {
+    serve({ releaseTypes: ['album', 'ep', 'single'] })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(await within(dialog).findByText('New albums, EPs and singles')).toBeTruthy()
   })
 
   it('requests an album', async () => {

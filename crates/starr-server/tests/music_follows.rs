@@ -11,7 +11,7 @@ mod common;
 use axum::http::StatusCode;
 use common::lidarr::{FakeLidarr, MOON_SHAPED_POOL, OK_COMPUTER, RADIOHEAD, fake_lidarr};
 use common::media::{Member, member, put};
-use common::music::{DiscographySearch, Music, mount_discography_search, music};
+use common::music::{DiscographySearch, Music, fixture, mount_discography_search, music};
 use common::services::{API_KEY, delete};
 use common::{TestResponse, get, post};
 use serde_json::{Value, json};
@@ -45,15 +45,28 @@ impl Setup {
         req.cookie(&who.cookie).send(&self.m.env.app).await
     }
 
+    /// Follow Radiohead from the artist page (which sends the name it
+    /// shows).
     async fn follow(&self, who: &Member) -> TestResponse {
         self.as_member(
             who,
             post(
                 "/api/v1/follows",
-                json!({ "kind": "artist", "titleId": RADIOHEAD }),
+                json!({ "kind": "artist", "titleId": RADIOHEAD, "name": "Radiohead" }),
             ),
         )
         .await
+    }
+
+    /// The last run of `kind`: its state and its error or report.
+    async fn last_run(&self, kind: &str) -> (String, Option<String>, Option<String>) {
+        sqlx::query_as(
+            "SELECT state, error, report FROM run WHERE kind = ? ORDER BY id DESC LIMIT 1",
+        )
+        .bind(kind)
+        .fetch_one(self.m.env.app.state.db.pool())
+        .await
+        .unwrap()
     }
 
     async fn follows(&self, who: &Member) -> Value {
@@ -283,6 +296,166 @@ async fn two_members_follow_an_artist_each_on_their_own() {
     assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
     assert_eq!(s.follows(&s.m.mia).await, json!([]));
     assert_eq!(s.follows(&s.noah).await.as_array().unwrap().len(), 1);
+}
+
+/// `MusicBrainz` slow and answering 503 to everything.
+async fn musicbrainz_down(mb: &MockServer) {
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(503).set_delay(std::time::Duration::from_secs(3)))
+        .with_priority(1)
+        .mount(mb)
+        .await;
+}
+
+/// A follow is stored at once, from the database alone: with
+/// `MusicBrainz` slow and answering 503, it succeeds without waiting and
+/// without asking `MusicBrainz` anything, listed under the name the page
+/// sent until the artist is recorded.
+#[tokio::test]
+async fn a_follow_is_stored_at_once_while_the_catalog_is_down() {
+    let s = setup().await;
+    musicbrainz_down(&s.m.mb).await;
+    let asked = s.musicbrainz_requests().await;
+    let today = s.m.env.app.clock.now().date_naive().to_string();
+
+    let started = std::time::Instant::now();
+    let res = s.follow(&s.m.mia).await;
+    let took = started.elapsed();
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert!(
+        took < std::time::Duration::from_millis(500),
+        "took {took:?}"
+    );
+    assert_eq!(s.musicbrainz_requests().await, asked, "no catalog read");
+    assert_eq!(res.body["titleId"], RADIOHEAD);
+    assert_eq!(res.body["title"], "Radiohead");
+    assert_eq!(res.body["knownThrough"], today.as_str());
+
+    let follows = s.follows(&s.m.mia).await;
+    assert_eq!(follows.as_array().unwrap().len(), 1, "{follows}");
+    assert_eq!(follows[0]["title"], "Radiohead");
+    // Following again keeps the follow, still without a read.
+    let again = s.follow(&s.m.mia).await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.raw);
+    assert_eq!(again.body["id"], res.body["id"]);
+    assert_eq!(s.musicbrainz_requests().await, asked);
+}
+
+/// The artist is recorded afterwards by `follows.record`: a run while
+/// `MusicBrainz` is down fails and is retried by the queue, and the retry
+/// records the artist under the catalog's name. Recording again reads
+/// nothing.
+#[tokio::test]
+async fn the_deferred_recording_retries_until_the_catalog_answers() {
+    let s = setup().await;
+    // MusicBrainz answers 503 for the artist.
+    Mock::given(path(format!("/ws/2/artist/{RADIOHEAD}")))
+        .respond_with(ResponseTemplate::new(503))
+        .with_priority(1)
+        .mount(&s.m.mb)
+        .await;
+    let res = s
+        .as_member(
+            &s.m.mia,
+            post(
+                "/api/v1/follows",
+                json!({ "kind": "artist", "titleId": RADIOHEAD, "name": "  radiohead (as shown)  " }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    s.m.env.drain().await;
+    let (state, error, _) = s.last_run("follows.record").await;
+    assert_eq!(state, "failed");
+    assert!(
+        error
+            .unwrap()
+            .contains("1 followed artists and labels are not recorded yet")
+    );
+    let follows = s.follows(&s.m.mia).await;
+    assert_eq!(follows[0]["title"], "radiohead (as shown)");
+    // The queue retries it after its backoff.
+    let (attempts, max): (i64, i64) =
+        sqlx::query_as("SELECT attempts, max_attempts FROM job WHERE kind = 'follows.record'")
+            .fetch_one(s.m.env.app.state.db.pool())
+            .await
+            .unwrap();
+    assert!(attempts < max, "{attempts} of {max}");
+
+    // MusicBrainz answers again; the retry comes due.
+    s.m.mb.reset().await;
+    Mock::given(path(format!("/ws/2/artist/{RADIOHEAD}")))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(fixture("ws2/artist_radiohead.json")),
+        )
+        .mount(&s.m.mb)
+        .await;
+    sqlx::query("UPDATE job SET run_after = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 second')")
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    s.m.env.drain().await;
+    let (state, error, report) = s.last_run("follows.record").await;
+    assert_eq!(state, "succeeded", "{error:?}");
+    let report: Value = serde_json::from_str(&report.unwrap()).unwrap();
+    assert_eq!(report["counters"]["recorded"], 1, "{report}");
+    let follows = s.follows(&s.m.mia).await;
+    assert_eq!(follows[0]["title"], "Radiohead");
+    assert_eq!(follows[0]["knownThrough"], res.body["knownThrough"]);
+
+    // Idempotent: a second follow of the recorded artist reads nothing
+    // and enqueues nothing.
+    let asked = s.musicbrainz_requests().await;
+    assert_eq!(s.follow(&s.noah).await.status, StatusCode::CREATED);
+    let queued: (i64,) = sqlx::query_as("SELECT count(*) FROM job WHERE kind = 'follows.record'")
+        .fetch_one(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(queued.0, 0);
+    s.m.env.drain().await;
+    assert_eq!(s.musicbrainz_requests().await, asked);
+}
+
+/// An MBID the catalog does not know is followed under the name sent and
+/// read once: noted as unknown, it is not asked for again.
+#[tokio::test]
+async fn an_unknown_artist_is_read_once() {
+    const UNKNOWN: &str = "0f1e2d3c-4b5a-4968-8776-655443322110";
+    let s = setup().await;
+    Mock::given(path(format!("/ws/2/artist/{UNKNOWN}")))
+        .respond_with(ResponseTemplate::new(404).set_body_string(r#"{"error":"Not Found"}"#))
+        .with_priority(1)
+        .mount(&s.m.mb)
+        .await;
+    let res = s
+        .as_member(
+            &s.m.mia,
+            post(
+                "/api/v1/follows",
+                json!({ "kind": "artist", "titleId": UNKNOWN, "name": "Placeholder\u{202e} Artist\n" }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["title"], "Placeholder Artist");
+    s.m.env.drain().await;
+    let (state, error, report) = s.last_run("follows.record").await;
+    assert_eq!(state, "succeeded", "{error:?}");
+    let report: Value = serde_json::from_str(&report.unwrap()).unwrap();
+    assert_eq!(report["skipped"], 1, "{report}");
+    assert_eq!(s.follows(&s.m.mia).await[0]["title"], "Placeholder Artist");
+
+    let asked = s.musicbrainz_requests().await;
+    let res =
+        s.m.admin(post("/api/v1/jobs/follows.record/trigger", json!({})))
+            .await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    s.m.env.drain().await;
+    let lookups = s.m.mb.received_requests().await.unwrap()[asked..]
+        .iter()
+        .filter(|r| r.url.path().contains(UNKNOWN))
+        .count();
+    assert_eq!(lookups, 0, "asked again");
 }
 
 #[tokio::test]
@@ -559,33 +732,39 @@ async fn the_daily_check_never_reads_a_stale_discography() {
 /// The cost of artist follows towards `MusicBrainz` per daily check: the
 /// artist page's default view, one search per 100 relevant release groups
 /// (fresh for a day, shared by every follower and the artist page), and
-/// the artist itself at most weekly (cached for seven days).
+/// the artist itself at most weekly (cached for seven days). Following
+/// reads nothing; `follows.record` looks the artist up once for both, and
+/// the check finds that lookup in the cache.
 #[tokio::test]
 async fn a_daily_check_reads_the_discography_once_for_every_follower() {
     let s = setup().await;
     let at_start = s.musicbrainz_requests().await;
     assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
     assert_eq!(s.follow(&s.noah).await.status, StatusCode::CREATED);
-    // Following read the artist and its default view (one search; the
-    // unfiltered discography has 103 release groups, two browse pages),
-    // once for both.
+    assert_eq!(
+        s.musicbrainz_requests().await,
+        at_start,
+        "following reads nothing"
+    );
+    // Recording looks the artist up once; the first check right after
+    // takes the artist from the cache and reads its default view (one
+    // search; the unfiltered discography has 103 release groups, two
+    // browse pages), once for both.
+    let report = s.check().await;
+    assert_eq!(report["total"], 2, "{report}");
     let followed = s.musicbrainz_requests().await;
+    let requests = s.m.mb.received_requests().await.unwrap();
     assert_eq!(
         followed - at_start,
         2,
-        "artist and the default view's search"
+        "the artist and the default view's search"
     );
-    let requests = s.m.mb.received_requests().await.unwrap();
     assert!(
         requests[at_start..]
             .iter()
             .all(|r| !r.url.query().unwrap_or("").contains("artist=")),
         "no browse"
     );
-    // The first check right after reads from the cache.
-    let report = s.check().await;
-    assert_eq!(report["total"], 2, "{report}");
-    assert_eq!(s.musicbrainz_requests().await, followed);
 
     // A day later the stored default view is stale (still kept for the
     // artist page, not fresh enough for follows), the artist is not: one
@@ -760,13 +939,17 @@ async fn a_new_album_on_a_followed_label_is_requested_under_its_artist_once() {
     assert_eq!(mia.status, StatusCode::CREATED, "{}", mia.raw);
     assert_eq!(mia.body["kind"], "label");
     assert_eq!(mia.body["titleId"], NORDLICHT);
-    assert_eq!(mia.body["title"], "Nordlicht Records");
+    // Stored before Starr read the label, without a name: listed under
+    // its id until `follows.record` has read it.
+    assert_eq!(mia.body["title"], NORDLICHT);
     assert_eq!(mia.body["knownThrough"], today.as_str());
     assert_eq!(mia.body["weeklyCap"], 10);
     assert!(mia.body["cappedAlbums"].is_null(), "{}", mia.raw);
     let again = s.follow_label(&s.m.mia).await;
     assert_eq!(again.status, StatusCode::OK, "{}", again.raw);
     assert_eq!(again.body["id"], mia.body["id"]);
+    s.m.env.drain().await;
+    assert_eq!(s.follows(&s.m.mia).await[0]["title"], "Nordlicht Records");
     assert_eq!(s.follow_label(&s.noah).await.status, StatusCode::CREATED);
     // The follows page lists the label beside artists; an artist follow
     // has no weekly cap.
