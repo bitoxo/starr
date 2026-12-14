@@ -603,8 +603,8 @@ pub async fn catalog_providers(
 }
 
 /// The first page of the Trending lane with the given relevance
-/// (preview while editing); for Deezer its album charts, as Discover shows
-/// them, unfiltered. Nothing is stored.
+/// (preview while editing); for Deezer its album charts as Discover shows
+/// them with that relevance. Nothing is stored.
 #[utoipa::path(post, path = "/api/v1/services/{id}/catalog/preview", tag = "catalog",
     params(("id" = i64, Path, description = "Service id of a catalog")),
     request_body = PreviewRequest,
@@ -625,18 +625,21 @@ pub async fn catalog_preview(
 ) -> Result<Json<Vec<PreviewItem>>, ApiError> {
     let kind = body.kind.tool_kind()?;
     let catalog = open_catalog(&state, id).await?;
+    let relevance: Relevance = body.relevance.into();
     // Deezer has no lists of its own: Discover shows its album charts,
-    // which no relevance filters. Read live, kept nowhere.
+    // filtered by the music relevance. Read live, kept nowhere.
     if let AnyCatalog::Deezer(deezer) = &catalog {
         if kind != MediaKind::Album {
             return Ok(Json(Vec::new()));
         }
         let entries = deezer.chart_albums().await.map_err(|e| adapter_error(&e))?;
+        let entries = state
+            .chart_kinds
+            .admitted(deezer, id, &state.clock, &relevance, entries);
         return Ok(Json(
             entries.into_iter().filter_map(PreviewItem::of).collect(),
         ));
     }
-    let relevance: Relevance = body.relevance.into();
     let language = state.db.content_language().await?.code;
     let page = catalog
         .list(&ListQuery {

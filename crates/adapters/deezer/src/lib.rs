@@ -20,6 +20,8 @@
 pub mod images;
 mod wire;
 
+pub use wire::AlbumGenres;
+
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -62,8 +64,10 @@ pub const PAGE_CAP: u32 = 20;
 /// Albums an artist page lists at most (one request).
 pub const ARTIST_ALBUMS: u32 = 100;
 
-/// Albums the charts list (one request).
-pub const CHART_ALBUMS: u32 = 50;
+/// Albums of the charts read (one request): twice the lane, so it stays
+/// full when the admin's release types leave some out. Deezer answers up
+/// to about 300.
+pub const CHART_ALBUMS: u32 = 100;
 
 /// Longest a request waits for its turn in the budget: Deezer is the fast
 /// path, so when it would wait, `MusicBrainz` answers instead.
@@ -327,6 +331,16 @@ impl Deezer {
             .into_iter()
             .filter_map(wire::AlbumWire::into_entry)
             .collect())
+    }
+
+    /// What album `id`'s Deezer genres say: whether it has any, and the
+    /// secondary types they stand for (Kids as audio drama, Films/Games as
+    /// soundtrack, Comedy as spoken word, Audiobooks as audiobook; music
+    /// genres as none): one request, kept nowhere. The charts carry no
+    /// genres, so their filter reads them per album.
+    pub async fn album_genres(&self, id: u64) -> Result<AlbumGenres, AdapterError> {
+        let album: wire::AlbumWire = self.get(&format!("album/{id}"), &[]).await?;
+        Ok(album.genres_of())
     }
 
     /// The country Deezer serves the asking IP (Starr's server) as, the
