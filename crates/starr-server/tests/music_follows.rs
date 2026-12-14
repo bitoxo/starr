@@ -1440,3 +1440,156 @@ async fn following_while_requesting_fills_new_from_your_artists_at_once() {
     let ids: Vec<&str> = lane.iter().map(|c| c["id"].as_str().unwrap()).collect();
     assert_eq!(ids, [MOON_SHAPED_POOL], "{lane:?}");
 }
+
+/// `MusicBrainz` down from now on: every request answers 503 at once, and
+/// what the catalog cache held has expired.
+async fn outage(s: &Setup) {
+    s.m.mb.reset().await;
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&s.m.mb)
+        .await;
+    sqlx::query("DELETE FROM catalog_cache")
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+}
+
+/// While `MusicBrainz` is down (and no Deezer stands in), the page of an
+/// artist Starr has stored answers from what it stored: the name, the
+/// picture and the recent albums it keeps, marked `stored`, so the member
+/// can follow (albums are not requested from it). An artist Starr has
+/// stored nothing of fails as before.
+#[tokio::test]
+async fn a_stored_artist_page_answers_while_the_catalog_is_down() {
+    const UNKNOWN: &str = "0f1e2d3c-4b5a-4968-8776-655443322110";
+    let s = setup().await;
+    s.announce().await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    sqlx::query("UPDATE follow SET checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    s.m.env.drain().await;
+    let (state, error, _) = s.last_run("follows.record").await;
+    assert_eq!(state, "succeeded", "{error:?}");
+    let poster = s.follows(&s.m.mia).await[0]["poster"].clone();
+    assert!(poster.is_string(), "{poster}");
+    outage(&s).await;
+
+    for url in [
+        format!("/api/v1/artists/{RADIOHEAD}"),
+        format!("/api/v1/artists/{RADIOHEAD}?all=true"),
+    ] {
+        let res = s.as_member(&s.noah, get(&url)).await;
+        assert_eq!(res.status, StatusCode::OK, "{url}: {}", res.raw);
+        let artist = &res.body;
+        assert_eq!(artist["id"], RADIOHEAD);
+        assert_eq!(artist["fallback"], "stored");
+        assert_eq!(artist["name"], "Radiohead");
+        assert_eq!(artist["cover"], poster);
+        let ids: Vec<&str> = artist["albums"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, [MOON_SHAPED_POOL], "{artist}");
+        assert_eq!(artist["albums"][0]["inDefaultView"], true);
+        // Music takes requests: the page offers Follow.
+        assert_eq!(artist["requestable"], true);
+        assert_eq!(artist["showAll"], false);
+        assert_eq!(artist["genres"], json!([]));
+        assert_eq!(artist["attributions"], json!([]));
+        assert_eq!(artist["musicbrainzMatch"], Value::Null);
+    }
+    let res = s.follow(&s.noah).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+
+    // Nothing stored: the page fails as the catalog did.
+    let res = s
+        .as_member(&s.noah, get(&format!("/api/v1/artists/{UNKNOWN}")))
+        .await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    assert_eq!(res.code(), "catalog.unavailable");
+}
+
+/// Only an outage brings up the stored page: an artist the catalog no
+/// longer knows is "not found", stored or not.
+#[tokio::test]
+async fn a_stored_artist_the_catalog_no_longer_knows_is_not_found() {
+    let s = setup().await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    s.m.env.drain().await;
+    let (state, error, _) = s.last_run("follows.record").await;
+    assert_eq!(state, "succeeded", "{error:?}");
+    s.m.mb.reset().await;
+    sqlx::query("DELETE FROM catalog_cache")
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(404).set_body_string(r#"{"error":"Not Found"}"#))
+        .mount(&s.m.mb)
+        .await;
+    let res = s
+        .as_member(&s.m.mia, get(&format!("/api/v1/artists/{RADIOHEAD}")))
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    assert_eq!(res.code(), "catalog.not_found");
+}
+
+/// An artist first followed during the outage is known by the name the
+/// page sent: their page answers from that (no albums yet) for the member
+/// who sent it, and only for them (nobody else reads a name a member
+/// chose). `follows.record` records the artist once `MusicBrainz`
+/// answers again.
+#[tokio::test]
+async fn an_artist_followed_during_the_outage_has_a_page_and_is_recorded_later() {
+    let s = setup().await;
+    outage(&s).await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    s.m.env.drain().await;
+    let (state, _, _) = s.last_run("follows.record").await;
+    assert_eq!(state, "failed");
+
+    let res = s
+        .as_member(&s.m.mia, get(&format!("/api/v1/artists/{RADIOHEAD}")))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["fallback"], "stored");
+    assert_eq!(res.body["name"], "Radiohead");
+    assert_eq!(res.body["albums"], json!([]));
+    assert_eq!(res.body["cover"], Value::Null);
+    assert_eq!(res.body["requestable"], true);
+    let res = s
+        .as_member(&s.noah, get(&format!("/api/v1/artists/{RADIOHEAD}")))
+        .await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    // The follow itself never needed the page.
+    assert_eq!(s.follow(&s.noah).await.status, StatusCode::CREATED);
+
+    // MusicBrainz answers again; the queue's retry records the artist.
+    s.m.mb.reset().await;
+    Mock::given(path(format!("/ws/2/artist/{RADIOHEAD}")))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(fixture("ws2/artist_radiohead.json")),
+        )
+        .mount(&s.m.mb)
+        .await;
+    s.announce().await;
+    sqlx::query("UPDATE job SET run_after = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 second')")
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    s.m.env.drain().await;
+    let (state, error, report) = s.last_run("follows.record").await;
+    assert_eq!(state, "succeeded", "{error:?}");
+    let report: Value = serde_json::from_str(&report.unwrap()).unwrap();
+    assert_eq!(report["counters"]["recorded"], 1, "{report}");
+    for who in [&s.m.mia, &s.noah] {
+        let follows = s.follows(who).await;
+        assert_eq!(follows.as_array().unwrap().len(), 1, "{follows}");
+        assert_eq!(follows[0]["title"], "Radiohead");
+    }
+}
