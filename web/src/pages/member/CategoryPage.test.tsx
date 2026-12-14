@@ -533,7 +533,7 @@ describe('Category page (/discover/:category)', () => {
       renderAt('/discover/music')
       expect(
         await screen.findByText(
-          'Nothing new from your artists in the last three months. Their next releases show up here.',
+          'Nothing new from your artists in the last 30 days. Their next releases show up here.',
         ),
       ).toBeTruthy()
       expect(screen.getByRole('list', { name: 'Music: Your artists' })).toBeTruthy()

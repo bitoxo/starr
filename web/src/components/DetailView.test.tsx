@@ -862,7 +862,7 @@ describe('DetailView: music', () => {
     expect(within(dialog).queryByRole('switch')).toBeNull()
     const follow = await within(dialog).findByRole('button', {
       name: 'Follow',
-      description: 'New albums and EPs',
+      description: 'New albums and EPs, including the last 30 days',
     })
     await waitFor(() => expect((follow as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(follow)
@@ -870,6 +870,8 @@ describe('DetailView: music', () => {
     expect(
       await within(dialog).findByRole('button', { name: 'Following' }, { timeout: 100 }),
     ).toBeTruthy()
+    // Following: what it brings, without the last 30 days a new follow adds.
+    expect(within(dialog).getByText('New albums and EPs')).toBeTruthy()
     expect(api.POST).toHaveBeenCalledWith('/api/v1/follows', {
       body: { kind: 'artist', titleId: RADIOHEAD, name: 'Radiohead' },
     })
@@ -962,7 +964,9 @@ describe('DetailView: music', () => {
     serve({ releaseTypes: ['album', 'ep', 'single'] })
     host(`/?title=artist-${RADIOHEAD}`)
     const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
-    expect(await within(dialog).findByText('New albums, EPs and singles')).toBeTruthy()
+    expect(
+      await within(dialog).findByText('New albums, EPs and singles, including the last 30 days'),
+    ).toBeTruthy()
   })
 
   it('shows the artist’s picture in the header, round, and the monogram without one', async () => {

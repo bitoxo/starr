@@ -547,7 +547,8 @@ export function FollowButton({ titleRef, name }: { titleRef: TitleRef; name: str
   const id = useId()
   const current = followOf(follows.data, titleRef)
   const types = categories.data?.find((c) => c.category === 'music')?.releaseTypes
-  const brings = types ? followBrings(types, t) : null
+  // Before following: a new follow also asks for the last 30 days (one from before keeps its date).
+  const brings = types ? followBrings(types, t, !current) : null
   const onError = (error: unknown) => toast.error(errorMessage(error))
   // A tap while the last one is still on its way waits for it: a follow shown before the server
   // answered has no id to end yet.

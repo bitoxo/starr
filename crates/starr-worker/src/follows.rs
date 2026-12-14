@@ -1,7 +1,8 @@
 //! `follows.check`.
 //!
-//! Every hour, for every active follow last checked a day ago or never
-//! (`follows::CHECK_INTERVAL`): read the series or artist from the
+//! Every hour, and right after a new artist follow, for every active
+//! follow last checked a day ago or never (`follows::CHECK_INTERVAL`),
+//! including those started while the run goes: read the series or artist from the
 //! category's default catalog and request what is new in the member's name
 //! with the member's request mode, exactly as the member would (after an
 //! earlier rejection an admin decides again). Each follow is thus checked
@@ -14,7 +15,8 @@
 //!   handled, together with the request, so a season is acted on once.
 //! - An artist: the release groups of the category's release types (album
 //!   and EP without secondary types by default) first released after the
-//!   follow date, read as the artist page's default view (one
+//!   follow's date (for a new follow the day before the 30 days that end on
+//!   the day following started, `follows::artist_follow_cutoff`), read as the artist page's default view (one
 //!   `MusicBrainz` search, shared through the cache). The artist's stored
 //!   picture follows the newest album's cover it names. The search index
 //!   trails the database by hours at most: an album entered today is
@@ -23,7 +25,7 @@
 //!   so an album announced later with an earlier date than another is
 //!   still found. Albums are stored under the artist when they are
 //!   requested, as on the artist page. The artist's recent albums (last
-//!   90 days and announced, same types: `follows::recent_albums`) are kept
+//!   30 days and announced, same types: `follows::recent_albums`) are kept
 //!   for Discover's "New from your artists" (`artist_release`), which
 //!   thus reads no catalog.
 //! - A label: the label's own records (`catalog::label_albums`: the
@@ -50,8 +52,10 @@
 //! Each follow is its own unit: a member who lost the entitlement or was
 //! suspended is skipped and keeps the cutoff (their seasons and albums
 //! come once they may request again), a catalog failure fails only that
-//! follow and its next check tries again. Every follow looked at is noted
-//! as checked, whatever came of it. The report says "checked n follows, m
+//! follow and its next check tries again: the next hourly run for an
+//! artist follow never checked yet whose catalog could not be read
+//! (unreachable or throttled), so a new follow does not wait a day. Every other follow
+//! looked at is noted as checked, whatever came of it. The report says "checked n follows, m
 //! new seasons, a new albums, s new scenes, k requests created, c scenes
 //! and l albums over the weekly cap"; a run without a report is a failure.
 //!
@@ -62,6 +66,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use starr_core::adapters::AdapterError;
 use starr_core::catalog::{
     Catalog, CatalogDetails, CatalogEntry, CatalogRef, Child, ExternalId, MediaKind, Relevance,
 };
@@ -232,6 +237,14 @@ enum Outcome {
         code: &'static str,
         detail: String,
     },
+    /// Failed because the catalog could not be read now (unreachable,
+    /// overloaded or asking to slow down). An artist follow never checked
+    /// yet stays due, so the next hourly run tries again; any other waits
+    /// for its next daily check, as after any failure.
+    Unreachable {
+        code: &'static str,
+        detail: String,
+    },
 }
 
 #[derive(Default)]
@@ -278,16 +291,46 @@ fn report_detail(follow: &FollowRecord, detail: String) -> String {
 
 pub(crate) async fn check(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report, JobError> {
     let started = Utc::now();
-    let follows = ctx
-        .db
-        .due_follows(started - follows::CHECK_INTERVAL)
-        .await?;
     let mut categories: BTreeMap<&'static str, Option<Ready>> = BTreeMap::new();
     let mut tally = Tally {
         started,
         ..Tally::default()
     };
-    for follow in &follows {
+    // Follows started while the run goes (a member following one artist
+    // after another) are checked by it too, not an hour later. Each follow
+    // once per run: one left due (its catalog unreachable) waits for the
+    // next run.
+    let mut seen = BTreeSet::new();
+    let mut checked = 0;
+    loop {
+        let follows: Vec<FollowRecord> = ctx
+            .db
+            .due_follows(started - follows::CHECK_INTERVAL)
+            .await?
+            .into_iter()
+            .filter(|f| seen.insert(f.id))
+            .collect();
+        if follows.is_empty() {
+            break;
+        }
+        checked += follows.len() as u64;
+        check_all(ctx, jobs, &follows, &mut categories, &mut tally).await?;
+    }
+    if tally.submit {
+        enqueue_submit(&ctx.db).await?;
+    }
+    Ok(report(checked, tally)?)
+}
+
+/// Check `follows` in turn, reading each category's readiness once.
+async fn check_all(
+    ctx: &JobContext,
+    jobs: &SystemJobs,
+    follows: &[FollowRecord],
+    categories: &mut BTreeMap<&'static str, Option<Ready>>,
+    tally: &mut Tally,
+) -> Result<(), JobError> {
+    for follow in follows {
         if ctx.cancel.is_cancelled() {
             return Err(JobError::Cancelled);
         }
@@ -296,7 +339,7 @@ pub(crate) async fn check(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report,
             categories.insert(key, ready(&ctx.db, follow.category).await?);
         }
         let ready = categories.get(key).and_then(Option::as_ref);
-        let outcome = match check_one(ctx, jobs, follow, ready, &mut tally).await {
+        let outcome = match check_one(ctx, jobs, follow, ready, tally).await {
             Ok(outcome) => outcome,
             // One follow's database trouble does not stop the others.
             Err(JobError::Db(err)) => {
@@ -328,6 +371,15 @@ pub(crate) async fn check(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report,
                 noted(&ctx.db, follow, tally.started).await;
                 (ItemOutcome::Skipped, Some(code), detail)
             }
+            Outcome::Unreachable { code, detail } => {
+                tally.failed += 1;
+                // A new artist follow's first check (right after following,
+                // its last 30 days at stake) is tried again within the hour.
+                if follow.checked_at.is_some() || follow.kind != ItemKind::Artist {
+                    noted(&ctx.db, follow, tally.started).await;
+                }
+                (ItemOutcome::Failed, Some(code), detail)
+            }
             Outcome::Failed { code, detail } => {
                 tally.failed += 1;
                 noted(&ctx.db, follow, tally.started).await;
@@ -341,10 +393,7 @@ pub(crate) async fn check(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report,
             detail: Some(report_detail(follow, detail)),
         });
     }
-    if tally.submit {
-        enqueue_submit(&ctx.db).await?;
-    }
-    Ok(report(follows.len() as u64, tally)?)
+    Ok(())
 }
 
 /// The run report of a run that checked `checked` follows.
@@ -728,7 +777,7 @@ async fn request_album(
     // stays new and is tried again on the next check.
     let artist = match label_artist(ctx, jobs, ready, artist, now).await? {
         Ok(artist) => artist,
-        Err(Outcome::Failed { code, detail }) => {
+        Err(Outcome::Failed { code, detail } | Outcome::Unreachable { code, detail }) => {
             tracing::warn!(
                 follow = follow.id,
                 code,
@@ -1115,7 +1164,7 @@ async fn read_title(
         Ok(catalog) => catalog,
         Err(CatalogOpenError::Db(err)) => return Err(err.into()),
         Err(CatalogOpenError::Unavailable { code, detail }) => {
-            return Ok(Err(Outcome::Failed { code, detail }));
+            return Ok(Err(Outcome::Unreachable { code, detail }));
         }
         Err(other) => {
             return Ok(Err(Outcome::Failed {
@@ -1158,9 +1207,14 @@ async fn read_title(
         result = read => result,
         () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
     };
-    Ok(details.map_err(|err| Outcome::Failed {
-        code: err.code(),
-        detail: err.to_string(),
+    Ok(details.map_err(|err| {
+        let (code, detail) = (err.code(), err.to_string());
+        match err {
+            AdapterError::Transient(_) | AdapterError::Throttled { .. } => {
+                Outcome::Unreachable { code, detail }
+            }
+            _ => Outcome::Failed { code, detail },
+        }
     }))
 }
 

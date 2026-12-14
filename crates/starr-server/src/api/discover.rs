@@ -1161,7 +1161,7 @@ const FROM_YOUR_ARTISTS: &str = "from_your_artists";
 const FROM_YOUR_ARTISTS_MAX: usize = 50;
 
 /// "New from your artists" (one page, no filters): the albums of every
-/// artist the member follows first released in the last 90 days, newest
+/// artist the member follows first released in the last 30 days, newest
 /// first, then the announced ones, soonest first
 /// (`follows::recent_albums`), of the release types a follow asks for
 /// (`relevance`, read now, so a narrower choice applies at once), each

@@ -132,7 +132,7 @@
     "outSoon": "Out soon",
     "newFromArtists": "New from your artists",
     "catchingUp": "Catching up on your artists … Their recent releases show up here soon.",
-    "nothingNew": "Nothing new from your artists in the last three months. Their next releases show up here.",
+    "nothingNew": "Nothing new from your artists in the last 30 days. Their next releases show up here.",
     "yourArtists": "Your artists",
     "noFollowedArtists": "Follow artists from their page, and they show up here with what’s new from them.",
     "dateUnknown": "Date to be announced",
@@ -313,9 +313,6 @@
     "requestAlbums_one": "Request {{count}} album",
     "requestAlbums_other": "Request {{count}} albums",
     "chooseHint": "Tick the albums you want; Starr gets exactly those.",
-    "follow": "Also get new albums when they come out",
-    "followHint": "Starr asks for each new release of this artist in your name once it has a release date.",
-    "followedAnyway": "You follow this artist now: Starr asks for each new release in your name once it has a release date.",
     "select": "Choose {{title}}",
     "thisAlbum": "this album",
     "isAvailable": "This is ready to listen to.",
@@ -597,6 +594,7 @@
     "following": "Following",
     "brings": {
       "line": "New {{types}}",
+      "lookback": "{{brings}}, including the last 30 days",
       "and": "{{rest}} and {{last}}",
       "every": "Every new release",
       "types": {

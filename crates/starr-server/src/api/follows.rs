@@ -9,8 +9,12 @@
 //! `follows.check` (worker, daily per follow) turns new seasons and albums
 //! into requests in the member's name; this side only records the follow
 //! and its cutoff: the seasons the catalog lists with an air date right
-//! now, or today's date for an artist or a label (albums first released
-//! after it are new). A label follow requests at most the music
+//! now, or a date for an artist or a label (albums first released after
+//! it are new): for a label the day following started, for an artist the
+//! day before the 30 days that end on it, so a new artist follow also asks
+//! for what came out just before (as "New from your artists" shows it). A
+//! new artist follow is checked right away (`follows.check`), not within
+//! the hour. A label follow requests at most the music
 //! category's weekly cap of albums; the rest show on the follow
 //! (`cappedAlbums`).
 
@@ -82,9 +86,11 @@ pub struct Follow {
     /// (or were handled since); later seasons are asked for once they have
     /// an air date. Absent for artists.
     seasons_through: Option<u32>,
-    /// Artists and labels: albums first released after this day (the day
-    /// following started) are asked for, of the category's release types.
-    /// Absent for series.
+    /// Artists and labels: albums first released after this day are asked
+    /// for, of the category's release types. A label: the day following
+    /// started. An artist: the day before the 30 days that end on the day
+    /// following started (an artist follow from an earlier release: that
+    /// day). Absent for series.
     known_through: Option<NaiveDate>,
     created_at: DateTime<Utc>,
     /// The last daily check of this follow.
@@ -182,9 +188,10 @@ pub async fn list_follows(
 /// series: its seasons listed with an air date now are known; every later
 /// one is asked for in the member's name with their request mode once the
 /// catalog lists it with an air date. An artist: every album of the
-/// category's release types first released after today is asked for the
-/// same way. A label: every album of its own (the category's release
-/// types, no compilations, live or remix records, no "Various Artists")
+/// category's release types first released in the last 30 days or later
+/// is asked for the same way (what the member asked for before is not),
+/// checked right after a new follow. A label: every album of its own (the
+/// category's release types, no compilations, live or remix records, no "Various Artists")
 /// first released after today, under its first credited artist, at most
 /// the music category's weekly cap per follow. Following a title already
 /// followed returns that follow (200).
@@ -242,6 +249,9 @@ pub async fn create_follow(
             enqueue_record(&state).await?;
         } else if followed.1 {
             keep_recent_albums(&state, &title).await?;
+        }
+        if followed.1 && kind == MediaKind::Artist {
+            enqueue_check(&state).await?;
         }
         followed
     } else {
@@ -312,6 +322,33 @@ pub(crate) async fn keep_recent_albums(
     Ok(())
 }
 
+/// Run `follows.check` now and wake the worker: a new artist follow asks
+/// for its recent albums at once, not at the next hourly run. A check
+/// queued for later (the hourly schedule) is moved to now; one running
+/// right now leaves the new follow to the next run, within the hour.
+/// Only follows due are checked, so this asks for nothing twice.
+pub(crate) async fn enqueue_check(state: &AppState) -> Result<(), ApiError> {
+    let now = Utc::now();
+    let kind = JobKind::FollowsCheck;
+    let key = kind.unique_key();
+    state
+        .db
+        .enqueue_job(
+            &NewJob {
+                kind: kind.name(),
+                payload: "{}",
+                unique_key: Some(&key),
+                trigger: Trigger::Manual,
+                run_after: now,
+                max_attempts: kind.spec().max_attempts,
+            },
+            now,
+        )
+        .await?;
+    state.wake.notify_one();
+    Ok(())
+}
+
 /// Enqueue `follows.record` and wake the worker, unless one is queued
 /// already: a pending one reads this follow's title too, a running one
 /// lists titles until none is left, and one waiting for a retry keeps its
@@ -356,21 +393,25 @@ pub(crate) async fn follow_series(
     follow_title(state, session, title, Category::Series, cutoff).await
 }
 
-/// Follow the artist or label `title` for the session's member from today
-/// on (albums first released after the follow date are new), or keep
-/// following it with its date; audited when new.
+/// Follow the artist or label `title` for the session's member from its
+/// cutoff on ([`artist_cutoff`], [`label_cutoff`]), or keep following it
+/// with its date; audited when new.
 pub(crate) async fn follow_artist(
     state: &AppState,
     session: &Session,
     title: &CatalogItem,
 ) -> Result<(FollowRecord, bool), ApiError> {
-    let cutoff = artist_cutoff(state);
+    let cutoff = if title.kind == ItemKind::Label {
+        label_cutoff(state)
+    } else {
+        artist_cutoff(state)
+    };
     follow_title(state, session, title, Category::Music, cutoff).await
 }
 
 /// Follow artist `title`, recorded already, for the session's member
 /// ([`follow_artist`]); a new follow keeps its recent albums
-/// ([`keep_recent_albums`]).
+/// ([`keep_recent_albums`]) and is checked at once ([`enqueue_check`]).
 pub(crate) async fn follow_known_artist(
     state: &AppState,
     session: &Session,
@@ -378,12 +419,22 @@ pub(crate) async fn follow_known_artist(
 ) -> Result<(), ApiError> {
     if follow_artist(state, session, title).await?.1 {
         keep_recent_albums(state, title).await?;
+        enqueue_check(state).await?;
     }
     Ok(())
 }
 
-/// Where an artist or label follow starting now starts: today.
+/// Where an artist follow starting now starts: the day before the last 30
+/// days, so it also asks for what "New from your artists" shows today
+/// ([`follows::artist_follow_cutoff`]).
 pub(crate) fn artist_cutoff(state: &AppState) -> Cutoff {
+    Cutoff::Date(follows::artist_follow_cutoff(
+        state.clock.now().date_naive(),
+    ))
+}
+
+/// Where a label follow starting now starts: today.
+fn label_cutoff(state: &AppState) -> Cutoff {
     Cutoff::Date(state.clock.now().date_naive())
 }
 

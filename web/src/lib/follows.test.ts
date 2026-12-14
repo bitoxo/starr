@@ -6,8 +6,8 @@ import { loadLanguage } from '@/lib/language'
 
 import { followBrings } from './follows'
 
-const brings = (lang: 'en' | 'de', types: ReleaseType[]) =>
-  followBrings(types, i18n.getFixedT(lang, 'member'))
+const brings = (lang: 'en' | 'de', types: ReleaseType[], lookback = false) =>
+  followBrings(types, i18n.getFixedT(lang, 'member'), lookback)
 
 describe('followBrings', () => {
   beforeAll(() => loadLanguage('de'))
@@ -18,6 +18,15 @@ describe('followBrings', () => {
     expect(brings('en', ['album'])).toBe('New albums')
     expect(brings('de', ['album', 'ep'])).toBe('Neue Alben und EPs')
     expect(brings('de', ['album', 'ep', 'single'])).toBe('Neue Alben, EPs und Singles')
+  })
+
+  it('adds the last 30 days before following', () => {
+    expect(brings('en', ['album', 'ep', 'single'], true)).toBe(
+      'New albums, EPs and singles, including the last 30 days',
+    )
+    expect(brings('de', ['album', 'ep', 'single'], true)).toBe(
+      'Neue Alben, EPs und Singles – auch aus den letzten 30 Tagen',
+    )
   })
 
   it('says every release when every type counts, nothing without types', () => {

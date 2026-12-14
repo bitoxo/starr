@@ -15,7 +15,7 @@ use wiremock::matchers::{header, path, query_param, query_param_contains};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 use super::media::{Member, member, put};
-use super::services::{Env, env, patch};
+use super::services::{Env, env, patch, wall_clock_env};
 use super::{TestResponse, post};
 
 pub fn fixture(name: &str) -> String {
@@ -296,7 +296,17 @@ impl Music {
 /// `MusicBrainz` connected (no key), assigned to music as catalog, music on;
 /// Mia is entitled to music only. With `relevance` saved, Discover is ready.
 pub async fn music(relevance: Option<Value>) -> Music {
-    let mut env = env().await;
+    music_in(env().await, relevance).await
+}
+
+/// [`music`] with the app's clock at the wall clock, for tests where the
+/// worker (which reads the wall clock, e.g. for a follow's recent albums)
+/// and the web side must agree on today.
+pub async fn music_at_wall_clock(relevance: Option<Value>) -> Music {
+    music_in(wall_clock_env().await, relevance).await
+}
+
+async fn music_in(mut env: Env, relevance: Option<Value>) -> Music {
     let mb = fake_musicbrainz().await;
     let lb = fake_listenbrainz().await;
     // This process reads lists from the ListenBrainz fake.

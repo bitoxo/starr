@@ -11,7 +11,9 @@ mod common;
 use axum::http::StatusCode;
 use common::lidarr::{FakeLidarr, MOON_SHAPED_POOL, OK_COMPUTER, RADIOHEAD, fake_lidarr};
 use common::media::{Member, member, put};
-use common::music::{DiscographySearch, Music, fixture, mount_discography_search, music};
+use common::music::{
+    DiscographySearch, Music, fixture, mount_discography_search, music, music_at_wall_clock,
+};
 use common::services::{API_KEY, delete};
 use common::{TestResponse, get, post};
 use serde_json::{Value, json};
@@ -205,7 +207,21 @@ impl Setup {
 /// `MusicBrainz` as the music catalog with `relevance`, Lidarr (fake) as the
 /// source. Mia requests music with approval, Noah automatically.
 async fn setup_with(relevance: Value) -> Setup {
-    let m = music(Some(relevance)).await;
+    setup_in(music(Some(relevance)).await).await
+}
+
+/// [`setup`] with the app's clock at the wall clock, which the worker
+/// reads: for follows of recent albums, whose days both must agree on.
+async fn setup_at_wall_clock() -> Setup {
+    setup_at_wall_clock_with(default_types()).await
+}
+
+/// [`setup_at_wall_clock`] with `relevance`.
+async fn setup_at_wall_clock_with(relevance: Value) -> Setup {
+    setup_in(music_at_wall_clock(Some(relevance)).await).await
+}
+
+async fn setup_in(m: Music) -> Setup {
     let (lidarr, server) = fake_lidarr().await;
     let res = m
         .admin(post(
@@ -266,7 +282,6 @@ fn album_ids(request: &Value) -> Vec<&str> {
 #[tokio::test]
 async fn two_members_follow_an_artist_each_on_their_own() {
     let s = setup().await;
-    let today = s.m.env.app.clock.now().date_naive().to_string();
     // Mia follows from the artist page without requesting.
     let mia = s.follow(&s.m.mia).await;
     assert_eq!(mia.status, StatusCode::CREATED, "{}", mia.raw);
@@ -274,7 +289,7 @@ async fn two_members_follow_an_artist_each_on_their_own() {
     assert_eq!(mia.body["titleId"], RADIOHEAD);
     assert_eq!(mia.body["title"], "Radiohead");
     assert_eq!(mia.body["category"], "music");
-    assert_eq!(mia.body["knownThrough"], today.as_str());
+    assert_eq!(mia.body["knownThrough"], artist_cutoff(&s).as_str());
     assert!(mia.body["seasonsThrough"].is_null(), "{}", mia.raw);
     let again = s.follow(&s.m.mia).await;
     assert_eq!(again.status, StatusCode::OK, "{}", again.raw);
@@ -295,7 +310,7 @@ async fn two_members_follow_an_artist_each_on_their_own() {
     let noah = s.follows(&s.noah).await;
     assert_eq!(noah.as_array().unwrap().len(), 1, "{noah}");
     assert_ne!(noah[0]["id"], mia.body["id"]);
-    assert_eq!(noah[0]["knownThrough"], today.as_str());
+    assert_eq!(noah[0]["knownThrough"], artist_cutoff(&s).as_str());
 
     // Each sees only their own; nobody ends another member's follow.
     let mine = s.follows(&s.m.mia).await;
@@ -332,7 +347,6 @@ async fn a_follow_is_stored_at_once_while_the_catalog_is_down() {
     let s = setup().await;
     musicbrainz_down(&s.m.mb).await;
     let asked = s.musicbrainz_requests().await;
-    let today = s.m.env.app.clock.now().date_naive().to_string();
 
     let started = std::time::Instant::now();
     let res = s.follow(&s.m.mia).await;
@@ -345,7 +359,7 @@ async fn a_follow_is_stored_at_once_while_the_catalog_is_down() {
     assert_eq!(s.musicbrainz_requests().await, asked, "no catalog read");
     assert_eq!(res.body["titleId"], RADIOHEAD);
     assert_eq!(res.body["title"], "Radiohead");
-    assert_eq!(res.body["knownThrough"], today.as_str());
+    assert_eq!(res.body["knownThrough"], artist_cutoff(&s).as_str());
 
     let follows = s.follows(&s.m.mia).await;
     assert_eq!(follows.as_array().unwrap().len(), 1, "{follows}");
@@ -445,8 +459,13 @@ async fn the_deferred_recording_stores_the_artists_picture() {
     let s = setup().await;
     assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
     assert_eq!(s.follows(&s.m.mia).await[0]["poster"], Value::Null);
-    // Checked today already: only the recording runs.
+    // Checked today already (and the check the follow queued gone): only
+    // the recording runs.
     sqlx::query("UPDATE follow SET checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM job WHERE kind = 'follows.check'")
         .execute(s.m.env.app.state.db.pool())
         .await
         .unwrap();
@@ -638,8 +657,10 @@ async fn a_new_album_becomes_a_request_in_each_members_name_once() {
     );
     assert_eq!(s.requests(&s.noah).await.len(), 1);
     assert_eq!(s.requests(&s.m.mia).await.len(), 1);
-    let today = s.m.env.app.clock.now().date_naive().to_string();
-    assert_eq!(s.follows(&s.m.mia).await[0]["knownThrough"], today.as_str());
+    assert_eq!(
+        s.follows(&s.m.mia).await[0]["knownThrough"],
+        artist_cutoff(&s).as_str()
+    );
 }
 
 #[tokio::test]
@@ -1291,9 +1312,9 @@ async fn new_from_your_artists_matches_what_the_daily_check_asks_for() {
 
 /// A new follow fills "New from your artists" right away: the deferred
 /// recording reads the discography for the artist's picture anyway and
-/// keeps the recent albums, before any daily check. Albums the follow
-/// does not ask for (released before the follow date, still recent) show
-/// as new.
+/// keeps the recent albums, before any daily check (the follow's first
+/// check is held back here: noted as checked). Until a check asks for
+/// them, its albums show as new.
 #[tokio::test]
 async fn the_deferred_recording_fills_new_from_your_artists() {
     let s = setup().await;
@@ -1326,7 +1347,10 @@ async fn the_deferred_recording_fills_new_from_your_artists() {
 /// its first day.
 #[tokio::test]
 async fn new_from_your_artists_shows_released_first_and_partial_dates_as_known() {
-    let s = setup_with(json!({ "releaseTypes": ["album"], "excludedSecondaryTypes": [] })).await;
+    let s = setup_at_wall_clock_with(
+        json!({ "releaseTypes": ["album"], "excludedSecondaryTypes": [] }),
+    )
+    .await;
     let today = s.m.env.app.clock.now().date_naive();
     let ago = |days| (today - chrono::TimeDelta::days(days)).to_string();
     let rg = |id: &str, title: &str, date: &str| {
@@ -1336,7 +1360,7 @@ async fn new_from_your_artists_shows_released_first_and_partial_dates_as_known()
         })
     };
     s.discography(&[
-        rg(OK_COMPUTER, "Older", &ago(40)),
+        rg(OK_COMPUTER, "Older", &ago(25)),
         rg(MOON_SHAPED_POOL, "Day", "2099-03-01"),
         rg(LIVE, "Month", "2099-02"),
         rg(SINGLE, "Recent", &ago(10)),
@@ -1368,8 +1392,8 @@ async fn new_from_your_artists_shows_released_first_and_partial_dates_as_known()
 
 /// Following an artist Starr knows already (here from Noah's request)
 /// fills "New from your artists" at once: the follow is stored from the
-/// database alone and `follows.record` keeps the artist's recent albums,
-/// without asking for anything and before the follow's first check.
+/// database alone, `follows.record` keeps the artist's recent albums and
+/// the follow's first check asks for what is new right away.
 #[tokio::test]
 async fn following_a_known_artist_fills_new_from_your_artists_at_once() {
     let s = setup().await;
@@ -1398,24 +1422,21 @@ async fn following_a_known_artist_fills_new_from_your_artists_at_once() {
     assert_eq!(s.runs("follows.record").await, records + 1);
     let (state, error, _) = s.last_run("follows.record").await;
     assert_eq!(state, "succeeded", "{error:?}");
-    assert_eq!(s.runs("follows.check").await, checks, "no check ran");
+    // The new follow is checked at once, not at the next hourly run.
+    assert_eq!(s.runs("follows.check").await, checks + 1, "checked at once");
     let lane = from_your_artists(&s, &s.m.mia).await;
     let ids: Vec<&str> = lane.iter().map(|c| c["id"].as_str().unwrap()).collect();
     assert_eq!(ids, [MOON_SHAPED_POOL], "{lane:?}");
-    assert_eq!(lane[0]["status"], "new");
-    // Nothing was asked for: requests are the daily check's.
-    assert_eq!(s.requests(&s.m.mia).await, Vec::<Value>::new());
-    let (checked,): (Option<String>,) =
-        sqlx::query_as("SELECT checked_at FROM follow WHERE ended_at IS NULL ORDER BY id DESC")
-            .fetch_one(s.m.env.app.state.db.pool())
-            .await
-            .unwrap();
-    assert_eq!(checked, None);
+    assert_eq!(lane[0]["status"], "requested");
+    let mia = s.requests(&s.m.mia).await;
+    assert_eq!(mia.len(), 1, "{mia:?}");
+    assert_eq!(album_ids(&mia[0]), [MOON_SHAPED_POOL]);
 
-    // Following again changes nothing and reads nothing.
+    // Following again changes nothing, reads and checks nothing.
     assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::OK);
     s.m.env.drain().await;
     assert_eq!(s.runs("follows.record").await, records + 1);
+    assert_eq!(s.runs("follows.check").await, checks + 1);
 }
 
 /// The same for a follow started while requesting albums: the request
@@ -1731,4 +1752,210 @@ async fn an_artist_followed_during_the_outage_has_a_page_and_is_recorded_later()
         assert_eq!(follows.as_array().unwrap().len(), 1, "{follows}");
         assert_eq!(follows[0]["title"], "Radiohead");
     }
+}
+
+/// An album of Radiohead's discography first released on `date`.
+fn album_on(id: &str, title: &str, date: &str) -> Value {
+    json!({
+        "id": id, "title": title, "first-release-date": date,
+        "primary-type": "Album", "secondary-types": [], "disambiguation": "",
+    })
+}
+
+/// The day `days` before today (wall clock), as `MusicBrainz` writes it.
+fn days_ago(days: i64) -> String {
+    (chrono::Utc::now().date_naive() - chrono::TimeDelta::days(days)).to_string()
+}
+
+/// The date cutoff of an artist follow starting now on the app's clock:
+/// the day before the last 30 days.
+fn artist_cutoff(s: &Setup) -> String {
+    (s.m.env.app.clock.now().date_naive() - chrono::TimeDelta::days(31)).to_string()
+}
+
+/// A new artist follow also asks for what was first released in the last
+/// 30 days (20 days ago yes, 40 days ago no), right after following
+/// rather than at a check up to an hour later, so "New from your
+/// artists" shows it as requested and never offers it.
+#[tokio::test]
+async fn a_new_follow_asks_for_the_last_thirty_days_at_once() {
+    let s = setup_at_wall_clock().await;
+    s.discography(&[
+        album_on(OK_COMPUTER, "Forty days", &days_ago(40)),
+        album_on(MOON_SHAPED_POOL, "Twenty days", &days_ago(20)),
+    ])
+    .await;
+    // The daily check ran just now: the next scheduled one is an hour away.
+    s.check().await;
+    let checks = s.runs("follows.check").await;
+
+    let res = s.follow(&s.m.mia).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["knownThrough"], artist_cutoff(&s).as_str());
+    s.m.env.drain().await;
+
+    assert_eq!(s.runs("follows.check").await, checks + 1, "checked at once");
+    let mia = s.requests(&s.m.mia).await;
+    assert_eq!(mia.len(), 1, "{mia:?}");
+    assert_eq!(album_ids(&mia[0]), [MOON_SHAPED_POOL]);
+    assert_eq!(mia[0]["follow"], true);
+    let lane = from_your_artists(&s, &s.m.mia).await;
+    let ids: Vec<&str> = lane.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, [MOON_SHAPED_POOL], "{lane:?}");
+    assert_eq!(lane[0]["status"], "requested");
+    assert_eq!(lane[0]["requestedByMe"], true);
+
+    // Asked once: the next day's check asks for nothing again.
+    s.a_day_later().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["requests_created"], 0, "{report}");
+}
+
+/// Following while requesting starts the follow 30 days back as well:
+/// the album asked for by hand is not asked again, the other recent one is.
+#[tokio::test]
+async fn following_while_requesting_asks_for_the_other_recent_albums() {
+    let s = setup_at_wall_clock().await;
+    s.discography(&[
+        album_on(OK_COMPUTER, "Ten days", &days_ago(10)),
+        album_on(MOON_SHAPED_POOL, "Twenty days", &days_ago(20)),
+    ])
+    .await;
+    let res = s
+        .as_member(
+            &s.noah,
+            post(
+                "/api/v1/requests",
+                json!({ "kind": "artist", "titleId": RADIOHEAD, "albums": [OK_COMPUTER], "follow": true }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(
+        s.follows(&s.noah).await[0]["knownThrough"],
+        artist_cutoff(&s).as_str()
+    );
+    s.m.env.drain().await;
+    let noah = s.requests(&s.noah).await;
+    let mut asked: Vec<&str> = noah.iter().flat_map(album_ids).collect();
+    asked.sort_unstable();
+    let mut expected = vec![OK_COMPUTER, MOON_SHAPED_POOL];
+    expected.sort_unstable();
+    assert_eq!(asked, expected, "{noah:?}");
+}
+
+/// A follow from before the update keeps its date: nothing older is asked
+/// for after the fact.
+#[tokio::test]
+async fn a_follow_from_before_keeps_its_date() {
+    let s = setup_at_wall_clock().await;
+    s.discography(&[album_on(MOON_SHAPED_POOL, "Twenty days", &days_ago(20))])
+        .await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    // As the release before stored it: from the day of following, a
+    // week ago.
+    let followed = days_ago(7);
+    sqlx::query("UPDATE follow SET known_through = ?")
+        .bind(&followed)
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    s.m.env.drain().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["requests_created"], 0, "{report}");
+    s.a_day_later().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["requests_created"], 0, "{report}");
+    assert_eq!(s.requests(&s.m.mia).await, Vec::<Value>::new());
+    assert_eq!(
+        s.follows(&s.m.mia).await[0]["knownThrough"],
+        followed.as_str()
+    );
+}
+
+/// Following again after unfollowing starts 30 days back again, also
+/// for a follow from before the update; what the member asked for before
+/// is not asked again.
+#[tokio::test]
+async fn following_again_starts_thirty_days_back_and_skips_what_was_asked_for() {
+    let s = setup_at_wall_clock().await;
+    s.discography(&[album_on(MOON_SHAPED_POOL, "Twenty days", &days_ago(20))])
+        .await;
+    let unfollow = || async {
+        let id = s.follows(&s.m.mia).await[0]["id"].as_i64().unwrap();
+        let res = s
+            .as_member(&s.m.mia, delete(&format!("/api/v1/follows/{id}")))
+            .await;
+        assert!(res.status.is_success(), "{}", res.raw);
+    };
+    // A follow from before the update (from a week ago on) asks for
+    // nothing older.
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    sqlx::query("UPDATE follow SET known_through = ?")
+        .bind(days_ago(7))
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    s.m.env.drain().await;
+    assert_eq!(s.requests(&s.m.mia).await, Vec::<Value>::new());
+
+    // Following again is a new follow: 30 days back.
+    unfollow().await;
+    let res = s.follow(&s.m.mia).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["knownThrough"], artist_cutoff(&s).as_str());
+    s.m.env.drain().await;
+    let mia = s.requests(&s.m.mia).await;
+    assert_eq!(mia.len(), 1, "{mia:?}");
+    assert_eq!(album_ids(&mia[0]), [MOON_SHAPED_POOL]);
+
+    // And again: asked once, never again.
+    unfollow().await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    s.m.env.drain().await;
+    assert_eq!(s.requests(&s.m.mia).await.len(), 1);
+}
+
+/// A new follow whose immediate first check cannot read the catalog stays
+/// due: the next hourly check asks for its recent albums once `MusicBrainz`
+/// answers again, not a day later.
+#[tokio::test]
+async fn a_first_check_while_the_catalog_is_down_is_tried_again_by_the_next_run() {
+    let s = setup_at_wall_clock().await;
+    // MusicBrainz fails with a server error (no pause asked for).
+    s.m.mb.reset().await;
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(502))
+        .mount(&s.m.mb)
+        .await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    s.m.env.drain().await;
+    let (_, _, report) = s.last_run("follows.check").await;
+    let report: Value = serde_json::from_str(&report.unwrap()).unwrap();
+    assert_eq!(report["failed"], 1, "{report}");
+    let (checked,): (Option<String>,) = sqlx::query_as("SELECT checked_at FROM follow")
+        .fetch_one(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(checked, None, "still due");
+
+    // MusicBrainz answers again; the next hourly run asks for the album.
+    s.m.mb.reset().await;
+    Mock::given(path(format!("/ws/2/artist/{RADIOHEAD}")))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(fixture("ws2/artist_radiohead.json")),
+        )
+        .mount(&s.m.mb)
+        .await;
+    s.discography(&[album_on(MOON_SHAPED_POOL, "Twenty days", &days_ago(20))])
+        .await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["requests_created"], 1, "{report}");
+    let mia = s.requests(&s.m.mia).await;
+    assert_eq!(album_ids(&mia[0]), [MOON_SHAPED_POOL]);
+    let (checked,): (Option<String>,) = sqlx::query_as("SELECT checked_at FROM follow")
+        .fetch_one(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    assert!(checked.is_some(), "checked now");
 }

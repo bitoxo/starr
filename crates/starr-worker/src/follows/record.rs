@@ -16,8 +16,8 @@
 //! them; paced, a bounded batch per run). Idempotent: a recorded one is
 //! not read again, recording is an upsert by MBID and keeping recent
 //! albums replaces the artist's kept ones; nothing is requested here. Nothing about the
-//! follow changes: its cutoff is the follow date, set when it was stored,
-//! so a follow checked before it was recorded asks for nothing older.
+//! follow changes: its cutoff was set when it was stored, so a follow
+//! checked before it was recorded asks for the same albums.
 //!
 //! The API enqueues it after each such follow; the hourly schedule picks
 //! up the artists and labels left unrecorded and the artists whose recent

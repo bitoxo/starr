@@ -8,10 +8,11 @@
 //! is new once the catalog lists it with an air date, so an announced
 //! season without a date is not new yet. Specials never count.
 //!
-//! An artist follow starts at a date, the day following started
-//! (`known_through`): a release group is new when its first release is after it
-//! and its types are the category's (album and EP without secondary types by
-//! default). A partial date counts as the first day of its period (the catalog
+//! An artist follow starts at a date (`known_through`): the day before the
+//! 30 days that end on the day following started ([`artist_follow_cutoff`]),
+//! so it also asks for what came out just before: a release group is new
+//! when its first release is after it and its types are the category's
+//! (album and EP without secondary types by default). A partial date counts as the first day of its period (the catalog
 //! reads it so); a release group without a date is never new, and becomes new
 //! once it has one after the cutoff.
 //!
@@ -182,9 +183,10 @@ pub fn new_albums<'a>(
         .collect()
 }
 
-/// How far back Discover's "New from your artists" reaches: release
-/// groups first released in the last 90 days, and announced ones.
-pub const RECENT_RELEASES: TimeDelta = TimeDelta::days(90);
+/// How far back a new artist follow reaches, and Discover's "New from
+/// your artists" with it: release groups first released in the last 30
+/// days (and announced ones).
+pub const RECENT_RELEASES: TimeDelta = TimeDelta::days(30);
 
 /// The first day of [`RECENT_RELEASES`] on `today`.
 #[must_use]
@@ -194,20 +196,29 @@ pub fn recent_since(today: NaiveDate) -> NaiveDate {
         .unwrap_or(NaiveDate::MIN)
 }
 
+/// The date cutoff (`known_through`) of an artist follow starting on
+/// `today`: the day before [`recent_since`], so the follow also asks for
+/// what was first released in the last 30 days, exactly what "New from
+/// your artists" shows that day. Set once, when the follow is created: a
+/// follow that exists keeps its cutoff.
+#[must_use]
+pub fn artist_follow_cutoff(today: NaiveDate) -> NaiveDate {
+    recent_since(today).pred_opt().unwrap_or(NaiveDate::MIN)
+}
+
 /// The albums of an artist's discography that "New from your artists"
 /// shows on `today`: first released on or after [`recent_since`] (later
-/// dates included), of the types `relevance` admits, by the same rule as
-/// [`new_albums`]. Every album a follow with a cutoff in the window asks
-/// for is among them; recent ones from before the follow date are too, as
-/// in a streaming app.
+/// dates included), of the types `relevance` admits: what a follow
+/// starting `today` asks for ([`artist_follow_cutoff`], [`new_albums`]).
+/// Every album a follow with a cutoff in the window asks for is among
+/// them.
 #[must_use]
 pub fn recent_albums<'a>(
     albums: impl IntoIterator<Item = &'a CatalogEntry>,
     today: NaiveDate,
     relevance: &Relevance,
 ) -> Vec<&'a CatalogEntry> {
-    let day_before = recent_since(today).pred_opt().unwrap_or(NaiveDate::MIN);
-    new_albums(albums, day_before, relevance)
+    new_albums(albums, artist_follow_cutoff(today), relevance)
 }
 
 #[cfg(test)]
@@ -334,28 +345,48 @@ mod tests {
     }
 
     #[test]
-    fn recent_albums_reach_back_ninety_days_with_the_follows_types() {
+    fn recent_albums_reach_back_thirty_days_with_the_follows_types() {
         let albums = [
-            album("too-old", ReleaseType::Album, &[], Some((2026, 8, 3))),
-            album("first-day", ReleaseType::Album, &[], Some((2026, 8, 4))),
-            album("ep", ReleaseType::Ep, &[], Some((2026, 10, 1))),
+            album("too-old", ReleaseType::Album, &[], Some((2026, 10, 2))),
+            album("first-day", ReleaseType::Album, &[], Some((2026, 10, 3))),
+            album("ep", ReleaseType::Ep, &[], Some((2026, 10, 20))),
             album(
                 "live",
                 ReleaseType::Album,
                 &[SecondaryType::Live],
-                Some((2026, 10, 2)),
+                Some((2026, 10, 21)),
             ),
-            album("single", ReleaseType::Single, &[], Some((2026, 10, 3))),
+            album("single", ReleaseType::Single, &[], Some((2026, 10, 22))),
             album("announced", ReleaseType::Album, &[], Some((2027, 3, 1))),
             album("undated", ReleaseType::Album, &[], None),
         ];
         let found = recent_albums(&albums, today(), &Relevance::music_default());
         assert_eq!(ids(&found), ["first-day", "ep", "announced"]);
-        // Everything the follow asks for is shown, whatever its date.
-        let followed = today() - TimeDelta::days(30);
-        for new in new_albums(&albums, followed, &Relevance::music_default()) {
-            assert!(found.contains(&new), "{}", new.item.id);
-        }
+        // A follow starting today asks for exactly what the lane shows, so
+        // the lane never offers what a new follow covers.
+        let followed = artist_follow_cutoff(today());
+        assert_eq!(
+            new_albums(&albums, followed, &Relevance::music_default()),
+            found
+        );
+    }
+
+    #[test]
+    fn a_new_artist_follow_reaches_back_thirty_days() {
+        // Following on 2 November asks for what was first released from
+        // 3 October on: 20 days ago yes, 40 days ago no.
+        let cutoff = artist_follow_cutoff(today());
+        assert_eq!(
+            cutoff,
+            NaiveDate::from_ymd_opt(2026, 10, 2).unwrap_or_default()
+        );
+        let albums = [
+            album("forty-days", ReleaseType::Album, &[], Some((2026, 9, 23))),
+            album("twenty-days", ReleaseType::Album, &[], Some((2026, 10, 13))),
+            album("announced", ReleaseType::Album, &[], Some((2027, 3, 1))),
+        ];
+        let found = new_albums(&albums, cutoff, &Relevance::music_default());
+        assert_eq!(ids(&found), ["twenty-days", "announced"]);
     }
 
     #[test]
