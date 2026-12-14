@@ -9,6 +9,8 @@ mod attention;
 mod auth;
 mod catalog;
 mod categories;
+mod chart_filter;
+pub(crate) use chart_filter::ChartKinds;
 pub(crate) mod common;
 mod deezer_mapping;
 mod discover;

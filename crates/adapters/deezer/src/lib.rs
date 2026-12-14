@@ -31,7 +31,7 @@ use starr_core::adapters::{
 };
 use starr_core::catalog::{
     Catalog, CatalogConfiguration, CatalogDetails, CatalogEntry, CatalogRef, Child, Genre,
-    ListQuery, MediaKind, Page, SearchQuery, TitleFacts, WatchProvider,
+    ListQuery, MediaKind, Page, SearchQuery, SecondaryType, TitleFacts, WatchProvider,
 };
 
 /// Deezer's public API needs no credential.
@@ -62,8 +62,10 @@ pub const PAGE_CAP: u32 = 20;
 /// Albums an artist page lists at most (one request).
 pub const ARTIST_ALBUMS: u32 = 100;
 
-/// Albums the charts list (one request).
-pub const CHART_ALBUMS: u32 = 50;
+/// Albums of the charts read (one request): twice the lane, so it stays
+/// full when the admin's release types leave some out. Deezer answers up
+/// to about 300.
+pub const CHART_ALBUMS: u32 = 100;
 
 /// Longest a request waits for its turn in the budget: Deezer is the fast
 /// path, so when it would wait, `MusicBrainz` answers instead.
@@ -327,6 +329,16 @@ impl Deezer {
             .into_iter()
             .filter_map(wire::AlbumWire::into_entry)
             .collect())
+    }
+
+    /// The secondary types album `id`'s Deezer genres stand for (Kids as
+    /// audio drama, Films/Games as soundtrack, Comedy as spoken word,
+    /// Audiobooks as audiobook; music genres as none): one request,
+    /// kept nowhere. The charts carry no genres, so their filter reads
+    /// them per album.
+    pub async fn album_genre_types(&self, id: u64) -> Result<Vec<SecondaryType>, AdapterError> {
+        let album: wire::AlbumWire = self.get(&format!("album/{id}"), &[]).await?;
+        Ok(album.genre_types())
     }
 
     /// The country Deezer serves the asking IP (Starr's server) as, the

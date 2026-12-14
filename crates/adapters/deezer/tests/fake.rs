@@ -520,7 +520,7 @@ async fn the_charts_are_albums_in_chart_order() {
     Mock::given(method("GET"))
         .and(path("/chart/0/albums"))
         .and(header("user-agent", USER_AGENT))
-        .and(query_param("limit", "50"))
+        .and(query_param("limit", "100"))
         .respond_with(json("chart_albums.json"))
         .mount(&server)
         .await;
@@ -558,8 +558,8 @@ async fn the_charts_are_albums_in_chart_order() {
             ),
             (
                 "deezer:9011",
-                "Placeholder Single",
-                Some(ReleaseType::Single),
+                "Placeholder EP",
+                Some(ReleaseType::Ep),
                 "Placeholder Artist",
                 Some("deezer:cover:ffeeddccbbaa99887766554433221100"),
             ),
@@ -574,6 +574,25 @@ async fn the_charts_are_albums_in_chart_order() {
         .await
         .unwrap_err();
     assert!(matches!(err, AdapterError::Transient(_)), "{err:?}");
+}
+
+/// What an album's genres make it, for the charts' filter: one read of
+/// the album; Deezer's Kids genre counts as audio drama, a rock album is
+/// none of them, and an unknown album is not found.
+#[tokio::test]
+async fn an_albums_genres_say_what_kind_of_record_it_is() {
+    let server = MockServer::start().await;
+    mount(&server, "/album/9012", json("album_9012.json")).await;
+    mount(&server, "/album/9000", json("album_9000.json")).await;
+    mount(&server, "/album/1", json("error_no_data.json")).await;
+    let deezer = Deezer::new(client(&server.uri()));
+    assert_eq!(
+        deezer.album_genre_types(9012).await.unwrap(),
+        [SecondaryType::AudioDrama]
+    );
+    assert_eq!(deezer.album_genre_types(9000).await.unwrap(), []);
+    let err = deezer.album_genre_types(1).await.unwrap_err();
+    assert!(matches!(err, AdapterError::NotFound(_)), "{err:?}");
 }
 
 /// The country the charts are of: Deezer's `infos` for the asking IP, as

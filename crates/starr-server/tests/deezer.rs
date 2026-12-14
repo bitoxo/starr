@@ -1676,7 +1676,7 @@ async fn deezer_alone_reads_musicbrainz_by_lookup_only() {
 /// Deezer's charts on Discover, read live per view.
 async fn mount_chart(deezer: &MockServer, answer: ResponseTemplate) {
     Mock::given(path("/chart/0/albums"))
-        .and(query_param("limit", "50"))
+        .and(query_param("limit", "100"))
         .and(header("user-agent", starr_adapter_kit::USER_AGENT))
         .respond_with(answer)
         .with_priority(1)
@@ -1783,7 +1783,7 @@ async fn the_charts_are_read_live_and_mapped_in_the_background() {
             (
                 "album".to_owned(),
                 "deezer:9011".to_owned(),
-                "Placeholder Single".to_owned()
+                "Placeholder EP".to_owned()
             ),
         ]
     );
@@ -1885,6 +1885,230 @@ async fn the_charts_are_mapped_at_most_every_ten_minutes() {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         waited += 1;
     }
+}
+
+/// Charts whose albums are of every kind: an album, a children's story
+/// (Kids), a film score (Films/Games), an EP, a single and a compilation.
+fn mixed_chart() -> ResponseTemplate {
+    let album = |id: u64, title: &str, record_type: &str| {
+        json!({ "id": id, "title": title, "record_type": record_type,
+            "md5_image": format!("{id:032x}"),
+            "artist": { "id": 499, "name": "Placeholder Artist", "type": "artist" },
+            "type": "album" })
+    };
+    ResponseTemplate::new(200).set_body_json(json!({
+        "data": [
+            album(9020, "Placeholder Story", "album"),
+            album(9021, "Placeholder Rock Album", "album"),
+            album(9022, "Placeholder Film Score", "album"),
+            album(9023, "Placeholder EP", "ep"),
+            album(9024, "Placeholder Single", "single"),
+            album(9025, "Placeholder Compilation", "compile"),
+        ],
+        "total": 6,
+    }))
+}
+
+/// Deezer's own view of album `id` with these genres (`-1`: none).
+async fn album_genres(deezer: &MockServer, id: u64, genre_id: i64, genres: &[i64]) {
+    let genres: Vec<Value> = genres.iter().map(|g| json!({ "id": g })).collect();
+    Mock::given(path(format!("/album/{id}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": id, "title": "Placeholder", "record_type": "album",
+            "genre_id": genre_id, "genres": { "data": genres },
+        })))
+        .with_priority(1)
+        .mount(deezer)
+        .await;
+}
+
+/// The titles of the charts lane as the member sees it.
+async fn chart_titles(m: &Music) -> Vec<String> {
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    summary(&res)
+        .into_iter()
+        .map(|(_, _, title)| title)
+        .collect()
+}
+
+/// The charts follow the admin's music relevance as the other lanes do:
+/// the release types and the left-out kinds. The chart carries the record
+/// type (a compilation is one); what else an album is, its Deezer genres
+/// say (Kids is an audio drama, Films/Games a soundtrack), read per album
+/// in the background and kept in memory only, so an album shows until its
+/// genres are known. Each album's genres are read once.
+#[tokio::test]
+async fn the_charts_follow_the_release_types_and_left_out_kinds() {
+    let m = music(Some(json!({
+        "releaseTypes": ["album", "ep"],
+        "excludedSecondaryTypes": ["compilation", "audio_drama"],
+    })))
+    .await;
+    let deezer = fake_deezer().await;
+    let id = add_deezer(&m, &deezer.uri()).await;
+    let res = add_catalog(&m, id).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    mount_chart(&deezer, mixed_chart()).await;
+    mb_knows_nothing(&m.mb).await;
+    album_genres(&deezer, 9020, 95, &[95, 97]).await;
+    album_genres(&deezer, 9021, 152, &[152, 85]).await;
+    album_genres(&deezer, 9022, 173, &[173, 174]).await;
+    album_genres(&deezer, 9023, -1, &[]).await;
+
+    // The single and the compilation are left out at once; the story shows
+    // until its genres are known.
+    assert_eq!(
+        chart_titles(&m).await,
+        [
+            "Placeholder Story",
+            "Placeholder Rock Album",
+            "Placeholder Film Score",
+            "Placeholder EP"
+        ]
+    );
+    let mut waited = 0;
+    loop {
+        let titles = chart_titles(&m).await;
+        if titles.len() == 3 {
+            // Soundtracks are not left out here: the film score stays.
+            assert_eq!(
+                titles,
+                [
+                    "Placeholder Rock Album",
+                    "Placeholder Film Score",
+                    "Placeholder EP"
+                ]
+            );
+            break;
+        }
+        assert!(waited < 100, "the story never left: {titles:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        waited += 1;
+    }
+    // Every album's genres read once, one after another, however many
+    // views.
+    let reads = |paths: Vec<String>| {
+        [9020, 9021, 9022, 9023, 9024, 9025].map(|album| {
+            paths
+                .iter()
+                .filter(|p| **p == format!("/album/{album}"))
+                .count()
+        })
+    };
+    let mut waited = 0;
+    while reads(paths(&deezer).await)[..4].contains(&0) {
+        assert!(waited < 100, "not every album was read");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        waited += 1;
+    }
+    chart_titles(&m).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    // The single and the compilation are never read: the chart's record
+    // type leaves them out already.
+    assert_eq!(reads(paths(&deezer).await), [1, 1, 1, 1, 0, 0]);
+    // Nothing from Deezer was stored.
+    assert_eq!(deezer_rows(&m, id).await, 0);
+
+    // The admin's preview filters the same way, by the relevance being
+    // edited: with soundtracks left out too, the film score goes.
+    let res = m
+        .admin(post(
+            &format!("/api/v1/services/{id}/catalog/preview"),
+            json!({ "kind": "album", "relevance": {
+                "releaseTypes": ["album", "ep"],
+                "excludedSecondaryTypes": ["audio_drama", "soundtrack"],
+            } }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let titles: Vec<&str> = res
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            "Placeholder Rock Album",
+            "Placeholder EP",
+            "Placeholder Compilation"
+        ]
+    );
+}
+
+/// Music with `MusicBrainz` and Deezer, audio dramas left out, and
+/// Deezer's charts `count` plain albums (`deezer:9100` on).
+async fn chart_of_albums(count: u64) -> (Music, MockServer) {
+    let m = music(Some(json!({
+        "releaseTypes": ["album", "ep"],
+        "excludedSecondaryTypes": ["audio_drama"],
+    })))
+    .await;
+    let deezer = fake_deezer().await;
+    let id = add_deezer(&m, &deezer.uri()).await;
+    let res = add_catalog(&m, id).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    mb_knows_nothing(&m.mb).await;
+    let data: Vec<Value> = (0..count)
+        .map(|n| {
+            json!({ "id": 9100 + n, "title": format!("Placeholder Album {n}"),
+                "record_type": "album", "md5_image": format!("{n:032x}"),
+                "artist": { "id": 499, "name": "Placeholder Artist" }, "type": "album" })
+        })
+        .collect();
+    mount_chart(
+        &deezer,
+        ResponseTemplate::new(200).set_body_json(json!({ "data": data, "total": count })),
+    )
+    .await;
+    (m, deezer)
+}
+
+/// The lane shows at most 50 of the chart albums it admits.
+#[tokio::test]
+async fn the_charts_lane_shows_fifty_albums_at_most() {
+    let (m, _deezer) = chart_of_albums(60).await;
+    let titles = chart_titles(&m).await;
+    assert_eq!(titles.len(), 50);
+    assert_eq!(titles[49], "Placeholder Album 49");
+}
+
+/// An album whose genres could not be read shows and is read again by a
+/// later view: a failure is not remembered, and the background read ends,
+/// so another one can start.
+#[tokio::test]
+async fn chart_genres_that_failed_are_read_again() {
+    let (m, deezer) = chart_of_albums(3).await;
+    // The first album's read fails once; then it is a children's story.
+    Mock::given(path("/album/9100"))
+        .respond_with(ResponseTemplate::new(500))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&deezer)
+        .await;
+    album_genres(&deezer, 9100, 95, &[95]).await;
+
+    assert_eq!(chart_titles(&m).await[0], "Placeholder Album 0");
+    let mut waited = 0;
+    loop {
+        let titles = chart_titles(&m).await;
+        if titles[0] != "Placeholder Album 0" {
+            assert_eq!(titles, ["Placeholder Album 1", "Placeholder Album 2"]);
+            break;
+        }
+        assert!(waited < 100, "the story never left");
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        waited += 1;
+    }
+    let reads = paths(&deezer)
+        .await
+        .iter()
+        .filter(|p| p.as_str() == "/album/9100")
+        .count();
+    assert_eq!(reads, 2);
 }
 
 /// When Deezer fails, the charts are an empty lane and the rest of
@@ -2107,8 +2331,9 @@ async fn musicbrainz_service_is_removable_after_deezer_took_over(remove_role_fir
 }
 
 /// The admin's relevance preview for Deezer shows what Discover shows for
-/// it: Deezer's album charts, live and unfiltered (the release types do
-/// not apply to them), under their Deezer ids. Nothing is stored.
+/// it: Deezer's album charts, live, filtered by the relevance being edited
+/// (here albums only: the EP is left out), under their Deezer ids.
+/// Nothing is stored.
 #[tokio::test]
 async fn the_relevance_preview_of_deezer_is_its_charts() {
     let (m, deezer, id) = both().await;
@@ -2128,14 +2353,7 @@ async fn the_relevance_preview_of_deezer_is_its_charts() {
         .iter()
         .map(|i| i["title"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        titles,
-        [
-            "Placeholder Chart Album",
-            "OK Computer",
-            "Placeholder Single"
-        ]
-    );
+    assert_eq!(titles, ["Placeholder Chart Album", "OK Computer"]);
     let first = &res.body[0];
     assert_eq!(first["kind"], "album");
     assert_eq!(first["id"], "deezer:9010");

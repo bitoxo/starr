@@ -120,6 +120,9 @@ pub(crate) struct AlbumWire {
     nb_tracks: Option<u32>,
     #[serde(default)]
     label: Option<String>,
+    /// The main genre (`GET /album/{id}` only); -1 for none.
+    #[serde(default)]
+    genre_id: Option<i64>,
     #[serde(default)]
     genres: Option<ListWire<GenreWire>>,
     #[serde(default)]
@@ -146,6 +149,8 @@ pub(crate) struct ContributorWire {
 #[derive(Debug, Deserialize)]
 pub(crate) struct GenreWire {
     #[serde(default)]
+    id: Option<i64>,
+    #[serde(default)]
     name: Option<String>,
 }
 
@@ -164,6 +169,16 @@ pub(crate) struct TrackWire {
 }
 
 impl AlbumWire {
+    /// What the album's genres (its main genre and its list, `GET
+    /// /album/{id}` only) make it ([`genre_types`]).
+    pub(crate) fn genre_types(&self) -> Vec<SecondaryType> {
+        let listed = self
+            .genres
+            .iter()
+            .flat_map(|g| g.data.iter().filter_map(|genre| genre.id));
+        genre_types(self.genre_id.into_iter().chain(listed))
+    }
+
     /// The entry of an album; `None` without an id or a title. Its
     /// tracklist, label and genres are filled only where Deezer sent them
     /// (`GET /album/{id}`).
@@ -292,6 +307,51 @@ fn record_type(raw: Option<&str>) -> (Option<ReleaseType>, Vec<SecondaryType>) {
     }
 }
 
+/// Deezer's genres that say what kind of record an album is, as the
+/// secondary type `MusicBrainz` would give it: Kids (95) with Nursery
+/// Rhymes (96) and Stories (97), where Deezer files children's audio
+/// dramas (it has no audio drama genre, so children's song albums count
+/// as well); Films/Games (173) and its Film Scores, Musicals, Soundtracks,
+/// TV Soundtracks, Bollywood and Game Scores (174-179); Comedy (210,
+/// filed under Films/Games, which alone then does not count);
+/// Audiobooks (457) and Audiobooks in German (462). Ids from Deezer's
+/// public `GET /genre/{id}` (checked 2026-12-14).
+const GENRE_TYPES: &[(i64, SecondaryType)] = &[
+    (95, SecondaryType::AudioDrama),
+    (96, SecondaryType::AudioDrama),
+    (97, SecondaryType::AudioDrama),
+    (173, SecondaryType::Soundtrack),
+    (174, SecondaryType::Soundtrack),
+    (175, SecondaryType::Soundtrack),
+    (176, SecondaryType::Soundtrack),
+    (177, SecondaryType::Soundtrack),
+    (178, SecondaryType::Soundtrack),
+    (179, SecondaryType::Soundtrack),
+    (210, SecondaryType::Spokenword),
+    (457, SecondaryType::Audiobook),
+    (462, SecondaryType::Audiobook),
+];
+
+const FILMS_GAMES: i64 = 173;
+const COMEDY: i64 = 210;
+
+/// The secondary types Deezer genres `ids` stand for ([`GENRE_TYPES`]),
+/// sorted, each once; music genres stand for none.
+pub(crate) fn genre_types(ids: impl IntoIterator<Item = i64>) -> Vec<SecondaryType> {
+    let ids: Vec<i64> = ids.into_iter().collect();
+    // Deezer files Comedy under Films/Games: the parent alone does not
+    // make a comedy album a soundtrack.
+    let comedy = ids.contains(&COMEDY);
+    let mut types: Vec<SecondaryType> = ids
+        .into_iter()
+        .filter(|id| !(comedy && *id == FILMS_GAMES))
+        .filter_map(|id| GENRE_TYPES.iter().find(|(g, _)| *g == id).map(|(_, t)| *t))
+        .collect();
+    types.sort_unstable();
+    types.dedup();
+    types
+}
+
 /// A Deezer date (`1997-05-21`); Deezer's `0000-00-00` and anything else
 /// unreadable is none.
 fn date(raw: &str) -> Option<NaiveDate> {
@@ -319,6 +379,44 @@ mod tests {
         );
         assert_eq!(record_type(Some("audiobook")), (None, vec![]));
         assert_eq!(record_type(None), (None, vec![]));
+    }
+
+    #[test]
+    fn genres_for_kids_films_and_comedy_map_to_secondary_types() {
+        use SecondaryType::{AudioDrama, Soundtrack, Spokenword};
+        // Kids, Nursery Rhymes, Stories.
+        assert_eq!(genre_types([95]), [AudioDrama]);
+        assert_eq!(genre_types([95, 96, 97]), [AudioDrama]);
+        // Films/Games and its sub-genres.
+        for film in [173, 174, 175, 176, 177, 178, 179] {
+            assert_eq!(genre_types([film]), [Soundtrack], "{film}");
+        }
+        // Comedy, which Deezer files under Films/Games: spoken word alone,
+        // unless a soundtrack genre is named as well.
+        assert_eq!(genre_types([173, 210]), [Spokenword]);
+        assert_eq!(genre_types([173, 174, 210]), [Soundtrack, Spokenword]);
+        // Music genres, "All" and Deezer's "no genre" (-1) say nothing.
+        assert_eq!(genre_types([132, 152, 116, 85, 0, -1]), []);
+        assert_eq!(genre_types([]), []);
+    }
+
+    #[test]
+    fn an_albums_genre_types_read_its_main_genre_and_its_genres() {
+        let album: AlbumWire = serde_json::from_str(
+            r#"{"id": 5, "title": "X", "genre_id": 95, "genres": {"data": [{"id": 132, "name": "Pop"}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(album.genre_types(), [SecondaryType::AudioDrama]);
+        let album: AlbumWire = serde_json::from_str(
+            r#"{"id": 5, "title": "X", "genre_id": 132, "genres": {"data": [{"id": 132}, {"id": 174, "name": "Film Scores"}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(album.genre_types(), [SecondaryType::Soundtrack]);
+        let album: AlbumWire = serde_json::from_str(
+            r#"{"id": 5, "title": "X", "genre_id": -1, "genres": {"data": []}}"#,
+        )
+        .unwrap();
+        assert_eq!(album.genre_types(), []);
     }
 
     #[test]

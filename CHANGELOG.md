@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Fixed
+- Discover's "Top albums" lane now follows the release types you set for music under Media → Categories → Music, like the New releases and Popular lanes: singles, compilations, audio dramas, soundtracks and the other hidden kinds stay out (until now Deezer's charts ignored those settings, so children's audio dramas and film soundtracks could lead the lane). Deezer marks compilations itself; the other kinds Starr tells from the album's Deezer genre: Kids counts as audio drama, Films/Games as soundtrack, Comedy as spoken word, Audiobooks as audiobook. The charts carry no genres, so Starr reads the genres of each chart album it would show once in the background, at most one a second so searches keep most of Deezer's budget, and remembers only what they make the album, in memory for a day; until then an album shows (after a restart, for up to a minute or so). Many audio dramas and audiobooks have no genre on Deezer and still show. The lane reads 100 chart places to stay full and shows up to 50. The preview beside the music settings follows the settings you are editing. API: `POST /api/v1/services/{id}/catalog/preview` filters Deezer's charts by the given relevance. No database migration.
+
 ## 0.11.0 — 2026-12-14 · Music like a streaming app
 
 Music for members now works like a streaming app: one tap on "Follow" and it's done, Discover leads with "New from your artists" and "Your artists", artists have their picture everywhere, a request opens its album with its progress, and members no longer read service names or background errors. **Before updating: music now needs a MusicBrainz service** (the public server or your own mirror) under Services; if you run music on Deezer alone, add one right after the update, or members see "Music isn't available right now" until you do. One additive database migration (`artist_release`); some API answers change (see Changed and Fixed).

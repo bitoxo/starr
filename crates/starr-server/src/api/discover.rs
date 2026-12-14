@@ -987,7 +987,7 @@ fn offered_release_types(category: Category, relevance: &Relevance) -> Vec<Relea
 #[utoipa::path(get, path = "/api/v1/discover/{category}/{list}", tag = "discover",
     params(
         ("category" = String, Path, description = "Category (`movies`, `series`, `music`)"),
-        ("list" = String, Path, description = "A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`; with Deezer as a music catalog `charts` (read live, one page, no filters; empty while Deezer fails; `country` names the country they are of). Music's `from_your_artists`: the newest albums of the member's followed artists (one page, no filters, read from what the worker kept; no catalog is asked). Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air`"),
+        ("list" = String, Path, description = "A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`; with Deezer as a music catalog `charts` (read live, one page, no filters, the music relevance applies as Deezer's record types and genres tell; empty while Deezer fails; `country` names the country they are of). Music's `from_your_artists`: the newest albums of the member's followed artists (one page, no filters, read from what the worker kept; no catalog is asked). Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air`"),
         ListParams,
     ),
     responses(
@@ -1023,9 +1023,16 @@ pub async fn discover_list(
         let deezer = browsable
             .charts
             .ok_or(ApiError::NotFound("discover.unknown_list"))?;
-        return charts(&state, member_id, deezer, page, &params)
-            .await
-            .map(Json);
+        return charts(
+            &state,
+            member_id,
+            deezer,
+            &browsable.relevance,
+            page,
+            &params,
+        )
+        .await
+        .map(Json);
     }
     let plan = plan_list(&browsable, kind, &list, &params)?;
     let catalog = open_catalog(&state, browsable.instance_id).await?;
@@ -1068,14 +1075,17 @@ pub async fn discover_list(
 }
 
 /// Deezer's album charts as a lane (one page, no filters): read live and
-/// kept nowhere. Albums with a stored mapping are their `MusicBrainz`
-/// cards; the others stay `deezer:` cards, and a `MusicBrainz` URL lookup
-/// for them runs in the background (at most every few minutes), so later
-/// views show more of them mapped. When Deezer fails the lane is empty.
+/// kept nowhere, the albums `relevance` admits (release types and left-out
+/// kinds, [`super::ChartKinds`]). Albums with a stored mapping are their
+/// `MusicBrainz` cards; the others stay `deezer:` cards, and a
+/// `MusicBrainz` URL lookup for them runs in the background (at most every
+/// few minutes), so later views show more of them mapped. When Deezer
+/// fails the lane is empty.
 async fn charts(
     state: &AppState,
     member_id: i64,
     deezer: i64,
+    relevance: &Relevance,
     page: u32,
     params: &ListParams,
 ) -> Result<TitlePage, ApiError> {
@@ -1100,10 +1110,12 @@ async fn charts(
     // beside them (one more request, kept nowhere either), so the lane can
     // say so. Without it the lane has a neutral title.
     let (mut entries, country) = match open_catalog(state, deezer).await {
-        Ok(AnyCatalog::Deezer(deezer)) => {
-            match tokio::join!(deezer.chart_albums(), deezer.country()) {
+        Ok(AnyCatalog::Deezer(client)) => {
+            match tokio::join!(client.chart_albums(), client.country()) {
                 (Ok(entries), country) => (
-                    entries,
+                    state
+                        .chart_kinds
+                        .admitted(&client, deezer, &state.clock, relevance, entries),
                     country.unwrap_or_else(|err| {
                         tracing::debug!(error = %err, "the charts' country is unknown");
                         None
