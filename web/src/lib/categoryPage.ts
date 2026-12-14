@@ -1,11 +1,4 @@
-import type {
-  ArtistDetails,
-  DiscoverCategory,
-  ListParams,
-  ListSort,
-  PageList,
-  TitleCard,
-} from '@/api/discover'
+import type { DiscoverCategory, ListParams, ListSort, PageList, TitleCard } from '@/api/discover'
 
 /*
  * The data rules of the category pages and their "See all" grid. Pure functions, so the page
@@ -53,26 +46,6 @@ export function splitFresh(
     .sort((a, b) => (a.releaseDate ?? '').localeCompare(b.releaseDate ?? ''))
   const fresh = cards.filter((c) => !(c.releaseDate != null && c.releaseDate > today))
   return { outSoon, fresh }
-}
-
-/** An artist's albums of the default view (newest first) as lane cards. */
-export function discographyCards(artist: ArtistDetails): TitleCard[] {
-  return artist.albums
-    .filter((album) => album.inDefaultView)
-    .map((album) => ({
-      kind: 'album',
-      id: album.id,
-      title: album.title,
-      year: album.year,
-      poster: album.cover,
-      releaseDate: album.releaseDate,
-      releaseType: album.releaseType,
-      artist: artist.name,
-      status: album.status,
-      requestedByMe: album.requestedByMe,
-      journeys: artist.journeys.filter((j) => j.album === album.id),
-      genres: [],
-    }))
 }
 
 /** Lists a TMDB catalog sorts and filters by provider and genre (the grid's full toolbar). */

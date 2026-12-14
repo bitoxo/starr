@@ -134,6 +134,7 @@ macro_rules! known_categories {
 pub mod account_lifecycle;
 pub mod account_writes;
 pub mod admins;
+pub mod artist_releases;
 pub mod audit;
 pub mod auth;
 pub mod catalog;

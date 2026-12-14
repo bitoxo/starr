@@ -2631,3 +2631,148 @@ async fn map_artist(m: &Music, id: u64) {
         .await
         .unwrap();
 }
+
+/// The charts follow the country of the server's internet connection:
+/// read beside them (Deezer's `infos`), the page names it as an ISO code
+/// for the lane's title. Unknown (Deezer says nothing usable), the page
+/// names none and the charts still show.
+#[tokio::test]
+async fn the_charts_name_the_country_they_are_of() {
+    let (m, deezer, _) = both().await;
+    mount_chart(&deezer, ok("chart_albums.json")).await;
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["items"].as_array().unwrap().len(), 3);
+    assert_eq!(res.body.get("country"), None, "{}", res.raw);
+
+    Mock::given(path("/infos"))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .respond_with(ok("infos.json"))
+        .with_priority(1)
+        .mount(&deezer)
+        .await;
+    let res = m.mia(get("/api/v1/discover/music/charts")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["country"], "CH");
+    assert_eq!(res.body["items"].as_array().unwrap().len(), 3);
+    // Other lanes name no country.
+    let res = m.mia(get("/api/v1/discover/music/from_your_artists")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body.get("country"), None);
+}
+
+/// A member following 100 artists loads both follow lanes from Starr's
+/// database alone: "Your artists" (their follows, with pictures by the
+/// one rule: Deezer's by ID where mapped, else the newest album's cover)
+/// and "New from your artists" (the kept recent albums, newest first, at
+/// most 50). Neither asks `MusicBrainz`, `ListenBrainz` or Deezer anything.
+#[tokio::test]
+async fn a_hundred_follows_load_without_asking_any_catalog() {
+    use starr_db::artist_releases::ArtistRelease;
+    use starr_db::deezer::DeezerKind;
+    let (m, deezer, _) = both().await;
+    let mbid = |i: u64| format!("00000000-0000-4000-8000-{i:012}");
+    // Followed as the follow endpoint stores them (music has no source
+    // here, which following needs).
+    let db = &m.env.app.state.db;
+    let now = m.env.app.clock.now();
+    for i in 0..100 {
+        let artist = db
+            .ensure_catalog_item(
+                starr_core::catalog::MediaKind::Artist,
+                &starr_core::catalog::ExternalId::MbArtist(
+                    uuid::Uuid::parse_str(&mbid(i)).unwrap(),
+                ),
+                &format!("Placeholder Artist {i}"),
+                now,
+            )
+            .await
+            .unwrap();
+        db.follow(
+            m.mia.id,
+            artist.id,
+            starr_core::members::Category::Music,
+            starr_db::follows::Cutoff::Date(now.date_naive()),
+            now,
+        )
+        .await
+        .unwrap();
+        if i % 2 == 0 {
+            mapped(&m, DeezerKind::Artist, 1000 + i, &mbid(i)).await;
+        }
+    }
+    // What the worker keeps when it reads them: two recent albums each.
+    let today = m.env.app.clock.now().date_naive();
+    let since = starr_core::follows::recent_since(today);
+    let artists: Vec<(i64,)> = sqlx::query_as("SELECT catalog_item_id FROM follow ORDER BY id")
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+    for (n, (artist,)) in artists.iter().enumerate() {
+        let n = n as u64;
+        let releases: Vec<ArtistRelease> = (0..2)
+            .map(|k| ArtistRelease {
+                release_group: uuid::Uuid::parse_str(&format!(
+                    "10000000-0000-4000-8000-{:012}",
+                    n * 2 + k
+                ))
+                .unwrap(),
+                title: format!("Placeholder Album {n}-{k}"),
+                release_date: today - chrono::TimeDelta::days(i64::try_from(n % 80 + k).unwrap()),
+                poster: None,
+                artist_credit: format!("Placeholder Artist {n}"),
+                primary_type: Some(starr_core::catalog::ReleaseType::Album),
+                secondary_types: Vec::new(),
+            })
+            .collect();
+        db.store_artist_releases(*artist, &releases, since, m.env.app.clock.now())
+            .await
+            .unwrap();
+    }
+    let asked = (
+        paths(&m.mb).await.len(),
+        paths(&m.lb).await.len(),
+        paths(&deezer).await.len(),
+    );
+
+    let started = std::time::Instant::now();
+    let follows = m.mia(get("/api/v1/follows")).await;
+    let lane = m.mia(get("/api/v1/discover/music/from_your_artists")).await;
+    let took = started.elapsed();
+    assert_eq!(follows.status, StatusCode::OK, "{}", follows.raw);
+    assert_eq!(lane.status, StatusCode::OK, "{}", lane.raw);
+    assert_eq!(
+        (
+            paths(&m.mb).await.len(),
+            paths(&m.lb).await.len(),
+            paths(&deezer).await.len(),
+        ),
+        asked,
+        "no catalog read"
+    );
+    assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
+
+    let follows = follows.body.as_array().unwrap();
+    assert_eq!(follows.len(), 100);
+    let pictured = follows
+        .iter()
+        .filter(|f| {
+            f["poster"]
+                .as_str()
+                .is_some_and(|p| p.starts_with("deezer:artist-id:"))
+        })
+        .count();
+    assert_eq!(pictured, 50, "the mapped half has Deezer's picture");
+
+    let items = lane.body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 50);
+    let dates: Vec<&str> = items
+        .iter()
+        .map(|c| c["releaseDate"].as_str().unwrap())
+        .collect();
+    let mut sorted = dates.clone();
+    sorted.sort_unstable_by(|a, b| b.cmp(a));
+    assert_eq!(dates, sorted, "newest first");
+    assert_eq!(dates[0], today.to_string());
+    assert!(items.iter().all(|c| c["status"] == "new"));
+}

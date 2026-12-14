@@ -14,6 +14,7 @@ never call Deezer.
 | `artist_399.json` | `GET /artist/399` |
 | `artist_399_albums.json` | `GET /artist/399/albums?limit=100` (no `upc` on these items) |
 | `chart_albums.json` | `GET /chart/0/albums?limit=50`: albums in chart order with `position` and `artist`, no `upc` and no `release_date` (one entry without an id: left out) |
+| `infos.json` | `GET /infos`: the country Deezer derives from the asking IP (`country_iso`, `country`), the one the charts are of |
 | `error_no_data.json` | any unknown id (`album/0`, `artist/0`, `album/abc`): **HTTP 200** with `error.code` 800 |
 | `error_quota.json` | the quota error (`code` 4, as documented; not observed) |
 | `error_other.json` | any other error object |

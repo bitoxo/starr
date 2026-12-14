@@ -22,7 +22,10 @@
 //!   of that) and albums available already are left out; the date stays,
 //!   so an album announced later with an earlier date than another is
 //!   still found. Albums are stored under the artist when they are
-//!   requested, as on the artist page.
+//!   requested, as on the artist page. The artist's recent albums (last
+//!   90 days and announced, same types: `follows::recent_albums`) are kept
+//!   for Discover's "New from your artists" (`artist_release`), which
+//!   thus reads no catalog.
 //! - A label: the label's own records (`catalog::label_albums`: the
 //!   category's release types, no secondary types, no "Various Artists")
 //!   among its newest releases, read as the label page reads them (cached
@@ -67,6 +70,7 @@ use starr_core::follows;
 use starr_core::jobs::{Expectation, ItemOutcome, JobKind, Report, ReportItem, Trigger};
 use starr_core::members::{Category, MemberStatus, RequestMode};
 use starr_core::requests::{self as rules, Availability};
+use starr_db::artist_releases::ArtistRelease;
 use starr_db::catalog::{CatalogItem, ItemKind, Provenance};
 use starr_db::follows::{Cutoff, FollowRecord};
 use starr_db::jobs::NewJob;
@@ -538,8 +542,9 @@ async fn check_artist(
             tracing::warn!(error = %err, follow = follow.id, "refreshing an artist's picture failed");
         }
     }
-    let new = follows::new_albums(details.albums(), known_through, &ready.relevance);
     let now = tally.started;
+    remember_recent(db, follow.catalog_item_id, &details, &ready.relevance, now).await;
+    let new = follows::new_albums(details.albums(), known_through, &ready.relevance);
     // Asked for once (by the follow or by hand), never again by the follow:
     // only the others count as new (the date cutoff stays).
     let asked = db.requested_albums(follow.member_id).await?;
@@ -956,6 +961,42 @@ fn scene_details(scene: &CatalogEntry, uuid: Uuid) -> CatalogDetails {
         watch_offers: Vec::new(),
         children: Vec::new(),
         facts: starr_core::catalog::TitleFacts::default(),
+    }
+}
+
+/// Keep artist `artist_id`'s recent albums in `details`
+/// ([`follows::recent_albums`] on `now`'s day) for Discover's "New from
+/// your artists", replacing what an earlier read kept. `details` come
+/// from `MusicBrainz` (never Deezer). Best effort: a failure is logged and
+/// the next read tries again.
+pub(crate) async fn remember_recent(
+    db: &Database,
+    artist_id: i64,
+    details: &CatalogDetails,
+    relevance: &Relevance,
+    now: DateTime<Utc>,
+) {
+    let today = now.date_naive();
+    let releases: Vec<ArtistRelease> = follows::recent_albums(details.albums(), today, relevance)
+        .into_iter()
+        .filter_map(|album| {
+            let facts = album.album.as_ref()?;
+            Some(ArtistRelease {
+                release_group: Uuid::parse_str(&album.item.id).ok()?,
+                title: album.title.clone(),
+                release_date: album.release_date?,
+                poster: album.poster.clone(),
+                artist_credit: facts.artist_credit.clone(),
+                primary_type: facts.primary_type,
+                secondary_types: facts.secondary_types.clone(),
+            })
+        })
+        .collect();
+    if let Err(err) = db
+        .store_artist_releases(artist_id, &releases, follows::recent_since(today), now)
+        .await
+    {
+        tracing::warn!(error = %err, artist = artist_id, "keeping an artist's recent albums failed");
     }
 }
 

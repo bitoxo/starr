@@ -182,6 +182,34 @@ pub fn new_albums<'a>(
         .collect()
 }
 
+/// How far back Discover's "New from your artists" reaches: release
+/// groups first released in the last 90 days, and announced ones.
+pub const RECENT_RELEASES: TimeDelta = TimeDelta::days(90);
+
+/// The first day of [`RECENT_RELEASES`] on `today`.
+#[must_use]
+pub fn recent_since(today: NaiveDate) -> NaiveDate {
+    today
+        .checked_sub_signed(RECENT_RELEASES)
+        .unwrap_or(NaiveDate::MIN)
+}
+
+/// The albums of an artist's discography that "New from your artists"
+/// shows on `today`: first released on or after [`recent_since`] (later
+/// dates included), of the types `relevance` admits, by the same rule as
+/// [`new_albums`]. Every album a follow with a cutoff in the window asks
+/// for is among them; recent ones from before the follow date are too, as
+/// in a streaming app.
+#[must_use]
+pub fn recent_albums<'a>(
+    albums: impl IntoIterator<Item = &'a CatalogEntry>,
+    today: NaiveDate,
+    relevance: &Relevance,
+) -> Vec<&'a CatalogEntry> {
+    let day_before = recent_since(today).pred_opt().unwrap_or(NaiveDate::MIN);
+    new_albums(albums, day_before, relevance)
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::NaiveDate;
@@ -303,6 +331,31 @@ mod tests {
         ];
         let found = new_albums(&albums, today(), &Relevance::music_default());
         assert_eq!(ids(&found), ["after", "announced"]);
+    }
+
+    #[test]
+    fn recent_albums_reach_back_ninety_days_with_the_follows_types() {
+        let albums = [
+            album("too-old", ReleaseType::Album, &[], Some((2026, 8, 3))),
+            album("first-day", ReleaseType::Album, &[], Some((2026, 8, 4))),
+            album("ep", ReleaseType::Ep, &[], Some((2026, 10, 1))),
+            album(
+                "live",
+                ReleaseType::Album,
+                &[SecondaryType::Live],
+                Some((2026, 10, 2)),
+            ),
+            album("single", ReleaseType::Single, &[], Some((2026, 10, 3))),
+            album("announced", ReleaseType::Album, &[], Some((2027, 3, 1))),
+            album("undated", ReleaseType::Album, &[], None),
+        ];
+        let found = recent_albums(&albums, today(), &Relevance::music_default());
+        assert_eq!(ids(&found), ["first-day", "ep", "announced"]);
+        // Everything the follow asks for is shown, whatever its date.
+        let followed = today() - TimeDelta::days(30);
+        for new in new_albums(&albums, followed, &Relevance::music_default()) {
+            assert!(found.contains(&new), "{}", new.item.id);
+        }
     }
 
     #[test]

@@ -14,7 +14,8 @@
       "on_services": "Bei deinen Streaming-Diensten",
       "top_rated": "Bestbewertet",
       "fresh_releases": "Neuerscheinungen",
-      "charts": "Charts",
+      "charts": "Top-Alben",
+      "chartsIn": "Top-Alben – {{country}}",
       "top_podcasts": "Top-Podcasts"
     },
     "listEmpty": "Gerade ist nichts in dieser Liste.",
@@ -122,9 +123,10 @@
     "byGenre": "Nach Genre",
     "onTheAir": "Neue Folgen diese Woche",
     "outSoon": "Erscheint bald",
-    "followedArtists": "Von Künstlern, denen du folgst",
-    "artist": "Künstler",
-    "noFollowedArtists": "Folge einem Künstler auf seiner Seite, dann erscheinen seine Alben hier.",
+    "newFromArtists": "Neu von deinen Künstlern",
+    "nothingNew": "In den letzten drei Monaten kam nichts Neues von deinen Künstlern. Ihre nächsten Veröffentlichungen erscheinen hier.",
+    "yourArtists": "Deine Künstler",
+    "noFollowedArtists": "Folge Künstlern auf ihrer Seite, dann erscheinen sie hier – mit allem, was neu von ihnen kommt.",
     "dateUnknown": "Datum steht noch nicht fest",
     "credit": {
       "genres": "Genres von {{source}} (CC BY-NC-SA)",

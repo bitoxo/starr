@@ -14,7 +14,8 @@
       "on_services": "On your services",
       "top_rated": "Top rated",
       "fresh_releases": "Fresh releases",
-      "charts": "Charts",
+      "charts": "Top albums",
+      "chartsIn": "Top albums – {{country}}",
       "top_podcasts": "Top podcasts"
     },
     "listEmpty": "Nothing in this list right now.",
@@ -122,9 +123,10 @@
     "byGenre": "By genre",
     "onTheAir": "New episodes this week",
     "outSoon": "Out soon",
-    "followedArtists": "From artists you follow",
-    "artist": "Artist",
-    "noFollowedArtists": "Follow an artist from their page, and their albums show up here.",
+    "newFromArtists": "New from your artists",
+    "nothingNew": "Nothing new from your artists in the last three months. Their next releases show up here.",
+    "yourArtists": "Your artists",
+    "noFollowedArtists": "Follow artists from their page, and they show up here with what’s new from them.",
     "dateUnknown": "Date to be announced",
     "credit": {
       "genres": "Genres from {{source}} (CC BY-NC-SA)",

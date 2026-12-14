@@ -13,7 +13,7 @@ import { Link } from 'react-router'
 import { z } from 'zod'
 
 import type { DiscoverCategory, DiscoverList, TitleCard } from '@/api/discover'
-import { listKey, useDiscoverList } from '@/api/discover'
+import { useDiscoverList } from '@/api/discover'
 import { isSquare } from '@/api/categories'
 import { CategoryDot } from '@/components/CategoryDot'
 import { DatedCard } from '@/components/DatedCard'
@@ -23,6 +23,7 @@ import { PreviewCard } from '@/components/PreviewCard'
 import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
 import { datedWidth, type LaneSource, listSource } from '@/lib/laneSource'
+import { useListName } from '@/lib/listName'
 import { isKeyboardFocus } from '@/lib/media'
 import { usePreview } from '@/lib/preview'
 import { scrollBehavior } from '@/lib/motion'
@@ -383,7 +384,7 @@ function ListTabs({
   panel: string
   onChoose: (list: DiscoverList) => void
 }) {
-  const { t } = useTranslation('member')
+  const name = useListName(category)
   const row = useRef<HTMLDivElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const [edges, setEdges] = useState(edgesOf(null))
@@ -452,7 +453,7 @@ function ListTabs({
                 : 'hover:bg-night-1',
             )}
           >
-            {t(listKey(category, l))}
+            {name(l)}
           </button>
         ))}
       </div>
@@ -528,6 +529,7 @@ export function Swimlane({
   // A list can vanish after a refetch (e.g. providers removed): fall back to the first.
   const list = category.lists.includes(chosen) ? chosen : first
   const name = t(`categories.${category.category}`)
+  const listName = useListName(category.category)
   const headingId = `lane-${category.category}`
   const panelId = `lane-${category.category}-panel`
 
@@ -553,7 +555,7 @@ export function Swimlane({
           to={`/discover/${category.category}/${list}`}
           lane={t('discover.laneLabel', {
             category: name,
-            list: t(listKey(category.category, list)),
+            list: listName(list),
           })}
           className="ml-auto"
         />
@@ -569,7 +571,7 @@ export function Swimlane({
           category={category.category}
           label={t('discover.laneLabel', {
             category: name,
-            list: t(listKey(category.category, list)),
+            list: listName(list),
           })}
           list={list}
           square={isSquare(category.kind)}

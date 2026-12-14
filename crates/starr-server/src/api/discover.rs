@@ -219,6 +219,11 @@ pub struct TitleCard {
 pub struct TitlePage {
     items: Vec<TitleCard>,
     next: Option<u32>,
+    /// Music's charts: the country they are of (ISO 3166-1 alpha-2, e.g.
+    /// `CH`), the one the server's internet connection is in; absent when
+    /// unknown and on every other list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    country: Option<String>,
 }
 
 /// One page of search results; `next` is the page to ask for next, absent
@@ -931,7 +936,7 @@ fn offered_release_types(category: Category, relevance: &Relevance) -> Vec<Relea
 #[utoipa::path(get, path = "/api/v1/discover/{category}/{list}", tag = "discover",
     params(
         ("category" = String, Path, description = "Category (`movies`, `series`, `music`)"),
-        ("list" = String, Path, description = "A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`; with Deezer as a music catalog `charts` (read live, one page, no filters; empty while Deezer fails). Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air`"),
+        ("list" = String, Path, description = "A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`; with Deezer as a music catalog `charts` (read live, one page, no filters; empty while Deezer fails; `country` names the country they are of). Music's `from_your_artists`: the newest albums of the member's followed artists (one page, no filters, read from what the worker kept; no catalog is asked). Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air`"),
         ListParams,
     ),
     responses(
@@ -954,6 +959,14 @@ pub async fn discover_list(
     let member_id = session.subject.id;
     let browsable = browsable(&state, member_id, category).await?;
     let kind = lane_kind(category).ok_or(ApiError::NotFound("discover.unavailable"))?;
+    if list == FROM_YOUR_ARTISTS {
+        if category != Category::Music {
+            return Err(ApiError::NotFound("discover.unknown_list"));
+        }
+        return from_your_artists(&state, member_id, &browsable.relevance, page, &params)
+            .await
+            .map(Json);
+    }
     if list == "charts" {
         let deezer = browsable
             .charts
@@ -998,6 +1011,7 @@ pub async fn discover_list(
     Ok(Json(TitlePage {
         items,
         next: found.next,
+        country: None,
     }))
 }
 
@@ -1025,18 +1039,30 @@ async fn charts(
     let empty = || TitlePage {
         items: Vec::new(),
         next: None,
+        country: None,
     };
     if page > 1 {
         return Ok(empty());
     }
-    let mut entries = match open_catalog(state, deezer).await {
-        Ok(AnyCatalog::Deezer(deezer)) => match deezer.chart_albums().await {
-            Ok(entries) => entries,
-            Err(err) => {
-                tracing::warn!(error = %err, "Deezer's charts are unavailable");
-                return Ok(empty());
+    // The charts follow the country of the asking IP: read which one it is
+    // beside them (one more request, kept nowhere either), so the lane can
+    // say so. Without it the lane has a neutral title.
+    let (mut entries, country) = match open_catalog(state, deezer).await {
+        Ok(AnyCatalog::Deezer(deezer)) => {
+            match tokio::join!(deezer.chart_albums(), deezer.country()) {
+                (Ok(entries), country) => (
+                    entries,
+                    country.unwrap_or_else(|err| {
+                        tracing::debug!(error = %err, "the charts' country is unknown");
+                        None
+                    }),
+                ),
+                (Err(err), _) => {
+                    tracing::warn!(error = %err, "Deezer's charts are unavailable");
+                    return Ok(empty());
+                }
             }
-        },
+        }
         Ok(_) => return Ok(empty()),
         Err(err) => {
             tracing::warn!(error = ?err, "Deezer cannot be opened for its charts");
@@ -1049,7 +1075,97 @@ async fn charts(
     if params.hide_owned {
         items.retain(|c| !matches!(c.status, AvailabilityDto::Available));
     }
-    Ok(TitlePage { items, next: None })
+    Ok(TitlePage {
+        items,
+        next: None,
+        country,
+    })
+}
+
+/// The music lane of the member's followed artists' newest albums.
+const FROM_YOUR_ARTISTS: &str = "from_your_artists";
+
+/// Albums "New from your artists" shows at most.
+const FROM_YOUR_ARTISTS_MAX: usize = 50;
+
+/// "New from your artists" (one page, no filters): the albums of every
+/// artist the member follows first released in the last 90 days or
+/// announced (`follows::recent_albums`), newest first, of the release
+/// types a follow asks for (`relevance`, read now, so a narrower choice
+/// applies at once), each with its status. Read from what the worker kept
+/// when it last read the artists (`follows.record` right after following,
+/// `follows.check` daily): no catalog is asked while the page loads.
+async fn from_your_artists(
+    state: &AppState,
+    member_id: i64,
+    relevance: &Relevance,
+    page: u32,
+    params: &ListParams,
+) -> Result<TitlePage, ApiError> {
+    if params.provider.is_some() {
+        return Err(ApiError::Validation("validation.provider"));
+    }
+    if params.genre.is_some() {
+        return Err(ApiError::Validation("validation.genre"));
+    }
+    if params.sort.is_some() {
+        return Err(ApiError::Validation("validation.sort"));
+    }
+    if page > 1 {
+        return Ok(TitlePage {
+            items: Vec::new(),
+            next: None,
+            country: None,
+        });
+    }
+    let since = starr_core::follows::recent_since(state.clock.now().date_naive());
+    let entries: Vec<CatalogEntry> = state
+        .db
+        .followed_releases(member_id, since)
+        .await?
+        .into_iter()
+        .filter(|r| relevance.admits_album(r.primary_type, &r.secondary_types))
+        .take(FROM_YOUR_ARTISTS_MAX)
+        .map(release_entry)
+        .collect();
+    let mut items = cards(state, member_id, entries, &GenreNames::default()).await?;
+    if params.hide_owned {
+        items.retain(|c| !matches!(c.status, AvailabilityDto::Available));
+    }
+    Ok(TitlePage {
+        items,
+        next: None,
+        country: None,
+    })
+}
+
+/// A kept release as the album entry its card is made of.
+fn release_entry(release: starr_db::artist_releases::ArtistRelease) -> CatalogEntry {
+    CatalogEntry {
+        item: CatalogRef {
+            kind: MediaKind::Album,
+            id: release.release_group.hyphenated().to_string(),
+        },
+        original_title: release.title.clone(),
+        title: release.title,
+        original_language: String::new(),
+        overview: String::new(),
+        release_date: Some(release.release_date),
+        poster: release.poster,
+        backdrop: None,
+        genre_ids: Vec::new(),
+        rating: None,
+        vote_count: 0,
+        album: Some(starr_core::catalog::AlbumFacts {
+            artist_credit: release.artist_credit,
+            primary_type: release.primary_type,
+            secondary_types: release.secondary_types,
+            ..starr_core::catalog::AlbumFacts::default()
+        }),
+        scene: None,
+        podcast: None,
+        label: None,
+    }
 }
 
 /// Map the charts' albums still under their Deezer id in the background
