@@ -1,14 +1,26 @@
-import { PlayIcon, ExternalLinkIcon } from 'lucide-react'
+import { CheckIcon, ExternalLinkIcon, PlayIcon, PlusIcon } from 'lucide-react'
 import { Dialog as DialogPrimitive, Tabs as TabsPrimitive } from 'radix-ui'
 import { type ReactNode, type Ref, useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import type { CategoryName } from '@/api/categories'
-import { type TitleRef, useMyRequests, useWithdrawRequest } from '@/api/discover'
+import {
+  type TitleRef,
+  useDiscoverCategories,
+  useMyRequests,
+  useWithdrawRequest,
+} from '@/api/discover'
 import type { UnitJourney } from '@/components/StatusJourney'
 import { useApiErrorMessage } from '@/api/errors'
-import { followCutoff, followOf, useFollow, useFollows, useUnfollow } from '@/api/follows'
+import {
+  followCutoff,
+  followOf,
+  isPending,
+  useFollow,
+  useFollows,
+  useUnfollow,
+} from '@/api/follows'
 import type { components } from '@/api/schema'
 import { CategoryDot } from '@/components/CategoryDot'
 import { StateChip } from '@/components/StateChip'
@@ -18,13 +30,14 @@ import { Switch } from '@/components/ui/switch'
 import { withdrawables } from '@/lib/detail'
 import { focusElement } from '@/lib/returnFocus'
 import { formatDay, formatNumber } from '@/lib/format'
+import { followBrings } from '@/lib/follows'
 import { serviceName } from '@/lib/services'
 import type { StateView } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
 /*
  * Building blocks the four detail views share (A7): the header, the tabs, the request card with its
- * inline journey, the one follow switch, fact lists and the selection bar.
+ * inline journey, the follow controls, fact lists and the selection bar.
  */
 
 type OpenInLink = components['schemas']['OpenInLink']
@@ -459,7 +472,55 @@ export function TrailerLink({ url }: { url: string }) {
 }
 
 /**
- * The one follow control: a switch for a series' new seasons or an artist's or label's new albums.
+ * Following an artist, as in a streaming app: one tap and the button says "Following" at once
+ * (the server stores the follow and reads the artist later), the same button unfollows, and only a
+ * failure speaks up. What following brings ("New albums and EPs", from the admin's release types)
+ * stands beside it, short, and is the button's description.
+ */
+export function FollowButton({ titleRef, name }: { titleRef: TitleRef; name: string }) {
+  const { t } = useTranslation('member')
+  const follows = useFollows()
+  const follow = useFollow()
+  const unfollow = useUnfollow()
+  const errorMessage = useApiErrorMessage()
+  const categories = useDiscoverCategories()
+  const id = useId()
+  const current = followOf(follows.data, titleRef)
+  const types = categories.data?.find((c) => c.category === 'music')?.releaseTypes
+  const brings = types ? followBrings(types, t) : null
+  const onError = (error: unknown) => toast.error(errorMessage(error))
+  // A tap while the last one is still on its way waits for it: a follow shown before the server
+  // answered has no id to end yet.
+  const busy = follow.isPending || unfollow.isPending || (current && isPending(current))
+  const toggle = () => {
+    if (busy) return
+    if (current) unfollow.mutate(current.id, { onError })
+    else follow.mutate({ ref: titleRef, name }, { onError })
+  }
+  return (
+    <div data-follow className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-2">
+      <Button
+        size="sm"
+        className={cn(current && 'border-text-3')}
+        aria-describedby={brings ? `${id}-brings` : undefined}
+        aria-busy={busy || undefined}
+        disabled={follows.isPending}
+        onClick={toggle}
+      >
+        {current ? <CheckIcon aria-hidden /> : <PlusIcon aria-hidden />}
+        {current ? t('follows.following') : t('follows.follow')}
+      </Button>
+      {brings && (
+        <span id={`${id}-brings`} className="text-sm text-text-3">
+          {brings}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The follow switch of a series (new seasons) or a label (new albums), with what it does.
  * `ended` softens it: hidden for an ended series nobody follows, a note when followed.
  */
 export function FollowSwitch({
@@ -478,8 +539,7 @@ export function FollowSwitch({
   const errorMessage = useApiErrorMessage()
   const id = useId()
   const current = followOf(follows.data, titleRef)
-  const context =
-    titleRef.kind === 'artist' || titleRef.kind === 'label' ? titleRef.kind : undefined
+  const context = titleRef.kind === 'label' ? titleRef.kind : undefined
   if (ended && !current) return null
   const busy = follow.isPending || unfollow.isPending || follows.isPending
   const onError = (error: unknown) => toast.error(errorMessage(error))
@@ -488,7 +548,7 @@ export function FollowSwitch({
     if (!current) return t('follows.followHint', { context })
     if (current.knownThrough != null) {
       return t('follows.followingHint', {
-        context: context ?? 'artist',
+        context: 'label',
         date: formatDay(current.knownThrough),
         count: current.weeklyCap ?? undefined,
       })
@@ -517,10 +577,13 @@ export function FollowSwitch({
           disabled={busy}
           onCheckedChange={(on) =>
             on
-              ? follow.mutate(titleRef, {
-                  onSuccess: () => toast(t('follows.followed', { title })),
-                  onError,
-                })
+              ? follow.mutate(
+                  { ref: titleRef, name: context ? title : undefined },
+                  {
+                    onSuccess: () => toast(t('follows.followed', { title })),
+                    onError,
+                  },
+                )
               : current &&
                 unfollow.mutate(current.id, {
                   onSuccess: () => toast(t('follows.unfollowed', { title })),

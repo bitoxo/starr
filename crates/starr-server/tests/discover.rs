@@ -92,6 +92,8 @@ async fn only_entitled_categories_appear_and_need_a_relevance() {
     let res = s.as_member(&lena, get("/api/v1/discover")).await;
     assert_eq!(res.body[0]["discoverReady"], true);
     assert_eq!(res.body[0]["requestable"], true);
+    // Release types are music's.
+    assert_eq!(res.body[0]["releaseTypes"], json!([]));
     // "On your services" needs providers, which this relevance has none of.
     assert_eq!(
         res.body[0]["lists"],

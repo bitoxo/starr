@@ -565,20 +565,29 @@
   },
   "follows": {
     "followTitle": "Neuen Staffeln folgen",
-    "followTitle_artist": "Neuen Alben folgen",
     "followTitle_label": "Neuen Alben dieses Labels folgen",
     "followHint": "Starr fragt jede neue Staffel in deinem Namen an, sobald sie einen Sendetermin hat. Jetzt wird nichts angefragt.",
-    "followHint_artist": "Starr fragt jede neue Veröffentlichung dieses Künstlers in deinem Namen an, sobald sie ein Erscheinungsdatum hat. Welche Arten zählen (Alben, EPs …), legt dein Admin für Musik fest. Jetzt wird nichts angefragt.",
     "followHint_label": "Starr fragt jedes neue Album dieses Labels in deinem Namen an, sobald es ein Erscheinungsdatum hat, bis zu einem Wochenlimit, das dein Admin festlegt. Wiederveröffentlichungen, Compilations, Live- und Remix-Alben zählen nicht. Jetzt wird nichts angefragt.",
     "followingTitle": "Du folgst dieser Serie",
-    "followingTitle_artist": "Du folgst diesem Künstler",
     "followingTitle_label": "Du folgst diesem Label",
     "followingHint": "Staffeln nach Staffel {{season}} werden in deinem Namen angefragt, sobald sie einen Sendetermin haben.",
-    "followingHint_artist": "Veröffentlichungen nach dem {{date}} werden in deinem Namen angefragt, sobald sie ein Erscheinungsdatum haben.",
     "followingHint_label_one": "Neue Alben nach dem {{date}} werden in deinem Namen angefragt, bis zu {{count}} pro Woche.",
     "followingHint_label_other": "Neue Alben nach dem {{date}} werden in deinem Namen angefragt, bis zu {{count}} pro Woche.",
     "followingHintAll": "Jede Staffel wird in deinem Namen angefragt, sobald sie einen Sendetermin hat.",
     "follow": "Folgen",
+    "following": "Folge ich",
+    "brings": {
+      "line": "Neue {{types}}",
+      "and": "{{rest}} und {{last}}",
+      "every": "Alle neuen Veröffentlichungen",
+      "types": {
+        "album": "Alben",
+        "ep": "EPs",
+        "single": "Singles",
+        "broadcast": "Sendungen",
+        "other": "sonstige Veröffentlichungen"
+      }
+    },
     "unfollow": "Nicht mehr folgen",
     "followed": "Du folgst jetzt {{title}}.",
     "unfollowed": "Du folgst {{title}} nicht mehr.",

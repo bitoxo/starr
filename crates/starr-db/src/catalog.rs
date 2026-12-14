@@ -839,6 +839,54 @@ impl Database {
         }
     }
 
+    /// The item of `kind` with natural key `id`, or a new one under
+    /// `title` without metadata (nothing read from a catalog yet:
+    /// `metadata_fetched_at` stays empty until [`Self::upsert_catalog_item`]
+    /// records it). Refused with [`DbError::InvalidData`] for a key that
+    /// does not fit `kind`, and for seasons and albums (they need a
+    /// parent).
+    pub async fn ensure_catalog_item(
+        &self,
+        kind: MediaKind,
+        id: &ExternalId,
+        title: &str,
+        now: DateTime<Utc>,
+    ) -> Result<CatalogItem, DbError> {
+        let kind = ItemKind::from(kind);
+        let keys = Keys::from_ids(kind, std::slice::from_ref(id));
+        if keys.0.is_empty() || matches!(kind, ItemKind::Season | ItemKind::Album) {
+            return Err(DbError::InvalidData(format!(
+                "no {} can be stored by this key",
+                kind.as_str()
+            )));
+        }
+        let mut tx = self.begin_write().await?;
+        let id = if let Some(id) = find_by_keys(&mut tx, kind, &keys).await? {
+            id
+        } else {
+            let (id,): (i64,) = sqlx::query_as(
+                "INSERT INTO catalog_item (kind, tmdb_id, tvdb_id, imdb_id, title, created_at,
+                     updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            )
+            .bind(kind.as_str())
+            .bind(keys.tmdb_column())
+            .bind(keys.tvdb_column())
+            .bind(keys.imdb_column())
+            .bind(title)
+            .bind(ts(now))
+            .bind(ts(now))
+            .fetch_one(&mut *tx)
+            .await?;
+            write_keys(&mut tx, id, &keys).await?;
+            id
+        };
+        tx.commit().await?;
+        self.get_catalog_item(id)
+            .await?
+            .ok_or_else(|| DbError::InvalidData("catalog item vanished after insert".to_owned()))
+    }
+
     /// Record (or re-confirm) that service instance `instance_id` calls
     /// item `item_id` by `remote_id`.
     pub async fn confirm_external_ref(

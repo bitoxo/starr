@@ -79,6 +79,10 @@ use crate::catalog::{CatalogOpenError, Discography, DiscographyRead};
 use crate::handlers::SystemJobs;
 use crate::{JobContext, JobError};
 
+mod record;
+
+pub(crate) use record::{has_work as record_has_work, record};
+
 const CHECK: Actor<'static> = Actor {
     trigger: EventTrigger::System,
     name: JobKind::FollowsCheck.name(),

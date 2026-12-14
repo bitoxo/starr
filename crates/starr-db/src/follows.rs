@@ -94,6 +94,16 @@ pub struct FollowRecord {
     pub capped_scenes: Option<u32>,
 }
 
+/// A followed artist or label not read from a catalog yet
+/// ([`Database::unrecorded_follows`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unrecorded {
+    pub catalog_item_id: i64,
+    /// [`ItemKind::Artist`] or [`ItemKind::Label`].
+    pub kind: ItemKind,
+    pub mbid: Uuid,
+}
+
 /// What undoing an unfollow found ([`Database::restore_follow`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Restored {
@@ -507,6 +517,53 @@ impl Database {
         .fetch_optional(self.pool())
         .await?;
         Ok(row.is_some())
+    }
+
+    /// The artists and labels someone follows that were never read from
+    /// a catalog (stored by the follow alone, [`Database::ensure_catalog_item`]),
+    /// oldest first: what `follows.record` records. Each once, with its
+    /// MBID.
+    pub async fn unrecorded_follows(&self) -> Result<Vec<Unrecorded>, DbError> {
+        let rows: Vec<(i64, String, Option<String>)> = sqlx::query_as(concat!(
+            "SELECT c.id, c.kind, ",
+            key_value!("c.id", "'mb_artist', 'mb_label'"),
+            " FROM catalog_item c
+             WHERE c.id IN (SELECT f.catalog_item_id FROM follow f WHERE f.ended_at IS NULL)
+               AND c.kind IN ('artist', 'label') AND c.metadata_fetched_at IS NULL
+             ORDER BY c.created_at, c.id"
+        ))
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(id, kind, mbid)| {
+                Some(Unrecorded {
+                    catalog_item_id: id,
+                    kind: ItemKind::parse(&kind).ok()?,
+                    mbid: Uuid::parse_str(&mbid?).ok()?,
+                })
+            })
+            .collect())
+    }
+
+    /// The catalog does not know followed title `catalog_item_id` (it
+    /// answered "not found"): note it as read, under the name it was
+    /// stored with, so `follows.record` does not ask again. Only for an
+    /// item never read; false otherwise.
+    pub async fn note_unknown_title(
+        &self,
+        catalog_item_id: i64,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        let res = sqlx::query(
+            "UPDATE catalog_item SET metadata_fetched_at = ?1, updated_at = ?1
+             WHERE id = ?2 AND metadata_fetched_at IS NULL AND metadata IS NULL",
+        )
+        .bind(ts(now))
+        .bind(catalog_item_id)
+        .execute(self.pool())
+        .await?;
+        Ok(res.rows_affected() == 1)
     }
 
     /// The release groups of every album the member has asked for, in any

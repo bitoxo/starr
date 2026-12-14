@@ -32,6 +32,7 @@ const MOVIES: DiscoverCategory = {
   providers: [{ id: 8, name: 'Netflix' }],
   genres: [{ id: '18', name: 'Drama' }],
   attributions: [],
+  releaseTypes: [],
 }
 
 const MUSIC: DiscoverCategory = {

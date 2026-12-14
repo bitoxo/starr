@@ -50,6 +50,7 @@ const MOVIES: DiscoverCategory = {
   attributions: [
     { data: 'watch_providers', source: 'JustWatch', url: 'https://www.justwatch.com' },
   ],
+  releaseTypes: [],
 }
 
 const SERIES: DiscoverCategory = {
@@ -77,6 +78,7 @@ const MUSIC: DiscoverCategory = {
       url: 'https://creativecommons.org/licenses/by-nc-sa/3.0/',
     },
   ],
+  releaseTypes: ['album', 'ep'],
 }
 
 type Opts = { params?: { path?: { list?: string }; query?: Record<string, unknown> } }

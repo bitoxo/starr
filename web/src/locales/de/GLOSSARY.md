@@ -46,7 +46,7 @@ change to this table in the same pull request.
 | scene                                   | Szene                                      |                                                                                                               |
 | performer                               | Darsteller                                 | StashDB performers in the private category; „Darsteller“ also in the plural                                   |
 | title (a catalog item)                  | Titel                                      |                                                                                                               |
-| follow / following                      | folgen / Gefolgt                           | „Du folgst dieser Serie“                                                                                      |
+| follow / following                      | folgen / Gefolgt                           | „Du folgst dieser Serie“; the artist button: „Folgen“ / „Folge ich“                                           |
 | approve / approval                      | freigeben / Freigabe                       | „Wartet auf Freigabe“, „Automatisch freigegeben“                                                              |
 | decline, reject                         | ablehnen                                   |                                                                                                               |
 | withdraw (by the member)                | zurückziehen                               | also for revoking an invitation                                                                               |

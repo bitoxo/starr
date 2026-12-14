@@ -21,6 +21,7 @@ const category = (name: 'movies' | 'series' | 'music'): DiscoverCategory => ({
   providers: [],
   genres: [],
   attributions: [],
+  releaseTypes: [],
 })
 
 const card = (kind: TitleCard['kind'], id: string, title: string, year: number): TitleCard => ({

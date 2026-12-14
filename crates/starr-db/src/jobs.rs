@@ -152,6 +152,17 @@ impl Database {
         row.map(claimed_from_row).transpose()
     }
 
+    /// Whether a job with `unique_key` is queued (pending, waiting for a
+    /// retry, or running).
+    pub async fn job_queued(&self, unique_key: &str) -> Result<bool, DbError> {
+        let (found,): (bool,) =
+            sqlx::query_as("SELECT EXISTS (SELECT 1 FROM job WHERE unique_key = ?)")
+                .bind(unique_key)
+                .fetch_one(self.pool())
+                .await?;
+        Ok(found)
+    }
+
     /// Whether [`Database::claim_job`] would find a job right now. A cheap
     /// read for a worker in another process than the enqueuer, which cannot
     /// be woken in memory (split mode).

@@ -49,6 +49,7 @@ const JOB_KINDS = {
   'acquisitions.sync': 'acquisitionsSync',
   'notifications.deliver': 'notificationsDeliver',
   'follows.check': 'followsCheck',
+  'follows.record': 'followsRecord',
   'accounts.scan': 'accountsScan',
   'accounts.reconcile': 'accountsReconcile',
   'accounts.password': 'accountsPassword',
