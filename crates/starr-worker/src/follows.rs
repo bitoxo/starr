@@ -52,8 +52,10 @@
 //! Each follow is its own unit: a member who lost the entitlement or was
 //! suspended is skipped and keeps the cutoff (their seasons and albums
 //! come once they may request again), a catalog failure fails only that
-//! follow and its next check tries again. Every follow looked at is noted
-//! as checked, whatever came of it. The report says "checked n follows, m
+//! follow and its next check tries again: the next hourly run for a
+//! follow never checked yet whose catalog could not be read (unreachable
+//! or throttled), so a new follow does not wait a day. Every other follow
+//! looked at is noted as checked, whatever came of it. The report says "checked n follows, m
 //! new seasons, a new albums, s new scenes, k requests created, c scenes
 //! and l albums over the weekly cap"; a run without a report is a failure.
 //!
@@ -64,6 +66,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use starr_core::adapters::AdapterError;
 use starr_core::catalog::{
     Catalog, CatalogDetails, CatalogEntry, CatalogRef, Child, ExternalId, MediaKind, Relevance,
 };
@@ -234,6 +237,14 @@ enum Outcome {
         code: &'static str,
         detail: String,
     },
+    /// Failed because the catalog could not be read now (unreachable,
+    /// overloaded or asking to slow down). A follow never checked yet stays
+    /// due, so the next hourly run tries again; a checked one waits for its
+    /// next daily check, as after any failure.
+    Unreachable {
+        code: &'static str,
+        detail: String,
+    },
 }
 
 #[derive(Default)]
@@ -286,9 +297,9 @@ pub(crate) async fn check(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report,
         ..Tally::default()
     };
     // Follows started while the run goes (a member following one artist
-    // after another) are checked by it too, not an hour later: every
-    // follow looked at is noted as checked, so the next read lists only
-    // those, each once.
+    // after another) are checked by it too, not an hour later. Each follow
+    // once per run: one left due (its catalog unreachable) waits for the
+    // next run.
     let mut seen = BTreeSet::new();
     let mut checked = 0;
     loop {
@@ -359,6 +370,13 @@ async fn check_all(
                 tally.skipped += 1;
                 noted(&ctx.db, follow, tally.started).await;
                 (ItemOutcome::Skipped, Some(code), detail)
+            }
+            Outcome::Unreachable { code, detail } => {
+                tally.failed += 1;
+                if follow.checked_at.is_some() {
+                    noted(&ctx.db, follow, tally.started).await;
+                }
+                (ItemOutcome::Failed, Some(code), detail)
             }
             Outcome::Failed { code, detail } => {
                 tally.failed += 1;
@@ -757,7 +775,7 @@ async fn request_album(
     // stays new and is tried again on the next check.
     let artist = match label_artist(ctx, jobs, ready, artist, now).await? {
         Ok(artist) => artist,
-        Err(Outcome::Failed { code, detail }) => {
+        Err(Outcome::Failed { code, detail } | Outcome::Unreachable { code, detail }) => {
             tracing::warn!(
                 follow = follow.id,
                 code,
@@ -1144,7 +1162,7 @@ async fn read_title(
         Ok(catalog) => catalog,
         Err(CatalogOpenError::Db(err)) => return Err(err.into()),
         Err(CatalogOpenError::Unavailable { code, detail }) => {
-            return Ok(Err(Outcome::Failed { code, detail }));
+            return Ok(Err(Outcome::Unreachable { code, detail }));
         }
         Err(other) => {
             return Ok(Err(Outcome::Failed {
@@ -1187,9 +1205,14 @@ async fn read_title(
         result = read => result,
         () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
     };
-    Ok(details.map_err(|err| Outcome::Failed {
-        code: err.code(),
-        detail: err.to_string(),
+    Ok(details.map_err(|err| {
+        let (code, detail) = (err.code(), err.to_string());
+        match err {
+            AdapterError::Transient(_) | AdapterError::Throttled { .. } => {
+                Outcome::Unreachable { code, detail }
+            }
+            _ => Outcome::Failed { code, detail },
+        }
     }))
 }
 

@@ -313,9 +313,6 @@
     "requestAlbums_one": "Request {{count}} album",
     "requestAlbums_other": "Request {{count}} albums",
     "chooseHint": "Tick the albums you want; Starr gets exactly those.",
-    "follow": "Also get new albums when they come out",
-    "followHint": "Starr asks for each new release of this artist in your name once it has a release date.",
-    "followedAnyway": "You follow this artist now: Starr asks for each new release in your name once it has a release date.",
     "select": "Choose {{title}}",
     "thisAlbum": "this album",
     "isAvailable": "This is ready to listen to.",
@@ -596,9 +593,9 @@
     "follow": "Follow",
     "following": "Following",
     "brings": {
-      "line": "New {{types}}",
+      "line": "New {{types}}, including the last 30 days",
       "and": "{{rest}} and {{last}}",
-      "every": "Every new release",
+      "every": "Every new release, including the last 30 days",
       "types": {
         "album": "albums",
         "ep": "EPs",

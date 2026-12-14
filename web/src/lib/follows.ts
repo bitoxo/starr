@@ -7,7 +7,8 @@ const ORDER: readonly ReleaseType[] = ['album', 'ep', 'single', 'broadcast', 'ot
 
 /**
  * What following an artist brings, from the release types the admin offers for music: "New albums
- * and EPs", "New albums, EPs and singles", "Every new release" when every type counts; `null`
+ * and EPs, including the last 30 days" (a new follow also asks for those), "Every new
+ * release, …" when every type counts; `null`
  * without any (music not browsable).
  */
 export function followBrings(types: readonly ReleaseType[], t: TFunction<'member'>): string | null {

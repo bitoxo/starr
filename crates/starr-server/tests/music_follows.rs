@@ -1915,3 +1915,39 @@ async fn following_again_starts_thirty_days_back_and_skips_what_was_asked_for() 
     s.m.env.drain().await;
     assert_eq!(s.requests(&s.m.mia).await.len(), 1);
 }
+
+/// A new follow whose immediate first check cannot read the catalog stays
+/// due: the next hourly check asks for its recent albums once `MusicBrainz`
+/// answers again, not a day later.
+#[tokio::test]
+async fn a_first_check_while_the_catalog_is_down_is_tried_again_by_the_next_run() {
+    let s = setup_at_wall_clock().await;
+    outage(&s).await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    s.m.env.drain().await;
+    let (_, _, report) = s.last_run("follows.check").await;
+    let report: Value = serde_json::from_str(&report.unwrap()).unwrap();
+    assert_eq!(report["failed"], 1, "{report}");
+    let (checked,): (Option<String>,) = sqlx::query_as("SELECT checked_at FROM follow")
+        .fetch_one(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(checked, None, "still due");
+
+    // MusicBrainz answers again; the next hourly run asks for the album.
+    s.m.mb.reset().await;
+    Mock::given(path(format!("/ws/2/artist/{RADIOHEAD}")))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string(fixture("ws2/artist_radiohead.json")),
+        )
+        .mount(&s.m.mb)
+        .await;
+    s.discography(&[album_on(MOON_SHAPED_POOL, "Twenty days", &days_ago(20))])
+        .await;
+    // The pause the 503s asked for (a couple of seconds) is over.
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["requests_created"], 1, "{report}");
+    let mia = s.requests(&s.m.mia).await;
+    assert_eq!(album_ids(&mia[0]), [MOON_SHAPED_POOL]);
+}

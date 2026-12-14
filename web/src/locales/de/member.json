@@ -313,9 +313,6 @@
     "requestAlbums_one": "{{count}} Album anfragen",
     "requestAlbums_other": "{{count}} Alben anfragen",
     "chooseHint": "Hak die Alben an, die du willst; Starr besorgt genau diese.",
-    "follow": "Auch neue Alben holen, wenn sie erscheinen",
-    "followHint": "Starr fragt jede neue Veröffentlichung dieses Künstlers in deinem Namen an, sobald sie ein Erscheinungsdatum hat.",
-    "followedAnyway": "Du folgst diesem Künstler jetzt: Starr fragt jede neue Veröffentlichung in deinem Namen an, sobald sie ein Erscheinungsdatum hat.",
     "select": "{{title}} auswählen",
     "thisAlbum": "dieses Album",
     "isAvailable": "Das ist bereit zum Anhören.",
@@ -596,9 +593,9 @@
     "follow": "Folgen",
     "following": "Folge ich",
     "brings": {
-      "line": "Neue {{types}}",
+      "line": "Neue {{types}} – auch aus den letzten 30 Tagen",
       "and": "{{rest}} und {{last}}",
-      "every": "Alle neuen Veröffentlichungen",
+      "every": "Alle neuen Veröffentlichungen – auch aus den letzten 30 Tagen",
       "types": {
         "album": "Alben",
         "ep": "EPs",
