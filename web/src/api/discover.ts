@@ -110,11 +110,19 @@ export function useDiscoverList(
   category: string,
   list: PageList,
   params: ListParams = {},
-  { enabled = true }: { enabled?: boolean } = {},
+  {
+    enabled = true,
+    refetchInterval,
+  }: {
+    enabled?: boolean
+    /** Ask again after this many milliseconds (per the last answer), or not (`false`). */
+    refetchInterval?: (query: { state: { data?: { pages: TitlePage[] } } }) => number | false
+  } = {},
 ) {
   return useInfiniteQuery({
     queryKey: [...DISCOVER, 'list', category, list, params],
     enabled,
+    refetchInterval,
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET('/api/v1/discover/{category}/{list}', {

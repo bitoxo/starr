@@ -89,7 +89,12 @@ type Opts = { params?: { path?: { list?: string }; query?: Record<string, unknow
 function serve(
   categories: DiscoverCategory[],
   lists: Record<string, TitleCard[] | 'fail'> = {},
-  { hero = HERO, follows = [] as unknown[], country = undefined as string | undefined } = {},
+  {
+    hero = HERO,
+    follows = [] as unknown[],
+    country = undefined as string | undefined,
+    catchingUp = false,
+  } = {},
 ) {
   api.GET.mockImplementation((path: string, opts?: Opts) => {
     if (path === '/api/v1/discover') return Promise.resolve(ok(categories))
@@ -101,7 +106,12 @@ function serve(
       const found = lists[list] ?? [card(900 + list.length)]
       if (found === 'fail') return Promise.resolve(fail('catalog.unavailable', 503))
       return Promise.resolve(
-        ok({ items: found, next: null, ...(list === 'charts' && country ? { country } : {}) }),
+        ok({
+          items: found,
+          next: null,
+          ...(list === 'charts' && country ? { country } : {}),
+          ...(list === 'from_your_artists' && catchingUp ? { catchingUp } : {}),
+        }),
       )
     }
     return Promise.resolve(ok([]))
@@ -516,6 +526,31 @@ describe('Category page (/discover/:category)', () => {
         ),
       ).toBeTruthy()
       expect(screen.getByRole('list', { name: 'Music: Your artists' })).toBeTruthy()
+    })
+
+    it('says it is catching up while followed artists are not read yet', async () => {
+      serve([MUSIC], { from_your_artists: [] }, { follows, catchingUp: true })
+      renderAt('/discover/music')
+      expect(
+        await screen.findByText(
+          'Catching up on your artists … Their recent releases show up here soon.',
+        ),
+      ).toBeTruthy()
+      expect(screen.queryByText(/Nothing new from your artists/)).toBeNull()
+    })
+
+    it('shows the albums it has while still catching up', async () => {
+      serve(
+        [MUSIC],
+        { from_your_artists: [card(7, { kind: 'album', title: 'Kept' })] },
+        {
+          follows,
+          catchingUp: true,
+        },
+      )
+      renderAt('/discover/music')
+      expect(await screen.findByRole('list', { name: 'Music: New from your artists' })).toBeTruthy()
+      expect(screen.queryByText(/Catching up on your artists/)).toBeNull()
     })
 
     it('shows the charts lane after trending, with its "See all"', async () => {

@@ -3,9 +3,11 @@
 //!
 //! The worker writes them whenever it reads a followed artist's
 //! discography anyway (`follows.check` daily, `follows.record` right after
-//! a new follow): the release groups first released on or after a recent
-//! window start, of the release types the follow asks for. Each write
-//! replaces that artist's rows, so the lane reads the database only.
+//! a new follow and for followed artists never read so far): the release
+//! groups first released on or after a recent window start, of the
+//! release types the follow asks for. Each write replaces that artist's
+//! rows and notes the artist as read (`artist_release_read`), so the lane
+//! reads the database only and knows which artists it still waits for.
 //! Only `MusicBrainz` data is stored here. A date known only to the month
 //! or year is stored as its first day, with its precision in `album`.
 
@@ -49,9 +51,10 @@ struct AlbumColumn {
 
 impl Database {
     /// Replace the stored releases of artist `artist_id` (a catalog item)
-    /// with `releases`, read at `now`, and forget every stored release
-    /// first released before `since` (out of every lane) or of an artist
-    /// nobody follows any more.
+    /// with `releases`, read at `now`, noting the artist as read (also
+    /// without any), and forget every stored release first released
+    /// before `since` (out of every lane) and every release and read of
+    /// an artist nobody follows any more.
     pub async fn store_artist_releases(
         &self,
         artist_id: i64,
@@ -67,6 +70,20 @@ impl Database {
         )
         .bind(artist_id)
         .bind(since.format(DATE_FORMAT).to_string())
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "DELETE FROM artist_release_read
+             WHERE artist_id NOT IN (SELECT catalog_item_id FROM follow WHERE ended_at IS NULL)",
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO artist_release_read (artist_id, read_at) VALUES (?1, ?2)
+             ON CONFLICT (artist_id) DO UPDATE SET read_at = excluded.read_at",
+        )
+        .bind(artist_id)
+        .bind(ts(now))
         .execute(&mut *tx)
         .await?;
         for release in releases.iter().filter(|r| r.release_date >= since) {

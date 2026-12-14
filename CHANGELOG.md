@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Fixed
+- "New from your artists" fills right after updating to 0.11 instead of staying empty for up to a day: artists you followed before the update are read in the background, usually right after starting (about 200 per hourly run, so a few dozen take minutes and several hundred a few hours), without waiting for their daily check and without requesting anything. Starr reads them one every two seconds so pages members open meanwhile keep most of the MusicBrainz budget. While some of your artists aren't read yet, the lane says "Catching up on your artists …" (de: „Deine Künstler werden gerade eingelesen …“) instead of "Nothing new from your artists in the last three months". API: `TitlePage` gains `catchingUp` (on `from_your_artists` only). One additive database migration (`artist_release_read`).
+
 ## 0.11.0 — 2026-12-14 · Music like a streaming app
 
 Music for members now works like a streaming app: one tap on "Follow" and it's done, Discover leads with "New from your artists" and "Your artists", artists have their picture everywhere, a request opens its album with its progress, and members no longer read service names or background errors. **Before updating: music now needs a MusicBrainz service** (the public server or your own mirror) under Services; if you run music on Deezer alone, add one right after the update, or members see "Music isn't available right now" until you do. One additive database migration (`artist_release`); some API answers change (see Changed and Fixed).

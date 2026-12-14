@@ -626,6 +626,9 @@ function useFollowedArtists(category: DiscoverCategory) {
   return { follows, artists }
 }
 
+/** How often "New from your artists" asks again while it is catching up on followed artists. */
+const CATCHING_UP_REFETCH = 30_000
+
 /** "New from your artists" (only with follows); a short note while nothing is new. */
 function NewFromArtists({
   category,
@@ -640,13 +643,24 @@ function NewFromArtists({
 }) {
   const { t } = useTranslation('member')
   // Asked only once it is known that there are follows; until then the lane shows placeholders.
-  const query = useDiscoverList(category.category, 'from_your_artists', {}, { enabled: !waiting })
-  const nothing = query.isSuccess && (query.data.pages[0]?.items.length ?? 0) === 0
+  // While some followed artist is not read yet (just followed, or after an update), the lane may
+  // still fill: it says so and asks again now and then instead of claiming nothing is new.
+  const query = useDiscoverList(
+    category.category,
+    'from_your_artists',
+    {},
+    {
+      enabled: !waiting,
+      refetchInterval: (q) => (q.state.data?.pages[0]?.catchingUp ? CATCHING_UP_REFETCH : false),
+    },
+  )
+  const first = query.isSuccess ? query.data.pages[0] : undefined
+  const nothing = first !== undefined && first.items.length === 0
   return (
     <Section id="new-from-artists" title={title}>
       {nothing ? (
         <p className="rounded-card border border-dashed border-line px-5 py-8 text-base text-text-2">
-          {t('category.nothingNew')}
+          {first.catchingUp ? t('category.catchingUp') : t('category.nothingNew')}
         </p>
       ) : (
         <CoverLane {...rest} label={label} look="dated" announce source={listSource(query)} />
