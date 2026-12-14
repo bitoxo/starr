@@ -110,7 +110,7 @@ impl Database {
     ) -> Result<Vec<ArtistRelease>, DbError> {
         // A release group of two followed artists is one card: the row
         // read last (MusicBrainz may have changed its title or date).
-        let rows: Vec<(String, String, String, Option<String>, String)> = sqlx::query_as(
+        let rows: Vec<ReleaseRow> = sqlx::query_as(
             "SELECT release_group, title, release_date, poster_path, album FROM (
                  SELECT r.*,
                         CASE json_extract(r.album, '$.datePrecision')
@@ -133,32 +133,53 @@ impl Database {
         .bind(today.format(DATE_FORMAT).to_string())
         .fetch_all(self.pool())
         .await?;
-        let mut out = Vec::with_capacity(rows.len());
-        for (release_group, title, date, poster, album) in rows {
-            // A row this binary cannot read (a release type a newer
-            // release knows, after a rollback) is left out, not the lane.
-            let parsed = (
-                Uuid::parse_str(&release_group),
-                NaiveDate::parse_from_str(&date, DATE_FORMAT),
-                serde_json::from_str::<AlbumColumn>(&album),
-            );
-            let (Ok(release_group), Ok(release_date), Ok(album)) = parsed else {
-                tracing::warn!(release_group, "an unreadable kept release is left out");
-                continue;
-            };
-            out.push(ArtistRelease {
-                release_group,
-                title,
-                release_date,
-                poster,
-                artist_credit: album.artist_credit,
-                primary_type: album.primary_type,
-                secondary_types: album.secondary_types,
-                date_precision: album.date_precision.unwrap_or_default(),
-            });
-        }
-        Ok(out)
+        Ok(readable(rows))
     }
+
+    /// The stored releases of artist `artist_id` (a catalog item), newest
+    /// first: what an artist page shows while the catalog cannot be read.
+    pub async fn artist_releases(&self, artist_id: i64) -> Result<Vec<ArtistRelease>, DbError> {
+        let rows: Vec<ReleaseRow> = sqlx::query_as(
+            "SELECT release_group, title, release_date, poster_path, album FROM artist_release
+             WHERE artist_id = ?1
+             ORDER BY release_date DESC, title, release_group",
+        )
+        .bind(artist_id)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(readable(rows))
+    }
+}
+
+/// An `artist_release` row: release group, title, date, poster, album.
+type ReleaseRow = (String, String, String, Option<String>, String);
+
+/// The releases of `rows`. A row this binary cannot read (a release type
+/// a newer release knows, after a rollback) is left out, not the rest.
+fn readable(rows: Vec<ReleaseRow>) -> Vec<ArtistRelease> {
+    let mut out = Vec::with_capacity(rows.len());
+    for (release_group, title, date, poster, album) in rows {
+        let parsed = (
+            Uuid::parse_str(&release_group),
+            NaiveDate::parse_from_str(&date, DATE_FORMAT),
+            serde_json::from_str::<AlbumColumn>(&album),
+        );
+        let (Ok(release_group), Ok(release_date), Ok(album)) = parsed else {
+            tracing::warn!(release_group, "an unreadable kept release is left out");
+            continue;
+        };
+        out.push(ArtistRelease {
+            release_group,
+            title,
+            release_date,
+            poster,
+            artist_credit: album.artist_credit,
+            primary_type: album.primary_type,
+            secondary_types: album.secondary_types,
+            date_precision: album.date_precision.unwrap_or_default(),
+        });
+    }
+    out
 }
 
 #[cfg(test)]
@@ -363,6 +384,38 @@ mod tests {
             db.followed_releases(1, since, today()).await.unwrap(),
             Vec::new()
         );
+    }
+
+    /// One artist's kept releases, newest first, whoever follows them.
+    #[tokio::test]
+    async fn an_artists_kept_releases_newest_first() {
+        let db = setup().await;
+        let since = day(2026, 9, 1);
+        let a = artist(&db, "A", true).await;
+        let b = artist(&db, "B", true).await;
+        db.store_artist_releases(
+            a,
+            &[
+                release(1, "Older", day(2026, 10, 1)),
+                release(2, "Newer", day(2027, 1, 1)),
+            ],
+            since,
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+        db.store_artist_releases(b, &[release(3, "B's", day(2026, 11, 1))], since, Utc::now())
+            .await
+            .unwrap();
+        let titles: Vec<String> = db
+            .artist_releases(a)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| r.title)
+            .collect();
+        assert_eq!(titles, ["Newer", "Older"]);
+        assert_eq!(db.artist_releases(999).await.unwrap(), Vec::new());
     }
 
     #[tokio::test]

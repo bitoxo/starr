@@ -1241,7 +1241,9 @@ async fn two_deezer_editions_of_one_release_group_show_once_in_search() {
     );
 }
 
-/// An artist whose URL lookup fails stays unknown: nothing is stored.
+/// An artist whose URL lookup fails stays unknown: nothing is stored, and
+/// Deezer's view offers no follow (a follow needs the artist MBID; the
+/// member opens the artist again once `MusicBrainz` answers).
 #[tokio::test]
 async fn an_artist_stays_unknown_while_musicbrainz_fails() {
     let (m, _deezer, _) = both().await;
@@ -1253,6 +1255,7 @@ async fn an_artist_stays_unknown_while_musicbrainz_fails() {
     let res = m.mia(get("/api/v1/artists/deezer:399")).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     assert_eq!(res.body["musicbrainzMatch"], "unknown");
+    assert_eq!(res.body["requestable"], false);
     assert_eq!(mappings(&m).await.len(), 0);
 }
 

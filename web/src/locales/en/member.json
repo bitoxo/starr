@@ -324,6 +324,7 @@
     "plays_one": "{{plays}} play",
     "plays_other": "{{plays}} plays",
     "noReleases": "Nothing to show for this artist yet.",
+    "storedOnly": "Some details can't be loaded right now, so albums can't be requested here yet.",
     "tracks_one": "{{count}} track",
     "tracks_other": "{{count}} tracks",
     "groups": {
