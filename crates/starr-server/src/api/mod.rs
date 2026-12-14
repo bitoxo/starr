@@ -4,6 +4,7 @@
 mod account_writes;
 mod accounts;
 mod admins;
+mod artist_pictures;
 mod attention;
 mod auth;
 mod catalog;

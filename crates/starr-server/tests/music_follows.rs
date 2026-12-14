@@ -416,6 +416,51 @@ async fn the_deferred_recording_retries_until_the_catalog_answers() {
     assert_eq!(s.musicbrainz_requests().await, asked);
 }
 
+/// The newest released album of the fake discography: its cover is the
+/// artist's picture (no Deezer here).
+const NEWEST_COVER: &str = "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f";
+
+/// The deferred recording records the artist's picture too: the newest
+/// album's cover, from the discography the daily check reads as well.
+#[tokio::test]
+async fn the_deferred_recording_stores_the_artists_picture() {
+    let s = setup().await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    assert_eq!(s.follows(&s.m.mia).await[0]["poster"], Value::Null);
+    // Checked today already: only the recording runs.
+    sqlx::query("UPDATE follow SET checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    s.m.env.drain().await;
+    let checks: (i64,) = sqlx::query_as("SELECT count(*) FROM run WHERE kind = 'follows.check'")
+        .fetch_one(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(checks.0, 0);
+    let (state, error, _) = s.last_run("follows.record").await;
+    assert_eq!(state, "succeeded", "{error:?}");
+    assert_eq!(s.follows(&s.m.mia).await[0]["poster"], NEWEST_COVER);
+}
+
+/// A followed artist recorded without a picture (before pictures were
+/// recorded, or while the discography could not be read) gets it from
+/// the next daily check, which reads the discography anyway.
+#[tokio::test]
+async fn a_followed_artist_without_a_picture_gets_it_from_the_daily_check() {
+    let s = setup().await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    s.m.env.drain().await;
+    sqlx::query("UPDATE catalog_item SET poster_path = NULL WHERE kind = 'artist'")
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(s.follows(&s.m.mia).await[0]["poster"], Value::Null);
+    s.a_day_later().await;
+    s.check().await;
+    assert_eq!(s.follows(&s.m.mia).await[0]["poster"], NEWEST_COVER);
+}
+
 /// An MBID the catalog does not know is followed under the name sent and
 /// read once: noted as unknown, it is not asked for again.
 #[tokio::test]

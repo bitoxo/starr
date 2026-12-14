@@ -18,10 +18,12 @@ import {
   useLabel,
 } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
+import type { UnitJourney } from '@/components/StatusJourney'
 import { useAdminBehind } from '@/auth/session'
 import { DetailLoad, MorphTarget } from '@/components/detail/states'
 import { useDetailDocumentTitle, useDetailMemory } from '@/lib/detailStage'
 import {
+  ArtistPicture,
   CategoryLine,
   Credit,
   DetailBody,
@@ -181,9 +183,7 @@ function AlbumView({ album }: { album: AlbumDetails }) {
         ? t('music.isAvailable')
         : album.status === 'requested' && !album.requestedByMe && album.journeys.length === 0
           ? t('title.isRequestedByOthers')
-          : requestable
-            ? t('detail.requestHint')
-            : null)
+          : null)
 
   const artistLink = (className?: string) =>
     album.artistId ? (
@@ -255,7 +255,7 @@ function AlbumView({ album }: { album: AlbumDetails }) {
         }
       >
         <CategoryLine category="music" />
-        <DetailTitle>{album.title}</DetailTitle>
+        <DetailTitle note={album.disambiguation}>{album.title}</DetailTitle>
         {album.artist && artistLink('self-start text-lg')}
         <Facts>
           {album.releaseDate ? (
@@ -360,11 +360,9 @@ function AlbumView({ album }: { album: AlbumDetails }) {
               label: t('detail.tabs.details'),
               content: (
                 <div className="flex flex-col gap-6">
-                  {album.disambiguation && (
-                    <p className="max-w-prose text-base text-text-2">{album.disambiguation}</p>
-                  )}
                   <FactList
                     rows={[
+                      [t('detail.facts.disambiguation'), album.disambiguation],
                       [t('detail.facts.artist'), album.artist && artistLink()],
                       [
                         t('detail.facts.released'),
@@ -520,6 +518,8 @@ function ArtistView({
       },
     )
 
+  const cardNote = deezerNote ?? (!artist.requestable ? t('music.notRequestable') : null)
+
   return (
     <article>
       <DetailHeader
@@ -527,13 +527,17 @@ function ArtistView({
         square
         cover={
           <MorphTarget>
-            <Monogram name={artist.name} className="w-full text-4xl sm:text-5xl" />
+            <ArtistPicture
+              name={artist.name}
+              picture={artist.cover}
+              sizes="(min-width: 640px) 176px, 112px"
+              className="text-4xl sm:text-5xl"
+            />
           </MorphTarget>
         }
       >
         <CategoryLine category="music" extra={t('journey.artist', { ns: 'common' })} />
-        <DetailTitle>{artist.name}</DetailTitle>
-        {artist.disambiguation && <p className="text-base text-text-2">{artist.disambiguation}</p>}
+        <DetailTitle note={artist.disambiguation}>{artist.name}</DetailTitle>
         <Facts>
           <span className="type-data text-text">
             {t('detail.releases', { count: artist.albums.length })}
@@ -544,28 +548,27 @@ function ArtistView({
 
       <DetailBody
         aside={
-          <>
+          // Nothing to say yet (no state, no note, no requests): no empty card. Picking albums
+          // is the discography's own bar.
+          (state ||
+            cardNote ||
+            artist.journeys.length > 0 ||
+            artist.musicbrainzMatch === 'notFound') && (
             <RequestCard
               cardRef={card}
               target={titleRef}
               state={state}
-              note={
-                deezerNote ??
-                (!artist.requestable
-                  ? t('music.notRequestable')
-                  : anyChoosable && selected.size === 0
-                    ? t('detail.chooseAlbumsHint')
-                    : null)
-              }
+              note={cardNote}
               journeyTitle={journeyTitle(artist.name, 'artist')}
               journeys={artist.journeys}
-              albums={Object.fromEntries(artist.albums.map((a) => [a.id, a.title]))}
+              // Each album's journey lives on its page: here only which albums, linked.
+              summary={<RequestedAlbums journeys={artist.journeys} />}
             >
               {artist.musicbrainzMatch === 'notFound' && (
                 <AddToMusicBrainz kind="artist" id={artist.id} />
               )}
             </RequestCard>
-          </>
+          )
         }
       >
         <DetailTabs
@@ -710,6 +713,37 @@ function ArtistView({
         />
       </DetailBody>
     </article>
+  )
+}
+
+/**
+ * "2 albums requested" and those albums, each opening its own page, where its journey is (the
+ * request is the artist's, but what was asked for is the album).
+ */
+function RequestedAlbums({ journeys }: { journeys: UnitJourney[] }) {
+  const { t } = useTranslation('member')
+  const { open } = useTitleSheet()
+  const albums = journeys.flatMap((j) =>
+    j.album ? [{ id: j.album, title: j.albumTitle ?? j.album }] : [],
+  )
+  return (
+    <div className="flex flex-col gap-1.5 text-sm">
+      <p className="text-text-2">{t('music.albumsRequested', { count: albums.length })}</p>
+      <ul className="flex flex-col items-start">
+        {albums.map((album) => (
+          <li key={album.id} className="max-w-full">
+            <button
+              type="button"
+              onClick={() => open({ kind: 'album', id: album.id })}
+              // 44 px tall below 1024 px (touch rule).
+              className="flex min-h-8 max-w-full cursor-pointer items-center rounded-control text-left text-text underline decoration-text-3 underline-offset-4 hover:decoration-text max-lg:min-h-11"
+            >
+              <span className="truncate">{album.title}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -885,8 +919,7 @@ function LabelView({ label }: { label: LabelDetails }) {
         }
       >
         <CategoryLine category="music" extra={t('journey.label', { ns: 'common' })} />
-        <DetailTitle>{label.name}</DetailTitle>
-        {label.disambiguation && <p className="text-base text-text-2">{label.disambiguation}</p>}
+        <DetailTitle note={label.disambiguation}>{label.name}</DetailTitle>
         <Facts>
           {country && <span>{country}</span>}
           {type && <span>{type}</span>}

@@ -821,6 +821,58 @@ impl Database {
         crate::readable(rows.into_iter().map(TryInto::try_into))
     }
 
+    /// The stored pictures (`poster_path`) of the artists with MBIDs
+    /// `artists`, in one read; artists without one are absent.
+    pub async fn artist_pictures(
+        &self,
+        artists: &[uuid::Uuid],
+    ) -> Result<std::collections::HashMap<uuid::Uuid, String>, DbError> {
+        if artists.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let wanted: Vec<String> = artists.iter().map(|m| m.hyphenated().to_string()).collect();
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT k.value, i.poster_path FROM catalog_key k
+             JOIN catalog_item i ON i.id = k.catalog_item_id
+             WHERE k.scheme = 'mb_artist' AND k.value IN (SELECT value FROM json_each(?1))
+               AND i.poster_path IS NOT NULL",
+        )
+        .bind(serde_json::Value::from(wanted).to_string())
+        .fetch_all(self.pool())
+        .await?;
+        rows.into_iter()
+            .map(|(mbid, poster)| {
+                uuid::Uuid::parse_str(&mbid)
+                    .map(|m| (m, poster))
+                    .map_err(|_| DbError::InvalidData(format!("invalid mbid `{mbid}`")))
+            })
+            .collect()
+    }
+
+    /// Set item `id`'s picture to `poster` (an artist's newest album cover,
+    /// read again), without touching its metadata. A Deezer reference is
+    /// refused: nothing of Deezer is stored.
+    pub async fn refresh_picture(&self, id: i64, poster: &str) -> Result<(), DbError> {
+        if NEVER_STORED.iter().any(|source| {
+            poster
+                .strip_prefix(source)
+                .is_some_and(|r| r.starts_with(':'))
+        }) {
+            return Err(DbError::InvalidData(format!(
+                "a picture of a never stored source: {poster}"
+            )));
+        }
+        sqlx::query(
+            "UPDATE catalog_item SET poster_path = ?2
+             WHERE id = ?1 AND poster_path IS NOT ?2",
+        )
+        .bind(id)
+        .bind(poster)
+        .execute(self.pool())
+        .await?;
+        Ok(())
+    }
+
     /// The item of `kind` with any of the natural keys `ids`.
     pub async fn resolve_catalog_item(
         &self,
@@ -1257,6 +1309,46 @@ mod tests {
             .unwrap_err();
         assert!(matches!(err, DbError::InvalidData(_)), "{err:?}");
         assert_eq!(count(&db).await, 1);
+    }
+
+    /// An artist's stored picture (the newest album's cover) is refreshed
+    /// in place and read back by artist MBID, many at once; a Deezer
+    /// reference is never stored.
+    #[tokio::test]
+    async fn an_artists_picture_is_refreshed_and_read_by_mbid() {
+        let db = Database::open_in_memory().await.unwrap();
+        let mb = instance(&db, "musicbrainz", "MB").await;
+        let artist = db
+            .upsert_catalog_item(
+                &artist_details(RADIOHEAD, "Radiohead"),
+                &mb_provenance(mb),
+                t0(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            db.artist_pictures(&[uuid_of(RADIOHEAD)])
+                .await
+                .unwrap()
+                .len(),
+            0
+        );
+        let cover = format!("caa:{OK_COMPUTER}");
+        db.refresh_picture(artist.id, &cover).await.unwrap();
+        let pictures = db
+            .artist_pictures(&[uuid_of(RADIOHEAD), uuid_of(KID_A)])
+            .await
+            .unwrap();
+        assert_eq!(pictures.len(), 1);
+        assert_eq!(pictures[&uuid_of(RADIOHEAD)], cover);
+        let err = db
+            .refresh_picture(artist.id, "deezer:artist:0123456789abcdef0123456789abcdef")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DbError::InvalidData(_)), "{err:?}");
+        let stored = db.get_catalog_item(artist.id).await.unwrap().unwrap();
+        assert_eq!(stored.poster_path.as_deref(), Some(cover.as_str()));
+        assert!(db.artist_pictures(&[]).await.unwrap().is_empty());
     }
 
     #[tokio::test]

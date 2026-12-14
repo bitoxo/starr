@@ -247,6 +247,32 @@ async fn two_albums_of_a_new_artist_reach_lidarr_after_approval() {
         mine.body["journeys"][0]["journey"]["steps"][1]["step"],
         "awaiting_approval"
     );
+    // The album page has that album's journey alone.
+    assert_eq!(mine.body["journeys"].as_array().unwrap().len(), 1);
+    assert_eq!(mine.body["journeys"][0]["album"], OK_COMPUTER);
+    // The artist page names the albums requested, so it can link them
+    // (a requested album need not be in the discography it shows).
+    let artist = s
+        .as_member(&s.m.mia, get(&format!("/api/v1/artists/{RADIOHEAD}")))
+        .await;
+    let requested: Vec<(&str, &str)> = artist.body["journeys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|j| {
+            (
+                j["album"].as_str().unwrap(),
+                j["albumTitle"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        requested,
+        [
+            (OK_COMPUTER, "OK Computer"),
+            (MOON_SHAPED_POOL, "A Moon Shaped Pool")
+        ]
+    );
 
     // Needs you: the admin sees who asked for which albums.
     let inbox = s.admin(get("/api/v1/admin/approvals")).await;

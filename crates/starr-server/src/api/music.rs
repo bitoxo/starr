@@ -5,8 +5,9 @@
 //! Details come from the music category's default catalog (`MusicBrainz`)
 //! in the web process; while it is overloaded or unreachable, Deezer's
 //! data stands in, read live, for an album or artist mapped to Deezer. Covers are release-group MBIDs for
-//! `/api/v1/images/caa/{size}/{ref}`; an artist shows its newest album's
-//! cover.
+//! `/api/v1/images/caa/{size}/{ref}`; an artist shows Deezer's picture
+//! where Deezer is on and maps them, else the newest album's cover
+//! (`artist_pictures`).
 //!
 //! A music request is the artist's, with one item per album (release
 //! group): albums are stored under their artist when they are requested,
@@ -40,6 +41,7 @@ use starr_worker::catalog::{AnyCatalog, Discography, DiscographyRead};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use super::artist_pictures::ArtistPictures;
 use super::catalog::{
     ReleaseTypeDto, SecondaryTypeDto, adapter_error, file_name, open_catalog, open_error,
 };
@@ -141,8 +143,11 @@ pub struct ArtistDetails {
     name: String,
     /// `MusicBrainz`'s note telling same-named artists apart.
     disambiguation: String,
-    /// The newest released album's cover (no artist pictures in
-    /// `MusicBrainz`).
+    /// The artist's picture, one rule wherever an artist is shown:
+    /// Deezer's (`deezer:<ref>`, read live by the image proxy, never
+    /// stored) while Deezer is a music catalog and the artist is mapped to
+    /// it, else the newest released album's cover (`MusicBrainz` has no
+    /// artist pictures), else `null`.
     cover: Option<String>,
     /// Newest first, undated last. Without `all` the default view (up to
     /// 300), or the whole discography for an artist with nothing in it.
@@ -297,6 +302,29 @@ fn discography_album(
     }
 }
 
+/// The cover of the newest album of `albums` released by `now`, as
+/// `MusicBrainz`'s artist has it (Deezer's artists have none): the
+/// picture of an artist without one of their own.
+fn newest_cover(albums: &[DiscographyAlbum], now: chrono::DateTime<chrono::Utc>) -> Option<String> {
+    let today = now.date_naive();
+    albums
+        .iter()
+        .filter(|a| a.in_default_view && a.release_date.is_some_and(|d| d <= today))
+        .filter_map(|a| Some((a.release_date, a.cover.as_ref()?)))
+        .max_by_key(|(date, _)| *date)
+        .map(|(_, cover)| cover_poster(cover))
+}
+
+/// A cover as the API names it (an MBID for the Cover Art Archive, or
+/// `deezer:<ref>`) back in the `<source>:<ref>` convention.
+fn cover_poster(cover: &str) -> String {
+    if cover.starts_with(starr_adapter_deezer::images::POSTER_PREFIX) {
+        cover.to_owned()
+    } else {
+        format!("caa:{cover}")
+    }
+}
+
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 #[serde(rename_all = "camelCase")]
@@ -376,7 +404,7 @@ pub async fn artist_details(
             }
         }
     }
-    let albums = details
+    let albums: Vec<DiscographyAlbum> = details
         .children
         .into_iter()
         .filter_map(|child| match child {
@@ -388,6 +416,19 @@ pub async fn artist_details(
         .await?
         .title(super::catalog::MediaKindDto::Artist, &title.id);
     let entry = details.entry;
+    // One picture rule: Deezer's where mapped, else the newest album's
+    // cover (Deezer's own albums where its page stands in).
+    let pictures = ArtistPictures::load(
+        &state,
+        &Uuid::parse_str(&title.id).into_iter().collect::<Vec<_>>(),
+    )
+    .await?;
+    let picture = pictures.picture(
+        &title.id,
+        entry
+            .poster
+            .or_else(|| newest_cover(&albums, state.clock.now())),
+    );
     let genres: Vec<String> = details.genres.into_iter().map(|g| g.name).collect();
     // Members are not told whose data a page shows (the admin's About
     // page names Deezer); only MusicBrainz's genres carry their licence.
@@ -407,7 +448,7 @@ pub async fn artist_details(
         category: Category::Music.into(),
         name: entry.title,
         disambiguation: entry.overview,
-        cover: file_name(entry.poster),
+        cover: file_name(picture),
         albums,
         requestable: source_target(&state, Category::Music).await?.is_some(),
         journeys,

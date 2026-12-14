@@ -329,6 +329,14 @@ impl Deezer {
             .collect())
     }
 
+    /// The reference of artist `id`'s picture for the image proxy
+    /// (`artist:<md5>`), read live (one request, the artist alone);
+    /// `None` when Deezer has no picture of them.
+    pub async fn artist_picture(&self, id: u64) -> Result<Option<String>, AdapterError> {
+        let artist: wire::ArtistWire = self.get(&format!("artist/{id}"), &[]).await?;
+        Ok(artist.picture_ref())
+    }
+
     /// Artist `id` with up to [`ARTIST_ALBUMS`] of their albums (two
     /// requests, side by side).
     pub async fn artist(&self, id: u64) -> Result<CatalogDetails, AdapterError> {

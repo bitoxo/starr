@@ -18,7 +18,9 @@
 //! and **never stored**: no disk tree, `private, no-store` without `ETag`
 //! (Deezer's terms allow no local copies), only from Deezer's one image
 //! host, only while Deezer is a music catalog, and only when the bytes are a
-//! JPEG, PNG or WebP image.
+//! JPEG, PNG or WebP image. An artist's picture may also be named by their
+//! Deezer artist ID (`artist-id:<id>`): its hash is then read live from
+//! Deezer's API first, and kept nowhere either.
 //!
 //! The private category's source `stashdb` (`ref` is a `StashDB` image id)
 //! is different in every way: the privacy gate comes first (closed: 404
@@ -37,6 +39,7 @@ use starr_adapter_itunes::artwork::{self, ArtworkCdn};
 use starr_adapter_musicbrainz::covers::{self as caa, CoverArchive};
 use starr_adapter_tmdb::images::{ImageCdn, valid_file, valid_size};
 use starr_core::adapters::AdapterError;
+use starr_worker::catalog::{AnyCatalog, CatalogOpenError};
 use starr_worker::covers;
 use starr_worker::image_cache::{ImageCache, ImageFormat};
 use tokio::sync::Semaphore;
@@ -255,13 +258,13 @@ fn not_modified_response(etag: &str) -> Response {
     params(
         ("source" = String, Path, description = "Image source: `tmdb`, `caa` (Cover Art Archive), `itunes` (podcast artwork from Apple's CDN), `deezer` (Deezer's covers and artist pictures, forwarded and never stored: `Cache-Control: private, no-store`, no `ETag`; only while Deezer is a music catalog) or `stashdb` (the private category: only through the privacy gate, never cached: `Cache-Control: private, no-store`, no `ETag`)"),
         ("size" = String, Path, description = "Image size of the source; TMDB: from its configuration, e.g. `w500`; CAA and iTunes: `250`, `500` or `1200`; Deezer: `250`, `500` or `1000`; StashDB: `300`, `600` or `1280`"),
-        ("ref" = String, Path, description = "Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; iTunes: the artwork reference of a podcast's `poster` (after `itunes:`); Deezer: `cover:<md5>` or `artist:<md5>` (a `poster` or `cover` after `deezer:`); StashDB: image UUID in lower case"),
+        ("ref" = String, Path, description = "Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; iTunes: the artwork reference of a podcast's `poster` (after `itunes:`); Deezer: `cover:<md5>`, `artist:<md5>` or `artist-id:<Deezer artist ID>` (a `poster` or `cover` after `deezer:`; the last reads the picture from Deezer first); StashDB: image UUID in lower case"),
     ),
     responses(
         (status = 200, description = "The image (`image/webp`, `image/jpeg` or `image/png`)", content_type = "image/*"),
         (status = 304, description = "Not modified (`If-None-Match`)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
-        (status = 404, description = "`images.not_found`: unknown source, the source has no such image (an album without a cover), a private image the session may not see, or a Deezer image while Deezer is no music catalog", body = ErrorBody),
+        (status = 404, description = "`images.not_found`: unknown source, the source has no such image (an album without a cover), a private image the session may not see, a Deezer image while Deezer is no music catalog, or a Deezer artist without a picture", body = ErrorBody),
         (status = 422, description = "`validation.image_path`: size or reference not valid", body = ErrorBody),
         (status = 503, description = "`images.unavailable` (proxy not configured) or `images.upstream_unavailable` (source unreachable or asking Starr to slow down)", body = ErrorBody),
     ))]
@@ -422,16 +425,17 @@ fn private_no_store(mut res: Response) -> Response {
 /// be a JPEG, PNG or WebP image by its first bytes, whatever its
 /// `Content-Type` says.
 async fn deezer_image(state: &AppState, size: &str, reference: &str) -> Result<Response, ApiError> {
-    if !deezer::valid_size(size) || !deezer::valid_ref(reference) {
+    let artist_id = deezer::parse_artist_id_ref(reference);
+    if !deezer::valid_size(size) || !(artist_id.is_some() || deezer::valid_ref(reference)) {
         return Err(ApiError::Validation("validation.image_path"));
     }
     // As for search and the Deezer views: only while Deezer is a music
     // catalog (one query over the music roles).
-    let deezer_role =
-        super::categories::music_catalog(state, starr_adapter_deezer::DESCRIPTOR.type_id).await?;
-    if deezer_role.is_none() {
+    let Some(deezer_role) =
+        super::categories::music_catalog(state, starr_adapter_deezer::DESCRIPTOR.type_id).await?
+    else {
         return Err(ApiError::NotFound("images.not_found"));
-    }
+    };
     let proxy = state
         .images
         .clone()
@@ -440,11 +444,26 @@ async fn deezer_image(state: &AppState, size: &str, reference: &str) -> Result<R
         .deezer
         .as_ref()
         .ok_or(ApiError::Unavailable("images.unavailable"))?;
+    // The Deezer API read below shares the image fetches' few slots.
     let _permit = proxy
         .deezer_fetches
         .acquire()
         .await
         .map_err(|_| ApiError::Internal)?;
+    // An artist's picture by their Deezer ID: its hash read live from
+    // Deezer (the artist alone), kept nowhere. Only artists Starr mapped
+    // to a MusicBrainz artist (the IDs it hands out), not any ID asked for.
+    let resolved;
+    let reference = match artist_id {
+        Some(id) => {
+            if state.db.deezer_mbids(&[], &[id]).await?.is_empty() {
+                return Err(ApiError::NotFound("images.not_found"));
+            }
+            resolved = artist_picture(state, deezer_role.service_instance_id, id).await?;
+            resolved.as_str()
+        }
+        None => reference,
+    };
     let fetched = match client.fetch(size, reference).await {
         Ok(fetched) => fetched,
         Err(AdapterError::NotFound(_)) => return Err(ApiError::NotFound("images.not_found")),
@@ -458,6 +477,35 @@ async fn deezer_image(state: &AppState, size: &str, reference: &str) -> Result<R
         return Err(ApiError::Unavailable("images.upstream_unavailable"));
     };
     Ok(respond_private(fetched.body, format))
+}
+
+/// The reference (`artist:<md5>`) of Deezer artist `id`'s picture, read
+/// live from the Deezer service `instance_id`; not found for an artist
+/// Deezer has no picture of (or does not know).
+async fn artist_picture(state: &AppState, instance_id: i64, id: u64) -> Result<String, ApiError> {
+    // Kept to the image route's own errors.
+    let opened = match state.catalog.catalog(&state.db, instance_id).await {
+        Ok(opened) => opened,
+        Err(CatalogOpenError::Db(err)) => return Err(err.into()),
+        Err(CatalogOpenError::Missing(_) | CatalogOpenError::NotACatalog { .. }) => {
+            return Err(ApiError::NotFound("images.not_found"));
+        }
+        Err(err) => {
+            tracing::warn!(error = %err, "opening Deezer for an artist's picture failed");
+            return Err(ApiError::Unavailable("images.upstream_unavailable"));
+        }
+    };
+    let AnyCatalog::Deezer(deezer) = opened else {
+        return Err(ApiError::NotFound("images.not_found"));
+    };
+    match deezer.artist_picture(id).await {
+        Ok(Some(reference)) => Ok(reference),
+        Ok(None) | Err(AdapterError::NotFound(_)) => Err(ApiError::NotFound("images.not_found")),
+        Err(err) => {
+            tracing::warn!(error = %err, "reading an artist's picture from Deezer failed");
+            Err(ApiError::Unavailable("images.upstream_unavailable"))
+        }
+    }
 }
 
 /// The format of an image by its first bytes: JPEG, PNG or WebP; `None`

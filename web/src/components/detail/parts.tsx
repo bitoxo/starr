@@ -1,10 +1,10 @@
 import { CheckIcon, ExternalLinkIcon, PlayIcon, PlusIcon } from 'lucide-react'
 import { Dialog as DialogPrimitive, Tabs as TabsPrimitive } from 'radix-ui'
-import { type ReactNode, type Ref, useEffect, useId, useRef } from 'react'
+import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import type { CategoryName } from '@/api/categories'
+import { type CategoryName, coverImage } from '@/api/categories'
 import {
   type TitleRef,
   useDiscoverCategories,
@@ -106,12 +106,25 @@ export function DetailHeader({
   )
 }
 
-/** The title itself, as the dialog's accessible name. */
-export function DetailTitle({ children }: { children: ReactNode }) {
-  return (
+/**
+ * The title itself, as the dialog's accessible name. A `note` (the disambiguation that tells two
+ * artists or albums of one name apart) sits beside it, short and muted, never as body text; the
+ * Details tab has it in full.
+ */
+export function DetailTitle({ children, note }: { children: ReactNode; note?: string | null }) {
+  const title = (
     <DialogPrimitive.Title className="type-display text-2xl leading-tight font-extrabold break-words text-text sm:text-3xl lg:text-4xl">
       {children}
     </DialogPrimitive.Title>
+  )
+  if (!note) return title
+  return (
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+      {title}
+      <span title={note} className="max-w-full truncate text-sm text-text-3 sm:max-w-80">
+        {note}
+      </span>
+    </div>
   )
 }
 
@@ -295,6 +308,40 @@ export function Monogram({
 }
 
 /**
+ * An artist's picture in the round shape of people (A6), the monogram when there is none or it
+ * does not load. Which picture an artist has is the server's one rule.
+ */
+export function ArtistPicture({
+  name,
+  picture,
+  sizes,
+  className,
+}: {
+  name: string
+  /** The image reference (`cover`), or null. */
+  picture: string | null | undefined
+  sizes: string
+  className?: string
+}) {
+  // Remembered per picture: another artist's picture is tried again.
+  const [failed, setFailed] = useState<string | null>(null)
+  if (!picture || failed === picture) {
+    return <Monogram name={name} className={cn('w-full', className)} />
+  }
+  return (
+    <img
+      src={coverImage(picture, '500')}
+      srcSet={`${coverImage(picture, '250')} 250w, ${coverImage(picture, '500')} 500w`}
+      sizes={sizes}
+      alt=""
+      decoding="async"
+      onError={() => setFailed(picture)}
+      className="aspect-square w-full rounded-full bg-night-2 object-cover shadow-[0_12px_28px_rgb(0_0_0/0.45)] ring-1 ring-text/10"
+    />
+  )
+}
+
+/**
  * The request card (A7): where the title stands as one chip, a sentence, the one Polaris action
  * (Request, Open in …), the journey inline, "Withdraw request" while allowed and the follow switch.
  * `cardRef` is where focus goes when the action it was on gives way. The scene page shares it with
@@ -317,6 +364,7 @@ export function RequestCard({
   cardRef,
   heading,
   listen = false,
+  summary,
   children,
 }: {
   /** The title whose waiting requests the card offers to withdraw (member requests). */
@@ -344,6 +392,8 @@ export function RequestCard({
   heading?: string
   /** Listened to, not watched (a podcast). */
   listen?: boolean
+  /** In place of the journeys' timeline: a short line where they live elsewhere (an artist). */
+  summary?: ReactNode
   children?: ReactNode
 }) {
   const { t } = useTranslation('member')
@@ -392,7 +442,8 @@ export function RequestCard({
       <div aria-live="polite" className="empty:hidden">
         {outcome}
       </div>
-      {journeys.length > 0 && (
+      {journeys.length > 0 && summary && <div className="border-t border-line pt-4">{summary}</div>}
+      {journeys.length > 0 && !summary && (
         <div className="border-t border-line pt-4">
           <JourneyCard
             title={journeyTitle}
@@ -419,7 +470,8 @@ function Withdraw({ target }: { target: TitleRef }) {
   const list = withdrawables(mine.data ?? [], target)
   if (list.length === 0) return null
   const label = (w: (typeof list)[number]) =>
-    list.length === 1
+    // From an album's page, a request of several albums names them all: it takes back each.
+    list.length === 1 && !(target.kind === 'album' && w.albums.length > 1)
       ? t('detail.withdraw')
       : w.seasons.length > 0
         ? t('detail.withdrawSeasons', {
