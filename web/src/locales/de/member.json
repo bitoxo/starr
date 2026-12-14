@@ -453,7 +453,7 @@
     "hiddenChip": "Ausgeblendet",
     "showHidden": "Ausgeblendete zeigen",
     "following": "Du folgst neuen Staffeln",
-    "followingArtist": "Du folgst neuen Alben",
+    "followingArtist": "Du folgst diesem Künstler",
     "newOnLabel": "Neu auf dem Label {{label}}",
     "foundByFollow": "Angefragt, weil du folgst",
     "requestedOn": "Angefragt am {{date}}",
@@ -487,6 +487,7 @@
     },
     "notes": {
       "canWithdraw": "Du kannst sie zurückziehen, bis ein Admin sie freigibt.",
+      "canCancel": "Du kannst abbrechen, was noch nicht heruntergeladen wird.",
       "stuck": "Dauert länger als üblich. Dein Admin weiß Bescheid – du musst nichts tun.",
       "failed": "Starr konnte es diesmal nicht besorgen. Dein Admin weiß Bescheid und schaut es sich an.",
       "readySince": "Bereit seit {{date}}",
