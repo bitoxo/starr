@@ -5,7 +5,7 @@
 //! artist is active; unfollowing ends it and keeps the row. A series
 //! follow's cutoff (`seasons_through`) only ever moves up, so a season
 //! `follows.check` handled once is never new again; an artist follow's
-//! cutoff is the follow date (`known_through`) and stays, and an album
+//! cutoff (`known_through`) is set when it starts and stays, and an album
 //! the member has asked for once is never asked for again by it
 //! ([`Database::requested_albums`]).
 //!
@@ -34,7 +34,9 @@ pub enum Cutoff {
     /// are new. Only ever moves up.
     Seasons(u32),
     /// Artists, labels, performers and studios: release groups or scenes
-    /// released after this date are new (the follow date). Never moves.
+    /// released after this date are new (set when the follow starts: the
+    /// follow date, for a new artist follow the day before the 30 days
+    /// that end on it). Never moves.
     Date(NaiveDate),
 }
 

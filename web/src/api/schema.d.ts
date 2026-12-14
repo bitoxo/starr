@@ -1191,9 +1191,10 @@ export interface paths {
      *     series: its seasons listed with an air date now are known; every later
      *     one is asked for in the member's name with their request mode once the
      *     catalog lists it with an air date. An artist: every album of the
-     *     category's release types first released after today is asked for the
-     *     same way. A label: every album of its own (the category's release
-     *     types, no compilations, live or remix records, no "Various Artists")
+     *     category's release types first released in the last 30 days or later
+     *     is asked for the same way (what the member asked for before is not),
+     *     checked right after a new follow. A label: every album of its own (the
+     *     category's release types, no compilations, live or remix records, no "Various Artists")
      *     first released after today, under its first credited artist, at most
      *     the music category's weekly cap per follow. Following a title already
      *     followed returns that follow (200).
@@ -4154,9 +4155,11 @@ export interface components {
       kind: components['schemas']['MediaKind']
       /**
        * Format: date
-       * @description Artists and labels: albums first released after this day (the day
-       *     following started) are asked for, of the category's release types.
-       *     Absent for series.
+       * @description Artists and labels: albums first released after this day are asked
+       *     for, of the category's release types. A label: the day following
+       *     started. An artist: the day before the 30 days that end on the day
+       *     following started (an artist follow from an earlier release: that
+       *     day). Absent for series.
        */
       knownThrough?: string | null
       /**

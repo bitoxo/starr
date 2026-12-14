@@ -42,7 +42,7 @@ pub enum JobKind {
     /// Daily per follow (hourly runs for the follows due): new seasons of a
     /// followed series (listed by the catalog with an air date after the
     /// follow's cutoff) and new albums of a followed artist (first released
-    /// after the follow date, of the category's release types) become
+    /// after the follow's date, of the category's release types) become
     /// requests in the member's name with their request mode.
     FollowsCheck,
     /// Records the artists and labels members followed before Starr read

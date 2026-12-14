@@ -49,7 +49,7 @@ use super::common::{CategoryDto, OpenInLink, audit_session, open_in_links};
 use super::deezer_mapping::{Match, Resolver, swap_in_mbids};
 use super::discover::{BrowsableCatalog, browsable, release_entry};
 use super::error::{ApiError, ErrorBody};
-use super::follows::{artist_cutoff, follow_known_artist, keep_recent_albums};
+use super::follows::{artist_cutoff, enqueue_check, follow_known_artist, keep_recent_albums};
 use super::journey::{MemberRequests, UnitJourney};
 use super::notifications;
 use super::requests::{
@@ -1713,7 +1713,8 @@ pub(crate) async fn create_album_request(
             &NewRequest {
                 member_id,
                 catalog_item_id: artist.id,
-                // Albums first released after today come by the follow.
+                // Albums first released in the last 30 days or later come
+                // by the follow (those asked for here are not asked again).
                 follow: if body.follow {
                     RequestFollow::Start {
                         cutoff: artist_cutoff(state),
@@ -1756,6 +1757,7 @@ pub(crate) async fn create_album_request(
     }
     if body.follow {
         keep_recent_albums(state, &artist).await?;
+        enqueue_check(state).await?;
     }
     notifications::enqueue_due(state).await?;
     let request = my_request(state, member_id, created.request_id).await?;
