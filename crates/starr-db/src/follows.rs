@@ -96,7 +96,7 @@ pub struct FollowRecord {
 
 /// A followed artist or label not read from a catalog yet
 /// ([`Database::unrecorded_follows`]), or an artist whose recent albums
-/// are not kept yet ([`Database::followed_artists_without_releases`]).
+/// were never kept ([`Database::unread_followed_artists`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unrecorded {
     pub catalog_item_id: i64,
@@ -547,12 +547,13 @@ impl Database {
             .collect())
     }
 
-    /// The recorded artists someone follows whose recent albums no
-    /// `follows.check` has kept yet: none of their active follows was
-    /// checked (a follow of an artist Starr knew already), oldest first.
-    /// `follows.record` keeps their recent albums for "New from your
-    /// artists" before the first check does. Each once, with its MBID.
-    pub async fn followed_artists_without_releases(&self) -> Result<Vec<Unrecorded>, DbError> {
+    /// The recorded artists someone follows whose recent albums were never
+    /// kept (no `artist_release_read`), oldest first: a follow of an
+    /// artist Starr knew already, and after an upgrade the follows from
+    /// before Starr kept them, checked or not. `follows.record` keeps
+    /// their recent albums for "New from your artists" instead of waiting
+    /// for the next check. Each once, with its MBID.
+    pub async fn unread_followed_artists(&self) -> Result<Vec<Unrecorded>, DbError> {
         let rows: Vec<(i64, Option<String>)> = sqlx::query_as(concat!(
             "SELECT c.id, ",
             key_value!("c.id", "'mb_artist'"),
@@ -560,8 +561,7 @@ impl Database {
              WHERE c.kind = 'artist' AND c.metadata IS NOT NULL
                AND c.id IN (SELECT f.catalog_item_id FROM follow f
                             WHERE f.ended_at IS NULL AND f.category = 'music')
-               AND c.id NOT IN (SELECT f.catalog_item_id FROM follow f
-                                WHERE f.ended_at IS NULL AND f.checked_at IS NOT NULL)
+               AND c.id NOT IN (SELECT artist_id FROM artist_release_read)
              ORDER BY c.created_at, c.id"
         ))
         .fetch_all(self.pool())
@@ -576,6 +576,28 @@ impl Database {
                 })
             })
             .collect())
+    }
+
+    /// Whether member `member_id` follows an artist whose recent albums
+    /// were never kept and still can be: one not recorded yet or one of
+    /// [`Database::unread_followed_artists`], not one the catalog does
+    /// not know. Their "New from your artists" is catching up.
+    pub async fn catching_up_on_artists(&self, member_id: i64) -> Result<bool, DbError> {
+        let row: Option<(i64,)> = sqlx::query_as(concat!(
+            "SELECT 1 FROM follow f JOIN catalog_item c ON c.id = f.catalog_item_id
+             WHERE f.member_id = ?1 AND f.ended_at IS NULL AND f.category = 'music'
+               AND c.kind = 'artist'
+               AND (c.metadata IS NOT NULL OR c.metadata_fetched_at IS NULL)
+               AND c.id NOT IN (SELECT artist_id FROM artist_release_read)
+               AND ",
+            key_value!("c.id", "'mb_artist'"),
+            " IS NOT NULL
+             LIMIT 1"
+        ))
+        .bind(member_id)
+        .fetch_optional(self.pool())
+        .await?;
+        Ok(row.is_some())
     }
 
     /// How many active follows title `catalog_item_id` has.

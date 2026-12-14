@@ -398,7 +398,8 @@ async fn the_deferred_recording_retries_until_the_catalog_answers() {
             .unwrap();
     assert!(attempts < max, "{attempts} of {max}");
 
-    // MusicBrainz answers again; the retry comes due.
+    // MusicBrainz answers again (the discography too); the retry comes
+    // due.
     s.m.mb.reset().await;
     Mock::given(path(format!("/ws/2/artist/{RADIOHEAD}")))
         .respond_with(
@@ -406,6 +407,7 @@ async fn the_deferred_recording_retries_until_the_catalog_answers() {
         )
         .mount(&s.m.mb)
         .await;
+    s.announce().await;
     sqlx::query("UPDATE job SET run_after = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 second')")
         .execute(s.m.env.app.state.db.pool())
         .await
@@ -1439,6 +1441,143 @@ async fn following_while_requesting_fills_new_from_your_artists_at_once() {
     let lane = from_your_artists(&s, &s.noah).await;
     let ids: Vec<&str> = lane.iter().map(|c| c["id"].as_str().unwrap()).collect();
     assert_eq!(ids, [MOON_SHAPED_POOL], "{lane:?}");
+}
+
+/// "New from your artists" whole: whether it is still catching up and
+/// its albums.
+async fn from_your_artists_page(s: &Setup, who: &Member) -> (bool, Vec<Value>) {
+    let res = s
+        .as_member(who, get("/api/v1/discover/music/from_your_artists"))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let catching_up = res.body.get("catchingUp").is_some_and(|v| v == true);
+    (catching_up, res.body["items"].as_array().unwrap().clone())
+}
+
+/// The last `follows.record` run started over an hour ago: the schedule
+/// enqueues the next one at the worker's next tick.
+async fn record_due(s: &Setup) {
+    sqlx::query("UPDATE run SET started_at = '2000-01-01T00:00:00Z' WHERE kind = 'follows.record'")
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+}
+
+/// After an upgrade, follows from before Starr kept recent albums (checked
+/// daily, nothing kept) fill "New from your artists" with the next
+/// scheduled `follows.record`, without waiting for their next check and
+/// without asking for anything; until then the lane says it is catching
+/// up instead of "nothing new".
+#[tokio::test]
+async fn follows_from_before_the_upgrade_fill_new_from_your_artists_at_once() {
+    let s = setup().await;
+    s.announce().await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    s.m.env.drain().await;
+    s.check().await;
+    let requests = s.requests(&s.m.mia).await;
+    let checks = s.runs("follows.check").await;
+    let records = s.runs("follows.record").await;
+    // As the release before kept it: nothing.
+    let db = s.m.env.app.state.db.pool();
+    sqlx::query("DELETE FROM artist_release")
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM artist_release_read")
+        .execute(db)
+        .await
+        .unwrap();
+    assert_eq!(
+        from_your_artists_page(&s, &s.m.mia).await,
+        (true, Vec::new())
+    );
+
+    record_due(&s).await;
+    s.m.env.drain().await;
+
+    assert_eq!(s.runs("follows.record").await, records + 1);
+    let (state, error, report) = s.last_run("follows.record").await;
+    assert_eq!(state, "succeeded", "{error:?}");
+    let report: Value = serde_json::from_str(&report.unwrap()).unwrap();
+    assert_eq!(report["counters"]["recent_albums_kept"], 1, "{report}");
+    let (catching_up, lane) = from_your_artists_page(&s, &s.m.mia).await;
+    assert!(!catching_up);
+    let ids: Vec<&str> = lane.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, [MOON_SHAPED_POOL], "{lane:?}");
+    assert_eq!(s.requests(&s.m.mia).await, requests, "nothing asked for");
+    assert_eq!(s.runs("follows.check").await, checks, "no check ran");
+
+    // Read once: the schedule has nothing more to do.
+    record_due(&s).await;
+    s.m.env.drain().await;
+    assert_eq!(s.runs("follows.record").await, records + 1);
+}
+
+/// An artist whose discography the catalog no longer answers holds up
+/// neither the lane nor the schedule: it is noted as read without albums
+/// (its daily check keeps them once the catalog answers again).
+#[tokio::test]
+async fn an_artist_whose_albums_cannot_be_read_does_not_keep_the_lane_catching_up() {
+    let s = setup().await;
+    s.announce().await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    s.m.env.drain().await;
+    let db = s.m.env.app.state.db.pool();
+    for delete in [
+        "DELETE FROM artist_release",
+        "DELETE FROM artist_release_read",
+        "DELETE FROM catalog_cache",
+    ] {
+        sqlx::query(delete).execute(db).await.unwrap();
+    }
+    // Nothing mounted any more: every discography read is refused.
+    s.m.mb.reset().await;
+    assert_eq!(
+        from_your_artists_page(&s, &s.m.mia).await,
+        (true, Vec::new())
+    );
+    let records = s.runs("follows.record").await;
+
+    record_due(&s).await;
+    s.m.env.drain().await;
+    assert_eq!(s.runs("follows.record").await, records + 1);
+    let (state, error, _) = s.last_run("follows.record").await;
+    assert_eq!(state, "succeeded", "{error:?}");
+    assert_eq!(
+        from_your_artists_page(&s, &s.m.mia).await,
+        (false, Vec::new())
+    );
+    record_due(&s).await;
+    s.m.env.drain().await;
+    assert_eq!(s.runs("follows.record").await, records + 1);
+}
+
+/// An artist with nothing recent is read all the same: the lane says
+/// "nothing new" once it was, "catching up" before.
+#[tokio::test]
+async fn an_artist_with_nothing_recent_is_read_all_the_same() {
+    let s = setup().await;
+    let rg = json!({
+        "id": OK_COMPUTER, "title": "OK Computer", "first-release-date": "1997-05-21",
+        "primary-type": "Album", "secondary-types": [], "disambiguation": "",
+    });
+    s.discography(&[rg]).await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    assert_eq!(
+        from_your_artists_page(&s, &s.m.mia).await,
+        (true, Vec::new())
+    );
+    s.m.env.drain().await;
+    assert_eq!(
+        from_your_artists_page(&s, &s.m.mia).await,
+        (false, Vec::new())
+    );
+    // Noah follows nobody: nothing to catch up on.
+    assert_eq!(
+        from_your_artists_page(&s, &s.noah).await,
+        (false, Vec::new())
+    );
 }
 
 /// `MusicBrainz` down from now on: every request answers 503 at once, and
