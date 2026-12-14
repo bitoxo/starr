@@ -2,7 +2,9 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
-## Unreleased
+## 0.12.0 — 2026-12-14 · Following that takes care of it
+
+Following an artist now covers what is new: a new follow also requests the artist's releases from the last 30 days, and "New from your artists" shows the same 30 days, so members don't see request buttons for what they follow. After updating, artists followed before 0.11 are read in the background so that lane fills within minutes. Top albums now honour your music release types and leave out albums Deezer gives no genre (mostly audio dramas and audiobooks). Follows that exist at the update keep their cutoff: nothing is requested retroactively. One additive database migration (`artist_release_read`).
 
 ### Changed
 - Following an artist now also asks for their releases from the last 30 days, not only what comes out after you follow: an album out two weeks ago is requested right away in your name, of the release types your admin offers and with your usual request mode and quota, and what you asked for before is not asked again. Starr checks a new follow right after you follow instead of within the hour, so "New from your artists" shows those albums as requested and no longer offers a request button for something your follow covers. The lane now shows the last 30 days (instead of three months) and announced releases. The line beside the artist's Follow button says so ("New albums and EPs, including the last 30 days"; de: „Neue Alben und EPs – auch aus den letzten 30 Tagen“). If MusicBrainz can't be reached for that first check, the next hourly check tries again instead of the next day. Artists you followed before updating keep their follow date: nothing older is requested after the update. Unfollowing and following again starts 30 days back again. Label follows are unchanged. API: an artist follow's `knownThrough` is the day before those 30 days. No database migration.
