@@ -320,6 +320,17 @@ describe('Category page (/discover/:category)', () => {
     expect(within(nav).getByRole('link', { name: 'On Netflix' })).toBeTruthy()
   })
 
+  it('keeps the jump list with four sections', async () => {
+    serve([{ ...MOVIES, providers: [] }])
+    renderAt('/discover/movies')
+    const nav = await screen.findByRole('navigation', { name: 'On this page' })
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual(['#trending', '#genres', '#top-rated', '#upcoming'])
+  })
+
   it('leaves "More trending" out when the hero already shows every trending title', async () => {
     serve([MOVIES], { trending: TRENDING.slice(0, 10) })
     renderAt('/discover/movies')
@@ -591,6 +602,23 @@ describe('Category page (/discover/:category)', () => {
       renderAt('/discover/music')
       const lane = await screen.findByRole('list', { name: 'Music: Top albums' })
       expect(await within(lane).findByRole('button', { name: /^Charting/ })).toBeTruthy()
+    })
+
+    it('has no jump list when its few sections fit without one', async () => {
+      serve(
+        [{ ...MUSIC, lists: ['charts'], genres: [] }],
+        { charts: [card(1, { kind: 'album', title: 'Charting', backdrop: null })] },
+        { follows, country: 'CH' },
+      )
+      renderAt('/discover/music')
+      const lane = await screen.findByRole('list', { name: 'Music: Top albums – Switzerland' })
+      expect(await within(lane).findByRole('button', { name: /^Charting/ })).toBeTruthy()
+      expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+        'New from your artists',
+        'Your artists',
+        'Top albums – Switzerland',
+      ])
+      expect(screen.queryByRole('navigation', { name: 'On this page' })).toBeNull()
     })
 
     it('leaves out empty charts, and has no other lanes with Deezer alone', async () => {
