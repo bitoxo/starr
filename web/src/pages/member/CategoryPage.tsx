@@ -8,9 +8,9 @@ import {
   type DiscoverCategory,
   type Highlight,
   type TitleCard,
+  type TitleRef,
   listKey,
   uniqueCards,
-  useArtist,
   useDiscoverCategories,
   useDiscoverList,
   useHighlights,
@@ -18,11 +18,12 @@ import {
 import { useApiErrorMessage } from '@/api/errors'
 import { useFollows } from '@/api/follows'
 import { Ambient } from '@/components/Ambient'
+import { ArtistLane } from '@/components/ArtistLane'
 import { CategoryDot } from '@/components/CategoryDot'
 import { GenreTile } from '@/components/GenreTile'
 import { Hero } from '@/components/Hero'
 import { ErrorNotice } from '@/components/members'
-import { ArtistAvatar, ProviderLogo, ProviderSwitcher } from '@/components/ProviderSwitcher'
+import { ProviderLogo, ProviderSwitcher } from '@/components/ProviderSwitcher'
 import { Skeleton } from '@/components/Skeleton'
 import { StateChip } from '@/components/StateChip'
 import { CoverLane, type LaneLook, SeeAllLink } from '@/components/Swimlane'
@@ -30,7 +31,8 @@ import { TitleFacts } from '@/components/TitleFacts'
 import { Button } from '@/components/ui/button'
 import { isBrowseCategory } from '@/components/shell/nav'
 import { fixedSource, listSource } from '@/lib/laneSource'
-import { afterHero, discographyCards, splitFresh, todayIso } from '@/lib/categoryPage'
+import { useListName } from '@/lib/listName'
+import { afterHero, splitFresh, todayIso } from '@/lib/categoryPage'
 import { cardState } from '@/lib/states'
 import { useTitleSheet } from '@/lib/useTitleSheet'
 import { useUrlState } from '@/lib/urlState'
@@ -146,6 +148,33 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
   const [provider, setProvider] = useChosenProvider(category)
 
   const sections: { id: string; title: string; node: ReactNode }[] = []
+  const music = category.kind === 'album'
+  // Music: the member's own artists come first.
+  const followed = useFollowedArtists(category)
+  if (music) {
+    // Held in place while the follows load, so the sections do not shift.
+    if (followed.follows.isPending || followed.artists.length > 0) {
+      const title = t('category.newFromArtists')
+      sections.push({
+        id: 'new-from-artists',
+        title,
+        node: (
+          <NewFromArtists
+            {...props}
+            title={title}
+            label={lane(title)}
+            waiting={followed.follows.isPending}
+          />
+        ),
+      })
+    }
+    const title = t('category.yourArtists')
+    sections.push({
+      id: 'your-artists',
+      title,
+      node: <YourArtists {...followed} title={title} label={lane(title)} onOpen={open} />,
+    })
+  }
   if (has('trending') && !(trending.isSuccess && !heroPending && ranked.length === 0)) {
     const title = hero ? t('category.moreTrending') : t('category.trending')
     sections.push({
@@ -177,8 +206,10 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
   }
   // Deezer's charts (music with Deezer): left out while they have nothing.
   const charts = useDiscoverList(category.category, 'charts', {}, { enabled: has('charts') })
+  const listName = useListName(category.category)
   if (has('charts') && !(charts.isSuccess && (charts.data.pages[0]?.items.length ?? 0) === 0)) {
-    const title = t('discover.lists.charts')
+    // Names the country they are of once loaded.
+    const title = listName('charts')
     sections.push({
       id: 'charts',
       title,
@@ -196,13 +227,7 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
       node: <ProviderSection {...props} provider={provider} onChoose={setProvider} />,
     })
   }
-  const music = category.kind === 'album'
   if (music) {
-    sections.push({
-      id: 'artists',
-      title: t('category.followedArtists'),
-      node: <FollowedArtists {...props} label={lane(t('category.followedArtists'))} />,
-    })
     if (category.genres.length > 0) {
       sections.push({
         id: 'by-genre',
@@ -583,62 +608,77 @@ function GenreLane({ category, ...rest }: LaneProps) {
 }
 
 /**
- * Music: "From artists you follow": the switcher chooses one of the followed artists (`?artist=`),
- * the lane shows their albums, newest first, with their state.
+ * Music: the member's followed artists, newest follow first. They lead the music page: "New from
+ * your artists" (their albums of the last three months and announced ones, newest first, each with
+ * its day and state, from what Starr kept when it last read them) and "Your artists" (round
+ * pictures that open the artist; without follows, how to follow). Neither asks a catalog while the
+ * page loads.
  */
-function FollowedArtists({ category, label, ...rest }: LaneProps & { label: string }) {
-  const { t } = useTranslation('member')
+function useFollowedArtists(category: DiscoverCategory) {
   const follows = useFollows()
   const artists = (follows.data ?? []).filter(
     (f) => f.kind === 'artist' && f.category === category.category && f.titleId,
   )
-  const ids = artists.map((a) => a.titleId ?? '')
-  const [chosen, setChosen] = useUrlState<string>(
-    'artist',
-    z.string().refine((id) => ids.includes(id)),
-    ids[0] ?? '',
-  )
-  const current = ids.includes(chosen) ? chosen : (ids[0] ?? null)
-  const artist = useArtist(current)
-  const cards = artist.data ? discographyCards(artist.data) : []
-  const pending = follows.isPending || (current !== null && artist.isPending)
+  return { follows, artists }
+}
+
+/** "New from your artists" (only with follows); a short note while nothing is new. */
+function NewFromArtists({
+  category,
+  title,
+  label,
+  waiting,
+  ...rest
+}: LaneProps & {
+  title: string
+  label: string
+  /** The follows are still loading. */ waiting: boolean
+}) {
+  const { t } = useTranslation('member')
+  // Asked only once it is known that there are follows; until then the lane shows placeholders.
+  const query = useDiscoverList(category.category, 'from_your_artists', {}, { enabled: !waiting })
+  const nothing = query.isSuccess && (query.data.pages[0]?.items.length ?? 0) === 0
   return (
-    <Section
-      id="artists"
-      title={t('category.followedArtists')}
-      control={
-        artists.length > 0 && (
-          <ProviderSwitcher
-            label={t('category.artist')}
-            panel="artists-panel"
-            chosen={current ?? ''}
-            onChoose={setChosen}
-            options={artists.map((a) => ({
-              id: a.titleId ?? '',
-              name: a.title,
-              image: <ArtistAvatar cover={a.poster} name={a.title} />,
-            }))}
-          />
-        )
-      }
-    >
+    <Section id="new-from-artists" title={title}>
+      {nothing ? (
+        <p className="rounded-card border border-dashed border-line px-5 py-8 text-base text-text-2">
+          {t('category.nothingNew')}
+        </p>
+      ) : (
+        <CoverLane {...rest} label={label} look="dated" source={listSource(query)} />
+      )}
+    </Section>
+  )
+}
+
+/** "Your artists": round pictures that open the artist, or how to follow one. */
+function YourArtists({
+  follows,
+  artists,
+  title,
+  label,
+  onOpen,
+}: ReturnType<typeof useFollowedArtists> & {
+  title: string
+  label: string
+  onOpen: (ref: TitleRef) => void
+}) {
+  const { t } = useTranslation('member')
+  return (
+    <Section id="your-artists" title={title}>
       {follows.isSuccess && artists.length === 0 ? (
         <p className="rounded-card border border-dashed border-line px-5 py-8 text-base text-text-2">
           {t('category.noFollowedArtists')}
         </p>
       ) : (
-        <div id="artists-panel" role="tabpanel" aria-label={label}>
-          <CoverLane
-            key={current ?? ''}
-            {...rest}
-            label={label}
-            source={fixedSource(cards, {
-              isPending: pending,
-              isError: (follows.isError && !follows.data) || artist.isError,
-              refetch: () => void (follows.isError ? follows.refetch() : artist.refetch()),
-            })}
-          />
-        </div>
+        <ArtistLane
+          label={label}
+          artists={artists}
+          isPending={follows.isPending}
+          isError={follows.isError && !follows.data}
+          refetch={() => void follows.refetch()}
+          onOpen={onOpen}
+        />
       )}
     </Section>
   )

@@ -79,9 +79,9 @@ export function uniqueCards(pages: TitlePage[] | undefined): TitleCard[] {
 
 /**
  * A list the category pages ask for: the Discover lists, plus "On \<provider\>" (`provider`), one
- * genre (`genre`) and, for series, "On the air".
+ * genre (`genre`), for series "On the air" and for music "New from your artists".
  */
-export type PageList = DiscoverList | 'on_provider' | 'genre' | 'on_the_air'
+export type PageList = DiscoverList | 'on_provider' | 'genre' | 'on_the_air' | 'from_your_artists'
 
 /**
  * The name key of a list: the podcast directory's Popular is its chart, "Top podcasts".

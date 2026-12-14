@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ArtistDetails, DiscoverCategory, TitleCard } from '@/api/discover'
+import type { DiscoverCategory, TitleCard } from '@/api/discover'
 
 import {
   afterHero,
-  discographyCards,
   gridFilters,
   isSeeAllList,
   listParams,
@@ -89,48 +88,6 @@ describe('splitFresh', () => {
 
   it('formats today as a calendar day', () => {
     expect(todayIso(new Date(2026, 10, 7, 23, 30))).toBe('2026-11-07')
-  })
-})
-
-describe('discographyCards', () => {
-  it('turns the albums in the default view into cards with the artist and journeys', () => {
-    const artist = {
-      id: 'ar',
-      name: 'Juno Lark',
-      albums: [
-        {
-          id: 'al-1',
-          title: 'First',
-          year: 2026,
-          cover: 'al-1',
-          inDefaultView: true,
-          requestedByMe: true,
-          secondaryTypes: [],
-          status: 'requested',
-        },
-        {
-          id: 'al-2',
-          title: 'Live',
-          inDefaultView: false,
-          requestedByMe: false,
-          secondaryTypes: ['live'],
-          status: 'new',
-        },
-      ],
-      journeys: [{ album: 'al-1', journey: { steps: [] } }],
-    } as unknown as ArtistDetails
-    const cards = discographyCards(artist)
-    expect(cards).toHaveLength(1)
-    expect(cards[0]).toMatchObject({
-      kind: 'album',
-      id: 'al-1',
-      title: 'First',
-      artist: 'Juno Lark',
-      poster: 'al-1',
-      status: 'requested',
-      requestedByMe: true,
-    })
-    expect(cards[0]?.journeys).toHaveLength(1)
   })
 })
 

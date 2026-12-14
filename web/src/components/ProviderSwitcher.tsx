@@ -1,6 +1,6 @@
-import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useRef } from 'react'
 
-import { coverImage, tmdbImage } from '@/api/categories'
+import { tmdbImage } from '@/api/categories'
 import { cn } from '@/lib/utils'
 
 export interface SwitcherOption {
@@ -114,30 +114,6 @@ export function ProviderLogo({
         shape,
         'type-display grid place-items-center bg-night-2 text-xs font-bold text-text-2',
       )}
-    >
-      {name.slice(0, 1)}
-    </span>
-  )
-}
-
-/**
- * An artist in a switcher (A6: round): their newest cover, or a monogram on night-2, also when
- * the archive has no cover (404).
- */
-export function ArtistAvatar({ cover, name }: { cover?: string | null; name: string }) {
-  const [failed, setFailed] = useState(false)
-  return cover && !failed ? (
-    <img
-      src={coverImage(cover, '250')}
-      alt=""
-      decoding="async"
-      onError={() => setFailed(true)}
-      className="size-6 shrink-0 rounded-full bg-night-2 object-cover"
-    />
-  ) : (
-    <span
-      aria-hidden
-      className="type-display grid size-6 shrink-0 place-items-center rounded-full bg-night-2 text-xs font-bold text-text-2"
     >
       {name.slice(0, 1)}
     </span>

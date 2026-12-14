@@ -87,7 +87,7 @@ type Opts = { params?: { path?: { list?: string }; query?: Record<string, unknow
 function serve(
   categories: DiscoverCategory[],
   lists: Record<string, TitleCard[] | 'fail'> = {},
-  { hero = HERO, follows = [] as unknown[] } = {},
+  { hero = HERO, follows = [] as unknown[], country = undefined as string | undefined } = {},
 ) {
   api.GET.mockImplementation((path: string, opts?: Opts) => {
     if (path === '/api/v1/discover') return Promise.resolve(ok(categories))
@@ -98,7 +98,9 @@ function serve(
       const list = opts?.params?.path?.list ?? ''
       const found = lists[list] ?? [card(900 + list.length)]
       if (found === 'fail') return Promise.resolve(fail('catalog.unavailable', 503))
-      return Promise.resolve(ok({ items: found, next: null }))
+      return Promise.resolve(
+        ok({ items: found, next: null, ...(list === 'charts' && country ? { country } : {}) }),
+      )
     }
     return Promise.resolve(ok([]))
   })
@@ -390,87 +392,120 @@ describe('Category page (/discover/:category)', () => {
       expect(credit.getAttribute('href')).toBe('https://creativecommons.org/licenses/by-nc-sa/3.0/')
     })
 
-    it('explains "From artists you follow" without follows', async () => {
+    it('explains "Your artists" without follows, and has no new albums lane', async () => {
       serve([MUSIC])
       renderAt('/discover/music')
       expect(
-        await screen.findByText('Follow an artist from their page, and their albums show up here.'),
+        await screen.findByText(
+          'Follow artists from their page, and they show up here with what’s new from them.',
+        ),
       ).toBeTruthy()
+      expect(screen.queryByRole('heading', { name: 'New from your artists' })).toBeNull()
+      expect(listCalls('from_your_artists')).toHaveLength(0)
     })
 
-    it('switches between followed artists and shows their albums', async () => {
-      const follows = [
+    const follows = [
+      {
+        id: 1,
+        kind: 'artist',
+        category: 'music',
+        title: 'Juno Lark',
+        titleId: 'ar-1',
+        poster: 'deezer:artist-id:399',
+        createdAt: '',
+      },
+      {
+        id: 2,
+        kind: 'artist',
+        category: 'music',
+        title: 'Kasimir',
+        titleId: 'ar-2',
+        createdAt: '',
+      },
+      {
+        id: 3,
+        kind: 'label',
+        category: 'music',
+        title: 'Nordlicht',
+        titleId: 'la-1',
+        createdAt: '',
+      },
+    ]
+
+    it('leads with the followed artists: their new albums, then their pictures', async () => {
+      serve(
+        [MUSIC],
         {
-          id: 1,
-          kind: 'artist',
-          category: 'music',
-          title: 'Juno Lark',
-          titleId: 'ar-1',
-          createdAt: '',
+          trending: albums,
+          from_your_artists: [
+            card(1, {
+              kind: 'album',
+              title: 'Next Album',
+              artist: 'Juno Lark',
+              backdrop: null,
+              releaseDate: '2026-12-11',
+              status: 'requested',
+              requestedByMe: true,
+            }),
+          ],
         },
-        {
-          id: 2,
-          kind: 'artist',
-          category: 'music',
-          title: 'Kasimir',
-          titleId: 'ar-2',
-          createdAt: '',
-        },
-      ]
-      serve([MUSIC], {}, { follows })
-      api.GET.mockImplementation(
-        ((base) => (path: string, opts?: { params?: { path?: { id?: string } } }) => {
-          if (path === '/api/v1/artists/{id}') {
-            const id = opts?.params?.path?.id
-            return Promise.resolve(
-              ok({
-                id,
-                name: id === 'ar-1' ? 'Juno Lark' : 'Kasimir',
-                albums: [
-                  {
-                    id: `${id}-al`,
-                    title: `${id} album`,
-                    year: 2026,
-                    inDefaultView: true,
-                    requestedByMe: false,
-                    secondaryTypes: [],
-                    status: 'new',
-                  },
-                ],
-                journeys: [],
-                genres: [],
-                attributions: [],
-                category: 'music',
-                disambiguation: '',
-                requestable: true,
-              }),
-            )
-          }
-          return base(path, opts)
-        })(api.GET.getMockImplementation() as (p: string, o?: unknown) => Promise<unknown>),
+        { follows },
       )
       renderAt('/discover/music')
-      // The lane remounts per artist, so it is looked up again each time.
+      const lane = await screen.findByRole('list', { name: 'Music: New from your artists' })
+      // A dated card: its day and its state in its name.
       expect(
-        await screen.findByRole('button', { name: /^ar-1 album \(2026\), Juno Lark/ }),
+        await within(lane).findByRole('button', { name: /^Next Album, Juno Lark, Fri, Dec 11/ }),
       ).toBeTruthy()
-      const tabs = within(screen.getByRole('tablist', { name: 'Artist' })).getAllByRole('tab')
-      fireEvent.click(tabs[1] as HTMLElement)
-      expect(screen.getByTestId('search').textContent).toBe('?artist=ar-2')
-      const lane = screen.getByRole('list', { name: 'Music: From artists you follow' })
-      expect(await within(lane).findByRole('button', { name: /^ar-2 album/ })).toBeTruthy()
+      const nav = screen.getByRole('navigation', { name: 'On this page' })
+      expect(
+        within(nav)
+          .getAllByRole('link')
+          .map((l) => l.textContent)
+          .slice(0, 3),
+      ).toEqual(['New from your artists', 'Your artists', 'Trending this week'])
+
+      // Artists only, round, named, each opening its artist; one tab stop.
+      const artists = screen.getByRole('list', { name: 'Music: Your artists' })
+      const buttons = [
+        within(artists).getByRole('button', { name: 'Juno Lark' }),
+        within(artists).getByRole('button', { name: 'Kasimir' }),
+      ]
+      expect(within(artists).getAllByRole('button')).toHaveLength(2)
+      expect(buttons.map((b) => b.tabIndex)).toEqual([0, -1])
+      expect(artists.querySelector('img')?.getAttribute('src')).toContain('/api/v1/images/deezer/')
+      fireEvent.click(buttons[1] as HTMLElement)
+      expect(screen.getByTestId('search').textContent).toBe('?title=artist-ar-2')
+      // Nothing about the artists is read while the page loads.
+      expect(api.GET).not.toHaveBeenCalledWith('/api/v1/artists/{id}', expect.anything())
+    })
+
+    it('says when nothing is new from the followed artists', async () => {
+      serve([MUSIC], { from_your_artists: [] }, { follows })
+      renderAt('/discover/music')
+      expect(
+        await screen.findByText(
+          'Nothing new from your artists in the last three months. Their next releases show up here.',
+        ),
+      ).toBeTruthy()
+      expect(screen.getByRole('list', { name: 'Music: Your artists' })).toBeTruthy()
     })
 
     it('shows the charts lane after trending, with its "See all"', async () => {
-      serve([{ ...MUSIC, lists: [...MUSIC.lists, 'charts'] }], {
-        trending: albums,
-        charts: [
-          card(1, { kind: 'album', id: 'deezer:9010', title: 'Charting', backdrop: null }),
-          card(2, { kind: 'album', title: 'Mapped', backdrop: null }),
-        ],
-      })
+      serve(
+        [{ ...MUSIC, lists: [...MUSIC.lists, 'charts'] }],
+        {
+          trending: albums,
+          charts: [
+            card(1, { kind: 'album', id: 'deezer:9010', title: 'Charting', backdrop: null }),
+            card(2, { kind: 'album', title: 'Mapped', backdrop: null }),
+          ],
+        },
+        { country: 'CH' },
+      )
       renderAt('/discover/music')
-      const lane = await screen.findByRole('list', { name: 'Music: Charts' })
+      // The country they are of, in the UI language.
+      const lane = await screen.findByRole('list', { name: 'Music: Top albums – Switzerland' })
       expect(await within(lane).findByRole('button', { name: /^Charting/ })).toBeTruthy()
       expect(within(lane).getByRole('button', { name: /^Mapped/ })).toBeTruthy()
       const nav = screen.getByRole('navigation', { name: 'On this page' })
@@ -478,11 +513,22 @@ describe('Category page (/discover/:category)', () => {
         within(nav)
           .getAllByRole('link')
           .map((l) => l.textContent)
-          .slice(0, 2),
-      ).toEqual(['Trending this week', 'Charts'])
+          .slice(0, 3),
+      ).toEqual(['Your artists', 'Trending this week', 'Top albums – Switzerland'])
       expect(
-        screen.getByRole('link', { name: 'See all: Music: Charts' }).getAttribute('href'),
+        screen
+          .getByRole('link', { name: 'See all: Music: Top albums – Switzerland' })
+          .getAttribute('href'),
       ).toBe('/discover/music/charts')
+    })
+
+    it('names the charts neutrally while their country is unknown', async () => {
+      serve([{ ...MUSIC, lists: [...MUSIC.lists, 'charts'] }], {
+        charts: [card(1, { kind: 'album', title: 'Charting', backdrop: null })],
+      })
+      renderAt('/discover/music')
+      const lane = await screen.findByRole('list', { name: 'Music: Top albums' })
+      expect(await within(lane).findByRole('button', { name: /^Charting/ })).toBeTruthy()
     })
 
     it('leaves out empty charts, and has no other lanes with Deezer alone', async () => {
@@ -490,9 +536,9 @@ describe('Category page (/discover/:category)', () => {
       renderAt('/discover/music')
       expect(await screen.findByRole('heading', { level: 1, name: 'Music' })).toBeTruthy()
       await waitFor(() => expect(listCalls('charts')).toHaveLength(1))
-      await waitFor(() => expect(screen.queryByRole('link', { name: 'Charts' })).toBeNull())
+      await waitFor(() => expect(screen.queryByRole('link', { name: 'Top albums' })).toBeNull())
       expect(listCalls('trending')).toHaveLength(0)
-      expect(screen.queryByRole('list', { name: 'Music: Charts' })).toBeNull()
+      expect(screen.queryByRole('list', { name: 'Music: Top albums' })).toBeNull()
     })
 
     it('puts future releases into "Out soon" with their day', async () => {

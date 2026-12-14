@@ -1200,3 +1200,104 @@ async fn an_album_whose_artist_cannot_be_read_waits_without_holding_up_the_label
     let report = s.check().await;
     assert_eq!(report["counters"]["new_albums"], 1, "{report}");
 }
+
+/// The ids of "New from your artists" as `who` sees it.
+async fn from_your_artists(s: &Setup, who: &Member) -> Vec<Value> {
+    let res = s
+        .as_member(who, get("/api/v1/discover/music/from_your_artists"))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["next"], Value::Null);
+    res.body["items"].as_array().unwrap().clone()
+}
+
+/// "New from your artists" shows what the daily check reads and asks
+/// for: the recent albums of the category's release types (nothing live,
+/// no single, no compilation, nothing undated or old), with their status
+/// (requested in the member's name), and only to followers.
+#[tokio::test]
+async fn new_from_your_artists_matches_what_the_daily_check_asks_for() {
+    let s = setup().await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    s.announced().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["albums_requested"], 1, "{report}");
+    let requested: Vec<String> = s
+        .requests(&s.m.mia)
+        .await
+        .iter()
+        .flat_map(|r| {
+            album_ids(r)
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+
+    let lane = from_your_artists(&s, &s.m.mia).await;
+    let ids: Vec<&str> = lane.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, [MOON_SHAPED_POOL], "{lane:?}");
+    for album in &requested {
+        assert!(ids.contains(&album.as_str()), "{album} missing");
+    }
+    let card = &lane[0];
+    assert_eq!(card["kind"], "album");
+    assert_eq!(card["title"], "Next Album");
+    assert_eq!(card["releaseDate"], "2099-03-01");
+    assert_eq!(card["releaseType"], "album");
+    assert_eq!(card["status"], "requested");
+    assert_eq!(card["requestedByMe"], true);
+
+    // Noah follows nobody: nothing; filters and later pages are refused
+    // or empty.
+    assert_eq!(from_your_artists(&s, &s.noah).await, Vec::<Value>::new());
+    let res = s
+        .as_member(
+            &s.m.mia,
+            get("/api/v1/discover/music/from_your_artists?page=2"),
+        )
+        .await;
+    assert_eq!(res.body["items"], json!([]), "{}", res.raw);
+    let res = s
+        .as_member(
+            &s.m.mia,
+            get("/api/v1/discover/music/from_your_artists?genre=rock"),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
+    let res = s
+        .as_member(&s.m.mia, get("/api/v1/discover/movies/from_your_artists"))
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+}
+
+/// A new follow fills "New from your artists" right away: the deferred
+/// recording reads the discography for the artist's picture anyway and
+/// keeps the recent albums, before any daily check. Albums the follow
+/// does not ask for (released before the follow date, still recent) show
+/// as new.
+#[tokio::test]
+async fn the_deferred_recording_fills_new_from_your_artists() {
+    let s = setup().await;
+    s.announce().await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    sqlx::query("UPDATE follow SET checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    s.m.env.drain().await;
+    let (state, error, _) = s.last_run("follows.record").await;
+    assert_eq!(state, "succeeded", "{error:?}");
+    let lane = from_your_artists(&s, &s.m.mia).await;
+    let ids: Vec<&str> = lane.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, [MOON_SHAPED_POOL], "{lane:?}");
+    assert_eq!(lane[0]["status"], "new");
+    assert_eq!(lane[0]["requestedByMe"], false);
+    // Unfollowed: gone from the lane.
+    let id = s.follows(&s.m.mia).await[0]["id"].as_i64().unwrap();
+    let res = s
+        .as_member(&s.m.mia, delete(&format!("/api/v1/follows/{id}")))
+        .await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    assert_eq!(from_your_artists(&s, &s.m.mia).await, Vec::<Value>::new());
+}

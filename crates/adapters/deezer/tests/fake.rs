@@ -575,3 +575,39 @@ async fn the_charts_are_albums_in_chart_order() {
         .unwrap_err();
     assert!(matches!(err, AdapterError::Transient(_)), "{err:?}");
 }
+
+/// The country the charts are of: Deezer's `infos` for the asking IP, as
+/// its ISO code; an answer without a well-formed code names none, and a
+/// Deezer error fails the read.
+#[tokio::test]
+async fn the_charts_country_is_the_asking_ips() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/infos"))
+        .and(header("user-agent", USER_AGENT))
+        .respond_with(json("infos.json"))
+        .mount(&server)
+        .await;
+    let deezer = Deezer::new(client(&server.uri()));
+    assert_eq!(deezer.country().await.unwrap().as_deref(), Some("CH"));
+
+    let odd = MockServer::start().await;
+    Mock::given(path("/infos"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "country_iso": "Switzerland", "open": true
+        })))
+        .mount(&odd)
+        .await;
+    assert_eq!(
+        Deezer::new(client(&odd.uri())).country().await.unwrap(),
+        None
+    );
+
+    let failing = MockServer::start().await;
+    mount(&failing, "/infos", json("error_other.json")).await;
+    let err = Deezer::new(client(&failing.uri()))
+        .country()
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AdapterError::Transient(_)), "{err:?}");
+}

@@ -329,6 +329,23 @@ impl Deezer {
             .collect())
     }
 
+    /// The country Deezer serves the asking IP (Starr's server) as, the
+    /// one [`Self::chart_albums`] are of: `infos`' ISO 3166-1 alpha-2 code
+    /// (`CH`), one request within [`CHART_WAIT`], kept nowhere. `None`
+    /// when Deezer names no well-formed code.
+    pub async fn country(&self) -> Result<Option<String>, AdapterError> {
+        #[derive(Deserialize)]
+        struct InfosWire {
+            country_iso: Option<String>,
+        }
+        let infos: InfosWire = tokio::time::timeout(CHART_WAIT, self.get("infos", &[]))
+            .await
+            .map_err(|_| AdapterError::Transient("Deezer answered too late".to_owned()))??;
+        Ok(infos
+            .country_iso
+            .filter(|code| code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase())))
+    }
+
     /// The reference of artist `id`'s picture for the image proxy
     /// (`artist:<md5>`), read live (one request, the artist alone);
     /// `None` when Deezer has no picture of them.

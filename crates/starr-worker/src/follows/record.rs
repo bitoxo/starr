@@ -8,7 +8,9 @@
 //! (the artist alone, one lookup; a label as its page reads it) and
 //! records it, an artist with their picture (the newest album's cover,
 //! from the discography the daily check reads as well; best effort, the
-//! daily check adds a missing one). Idempotent: a recorded one is not
+//! daily check adds a missing one) and their recent albums kept for
+//! Discover's "New from your artists", so a new follow shows there before
+//! its first daily check. Idempotent: a recorded one is not
 //! read again, and
 //! recording is an upsert by MBID. Nothing about the follow changes: its
 //! cutoff is the follow date, set when it was stored, so a follow checked
@@ -72,7 +74,8 @@ fn readable(ready: &Ready, title: &Unrecorded) -> bool {
 #[derive(Default)]
 struct Tally {
     /// The discography could not be read for a picture this run: the
-    /// rest are recorded without one (the daily check adds it).
+    /// rest are recorded without one and without recent albums (the daily
+    /// check adds them).
     no_pictures: bool,
     recorded: u64,
     /// Not known to the catalog: noted as read under the followed name.
@@ -183,18 +186,37 @@ async fn record_one(
     };
     match read(ctx, catalog, &reference).await? {
         Ok(mut details) => {
-            if kind == MediaKind::Artist && details.entry.poster.is_none() && !tally.no_pictures {
-                match picture(ctx, catalog, ready, &reference).await? {
-                    Ok(poster) => details.entry.poster = poster,
+            let now = chrono::Utc::now();
+            let mut discography = None;
+            if kind == MediaKind::Artist && !tally.no_pictures {
+                match read_discography(ctx, catalog, ready, &reference).await? {
+                    Ok(read) => {
+                        if details.entry.poster.is_none() {
+                            details.entry.poster.clone_from(&read.entry.poster);
+                        }
+                        discography = Some(read);
+                    }
                     Err(err) => {
-                        tracing::info!(error = %err, "no artist picture this run: the discography cannot be read");
+                        tracing::info!(error = %err, "no artist picture or recent albums this run: the discography cannot be read");
                         tally.no_pictures = true;
                     }
                 }
             }
             ctx.db
-                .upsert_catalog_item(&details, &provenance(ready), chrono::Utc::now())
+                .upsert_catalog_item(&details, &provenance(ready), now)
                 .await?;
+            // Discover's "New from your artists" has the new follow's
+            // albums at once, not only after its first daily check.
+            if let Some(discography) = &discography {
+                super::remember_recent(
+                    &ctx.db,
+                    title.catalog_item_id,
+                    discography,
+                    &ready.relevance,
+                    now,
+                )
+                .await;
+            }
             tally.recorded += 1;
             tally.items.push(item(
                 ItemOutcome::Succeeded,
@@ -226,16 +248,17 @@ async fn record_one(
     Ok(None)
 }
 
-/// Artist `reference`'s picture: the newest album's cover, from the
-/// discography the daily check reads too (the default view, or the whole
-/// discography where music runs on Deezer alone), a stored copy at once.
-/// Deezer's picture is never stored: the API adds it where Deezer is on.
-async fn picture(
+/// Artist `reference` with the discography the daily check reads too (the
+/// default view, or the whole discography where music runs on Deezer
+/// alone), a stored copy at once: its picture is the newest album's
+/// cover, its recent albums fill "New from your artists". Deezer's
+/// picture is never stored: the API adds it where Deezer is on.
+async fn read_discography(
     ctx: &JobContext,
     catalog: &AnyCatalog,
     ready: &Ready,
     reference: &CatalogRef,
-) -> Result<Result<Option<String>, AdapterError>, JobError> {
+) -> Result<Result<CatalogDetails, AdapterError>, JobError> {
     let language = ctx.db.content_language_for(reference.kind).await?;
     let discography = if ready.lookups_only {
         Discography::All
@@ -252,7 +275,7 @@ async fn picture(
         result = read => result,
         () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
     };
-    Ok(result.map(|details| details.entry.poster))
+    Ok(result)
 }
 
 /// `reference` as its page reads it, the artist alone; a pause the

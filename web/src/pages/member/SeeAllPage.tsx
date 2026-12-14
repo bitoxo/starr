@@ -9,7 +9,6 @@ import {
   type DiscoverCategory,
   type ListSort,
   type PageList,
-  listKey,
   uniqueCards,
   useDiscoverCategories,
   useDiscoverList,
@@ -29,6 +28,7 @@ import { formatUpcomingDay } from '@/lib/format'
 import { useRovingFocus } from '@/lib/roving'
 import { useTitleSheet } from '@/lib/useTitleSheet'
 import { useUrlState } from '@/lib/urlState'
+import { useListName } from '@/lib/listName'
 import { useLoadMore } from '@/lib/useLoadMore'
 import { cn } from '@/lib/utils'
 import { NotFound } from '@/pages/ErrorPage'
@@ -115,6 +115,7 @@ function SeeAllGrid({ category, list }: { category: DiscoverCategory; list: Page
   const roving = useRovingFocus<HTMLButtonElement>(cards.length, { grid: true })
   const square = isSquare(category.kind)
   const name = t(`member:categories.${category.category}`)
+  const listName = useListName(category.category, pages[0]?.country)
   const providerName = category.providers.find((p) => p.id === chosen.provider)?.name
   const genreName = category.genres.find((g) => g.id === chosen.genre)?.name
   const title =
@@ -124,7 +125,9 @@ function SeeAllGrid({ category, list }: { category: DiscoverCategory; list: Page
         ? (genreName ?? '')
         : list === 'on_the_air'
           ? t('category.onTheAir')
-          : t(listKey(category.category, list))
+          : list === 'from_your_artists'
+            ? t('category.newFromArtists')
+            : listName(list)
   const filtered =
     (list !== 'on_provider' && chosen.provider > 0) ||
     (list !== 'genre' && chosen.genre !== '') ||
