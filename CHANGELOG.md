@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Fixed
+- The bar under an artist's albums and a series' seasons no longer covers the bottom row of the list: without a request button its hint ("Select the albums you want to request.", "Everything is available.") is a quiet line after the list; once you choose something it becomes the card with the request button that stays at the bottom of the view.
+
 ## 0.11.0 — 2026-12-14 · Music like a streaming app
 
 Music for members now works like a streaming app: one tap on "Follow" and it's done, Discover leads with "New from your artists" and "Your artists", artists have their picture everywhere, a request opens its album with its progress, and members no longer read service names or background errors. **Before updating: music now needs a MusicBrainz service** (the public server or your own mirror) under Services; if you run music on Deezer alone, add one right after the update, or members see "Music isn't available right now" until you do. One additive database migration (`artist_release`); some API answers change (see Changed and Fixed).

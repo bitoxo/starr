@@ -487,6 +487,20 @@ describe('DetailView: series', () => {
     expect(request.className).toContain('bg-polaris')
   })
 
+  it('floats the bar over the seasons only while it carries the request', async () => {
+    serve({ title: series() })
+    host('/?title=series-1399')
+    const dialog = await screen.findByRole('dialog', { name: 'Game of Thrones' })
+    fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Seasons' }))
+    const bar = () => dialog.querySelector<HTMLElement>('[data-selection-bar]')
+    expect(bar()?.className).not.toMatch(/(^| )sticky( |$)/)
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Season 3' }))
+    expect(bar()?.className).toMatch(/(^| )sticky( |$)/)
+    expect(
+      within(bar() as HTMLElement).getByRole('button', { name: 'Request 1 season' }),
+    ).toBeTruthy()
+  })
+
   it('says everything is available instead of a dead button', async () => {
     serve({
       title: series({
@@ -519,6 +533,29 @@ describe('DetailView: series', () => {
     ).toBeTruthy()
     expect(within(dialog).getByRole('tabpanel', { name: 'Seasons' })).toBeTruthy()
     expect(within(dialog).getByText('Season 1')).toBeTruthy()
+  })
+
+  it('keeps focus on the bar after a request and brings it into view as it settles', async () => {
+    const scroll = vi.fn()
+    HTMLElement.prototype.scrollIntoView = scroll
+    try {
+      serve({ title: series() })
+      api.POST.mockResolvedValueOnce(ok({ request: myRequest(), skipped: [] }, 201))
+      host('/?title=series-1399')
+      const dialog = await screen.findByRole('dialog', { name: 'Game of Thrones' })
+      fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Seasons' }))
+      fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Season 3' }))
+      const bar = dialog.querySelector<HTMLElement>('[data-selection-bar]')
+      const request = within(dialog).getByRole('button', { name: 'Request 1 season' })
+      request.focus()
+      fireEvent.click(request)
+      // The same element keeps focus; it is no longer stuck to the bottom, so it scrolls in.
+      await waitFor(() => expect(document.activeElement).toBe(bar))
+      expect(bar?.className).not.toMatch(/(^| )sticky( |$)/)
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+    } finally {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
   })
 
   it('opens a season’s episodes on demand', async () => {
@@ -1649,7 +1686,23 @@ describe('DetailView: Deezer titles', () => {
     })
     host(`/?title=artist-${RADIOHEAD}`)
     const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
-    expect(within(dialog).getByText("Some albums can't be requested yet.")).toBeTruthy()
+    const hint = within(dialog).getByText("Some albums can't be requested yet.")
+    // Without a button the hint is a quiet line after the albums, not a card over them.
+    const bar = hint.closest<HTMLElement>('[data-selection-bar]')
+    expect(bar?.className).not.toMatch(/(^| )sticky( |$)/)
+  })
+
+  it('floats the bar over the albums only while it carries the request', async () => {
+    serve({})
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    const bar = () => dialog.querySelector<HTMLElement>('[data-selection-bar]')
+    expect(bar()?.className).not.toMatch(/(^| )sticky( |$)/)
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Choose Kid A' }))
+    expect(bar()?.className).toMatch(/(^| )sticky( |$)/)
+    expect(
+      within(bar() as HTMLElement).getByRole('button', { name: 'Request 1 album' }),
+    ).toBeTruthy()
   })
 
   it('says when MusicBrainz could not be asked, without links, even to an admin', async () => {
