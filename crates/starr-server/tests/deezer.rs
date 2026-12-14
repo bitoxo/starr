@@ -60,6 +60,18 @@ async fn fake_deezer() -> MockServer {
             .mount(&server)
             .await;
     }
+    // The charts' other albums (`chart_albums.json`) are filed under Rock,
+    // so the charts keep showing them once their genres are read.
+    for id in [9010, 9011] {
+        Mock::given(path(format!("/album/{id}")))
+            .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": id, "title": "Placeholder", "record_type": "album",
+                "genre_id": 152, "genres": { "data": [{ "id": 152, "name": "Rock" }] },
+            })))
+            .mount(&server)
+            .await;
+    }
     Mock::given(header("user-agent", starr_adapter_kit::USER_AGENT))
         .respond_with(ok("error_no_data.json"))
         .with_priority(10)
@@ -1935,9 +1947,10 @@ async fn chart_titles(m: &Music) -> Vec<String> {
 /// The charts follow the admin's music relevance as the other lanes do:
 /// the release types and the left-out kinds. The chart carries the record
 /// type (a compilation is one); what else an album is, its Deezer genres
-/// say (Kids is an audio drama, Films/Games a soundtrack), read per album
-/// in the background and kept in memory only, so an album shows until its
-/// genres are known. Each album's genres are read once.
+/// say (Kids is an audio drama, Films/Games a soundtrack, no genre at all
+/// is no music for the charts), read per album in the background and kept
+/// in memory only, so an album shows until its genres are known (while the
+/// lane is short). Each album's genres are read once.
 #[tokio::test]
 async fn the_charts_follow_the_release_types_and_left_out_kinds() {
     let m = music(Some(json!({
@@ -1970,20 +1983,15 @@ async fn the_charts_follow_the_release_types_and_left_out_kinds() {
     let mut waited = 0;
     loop {
         let titles = chart_titles(&m).await;
-        if titles.len() == 3 {
-            // Soundtracks are not left out here: the film score stays.
-            assert_eq!(
-                titles,
-                [
-                    "Placeholder Rock Album",
-                    "Placeholder Film Score",
-                    "Placeholder EP"
-                ]
-            );
+        if titles.len() == 2 {
+            // Soundtracks are not left out here: the film score stays. The
+            // EP Deezer files under no genre goes, whatever the settings.
+            assert_eq!(titles, ["Placeholder Rock Album", "Placeholder Film Score"]);
             break;
         }
-        assert!(waited < 100, "the story never left: {titles:?}");
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(waited < 60, "the story and the EP never left: {titles:?}");
+        // Views spend Deezer's budget too: leave the background reads room.
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         waited += 1;
     }
     // Every album's genres read once, one after another, however many
@@ -2011,7 +2019,8 @@ async fn the_charts_follow_the_release_types_and_left_out_kinds() {
     assert_eq!(deezer_rows(&m, id).await, 0);
 
     // The admin's preview filters the same way, by the relevance being
-    // edited: with soundtracks left out too, the film score goes.
+    // edited: with soundtracks left out too, the film score goes; the
+    // compilation, admitted now, shows until its genres are read.
     let res = m
         .admin(post(
             &format!("/api/v1/services/{id}/catalog/preview"),
@@ -2031,11 +2040,7 @@ async fn the_charts_follow_the_release_types_and_left_out_kinds() {
         .collect();
     assert_eq!(
         titles,
-        [
-            "Placeholder Rock Album",
-            "Placeholder EP",
-            "Placeholder Compilation"
-        ]
+        ["Placeholder Rock Album", "Placeholder Compilation"]
     );
 }
 
@@ -2082,6 +2087,8 @@ async fn the_charts_lane_shows_fifty_albums_at_most() {
 #[tokio::test]
 async fn chart_genres_that_failed_are_read_again() {
     let (m, deezer) = chart_of_albums(3).await;
+    album_genres(&deezer, 9101, 132, &[132]).await;
+    album_genres(&deezer, 9102, 132, &[132]).await;
     // The first album's read fails once; then it is a children's story.
     Mock::given(path("/album/9100"))
         .respond_with(ResponseTemplate::new(500))
@@ -2099,8 +2106,8 @@ async fn chart_genres_that_failed_are_read_again() {
             assert_eq!(titles, ["Placeholder Album 1", "Placeholder Album 2"]);
             break;
         }
-        assert!(waited < 100, "the story never left");
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(waited < 60, "the story never left");
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         waited += 1;
     }
     let reads = paths(&deezer)
@@ -2109,6 +2116,39 @@ async fn chart_genres_that_failed_are_read_again() {
         .filter(|p| p.as_str() == "/album/9100")
         .count();
     assert_eq!(reads, 2);
+}
+
+/// An album Deezer has no data for is filed under no genre and leaves the
+/// charts; one whose answer Starr cannot read stays (judged by its record
+/// type), ends the background read and is read again by a later view.
+#[tokio::test]
+async fn chart_albums_deezer_does_not_know_leave_and_garbled_ones_stay() {
+    let (m, deezer) = chart_of_albums(2).await;
+    // 9100: Deezer's "no data" (the fallback); 9101: no album at all.
+    Mock::given(path("/album/9101"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "id": "x" })))
+        .with_priority(1)
+        .mount(&deezer)
+        .await;
+    let reads = |paths: Vec<String>, album: &str| paths.iter().filter(|p| *p == album).count();
+    let mut waited = 0;
+    loop {
+        let titles = chart_titles(&m).await;
+        if titles == ["Placeholder Album 1"] {
+            break;
+        }
+        assert!(waited < 60, "album 0 never left: {titles:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        waited += 1;
+    }
+    let mut waited = 0;
+    while reads(paths(&deezer).await, "/album/9101") < 2 {
+        assert!(waited < 60, "album 1 was not read again");
+        assert_eq!(chart_titles(&m).await, ["Placeholder Album 1"]);
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        waited += 1;
+    }
+    assert_eq!(reads(paths(&deezer).await, "/album/9100"), 1);
 }
 
 /// When Deezer fails, the charts are an empty lane and the rest of

@@ -578,20 +578,32 @@ async fn the_charts_are_albums_in_chart_order() {
 
 /// What an album's genres make it, for the charts' filter: one read of
 /// the album; Deezer's Kids genre counts as audio drama, a rock album is
-/// none of them, and an unknown album is not found.
+/// none of them, an album without a genre says so, and an unknown album
+/// is not found.
 #[tokio::test]
 async fn an_albums_genres_say_what_kind_of_record_it_is() {
     let server = MockServer::start().await;
     mount(&server, "/album/9012", json("album_9012.json")).await;
     mount(&server, "/album/9000", json("album_9000.json")).await;
     mount(&server, "/album/1", json("error_no_data.json")).await;
+    Mock::given(path("/album/9013"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": 9013, "title": "Placeholder Story, Part 2", "record_type": "album",
+            "genre_id": -1, "genres": { "data": [] }
+        })))
+        .mount(&server)
+        .await;
     let deezer = Deezer::new(client(&server.uri()));
-    assert_eq!(
-        deezer.album_genre_types(9012).await.unwrap(),
-        [SecondaryType::AudioDrama]
-    );
-    assert_eq!(deezer.album_genre_types(9000).await.unwrap(), []);
-    let err = deezer.album_genre_types(1).await.unwrap_err();
+    let story = deezer.album_genres(9012).await.unwrap();
+    assert!(story.has_genre);
+    assert_eq!(story.kinds, [SecondaryType::AudioDrama]);
+    let rock = deezer.album_genres(9000).await.unwrap();
+    assert!(rock.has_genre);
+    assert_eq!(rock.kinds, []);
+    let unfiled = deezer.album_genres(9013).await.unwrap();
+    assert!(!unfiled.has_genre);
+    assert_eq!(unfiled.kinds, []);
+    let err = deezer.album_genres(1).await.unwrap_err();
     assert!(matches!(err, AdapterError::NotFound(_)), "{err:?}");
 }
 

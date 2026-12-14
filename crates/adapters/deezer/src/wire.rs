@@ -169,14 +169,20 @@ pub(crate) struct TrackWire {
 }
 
 impl AlbumWire {
-    /// What the album's genres (its main genre and its list, `GET
-    /// /album/{id}` only) make it ([`genre_types`]).
-    pub(crate) fn genre_types(&self) -> Vec<SecondaryType> {
+    /// The album's genres (its main genre and its list, `GET /album/{id}`
+    /// only): whether Deezer files it under any genre, and what they make
+    /// it ([`genre_types`]).
+    pub(crate) fn genres_of(&self) -> AlbumGenres {
         let listed = self
             .genres
             .iter()
             .flat_map(|g| g.data.iter().filter_map(|genre| genre.id));
-        genre_types(self.genre_id.into_iter().chain(listed))
+        let ids: Vec<i64> = self.genre_id.into_iter().chain(listed).collect();
+        AlbumGenres {
+            // -1 is Deezer's "no genre", 0 its "All".
+            has_genre: ids.iter().any(|id| *id > 0),
+            kinds: genre_types(ids),
+        }
     }
 
     /// The entry of an album; `None` without an id or a title. Its
@@ -332,6 +338,16 @@ const GENRE_TYPES: &[(i64, SecondaryType)] = &[
     (462, SecondaryType::Audiobook),
 ];
 
+/// What Deezer's genres say about an album.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlbumGenres {
+    /// Deezer files the album under at least one genre (many audio dramas
+    /// and audiobooks it files under none).
+    pub has_genre: bool,
+    /// The secondary types its genres stand for ([`genre_types`]).
+    pub kinds: Vec<SecondaryType>,
+}
+
 const FILMS_GAMES: i64 = 173;
 const COMEDY: i64 = 210;
 
@@ -401,22 +417,47 @@ mod tests {
     }
 
     #[test]
-    fn an_albums_genre_types_read_its_main_genre_and_its_genres() {
-        let album: AlbumWire = serde_json::from_str(
-            r#"{"id": 5, "title": "X", "genre_id": 95, "genres": {"data": [{"id": 132, "name": "Pop"}]}}"#,
-        )
-        .unwrap();
-        assert_eq!(album.genre_types(), [SecondaryType::AudioDrama]);
-        let album: AlbumWire = serde_json::from_str(
-            r#"{"id": 5, "title": "X", "genre_id": 132, "genres": {"data": [{"id": 132}, {"id": 174, "name": "Film Scores"}]}}"#,
-        )
-        .unwrap();
-        assert_eq!(album.genre_types(), [SecondaryType::Soundtrack]);
-        let album: AlbumWire = serde_json::from_str(
-            r#"{"id": 5, "title": "X", "genre_id": -1, "genres": {"data": []}}"#,
-        )
-        .unwrap();
-        assert_eq!(album.genre_types(), []);
+    fn an_albums_genres_read_its_main_genre_and_its_genres() {
+        let genres = |raw: &str| serde_json::from_str::<AlbumWire>(raw).unwrap().genres_of();
+        assert_eq!(
+            genres(
+                r#"{"id": 5, "title": "X", "genre_id": 95, "genres": {"data": [{"id": 132, "name": "Pop"}]}}"#
+            ),
+            AlbumGenres {
+                has_genre: true,
+                kinds: vec![SecondaryType::AudioDrama]
+            }
+        );
+        assert_eq!(
+            genres(
+                r#"{"id": 5, "title": "X", "genre_id": 132, "genres": {"data": [{"id": 132}, {"id": 174, "name": "Film Scores"}]}}"#
+            ),
+            AlbumGenres {
+                has_genre: true,
+                kinds: vec![SecondaryType::Soundtrack]
+            }
+        );
+        assert_eq!(
+            genres(r#"{"id": 5, "title": "X", "genre_id": 152}"#),
+            AlbumGenres {
+                has_genre: true,
+                kinds: vec![]
+            }
+        );
+        // Deezer's "no genre": -1 and an empty list, or nothing at all.
+        let none = AlbumGenres {
+            has_genre: false,
+            kinds: vec![],
+        };
+        assert_eq!(
+            genres(r#"{"id": 5, "title": "X", "genre_id": -1, "genres": {"data": []}}"#),
+            none
+        );
+        assert_eq!(genres(r#"{"id": 5, "title": "X"}"#), none);
+        assert_eq!(
+            genres(r#"{"id": 5, "title": "X", "genre_id": 0, "genres": {"data": [{"id": -1}]}}"#),
+            none
+        );
     }
 
     #[test]

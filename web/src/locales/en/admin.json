@@ -685,7 +685,7 @@
       "hint": "Trending follows TMDB's weekly trend and is filtered by original language only.",
       "hintMusic": "Trending is ListenBrainz' sitewide chart of the week; release types do not filter it.",
       "titleCharts": "Charts preview",
-      "hintCharts": "Deezer's album charts, Discover's Top albums lane, filtered by these settings. Deezer's genres tell the kinds: Kids count as audio dramas, Films/Games as soundtracks, Comedy as spoken word, Audiobooks as audiobooks; Deezer marks compilations itself. Many audio dramas and audiobooks carry no genre on Deezer; those still show. Albums seen for the first time show until Starr has read their genre (a few seconds to a minute).",
+      "hintCharts": "Deezer's album charts, Discover's Top albums lane, filtered by these settings. Deezer's genres tell the kinds: Kids count as audio dramas, Films/Games as soundtracks, Comedy as spoken word, Audiobooks as audiobooks; Deezer marks compilations itself. Albums Deezer files under no genre, as it does many audio dramas and audiobooks, are left out. Until Starr has read a new album's genre (seconds, after a restart up to two minutes), it shows only while fewer than 50 checked albums fit these settings.",
       "emptyCharts": "No chart album matches these settings right now, or Deezer sent no charts.",
       "updating": "Updating…",
       "count_one": "{{count}} title",

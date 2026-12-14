@@ -20,6 +20,8 @@
 pub mod images;
 mod wire;
 
+pub use wire::AlbumGenres;
+
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -31,7 +33,7 @@ use starr_core::adapters::{
 };
 use starr_core::catalog::{
     Catalog, CatalogConfiguration, CatalogDetails, CatalogEntry, CatalogRef, Child, Genre,
-    ListQuery, MediaKind, Page, SearchQuery, SecondaryType, TitleFacts, WatchProvider,
+    ListQuery, MediaKind, Page, SearchQuery, TitleFacts, WatchProvider,
 };
 
 /// Deezer's public API needs no credential.
@@ -331,14 +333,14 @@ impl Deezer {
             .collect())
     }
 
-    /// The secondary types album `id`'s Deezer genres stand for (Kids as
-    /// audio drama, Films/Games as soundtrack, Comedy as spoken word,
-    /// Audiobooks as audiobook; music genres as none): one request,
-    /// kept nowhere. The charts carry no genres, so their filter reads
-    /// them per album.
-    pub async fn album_genre_types(&self, id: u64) -> Result<Vec<SecondaryType>, AdapterError> {
+    /// What album `id`'s Deezer genres say: whether it has any, and the
+    /// secondary types they stand for (Kids as audio drama, Films/Games as
+    /// soundtrack, Comedy as spoken word, Audiobooks as audiobook; music
+    /// genres as none): one request, kept nowhere. The charts carry no
+    /// genres, so their filter reads them per album.
+    pub async fn album_genres(&self, id: u64) -> Result<AlbumGenres, AdapterError> {
         let album: wire::AlbumWire = self.get(&format!("album/{id}"), &[]).await?;
-        Ok(album.genre_types())
+        Ok(album.genres_of())
     }
 
     /// The country Deezer serves the asking IP (Starr's server) as, the

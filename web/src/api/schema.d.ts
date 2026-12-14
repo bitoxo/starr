@@ -10109,7 +10109,7 @@ export interface operations {
       path: {
         /** @description Category (`movies`, `series`, `music`) */
         category: string
-        /** @description A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`; with Deezer as a music catalog `charts` (read live, one page, no filters, the music relevance applies as Deezer's record types and genres tell; empty while Deezer fails; `country` names the country they are of). Music's `from_your_artists`: the newest albums of the member's followed artists (one page, no filters, read from what the worker kept; no catalog is asked). Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air` */
+        /** @description A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`; with Deezer as a music catalog `charts` (read live, one page, no filters, the music relevance applies as Deezer's record types and genres tell, and albums Deezer files under no genre are left out; empty while Deezer fails; `country` names the country they are of). Music's `from_your_artists`: the newest albums of the member's followed artists (one page, no filters, read from what the worker kept; no catalog is asked). Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air` */
         list: string
       }
       cookie?: never
