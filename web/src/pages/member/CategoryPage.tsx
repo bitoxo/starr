@@ -20,6 +20,7 @@ import { useFollows } from '@/api/follows'
 import { Ambient } from '@/components/Ambient'
 import { ArtistLane } from '@/components/ArtistLane'
 import { CategoryDot } from '@/components/CategoryDot'
+import { CategoryNotAvailable } from '@/components/CategoryNotAvailable'
 import { GenreTile } from '@/components/GenreTile'
 import { Hero } from '@/components/Hero'
 import { ErrorNotice } from '@/components/members'
@@ -61,18 +62,20 @@ function PageSkeleton() {
 }
 
 /**
- * `/discover/:category`: the curated page of one category the member may browse; any other category
+ * `/discover/:category`: the curated page of one category the member may browse. A category the admin
+ * switched on that isn't ready says it isn't available right now (never why); any other category
  * is "not found", the same as every unknown URL.
  */
 export default function CategoryPage() {
   const { category = '' } = useParams()
   const categories = useDiscoverCategories()
   const errorMessage = useApiErrorMessage()
-  const entry = categories.data?.find((c) => c.category === category && c.discoverReady)
+  const entry = categories.data?.find((c) => c.category === category && c.enabled)
 
   if (categories.isError) return <ErrorNotice>{errorMessage(categories.error)}</ErrorNotice>
   if (categories.isPending) return <PageSkeleton />
   if (!isBrowseCategory(category) || !entry) return <NotFound />
+  if (!entry.discoverReady) return <CategoryNotAvailable category={category} />
   return <CategoryView key={category} category={entry} />
 }
 

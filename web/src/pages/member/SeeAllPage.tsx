@@ -14,6 +14,7 @@ import {
   useDiscoverList,
 } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
+import { CategoryNotAvailable } from '@/components/CategoryNotAvailable'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorNotice } from '@/components/members'
 import { Poster } from '@/components/Poster'
@@ -46,11 +47,14 @@ export default function SeeAllPage() {
   const { category = '', list = '' } = useParams()
   const categories = useDiscoverCategories()
   const errorMessage = useApiErrorMessage()
-  const entry = categories.data?.find((c) => c.category === category && c.discoverReady)
+  const entry = categories.data?.find((c) => c.category === category && c.enabled)
 
   if (categories.isError) return <ErrorNotice>{errorMessage(categories.error)}</ErrorNotice>
   if (categories.isPending) return <GridSkeleton square={false} />
-  if (!isBrowseCategory(category) || !entry || !isSeeAllList(entry, list)) return <NotFound />
+  if (!isBrowseCategory(category) || !entry) return <NotFound />
+  // Switched on but not ready: no list is known yet, so every list says so.
+  if (!entry.discoverReady) return <CategoryNotAvailable category={category} />
+  if (!isSeeAllList(entry, list)) return <NotFound />
   return <SeeAllGrid key={`${category}-${list}`} category={entry} list={list} />
 }
 

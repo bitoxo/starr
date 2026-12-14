@@ -305,8 +305,9 @@
       "followed_again": "Du folgst dem schon wieder, seit heute."
     },
     "discover": {
-      "unavailable": "Diese Kategorie ist für dich nicht offen, oder Entdecken ist dort noch nicht eingerichtet.",
-      "unknown_list": "Diese Liste gibt es nicht."
+      "unavailable": "Diese Kategorie ist für dich nicht offen.",
+      "unknown_list": "Diese Liste gibt es nicht.",
+      "not_ready": "Das ist gerade nicht verfügbar. Schau später wieder vorbei."
     },
     "notifications": {
       "channel_taken": "Einen Kanal mit diesem Namen gibt es schon, oder der E-Mail-Server ist schon eingerichtet.",

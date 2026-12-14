@@ -5,6 +5,13 @@
     "emptyDescription": "Dein Admin hat noch keine Kategorie für dich geöffnet. Sobald das passiert, erscheinen hier Filme und Serien.",
     "notReadyTitle": "Entdecken wird noch eingerichtet",
     "notReadyDescription": "Dein Admin muss noch festlegen, was Entdecken zeigt. Schau bald wieder vorbei.",
+    "notAvailable": {
+      "movies": "Filme sind gerade nicht verfügbar",
+      "series": "Serien sind gerade nicht verfügbar",
+      "music": "Musik ist gerade nicht verfügbar",
+      "podcasts": "Podcasts sind gerade nicht verfügbar"
+    },
+    "notAvailableHint": "Schau später wieder vorbei.",
     "categoriesLabel": "Kategorien",
     "listsLabel": "Listen: {{category}}",
     "lists": {

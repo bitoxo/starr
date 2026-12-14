@@ -305,8 +305,9 @@
       "followed_again": "You follow it again already, from today."
     },
     "discover": {
-      "unavailable": "This category isn't open for you, or Discover isn't set up there yet.",
-      "unknown_list": "This list doesn't exist."
+      "unavailable": "This category isn't open for you.",
+      "unknown_list": "This list doesn't exist.",
+      "not_ready": "This isn't available right now. Check back later."
     },
     "notifications": {
       "channel_taken": "A channel with this name exists, or the email server is already set up.",

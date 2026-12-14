@@ -357,7 +357,8 @@ pub struct ArtistQuery {
     params(("id" = String, Path, description = "Artist MBID (lower case), as in `TitleCard.id`; or `deezer:<id>` for Deezer's read-only view (music with Deezer as a catalog only)"), ArtistQuery),
     responses(
         (status = 200, body = ArtistDetails),
-        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found` (also: Deezer is the only music catalog, so there are no labels)"),
+        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or switched off), `catalog.not_found` (also: Deezer is the only music catalog, so there are no labels)"),
+        (status = 409, body = ErrorBody, description = "`discover.not_ready` (switched on, but Discover is not ready there)"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable` (also while MusicBrainz asks Starr to slow down), unless Deezer stands in for an MBID mapped to it or Starr has stored the artist (200 with `fallback`)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
@@ -780,7 +781,8 @@ pub(crate) async fn music_records(state: &AppState) -> Result<MusicRecords, ApiE
     params(("id" = String, Path, description = "Release-group MBID (lower case), as in `TitleCard.id`; or `deezer:<id>` for Deezer's read-only view (music with Deezer as a catalog only)")),
     responses(
         (status = 200, body = AlbumDetails),
-        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found`"),
+        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or switched off), `catalog.not_found`"),
+        (status = 409, body = ErrorBody, description = "`discover.not_ready` (switched on, but Discover is not ready there)"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable` (also while MusicBrainz asks Starr to slow down), unless Deezer stands in for an MBID mapped to it (200 with `fallback`)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
@@ -1294,7 +1296,8 @@ pub struct LabelDetails {
     params(("id" = String, Path, description = "Label MBID (lower case), as in `TitleCard.id` or `AlbumDetails.labelId`")),
     responses(
         (status = 200, body = LabelDetails),
-        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found`"),
+        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or switched off), `catalog.not_found`"),
+        (status = 409, body = ErrorBody, description = "`discover.not_ready` (switched on, but Discover is not ready there)"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable` (also while MusicBrainz asks Starr to slow down)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),

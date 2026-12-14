@@ -36,6 +36,7 @@ const HERO: Highlight[] = TRENDING.slice(0, 10).map((c, i) => ({
 const MOVIES: DiscoverCategory = {
   category: 'movies',
   kind: 'movie',
+  enabled: true,
   discoverReady: true,
   requestable: true,
   lists: ['trending', 'popular', 'upcoming', 'top_rated'],
@@ -62,6 +63,7 @@ const SERIES: DiscoverCategory = {
 const MUSIC: DiscoverCategory = {
   category: 'music',
   kind: 'album',
+  enabled: true,
   discoverReady: true,
   requestable: true,
   lists: ['trending', 'fresh_releases', 'popular'],
@@ -138,6 +140,31 @@ describe('Category page (/discover/:category)', () => {
   it.each(['adult', 'podcasts'])('is "not found" for %s, like every unknown URL', async (c) => {
     serve([MOVIES])
     renderAt(`/discover/${c}`)
+    expect(await screen.findByText('Nothing out here')).toBeTruthy()
+  })
+
+  it("says music isn't available right now when it is switched on but not ready", async () => {
+    serve([MOVIES, { ...MUSIC, discoverReady: false, requestable: false, lists: [], genres: [] }])
+    renderAt('/discover/music')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Music' })).toBeTruthy()
+    expect(screen.getByText("Music isn't available right now")).toBeTruthy()
+    expect(screen.queryByText('Nothing out here')).toBeNull()
+    // Nothing is asked of a catalog that isn't ready.
+    expect(api.GET).not.toHaveBeenCalledWith(
+      '/api/v1/discover/{category}/{list}',
+      expect.anything(),
+    )
+  })
+
+  it('says so on a "See all" grid of music that isn\'t ready', async () => {
+    serve([MOVIES, { ...MUSIC, discoverReady: false, requestable: false, lists: [], genres: [] }])
+    renderAt('/discover/music/trending')
+    expect(await screen.findByText("Music isn't available right now")).toBeTruthy()
+  })
+
+  it('is "not found" for a category the admin switched off', async () => {
+    serve([MOVIES, { ...MUSIC, enabled: false, discoverReady: false, lists: [] }])
+    renderAt('/discover/music')
     expect(await screen.findByText('Nothing out here')).toBeTruthy()
   })
 

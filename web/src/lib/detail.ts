@@ -1,5 +1,6 @@
 import type { AlbumDetails, MyRequest, TitleDetails, TitleRef } from '@/api/discover'
 import { ApiError } from '@/api/errors'
+import type { BrowseCategory } from '@/components/shell/nav'
 
 /*
  * The logic behind the detail overlay (A7): where to watch, who made it, the tracklist by disc,
@@ -104,7 +105,36 @@ export function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404
 }
 
-/** TanStack Query `retry`: a 404 never gets better, anything else gets three more tries. */
+/**
+ * The title's category is switched on but not ready (409 `discover.not_ready`): members are told
+ * it isn't available right now, never why.
+ */
+export function isNotReady(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'discover.not_ready'
+}
+
+/** The member category a title kind belongs to; `null` for the private category's kinds. */
+export function categoryOfKind(kind: TitleRef['kind']): BrowseCategory | null {
+  switch (kind) {
+    case 'movie':
+      return 'movies'
+    case 'series':
+      return 'series'
+    case 'album':
+    case 'artist':
+    case 'label':
+      return 'music'
+    case 'podcast':
+      return 'podcasts'
+    default:
+      return null
+  }
+}
+
+/**
+ * TanStack Query `retry`: a 404 or a category that isn't ready never gets better at once, anything
+ * else gets three more tries.
+ */
 export function retryUnlessNotFound(failures: number, error: unknown): boolean {
-  return !isNotFound(error) && failures < 3
+  return !isNotFound(error) && !isNotReady(error) && failures < 3
 }

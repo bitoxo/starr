@@ -80,13 +80,20 @@ async fn only_entitled_categories_appear_and_need_a_relevance() {
     assert_eq!(res.body.as_array().unwrap().len(), 1, "{}", res.raw);
     assert_eq!(res.body[0]["category"], "movies");
     assert_eq!(res.body[0]["kind"], "movie");
+    assert_eq!(res.body[0]["enabled"], true);
     assert_eq!(res.body[0]["discoverReady"], false);
-    // Lists of a category that is not ready are refused.
+    // Lists of a category that is switched on but not ready are refused as
+    // not ready.
     let res = s
         .as_member(&lena, get("/api/v1/discover/movies/trending"))
         .await;
-    assert_eq!(res.status, StatusCode::NOT_FOUND);
-    assert_eq!(res.code(), "discover.unavailable");
+    assert_eq!(res.status, StatusCode::CONFLICT);
+    assert_eq!(res.code(), "discover.not_ready");
+    let res = s
+        .as_member(&lena, get("/api/v1/discover/highlights?category=movies"))
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.code(), "discover.not_ready");
 
     make_ready(&s, "movies").await;
     let res = s.as_member(&lena, get("/api/v1/discover")).await;
@@ -496,6 +503,7 @@ async fn switched_off_categories_and_entitlements_close_discover() {
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     let res = s.as_member(&s.mia, get("/api/v1/discover")).await;
     assert_eq!(res.body[0]["category"], "movies");
+    assert_eq!(res.body[0]["enabled"], false);
     assert_eq!(res.body[0]["discoverReady"], false);
     assert_eq!(res.body[0]["lists"], json!([]));
     let res = s

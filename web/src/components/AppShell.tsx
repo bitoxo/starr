@@ -174,8 +174,9 @@ function MemberSidebarNav({ rail }: { rail: boolean }) {
   // The private area is in the menu only while this session has unlocked it: not rendered at all
   // otherwise, not hidden.
   const unlocked = useSession().me?.privateCategory?.unlocked === true
+  // Switched on, ready or not: a category that isn't ready says so on its page.
   const categories = (useDiscoverCategories().data ?? [])
-    .filter((c) => c.discoverReady)
+    .filter((c) => c.enabled)
     .map((c) => c.category as string)
     .filter(isBrowseCategory)
   return <SidebarNav label={t('nav.member')} groups={memberNav(categories, unlocked)} rail={rail} />

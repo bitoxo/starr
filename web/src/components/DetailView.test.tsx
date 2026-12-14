@@ -324,6 +324,7 @@ function serve({
             {
               category: 'music',
               kind: 'album',
+              enabled: true,
               discoverReady: true,
               requestable: true,
               lists: [],
@@ -1313,6 +1314,24 @@ describe('DetailView: not found', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(location).toBe('')
+  })
+})
+
+describe('DetailView: music not ready', () => {
+  it("says music isn't available right now for an album, without retrying", async () => {
+    serve({})
+    const base = api.GET.getMockImplementation()!
+    api.GET.mockImplementation((path: string, init?: unknown) =>
+      path === '/api/v1/albums/{id}'
+        ? Promise.resolve(fail('discover.not_ready', 409))
+        : base(path, init),
+    )
+    host(`/?title=album-${OK_COMPUTER}`)
+    const dialog = await screen.findByRole('dialog', { name: "Music isn't available right now" })
+    expect(within(dialog).getByText('Check back later.')).toBeTruthy()
+    expect(within(dialog).queryByText(/title is gone/)).toBeNull()
+    const calls = api.GET.mock.calls.filter(([path]) => path === '/api/v1/albums/{id}')
+    expect(calls).toHaveLength(1)
   })
 })
 

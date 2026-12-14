@@ -6,8 +6,9 @@ import type { TitleRef } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
+import type { BrowseCategory } from '@/components/shell/nav'
 import { Button } from '@/components/ui/button'
-import { isNotFound } from '@/lib/detail'
+import { categoryOfKind, isNotFound, isNotReady } from '@/lib/detail'
 import { useDetailClose } from '@/lib/detailStage'
 import { COVER_MORPH, takeCoverMorph } from '@/lib/useTitleSheet'
 import { cn } from '@/lib/utils'
@@ -49,6 +50,8 @@ export function DetailLoad({
   const { t } = useTranslation('member')
   const errorMessage = useApiErrorMessage()
   if (error != null && isNotFound(error)) return <NotFound />
+  const category = categoryOfKind(kind)
+  if (error != null && isNotReady(error) && category) return <NotAvailable category={category} />
   if (error != null) {
     return (
       <div className="flex flex-col gap-5 px-5 pt-20 pb-10 sm:px-10">
@@ -72,6 +75,26 @@ export function NotFound() {
         {t('detail.notFoundTitle')}
       </DialogPrimitive.Title>
       <p className="max-w-prose text-base text-text-2">{t('detail.notFoundText')}</p>
+      <Button className="mt-2" onClick={close}>
+        {t('common:actions.close')}
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * The title's category is switched on but not ready (an album opened from "My requests" while music
+ * isn't): the same neutral note as its Discover page, never why.
+ */
+function NotAvailable({ category }: { category: BrowseCategory }) {
+  const { t } = useTranslation(['member', 'common'])
+  const close = useDetailClose()
+  return (
+    <div className="flex min-h-[50vh] flex-col items-start justify-center gap-3 px-5 py-20 sm:px-10">
+      <DialogPrimitive.Title className="type-display text-3xl font-extrabold text-text">
+        {t(`discover.notAvailable.${category}`)}
+      </DialogPrimitive.Title>
+      <p className="max-w-prose text-base text-text-2">{t('discover.notAvailableHint')}</p>
       <Button className="mt-2" onClick={close}>
         {t('common:actions.close')}
       </Button>
