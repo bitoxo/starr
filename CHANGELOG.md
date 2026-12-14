@@ -5,7 +5,7 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 ## Unreleased
 
 ### Fixed
-- Discover's category pages list their sections under the header only when there are at least four of them. A short page, like music with "New from your artists", "Your artists" and "Top albums", no longer shows a row of links that barely move the page and looked like filters that did nothing. No API change, no database migration.
+- Discover's category pages list their sections at the top only when there are at least four of them. A short page, like podcasts or music with "New from your artists", "Your artists" and "Top albums", no longer shows a row of links that barely move the page and looked like filters that did nothing. No API change, no database migration.
 
 ## 0.11.0 — 2026-12-14 · Music like a streaming app
 

@@ -317,6 +317,8 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
     })
   }
 
+  const jumpList = sections.length >= JUMP_LIST_FROM
+
   return (
     <div className="relative isolate">
       <Ambient
@@ -341,7 +343,7 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
       {/* One hero in one place: it shows its stage, its skeleton or its error with a retry
           (and nothing without titles); remounting it would refetch a failed top 10. */}
       {tmdb && <Hero category={category.category} onOpen={open} onActiveChange={onActive} />}
-      {sections.length >= JUMP_LIST_FROM && (
+      {jumpList && (
         <nav
           aria-label={t('category.onThisPage')}
           className={cn('flex flex-wrap gap-1.5', hero ? 'mt-8 lg:mt-10' : 'mt-5')}
@@ -359,7 +361,9 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
       )}
       {/* Podcasts say what they offer in their tagline: no requests to promise. */}
       {!category.requestable && category.category !== 'podcasts' && (
-        <p className="mt-4 text-sm text-text-3">{t('discover.requestsClosed')}</p>
+        <p className={cn('text-sm text-text-3', hero && !jumpList ? 'mt-8 lg:mt-10' : 'mt-4')}>
+          {t('discover.requestsClosed')}
+        </p>
       )}
       <div className="mt-10 flex flex-col gap-12">
         {sections.map((s) => (
