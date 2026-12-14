@@ -2540,10 +2540,11 @@ async fn without_deezer_a_mapped_artist_shows_the_newest_album() {
 }
 
 /// A picture named by the Deezer artist ID: the proxy reads the artist
-/// from Deezer (one request, the artist alone) and forwards the picture,
-/// never storing either; an artist without a picture is not found.
+/// from Deezer (one request, the artist alone), remembers its picture's hash
+/// in memory for a day and forwards the picture, never storing it; an
+/// artist without a picture is not found.
 #[tokio::test]
-async fn a_picture_by_deezer_artist_id_is_read_live_and_never_stored() {
+async fn a_picture_by_deezer_artist_id_is_remembered_in_memory_and_never_stored() {
     let (mut m, deezer, _) = both().await;
     let cdn = MockServer::start().await;
     let webp = b"RIFF\0\0\0\0WEBPVP8 ".to_vec();
@@ -2583,23 +2584,91 @@ async fn a_picture_by_deezer_artist_id_is_read_live_and_never_stored() {
         assert_eq!(res.headers["content-type"], "image/webp");
         assert_eq!(res.headers["cache-control"], "private, no-store");
     }
-    assert_eq!(paths(&deezer).await, ["/artist/399", "/artist/399"]);
+    // The hash is remembered: one read of Deezer's API for both views.
+    assert_eq!(paths(&deezer).await, ["/artist/399"]);
     assert_eq!(cdn.received_requests().await.unwrap().len(), 2);
     assert_eq!(dir.files(), 0);
 
-    let res = m.mia(get("/api/v1/images/deezer/500/artist-id:7")).await;
-    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    // No picture: remembered for an hour only.
+    for _ in 0..2 {
+        let res = m.mia(get("/api/v1/images/deezer/500/artist-id:7")).await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    }
     for bad in ["artist-id:0", "artist-id:0399", "artist-id:x"] {
         let res = m
             .mia(get(&format!("/api/v1/images/deezer/500/{bad}")))
             .await;
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
     }
-    assert_eq!(paths(&deezer).await.len(), 3);
-    // Deezer failing: unavailable, not missing.
-    let res = m.mia(get("/api/v1/images/deezer/500/artist-id:8")).await;
-    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
-    assert_eq!(res.body["code"], "images.upstream_unavailable");
+    assert_eq!(paths(&deezer).await, ["/artist/399", "/artist/7"]);
+    // Deezer failing: unavailable, not missing, and not remembered.
+    for _ in 0..2 {
+        let res = m.mia(get("/api/v1/images/deezer/500/artist-id:8")).await;
+        assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+        assert_eq!(res.body["code"], "images.upstream_unavailable");
+    }
+    let artist_reads = |paths: Vec<String>, id: &str| {
+        paths
+            .iter()
+            .filter(|p| *p == &format!("/artist/{id}"))
+            .count()
+    };
+    assert_eq!(artist_reads(paths(&deezer).await, "8"), 2);
+
+    // An hour on, "no picture" is asked again; the picture is still known.
+    m.env.app.clock.advance(chrono::TimeDelta::hours(1));
+    let res = m.mia(get("/api/v1/images/deezer/500/artist-id:7")).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    assert_eq!(artist_reads(paths(&deezer).await, "7"), 2);
+    let res = m.mia(get("/api/v1/images/deezer/500/artist-id:399")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(artist_reads(paths(&deezer).await, "399"), 1);
+    // A day on, the picture is read again.
+    m.env.app.clock.advance(chrono::TimeDelta::hours(23));
+    let res = m.mia(get("/api/v1/images/deezer/500/artist-id:399")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(artist_reads(paths(&deezer).await, "399"), 2);
+}
+
+/// A remembered hash the CDN no longer knows (Deezer replaced the
+/// picture) is forgotten: the next view reads the artist again.
+#[tokio::test]
+async fn a_replaced_picture_is_read_again() {
+    let (mut m, deezer, _) = both().await;
+    let cdn = MockServer::start().await;
+    let _dir = with_deezer_cdn(&mut m, &cdn);
+    map_artist(&m, 399).await;
+    for _ in 0..2 {
+        let res = m.mia(get("/api/v1/images/deezer/500/artist-id:399")).await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    }
+    assert_eq!(paths(&deezer).await, ["/artist/399", "/artist/399"]);
+}
+
+/// What the memo holds never lets an artist through that Starr no longer
+/// maps: the mapping is checked before it, on every request.
+#[tokio::test]
+async fn a_remembered_picture_still_needs_the_mapping() {
+    let (mut m, deezer, _) = both().await;
+    let cdn = MockServer::start().await;
+    Mock::given(path(format!(
+        "/images/artist/{PICTURE_MD5}/500x500-000000-80-0-0.jpg"
+    )))
+    .respond_with(ResponseTemplate::new(200).set_body_bytes(b"RIFF\0\0\0\0WEBPVP8 ".to_vec()))
+    .mount(&cdn)
+    .await;
+    let _dir = with_deezer_cdn(&mut m, &cdn);
+    map_artist(&m, 399).await;
+    let res = m.mia(get("/api/v1/images/deezer/500/artist-id:399")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    sqlx::query("DELETE FROM deezer_mapping")
+        .execute(m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    let res = m.mia(get("/api/v1/images/deezer/500/artist-id:399")).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    assert_eq!(paths(&deezer).await, ["/artist/399"]);
+    assert_eq!(cdn.received_requests().await.unwrap().len(), 1);
 }
 
 #[tokio::test]
