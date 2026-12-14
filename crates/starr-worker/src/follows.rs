@@ -15,7 +15,8 @@
 //! - An artist: the release groups of the category's release types (album
 //!   and EP without secondary types by default) first released after the
 //!   follow date, read as the artist page's default view (one
-//!   `MusicBrainz` search, shared through the cache). The search index
+//!   `MusicBrainz` search, shared through the cache). The artist's stored
+//!   picture follows the newest album's cover it names. The search index
 //!   trails the database by hours at most: an album entered today is
 //!   found by a later daily check, still after the date cutoff. Albums the member has asked for before (whatever became
 //!   of that) and albums available already are left out; the date stays,
@@ -527,6 +528,16 @@ async fn check_artist(
         Ok(details) => details,
         Err(outcome) => return Ok(outcome),
     };
+    // The artist's picture follows their newest album (a follow recorded
+    // without one gets it here).
+    if let Some(poster) = details.entry.poster.as_deref()
+        && follow.poster_path.as_deref() != Some(poster)
+    {
+        // A picture is no reason to skip the follow's albums.
+        if let Err(err) = db.refresh_picture(follow.catalog_item_id, poster).await {
+            tracing::warn!(error = %err, follow = follow.id, "refreshing an artist's picture failed");
+        }
+    }
     let new = follows::new_albums(details.albums(), known_through, &ready.relevance);
     let now = tally.started;
     // Asked for once (by the follow or by hand), never again by the follow:

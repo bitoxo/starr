@@ -29,6 +29,7 @@ use starr_core::requests::DownloadStage;
 use starr_worker::catalog::AnyCatalog;
 use utoipa::{IntoParams, ToSchema};
 
+use super::artist_pictures::ArtistPictures;
 use super::catalog::{
     MediaKindDto, ProviderDto, ReleaseTypeDto, SecondaryTypeDto, adapter_error, file_name,
     open_catalog,
@@ -164,7 +165,9 @@ pub struct TitleCard {
     /// `/api/v1/images/tmdb/{size}/{ref}` (movies, series) or a release
     /// group MBID for `/api/v1/images/caa/{size}/{ref}` (albums), or an
     /// artwork reference for `/api/v1/images/itunes/{size}/{ref}`
-    /// (podcasts). Albums without a cover answer 404 there.
+    /// (podcasts). Albums without a cover answer 404 there. Artists: their
+    /// picture as on their page (Deezer's as `deezer:<ref>` where Deezer
+    /// is on and maps them, else the newest album's cover where known).
     poster: Option<String>,
     /// Albums: the artist credit (e.g. `A & B`); podcasts: the author.
     artist: Option<String>,
@@ -553,6 +556,7 @@ async fn cards(
 ) -> Result<Vec<TitleCard>, ApiError> {
     let mine = MemberRequests::load(state, member_id, None).await?;
     let entries = with_recorded_feeds(state, entries).await?;
+    let entries = with_artist_pictures(state, entries).await?;
     let in_library = podcasts_in_library(state, &entries).await?;
     let mut out = Vec::with_capacity(entries.len());
     for entry in entries {
@@ -565,6 +569,37 @@ async fn cards(
         }
     }
     Ok(out)
+}
+
+/// Artists get their one picture (`artist_pictures`): Deezer's where it
+/// is a music catalog and they are mapped, else what the catalog sent or,
+/// without one, the newest album's cover Starr stored for them (an
+/// artist search names no albums). Two reads for all artists.
+async fn with_artist_pictures(
+    state: &AppState,
+    mut entries: Vec<CatalogEntry>,
+) -> Result<Vec<CatalogEntry>, ApiError> {
+    let artists: Vec<uuid::Uuid> = entries
+        .iter()
+        .filter(|e| e.item.kind == MediaKind::Artist)
+        .filter_map(|e| uuid::Uuid::parse_str(&e.item.id).ok())
+        .collect();
+    if artists.is_empty() {
+        return Ok(entries);
+    }
+    let pictures = ArtistPictures::load(state, &artists).await?;
+    let mut stored = state.db.artist_pictures(&artists).await?;
+    for entry in entries
+        .iter_mut()
+        .filter(|e| e.item.kind == MediaKind::Artist)
+    {
+        let known = uuid::Uuid::parse_str(&entry.item.id)
+            .ok()
+            .and_then(|mbid| stored.remove(&mbid));
+        let fallback = entry.poster.take().or(known);
+        entry.poster = pictures.picture(&entry.item.id, fallback);
+    }
+    Ok(entries)
 }
 
 /// Podcasts without a feed (chart entries) get the feed recorded for their

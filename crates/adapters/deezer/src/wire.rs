@@ -72,18 +72,22 @@ impl ArtistWire {
             .map(str::to_owned)
     }
 
+    /// The image reference of the artist's picture (`artist:<md5>`);
+    /// `None` for an artist without one.
+    pub(crate) fn picture_ref(&self) -> Option<String> {
+        self.picture_xl
+            .as_deref()
+            .or(self.picture_big.as_deref())
+            .and_then(images::url_ref)
+    }
+
     /// The entry of an artist; `None` without an id or a name.
     pub(crate) fn into_entry(self) -> Option<CatalogEntry> {
         if self.id == 0 {
             return None;
         }
         let name = self.name()?;
-        let poster = self
-            .picture_xl
-            .as_deref()
-            .or(self.picture_big.as_deref())
-            .and_then(images::url_ref)
-            .map(|r| images::poster(&r));
+        let poster = self.picture_ref().map(|r| images::poster(&r));
         Some(entry(
             CatalogRef {
                 kind: MediaKind::Artist,

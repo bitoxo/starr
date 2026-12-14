@@ -2397,3 +2397,237 @@ async fn an_unreadable_track_count_does_not_hold_back_a_request() {
     .unwrap();
     assert_eq!(count, None);
 }
+
+// --- One artist picture -----------------------------------------------------
+
+/// The newest released album of Radiohead's discography in the fakes,
+/// whose cover stands in for a picture where Deezer has none.
+const NEWEST_COVER: &str = "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f";
+
+/// Deezer's picture of artist 399 in the fixtures (`artist_399.json`).
+const PICTURE_MD5: &str = "0123456789abcdef0123456789abcdef";
+
+/// Serve images from `cdn` (Deezer's CDN) through the app's proxy, with
+/// its disk cache in a fresh directory.
+fn with_deezer_cdn(m: &mut Music, cdn: &MockServer) -> CacheDir {
+    let dir = CacheDir::new();
+    let proxy = ImageProxy::new(
+        ImageCdn::with_base(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap(),
+        CoverArchive::with_base(Url::parse("http://127.0.0.1:9/").unwrap(), 100).unwrap(),
+        ImageCache::new(dir.0.clone()),
+    )
+    .with_deezer_images(
+        starr_adapter_deezer::images::DeezerImages::with_base(Url::parse(&cdn.uri()).unwrap())
+            .unwrap(),
+    );
+    m.env.app.state = m.env.app.state.clone().with_images(proxy);
+    m.env.app.router = app(m.env.app.state.clone());
+    dir
+}
+
+/// Mia follows Radiohead (stored directly: no source needed here).
+async fn mia_follows_radiohead(m: &Music) {
+    let db = &m.env.app.state.db;
+    let now = m.env.app.clock.now();
+    let artist = db
+        .ensure_catalog_item(
+            starr_core::catalog::MediaKind::Artist,
+            &starr_core::catalog::ExternalId::MbArtist(uuid::Uuid::parse_str(RADIOHEAD).unwrap()),
+            "Radiohead",
+            now,
+        )
+        .await
+        .unwrap();
+    db.follow(
+        m.mia.id,
+        artist.id,
+        starr_core::members::Category::Music,
+        starr_db::follows::Cutoff::Date(now.date_naive()),
+        now,
+    )
+    .await
+    .unwrap();
+}
+
+/// One picture of an artist wherever it is shown: Deezer's while Deezer
+/// is a music catalog and the artist is mapped to it, named by the Deezer
+/// artist ID (no Deezer image reference is stored or needed to load the
+/// page), else the newest album's cover. The artist page, a search card
+/// and the followed artist agree.
+#[tokio::test]
+async fn an_artist_has_one_picture_on_the_page_in_search_and_follows() {
+    use starr_db::deezer::DeezerKind;
+    let (m, deezer, id) = both().await;
+    mia_follows_radiohead(&m).await;
+    let picture = |res: &common::TestResponse| {
+        res.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["kind"] == "artist" && i["id"] == RADIOHEAD)
+            .map_or_else(
+                || panic!("no Radiohead card: {}", res.raw),
+                |i| i["poster"].clone(),
+            )
+    };
+
+    // Not mapped: the newest album's cover on the page.
+    let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["cover"], NEWEST_COVER);
+
+    // Mapped: Deezer's picture, by the artist's Deezer ID, in all three
+    // places; the page asks Deezer nothing.
+    mapped(&m, DeezerKind::Artist, 399, RADIOHEAD).await;
+    let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["cover"], "deezer:artist-id:399");
+    assert_eq!(paths(&deezer).await, Vec::<String>::new());
+    let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(picture(&res), "deezer:artist-id:399");
+    let follows = m.mia(get("/api/v1/follows")).await;
+    assert_eq!(follows.status, StatusCode::OK, "{}", follows.raw);
+    assert_eq!(follows.body[0]["poster"], "deezer:artist-id:399");
+    assert_eq!(paths(&deezer).await, Vec::<String>::new());
+
+    // Deezer first: its search card carries the picture it read, the page
+    // the same picture.
+    let role = role_of(&m, "deezer").await;
+    let res = m
+        .admin(post(
+            &format!("/api/v1/categories/music/roles/{role}/default"),
+            json!({}),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(picture(&res), format!("deezer:artist:{PICTURE_MD5}"));
+    let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["cover"], format!("deezer:artist:{PICTURE_MD5}"));
+    assert_eq!(deezer_rows(&m, id).await, 0);
+    let stored: (Option<String>,) = sqlx::query_as(
+        "SELECT poster_path FROM catalog_item WHERE kind = 'artist' AND title = 'Radiohead'",
+    )
+    .fetch_one(m.env.app.state.db.pool())
+    .await
+    .unwrap();
+    assert!(
+        !stored.0.unwrap_or_default().starts_with("deezer:"),
+        "nothing of Deezer is stored"
+    );
+}
+
+/// A mapping alone is not enough: without Deezer as a music catalog the
+/// newest album's cover stays the picture.
+#[tokio::test]
+async fn without_deezer_a_mapped_artist_shows_the_newest_album() {
+    use starr_db::deezer::DeezerKind;
+    let m = music(Some(
+        json!({ "releaseTypes": ["album", "ep"], "excludedSecondaryTypes": ["compilation"] }),
+    ))
+    .await;
+    mapped(&m, DeezerKind::Artist, 399, RADIOHEAD).await;
+    mia_follows_radiohead(&m).await;
+    let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["cover"], NEWEST_COVER);
+    // Followed but never read: no picture yet (the monogram).
+    let follows = m.mia(get("/api/v1/follows")).await;
+    assert_eq!(follows.body[0]["poster"], Value::Null);
+}
+
+/// A picture named by the Deezer artist ID: the proxy reads the artist
+/// from Deezer (one request, the artist alone) and forwards the picture,
+/// never storing either; an artist without a picture is not found.
+#[tokio::test]
+async fn a_picture_by_deezer_artist_id_is_read_live_and_never_stored() {
+    let (mut m, deezer, _) = both().await;
+    let cdn = MockServer::start().await;
+    let webp = b"RIFF\0\0\0\0WEBPVP8 ".to_vec();
+    Mock::given(path(format!(
+        "/images/artist/{PICTURE_MD5}/500x500-000000-80-0-0.jpg"
+    )))
+    .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+    .respond_with(ResponseTemplate::new(200).set_body_bytes(webp))
+    .mount(&cdn)
+    .await;
+    Mock::given(path("/artist/7"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": 7, "name": "Placeholder Artist",
+            "picture_xl": "https://cdn-images.dzcdn.net/images/artist//1000x1000-000000-80-0-0.jpg",
+        })))
+        .with_priority(1)
+        .mount(&deezer)
+        .await;
+    Mock::given(path("/artist/8"))
+        .respond_with(ResponseTemplate::new(500))
+        .with_priority(1)
+        .mount(&deezer)
+        .await;
+    let dir = with_deezer_cdn(&mut m, &cdn);
+
+    // Only artists Starr mapped (the IDs it hands out), never any ID asked for.
+    let res = m.mia(get("/api/v1/images/deezer/500/artist-id:399")).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    assert_eq!(paths(&deezer).await, Vec::<String>::new());
+    for id in [399, 7, 8] {
+        map_artist(&m, id).await;
+    }
+
+    for _ in 0..2 {
+        let res = m.mia(get("/api/v1/images/deezer/500/artist-id:399")).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert_eq!(res.headers["content-type"], "image/webp");
+        assert_eq!(res.headers["cache-control"], "private, no-store");
+    }
+    assert_eq!(paths(&deezer).await, ["/artist/399", "/artist/399"]);
+    assert_eq!(cdn.received_requests().await.unwrap().len(), 2);
+    assert_eq!(dir.files(), 0);
+
+    let res = m.mia(get("/api/v1/images/deezer/500/artist-id:7")).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    for bad in ["artist-id:0", "artist-id:0399", "artist-id:x"] {
+        let res = m
+            .mia(get(&format!("/api/v1/images/deezer/500/{bad}")))
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+    }
+    assert_eq!(paths(&deezer).await.len(), 3);
+    // Deezer failing: unavailable, not missing.
+    let res = m.mia(get("/api/v1/images/deezer/500/artist-id:8")).await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    assert_eq!(res.body["code"], "images.upstream_unavailable");
+}
+
+#[tokio::test]
+async fn a_picture_by_deezer_artist_id_needs_deezer_as_a_catalog() {
+    let mut m = music(None).await;
+    let cdn = MockServer::start().await;
+    let _dir = with_deezer_cdn(&mut m, &cdn);
+    map_artist(&m, 399).await;
+    let res = m.mia(get("/api/v1/images/deezer/500/artist-id:399")).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    assert_eq!(cdn.received_requests().await.unwrap().len(), 0);
+}
+
+/// Deezer artist `id` mapped to Radiohead.
+async fn map_artist(m: &Music, id: u64) {
+    m.env
+        .app
+        .state
+        .db
+        .record_deezer_mapping(
+            starr_db::deezer::DeezerKind::Artist,
+            id,
+            &starr_db::deezer::DeezerMapping::found(
+                uuid::Uuid::parse_str(RADIOHEAD).unwrap(),
+                starr_db::deezer::MappingMethod::Url,
+                m.env.app.clock.now(),
+            ),
+        )
+        .await
+        .unwrap();
+}

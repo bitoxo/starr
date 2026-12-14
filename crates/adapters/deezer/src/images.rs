@@ -8,6 +8,12 @@
 //! proxy builds the URL back from a validated reference only, so it always
 //! asks `https://cdn-images.dzcdn.net/images/{cover|artist}/<md5>/<N>x<N>-000000-80-0-0.jpg`
 //! and nothing else; redirects are not followed.
+//!
+//! An artist's picture can also be named by the Deezer artist ID alone
+//! (`artist-id:<id>`, see [`artist_id_ref`]): where Starr knows only the
+//! ID (its mapping to `MusicBrainz` keeps IDs, never images), the proxy
+//! reads the picture's hash live from Deezer and then forwards the
+//! picture as above.
 
 use std::time::Duration;
 
@@ -100,6 +106,27 @@ pub fn url_ref(raw: &str) -> Option<String> {
 #[must_use]
 pub fn poster(reference: &str) -> String {
     format!("{POSTER_PREFIX}{reference}")
+}
+
+/// What an artist picture named by its Deezer artist ID starts with.
+const ARTIST_ID: &str = "artist-id:";
+
+/// The reference of Deezer artist `id`'s picture, read live when the
+/// image is asked for: `artist-id:<id>`.
+#[must_use]
+pub fn artist_id_ref(id: u64) -> String {
+    format!("{ARTIST_ID}{id}")
+}
+
+/// The Deezer artist ID of an `artist-id:<id>` reference (canonical
+/// digits, not 0); `None` for anything else.
+#[must_use]
+pub fn parse_artist_id_ref(reference: &str) -> Option<u64> {
+    let digits = reference.strip_prefix(ARTIST_ID)?;
+    digits
+        .parse::<u64>()
+        .ok()
+        .filter(|id| *id > 0 && id.to_string() == digits)
 }
 
 /// Whether `size` is one of [`IMAGE_SIZES`].
@@ -206,6 +233,27 @@ mod tests {
         ] {
             assert!(!valid_ref(&bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn an_artist_id_names_their_picture_and_nothing_else() {
+        assert_eq!(artist_id_ref(399), "artist-id:399");
+        assert_eq!(parse_artist_id_ref("artist-id:399"), Some(399));
+        for bad in [
+            "artist-id:",
+            "artist-id:0",
+            "artist-id:0399",
+            "artist-id:+1",
+            "artist-id:1a",
+            "artist-id:99999999999999999999999",
+            "artist:399",
+            "cover-id:399",
+            "399",
+        ] {
+            assert_eq!(parse_artist_id_ref(bad), None, "{bad}");
+        }
+        // Never a hash reference: the proxy reads the hash first.
+        assert!(!valid_ref("artist-id:399"));
     }
 
     #[test]

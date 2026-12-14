@@ -293,6 +293,8 @@
   "music": {
     "notRequestable": "Anfragen für Musik sind noch nicht offen. Umsehen kannst du dich schon.",
     "chooseAlbums": "Alben zum Anfragen wählen",
+    "albumsRequested_one": "{{count}} Album angefragt",
+    "albumsRequested_other": "{{count}} Alben angefragt",
     "requestAlbums_one": "{{count}} Album anfragen",
     "requestAlbums_other": "{{count}} Alben anfragen",
     "chooseHint": "Hak die Alben an, die du willst; Starr besorgt genau diese.",
@@ -728,7 +730,6 @@
     "requestHint": "Bis zur Freigabe kannst du eine Anfrage zurückziehen.",
     "chooseSeasons": "Staffeln wählen",
     "chooseSeasonsHint": "Wähle unter Staffeln die Staffeln, die du willst, und frag sie dann in einem Rutsch an.",
-    "chooseAlbumsHint": "Wähle Alben in der Diskografie und frag sie dann in einem Rutsch an.",
     "withdraw": "Anfrage zurückziehen",
     "withdrawSeasons_one": "Anfrage für Staffel {{seasons}} zurückziehen",
     "withdrawSeasons_other": "Anfrage für Staffeln {{seasons}} zurückziehen",

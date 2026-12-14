@@ -196,18 +196,39 @@ impl Database {
     /// artist, by `kind`), the most recently confirmed one when several
     /// Deezer editions share it.
     pub async fn deezer_id_of(&self, kind: DeezerKind, mbid: Uuid) -> Result<Option<u64>, DbError> {
-        let row: Option<(i64,)> = sqlx::query_as(
-            "SELECT deezer_id FROM deezer_mapping WHERE kind = ?1 AND mbid = ?2
-             ORDER BY checked_at DESC, deezer_id DESC LIMIT 1",
+        Ok(self.deezer_ids_of(kind, &[mbid]).await?.remove(&mbid))
+    }
+
+    /// [`Self::deezer_id_of`] for many MBIDs in one read: each mapped
+    /// MBID with the Deezer ID confirmed last; unmapped ones are absent.
+    pub async fn deezer_ids_of(
+        &self,
+        kind: DeezerKind,
+        mbids: &[Uuid],
+    ) -> Result<HashMap<Uuid, u64>, DbError> {
+        if mbids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let wanted: Vec<String> = mbids.iter().map(|m| m.hyphenated().to_string()).collect();
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT mbid, deezer_id FROM deezer_mapping
+             WHERE kind = ?1 AND mbid IN (SELECT value FROM json_each(?2))
+             ORDER BY checked_at DESC, deezer_id DESC",
         )
         .bind(kind.as_str())
-        .bind(mbid.hyphenated().to_string())
-        .fetch_optional(self.pool())
+        .bind(serde_json::Value::from(wanted).to_string())
+        .fetch_all(self.pool())
         .await?;
-        row.map(|(id,)| {
-            u64::try_from(id).map_err(|_| DbError::InvalidData(format!("invalid deezer id `{id}`")))
-        })
-        .transpose()
+        let mut ids = HashMap::with_capacity(rows.len());
+        for (mbid, id) in rows {
+            let mbid = Uuid::parse_str(&mbid)
+                .map_err(|_| DbError::InvalidData(format!("invalid mbid `{mbid}`")))?;
+            let id = u64::try_from(id)
+                .map_err(|_| DbError::InvalidData(format!("invalid deezer id `{id}`")))?;
+            // Newest first: the first row of an MBID wins.
+            ids.entry(mbid).or_insert(id);
+        }
+        Ok(ids)
     }
 
     /// `MusicBrainz` merged `from` into `to`: every mapping to `from`
@@ -344,6 +365,51 @@ mod tests {
         assert_eq!(db.deezer_mbids(&[], &[]).await.unwrap().len(), 0);
         let none = db.deezer_mappings(DeezerKind::Artist, &[]).await.unwrap();
         assert_eq!(none.len(), 0);
+    }
+
+    /// The reverse read for many MBIDs at once (artist pictures): the
+    /// Deezer ID confirmed last for each, found mappings of the kind only.
+    #[tokio::test]
+    async fn many_mbids_read_back_their_latest_deezer_ids_at_once() {
+        const OTHER: &str = "2d6b4ba0-0000-4000-8000-0000000000a1";
+        let db = Database::open_in_memory().await.unwrap();
+        let now = t0();
+        let artist = uuid(RADIOHEAD);
+        for (id, at) in [(399, now), (400, now + TimeDelta::days(2))] {
+            db.record_deezer_mapping(
+                DeezerKind::Artist,
+                id,
+                &DeezerMapping::found(artist, MappingMethod::Url, at),
+            )
+            .await
+            .unwrap();
+        }
+        db.record_deezer_mapping(
+            DeezerKind::Album,
+            9000,
+            &DeezerMapping::found(uuid(OTHER), MappingMethod::Url, now),
+        )
+        .await
+        .unwrap();
+        db.record_deezer_mapping(
+            DeezerKind::Artist,
+            401,
+            &DeezerMapping::not_found(MappingMethod::Credit, now, now + TimeDelta::days(14)),
+        )
+        .await
+        .unwrap();
+        let ids = db
+            .deezer_ids_of(DeezerKind::Artist, &[artist, uuid(OTHER)])
+            .await
+            .unwrap();
+        assert_eq!(ids.len(), 1, "{ids:?}");
+        assert_eq!(ids[&artist], 400);
+        assert!(
+            db.deezer_ids_of(DeezerKind::Artist, &[])
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]

@@ -927,6 +927,160 @@ describe('DetailView: music', () => {
     expect(await within(dialog).findByText('New albums, EPs and singles')).toBeTruthy()
   })
 
+  it('shows the artist’s picture in the header, round, and the monogram without one', async () => {
+    serve({ artist: { ...ARTIST_DEFAULT, cover: 'deezer:artist-id:399' } })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    const header = dialog.querySelector('header') as HTMLElement
+    const picture = header.querySelector('img') as HTMLImageElement
+    expect(picture.getAttribute('src')).toBe('/api/v1/images/deezer/500/artist-id:399')
+    expect(picture.className).toContain('rounded-full')
+    expect(within(header).queryByText('R')).toBeNull()
+    // A picture that does not load gives way to the monogram.
+    fireEvent.error(picture)
+    expect(header.querySelector('img')).toBeNull()
+    expect(within(header).getByText('R')).toBeTruthy()
+  })
+
+  it('draws the monogram for an artist without any picture', async () => {
+    serve({ artist: { ...ARTIST_DEFAULT, cover: null } })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    const header = dialog.querySelector('header') as HTMLElement
+    expect(header.querySelector('img')).toBeNull()
+    expect(within(header).getByText('R')).toBeTruthy()
+  })
+
+  it('sums up the requested albums on the artist page, linked, instead of their timelines', async () => {
+    const waiting = {
+      steps: [
+        { step: 'requested' as const, status: 'done' as const },
+        { step: 'awaiting_approval' as const, status: 'current' as const },
+      ],
+    }
+    serve({
+      artist: {
+        ...ARTIST_DEFAULT,
+        journeys: [
+          { album: OK_COMPUTER, albumTitle: 'OK Computer', journey: waiting },
+          { album: KID_A, albumTitle: 'Kid A', journey: waiting },
+        ],
+      },
+    })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    const card = within(dialog).getByRole('region', { name: 'Request and status' })
+    expect(within(card).getByText('2 albums requested')).toBeTruthy()
+    // No timeline here: it lives on each album's page.
+    expect(within(card).queryByText('Requested')).toBeNull()
+    fireEvent.click(within(card).getByRole('button', { name: 'Kid A' }))
+    expect(await screen.findByRole('dialog', { name: 'OK Computer' })).toBeTruthy()
+    expect(api.GET).toHaveBeenCalledWith('/api/v1/albums/{id}', {
+      params: { path: { id: KID_A } },
+    })
+  })
+
+  it('keeps the timeline of an album on the album’s page', async () => {
+    const waiting = {
+      steps: [
+        { step: 'requested' as const, status: 'done' as const },
+        { step: 'awaiting_approval' as const, status: 'current' as const },
+      ],
+    }
+    serve({
+      album: {
+        ...ALBUM,
+        status: 'requested',
+        requestedByMe: true,
+        journeys: [{ album: OK_COMPUTER, albumTitle: 'OK Computer', journey: waiting }],
+      },
+    })
+    host(`/?title=album-${OK_COMPUTER}`)
+    const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
+    const card = within(dialog).getByRole('region', { name: 'Request and status' })
+    expect(within(card).getByText('Requested')).toBeTruthy()
+  })
+
+  it('names every album a withdrawal from an album’s page takes back', async () => {
+    const waiting = {
+      steps: [
+        { step: 'requested' as const, status: 'done' as const },
+        { step: 'awaiting_approval' as const, status: 'current' as const },
+      ],
+    }
+    serve({
+      album: {
+        ...ALBUM,
+        status: 'requested',
+        requestedByMe: true,
+        journeys: [{ album: OK_COMPUTER, albumTitle: 'OK Computer', journey: waiting }],
+      },
+      mine: [
+        myRequest({
+          kind: 'artist',
+          titleId: RADIOHEAD,
+          title: 'Radiohead',
+          category: 'music',
+          items: [
+            {
+              album: { id: OK_COMPUTER, title: 'OK Computer' },
+              state: 'pending_approval',
+              journey: NO_JOURNEY,
+            },
+            {
+              album: { id: KID_A, title: 'Kid A' },
+              state: 'pending_approval',
+              journey: NO_JOURNEY,
+            },
+          ],
+        }),
+      ],
+    })
+    host(`/?title=album-${OK_COMPUTER}`)
+    const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
+    expect(
+      await within(dialog).findByRole('button', {
+        name: 'Withdraw request for OK Computer, Kid A',
+      }),
+    ).toBeTruthy()
+  })
+
+  it('shows a disambiguation short and muted beside the name, never as a paragraph', async () => {
+    serve({
+      artist: { ...ARTIST_DEFAULT, disambiguation: 'English rock band' },
+      album: { ...ALBUM, disambiguation: 'remastered edition' },
+    })
+    host(`/?title=artist-${RADIOHEAD}`)
+    let dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    let note = within(dialog.querySelector('header') as HTMLElement).getByText('English rock band')
+    expect(note.tagName).toBe('SPAN')
+    expect(note.className).toContain('text-text-3')
+    expect(note.getAttribute('title')).toBe('English rock band')
+    // The facts keep it in full.
+    fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Details' }))
+    expect(within(dialog).getAllByText('English rock band')).toHaveLength(2)
+
+    act(() => navigate?.(`/?title=album-${OK_COMPUTER}`))
+    dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
+    note = within(dialog.querySelector('header') as HTMLElement).getByText('remastered edition')
+    expect(note.tagName).toBe('SPAN')
+    fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Details' }))
+    const details = within(dialog).getByRole('tabpanel', { name: 'Details' })
+    expect(within(details).getByText('remastered edition').tagName).not.toBe('P')
+  })
+
+  it('shows no standing hints on an album or artist page that can be requested', async () => {
+    serve({})
+    host(`/?title=album-${OK_COMPUTER}`)
+    const album = await screen.findByRole('dialog', { name: 'OK Computer' })
+    expect(within(album).queryByText(/withdraw a request until/)).toBeNull()
+    act(() => navigate?.(`/?title=artist-${RADIOHEAD}`))
+    const artist = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(within(artist).queryByText(/Pick albums in the discography/)).toBeNull()
+    // Nothing requested, nothing to say: no empty request card beside the discography.
+    expect(within(artist).queryByRole('region', { name: 'Request and status' })).toBeNull()
+  })
+
   it('requests an album', async () => {
     serve({})
     api.POST.mockResolvedValueOnce(

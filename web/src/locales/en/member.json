@@ -293,6 +293,8 @@
   "music": {
     "notRequestable": "Requests for music aren't open yet. You can look around already.",
     "chooseAlbums": "Choose albums to request",
+    "albumsRequested_one": "{{count}} album requested",
+    "albumsRequested_other": "{{count}} albums requested",
     "requestAlbums_one": "Request {{count}} album",
     "requestAlbums_other": "Request {{count}} albums",
     "chooseHint": "Tick the albums you want; Starr gets exactly those.",
@@ -728,7 +730,6 @@
     "requestHint": "You can withdraw a request until it's approved.",
     "chooseSeasons": "Choose seasons",
     "chooseSeasonsHint": "Pick the seasons you want under Seasons, then request them in one go.",
-    "chooseAlbumsHint": "Pick albums in the discography, then request them in one go.",
     "withdraw": "Withdraw request",
     "withdrawSeasons_one": "Withdraw request for season {{seasons}}",
     "withdrawSeasons_other": "Withdraw request for seasons {{seasons}}",

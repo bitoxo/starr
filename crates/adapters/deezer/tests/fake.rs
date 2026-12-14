@@ -304,6 +304,43 @@ async fn an_artist_lists_their_albums() {
     );
 }
 
+/// An artist's picture alone: one request for the artist, none for their
+/// albums; an artist without a picture (or unknown) has none.
+#[tokio::test]
+async fn an_artists_picture_is_read_alone() {
+    let (server, deezer) = world().await;
+    let picture = deezer.artist_picture(399).await.unwrap();
+    assert_eq!(
+        picture.as_deref(),
+        PICTURE.strip_prefix("deezer:"),
+        "a reference for the image proxy"
+    );
+    let asked: Vec<String> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.url.path().to_owned())
+        .collect();
+    assert_eq!(asked, ["/artist/399"]);
+
+    mount(
+        &server,
+        "/artist/7",
+        ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": 7, "name": "Placeholder Artist",
+            "picture_xl": "https://cdn-images.dzcdn.net/images/artist//1000x1000-000000-80-0-0.jpg",
+        })),
+    )
+    .await;
+    assert_eq!(deezer.artist_picture(7).await.unwrap(), None);
+    mount(&server, "/artist/8", json("error_no_data.json")).await;
+    assert!(matches!(
+        deezer.artist_picture(8).await,
+        Err(AdapterError::NotFound(_))
+    ));
+}
+
 #[tokio::test]
 async fn only_deezer_ids_of_artists_and_albums_are_asked_for() {
     let (server, deezer) = world().await;

@@ -116,7 +116,7 @@ function Items({ request }: { request: MyRequest }) {
           className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
         >
           {item.album ? (
-            <span className="text-sm text-text-2">{item.album.title}</span>
+            <AlbumLink album={item.album} className="text-sm text-text-2" />
           ) : (
             <span className="type-data text-sm text-text-2">
               {t('title.seasonLabel', { number: item.season ?? 0 })}
@@ -234,6 +234,72 @@ function LabelLink({ label, id }: { label: string; id: string | null }) {
     >
       {text}
     </Link>
+  )
+}
+
+/** An album of a music request, linked to its own page (where its journey is). */
+function AlbumLink({
+  album,
+  className,
+  pill = false,
+}: {
+  album: { id: string; title: string }
+  className?: string
+  /** Inside a 22 px pill: the hit area reaches 44 px around it (touch rule), the title truncates. */
+  pill?: boolean
+}) {
+  return (
+    <TitleLink
+      target={{ kind: 'album', titleId: album.id }}
+      title={album.title}
+      className={className}
+      pill={pill}
+    />
+  )
+}
+
+/** A title named in a row's meta line, linked to its page (an album, a request's artist). */
+function TitleLink({
+  target: ref,
+  title,
+  className,
+  pill = false,
+}: {
+  target: Pick<MyRequest, 'kind' | 'titleId'>
+  title: string
+  className?: string
+  pill?: boolean
+}) {
+  const target = useDetailsTarget(ref)
+  const text = pill ? <span className="truncate">{title}</span> : title
+  if (!target) return <span className={cn(pill && 'flex min-w-0', className)}>{text}</span>
+  return (
+    <Link
+      to={target.to}
+      onClick={target.onClick}
+      className={cn(
+        'underline decoration-text-3 underline-offset-4 hover:text-text hover:decoration-text',
+        pill && 'relative flex min-w-0 after:absolute after:-inset-x-1 after:-inset-y-3',
+        className,
+      )}
+    >
+      {text}
+    </Link>
+  )
+}
+
+/** "Homogenic, Vespertine": the albums of a music request, each linked to its page. */
+function AlbumLinks({ items }: { items: MyRequest['items'] }) {
+  const albums = items.flatMap((i) => (i.album ? [i.album] : []))
+  return (
+    <span>
+      {albums.map((album, i) => (
+        <span key={album.id}>
+          {i > 0 && ', '}
+          <AlbumLink album={album} />
+        </span>
+      ))}
+    </span>
   )
 }
 
@@ -512,11 +578,13 @@ function UnitPills({ request }: { request: MyRequest }) {
             )}
           >
             {ready && <CheckIcon aria-hidden className="size-3 text-ok" strokeWidth={2.25} />}
-            <span aria-hidden={item.album ? undefined : true} className="truncate">
-              {item.album
-                ? item.album.title
-                : t('requests.seasonShort', { number: item.season ?? 0 })}
-            </span>
+            {item.album ? (
+              <AlbumLink album={item.album} pill />
+            ) : (
+              <span aria-hidden className="truncate">
+                {t('requests.seasonShort', { number: item.season ?? 0 })}
+              </span>
+            )}
             <span className="sr-only">
               {item.album ? '' : t('title.seasonLabel', { number: item.season ?? 0 })}:{' '}
               {stateLabel(view)}
@@ -578,7 +646,10 @@ function RequestRow({
   // Hiding removes the row: focus goes on to the next one.
   const { ref: rowRef, arm, disarm } = useFocusNextOnRemoval<HTMLLIElement>(nextSectionControl)
   const journeyTitle = useJourneyTitle()
-  const target = useDetailsTarget(request)
+  // A music request of one album is that album: named and opened as it (its journey is there).
+  const album =
+    request.kind === 'artist' && request.items.length === 1 ? request.items[0]?.album : null
+  const target = useDetailsTarget(album ? { kind: 'album', titleId: album.id } : request)
   const link = useRef<HTMLAnchorElement>(null)
   // A scene's toasts are private: closing the gate dismisses them.
   const notify = (message: string) =>
@@ -658,10 +729,16 @@ function RequestRow({
               // The hit area reaches 44 px without moving the row (touch rule).
               className="relative underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:underline"
             >
-              <TitleWithYear title={request.title} year={request.year} />
+              <TitleWithYear
+                title={album ? album.title : request.title}
+                year={album ? album.year : request.year}
+              />
             </Link>
           ) : (
-            <TitleWithYear title={request.title} year={request.year} />
+            <TitleWithYear
+              title={album ? album.title : request.title}
+              year={album ? album.year : request.year}
+            />
           )}
         </h3>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-3">
@@ -669,11 +746,15 @@ function RequestRow({
             <CategoryDot category={request.category} />
             {t(`categories.${request.category}`)}
           </span>
-          {multi && !(group === 'ready') && unitsLabel(request.items) && (
-            <span className={cn(request.kind !== 'artist' && 'type-data')}>
-              {unitsLabel(request.items)}
-            </span>
-          )}
+          {album && <TitleLink target={request} title={request.title} className="text-text-2" />}
+          {multi &&
+            !(group === 'ready') &&
+            (request.kind === 'artist'
+              ? // Albums in different states are listed with theirs below: named once.
+                (uniform || group === 'closed') && <AlbumLinks items={request.items} />
+              : unitsLabel(request.items) && (
+                  <span className="type-data">{unitsLabel(request.items)}</span>
+                ))}
           <span>{t('requests.requestedOn', { date: formatDate(request.createdAt) })}</span>
           {request.follow && (
             <span className="flex items-center gap-1.5">

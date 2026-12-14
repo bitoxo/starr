@@ -109,6 +109,8 @@ pub struct UnitJourney {
     season: Option<u32>,
     /// The album's release-group MBID; absent otherwise.
     album: Option<String>,
+    /// The album's title; absent otherwise.
+    album_title: Option<String>,
     journey: JourneyDto,
 }
 
@@ -326,6 +328,7 @@ impl MemberRequests {
                     .or_insert_with(|| UnitJourney {
                         season: item.season_number,
                         album: album.map(|a| a.hyphenated().to_string()),
+                        album_title: item.album.as_ref().map(|a| a.title.clone()),
                         journey: item_journey(Audience::Member, request, item, events),
                     });
             }

@@ -3361,8 +3361,11 @@ export interface components {
       attributions: components['schemas']['Attribution'][]
       category: components['schemas']['Category']
       /**
-       * @description The newest released album's cover (no artist pictures in
-       *     `MusicBrainz`).
+       * @description The artist's picture, one rule wherever an artist is shown:
+       *     Deezer's (`deezer:<ref>`, read live by the image proxy, never
+       *     stored) while Deezer is a music catalog and the artist is mapped to
+       *     it, else the newest released album's cover (`MusicBrainz` has no
+       *     artist pictures), else `null`.
        */
       cover?: string | null
       /** @description `MusicBrainz`'s note telling same-named artists apart. */
@@ -4142,8 +4145,10 @@ export interface components {
        */
       knownThrough?: string | null
       /**
-       * @description Poster file (series: `/api/v1/images/tmdb/{size}/{file}`) or cover
-       *     (artists: `/api/v1/images/caa/{size}/{ref}`); labels have none.
+       * @description Poster file (series: `/api/v1/images/tmdb/{size}/{file}`) or an
+       *     artist's picture: Deezer's (`deezer:<ref>`) where Deezer is a music
+       *     catalog and the artist is mapped to it, else their newest album's
+       *     cover (`/api/v1/images/caa/{size}/{ref}`); labels have none.
        */
       poster?: string | null
       /**
@@ -6317,7 +6322,9 @@ export interface components {
        *     `/api/v1/images/tmdb/{size}/{ref}` (movies, series) or a release
        *     group MBID for `/api/v1/images/caa/{size}/{ref}` (albums), or an
        *     artwork reference for `/api/v1/images/itunes/{size}/{ref}`
-       *     (podcasts). Albums without a cover answer 404 there.
+       *     (podcasts). Albums without a cover answer 404 there. Artists: their
+       *     picture as on their page (Deezer's as `deezer:<ref>` where Deezer
+       *     is on and maps them, else the newest album's cover where known).
        */
       poster?: string | null
       /**
@@ -6524,6 +6531,8 @@ export interface components {
     UnitJourney: {
       /** @description The album's release-group MBID; absent otherwise. */
       album?: string | null
+      /** @description The album's title; absent otherwise. */
+      albumTitle?: string | null
       journey: components['schemas']['JourneyDto']
       /**
        * Format: int32
@@ -10353,7 +10362,7 @@ export interface operations {
         source: string
         /** @description Image size of the source; TMDB: from its configuration, e.g. `w500`; CAA and iTunes: `250`, `500` or `1200`; Deezer: `250`, `500` or `1000`; StashDB: `300`, `600` or `1280` */
         size: string
-        /** @description Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; iTunes: the artwork reference of a podcast's `poster` (after `itunes:`); Deezer: `cover:<md5>` or `artist:<md5>` (a `poster` or `cover` after `deezer:`); StashDB: image UUID in lower case */
+        /** @description Image reference of the source; TMDB: file name without the leading slash, e.g. `kqjL17yufvn9OVLyXYpvtyrFfak.jpg`; CAA: release-group MBID in lower case; iTunes: the artwork reference of a podcast's `poster` (after `itunes:`); Deezer: `cover:<md5>`, `artist:<md5>` or `artist-id:<Deezer artist ID>` (a `poster` or `cover` after `deezer:`; the last reads the picture from Deezer first); StashDB: image UUID in lower case */
         ref: string
       }
       cookie?: never
@@ -10385,7 +10394,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `images.not_found`: unknown source, the source has no such image (an album without a cover), a private image the session may not see, or a Deezer image while Deezer is no music catalog */
+      /** @description `images.not_found`: unknown source, the source has no such image (an album without a cover), a private image the session may not see, a Deezer image while Deezer is no music catalog, or a Deezer artist without a picture */
       404: {
         headers: {
           [name: string]: unknown

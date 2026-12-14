@@ -261,7 +261,91 @@ describe('Requests page', () => {
     )
     expect(cover?.className).toContain('aspect-square')
     // All albums where the request is: one line with their titles.
-    expect(within(row('Björk')).getByText('Homogenic, Vespertine')).toBeTruthy()
+    expect(within(row('Björk')).getByRole('link', { name: 'Homogenic' })).toBeTruthy()
+    expect(within(row('Björk')).getByRole('link', { name: 'Vespertine' })).toBeTruthy()
+  })
+
+  it('opens the album of a one-album request, named by the album', async () => {
+    serve([
+      request(9, 'Radiohead', {
+        kind: 'artist',
+        titleId: 'a74b1b7f-71a5-4011-9441-d0b5e4122711',
+        category: 'music',
+        poster: 'b1392450-e666-3926-a536-22c65f834433',
+        items: [
+          {
+            album: { id: 'b1392450-e666-3926-a536-22c65f834433', title: 'OK Computer', year: 1997 },
+            state: 'pending_approval',
+          },
+        ],
+      }),
+    ])
+    renderWithProviders(<RequestsPage />)
+    const link = await screen.findByRole('link', { name: 'OK Computer (1997)' })
+    expect(link.getAttribute('href')).toBe('/?title=album-b1392450-e666-3926-a536-22c65f834433')
+    // The artist is named beside it and opens the artist.
+    const item = link.closest('li') as HTMLElement
+    expect(within(item).getByRole('link', { name: 'Radiohead' }).getAttribute('href')).toBe(
+      '/?title=artist-a74b1b7f-71a5-4011-9441-d0b5e4122711',
+    )
+  })
+
+  it('links every album of a request of several to its own page', async () => {
+    const album = (id: string, title: string) => ({ album: { id, title } })
+    serve([
+      request(10, 'Björk', {
+        kind: 'artist',
+        titleId: 'bjork',
+        category: 'music',
+        state: 'pending_approval',
+        items: [
+          { ...album('h', 'Homogenic'), state: 'pending_approval' },
+          { ...album('v', 'Vespertine'), state: 'pending_approval' },
+        ],
+      }),
+      request(9, 'Radiohead', {
+        kind: 'artist',
+        titleId: 'radiohead',
+        category: 'music',
+        state: 'partially_available',
+        items: [
+          { ...album('ok', 'OK Computer'), state: 'available' },
+          { ...album('pool', 'A Moon Shaped Pool'), state: 'submitted' },
+        ],
+      }),
+      request(11, 'Portishead', {
+        kind: 'artist',
+        titleId: 'portishead',
+        category: 'music',
+        state: 'in_progress',
+        items: [
+          { ...album('dummy', 'Dummy'), state: 'in_progress', progress: 0.4 },
+          { ...album('third', 'Third'), state: 'submitted' },
+        ],
+      }),
+    ])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /Björk/ })
+    // Albums on their way in different states: each named (and linked) once, with its state.
+    expect(within(row('Portishead')).getAllByRole('link', { name: 'Dummy' })).toHaveLength(1)
+    expect(within(row('Portishead')).getAllByRole('link', { name: 'Third' })).toHaveLength(1)
+    // The artist's name opens the artist; each album its album.
+    expect(
+      within(row('Björk')).getByRole('link', { name: 'Björk (2010)' }).getAttribute('href'),
+    ).toBe('/?title=artist-bjork')
+    for (const [title, id] of [
+      ['Homogenic', 'h'],
+      ['Vespertine', 'v'],
+    ]) {
+      expect(within(row('Björk')).getByRole('link', { name: title }).getAttribute('href')).toBe(
+        `/?title=album-${id}`,
+      )
+    }
+    // Albums with their own state: the album names link too.
+    const albums = within(row('Radiohead')).getByRole('list', { name: 'Albums of Radiohead' })
+    expect(within(albums).getByRole('link', { name: 'OK Computer' }).getAttribute('href')).toBe(
+      '/?title=album-ok',
+    )
   })
 
   it('says a downloaded title is almost ready instead of downloading at 100%', async () => {
@@ -710,9 +794,9 @@ describe('Requests page', () => {
       ],
     )
     renderWithProviders(<RequestsPage />)
-    // The request says why it came.
-    await screen.findByRole('heading', { name: /Radiohead/ })
-    const why = within(row('Radiohead')).getByRole('link', {
+    // The request (of one album: named by it) says why it came.
+    await screen.findByRole('heading', { name: /Next Album/ })
+    const why = within(row('Next Album')).getByRole('link', {
       name: 'New on label Nordlicht Records',
     })
     expect(why.getAttribute('href')).toContain('title=label-4e0b1ab3-5c1d-4f2e-9a3b-6c7d8e9f0a1b')

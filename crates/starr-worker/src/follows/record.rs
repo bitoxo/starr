@@ -6,7 +6,10 @@
 //! showed and no metadata. This job reads every followed artist and label
 //! still without metadata from the music catalog `follows.check` reads
 //! (the artist alone, one lookup; a label as its page reads it) and
-//! records it. Idempotent: a recorded one is not read again, and
+//! records it, an artist with their picture (the newest album's cover,
+//! from the discography the daily check reads as well; best effort, the
+//! daily check adds a missing one). Idempotent: a recorded one is not
+//! read again, and
 //! recording is an upsert by MBID. Nothing about the follow changes: its
 //! cutoff is the follow date, set when it was stored, so a follow checked
 //! before it was recorded asks for nothing older.
@@ -36,7 +39,7 @@ use starr_db::follows::Unrecorded;
 use starr_db::{Database, DbError};
 
 use super::{Ready, provenance, ready};
-use crate::catalog::{AnyCatalog, CatalogOpenError};
+use crate::catalog::{AnyCatalog, CatalogOpenError, Discography, DiscographyRead};
 use crate::handlers::SystemJobs;
 use crate::{JobContext, JobError};
 
@@ -68,6 +71,9 @@ fn readable(ready: &Ready, title: &Unrecorded) -> bool {
 
 #[derive(Default)]
 struct Tally {
+    /// The discography could not be read for a picture this run: the
+    /// rest are recorded without one (the daily check adds it).
+    no_pictures: bool,
     recorded: u64,
     /// Not known to the catalog: noted as read under the followed name.
     unknown: u64,
@@ -176,7 +182,16 @@ async fn record_one(
         id: title.mbid.hyphenated().to_string(),
     };
     match read(ctx, catalog, &reference).await? {
-        Ok(details) => {
+        Ok(mut details) => {
+            if kind == MediaKind::Artist && details.entry.poster.is_none() && !tally.no_pictures {
+                match picture(ctx, catalog, ready, &reference).await? {
+                    Ok(poster) => details.entry.poster = poster,
+                    Err(err) => {
+                        tracing::info!(error = %err, "no artist picture this run: the discography cannot be read");
+                        tally.no_pictures = true;
+                    }
+                }
+            }
             ctx.db
                 .upsert_catalog_item(&details, &provenance(ready), chrono::Utc::now())
                 .await?;
@@ -209,6 +224,35 @@ async fn record_one(
         }
     }
     Ok(None)
+}
+
+/// Artist `reference`'s picture: the newest album's cover, from the
+/// discography the daily check reads too (the default view, or the whole
+/// discography where music runs on Deezer alone), a stored copy at once.
+/// Deezer's picture is never stored: the API adds it where Deezer is on.
+async fn picture(
+    ctx: &JobContext,
+    catalog: &AnyCatalog,
+    ready: &Ready,
+    reference: &CatalogRef,
+) -> Result<Result<Option<String>, AdapterError>, JobError> {
+    let language = ctx.db.content_language_for(reference.kind).await?;
+    let discography = if ready.lookups_only {
+        Discography::All
+    } else {
+        Discography::Relevant(&ready.relevance)
+    };
+    let read = catalog.artist(
+        reference,
+        discography,
+        DiscographyRead::ServeStale,
+        language,
+    );
+    let result = tokio::select! {
+        result = read => result,
+        () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
+    };
+    Ok(result.map(|details| details.entry.poster))
 }
 
 /// `reference` as its page reads it, the artist alone; a pause the

@@ -30,6 +30,7 @@ use starr_db::follows::{Cutoff, FollowRecord};
 use starr_db::jobs::NewJob;
 use utoipa::ToSchema;
 
+use super::artist_pictures::ArtistPictures;
 use super::catalog::{MediaKindDto, file_name};
 use super::common::{CategoryDto, audit_session};
 use super::error::{ApiError, ErrorBody};
@@ -71,8 +72,10 @@ pub struct Follow {
     title_id: Option<String>,
     title: String,
     year: Option<i32>,
-    /// Poster file (series: `/api/v1/images/tmdb/{size}/{file}`) or cover
-    /// (artists: `/api/v1/images/caa/{size}/{ref}`); labels have none.
+    /// Poster file (series: `/api/v1/images/tmdb/{size}/{file}`) or an
+    /// artist's picture: Deezer's (`deezer:<ref>`) where Deezer is a music
+    /// catalog and the artist is mapped to it, else their newest album's
+    /// cover (`/api/v1/images/caa/{size}/{ref}`); labels have none.
     poster: Option<String>,
     category: CategoryDto,
     /// Series: seasons up to this number were known when following started
@@ -108,8 +111,9 @@ async fn weekly_cap(state: &AppState) -> Result<u32, ApiError> {
 
 impl Follow {
     /// The DTO of `f`; a label follow carries the weekly `cap` and, from
-    /// a check within the past week, what it left beyond it.
-    fn of(f: FollowRecord, cap: u32, now: DateTime<Utc>) -> Self {
+    /// a check within the past week, what it left beyond it. An artist
+    /// shows the picture the one rule gives (`pictures`).
+    fn of(f: FollowRecord, cap: u32, now: DateTime<Utc>, pictures: &ArtistPictures) -> Self {
         let (kind, title_id) = match f.kind {
             ItemKind::Artist => (
                 MediaKindDto::Artist,
@@ -122,6 +126,10 @@ impl Follow {
             _ => (MediaKindDto::Series, f.tmdb_id.map(|v| v.to_string())),
         };
         let label = f.kind == ItemKind::Label;
+        let poster = match &title_id {
+            Some(mbid) if kind == MediaKindDto::Artist => pictures.picture(mbid, f.poster_path),
+            _ => f.poster_path,
+        };
         // A hint from a check older than the week no longer says anything.
         let fresh = f.checked_at.is_some_and(|at| at > now - CAP_WINDOW);
         Self {
@@ -132,7 +140,7 @@ impl Follow {
             title_id,
             title: f.title,
             year: f.year,
-            poster: file_name(f.poster_path),
+            poster: file_name(poster),
             category: f.category.into(),
             seasons_through: f.cutoff.seasons(),
             known_through: f.cutoff.date(),
@@ -157,13 +165,15 @@ pub async fn list_follows(
     let follows = state.db.member_follows(session.subject.id).await?;
     let cap = weekly_cap(&state).await?;
     let now = state.clock.now();
+    let artists: Vec<uuid::Uuid> = follows.iter().filter_map(|f| f.mb_artist).collect();
+    let pictures = ArtistPictures::load(&state, &artists).await?;
     // Private follows (performers, studios) are listed in the private area
     // only, through its gate.
     Ok(Json(
         follows
             .into_iter()
             .filter(|f| !is_private(f.category))
-            .map(|f| Follow::of(f, cap, now))
+            .map(|f| Follow::of(f, cap, now, &pictures))
             .collect(),
     ))
 }
@@ -246,7 +256,12 @@ pub async fn create_follow(
         StatusCode::OK
     };
     let cap = weekly_cap(&state).await?;
-    Ok((status, Json(Follow::of(follow, cap, state.clock.now()))))
+    let artists: Vec<uuid::Uuid> = follow.mb_artist.into_iter().collect();
+    let pictures = ArtistPictures::load(&state, &artists).await?;
+    Ok((
+        status,
+        Json(Follow::of(follow, cap, state.clock.now(), &pictures)),
+    ))
 }
 
 /// The artist or label `title` as Starr knows it, or stored now under
