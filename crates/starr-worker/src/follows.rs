@@ -968,14 +968,14 @@ fn scene_details(scene: &CatalogEntry, uuid: Uuid) -> CatalogDetails {
 /// ([`follows::recent_albums`] on `now`'s day) for Discover's "New from
 /// your artists", replacing what an earlier read kept. `details` come
 /// from `MusicBrainz` (never Deezer). Best effort: a failure is logged and
-/// the next read tries again.
+/// the next read tries again. Whether they were kept.
 pub(crate) async fn remember_recent(
     db: &Database,
     artist_id: i64,
     details: &CatalogDetails,
     relevance: &Relevance,
     now: DateTime<Utc>,
-) {
+) -> bool {
     let today = now.date_naive();
     let releases: Vec<ArtistRelease> = follows::recent_albums(details.albums(), today, relevance)
         .into_iter()
@@ -989,14 +989,19 @@ pub(crate) async fn remember_recent(
                 artist_credit: facts.artist_credit.clone(),
                 primary_type: facts.primary_type,
                 secondary_types: facts.secondary_types.clone(),
+                date_precision: facts.date_precision,
             })
         })
         .collect();
-    if let Err(err) = db
+    match db
         .store_artist_releases(artist_id, &releases, follows::recent_since(today), now)
         .await
     {
-        tracing::warn!(error = %err, artist = artist_id, "keeping an artist's recent albums failed");
+        Ok(()) => true,
+        Err(err) => {
+            tracing::warn!(error = %err, artist = artist_id, "keeping an artist's recent albums failed");
+            false
+        }
     }
 }
 

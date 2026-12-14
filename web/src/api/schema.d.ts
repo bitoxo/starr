@@ -1201,7 +1201,8 @@ export interface paths {
      *     catalog, so a slow or unreachable catalog never fails it: one Starr
      *     has not read yet is listed under `name` until `follows.record` reads
      *     and records it in the background (and retries while the catalog
-     *     fails). A series is read first (its seasons are its cutoff).
+     *     fails); for a new follow of an artist Starr knows, that job keeps its
+     *     recent albums. A series is read first (its seasons are its cutoff).
      */
     post: operations['create_follow']
     delete?: never
@@ -3839,6 +3840,11 @@ export interface components {
     }
     /** @enum {string} */
     CrewRole: 'director' | 'creator' | 'writer'
+    /**
+     * @description How much of a partial release date is known.
+     * @enum {string}
+     */
+    DatePrecision: 'month' | 'year'
     /** @description What an admin decides. */
     DecideRequest: {
       decision: components['schemas']['AccountDecision']
@@ -6338,6 +6344,7 @@ export interface components {
        *     Upcoming.
        */
       releaseDate?: string | null
+      releaseDatePrecision?: components['schemas']['DatePrecision'] | null
       releaseType?: components['schemas']['ReleaseType'] | null
       /** @description The member has an open request for (part of) it. */
       requestedByMe: boolean

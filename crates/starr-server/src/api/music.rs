@@ -49,7 +49,7 @@ use super::common::{CategoryDto, OpenInLink, audit_session, open_in_links};
 use super::deezer_mapping::{Match, Resolver, swap_in_mbids};
 use super::discover::{BrowsableCatalog, browsable};
 use super::error::{ApiError, ErrorBody};
-use super::follows::{artist_cutoff, follow_artist};
+use super::follows::{artist_cutoff, follow_known_artist, keep_recent_albums};
 use super::journey::{MemberRequests, UnitJourney};
 use super::notifications;
 use super::requests::{
@@ -1566,7 +1566,7 @@ pub(crate) async fn create_album_request(
     if units.is_empty() {
         if body.follow {
             // Nothing left to request, but "follow the artist" holds.
-            follow_artist(state, session, &artist).await?;
+            follow_known_artist(state, session, &artist).await?;
         }
         let all_available = skipped.iter().all(|s| s.reason == SkipReason::Available);
         return Err(ApiError::Conflict(if all_available {
@@ -1625,6 +1625,9 @@ pub(crate) async fn create_album_request(
     .await?;
     if created.submit {
         enqueue_submit(state).await?;
+    }
+    if body.follow {
+        keep_recent_albums(state, &artist).await?;
     }
     notifications::enqueue_due(state).await?;
     let request = my_request(state, member_id, created.request_id).await?;

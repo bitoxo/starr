@@ -303,6 +303,20 @@ impl SecondaryType {
     }
 }
 
+/// How much of a release date the catalog knows. `MusicBrainz` dates may
+/// be a year or a month alone; [`CatalogEntry::release_date`] holds them
+/// as their first day, and this says that the day (or month) is not known.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum DatePrecision {
+    #[default]
+    Day,
+    Month,
+    Year,
+}
+
 /// What a music catalog knows about an album beyond [`CatalogEntry`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AlbumFacts {
@@ -312,6 +326,8 @@ pub struct AlbumFacts {
     pub artist: Option<uuid::Uuid>,
     pub primary_type: Option<ReleaseType>,
     pub secondary_types: Vec<SecondaryType>,
+    /// How much of the entry's release date is known.
+    pub date_precision: DatePrecision,
     /// Tracks of the release the album is counted by; details only.
     pub track_count: Option<u32>,
     /// The tracklist of that release, in disc and track order; details

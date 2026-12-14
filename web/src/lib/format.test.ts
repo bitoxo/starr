@@ -15,12 +15,14 @@ import {
   formatNumber,
   formatPercent,
   formatRelative,
+  formatReleaseDay,
   formatSeconds,
   formatTime,
   formatTrackLength,
   formatUpcomingDay,
   formatWeekday,
 } from '@/lib/format'
+import { loadLanguage } from '@/lib/language'
 
 // Local wall-clock instants, so the tests hold in every time zone.
 const at = (y: number, mo: number, d: number, h = 0, mi = 0) =>
@@ -53,6 +55,20 @@ describe('format.ts follows the active i18n language, not the browser', () => {
     )
     // Another year with the year.
     expect(formatWeekday(at(2027, 3, 2), new Date(at(2026, 12, 12)))).toBe('Tue, Mar 2, 2027')
+  })
+
+  it('writes a release day only as precisely as it is known', async () => {
+    const now = new Date(2026, 11, 14)
+    expect(formatReleaseDay('2027-03-12', undefined, now)).toBe('Mar 12, 2027')
+    expect(formatReleaseDay('2026-12-20', null, now)).toBe('Dec 20')
+    expect(formatReleaseDay('2027-03-01', 'month', now)).toBe('March 2027')
+    expect(formatReleaseDay('2027-01-01', 'year', now)).toBe('2027')
+    expect(formatReleaseDay('soon', 'year', now)).toBe('soon')
+    await loadLanguage('de')
+    await i18n.changeLanguage('de')
+    expect(formatReleaseDay('2027-03-12', undefined, now)).toBe('12. März 2027')
+    expect(formatReleaseDay('2027-03-01', 'month', now)).toBe('März 2027')
+    expect(formatReleaseDay('2027-01-01', 'year', now)).toBe('2027')
   })
 
   it('keeps an unparsable calendar day as it came', () => {

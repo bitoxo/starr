@@ -6,11 +6,12 @@
 //! a new follow): the release groups first released on or after a recent
 //! window start, of the release types the follow asks for. Each write
 //! replaces that artist's rows, so the lane reads the database only.
-//! Only `MusicBrainz` data is stored here.
+//! Only `MusicBrainz` data is stored here. A date known only to the month
+//! or year is stored as its first day, with its precision in `album`.
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use starr_core::catalog::{ReleaseType, SecondaryType};
+use starr_core::catalog::{DatePrecision, ReleaseType, SecondaryType};
 use uuid::Uuid;
 
 use crate::{Database, DbError, ts};
@@ -30,6 +31,8 @@ pub struct ArtistRelease {
     pub artist_credit: String,
     pub primary_type: Option<ReleaseType>,
     pub secondary_types: Vec<SecondaryType>,
+    /// How much of `release_date` is known.
+    pub date_precision: DatePrecision,
 }
 
 /// The `album` column.
@@ -39,6 +42,9 @@ struct AlbumColumn {
     artist_credit: String,
     primary_type: Option<ReleaseType>,
     secondary_types: Vec<SecondaryType>,
+    /// Absent for a full date (and in rows of releases before it was kept).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    date_precision: Option<DatePrecision>,
 }
 
 impl Database {
@@ -68,6 +74,7 @@ impl Database {
                 artist_credit: release.artist_credit.clone(),
                 primary_type: release.primary_type,
                 secondary_types: release.secondary_types.clone(),
+                date_precision: Some(release.date_precision).filter(|p| *p != DatePrecision::Day),
             })
             .map_err(|err| DbError::InvalidData(err.to_string()))?;
             sqlx::query(
@@ -91,28 +98,39 @@ impl Database {
     }
 
     /// The stored releases of every artist member `member_id` follows,
-    /// first released on or after `since`, newest first, each release
-    /// group once (an album of two followed artists).
+    /// first released on or after `since`, each release group once (an
+    /// album of two followed artists): those out by `today` newest first,
+    /// then the announced ones soonest first. A date known only to the
+    /// month or year is out once that month or year is over.
     pub async fn followed_releases(
         &self,
         member_id: i64,
         since: NaiveDate,
+        today: NaiveDate,
     ) -> Result<Vec<ArtistRelease>, DbError> {
         // A release group of two followed artists is one card: the row
         // read last (MusicBrainz may have changed its title or date).
         let rows: Vec<(String, String, String, Option<String>, String)> = sqlx::query_as(
             "SELECT release_group, title, release_date, poster_path, album FROM (
-                 SELECT r.*, row_number() OVER (PARTITION BY r.release_group
+                 SELECT r.*,
+                        CASE json_extract(r.album, '$.datePrecision')
+                            WHEN 'month' THEN date(r.release_date, '+1 month', '-1 day')
+                            WHEN 'year' THEN date(r.release_date, '+1 year', '-1 day')
+                            ELSE r.release_date END AS last_day,
+                        row_number() OVER (PARTITION BY r.release_group
                                                 ORDER BY r.read_at DESC, r.artist_id) AS n
                  FROM artist_release r
                  WHERE r.artist_id IN (SELECT f.catalog_item_id FROM follow f
                                        WHERE f.member_id = ?1 AND f.ended_at IS NULL
                                          AND f.category = 'music'))
              WHERE n = 1 AND release_date >= ?2
-             ORDER BY release_date DESC, title, release_group",
+             ORDER BY last_day > ?3,
+                      CASE WHEN last_day > ?3 THEN release_date END,
+                      release_date DESC, title, release_group",
         )
         .bind(member_id)
         .bind(since.format(DATE_FORMAT).to_string())
+        .bind(today.format(DATE_FORMAT).to_string())
         .fetch_all(self.pool())
         .await?;
         let mut out = Vec::with_capacity(rows.len());
@@ -136,6 +154,7 @@ impl Database {
                 artist_credit: album.artist_credit,
                 primary_type: album.primary_type,
                 secondary_types: album.secondary_types,
+                date_precision: album.date_precision.unwrap_or_default(),
             });
         }
         Ok(out)
@@ -161,6 +180,7 @@ mod tests {
             artist_credit: "Placeholder Artist".to_owned(),
             primary_type: Some(ReleaseType::Album),
             secondary_types: vec![SecondaryType::Live],
+            date_precision: DatePrecision::Day,
         }
     }
 
@@ -187,6 +207,97 @@ mod tests {
             .unwrap();
         }
         id
+    }
+
+    /// The day the lanes are read on.
+    fn today() -> NaiveDate {
+        day(2026, 12, 14)
+    }
+
+    /// Released ones first, newest first; then the announced ones,
+    /// soonest first (a release on the day counts as out).
+    #[tokio::test]
+    async fn released_newest_first_then_announced_soonest_first() {
+        let db = setup().await;
+        let since = day(2026, 9, 1);
+        let a = artist(&db, "A", true).await;
+        db.store_artist_releases(
+            a,
+            &[
+                release(1, "September", day(2026, 9, 20)),
+                release(2, "Far", day(2027, 6, 1)),
+                release(3, "Today", today()),
+                release(4, "Soon", day(2026, 12, 20)),
+                release(5, "November", day(2026, 11, 2)),
+            ],
+            since,
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+        let titles: Vec<String> = db
+            .followed_releases(1, since, today())
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| r.title)
+            .collect();
+        assert_eq!(titles, ["Today", "November", "September", "Soon", "Far"]);
+    }
+
+    /// A release known only to this month or this year is announced until
+    /// that month or year is over: it is not out on its first day.
+    #[tokio::test]
+    async fn a_partial_date_of_the_running_period_is_announced() {
+        let db = setup().await;
+        let since = day(2026, 9, 1);
+        let a = artist(&db, "A", true).await;
+        let partial = |id, title, date, precision| ArtistRelease {
+            date_precision: precision,
+            ..release(id, title, date)
+        };
+        db.store_artist_releases(
+            a,
+            &[
+                release(1, "Out", day(2026, 12, 2)),
+                partial(2, "This month", day(2026, 12, 1), DatePrecision::Month),
+                partial(3, "Last month", day(2026, 11, 1), DatePrecision::Month),
+                release(4, "Christmas", day(2026, 12, 24)),
+            ],
+            since,
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+        let titles: Vec<String> = db
+            .followed_releases(1, since, today())
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| r.title)
+            .collect();
+        assert_eq!(titles, ["Out", "Last month", "This month", "Christmas"]);
+    }
+
+    /// A year or a month alone stays that: nothing reads it as its first
+    /// day.
+    #[tokio::test]
+    async fn a_partial_date_keeps_its_precision() {
+        let db = setup().await;
+        let since = day(2026, 9, 1);
+        let a = artist(&db, "A", true).await;
+        let partial = |id, title, date, precision| ArtistRelease {
+            date_precision: precision,
+            ..release(id, title, date)
+        };
+        let kept = [
+            partial(1, "Month", day(2027, 3, 1), DatePrecision::Month),
+            partial(2, "Year", day(2028, 1, 1), DatePrecision::Year),
+        ];
+        db.store_artist_releases(a, &kept, since, Utc::now())
+            .await
+            .unwrap();
+        assert_eq!(db.followed_releases(1, since, today()).await.unwrap(), kept);
     }
 
     async fn setup() -> Database {
@@ -228,15 +339,15 @@ mod tests {
             .await
             .unwrap();
 
-        let found = db.followed_releases(1, since).await.unwrap();
+        let found = db.followed_releases(1, since, today()).await.unwrap();
         let titles: Vec<&str> = found.iter().map(|r| r.title.as_str()).collect();
-        assert_eq!(titles, ["Coming", "Shared"]);
-        assert_eq!(found[1], release(2, "Shared", day(2026, 11, 1)));
+        assert_eq!(titles, ["Shared", "Coming"]);
+        assert_eq!(found[0], release(2, "Shared", day(2026, 11, 1)));
 
         // A later read replaces the artist's rows.
         db.store_artist_releases(a, &[], since, now).await.unwrap();
         let titles: Vec<String> = db
-            .followed_releases(1, since)
+            .followed_releases(1, since, today())
             .await
             .unwrap()
             .into_iter()
@@ -248,7 +359,10 @@ mod tests {
             .execute(db.pool())
             .await
             .unwrap();
-        assert_eq!(db.followed_releases(1, since).await.unwrap(), Vec::new());
+        assert_eq!(
+            db.followed_releases(1, since, today()).await.unwrap(),
+            Vec::new()
+        );
     }
 
     #[tokio::test]
@@ -276,7 +390,7 @@ mod tests {
         .await
         .unwrap();
         let titles: Vec<String> = db
-            .followed_releases(1, since)
+            .followed_releases(1, since, today())
             .await
             .unwrap()
             .into_iter()
