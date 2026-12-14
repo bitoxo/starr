@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { renderWithProviders } from '@/test/render'
 
-import { DetailTabs } from './parts'
+import { DetailTabs, SelectionBar } from './parts'
 
 describe('DetailTabs', () => {
   it('never scrolls vertically: only the overlay below the tab bar scrolls', () => {
@@ -27,5 +27,32 @@ describe('DetailTabs', () => {
     for (const tab of screen.getAllByRole('tab')) {
       expect(tab.className).not.toContain('-mb-px')
     }
+  })
+})
+
+describe('SelectionBar', () => {
+  it('is a quiet line after the list while it carries no action', () => {
+    const { container } = renderWithProviders(
+      <SelectionBar quota="2 of 5 left">Select the seasons you want to request.</SelectionBar>,
+    )
+    const bar = container.querySelector<HTMLElement>('[data-selection-bar]')
+    expect(bar?.getAttribute('tabindex')).toBe('-1')
+    // Nothing floats over the tiles: no sticky card without a button.
+    expect(bar?.className).not.toMatch(/(^| )sticky( |$)/)
+    expect(screen.getByText('Select the seasons you want to request.')).toBeTruthy()
+    expect(screen.getByText('2 of 5 left')).toBeTruthy()
+  })
+
+  it('sticks to the bottom as a card once it carries the request', () => {
+    const { container } = renderWithProviders(
+      <SelectionBar quota="2 of 5 left" action={<button type="button">Request 1 season</button>}>
+        1 season selected
+      </SelectionBar>,
+    )
+    const bar = container.querySelector<HTMLElement>('[data-selection-bar]')
+    expect(bar?.getAttribute('tabindex')).toBe('-1')
+    expect(bar?.className).toMatch(/(^| )sticky( |$)/)
+    expect(screen.getByRole('button', { name: 'Request 1 season' })).toBeTruthy()
+    expect(screen.getByText('2 of 5 left')).toBeTruthy()
   })
 })
