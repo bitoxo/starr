@@ -253,6 +253,11 @@ pub struct TitlePage {
     /// unknown and on every other list.
     #[serde(skip_serializing_if = "Option::is_none")]
     country: Option<String>,
+    /// Music's `from_your_artists`: some followed artist was not read yet
+    /// (just followed, or followed before an upgrade), so the lane may
+    /// still fill; absent otherwise and on every other list.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    catching_up: bool,
 }
 
 /// One page of search results; `next` is the page to ask for next, absent
@@ -987,7 +992,7 @@ fn offered_release_types(category: Category, relevance: &Relevance) -> Vec<Relea
 #[utoipa::path(get, path = "/api/v1/discover/{category}/{list}", tag = "discover",
     params(
         ("category" = String, Path, description = "Category (`movies`, `series`, `music`)"),
-        ("list" = String, Path, description = "A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`; with Deezer as a music catalog `charts` (read live, one page, no filters, the music relevance applies as Deezer's record types and genres tell, and albums Deezer files under no genre are left out; empty while Deezer fails; `country` names the country they are of). Music's `from_your_artists`: the newest albums of the member's followed artists (one page, no filters, read from what the worker kept; no catalog is asked). Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air`"),
+        ("list" = String, Path, description = "A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`; with Deezer as a music catalog `charts` (read live, one page, no filters, the music relevance applies as Deezer's record types and genres tell, and albums Deezer files under no genre are left out; empty while Deezer fails; `country` names the country they are of). Music's `from_your_artists`: the newest albums of the member's followed artists (one page, no filters, read from what the worker kept; no catalog is asked; `catchingUp` while some followed artist was not read yet). Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air`"),
         ListParams,
     ),
     responses(
@@ -1071,6 +1076,7 @@ pub async fn discover_list(
         items,
         next: found.next,
         country: None,
+        catching_up: false,
     }))
 }
 
@@ -1102,6 +1108,7 @@ async fn charts(
         items: Vec::new(),
         next: None,
         country: None,
+        catching_up: false,
     };
     if page > 1 {
         return Ok(empty());
@@ -1143,6 +1150,7 @@ async fn charts(
         items,
         next: None,
         country,
+        catching_up: false,
     })
 }
 
@@ -1160,6 +1168,7 @@ const FROM_YOUR_ARTISTS_MAX: usize = 50;
 /// with its status. Read from what the worker kept
 /// when it last read the artists (`follows.record` right after following,
 /// `follows.check` daily): no catalog is asked while the page loads.
+/// `catching_up` while some followed artist was not read yet.
 async fn from_your_artists(
     state: &AppState,
     member_id: i64,
@@ -1181,6 +1190,7 @@ async fn from_your_artists(
             items: Vec::new(),
             next: None,
             country: None,
+            catching_up: false,
         });
     }
     let today = state.clock.now().date_naive();
@@ -1202,6 +1212,7 @@ async fn from_your_artists(
         items,
         next: None,
         country: None,
+        catching_up: state.db.catching_up_on_artists(member_id).await?,
     })
 }
 

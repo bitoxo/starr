@@ -6458,6 +6458,12 @@ export interface components {
      */
     TitlePage: {
       /**
+       * @description Music's `from_your_artists`: some followed artist was not read yet
+       *     (just followed, or followed before an upgrade), so the lane may
+       *     still fill; absent otherwise and on every other list.
+       */
+      catchingUp?: boolean
+      /**
        * @description Music's charts: the country they are of (ISO 3166-1 alpha-2, e.g.
        *     `CH`), the one the server's internet connection is in; absent when
        *     unknown and on every other list.
@@ -10109,7 +10115,7 @@ export interface operations {
       path: {
         /** @description Category (`movies`, `series`, `music`) */
         category: string
-        /** @description A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`; with Deezer as a music catalog `charts` (read live, one page, no filters, the music relevance applies as Deezer's record types and genres tell, and albums Deezer files under no genre are left out; empty while Deezer fails; `country` names the country they are of). Music's `from_your_artists`: the newest albums of the member's followed artists (one page, no filters, read from what the worker kept; no catalog is asked). Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air` */
+        /** @description A lane of the category (`DiscoverCategory.lists`): TMDB `trending`, `popular`, `upcoming`, `on_services`, `top_rated`; MusicBrainz `trending`, `fresh_releases`, `popular`; with Deezer as a music catalog `charts` (read live, one page, no filters, the music relevance applies as Deezer's record types and genres tell, and albums Deezer files under no genre are left out; empty while Deezer fails; `country` names the country they are of). Music's `from_your_artists`: the newest albums of the member's followed artists (one page, no filters, read from what the worker kept; no catalog is asked; `catchingUp` while some followed artist was not read yet). Category page lists: `on_provider` (needs `provider`), `genre` (needs `genre`; music: the genre lanes, one page, refreshed in the background), and for series `on_the_air` */
         list: string
       }
       cookie?: never

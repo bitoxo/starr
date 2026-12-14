@@ -1200,12 +1200,15 @@ async fn artists_followed_before_they_are_read_wait_to_be_recorded() {
     assert_eq!(f.db.unrecorded_follows().await.unwrap(), []);
 }
 
-/// A recorded artist someone just followed, with no follow of theirs
-/// checked yet, waits for its recent albums (`follows.record` keeps
-/// them); not once a follow of the artist was checked (the check keeps
-/// them), not while unread (recording keeps them) and not for labels.
+/// A recorded artist someone follows whose recent albums were never
+/// kept waits for them (`follows.record` keeps them), whether or not a
+/// follow of theirs was checked (follows from before Starr kept them);
+/// not while unread (recording keeps them), not once kept, even as none
+/// (an artist may have released nothing lately), and not for labels.
+/// Their followers' "New from your artists" is catching up meanwhile.
 #[tokio::test]
-async fn known_artists_followed_anew_wait_for_their_recent_albums() {
+async fn artists_whose_recent_albums_were_never_kept_wait_for_them() {
+    use chrono::NaiveDate;
     use starr_core::catalog::{ExternalId, MediaKind};
     let f = fixture().await;
     let mbid = Uuid::parse_str(RADIOHEAD).unwrap();
@@ -1227,9 +1230,12 @@ async fn known_artists_followed_anew_wait_for_their_recent_albums() {
             t0(),
         )
     };
+    assert!(!f.db.catching_up_on_artists(f.mia).await.unwrap());
     let (mia, _) = follow(f.mia).await.unwrap();
-    // Not read yet: recording keeps them.
-    assert_eq!(f.db.followed_artists_without_releases().await.unwrap(), []);
+    // Not read yet: recording keeps them, and the lane is catching up.
+    assert_eq!(f.db.unread_followed_artists().await.unwrap(), []);
+    assert!(f.db.catching_up_on_artists(f.mia).await.unwrap());
+    assert!(!f.db.catching_up_on_artists(f.noah).await.unwrap());
     sqlx::query(
         "UPDATE catalog_item SET metadata = '{}', metadata_source = 'musicbrainz',
              metadata_fetched_at = '2026-11-01T00:00:00.000Z',
@@ -1245,23 +1251,79 @@ async fn known_artists_followed_anew_wait_for_their_recent_albums() {
         kind: ItemKind::Artist,
         mbid,
     };
-    assert_eq!(
-        f.db.followed_artists_without_releases().await.unwrap(),
-        [waiting]
-    );
+    assert_eq!(f.db.unread_followed_artists().await.unwrap(), [waiting]);
     assert_eq!(f.db.active_follows_of(artist.id).await.unwrap(), 1);
-    // Two new follows: still once.
+    // Two follows: still once.
     follow(f.noah).await.unwrap();
     assert_eq!(f.db.active_follows_of(artist.id).await.unwrap(), 2);
-    assert_eq!(
-        f.db.followed_artists_without_releases().await.unwrap(),
-        [waiting]
-    );
-    // Mia's follow checked: the check keeps them from now on.
+    assert_eq!(f.db.unread_followed_artists().await.unwrap(), [waiting]);
+    // A checked follow alone keeps nothing (a check before the albums
+    // were kept at all).
     assert!(
         f.db.follow_checked(mia.id, f.mia, None, t0())
             .await
             .unwrap()
     );
-    assert_eq!(f.db.followed_artists_without_releases().await.unwrap(), []);
+    assert_eq!(f.db.unread_followed_artists().await.unwrap(), [waiting]);
+    assert!(f.db.catching_up_on_artists(f.noah).await.unwrap());
+    // Kept, though nothing was recent: read.
+    let since = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+    f.db.store_artist_releases(artist.id, &[], since, t0())
+        .await
+        .unwrap();
+    assert_eq!(f.db.unread_followed_artists().await.unwrap(), []);
+    assert!(!f.db.catching_up_on_artists(f.mia).await.unwrap());
+    assert!(!f.db.catching_up_on_artists(f.noah).await.unwrap());
+}
+
+/// An artist the catalog does not know cannot be read: no follower waits
+/// for it. One nobody follows any more is forgotten, so following it
+/// again reads it again.
+#[tokio::test]
+async fn unknown_and_unfollowed_artists_are_not_waited_for() {
+    use chrono::NaiveDate;
+    use starr_core::catalog::{ExternalId, MediaKind};
+    let f = fixture().await;
+    let since = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+    let artist = async |id: u128, name: &str| {
+        f.db.ensure_catalog_item(
+            MediaKind::Artist,
+            &ExternalId::MbArtist(Uuid::from_u128(id)),
+            name,
+            t0(),
+        )
+        .await
+        .unwrap()
+    };
+    let unknown = artist(1, "Unknown").await;
+    let (follow, _) =
+        f.db.follow(
+            f.mia,
+            unknown.id,
+            Category::Music,
+            Cutoff::Date(day(2026, 11, 1)),
+            t0(),
+        )
+        .await
+        .unwrap();
+    assert!(f.db.catching_up_on_artists(f.mia).await.unwrap());
+    assert!(f.db.note_unknown_title(unknown.id, t0()).await.unwrap());
+    assert!(!f.db.catching_up_on_artists(f.mia).await.unwrap());
+
+    // Kept, unfollowed, and forgotten with the next artist's read.
+    f.db.store_artist_releases(unknown.id, &[], since, t0())
+        .await
+        .unwrap();
+    assert!(f.db.unfollow(f.mia, follow.id, t0()).await.unwrap());
+    let other = artist(2, "Other").await;
+    f.db.store_artist_releases(other.id, &[], since, t0())
+        .await
+        .unwrap();
+    let (kept,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM artist_release_read WHERE artist_id = ?1")
+            .bind(unknown.id)
+            .fetch_one(f.db.pool())
+            .await
+            .unwrap();
+    assert_eq!(kept, 0);
 }
