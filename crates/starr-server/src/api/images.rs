@@ -19,8 +19,10 @@
 //! (Deezer's terms allow no local copies), only from Deezer's one image
 //! host, only while Deezer is a music catalog, and only when the bytes are a
 //! JPEG, PNG or WebP image. An artist's picture may also be named by their
-//! Deezer artist ID (`artist-id:<id>`): its hash is then read live from
-//! Deezer's API first, and kept nowhere either.
+//! Deezer artist ID (`artist-id:<id>`): its hash is then read from Deezer's
+//! API first and remembered in memory only (a day; "no picture" an hour;
+//! a few thousand artists), never on disk or in the database, so a page of
+//! artists does not spend Deezer's request budget on every view.
 //!
 //! The private category's source `stashdb` (`ref` is a `StashDB` image id)
 //! is different in every way: the privacy gate comes first (closed: 404
@@ -28,12 +30,14 @@
 //! cache tree, and every answer is `private, no-store` without `ETag`.
 //! Neither its references nor errors with them are logged.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use chrono::{DateTime, TimeDelta, Utc};
 use starr_adapter_deezer::images::{self as deezer, DeezerImages};
 use starr_adapter_itunes::artwork::{self, ArtworkCdn};
 use starr_adapter_musicbrainz::covers::{self as caa, CoverArchive};
@@ -66,6 +70,13 @@ const STASHDB: &str = "stashdb";
 const ADULT_BROWSER_CACHE: &str = "private, no-store";
 /// Source name of Deezer's images (forwarded, never stored).
 const DEEZER: &str = "deezer";
+/// How long a Deezer artist's picture hash is believed.
+const PICTURE_FOR: TimeDelta = TimeDelta::hours(24);
+/// How long "this Deezer artist has no picture" is believed: shorter, so a
+/// picture added on Deezer shows the same day.
+const NO_PICTURE_FOR: TimeDelta = TimeDelta::hours(1);
+/// Deezer artists whose picture hash is remembered at most.
+const PICTURES_KEPT: usize = 4096;
 
 /// Upstream clients, disk cache and the fetch limit, shared by all
 /// requests.
@@ -89,6 +100,8 @@ pub struct ImageProxy {
     artwork_fetches: Semaphore,
     /// Deezer image fetches; their own permits too.
     deezer_fetches: Semaphore,
+    /// Deezer artists' picture hashes, in memory only.
+    artist_pictures: ArtistPictures,
 }
 
 impl ImageProxy {
@@ -110,6 +123,7 @@ impl ImageProxy {
             adult_fetches: Semaphore::new(MAX_FETCHES),
             artwork_fetches: Semaphore::new(MAX_FETCHES),
             deezer_fetches: Semaphore::new(MAX_FETCHES),
+            artist_pictures: ArtistPictures::new(PICTURES_KEPT),
         }
     }
 
@@ -450,23 +464,35 @@ async fn deezer_image(state: &AppState, size: &str, reference: &str) -> Result<R
         .acquire()
         .await
         .map_err(|_| ApiError::Internal)?;
-    // An artist's picture by their Deezer ID: its hash read live from
-    // Deezer (the artist alone), kept nowhere. Only artists Starr mapped
-    // to a MusicBrainz artist (the IDs it hands out), not any ID asked for.
+    // An artist's picture by their Deezer ID: its hash read from Deezer
+    // (the artist alone) and remembered in memory only. Only artists Starr
+    // mapped to a MusicBrainz artist (the IDs it hands out), not any ID
+    // asked for; checked on every request, before the memo.
     let resolved;
     let reference = match artist_id {
         Some(id) => {
             if state.db.deezer_mbids(&[], &[id]).await?.is_empty() {
                 return Err(ApiError::NotFound("images.not_found"));
             }
-            resolved = artist_picture(state, deezer_role.service_instance_id, id).await?;
+            resolved = remembered_picture(state, &proxy, deezer_role.service_instance_id, id)
+                .await?
+                .ok_or(ApiError::NotFound("images.not_found"))?;
             resolved.as_str()
         }
         None => reference,
     };
     let fetched = match client.fetch(size, reference).await {
         Ok(fetched) => fetched,
-        Err(AdapterError::NotFound(_)) => return Err(ApiError::NotFound("images.not_found")),
+        Err(AdapterError::NotFound(_)) => {
+            // A remembered hash may be one Deezer has since replaced: read
+            // the artist again next time.
+            if let Some(id) = artist_id {
+                proxy
+                    .artist_pictures
+                    .forget((deezer_role.service_instance_id, id));
+            }
+            return Err(ApiError::NotFound("images.not_found"));
+        }
         Err(err) => {
             tracing::warn!(error = %err, %size, "fetching an image from Deezer failed");
             return Err(ApiError::Unavailable("images.upstream_unavailable"));
@@ -479,10 +505,33 @@ async fn deezer_image(state: &AppState, size: &str, reference: &str) -> Result<R
     Ok(respond_private(fetched.body, format))
 }
 
+/// The reference of Deezer artist `id`'s picture from the memo, else read
+/// from Deezer and remembered; `None` for no picture.
+async fn remembered_picture(
+    state: &AppState,
+    proxy: &ImageProxy,
+    instance_id: i64,
+    id: u64,
+) -> Result<Option<String>, ApiError> {
+    let key = (instance_id, id);
+    if let Some(known) = proxy.artist_pictures.get(key, state.clock.now()) {
+        return Ok(known.picture);
+    }
+    let read = artist_picture(state, instance_id, id).await?;
+    proxy
+        .artist_pictures
+        .remember(key, read.as_deref(), state.clock.now());
+    Ok(read)
+}
+
 /// The reference (`artist:<md5>`) of Deezer artist `id`'s picture, read
-/// live from the Deezer service `instance_id`; not found for an artist
-/// Deezer has no picture of (or does not know).
-async fn artist_picture(state: &AppState, instance_id: i64, id: u64) -> Result<String, ApiError> {
+/// from the Deezer service `instance_id`; `None` for an artist Deezer
+/// has no picture of (or does not know).
+async fn artist_picture(
+    state: &AppState,
+    instance_id: i64,
+    id: u64,
+) -> Result<Option<String>, ApiError> {
     // Kept to the image route's own errors.
     let opened = match state.catalog.catalog(&state.db, instance_id).await {
         Ok(opened) => opened,
@@ -499,12 +548,97 @@ async fn artist_picture(state: &AppState, instance_id: i64, id: u64) -> Result<S
         return Err(ApiError::NotFound("images.not_found"));
     };
     match deezer.artist_picture(id).await {
-        Ok(Some(reference)) => Ok(reference),
-        Ok(None) | Err(AdapterError::NotFound(_)) => Err(ApiError::NotFound("images.not_found")),
+        Ok(picture) => Ok(picture),
+        Err(AdapterError::NotFound(_)) => Ok(None),
         Err(err) => {
             tracing::warn!(error = %err, "reading an artist's picture from Deezer failed");
             Err(ApiError::Unavailable("images.upstream_unavailable"))
         }
+    }
+}
+
+/// Deezer artists' picture references (`artist:<md5>`, or none) by Deezer
+/// service and artist ID, in memory only: a picture for [`PICTURE_FOR`],
+/// "no picture" for [`NO_PICTURE_FOR`]. At most `cap` artists; when full,
+/// expired ones go first, then the one read from Deezer longest ago (not
+/// least recently shown). Errors are never remembered. Requests for the
+/// same unknown artist at the same moment may each read it (at most the
+/// few Deezer fetch slots).
+#[derive(Debug)]
+struct ArtistPictures {
+    cap: usize,
+    known: Mutex<HashMap<(i64, u64), KnownPicture>>,
+}
+
+#[derive(Debug, Clone)]
+struct KnownPicture {
+    picture: Option<String>,
+    read_at: DateTime<Utc>,
+}
+
+impl KnownPicture {
+    fn fresh(&self, now: DateTime<Utc>) -> bool {
+        let lasts = if self.picture.is_some() {
+            PICTURE_FOR
+        } else {
+            NO_PICTURE_FOR
+        };
+        // A clock set back since the read: read again rather than keep it
+        // longer.
+        now >= self.read_at && now - self.read_at < lasts
+    }
+}
+
+impl ArtistPictures {
+    fn new(cap: usize) -> Self {
+        Self {
+            cap,
+            known: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// What is known of `key` at `now`; `None` when it has to be read.
+    fn get(&self, key: (i64, u64), now: DateTime<Utc>) -> Option<KnownPicture> {
+        let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        match known.get(&key) {
+            Some(entry) if entry.fresh(now) => Some(entry.clone()),
+            Some(_) => {
+                known.remove(&key);
+                None
+            }
+            None => None,
+        }
+    }
+
+    /// Forget `key` (its picture was not found under the remembered hash).
+    fn forget(&self, key: (i64, u64)) {
+        self.known
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&key);
+    }
+
+    /// Remember `picture` for `key`, read at `now`.
+    fn remember(&self, key: (i64, u64), picture: Option<&str>, now: DateTime<Utc>) {
+        let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        if known.len() >= self.cap && !known.contains_key(&key) {
+            known.retain(|_, entry| entry.fresh(now));
+            if known.len() >= self.cap
+                && let Some(oldest) = known
+                    .iter()
+                    .min_by_key(|(_, entry)| entry.read_at)
+                    .map(|(key, _)| *key)
+            {
+                known.remove(&oldest);
+            }
+        }
+        known.insert(
+            key,
+            KnownPicture {
+                picture: picture.map(str::to_owned),
+                read_at: now,
+            },
+        );
     }
 }
 
@@ -787,6 +921,52 @@ mod tests {
             res.headers().get(header::CACHE_CONTROL).unwrap(),
             BROWSER_CACHE
         );
+    }
+
+    #[test]
+    fn artist_pictures_expire_and_no_picture_sooner() {
+        let memo = ArtistPictures::new(10);
+        let picture = |key, now| memo.get(key, now).map(|known| known.picture);
+        let start = DateTime::UNIX_EPOCH;
+        memo.remember((1, 7), Some("artist:abc"), start);
+        memo.remember((1, 8), None, start);
+        assert_eq!(picture((1, 7), start), Some(Some("artist:abc".into())));
+        assert_eq!(picture((1, 8), start), Some(None));
+        // Per service: another Deezer service reads its own.
+        assert_eq!(picture((2, 7), start), None);
+        let hour = start + NO_PICTURE_FOR;
+        assert_eq!(picture((1, 8), hour), None);
+        assert_eq!(picture((1, 7), hour), Some(Some("artist:abc".into())));
+        assert_eq!(picture((1, 7), start + PICTURE_FOR), None);
+        // A clock set back since the read: not believed.
+        memo.remember((1, 9), Some("artist:def"), hour);
+        assert_eq!(picture((1, 9), start), None);
+        memo.remember((1, 9), Some("artist:def"), hour);
+        memo.forget((1, 9));
+        assert_eq!(picture((1, 9), hour), None);
+    }
+
+    #[test]
+    fn artist_pictures_stay_within_their_cap() {
+        let memo = ArtistPictures::new(2);
+        let picture = |key, now| memo.get(key, now).map(|known| known.picture);
+        let start = DateTime::UNIX_EPOCH;
+        let later = |minutes| start + TimeDelta::minutes(minutes);
+        memo.remember((1, 1), Some("artist:a"), start);
+        memo.remember((1, 2), Some("artist:b"), later(1));
+        // Full: the one read longest ago goes.
+        memo.remember((1, 3), Some("artist:c"), later(2));
+        assert_eq!(picture((1, 1), later(2)), None);
+        assert_eq!(picture((1, 2), later(2)), Some(Some("artist:b".into())));
+        assert_eq!(picture((1, 3), later(2)), Some(Some("artist:c".into())));
+        // Expired ones go first, even if read more recently: "no picture"
+        // of 4 (read last) makes room, not the picture of 3.
+        memo.remember((1, 4), None, later(3));
+        let now = later(3) + NO_PICTURE_FOR;
+        memo.remember((1, 5), Some("artist:e"), now);
+        assert_eq!(memo.known.lock().unwrap().len(), 2);
+        assert_eq!(picture((1, 3), now), Some(Some("artist:c".into())));
+        assert_eq!(picture((1, 5), now), Some(Some("artist:e".into())));
     }
 
     #[test]
