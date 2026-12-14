@@ -750,11 +750,29 @@ async fn artist_and_album_views_show_the_discography_and_album_facts() {
 #[tokio::test]
 async fn music_views_need_the_music_entitlement_and_a_ready_catalog() {
     let m = music(None).await;
-    // Not ready: no relevance saved.
+    // Not ready: no relevance saved. Music is switched on, so it is not
+    // ready rather than missing (an album opened from "My requests").
     let res = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
-    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
-    assert_eq!(res.code(), "discover.unavailable");
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.code(), "discover.not_ready");
+    let res = m.mia(get(&format!("/api/v1/artists/{RADIOHEAD}"))).await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.code(), "discover.not_ready");
     let res = m.mia(get("/api/v1/discover/music/trending")).await;
+    assert_eq!(res.code(), "discover.not_ready");
+    // Noah is entitled to movies only: music switched on but not ready is
+    // as unknown to him as anything he may not browse.
+    let noah = member(
+        &m.env,
+        "noah",
+        json!([{ "category": "movies", "enabled": true, "requestMode": "auto" }]),
+    )
+    .await;
+    let res = get(&format!("/api/v1/albums/{OK_COMPUTER}"))
+        .cookie(&noah.cookie)
+        .send(&m.env.app)
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
     assert_eq!(res.code(), "discover.unavailable");
     // Ready, but Noah is entitled to movies only.
     let url = format!(
@@ -762,12 +780,6 @@ async fn music_views_need_the_music_entitlement_and_a_ready_catalog() {
         m.catalog_role
     );
     assert_eq!(m.admin(put(&url, json!({}))).await.status, StatusCode::OK);
-    let noah = member(
-        &m.env,
-        "noah",
-        json!([{ "category": "movies", "enabled": true, "requestMode": "auto" }]),
-    )
-    .await;
     let res = get(&format!("/api/v1/artists/{RADIOHEAD}"))
         .cookie(&noah.cookie)
         .send(&m.env.app)
@@ -1113,7 +1125,7 @@ async fn a_label_is_never_requested_and_needs_the_music_catalog() {
     let m = music(None).await;
     // Not ready: no relevance saved.
     let res = m.mia(get(&format!("/api/v1/labels/{NINJA_TUNE}"))).await;
-    assert_eq!(res.code(), "discover.unavailable");
+    assert_eq!(res.code(), "discover.not_ready");
     let url = format!(
         "/api/v1/categories/music/roles/{}/relevance",
         m.catalog_role
@@ -1161,4 +1173,30 @@ async fn a_label_page_is_unavailable_while_musicbrainz_is_busy() {
     let res = m.mia(get(&format!("/api/v1/labels/{busy}"))).await;
     assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
     assert_eq!(res.code(), "catalog.unavailable");
+}
+
+/// Music switched on but never given a relevance: members still see music,
+/// as switched on but not ready. Switched off, it is gone as before.
+#[tokio::test]
+async fn members_tell_music_not_ready_from_music_switched_off() {
+    let m = music(None).await;
+    let discover = m.mia(get("/api/v1/discover")).await;
+    assert_eq!(discover.status, StatusCode::OK, "{}", discover.raw);
+    assert_eq!(discover.body[0]["category"], "music");
+    assert_eq!(discover.body[0]["enabled"], true, "{}", discover.raw);
+    assert_eq!(discover.body[0]["discoverReady"], false, "{}", discover.raw);
+
+    let res = m
+        .admin(patch(
+            "/api/v1/categories/music",
+            json!({ "enabled": false }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let discover = m.mia(get("/api/v1/discover")).await;
+    assert_eq!(discover.body[0]["enabled"], false, "{}", discover.raw);
+    assert_eq!(discover.body[0]["discoverReady"], false, "{}", discover.raw);
+    let res = m.mia(get(&format!("/api/v1/albums/{OK_COMPUTER}"))).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    assert_eq!(res.code(), "discover.unavailable");
 }

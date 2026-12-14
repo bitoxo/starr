@@ -3945,6 +3945,13 @@ export interface components {
        */
       discoverReady: boolean
       /**
+       * @description The admin switched the category on. Switched on but not
+       *     `discover_ready`: members are told it isn't available right now
+       *     (detail views answer 409 `discover.not_ready`); switched off: it is
+       *     not offered at all.
+       */
+      enabled: boolean
+      /**
        * @description Genre tiles and the grid's genre filter: TMDB genres of the kind
        *     without the excluded ones; for music the fixed list of broad
        *     `MusicBrainz` genres.
@@ -8250,8 +8257,17 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found` */
+      /** @description `discover.unavailable` (not entitled to music, or switched off), `catalog.not_found` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.not_ready` (switched on, but Discover is not ready there) */
+      409: {
         headers: {
           [name: string]: unknown
         }
@@ -8322,8 +8338,17 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found` (also: Deezer is the only music catalog, so there are no labels) */
+      /** @description `discover.unavailable` (not entitled to music, or switched off), `catalog.not_found` (also: Deezer is the only music catalog, so there are no labels) */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.not_ready` (switched on, but Discover is not ready there) */
+      409: {
         headers: {
           [name: string]: unknown
         }
@@ -10013,8 +10038,17 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `discover.unavailable` (`category` not entitled, unknown, or Discover not ready there) */
+      /** @description `discover.unavailable` (`category` not entitled, unknown, or switched off) */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.not_ready` (switched on, but Discover is not ready there) */
+      409: {
         headers: {
           [name: string]: unknown
         }
@@ -10106,8 +10140,17 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `discover.unavailable` (not entitled, or Discover not ready), `discover.unknown_list` */
+      /** @description `discover.unavailable` (not entitled, or switched off), `discover.unknown_list` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.not_ready` (switched on, but Discover is not ready there) */
+      409: {
         headers: {
           [name: string]: unknown
         }
@@ -10809,8 +10852,17 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `discover.unavailable` (not entitled to music, or Discover not ready), `catalog.not_found` */
+      /** @description `discover.unavailable` (not entitled to music, or switched off), `catalog.not_found` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.not_ready` (switched on, but Discover is not ready there) */
+      409: {
         headers: {
           [name: string]: unknown
         }
@@ -12439,8 +12491,17 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `discover.unavailable` (not entitled to podcasts, or Discover not ready), `catalog.not_found` (no podcast with that id) */
+      /** @description `discover.unavailable` (not entitled to podcasts, or switched off), `catalog.not_found` (no podcast with that id) */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.not_ready` (switched on, but Discover is not ready there) */
+      409: {
         headers: {
           [name: string]: unknown
         }
@@ -15418,8 +15479,17 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `discover.unavailable` (not entitled to series, or Discover not ready), `catalog.not_found` */
+      /** @description `discover.unavailable` (not entitled to series, or switched off), `catalog.not_found` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.not_ready` (switched on, but Discover is not ready there) */
+      409: {
         headers: {
           [name: string]: unknown
         }
@@ -15486,8 +15556,17 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `discover.unavailable` (not entitled, or Discover not ready), `catalog.not_found` */
+      /** @description `discover.unavailable` (not entitled, or switched off), `catalog.not_found` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.not_ready` (switched on, but Discover is not ready there) */
+      409: {
         headers: {
           [name: string]: unknown
         }

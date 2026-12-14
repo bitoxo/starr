@@ -23,6 +23,7 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
 const MOVIES: DiscoverCategory = {
   category: 'movies',
   kind: 'movie',
+  enabled: true,
   discoverReady: true,
   requestable: true,
   lists: ['trending', 'popular', 'top_rated'],
@@ -961,6 +962,7 @@ describe('Discover', () => {
               {
                 category: 'music',
                 kind: 'album',
+                enabled: true,
                 discoverReady: true,
                 requestable: false,
                 lists: ['trending', 'fresh_releases', 'popular'],

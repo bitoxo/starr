@@ -5,6 +5,13 @@
     "emptyDescription": "Your admin hasn't opened any category for you yet. Movies and series appear here once they do.",
     "notReadyTitle": "Discover is still being set up",
     "notReadyDescription": "Your admin still has to choose what Discover shows. Check back soon.",
+    "notAvailable": {
+      "movies": "Movies aren't available right now",
+      "series": "Series aren't available right now",
+      "music": "Music isn't available right now",
+      "podcasts": "Podcasts aren't available right now"
+    },
+    "notAvailableHint": "Check back later.",
     "categoriesLabel": "Categories",
     "listsLabel": "{{category}} lists",
     "lists": {

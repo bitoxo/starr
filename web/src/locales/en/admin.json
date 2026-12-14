@@ -558,7 +558,7 @@
     },
     "musicbrainz": {
       "needed": "Needs MusicBrainz",
-      "neededHint": "Music isn't ready: Starr needs a MusicBrainz service, the public server or your own mirror. Requests, artist follows and Lidarr all go by MusicBrainz IDs; Deezer is optional on top, for fast search, pictures and charts. Until you add MusicBrainz under Services, members see music as not ready.",
+      "neededHint": "Music isn't ready: Starr needs a MusicBrainz service, the public server or your own mirror. Requests, artist follows and Lidarr all go by MusicBrainz IDs; Deezer is optional on top, for fast search, pictures and charts. Until you add MusicBrainz under Services, members see “Music isn't available right now”, without the reason, and requests and follows for music are closed.",
       "toServices": "Go to Services"
     },
     "roles": {

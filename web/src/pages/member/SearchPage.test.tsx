@@ -15,6 +15,7 @@ vi.mock('@/api/client', () => ({ api }))
 const category = (name: 'movies' | 'series' | 'music'): DiscoverCategory => ({
   category: name,
   kind: name === 'movies' ? 'movie' : name === 'series' ? 'series' : 'album',
+  enabled: true,
   discoverReady: true,
   requestable: true,
   lists: ['trending'],
@@ -42,12 +43,14 @@ const RESULTS = [
   card('album', 'a', 'Harbor Songs', 2022),
 ]
 
-function serve(items: TitleCard[] = RESULTS, unavailable: string[] = []) {
+function serve(
+  items: TitleCard[] = RESULTS,
+  unavailable: string[] = [],
+  categories: DiscoverCategory[] = [category('movies'), category('series'), category('music')],
+) {
   api.GET.mockImplementation((path: string) =>
     Promise.resolve(
-      path === '/api/v1/discover'
-        ? ok([category('movies'), category('series'), category('music')])
-        : ok({ items, next: null, unavailable }),
+      path === '/api/v1/discover' ? ok(categories) : ok({ items, next: null, unavailable }),
     ),
   )
 }
@@ -190,6 +193,27 @@ describe('Search', () => {
       'Music search is unavailable right now.',
     )
     expect(screen.queryByText('No matches')).toBeNull()
+  })
+
+  it("says music isn't available right now where its results would be", async () => {
+    const notReady = { ...category('music'), discoverReady: false, lists: [] }
+    serve(RESULTS.slice(0, 2), [], [category('movies'), category('series'), notReady])
+    renderAt('/search?q=harbor')
+    await screen.findByRole('button', { name: /Harbor Lights/ })
+    expect(
+      screen.getByText("Music isn't available right now").closest('[role="status"]'),
+    ).toBeTruthy()
+    // Not a filter to choose.
+    const filters = screen.getByRole('group', { name: 'Show results from' })
+    expect(within(filters).queryByRole('button', { name: 'Music' })).toBeNull()
+  })
+
+  it('says nothing about a category the admin switched off', async () => {
+    const off = { ...category('music'), enabled: false, discoverReady: false, lists: [] }
+    serve(RESULTS.slice(0, 2), [], [category('movies'), category('series'), off])
+    renderAt('/search?q=harbor')
+    await screen.findByRole('button', { name: /Harbor Lights/ })
+    expect(screen.queryByText(/isn't available right now/)).toBeNull()
   })
 
   it('offers the categories to browse before anything is typed', async () => {

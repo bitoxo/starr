@@ -41,6 +41,7 @@ const ITEMS: Highlight[] = [
 const CATEGORIES: DiscoverCategory[] = ['movies', 'series'].map((category) => ({
   category: category as DiscoverCategory['category'],
   kind: category === 'movies' ? 'movie' : 'series',
+  enabled: true,
   discoverReady: true,
   requestable: true,
   lists: ['trending'],

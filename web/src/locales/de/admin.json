@@ -558,7 +558,7 @@
     },
     "musicbrainz": {
       "needed": "Braucht MusicBrainz",
-      "neededHint": "Musik ist nicht bereit: Starr braucht einen MusicBrainz-Dienst, den öffentlichen Server oder deinen eigenen Mirror. Anfragen, gefolgte Künstler und Lidarr arbeiten mit MusicBrainz-IDs; Deezer ist optional dazu, für schnelle Suche, Bilder und Charts. Bis du MusicBrainz unter Dienste hinzufügst, sehen Mitglieder Musik als nicht bereit.",
+      "neededHint": "Musik ist nicht bereit: Starr braucht einen MusicBrainz-Dienst, den öffentlichen Server oder deinen eigenen Mirror. Anfragen, gefolgte Künstler und Lidarr arbeiten mit MusicBrainz-IDs; Deezer ist optional dazu, für schnelle Suche, Bilder und Charts. Bis du MusicBrainz unter Dienste hinzufügst, sehen Mitglieder „Musik ist gerade nicht verfügbar“, ohne Grund, und Anfragen und Folgen für Musik sind geschlossen.",
       "toServices": "Zu den Diensten"
     },
     "roles": {

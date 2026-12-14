@@ -25,6 +25,7 @@ const card = (id: string, extra: Partial<TitleCard> = {}): TitleCard => ({
 const MOVIES: DiscoverCategory = {
   category: 'movies',
   kind: 'movie',
+  enabled: true,
   discoverReady: true,
   requestable: true,
   lists: ['trending', 'popular', 'upcoming', 'top_rated'],

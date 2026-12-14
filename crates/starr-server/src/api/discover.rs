@@ -103,6 +103,11 @@ pub(crate) const fn lane_kind(category: Category) -> Option<MediaKind> {
 pub struct DiscoverCategory {
     category: CategoryDto,
     kind: MediaKindDto,
+    /// The admin switched the category on. Switched on but not
+    /// `discover_ready`: members are told it isn't available right now
+    /// (detail views answer 409 `discover.not_ready`); switched off: it is
+    /// not offered at all.
+    enabled: bool,
     /// Switched on with a saved relevance; otherwise nothing can be
     /// browsed or searched here yet.
     discover_ready: bool,
@@ -438,6 +443,8 @@ impl BrowsableCatalog {
 struct MemberCategory {
     category: Category,
     kind: MediaKindDto,
+    /// The admin switched the category on.
+    switched_on: bool,
     catalog: Option<BrowsableCatalog>,
 }
 
@@ -463,8 +470,8 @@ async fn member_categories(
             continue;
         }
         let switched_on = enabled.iter().any(|c| c.category == category && c.enabled);
-        // Music needs a MusicBrainz service; members just see music as
-        // not ready without one.
+        // Music needs a MusicBrainz service; without one members see music
+        // as switched on but not ready (no service named).
         let ready = switched_on
             && !(category == Category::Music
                 && super::categories::lacks_musicbrainz(state).await?);
@@ -513,24 +520,37 @@ async fn member_categories(
         out.push(MemberCategory {
             category,
             kind,
+            switched_on,
             catalog,
         });
     }
     Ok(out)
 }
 
-/// The default catalog of `category`, if the member may browse it.
+/// The default catalog of `category`, if the member may browse it. A
+/// category the member is entitled to and the admin switched on, but that
+/// is not ready (no saved relevance, music without a `MusicBrainz`
+/// service), is `discover.not_ready`, so members can be told it isn't
+/// available right now; anything else is `discover.unavailable`.
 pub(crate) async fn browsable(
     state: &AppState,
     member_id: i64,
     category: Category,
 ) -> Result<BrowsableCatalog, ApiError> {
-    member_categories(state, member_id)
+    match member_categories(state, member_id)
         .await?
         .into_iter()
         .find(|c| c.category == category)
-        .and_then(|c| c.catalog)
-        .ok_or(ApiError::NotFound("discover.unavailable"))
+    {
+        Some(MemberCategory {
+            catalog: Some(catalog),
+            ..
+        }) => Ok(catalog),
+        Some(MemberCategory {
+            switched_on: true, ..
+        }) => Err(ApiError::Conflict("discover.not_ready")),
+        _ => Err(ApiError::NotFound("discover.unavailable")),
+    }
 }
 
 /// The lists a catalog serves that can show something with this relevance,
@@ -932,6 +952,7 @@ pub async fn discover_categories(
         out.push(DiscoverCategory {
             category: c.category.into(),
             kind: c.kind,
+            enabled: c.switched_on,
             discover_ready: c.catalog.is_some(),
             requestable,
             lists: c.catalog.as_ref().map_or_default(lists_for),
@@ -971,7 +992,8 @@ fn offered_release_types(category: Category, relevance: &Relevance) -> Vec<Relea
     ),
     responses(
         (status = 200, body = TitlePage),
-        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled, or Discover not ready), `discover.unknown_list`"),
+        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled, or switched off), `discover.unknown_list`"),
+        (status = 409, body = ErrorBody, description = "`discover.not_ready` (switched on, but Discover is not ready there)"),
         (status = 422, body = ErrorBody, description = "`validation.page` (1 to 500), `validation.provider` (missing for `on_provider`, or on `trending`/`on_the_air` or a non-TMDB catalog), `validation.genre`, `validation.sort`"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
@@ -1355,7 +1377,8 @@ fn plan_list(
     params(HighlightsQuery),
     responses(
         (status = 200, body = Vec<Highlight>, description = "Empty without a browsable movie or series category, and for `music`"),
-        (status = 404, body = ErrorBody, description = "`discover.unavailable` (`category` not entitled, unknown, or Discover not ready there)"),
+        (status = 404, body = ErrorBody, description = "`discover.unavailable` (`category` not entitled, unknown, or switched off)"),
+        (status = 409, body = ErrorBody, description = "`discover.not_ready` (switched on, but Discover is not ready there)"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
@@ -1800,7 +1823,8 @@ fn has_title_view(kind: MediaKind) -> bool {
     ),
     responses(
         (status = 200, body = TitleDetails),
-        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled, or Discover not ready), `catalog.not_found`"),
+        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled, or switched off), `catalog.not_found`"),
+        (status = 409, body = ErrorBody, description = "`discover.not_ready` (switched on, but Discover is not ready there)"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
@@ -1939,7 +1963,8 @@ fn region_offers(
     ),
     responses(
         (status = 200, body = SeasonEpisodes),
-        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to series, or Discover not ready), `catalog.not_found`"),
+        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to series, or switched off), `catalog.not_found`"),
+        (status = 409, body = ErrorBody, description = "`discover.not_ready` (switched on, but Discover is not ready there)"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable`, `catalog.credentials_invalid`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),

@@ -962,7 +962,7 @@ async fn music_settings(s: &Setup) -> Value {
 
 /// Music needs a `MusicBrainz` service (the public server or a mirror):
 /// with Deezer as its only catalog and the `MusicBrainz` service gone, the
-/// admin sees why music is not ready, members see music as not ready (no
+/// admin sees why music is not ready, members see music as switched on but not ready (no
 /// service named), requests are refused and the follow check skips, and
 /// no `MusicBrainz` request leaves Starr.
 #[tokio::test]
@@ -1006,13 +1006,20 @@ async fn music_without_a_musicbrainz_service_is_not_ready() {
         .iter()
         .find(|c| c["category"] == "music")
         .unwrap();
+    // Switched on but not ready: members are told music isn't available.
+    assert_eq!(music["enabled"], true, "{}", res.raw);
     assert_eq!(music["discoverReady"], false, "{}", res.raw);
     assert_eq!(music["requestable"], false, "{}", res.raw);
     let res = s
         .as_member(&s.noah, get(&format!("/api/v1/albums/{OK_COMPUTER}")))
         .await;
-    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
-    assert_eq!(res.code(), "discover.unavailable");
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.code(), "discover.not_ready");
+    assert!(
+        !res.raw.to_lowercase().contains("musicbrainz"),
+        "{}",
+        res.raw
+    );
     let res = s
         .as_member(&s.noah, get("/api/v1/search?query=ok%20computer"))
         .await;

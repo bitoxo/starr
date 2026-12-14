@@ -40,6 +40,36 @@ const NOT_FOR_MEMBERS: Record<string, readonly string[]> = {
   ],
 }
 
+/**
+ * Service names members do read, on purpose. They are not in the texts: the strings take the name
+ * from the API in a variable, so the check above cannot see them. Documented here as the known
+ * exceptions (a new one belongs on this list with its reason); each must keep its variable.
+ */
+const NAMED_FOR_MEMBERS: readonly { ns: string; key: string; reason: string }[] = [
+  {
+    ns: 'member',
+    key: 'category.credit.genres',
+    // "Genres from MusicBrainz (CC BY-NC-SA)" under Discover → Music.
+    reason: 'The genre licence (CC BY-NC-SA) asks for the credit to name its source.',
+  },
+  {
+    ns: 'member',
+    key: 'title.openIn',
+    // "Open in Emby" / "Open in Navidrome" on a title the member can play.
+    reason: "The member's own action: it opens their media server, which they know by name.",
+  },
+  {
+    ns: 'member',
+    key: 'private.openIn',
+    reason: "The member's own action in the private area: it opens their media server.",
+  },
+  {
+    ns: 'common',
+    key: 'journey.openIn',
+    reason: "The member's own action on a ready request: it opens their media server.",
+  },
+]
+
 function flatten(value: unknown, prefix = '', out = new Map<string, string>()) {
   if (typeof value === 'string') {
     out.set(prefix, value)
@@ -71,6 +101,18 @@ describe('member texts name no service', () => {
     const ns = /\/(\w+)\.json$/.exec(path)?.[1] ?? ''
     expect(serviceNames(ns, files[path] ?? {})).toEqual([])
   })
+
+  it.each(NAMED_FOR_MEMBERS.map((n) => [`${n.ns}:${n.key}`, n] as const))(
+    'names a service only through its variable: %s',
+    (_, { ns, key, reason }) => {
+      expect(reason).not.toBe('')
+      for (const [path, strings] of Object.entries(files)) {
+        if (!path.endsWith(`/${ns}.json`)) continue
+        const text = flatten(strings).get(key)
+        expect(text, `${path}: ${key}`).toMatch(/\{\{\w+\}\}/)
+      }
+    },
+  )
 
   it('catches names in any case, but not in admin variants or listed paths', () => {
     const strings = {

@@ -467,10 +467,10 @@ async fn the_podcast_page_shows_the_directory_facts_and_the_library() {
 #[tokio::test]
 async fn podcasts_need_the_entitlement_and_a_ready_catalog() {
     let p = podcasts(None).await;
-    // Not ready yet (no relevance saved).
+    // Switched on, but not ready yet (no relevance saved).
     let res = p.mia(get(&format!("/api/v1/podcasts/{THROUGHLINE}"))).await;
-    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
-    assert_eq!(res.code(), "discover.unavailable");
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.code(), "discover.not_ready");
     let url = format!("/api/v1/categories/podcasts/roles/{}/relevance", p.role);
     p.admin(put(&url, json!({}))).await;
     // Another member without the entitlement sees nothing.

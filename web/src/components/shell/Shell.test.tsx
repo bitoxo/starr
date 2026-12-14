@@ -164,12 +164,43 @@ describe('sidebar', () => {
     expect(document.activeElement).toBe(field)
   })
 
-  it('lists the categories the member may browse, with Discover first', async () => {
+  it('lists the categories switched on for the member, with Discover first', async () => {
     serve(MEMBER, {
       '/api/v1/discover': [
-        { category: 'movies', discoverReady: true, kind: 'movie', lists: [], requestable: true },
-        { category: 'music', discoverReady: false, kind: 'artist', lists: [], requestable: true },
-        { category: 'series', discoverReady: true, kind: 'series', lists: [], requestable: true },
+        {
+          category: 'movies',
+          enabled: true,
+          discoverReady: true,
+          kind: 'movie',
+          lists: [],
+          requestable: true,
+        },
+        // Switched on but not ready: listed, its page says it isn't available right now.
+        {
+          category: 'music',
+          enabled: true,
+          discoverReady: false,
+          kind: 'album',
+          lists: [],
+          requestable: false,
+        },
+        // Switched off by the admin: not listed.
+        {
+          category: 'podcasts',
+          enabled: false,
+          discoverReady: false,
+          kind: 'podcast',
+          lists: [],
+          requestable: false,
+        },
+        {
+          category: 'series',
+          enabled: true,
+          discoverReady: true,
+          kind: 'series',
+          lists: [],
+          requestable: true,
+        },
       ],
     })
     renderWithProviders(<AppShell variant="member" />)
@@ -178,7 +209,15 @@ describe('sidebar', () => {
     const names = within(nav as HTMLElement)
       .getAllByRole('link')
       .map((l) => l.textContent)
-    expect(names).toEqual(['Discover', 'Movies', 'Series', 'Search', 'Requests', 'My services'])
+    expect(names).toEqual([
+      'Discover',
+      'Movies',
+      'Music',
+      'Series',
+      'Search',
+      'Requests',
+      'My services',
+    ])
     expect(
       within(nav as HTMLElement)
         .getByRole('link', { name: 'Series' })

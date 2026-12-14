@@ -74,7 +74,8 @@ pub struct PodcastDetails {
     params(("id" = String, Path, description = "The podcast's iTunes id, as in `TitleCard.id`")),
     responses(
         (status = 200, body = PodcastDetails),
-        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to podcasts, or Discover not ready), `catalog.not_found` (no podcast with that id)"),
+        (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to podcasts, or switched off), `catalog.not_found` (no podcast with that id)"),
+        (status = 409, body = ErrorBody, description = "`discover.not_ready` (switched on, but Discover is not ready there)"),
         (status = 503, body = ErrorBody, description = "`catalog.unavailable` (also while the directory asks Starr to slow down)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),

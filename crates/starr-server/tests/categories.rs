@@ -540,11 +540,13 @@ async fn podcasts_and_audiobooks_are_off_and_have_nothing_to_attach() {
         })
         .collect();
     assert_eq!(listed, [("podcasts", false)], "{}", discover.raw);
+    // Switched on above, so not ready rather than missing.
     let res = get("/api/v1/discover/podcasts/trending")
         .cookie(&member)
         .send(&env.app)
         .await;
-    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.code(), "discover.not_ready");
     let services = get("/api/v1/me/services")
         .cookie(&member)
         .send(&env.app)

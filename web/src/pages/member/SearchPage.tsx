@@ -1,4 +1,10 @@
-import { CompassIcon, SearchIcon, SearchXIcon, TriangleAlertIcon } from 'lucide-react'
+import {
+  CompassIcon,
+  HourglassIcon,
+  SearchIcon,
+  SearchXIcon,
+  TriangleAlertIcon,
+} from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
@@ -75,12 +81,21 @@ export default function SearchPage() {
   const search = useSearch(query)
   const errorMessage = useApiErrorMessage()
   const { open } = useTitleSheet()
-  const browsable = (useDiscoverCategories().data ?? [])
+  const discover = useDiscoverCategories().data ?? []
+  const browsable = discover
     .filter((c) => c.discoverReady)
     .map((c) => c.category as string)
     .filter(isBrowseCategory)
   // A filter for a category the member cannot browse shows everything.
   const filter: Filter = chosen !== 'all' && browsable.includes(chosen) ? chosen : 'all'
+  // Switched on but not ready: said where their results would be (in "All"; they have no filter).
+  const notReady =
+    filter === 'all'
+      ? discover
+          .filter((c) => c.enabled && !c.discoverReady)
+          .map((c) => c.category as string)
+          .filter(isBrowseCategory)
+      : []
   const pages = search.data?.pages ?? []
   const all = uniqueCards(pages)
   const cards = all.filter((card) => inCategory(card, filter))
@@ -171,6 +186,18 @@ export default function SearchPage() {
             </nav>
           )}
         </EmptyState>
+      )}
+      {query && notReady.length > 0 && (
+        <div role="status" className="-mt-2 mb-8">
+          <ul className="flex flex-col gap-1.5">
+            {notReady.map((c) => (
+              <li key={c} className="flex items-start gap-2 text-sm text-text-2">
+                <HourglassIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-text-3" />
+                {t(`discover.notAvailable.${c}`)}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {search.isError && !search.data && (
         <ErrorNotice>
