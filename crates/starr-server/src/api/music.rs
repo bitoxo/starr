@@ -47,7 +47,7 @@ use super::catalog::{
 };
 use super::common::{CategoryDto, OpenInLink, audit_session, open_in_links};
 use super::deezer_mapping::{Match, Resolver, swap_in_mbids};
-use super::discover::{BrowsableCatalog, browsable};
+use super::discover::{BrowsableCatalog, browsable, release_entry};
 use super::error::{ApiError, ErrorBody};
 use super::follows::{artist_cutoff, follow_known_artist, keep_recent_albums};
 use super::journey::{MemberRequests, UnitJourney};
@@ -94,7 +94,9 @@ impl MusicBrainzMatchDto {
     }
 }
 
-/// Why an album or artist page shows Deezer's data under its MBID.
+/// Why an album or artist page shows other data than `MusicBrainz`'s
+/// under its MBID: Deezer's (albums and artists), or what Starr stored
+/// (artists only).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum FallbackDto {
@@ -104,6 +106,11 @@ pub enum FallbackDto {
     /// Deezer is music's priority 1: a title mapped to Deezer shows
     /// Deezer's data, read live.
     DeezerFirst,
+    /// `MusicBrainz` could not be reached and no Deezer stands in: what
+    /// Starr stored of the artist (their name and picture, the recent
+    /// albums it keeps of a followed artist). Enough to follow them;
+    /// albums are not requested from it.
+    Stored,
 }
 
 /// An album in an artist's discography.
@@ -169,7 +176,10 @@ pub struct ArtistDetails {
     musicbrainz_id: Option<String>,
     /// Set when this page of an artist MBID shows Deezer's data, read
     /// live: their Deezer albums, the mapped ones under their MBID, no
-    /// genres, no listens. `null` for `MusicBrainz`'s own data.
+    /// genres, no listens. `stored`: what Starr stored of the artist
+    /// while `MusicBrainz` cannot be reached (only the recent albums kept
+    /// for follows, no count of the whole discography); follow, but no
+    /// album requests from it. `null` for `MusicBrainz`'s own data.
     fallback: Option<FallbackDto>,
     /// Whether "Show all" can list albums beyond those `inDefaultView`:
     /// `false` for Deezer's albums (`fallback` set, or Deezer's view) and
@@ -230,7 +240,8 @@ pub struct AlbumDetails {
     musicbrainz_id: Option<String>,
     /// Set when this page of a release-group MBID shows Deezer's data,
     /// read live (no label page, no `MusicBrainz` genres); the request
-    /// still goes by the MBID. `null` for `MusicBrainz`'s own data.
+    /// still goes by the MBID. Never `stored`. `null` for `MusicBrainz`'s
+    /// own data.
     fallback: Option<FallbackDto>,
 }
 
@@ -348,7 +359,7 @@ pub struct ArtistQuery {
         (status = 200, body = ArtistDetails),
         (status = 404, body = ErrorBody, description = "`discover.unavailable` (not entitled to music, or switched off), `catalog.not_found` (also: Deezer is the only music catalog, so there are no labels)"),
         (status = 409, body = ErrorBody, description = "`discover.not_ready` (switched on, but Discover is not ready there)"),
-        (status = 503, body = ErrorBody, description = "`catalog.unavailable` (also while MusicBrainz asks Starr to slow down), unless Deezer stands in for an MBID mapped to it (200 with `fallback`)"),
+        (status = 503, body = ErrorBody, description = "`catalog.unavailable` (also while MusicBrainz asks Starr to slow down), unless Deezer stands in for an MBID mapped to it or Starr has stored the artist (200 with `fallback`)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -365,7 +376,8 @@ pub async fn artist_details(
     }
     let title = title_ref_or_404(MediaKind::Artist, &id)?;
     let catalog = browsable(&state, member_id, Category::Music).await?;
-    let (details, fallback) = read_artist_page(&state, &catalog, &title, query.all).await?;
+    let (details, fallback) =
+        read_artist_page(&state, member_id, &catalog, &title, query.all).await?;
     let mut known: BTreeMap<String, (Availability, bool)> =
         member_title_status(&state, member_id, &title)
             .await?
@@ -405,7 +417,7 @@ pub async fn artist_details(
             }
         }
     }
-    let albums: Vec<DiscographyAlbum> = details
+    let mut albums: Vec<DiscographyAlbum> = details
         .children
         .into_iter()
         .filter_map(|child| match child {
@@ -413,6 +425,13 @@ pub async fn artist_details(
             Child::Season(_) | Child::Scene(_) => None,
         })
         .collect();
+    // Stored albums are what follows ask for, all there is to show
+    // (no "Show all" behind them).
+    if fallback == Some(FallbackDto::Stored) {
+        for album in &mut albums {
+            album.in_default_view = true;
+        }
+    }
     let journeys = MemberRequests::load(&state, member_id, None)
         .await?
         .title(super::catalog::MediaKindDto::Artist, &title.id);
@@ -467,6 +486,7 @@ pub async fn artist_details(
 /// (lookups only), without genres; no fallback either way.
 async fn read_artist_page(
     state: &AppState,
+    member_id: i64,
     catalog: &BrowsableCatalog,
     title: &CatalogRef,
     all: bool,
@@ -487,7 +507,8 @@ async fn read_artist_page(
                 Ok(details) => details,
                 Err(err) => {
                     forget_if_deleted(state, DeezerKind::Artist, title, &err).await;
-                    return Err(adapter_error(&err));
+                    return stored_stand_in(state, member_id, title, &err, adapter_error(&err))
+                        .await;
                 }
             };
             follow_merge(state, DeezerKind::Artist, title, &details.entry.item.id).await;
@@ -511,13 +532,117 @@ async fn read_artist_page(
         Err(err) => {
             forget_if_deleted(state, DeezerKind::Artist, title, &err).await;
             // Deezer first was asked already.
-            if catalog.deezer_first {
-                return Err(adapter_error(&err));
+            let deezer = if catalog.deezer_first {
+                Err(adapter_error(&err))
+            } else {
+                deezer_artist_for(state, &reader, title, &err).await
+            };
+            match deezer {
+                Ok(details) => Ok((details, Some(FallbackDto::MusicbrainzUnreachable))),
+                Err(failed) => stored_stand_in(state, member_id, title, &err, failed).await,
             }
-            let details = deezer_artist_for(state, &reader, title, &err).await?;
-            Ok((details, Some(FallbackDto::MusicbrainzUnreachable)))
         }
     }
+}
+
+/// The artist page from what Starr stored of artist `title`
+/// ([`stored_artist`]) for member `member_id`, after `MusicBrainz` failed
+/// with `err` in a way that may be stood in for and no Deezer did;
+/// otherwise, or when nothing is stored, `failed` as the page's answer.
+/// Best effort: a database error reading the stored artist is logged and
+/// `failed` answers.
+async fn stored_stand_in(
+    state: &AppState,
+    member_id: i64,
+    title: &CatalogRef,
+    err: &AdapterError,
+    failed: ApiError,
+) -> Result<(CatalogDetails, Option<FallbackDto>), ApiError> {
+    if !musicbrainz_down(err) {
+        return Err(failed);
+    }
+    match stored_artist(state, member_id, title).await {
+        Ok(Some(details)) => {
+            // Anything but the catalog's own failure (a database error
+            // while Deezer stood in) is logged, not lost.
+            if matches!(failed, ApiError::Internal) {
+                tracing::warn!("Deezer could not stand in; the stored artist answers");
+            }
+            Ok((details, Some(FallbackDto::Stored)))
+        }
+        Ok(None) => Err(failed),
+        Err(db_err) => {
+            tracing::warn!(error = ?db_err, "the stored artist could not be read to stand in");
+            Err(failed)
+        }
+    }
+}
+
+/// Artist `title` as Starr stored it, without a catalog read: the name it
+/// was recorded under, its picture, and the recent albums kept while
+/// someone follows the artist (`MusicBrainz` data only). No genres, no
+/// disambiguation. `None` for an artist Starr never stored, and for one
+/// known only by the name a member's follow sent (not read from the
+/// catalog yet, or unknown to it) unless member `member_id` follows them:
+/// that name is shown to nobody else.
+async fn stored_artist(
+    state: &AppState,
+    member_id: i64,
+    title: &CatalogRef,
+) -> Result<Option<CatalogDetails>, ApiError> {
+    let Some(key) = natural_key(title) else {
+        return Ok(None);
+    };
+    let Some(item) = state
+        .db
+        .resolve_catalog_item(MediaKind::Artist, &[key])
+        .await?
+    else {
+        return Ok(None);
+    };
+    if item.metadata.is_none()
+        && !state
+            .db
+            .member_follows(member_id)
+            .await?
+            .iter()
+            .any(|f| f.catalog_item_id == item.id)
+    {
+        return Ok(None);
+    }
+    let children = state
+        .db
+        .artist_releases(item.id)
+        .await?
+        .into_iter()
+        .map(|release| Child::Album(Box::new(release_entry(release))))
+        .collect();
+    Ok(Some(CatalogDetails {
+        entry: CatalogEntry {
+            item: title.clone(),
+            original_title: item.title.clone(),
+            title: item.title,
+            original_language: String::new(),
+            overview: String::new(),
+            release_date: None,
+            poster: item.poster_path,
+            backdrop: None,
+            genre_ids: Vec::new(),
+            rating: None,
+            vote_count: 0,
+            album: None,
+            scene: None,
+            podcast: None,
+            label: None,
+        },
+        external_ids: Vec::new(),
+        genres: Vec::new(),
+        trailer: None,
+        certifications: Vec::new(),
+        watch_offers: Vec::new(),
+        children,
+        facts: starr_core::catalog::TitleFacts::default(),
+    }))
 }
 
 /// What an album page shows: `MusicBrainz`'s album, or Deezer's (with

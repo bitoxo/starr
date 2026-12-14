@@ -1194,7 +1194,7 @@ async fn from_your_artists(
 }
 
 /// A kept release as the album entry its card is made of.
-fn release_entry(release: starr_db::artist_releases::ArtistRelease) -> CatalogEntry {
+pub(crate) fn release_entry(release: starr_db::artist_releases::ArtistRelease) -> CatalogEntry {
     CatalogEntry {
         item: CatalogRef {
             kind: MediaKind::Album,

@@ -1594,6 +1594,43 @@ describe('DetailView: Deezer titles', () => {
     expect(within(dialog).getAllByRole('checkbox')).toHaveLength(1)
   })
 
+  it('offers Follow but no album requests on a page from stored data', async () => {
+    serve({
+      artist: {
+        ...ARTIST_DEFAULT,
+        genres: [],
+        attributions: [],
+        showAll: false,
+        fallback: 'stored',
+      },
+    })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(await within(dialog).findByRole('button', { name: 'Follow' })).toBeTruthy()
+    expect(within(dialog).queryAllByRole('checkbox')).toHaveLength(0)
+    expect(within(dialog).queryByText('Select the albums you want to request.')).toBeNull()
+    expect(
+      within(dialog).getByText(
+        "Some details can't be loaded right now, so albums can't be requested here yet.",
+      ),
+    ).toBeTruthy()
+  })
+
+  it('says nothing about missing releases on a page from stored data', async () => {
+    serve({ artist: { ...ARTIST_DEFAULT, genres: [], albums: [], fallback: 'stored' } })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(await within(dialog).findByRole('button', { name: 'Follow' })).toBeTruthy()
+    expect(within(dialog).queryByText('Nothing to show for this artist yet.')).toBeNull()
+    expect(
+      within(dialog).getByText(
+        "Some details can't be loaded right now, so albums can't be requested here yet.",
+      ),
+    ).toBeTruthy()
+    // No count that reads as the whole discography.
+    expect(within(dialog).queryByText('0 releases')).toBeNull()
+  })
+
   it('offers no "Show all" where the page has every album already', async () => {
     serve({ artist: { ...ARTIST_DEFAULT, showAll: false } })
     host(`/?title=artist-${RADIOHEAD}`)

@@ -4125,10 +4125,12 @@ export interface components {
       username: string
     }
     /**
-     * @description Why an album or artist page shows Deezer's data under its MBID.
+     * @description Why an album or artist page shows other data than `MusicBrainz`'s
+     *     under its MBID: Deezer's (albums and artists), or what Starr stored
+     *     (artists only).
      * @enum {string}
      */
-    FallbackDto: 'musicbrainzUnreachable' | 'deezerFirst'
+    FallbackDto: 'musicbrainzUnreachable' | 'deezerFirst' | 'stored'
     /** @description A follow of the logged-in member. Carries no other member's data. */
     Follow: {
       /**
@@ -8364,7 +8366,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `catalog.unavailable` (also while MusicBrainz asks Starr to slow down), unless Deezer stands in for an MBID mapped to it (200 with `fallback`) */
+      /** @description `catalog.unavailable` (also while MusicBrainz asks Starr to slow down), unless Deezer stands in for an MBID mapped to it or Starr has stored the artist (200 with `fallback`) */
       503: {
         headers: {
           [name: string]: unknown

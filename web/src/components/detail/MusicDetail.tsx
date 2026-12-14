@@ -458,9 +458,11 @@ function ArtistView({
   useDetailDocumentTitle(artist.name)
   const titleRef = { kind: 'artist', id: artist.id } as const
   const deezerNote = useDeezerNote('artist', artist.musicbrainzMatch)
+  // Only what Starr stored could be shown: following works, requesting albums waits.
+  const stored = artist.fallback === 'stored'
   // Deezer's albums MusicBrainz does not know (yet) open their own view, never a request.
   const choosable = (a: DiscographyAlbum) =>
-    artist.requestable && !isDeezerId(a.id) && canRequest(a.status, a.requestedByMe)
+    artist.requestable && !stored && !isDeezerId(a.id) && canRequest(a.status, a.requestedByMe)
   // Only what can still be chosen counts: a request may have taken some meanwhile.
   const selected = new Set(
     picked.filter((pid) => artist.albums.some((a) => a.id === pid && choosable(a))),
@@ -538,11 +540,14 @@ function ArtistView({
       >
         <CategoryLine category="music" extra={t('journey.artist', { ns: 'common' })} />
         <DetailTitle note={artist.disambiguation}>{artist.name}</DetailTitle>
-        <Facts>
-          <span className="type-data text-text">
-            {t('detail.releases', { count: artist.albums.length })}
-          </span>
-        </Facts>
+        {/* Stored data holds only the recent albums: no count that reads as the whole discography. */}
+        {!stored && (
+          <Facts>
+            <span className="type-data text-text">
+              {t('detail.releases', { count: artist.albums.length })}
+            </span>
+          </Facts>
+        )}
         {artist.requestable && <FollowButton titleRef={titleRef} name={artist.name} />}
       </DetailHeader>
 
@@ -611,7 +616,8 @@ function ArtistView({
                       </Button>
                     </div>
                   )}
-                  {groups.length === 0 && (
+                  {stored && <p className="text-sm text-text-3">{t('music.storedOnly')}</p>}
+                  {groups.length === 0 && !stored && (
                     <p className="rounded-card border border-dashed border-line px-4 py-8 text-center text-text-3">
                       {t('music.noReleases')}
                     </p>
@@ -635,7 +641,7 @@ function ArtistView({
                       </ul>
                     </div>
                   ))}
-                  {artist.requestable && (
+                  {artist.requestable && !stored && (
                     <SelectionBar
                       quota={
                         anyChoosable && (
@@ -699,9 +705,11 @@ function ArtistView({
                       [t('detail.facts.genres'), artist.genres.join(', ')],
                       [
                         t('detail.facts.releases'),
-                        <span key="n" className="type-data">
-                          {formatNumber(artist.albums.length)}
-                        </span>,
+                        !stored && (
+                          <span key="n" className="type-data">
+                            {formatNumber(artist.albums.length)}
+                          </span>
+                        ),
                       ],
                     ]}
                   />

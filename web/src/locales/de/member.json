@@ -331,6 +331,7 @@
     "plays_one": "{{plays}} Wiedergabe",
     "plays_other": "{{plays}} Wiedergaben",
     "noReleases": "Für diesen Künstler gibt es noch nichts zu zeigen.",
+    "storedOnly": "Manche Angaben lassen sich gerade nicht laden, darum kannst du hier keine Alben anfragen.",
     "tracks_one": "{{count}} Track",
     "tracks_other": "{{count}} Tracks",
     "groups": {
