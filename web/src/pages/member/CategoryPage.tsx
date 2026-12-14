@@ -609,8 +609,9 @@ function GenreLane({ category, ...rest }: LaneProps) {
 
 /**
  * Music: the member's followed artists, newest follow first. They lead the music page: "New from
- * your artists" (their albums of the last three months and announced ones, newest first, each with
- * its day and state, from what Starr kept when it last read them) and "Your artists" (round
+ * your artists" (their albums of the last three months, newest first, then the announced ones,
+ * soonest first and saying when they are out; each with its day and state, from what Starr kept
+ * when it last read them) and "Your artists" (round
  * pictures that open the artist; without follows, how to follow). Neither asks a catalog while the
  * page loads.
  */
@@ -645,7 +646,7 @@ function NewFromArtists({
           {t('category.nothingNew')}
         </p>
       ) : (
-        <CoverLane {...rest} label={label} look="dated" source={listSource(query)} />
+        <CoverLane {...rest} label={label} look="dated" announce source={listSource(query)} />
       )}
     </Section>
   )

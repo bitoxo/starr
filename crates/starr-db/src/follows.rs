@@ -95,7 +95,8 @@ pub struct FollowRecord {
 }
 
 /// A followed artist or label not read from a catalog yet
-/// ([`Database::unrecorded_follows`]).
+/// ([`Database::unrecorded_follows`]), or an artist whose recent albums
+/// are not kept yet ([`Database::followed_artists_without_releases`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unrecorded {
     pub catalog_item_id: i64,
@@ -544,6 +545,48 @@ impl Database {
                 })
             })
             .collect())
+    }
+
+    /// The recorded artists someone follows whose recent albums no
+    /// `follows.check` has kept yet: none of their active follows was
+    /// checked (a follow of an artist Starr knew already), oldest first.
+    /// `follows.record` keeps their recent albums for "New from your
+    /// artists" before the first check does. Each once, with its MBID.
+    pub async fn followed_artists_without_releases(&self) -> Result<Vec<Unrecorded>, DbError> {
+        let rows: Vec<(i64, Option<String>)> = sqlx::query_as(concat!(
+            "SELECT c.id, ",
+            key_value!("c.id", "'mb_artist'"),
+            " FROM catalog_item c
+             WHERE c.kind = 'artist' AND c.metadata IS NOT NULL
+               AND c.id IN (SELECT f.catalog_item_id FROM follow f
+                            WHERE f.ended_at IS NULL AND f.category = 'music')
+               AND c.id NOT IN (SELECT f.catalog_item_id FROM follow f
+                                WHERE f.ended_at IS NULL AND f.checked_at IS NOT NULL)
+             ORDER BY c.created_at, c.id"
+        ))
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(id, mbid)| {
+                Some(Unrecorded {
+                    catalog_item_id: id,
+                    kind: ItemKind::Artist,
+                    mbid: Uuid::parse_str(&mbid?).ok()?,
+                })
+            })
+            .collect())
+    }
+
+    /// How many active follows title `catalog_item_id` has.
+    pub async fn active_follows_of(&self, catalog_item_id: i64) -> Result<i64, DbError> {
+        let (n,): (i64,) = sqlx::query_as(
+            "SELECT count(*) FROM follow WHERE catalog_item_id = ?1 AND ended_at IS NULL",
+        )
+        .bind(catalog_item_id)
+        .fetch_one(self.pool())
+        .await?;
+        Ok(n)
     }
 
     /// The catalog does not know followed title `catalog_item_id` (it

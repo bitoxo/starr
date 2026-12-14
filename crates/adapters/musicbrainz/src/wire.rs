@@ -6,7 +6,8 @@
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use starr_core::catalog::{
-    AlbumFacts, CatalogEntry, CatalogRef, LabelFacts, MediaKind, ReleaseType, SecondaryType, Track,
+    AlbumFacts, CatalogEntry, CatalogRef, DatePrecision, LabelFacts, MediaKind, ReleaseType,
+    SecondaryType, Track,
 };
 use uuid::Uuid;
 
@@ -39,6 +40,20 @@ pub fn partial_date(raw: Option<&str>) -> Option<NaiveDate> {
         return None;
     }
     NaiveDate::from_ymd_opt(year, month, day)
+}
+
+/// How much of a partial date ([`partial_date`]) is known: `2026` a year,
+/// `2026-11` a month, anything else the day (also an empty or malformed
+/// date, which has nothing to show).
+pub fn date_precision(raw: Option<&str>) -> DatePrecision {
+    if partial_date(raw).is_none() {
+        return DatePrecision::Day;
+    }
+    match raw.map(|r| r.trim().split('-').count()) {
+        Some(1) => DatePrecision::Year,
+        Some(2) => DatePrecision::Month,
+        _ => DatePrecision::Day,
+    }
 }
 
 /// A primary type as `MusicBrainz` and `ListenBrainz` spell it.
@@ -536,6 +551,7 @@ impl ReleaseGroupWire {
     /// credit (browse results carry none: the artist is known).
     pub fn into_entry(self, credit: Option<(&str, Uuid)>) -> Option<CatalogEntry> {
         let id = mbid(&self.id)?;
+        let date_precision = date_precision(self.first_release_date.as_deref());
         let (artist_credit, artist) = match credit {
             Some((name, artist)) => (name.to_owned(), Some(artist)),
             None => (
@@ -567,6 +583,7 @@ impl ReleaseGroupWire {
                     .iter()
                     .filter_map(|s| secondary_type(s))
                     .collect(),
+                date_precision,
                 track_count: None,
                 ..AlbumFacts::default()
             }),
@@ -731,6 +748,32 @@ mod tests {
                 secondary_type(secondary_type_name(secondary)),
                 Some(secondary)
             );
+        }
+    }
+
+    #[test]
+    fn an_albums_partial_date_keeps_what_is_known() {
+        let entry = |date: Option<&str>| {
+            ReleaseGroupWire {
+                id: "b1a5e0b4-6c1c-4f69-bd6f-1f2a3b4c5d6e".to_owned(),
+                title: "Placeholder".to_owned(),
+                primary_type: Some("Album".to_owned()),
+                secondary_types: Vec::new(),
+                first_release_date: date.map(str::to_owned),
+                disambiguation: None,
+                artist_credit: Vec::new(),
+                releases: Vec::new(),
+                genres: Vec::new(),
+            }
+            .into_entry(None)
+            .and_then(|e| e.album)
+            .map(|a| a.date_precision)
+        };
+        assert_eq!(entry(Some("2027")), Some(DatePrecision::Year));
+        assert_eq!(entry(Some("2027-03")), Some(DatePrecision::Month));
+        assert_eq!(entry(Some("2027-03-14")), Some(DatePrecision::Day));
+        for nothing in [None, Some(""), Some("20xx"), Some("2027-xx")] {
+            assert_eq!(entry(nothing), Some(DatePrecision::Day), "{nothing:?}");
         }
     }
 

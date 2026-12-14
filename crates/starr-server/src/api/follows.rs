@@ -193,7 +193,8 @@ pub async fn list_follows(
 /// catalog, so a slow or unreachable catalog never fails it: one Starr
 /// has not read yet is listed under `name` until `follows.record` reads
 /// and records it in the background (and retries while the catalog
-/// fails). A series is read first (its seasons are its cutoff).
+/// fails); for a new follow of an artist Starr knows, that job keeps its
+/// recent albums. A series is read first (its seasons are its cutoff).
 #[utoipa::path(post, path = "/api/v1/follows", tag = "follows",
     request_body = CreateFollow,
     responses(
@@ -239,6 +240,8 @@ pub async fn create_follow(
         let followed = follow_artist(&state, &session, &title).await?;
         if title.metadata_fetched_at.is_none() {
             enqueue_record(&state).await?;
+        } else if followed.1 {
+            keep_recent_albums(&state, &title).await?;
         }
         followed
     } else {
@@ -290,6 +293,23 @@ async fn music_title(
         .db
         .ensure_catalog_item(title.kind, &key, &name, state.clock.now())
         .await?)
+}
+
+/// Artist `title`, known to Starr, was just followed: unless someone
+/// else follows it (their check or recording keeps its recent albums
+/// already), enqueue `follows.record` to keep them for "New from your
+/// artists" before the follow's first check. No catalog read here.
+pub(crate) async fn keep_recent_albums(
+    state: &AppState,
+    title: &CatalogItem,
+) -> Result<(), ApiError> {
+    if title.kind == ItemKind::Artist
+        && title.metadata.is_some()
+        && state.db.active_follows_of(title.id).await? == 1
+    {
+        enqueue_record(state).await?;
+    }
+    Ok(())
 }
 
 /// Enqueue `follows.record` and wake the worker, unless one is queued
@@ -346,6 +366,20 @@ pub(crate) async fn follow_artist(
 ) -> Result<(FollowRecord, bool), ApiError> {
     let cutoff = artist_cutoff(state);
     follow_title(state, session, title, Category::Music, cutoff).await
+}
+
+/// Follow artist `title`, recorded already, for the session's member
+/// ([`follow_artist`]); a new follow keeps its recent albums
+/// ([`keep_recent_albums`]).
+pub(crate) async fn follow_known_artist(
+    state: &AppState,
+    session: &Session,
+    title: &CatalogItem,
+) -> Result<(), ApiError> {
+    if follow_artist(state, session, title).await?.1 {
+        keep_recent_albums(state, title).await?;
+    }
+    Ok(())
 }
 
 /// Where an artist or label follow starting now starts: today.

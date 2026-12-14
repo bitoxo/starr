@@ -128,6 +128,11 @@
     "yourArtists": "Your artists",
     "noFollowedArtists": "Follow artists from their page, and they show up here with what’s new from them.",
     "dateUnknown": "Date to be announced",
+    "out": {
+      "day": "Out {{date}}",
+      "month": "Out {{date}}",
+      "year": "Out {{date}}"
+    },
     "credit": {
       "genres": "Genres from {{source}} (CC BY-NC-SA)",
       "providers": "Streaming data by {{source}}",

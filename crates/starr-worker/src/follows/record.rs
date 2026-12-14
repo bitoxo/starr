@@ -10,14 +10,17 @@
 //! from the discography the daily check reads as well; best effort, the
 //! daily check adds a missing one) and their recent albums kept for
 //! Discover's "New from your artists", so a new follow shows there before
-//! its first daily check. Idempotent: a recorded one is not
-//! read again, and
-//! recording is an upsert by MBID. Nothing about the follow changes: its
-//! cutoff is the follow date, set when it was stored, so a follow checked
-//! before it was recorded asks for nothing older.
+//! its first daily check. An artist Starr knew already is not read
+//! again, but its recent albums are kept the same way while none of its
+//! follows was checked yet. Idempotent: a recorded one is not read again,
+//! recording is an upsert by MBID and keeping recent albums replaces the
+//! artist's kept ones; nothing is requested here. Nothing about the
+//! follow changes: its cutoff is the follow date, set when it was stored,
+//! so a follow checked before it was recorded asks for nothing older.
 //!
-//! The API enqueues it after each such follow; the schedule picks up what
-//! is left. While music is not ready (switched off, no source or no
+//! The API enqueues it after each such follow; the schedule picks up the
+//! artists and labels left unrecorded (a known artist's recent albums
+//! are the daily check's then). While music is not ready (switched off, no source or no
 //! `MusicBrainz` service) nothing is read, and labels are left alone
 //! where music runs on Deezer alone (labels are `MusicBrainz`'s). While
 //! `MusicBrainz` asks everyone to pause, the run waits out the pause (a
@@ -137,6 +140,11 @@ pub(crate) async fn record(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report
         }
     }
     let total = tried.len() as u64;
+    let kept = if tally.no_pictures {
+        0
+    } else {
+        keep_recent(ctx, &catalog, &ready, tried).await?
+    };
     let summary = format!(
         "recorded {} followed artists and labels, {} unknown to the catalog, {} failed",
         tally.recorded, tally.unknown, tally.failed
@@ -153,7 +161,8 @@ pub(crate) async fn record(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report
         tally.unknown,
         expectation,
     )?
-    .with_counter("recorded", tally.recorded);
+    .with_counter("recorded", tally.recorded)
+    .with_counter("recent_albums_kept", kept);
     for item in tally.items {
         report = report.with_item(item);
     }
@@ -246,6 +255,65 @@ async fn record_one(
         }
     }
     Ok(None)
+}
+
+/// Keep the recent albums of every artist Starr knew already when it was
+/// followed, before the follow's first check (which keeps them from then
+/// on), except those `recorded` this run (recording kept theirs). Only
+/// `artist_release` changes: nothing is requested. Best effort: a
+/// discography that cannot be read ends the pass (the check keeps them
+/// within the hour). Until then an artist is read again by each run
+/// (mostly from the cache). How many artists' albums were kept.
+async fn keep_recent(
+    ctx: &JobContext,
+    catalog: &AnyCatalog,
+    ready: &Ready,
+    recorded: BTreeSet<i64>,
+) -> Result<u64, JobError> {
+    let mut kept = 0;
+    // A follow stored while this pass reads is picked up before it ends
+    // (the API enqueues nothing while this run is queued or running); each
+    // artist is read at most once per run.
+    let mut tried = recorded;
+    loop {
+        let due: Vec<_> = ctx
+            .db
+            .followed_artists_without_releases()
+            .await?
+            .into_iter()
+            .filter(|a| !tried.contains(&a.catalog_item_id))
+            .collect();
+        if due.is_empty() {
+            return Ok(kept);
+        }
+        for artist in due {
+            if ctx.cancel.is_cancelled() {
+                return Err(JobError::Cancelled);
+            }
+            tried.insert(artist.catalog_item_id);
+            let reference = CatalogRef {
+                kind: MediaKind::Artist,
+                id: artist.mbid.hyphenated().to_string(),
+            };
+            match read_discography(ctx, catalog, ready, &reference).await? {
+                Ok(discography) => {
+                    let stored = super::remember_recent(
+                        &ctx.db,
+                        artist.catalog_item_id,
+                        &discography,
+                        &ready.relevance,
+                        chrono::Utc::now(),
+                    )
+                    .await;
+                    kept += u64::from(stored);
+                }
+                Err(err) => {
+                    tracing::info!(error = %err, "no recent albums of newly followed known artists this run: the discography cannot be read");
+                    return Ok(kept);
+                }
+            }
+        }
+    }
 }
 
 /// Artist `reference` with the discography the daily check reads too (the

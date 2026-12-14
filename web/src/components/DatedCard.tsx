@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
 import { categoryOfKind, isSquare, tmdbImage } from '@/api/categories'
@@ -5,13 +6,41 @@ import type { TitleCard } from '@/api/discover'
 import { CoverFallback } from '@/components/CoverFallback'
 import { Cover, type RovingProps } from '@/components/Poster'
 import { StateChip } from '@/components/StateChip'
-import { formatUpcomingDay } from '@/lib/format'
+import { todayIso } from '@/lib/categoryPage'
+import { formatReleaseDay, formatUpcomingDay } from '@/lib/format'
 import { coverLift } from '@/lib/motion'
 import { cardState, stateLabel } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
 /**
- * A title of an "Upcoming" or "Out soon" lane: its exact day on the image ("Fri, Nov 13"). Movies
+ * The last day a release date can mean: the day itself, or the end of a month or year known alone
+ * (`2026-12-31`, also for shorter months: it only compares).
+ */
+function lastDay(day: string, precision: TitleCard['releaseDatePrecision']): string {
+  if (precision === 'year') return `${day.slice(0, 4)}-12-31`
+  if (precision === 'month') return `${day.slice(0, 7)}-31`
+  return day
+}
+
+/**
+ * The day a dated card shows; with `announce`, one not out yet says when it is out (a month or year
+ * known alone until it is over).
+ */
+function dayLabel(card: TitleCard, announce: boolean, t: TFunction<'member'>): string | null {
+  const day = card.releaseDate
+  if (!day) return null
+  const precision = card.releaseDatePrecision
+  if (announce && lastDay(day, precision) > todayIso()) {
+    const date = formatReleaseDay(day, precision)
+    return t(`category.out.${precision ?? 'day'}`, { date })
+  }
+  return precision ? formatReleaseDay(day, precision) : formatUpcomingDay(day)
+}
+
+/**
+ * A title of an "Upcoming" or "Out soon" lane: its exact day on the image ("Fri, Nov 13"). In "New
+ * from your artists" (`announce`) an album after today says when it is out ("Out Mar 12, 2027").
+ * A date known only to the month or year shows only that ("Out March 2027", "Out 2027"). Movies
  * and series show their 16:9 backdrop, albums their cover. A backdrop carries no title art, so
  * those cards keep a caption (title, then genres); an album cover does, so albums stay captionless
  * like every lane cover (A3). The state chip sits on the image as on every cover. One stop of the
@@ -21,14 +50,16 @@ export function DatedCard({
   card,
   onOpen,
   roving,
+  announce = false,
 }: {
   card: TitleCard
   onOpen: (card: TitleCard) => void
   roving: RovingProps
+  announce?: boolean
 }) {
   const { t } = useTranslation('member')
   const state = cardState(card)
-  const day = card.releaseDate ? formatUpcomingDay(card.releaseDate) : null
+  const day = dayLabel(card, announce, t)
   const music = isSquare(card.kind)
   const lift = coverLift('peer')
   const name = [card.title, card.artist, day, state && stateLabel(state)].filter(Boolean).join(', ')
@@ -75,7 +106,7 @@ export function DatedCard({
             <span
               aria-hidden
               data-day
-              className="type-data absolute top-2 left-2 rounded-control bg-night-0 px-2 py-1 text-xs font-semibold text-text"
+              className="type-data absolute top-2 left-2 max-w-[calc(100%-1rem)] rounded-control bg-night-0 px-2 py-1 text-xs font-semibold text-text"
             >
               {day}
             </span>

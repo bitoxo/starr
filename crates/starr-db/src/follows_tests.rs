@@ -1199,3 +1199,69 @@ async fn artists_followed_before_they_are_read_wait_to_be_recorded() {
     assert!(f.db.unfollow(f.noah, ended.id, t0()).await.unwrap());
     assert_eq!(f.db.unrecorded_follows().await.unwrap(), []);
 }
+
+/// A recorded artist someone just followed, with no follow of theirs
+/// checked yet, waits for its recent albums (`follows.record` keeps
+/// them); not once a follow of the artist was checked (the check keeps
+/// them), not while unread (recording keeps them) and not for labels.
+#[tokio::test]
+async fn known_artists_followed_anew_wait_for_their_recent_albums() {
+    use starr_core::catalog::{ExternalId, MediaKind};
+    let f = fixture().await;
+    let mbid = Uuid::parse_str(RADIOHEAD).unwrap();
+    let artist =
+        f.db.ensure_catalog_item(
+            MediaKind::Artist,
+            &ExternalId::MbArtist(mbid),
+            "Radiohead",
+            t0(),
+        )
+        .await
+        .unwrap();
+    let follow = |member| {
+        f.db.follow(
+            member,
+            artist.id,
+            Category::Music,
+            Cutoff::Date(day(2026, 11, 1)),
+            t0(),
+        )
+    };
+    let (mia, _) = follow(f.mia).await.unwrap();
+    // Not read yet: recording keeps them.
+    assert_eq!(f.db.followed_artists_without_releases().await.unwrap(), []);
+    sqlx::query(
+        "UPDATE catalog_item SET metadata = '{}', metadata_source = 'musicbrainz',
+             metadata_fetched_at = '2026-11-01T00:00:00.000Z',
+             metadata_expires_at = '2026-11-08T00:00:00.000Z'
+         WHERE id = ?1",
+    )
+    .bind(artist.id)
+    .execute(f.db.pool())
+    .await
+    .unwrap();
+    let waiting = Unrecorded {
+        catalog_item_id: artist.id,
+        kind: ItemKind::Artist,
+        mbid,
+    };
+    assert_eq!(
+        f.db.followed_artists_without_releases().await.unwrap(),
+        [waiting]
+    );
+    assert_eq!(f.db.active_follows_of(artist.id).await.unwrap(), 1);
+    // Two new follows: still once.
+    follow(f.noah).await.unwrap();
+    assert_eq!(f.db.active_follows_of(artist.id).await.unwrap(), 2);
+    assert_eq!(
+        f.db.followed_artists_without_releases().await.unwrap(),
+        [waiting]
+    );
+    // Mia's follow checked: the check keeps them from now on.
+    assert!(
+        f.db.follow_checked(mia.id, f.mia, None, t0())
+            .await
+            .unwrap()
+    );
+    assert_eq!(f.db.followed_artists_without_releases().await.unwrap(), []);
+}

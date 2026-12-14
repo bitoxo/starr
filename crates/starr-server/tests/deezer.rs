@@ -2792,6 +2792,7 @@ async fn a_hundred_follows_load_without_asking_any_catalog() {
                 artist_credit: format!("Placeholder Artist {n}"),
                 primary_type: Some(starr_core::catalog::ReleaseType::Album),
                 secondary_types: Vec::new(),
+                date_precision: starr_core::catalog::DatePrecision::Day,
             })
             .collect();
         db.store_artist_releases(*artist, &releases, since, m.env.app.clock.now())

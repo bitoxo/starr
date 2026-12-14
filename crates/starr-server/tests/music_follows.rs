@@ -69,6 +69,16 @@ impl Setup {
         .unwrap()
     }
 
+    /// How many runs of `kind` there were.
+    async fn runs(&self, kind: &str) -> i64 {
+        let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM run WHERE kind = ?")
+            .bind(kind)
+            .fetch_one(self.m.env.app.state.db.pool())
+            .await
+            .unwrap();
+        n
+    }
+
     async fn follows(&self, who: &Member) -> Value {
         let res = self.as_member(who, get("/api/v1/follows")).await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
@@ -165,6 +175,12 @@ impl Setup {
                 &[],
             ),
         ];
+        self.discography(&groups).await;
+    }
+
+    /// From now on `MusicBrainz` lists `groups` as Radiohead's
+    /// discography.
+    async fn discography(&self, groups: &[Value]) {
         // The default view's search answers from the same discography.
         mount_discography_search(&self.m.mb, DiscographySearch(groups.to_vec()), 1).await;
         Mock::given(path("/ws/2/release-group"))
@@ -1300,4 +1316,127 @@ async fn the_deferred_recording_fills_new_from_your_artists() {
         .await;
     assert!(res.status.is_success(), "{}", res.raw);
     assert_eq!(from_your_artists(&s, &s.m.mia).await, Vec::<Value>::new());
+}
+
+/// Released albums lead "New from your artists", newest first; the
+/// announced ones follow, soonest first, and a date known only to the
+/// month or year says so (`releaseDatePrecision`) instead of passing for
+/// its first day.
+#[tokio::test]
+async fn new_from_your_artists_shows_released_first_and_partial_dates_as_known() {
+    let s = setup_with(json!({ "releaseTypes": ["album"], "excludedSecondaryTypes": [] })).await;
+    let today = s.m.env.app.clock.now().date_naive();
+    let ago = |days| (today - chrono::TimeDelta::days(days)).to_string();
+    let rg = |id: &str, title: &str, date: &str| {
+        json!({
+            "id": id, "title": title, "first-release-date": date,
+            "primary-type": "Album", "secondary-types": [], "disambiguation": "",
+        })
+    };
+    s.discography(&[
+        rg(OK_COMPUTER, "Older", &ago(40)),
+        rg(MOON_SHAPED_POOL, "Day", "2099-03-01"),
+        rg(LIVE, "Month", "2099-02"),
+        rg(SINGLE, "Recent", &ago(10)),
+        rg(COMPILATION, "Year", "2099"),
+    ])
+    .await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    s.m.env.drain().await;
+
+    let lane = from_your_artists(&s, &s.m.mia).await;
+    let titles: Vec<&str> = lane.iter().map(|c| c["title"].as_str().unwrap()).collect();
+    assert_eq!(
+        titles,
+        ["Recent", "Older", "Year", "Month", "Day"],
+        "{lane:?}"
+    );
+    let dated = |title: &str| {
+        let card = lane.iter().find(|c| c["title"] == title).unwrap();
+        (
+            card["releaseDate"].clone(),
+            card["releaseDatePrecision"].clone(),
+        )
+    };
+    assert_eq!(dated("Year"), (json!("2099-01-01"), json!("year")));
+    assert_eq!(dated("Month"), (json!("2099-02-01"), json!("month")));
+    assert_eq!(dated("Day"), (json!("2099-03-01"), Value::Null));
+    assert_eq!(dated("Recent"), (json!(ago(10)), Value::Null));
+}
+
+/// Following an artist Starr knows already (here from Noah's request)
+/// fills "New from your artists" at once: the follow is stored from the
+/// database alone and `follows.record` keeps the artist's recent albums,
+/// without asking for anything and before the follow's first check.
+#[tokio::test]
+async fn following_a_known_artist_fills_new_from_your_artists_at_once() {
+    let s = setup().await;
+    s.announce().await;
+    let res = s
+        .as_member(
+            &s.noah,
+            post(
+                "/api/v1/requests",
+                json!({ "kind": "artist", "titleId": RADIOHEAD, "albums": [OK_COMPUTER] }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    // The daily check ran just now: the next one is an hour away.
+    s.check().await;
+    s.m.env.drain().await;
+    let checks = s.runs("follows.check").await;
+    let records = s.runs("follows.record").await;
+
+    let asked = s.musicbrainz_requests().await;
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    assert_eq!(s.musicbrainz_requests().await, asked, "no catalog read");
+    s.m.env.drain().await;
+
+    assert_eq!(s.runs("follows.record").await, records + 1);
+    let (state, error, _) = s.last_run("follows.record").await;
+    assert_eq!(state, "succeeded", "{error:?}");
+    assert_eq!(s.runs("follows.check").await, checks, "no check ran");
+    let lane = from_your_artists(&s, &s.m.mia).await;
+    let ids: Vec<&str> = lane.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, [MOON_SHAPED_POOL], "{lane:?}");
+    assert_eq!(lane[0]["status"], "new");
+    // Nothing was asked for: requests are the daily check's.
+    assert_eq!(s.requests(&s.m.mia).await, Vec::<Value>::new());
+    let (checked,): (Option<String>,) =
+        sqlx::query_as("SELECT checked_at FROM follow WHERE ended_at IS NULL ORDER BY id DESC")
+            .fetch_one(s.m.env.app.state.db.pool())
+            .await
+            .unwrap();
+    assert_eq!(checked, None);
+
+    // Following again changes nothing and reads nothing.
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::OK);
+    s.m.env.drain().await;
+    assert_eq!(s.runs("follows.record").await, records + 1);
+}
+
+/// The same for a follow started while requesting albums: the request
+/// records the artist, the follow keeps its recent albums at once.
+#[tokio::test]
+async fn following_while_requesting_fills_new_from_your_artists_at_once() {
+    let s = setup().await;
+    s.announce().await;
+    s.check().await;
+    let records = s.runs("follows.record").await;
+    let res = s
+        .as_member(
+            &s.noah,
+            post(
+                "/api/v1/requests",
+                json!({ "kind": "artist", "titleId": RADIOHEAD, "albums": [OK_COMPUTER], "follow": true }),
+            ),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    s.m.env.drain().await;
+    assert_eq!(s.runs("follows.record").await, records + 1);
+    let lane = from_your_artists(&s, &s.noah).await;
+    let ids: Vec<&str> = lane.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, [MOON_SHAPED_POOL], "{lane:?}");
 }

@@ -128,6 +128,11 @@
     "yourArtists": "Deine Künstler",
     "noFollowedArtists": "Folge Künstlern auf ihrer Seite, dann erscheinen sie hier – mit allem, was neu von ihnen kommt.",
     "dateUnknown": "Datum steht noch nicht fest",
+    "out": {
+      "day": "Erscheint am {{date}}",
+      "month": "Erscheint im {{date}}",
+      "year": "Erscheint {{date}}"
+    },
     "credit": {
       "genres": "Genres von {{source}} (CC BY-NC-SA)",
       "providers": "Streaming-Daten von {{source}}",

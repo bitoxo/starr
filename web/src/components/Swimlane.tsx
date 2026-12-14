@@ -74,6 +74,7 @@ export function CoverLane({
   onOpen,
   look = 'cover',
   ranks,
+  announce = false,
 }: {
   /** The lane's name, for its list and its buttons. */
   label: string
@@ -85,6 +86,8 @@ export function CoverLane({
   look?: LaneLook
   /** `ranked`: each card's rank, in the order of the cards. */
   ranks?: number[]
+  /** `dated`: a title after today says when it is out ("Out Mar 12"). */
+  announce?: boolean
 }) {
   const { t } = useTranslation(['member', 'common'])
   const scroller = useRef<HTMLUListElement>(null)
@@ -270,7 +273,12 @@ export function CoverLane({
                   className={cn('shrink-0 snap-start', datedWidth(card))}
                   {...hover(card)}
                 >
-                  <DatedCard card={card} onOpen={open} roving={roving.itemProps(i)} />
+                  <DatedCard
+                    card={card}
+                    onOpen={open}
+                    roving={roving.itemProps(i)}
+                    announce={announce}
+                  />
                 </li>
               )
             }

@@ -69,6 +69,30 @@ export function formatUpcomingDay(day: string): string {
   return date ? dateFormat({ weekday: 'short', month: 'short', day: 'numeric' }).format(date) : day
 }
 
+/** How much of a release date is known (`releaseDatePrecision`; absent: the day). */
+export type DatePrecision = 'month' | 'year'
+
+/**
+ * A release day (`2027-03-12`) only as precisely as it is known: a year alone ("2027"), a month
+ * ("March 2027", de "März 2027"), else the day ("Mar 12", with the year when it is not this
+ * one's). An unparsable value stays as it came.
+ */
+export function formatReleaseDay(
+  day: string,
+  precision?: DatePrecision | null,
+  now: Date = new Date(),
+): string {
+  const date = localDay(day)
+  if (!date) return day
+  if (precision === 'year') return dateFormat({ year: 'numeric' }).format(date)
+  if (precision === 'month') return dateFormat({ month: 'long', year: 'numeric' }).format(date)
+  return dateFormat({
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
+  }).format(date)
+}
+
 /**
  * An upcoming instant as its local weekday and day: "Wed, Dec 16" (de: "Mi., 16. Dez."); within two
  * days with the time ("Sun, Dec 13, 10:05 PM"), in another year with the year.

@@ -216,6 +216,7 @@ impl AlbumWire {
             label_id: None,
             genres,
             listens: None,
+            ..AlbumFacts::default()
         };
         Some(entry(
             CatalogRef {

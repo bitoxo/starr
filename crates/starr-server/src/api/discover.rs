@@ -190,6 +190,10 @@ pub struct TitleCard {
     /// The exact release (movies) or first air date (series), e.g. for
     /// Upcoming.
     release_date: Option<NaiveDate>,
+    /// Albums: `releaseDate` is known only to the month or the year (and
+    /// given as its first day); absent for a full date.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release_date_precision: Option<DatePrecisionDto>,
     /// Albums: live, compilation, ... as the list or search has them;
     /// absent when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -210,6 +214,26 @@ pub struct TitleCard {
     /// Labels: it ended, also where no year is known; absent otherwise.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     ended: bool,
+}
+
+/// How much of a partial release date is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = DatePrecision)]
+pub enum DatePrecisionDto {
+    Month,
+    Year,
+}
+
+impl DatePrecisionDto {
+    /// `None` for a full date.
+    fn of(precision: starr_core::catalog::DatePrecision) -> Option<Self> {
+        match precision {
+            starr_core::catalog::DatePrecision::Day => None,
+            starr_core::catalog::DatePrecision::Month => Some(Self::Month),
+            starr_core::catalog::DatePrecision::Year => Some(Self::Year),
+        }
+    }
 }
 
 /// One page of titles; `next` is the page to ask for next, absent at the
@@ -694,6 +718,7 @@ async fn podcast_card(
         genres: podcast.genres.into_iter().take(CARD_GENRES).collect(),
         rating: None,
         release_date: entry.release_date,
+        release_date_precision: None,
         secondary_types: Vec::new(),
         episode_count: podcast.episode_count,
         explicit: podcast.explicit,
@@ -721,6 +746,10 @@ async fn card(
     // An album's track count as the list read it (Deezer's search and
     // charts have it, `MusicBrainz`'s lists do not).
     let tracks = entry.album.as_ref().and_then(|a| a.track_count);
+    let release_date_precision = entry
+        .album
+        .as_ref()
+        .and_then(|a| DatePrecisionDto::of(a.date_precision));
     let (artist, release_type, secondary_types) = match entry.album {
         Some(album) => (
             Some(album.artist_credit),
@@ -772,6 +801,7 @@ async fn card(
         genres: genre_names,
         rating: entry.rating,
         release_date: entry.release_date,
+        release_date_precision,
         secondary_types,
         episode_count: None,
         explicit: false,
@@ -1089,10 +1119,11 @@ const FROM_YOUR_ARTISTS: &str = "from_your_artists";
 const FROM_YOUR_ARTISTS_MAX: usize = 50;
 
 /// "New from your artists" (one page, no filters): the albums of every
-/// artist the member follows first released in the last 90 days or
-/// announced (`follows::recent_albums`), newest first, of the release
-/// types a follow asks for (`relevance`, read now, so a narrower choice
-/// applies at once), each with its status. Read from what the worker kept
+/// artist the member follows first released in the last 90 days, newest
+/// first, then the announced ones, soonest first
+/// (`follows::recent_albums`), of the release types a follow asks for
+/// (`relevance`, read now, so a narrower choice applies at once), each
+/// with its status. Read from what the worker kept
 /// when it last read the artists (`follows.record` right after following,
 /// `follows.check` daily): no catalog is asked while the page loads.
 async fn from_your_artists(
@@ -1118,10 +1149,11 @@ async fn from_your_artists(
             country: None,
         });
     }
-    let since = starr_core::follows::recent_since(state.clock.now().date_naive());
+    let today = state.clock.now().date_naive();
+    let since = starr_core::follows::recent_since(today);
     let entries: Vec<CatalogEntry> = state
         .db
-        .followed_releases(member_id, since)
+        .followed_releases(member_id, since, today)
         .await?
         .into_iter()
         .filter(|r| relevance.admits_album(r.primary_type, &r.secondary_types))
@@ -1160,6 +1192,7 @@ fn release_entry(release: starr_db::artist_releases::ArtistRelease) -> CatalogEn
             artist_credit: release.artist_credit,
             primary_type: release.primary_type,
             secondary_types: release.secondary_types,
+            date_precision: release.date_precision,
             ..starr_core::catalog::AlbumFacts::default()
         }),
         scene: None,
