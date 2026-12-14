@@ -5,6 +5,7 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 ## Unreleased
 
 ### Fixed
+- The bar under an artist's albums and a series' seasons no longer covers the bottom row of the list: without a request button its hint ("Select the albums you want to request.", "Everything is available.") is a quiet line after the list; once you choose something it becomes the card with the request button that stays at the bottom of the view.
 - Discover's category pages list their sections at the top only when there are at least four of them. A short page, like podcasts or music with "New from your artists", "Your artists" and "Top albums", no longer shows a row of links that barely move the page and looked like filters that did nothing. No API change, no database migration.
 
 ## 0.11.0 — 2026-12-14 · Music like a streaming app

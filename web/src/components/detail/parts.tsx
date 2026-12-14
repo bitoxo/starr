@@ -1,6 +1,14 @@
 import { CheckIcon, ExternalLinkIcon, PlayIcon, PlusIcon } from 'lucide-react'
 import { Dialog as DialogPrimitive, Tabs as TabsPrimitive } from 'radix-ui'
-import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -650,8 +658,10 @@ export function FollowSwitch({
 
 /**
  * The bar under a selectable list (seasons, albums): a hint until something is chosen, then the
- * gold request action; "Everything is available" when nothing can be chosen. It sticks to the
- * bottom of the view while the list scrolls.
+ * gold request action; "Everything is available" when nothing can be chosen. Only while it
+ * carries the action is it a card that sticks to the bottom of the view; without one it is a
+ * quiet line after the list, so it never covers the tiles. It stays one element either way:
+ * focus parked on it after a request survives the switch.
  */
 export function SelectionBar({
   children,
@@ -663,13 +673,32 @@ export function SelectionBar({
   /** The member's quota for the request (`QuotaNote`), on its own line in the bar. */
   quota?: ReactNode
 }) {
+  const raised = Boolean(action)
+  const bar = useRef<HTMLDivElement>(null)
+  const wasRaised = useRef(raised)
+  // After a request the button goes and focus is parked on the bar: no longer stuck to the
+  // bottom, it drops back behind the list, so bring it (and its focus ring) into view.
+  useLayoutEffect(() => {
+    if (wasRaised.current && !raised && bar.current === document.activeElement) {
+      bar.current?.scrollIntoView?.({ block: 'nearest' })
+    }
+    wasRaised.current = raised
+  }, [raised])
   return (
     <div
+      ref={bar}
       data-selection-bar
       tabIndex={-1}
-      className="sticky bottom-0 z-10 -mx-1 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-night-2 py-3 pr-3 pl-4 max-lg:bottom-3"
+      className={cn(
+        'mt-4 flex flex-wrap items-center justify-between',
+        raised
+          ? 'sticky bottom-0 z-10 -mx-1 gap-3 rounded-card border border-line bg-night-2 py-3 pr-3 pl-4 max-lg:bottom-3'
+          : 'gap-x-3 gap-y-1',
+      )}
     >
-      <div className="min-w-0 text-sm text-text-2">{children}</div>
+      <div className={cn('min-w-0 text-sm', raised ? 'text-text-2' : 'text-text-3')}>
+        {children}
+      </div>
       {action}
       {/* Hidden while the note renders nothing (no quota in the category). */}
       <div className="basis-full empty:hidden">{quota}</div>
