@@ -104,6 +104,8 @@ pub struct AppState {
     /// When the background `MusicBrainz` mapping of the Deezer charts'
     /// albums last started; views within a while of it start none.
     pub(crate) chart_mapping: Arc<std::sync::Mutex<Option<chrono::DateTime<chrono::Utc>>>>,
+    /// What Deezer's genres make the charts' albums, in memory only.
+    pub(crate) chart_kinds: Arc<api::ChartKinds>,
 }
 
 impl AppState {
@@ -127,6 +129,7 @@ impl AppState {
             catalog: Arc::new(CatalogAccess::new(CatalogTokenKey::generate())),
             login_art: Arc::default(),
             chart_mapping: Arc::default(),
+            chart_kinds: Arc::default(),
         }
     }
 

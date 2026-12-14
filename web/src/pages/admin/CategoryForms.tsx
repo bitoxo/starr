@@ -302,14 +302,12 @@ function toggled<T>(list: T[] | undefined, value: T): T[] {
   return current.includes(value) ? current.filter((v) => v !== value) : [...current, value]
 }
 
-/** What the charts preview asks with: the charts ignore relevance, so editing does not re-read. */
-const UNFILTERED: Relevance = {}
-
 /**
  * Relevance of a music catalog (MusicBrainz or Deezer, whichever is priority 1): which release
  * types count and which kinds (live, compilations, ...) stay hidden. Starts at albums and EPs
- * without any of those kinds. Next to it the preview of what Discover shows first, which these
- * settings do not filter: ListenBrainz' Trending for MusicBrainz, Deezer's charts for Deezer.
+ * without any of those kinds. Next to it the preview of what Discover shows first: ListenBrainz'
+ * Trending for MusicBrainz, which these settings do not filter; Deezer's charts for Deezer, which
+ * they do (Deezer's genres tell the kinds).
  */
 export function MusicRelevanceEditor({
   category,
@@ -331,7 +329,7 @@ export function MusicRelevanceEditor({
   const save = useSaveRelevance(category)
   const [failure, setFailure] = useState<string | null>(null)
   const dirty = !sameRelevance(draft, saved)
-  // Deezer has no lists of its own: Discover shows its charts, which these settings do not filter.
+  // Deezer has no lists of its own: Discover shows its charts, filtered by these settings.
   const charts = catalog.adapterType === 'deezer'
 
   const onSave = async () => {
@@ -445,7 +443,7 @@ export function MusicRelevanceEditor({
       <TrendingPreview
         serviceId={catalog.serviceId}
         kind="album"
-        relevance={charts ? UNFILTERED : draft}
+        relevance={draft}
         charts={charts}
       />
     </div>
@@ -544,7 +542,7 @@ export function PodcastRelevanceEditor({
 
 /**
  * First page of the Trending lane for `relevance`, refreshed as it changes; with `charts`, Deezer's
- * album charts (the catalog's preview for Deezer), which no relevance filters.
+ * album charts (the catalog's preview for Deezer), filtered by `relevance` the same way.
  */
 export function TrendingPreview({
   serviceId,

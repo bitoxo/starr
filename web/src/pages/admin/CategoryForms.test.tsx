@@ -292,7 +292,7 @@ describe('music relevance', () => {
     expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull()
   })
 
-  it("previews Deezer's charts for a Deezer catalog, unfiltered by the types", async () => {
+  it("previews Deezer's charts for a Deezer catalog, filtered by the types", async () => {
     const deezer = {
       ...CATALOG,
       serviceId: 11,
@@ -305,13 +305,21 @@ describe('music relevance', () => {
     )
     const lane = await screen.findByRole('list', { name: 'Charts preview' })
     await within(lane).findAllByText('Placeholder Chart Album')
-    expect(screen.getByText(/these settings do not filter them/)).toBeTruthy()
+    expect(screen.getByText(/Kids count as audio dramas/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Singles' }))
-    // The charts are asked for without the types, so editing them does not re-read.
-    expect(api.POST).toHaveBeenCalledWith('/api/v1/services/{id}/catalog/preview', {
-      params: { path: { id: 11 } },
-      body: { kind: 'album', relevance: {} },
-    })
+    // The charts follow the types being edited, as Discover follows the saved ones.
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/services/{id}/catalog/preview', {
+        params: { path: { id: 11 } },
+        body: {
+          kind: 'album',
+          relevance: {
+            releaseTypes: [...(MUSIC_DEFAULTS.releaseTypes ?? []), 'single'],
+            excludedSecondaryTypes: MUSIC_DEFAULTS.excludedSecondaryTypes,
+          },
+        },
+      }),
+    )
   })
 })
 
