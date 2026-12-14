@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Fixed
+- Discover's category pages list their sections under the header only when there are at least four of them. A short page, like music with "New from your artists", "Your artists" and "Top albums", no longer shows a row of links that barely move the page and looked like filters that did nothing. No API change, no database migration.
+
 ## 0.11.0 — 2026-12-14 · Music like a streaming app
 
 Music for members now works like a streaming app: one tap on "Follow" and it's done, Discover leads with "New from your artists" and "Your artists", artists have their picture everywhere, a request opens its album with its progress, and members no longer read service names or background errors. **Before updating: music now needs a MusicBrainz service** (the public server or your own mirror) under Services; if you run music on Deezer alone, add one right after the update, or members see "Music isn't available right now" until you do. One additive database migration (`artist_release`); some API answers change (see Changed and Fixed).

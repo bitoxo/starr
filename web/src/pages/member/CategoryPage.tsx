@@ -43,6 +43,12 @@ import { NotFound } from '@/pages/ErrorPage'
 /** Genre tiles shown before "Show all genres". */
 const TILES = 8
 
+/**
+ * Sections a page needs before it lists them under its header: with fewer, they fit in about a
+ * screen and the links would barely move the page.
+ */
+const JUMP_LIST_FROM = 4
+
 /** The page's shape while the categories load. */
 function PageSkeleton() {
   const { t } = useTranslation('common')
@@ -335,20 +341,22 @@ function CategoryView({ category }: { category: DiscoverCategory }) {
       {/* One hero in one place: it shows its stage, its skeleton or its error with a retry
           (and nothing without titles); remounting it would refetch a failed top 10. */}
       {tmdb && <Hero category={category.category} onOpen={open} onActiveChange={onActive} />}
-      <nav
-        aria-label={t('category.onThisPage')}
-        className={cn('flex flex-wrap gap-1.5', hero ? 'mt-8 lg:mt-10' : 'mt-5')}
-      >
-        {sections.map((s) => (
-          <a
-            key={s.id}
-            href={`#${s.id}`}
-            className="inline-flex h-8 items-center rounded-full px-3.5 text-sm text-text-2 ring-1 ring-line transition-colors duration-(--dur-1) ring-inset hover:text-text max-lg:h-11 max-lg:px-4"
-          >
-            {s.title}
-          </a>
-        ))}
-      </nav>
+      {sections.length >= JUMP_LIST_FROM && (
+        <nav
+          aria-label={t('category.onThisPage')}
+          className={cn('flex flex-wrap gap-1.5', hero ? 'mt-8 lg:mt-10' : 'mt-5')}
+        >
+          {sections.map((s) => (
+            <a
+              key={s.id}
+              href={`#${s.id}`}
+              className="inline-flex h-8 items-center rounded-full px-3.5 text-sm text-text-2 ring-1 ring-line transition-colors duration-(--dur-1) ring-inset hover:text-text max-lg:h-11 max-lg:px-4"
+            >
+              {s.title}
+            </a>
+          ))}
+        </nav>
+      )}
       {/* Podcasts say what they offer in their tagline: no requests to promise. */}
       {!category.requestable && category.category !== 'podcasts' && (
         <p className="mt-4 text-sm text-text-3">{t('discover.requestsClosed')}</p>
