@@ -593,9 +593,10 @@
     "follow": "Follow",
     "following": "Following",
     "brings": {
-      "line": "New {{types}}, including the last 30 days",
+      "line": "New {{types}}",
+      "lookback": "{{brings}}, including the last 30 days",
       "and": "{{rest}} and {{last}}",
-      "every": "Every new release, including the last 30 days",
+      "every": "Every new release",
       "types": {
         "album": "albums",
         "ep": "EPs",

@@ -1922,7 +1922,12 @@ async fn following_again_starts_thirty_days_back_and_skips_what_was_asked_for() 
 #[tokio::test]
 async fn a_first_check_while_the_catalog_is_down_is_tried_again_by_the_next_run() {
     let s = setup_at_wall_clock().await;
-    outage(&s).await;
+    // MusicBrainz fails with a server error (no pause asked for).
+    s.m.mb.reset().await;
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(502))
+        .mount(&s.m.mb)
+        .await;
     assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
     s.m.env.drain().await;
     let (_, _, report) = s.last_run("follows.check").await;
@@ -1944,10 +1949,13 @@ async fn a_first_check_while_the_catalog_is_down_is_tried_again_by_the_next_run(
         .await;
     s.discography(&[album_on(MOON_SHAPED_POOL, "Twenty days", &days_ago(20))])
         .await;
-    // The pause the 503s asked for (a couple of seconds) is over.
-    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
     let report = s.check().await;
     assert_eq!(report["counters"]["requests_created"], 1, "{report}");
     let mia = s.requests(&s.m.mia).await;
     assert_eq!(album_ids(&mia[0]), [MOON_SHAPED_POOL]);
+    let (checked,): (Option<String>,) = sqlx::query_as("SELECT checked_at FROM follow")
+        .fetch_one(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    assert!(checked.is_some(), "checked now");
 }

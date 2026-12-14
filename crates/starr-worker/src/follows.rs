@@ -52,9 +52,9 @@
 //! Each follow is its own unit: a member who lost the entitlement or was
 //! suspended is skipped and keeps the cutoff (their seasons and albums
 //! come once they may request again), a catalog failure fails only that
-//! follow and its next check tries again: the next hourly run for a
-//! follow never checked yet whose catalog could not be read (unreachable
-//! or throttled), so a new follow does not wait a day. Every other follow
+//! follow and its next check tries again: the next hourly run for an
+//! artist follow never checked yet whose catalog could not be read
+//! (unreachable or throttled), so a new follow does not wait a day. Every other follow
 //! looked at is noted as checked, whatever came of it. The report says "checked n follows, m
 //! new seasons, a new albums, s new scenes, k requests created, c scenes
 //! and l albums over the weekly cap"; a run without a report is a failure.
@@ -238,9 +238,9 @@ enum Outcome {
         detail: String,
     },
     /// Failed because the catalog could not be read now (unreachable,
-    /// overloaded or asking to slow down). A follow never checked yet stays
-    /// due, so the next hourly run tries again; a checked one waits for its
-    /// next daily check, as after any failure.
+    /// overloaded or asking to slow down). An artist follow never checked
+    /// yet stays due, so the next hourly run tries again; any other waits
+    /// for its next daily check, as after any failure.
     Unreachable {
         code: &'static str,
         detail: String,
@@ -373,7 +373,9 @@ async fn check_all(
             }
             Outcome::Unreachable { code, detail } => {
                 tally.failed += 1;
-                if follow.checked_at.is_some() {
+                // A new artist follow's first check (right after following,
+                // its last 30 days at stake) is tried again within the hour.
+                if follow.checked_at.is_some() || follow.kind != ItemKind::Artist {
                     noted(&ctx.db, follow, tally.started).await;
                 }
                 (ItemOutcome::Failed, Some(code), detail)
