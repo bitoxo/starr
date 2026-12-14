@@ -458,7 +458,7 @@
     "hiddenChip": "Hidden",
     "showHidden": "Show hidden",
     "following": "Following new seasons",
-    "followingArtist": "Following new albums",
+    "followingArtist": "Following this artist",
     "newOnLabel": "New on label {{label}}",
     "foundByFollow": "Asked for by a follow",
     "requestedOn": "Requested {{date}}",
@@ -492,6 +492,7 @@
     },
     "notes": {
       "canWithdraw": "You can withdraw it until an admin approves it.",
+      "canCancel": "You can cancel what isn't downloading yet.",
       "stuck": "Taking longer than usual. Your admin has been told – nothing to do for you.",
       "failed": "Starr couldn’t get it this time. Your admin has been told and will look into it.",
       "readySince": "Ready since {{date}}",

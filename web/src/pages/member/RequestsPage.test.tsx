@@ -1,10 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import i18n from 'i18next'
 import { useLocation } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { MyRequest, TitleDetails } from '@/api/discover'
 import type { Follow } from '@/api/follows'
 import { DetailViewHost } from '@/components/DetailView'
+import { loadLanguage } from '@/lib/language'
 import { expectFocusNotOnBody } from '@/test/focus'
 import { NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
 
@@ -827,5 +829,90 @@ describe('Requests page', () => {
     }
     const paths = api.GET.mock.calls.map((call) => String(call[0]))
     expect(paths.filter((p) => p.startsWith('/api/v1/private'))).toEqual([])
+  })
+})
+
+describe('Request card texts', () => {
+  beforeEach(() => {
+    api.GET.mockReset()
+  })
+
+  afterEach(async () => {
+    await i18n.changeLanguage('en')
+  })
+
+  // One album waits for approval, one is already searched for: only "cancel" ends both.
+  const mixed = request(12, 'Björk', {
+    kind: 'artist',
+    category: 'music',
+    state: 'pending_approval',
+    canWithdraw: true,
+    canCancel: true,
+    items: [
+      { album: { id: 'h', title: 'Homogenic' }, state: 'pending_approval' },
+      { album: { id: 'v', title: 'Vespertine' }, state: 'submitted' },
+    ],
+  })
+
+  // Asked for by the follow of the artist: a single, not an album.
+  const followedSingle = request(13, 'Portishead', {
+    kind: 'artist',
+    category: 'music',
+    follow: true,
+    canWithdraw: true,
+    items: [{ album: { id: 's', title: 'Chase the Tear' }, state: 'pending_approval' }],
+  })
+
+  it('says what the button of a request with albums in mixed states does', async () => {
+    serve([mixed])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /Björk/ })
+    const card = row('Björk')
+    expect(within(card).getByRole('button', { name: /Cancel the request/ })).toBeTruthy()
+    expect(within(card).queryByRole('button', { name: /Withdraw/ })).toBeNull()
+    expect(within(card).queryByText(/withdraw/i)).toBeNull()
+    expect(within(card).getByText("You can cancel what isn't downloading yet.")).toBeTruthy()
+  })
+
+  it('says what the button of a request with albums in mixed states does, in German', async () => {
+    await loadLanguage('de')
+    await i18n.changeLanguage('de')
+    serve([mixed])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /Björk/ })
+    const card = row('Björk')
+    expect(within(card).getByText('Anfrage abbrechen')).toBeTruthy()
+    expect(within(card).queryByText(/zurückzieh/)).toBeNull()
+    expect(
+      within(card).getByText('Du kannst abbrechen, was noch nicht heruntergeladen wird.'),
+    ).toBeTruthy()
+  })
+
+  // Defensive: the server never sends a waiting request that can't be cancelled.
+  it('names no hint when nothing can be withdrawn or cancelled', async () => {
+    serve([{ ...mixed, canWithdraw: false, canCancel: false }])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /Björk/ })
+    expect(within(row('Björk')).queryByText(/withdraw|cancel/i)).toBeNull()
+  })
+
+  it('does not call a single from a follow an album', async () => {
+    serve([followedSingle])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /Chase the Tear/ })
+    const card = row('Chase the Tear')
+    expect(within(card).queryByText(/album/i)).toBeNull()
+    expect(within(card).getByText('Following this artist')).toBeTruthy()
+  })
+
+  it('does not call a single from a follow an album, in German', async () => {
+    await loadLanguage('de')
+    await i18n.changeLanguage('de')
+    serve([followedSingle])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /Chase the Tear/ })
+    const card = row('Chase the Tear')
+    expect(within(card).queryByText(/Alben|Album/)).toBeNull()
+    expect(within(card).getByText('Du folgst diesem Künstler')).toBeTruthy()
   })
 })
