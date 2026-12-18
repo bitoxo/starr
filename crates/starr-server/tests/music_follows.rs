@@ -2122,9 +2122,16 @@ async fn starter_follows_survive_music_not_being_ready() {
 #[tokio::test]
 async fn a_failure_to_store_starter_follows_does_not_block_acceptance() {
     let s = setup().await;
-    let token = invite_with(&s, json!([{ "id": RADIOHEAD }])).await;
+    let token = invite_with(
+        &s,
+        json!([{ "id": RADIOHEAD, "name": "Refused" }, { "id": UNKNOWN_ARTIST, "name": "Kept" }]),
+    )
+    .await;
+    // One artist's follow cannot be stored; the other's can.
     sqlx::query(
-        "CREATE TRIGGER no_follows BEFORE INSERT ON follow BEGIN SELECT raise(ABORT, 'no'); END",
+        "CREATE TRIGGER no_follow BEFORE INSERT ON follow
+         WHEN (SELECT title FROM catalog_item WHERE id = NEW.catalog_item_id) = 'Refused'
+         BEGIN SELECT raise(ABORT, 'no'); END",
     )
     .execute(s.m.env.app.state.db.pool())
     .await
@@ -2135,7 +2142,16 @@ async fn a_failure_to_store_starter_follows_does_not_block_acceptance() {
         id: 0,
         cookie: res.session_cookie().unwrap(),
     };
-    assert_eq!(s.follows(&kim).await, json!([]));
+    let follows = s.follows(&kim).await;
+    assert_eq!(follows.as_array().unwrap().len(), 1, "{follows}");
+    assert_eq!(follows[0]["title"], "Kept");
+    let (details,): (String,) =
+        sqlx::query_as("SELECT details FROM audit_log WHERE action = 'invitation.accepted'")
+            .fetch_one(s.m.env.app.state.db.pool())
+            .await
+            .unwrap();
+    let details: Value = serde_json::from_str(&details).unwrap();
+    assert_eq!(details["artistsFollowed"], 1, "{details}");
 }
 
 #[tokio::test]

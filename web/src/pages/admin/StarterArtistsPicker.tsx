@@ -1,5 +1,5 @@
 import { PlusIcon, XIcon } from 'lucide-react'
-import { useId, useState, type Ref } from 'react'
+import { useId, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useApiErrorMessage } from '@/api/errors'
@@ -13,6 +13,11 @@ import {
 } from '@/lib/starterArtists'
 import { useDebounced } from '@/lib/useDebounced'
 import { cn } from '@/lib/utils'
+
+/** The name with what tells same-named artists apart. */
+function labelOf({ name, disambiguation }: StarterArtist): string {
+  return disambiguation ? `${name} (${disambiguation})` : (name ?? '')
+}
 
 /**
  * The artists the new member follows from the start: picked by search, or pasted as links or IDs.
@@ -30,6 +35,7 @@ export function StarterArtistsPicker({
 }) {
   const { t } = useTranslation('admin')
   const id = useId()
+  const searchField = useRef<HTMLInputElement>(null)
   const hintId = `${id}-hint`
   const problemId = `${id}-problem`
   const { artists, invalid, ok } = readStarterDraft(value)
@@ -42,6 +48,7 @@ export function StarterArtistsPicker({
       </legend>
       <p className="-mt-1 text-sm text-text-3">{t('invitations.dialog.artistsHint')}</p>
       <ArtistSearch
+        inputRef={searchField}
         taken={new Set(artists.map((a) => a.id))}
         onPick={(artist) => onChange({ ...value, picked: [...value.picked, artist] })}
       />
@@ -51,13 +58,20 @@ export function StarterArtistsPicker({
             <li key={artist.id}>
               <button
                 type="button"
-                aria-label={t('invitations.dialog.artistRemove', { name: artist.name })}
-                onClick={() =>
+                aria-label={t('invitations.dialog.artistRemove', { name: labelOf(artist) })}
+                onClick={() => {
                   onChange({ ...value, picked: value.picked.filter((a) => a.id !== artist.id) })
-                }
+                  // The button goes away with the artist.
+                  searchField.current?.focus()
+                }}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-line bg-night-1 px-3 py-1 text-left text-sm text-text transition-colors hover:border-text-3 max-lg:min-h-11"
               >
-                {artist.name}
+                <span>
+                  {artist.name}
+                  {artist.disambiguation && (
+                    <span className="ml-1.5 text-text-3">{artist.disambiguation}</span>
+                  )}
+                </span>
                 <XIcon aria-hidden className="size-3.5 shrink-0 text-text-3" />
               </button>
             </li>
@@ -121,9 +135,11 @@ export function StarterArtistsPicker({
 
 /** Search the music catalog's artists as the admin types; a hit adds itself. */
 function ArtistSearch({
+  inputRef,
   taken,
   onPick,
 }: {
+  inputRef: Ref<HTMLInputElement>
   taken: ReadonlySet<string>
   onPick: (artist: StarterArtist) => void
 }) {
@@ -137,6 +153,7 @@ function ArtistSearch({
   return (
     <div className="flex flex-col gap-1.5">
       <FormField
+        ref={inputRef}
         label={t('invitations.dialog.artistSearch')}
         type="search"
         value={text}
@@ -163,7 +180,11 @@ function ArtistSearch({
       {hits.length > 0 && (
         <ul className="flex max-h-60 flex-col divide-y divide-line overflow-y-auto rounded-card border border-line">
           {hits.map((hit) => {
-            const label = hit.disambiguation ? `${hit.name} (${hit.disambiguation})` : hit.name
+            const artist = {
+              id: hit.id,
+              name: hit.name,
+              disambiguation: hit.disambiguation ?? undefined,
+            }
             const added = taken.has(hit.id)
             return (
               <li key={hit.id}>
@@ -171,11 +192,11 @@ function ArtistSearch({
                   type="button"
                   aria-label={t(
                     added ? 'invitations.dialog.artistAdded' : 'invitations.dialog.artistAdd',
-                    { name: label },
+                    { name: labelOf(artist) },
                   )}
                   aria-disabled={added || undefined}
                   onClick={() => {
-                    if (!added) onPick({ id: hit.id, name: hit.name })
+                    if (!added) onPick(artist)
                   }}
                   className="flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-night-1 focus-visible:-outline-offset-2 aria-disabled:cursor-default aria-disabled:opacity-60 max-lg:min-h-11"
                 >

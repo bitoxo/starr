@@ -5,6 +5,8 @@ export const MAX_STARTER_ARTISTS = 100
 export interface StarterArtist {
   id: string
   name?: string
+  /** Tells same-named artists apart in the dialog; not sent. */
+  disambiguation?: string
 }
 
 const MBID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'

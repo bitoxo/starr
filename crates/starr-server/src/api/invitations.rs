@@ -526,6 +526,13 @@ pub async fn accept_invitation(
             return Err(ApiError::Conflict("invitation.used"));
         }
     };
+    // The invitation is used now, so its follows get this one chance: a task
+    // of their own stores them even if the browser goes away meanwhile.
+    let artists = invitation.preset_artists;
+    let follows = tokio::spawn({
+        let state = state.clone();
+        async move { super::follows::follow_starter_artists(&state, member_id, &artists).await }
+    });
     common::token_attempt_succeeded(&state, attempt).await?;
     // The member exists and the invitation is used: a failure here must
     // not stop the sign-in; the member keeps English and can change it.
@@ -548,8 +555,10 @@ pub async fn accept_invitation(
     // creation is generation 0.
     super::my_services::offer_after_set(&state, member_id, 0, &password).await;
     drop(password);
-    let followed =
-        super::follows::follow_starter_artists(&state, member_id, &invitation.preset_artists).await;
+    let followed = follows.await.unwrap_or_else(|err| {
+        tracing::error!(error = %err, "storing the invitation's follows stopped early");
+        0
+    });
     let subject = Subject {
         kind: SubjectKind::Member,
         id: member_id,

@@ -304,7 +304,7 @@ function CreateInvitationDialog({
             serviceId: Number(serviceId),
             remoteId,
           })),
-          artists,
+          artists: artists.map(({ id, name }) => ({ id, name })),
         }),
       )
       .catch(() => null)

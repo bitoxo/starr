@@ -431,7 +431,8 @@ pub(crate) async fn follow_artist(
 /// Follow the artists an invitation carried for the member it just
 /// created, like follows made by hand: same cutoff, no catalog read, read
 /// and checked in the background (each job enqueued once, for all). Stored
-/// also while music is not ready: the jobs wait until it is. Returns how
+/// also while music is not ready: `follows.check` skips them then and looks
+/// again a day later, from the same cutoff. Returns how
 /// many are followed; the caller's audit entry counts them, none is named.
 /// Runs after the member was committed, so a failure is logged, not
 /// returned, and leaves out only the artist it hit.
@@ -491,7 +492,14 @@ async fn follow_starter_artist(
             state.clock.now(),
         )
         .await?;
-    to_record(state, &title, created).await
+    // The follow is stored: not knowing whether there is something to
+    // record is no reason to call it failed (the job finds nothing to do).
+    Ok(to_record(state, &title, created)
+        .await
+        .unwrap_or_else(|err| {
+            tracing::warn!(code = err.code(), "recording a new follow to be safe");
+            true
+        }))
 }
 
 /// Follow artist `title`, recorded already, for the session's member
