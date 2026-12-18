@@ -312,6 +312,12 @@
     "albumsRequested_other": "{{count}} albums requested",
     "requestAlbums_one": "Request {{count}} album",
     "requestAlbums_other": "Request {{count}} albums",
+    "selectGroup": "{{action}}: {{group}}",
+    "confirmMany": {
+      "title_one": "Request {{count}} album?",
+      "title_other": "Request {{count}} albums?",
+      "description": "Your selection from {{artist}}, in one request."
+    },
     "chooseHint": "Tick the albums you want; Starr gets exactly those.",
     "select": "Choose {{title}}",
     "thisAlbum": "this album",

@@ -40,6 +40,7 @@ import {
   SelectionBar,
 } from '@/components/detail/parts'
 import { QuotaNote } from '@/components/Allowance'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Tracklist } from '@/components/Tracklist'
 import { CoverFallback } from '@/components/CoverFallback'
 import { Cover } from '@/components/Poster'
@@ -52,7 +53,13 @@ import { formatDay, formatNumber, formatRegion, formatSeconds } from '@/lib/form
 import { useJourneyTitle } from '@/lib/journey'
 import { focusElement } from '@/lib/returnFocus'
 import { coverLift } from '@/lib/motion'
-import { activeYears, type DiscographyOrder, discographyGroups, labelTypeKey } from '@/lib/music'
+import {
+  activeYears,
+  type DiscographyOrder,
+  discographyGroups,
+  labelTypeKey,
+  toggleGroup,
+} from '@/lib/music'
 import { cardState, unitsState } from '@/lib/states'
 import { sampleCoverTint } from '@/lib/tint'
 import { useTitleSheet } from '@/lib/useTitleSheet'
@@ -399,6 +406,9 @@ function AlbumView({ album }: { album: AlbumDetails }) {
   )
 }
 
+/** From this many albums on, a request is confirmed first. */
+const CONFIRM_FROM = 20
+
 /**
  * An artist: round monogram, discography with state, album requests, the follow button (A7). The
  * default view comes first; "Show all" loads the whole discography only when pressed.
@@ -445,6 +455,9 @@ function ArtistView({
   const errorMessage = useApiErrorMessage()
   const card = useRef<HTMLElement>(null)
   const [tab, setTab] = useState('discography')
+  const [confirming, setConfirming] = useState(false)
+  /** Where focus goes once a confirmed request is sent. */
+  const selectionBar = useRef<HTMLElement>(null)
   const discographyId = useId()
   // Until the whole discography is there, the default view stays.
   const artist = full.data ?? defaultView
@@ -520,6 +533,13 @@ function ArtistView({
       },
     )
 
+  const quotaNote = (
+    <QuotaNote
+      category="music"
+      units={artist.albums.filter((a) => selected.has(a.id) && a.status !== 'requested').length}
+      joined={artist.albums.filter((a) => selected.has(a.id) && a.status === 'requested').length}
+    />
+  )
   const cardNote = deezerNote ?? (!artist.requestable ? t('music.notRequestable') : null)
 
   return (
@@ -622,44 +642,49 @@ function ArtistView({
                       {t('music.noReleases')}
                     </p>
                   )}
-                  {groups.map(([group, items]) => (
-                    <div key={group} className="flex flex-col gap-3">
-                      <h4 className="text-sm font-medium text-text-2">
-                        {t(`music.groups.${group}`)}
-                      </h4>
-                      <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-4">
-                        {items.map((album) => (
-                          <li key={album.id}>
-                            <AlbumTile
-                              album={album}
-                              showListens={order === 'played'}
-                              selected={choosable(album) ? selected.has(album.id) : null}
-                              onSelect={(on) => toggle(album.id, on)}
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
+                  {groups.map(([group, items]) => {
+                    const open = items.filter(choosable).map((a) => a.id)
+                    const selectAll = open.every((albumId) => selected.has(albumId))
+                      ? t('title.selectNone')
+                      : t('title.selectAll')
+                    return (
+                      <div key={group} className="flex flex-col gap-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <h4 className="text-sm font-medium text-text-2">
+                            {t(`music.groups.${group}`)}
+                          </h4>
+                          {open.length > 1 && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={t('music.selectGroup', {
+                                action: selectAll,
+                                group: t(`music.groups.${group}`),
+                              })}
+                              onClick={() => setPicked([...toggleGroup(open, selected)])}
+                            >
+                              {selectAll}
+                            </Button>
+                          )}
+                        </div>
+                        <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-4">
+                          {items.map((album) => (
+                            <li key={album.id}>
+                              <AlbumTile
+                                album={album}
+                                showListens={order === 'played'}
+                                selected={choosable(album) ? selected.has(album.id) : null}
+                                onSelect={(on) => toggle(album.id, on)}
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )
+                  })}
                   {artist.requestable && !stored && (
                     <SelectionBar
-                      quota={
-                        anyChoosable && (
-                          <QuotaNote
-                            category="music"
-                            units={
-                              artist.albums.filter(
-                                (a) => selected.has(a.id) && a.status !== 'requested',
-                              ).length
-                            }
-                            joined={
-                              artist.albums.filter(
-                                (a) => selected.has(a.id) && a.status === 'requested',
-                              ).length
-                            }
-                          />
-                        )
-                      }
+                      quota={anyChoosable && quotaNote}
                       action={
                         selected.size > 0 && (
                           <Button
@@ -668,11 +693,16 @@ function ArtistView({
                             aria-disabled={create.isPending || undefined}
                             onClick={(event) => {
                               if (create.isPending) return
-                              submit(
-                                event.currentTarget === document.activeElement
-                                  ? event.currentTarget.closest<HTMLElement>('[data-selection-bar]')
-                                  : null,
-                              )
+                              const button = event.currentTarget
+                              const bar = button.closest<HTMLElement>('[data-selection-bar]')
+                              if (selected.size >= CONFIRM_FROM) {
+                                // Safari doesn't focus a clicked button: the dialog gives focus back.
+                                button.focus({ preventScroll: true })
+                                selectionBar.current = bar
+                                setConfirming(true)
+                                return
+                              }
+                              submit(button === document.activeElement ? bar : null)
                             }}
                           >
                             {t('music.requestAlbums', { count: selected.size })}
@@ -720,6 +750,21 @@ function ArtistView({
           ]}
         />
       </DetailBody>
+      <ConfirmDialog
+        // A refetch may take the last chosen album away: nothing left to confirm.
+        open={confirming && selected.size > 0}
+        onOpenChange={setConfirming}
+        tone="primary"
+        title={t('music.confirmMany.title', { count: selected.size })}
+        description={t('music.confirmMany.description', { artist: artist.name })}
+        confirmLabel={t('music.requestAlbums', { count: selected.size })}
+        onConfirm={() => {
+          setConfirming(false)
+          submit(selectionBar.current)
+        }}
+      >
+        {quotaNote}
+      </ConfirmDialog>
     </article>
   )
 }
