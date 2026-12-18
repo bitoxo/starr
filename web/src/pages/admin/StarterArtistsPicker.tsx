@@ -92,17 +92,19 @@ export function StarterArtistsPicker({
           autoCapitalize="none"
           autoComplete="off"
           aria-invalid={ok ? undefined : true}
-          aria-describedby={ok ? hintId : `${hintId} ${problemId}`}
+          aria-describedby={ok ? hintId : problemId}
           className={cn(
             'w-full min-w-0 resize-y rounded-control border border-line bg-night-0 px-3 py-2 text-base text-text transition-colors outline-hidden',
             'hover:border-text-3 focus-visible:border-polaris focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-0 focus-visible:outline-polaris/40',
-            'aria-invalid:border-bad',
+            // Focused by a refused submit: the message below comes into view with it.
+            'scroll-mb-28 aria-invalid:border-bad',
           )}
         />
-        <p id={hintId} className="text-sm text-text-3">
-          {t('invitations.dialog.artistPasteHint')}
-        </p>
-        {!ok && (
+        {ok ? (
+          <p id={hintId} className="text-sm text-text-3">
+            {t('invitations.dialog.artistPasteHint')}
+          </p>
+        ) : (
           <div id={problemId} className="flex flex-col gap-1 text-sm text-bad">
             {invalid.length > 0 && (
               <p className="break-words whitespace-pre-line">
