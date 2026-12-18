@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 import { createBrowserRouter, Navigate, Outlet, type RouteObject } from 'react-router'
 
-import { GuestOnly, RequireRole } from '@/auth/guards'
+import { GuestOnly, RequireRole, TokenLink } from '@/auth/guards'
 import { AppShell } from '@/components/AppShell'
 import { LegacyRedirect } from '@/components/shell/LegacyRedirect'
 import { BootSkeleton } from '@/components/shell/ShellSkeleton'
@@ -59,8 +59,13 @@ export const routes: RouteObject[] = [
         ],
       },
       // Token links work regardless of the current session.
-      { path: '/invite/:token', lazy: named(passwords, (m) => m.AcceptInvitePage) },
-      { path: '/set-password/:token', lazy: named(passwords, (m) => m.SetPasswordPage) },
+      {
+        element: <TokenLink />,
+        children: [
+          { path: '/invite/:token', lazy: named(passwords, (m) => m.AcceptInvitePage) },
+          { path: '/set-password/:token', lazy: named(passwords, (m) => m.SetPasswordPage) },
+        ],
+      },
       {
         element: <RequireRole role="member" />,
         children: [
