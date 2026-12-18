@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Added
+- An invitation can carry artists to follow, for people who come from another music app: in the invitation dialog, search for artists or paste MusicBrainz artist links or IDs, one per line (up to 100 artists, only with music; lines that name no artist are listed until you fix them). The invited person reads how many artists they will follow, and follows them as soon as they accept, without a click. These are ordinary follows: releases from the last 30 days and everything new are requested in the member's name with their request mode and quota, and the member can end each one. API: `POST /api/v1/invitations` takes `artists`, invitations and their public preview gain `presetArtistCount`, and admins can search artists with `GET /api/v1/catalog/artists`. One additive database migration (`invitation_preset_artists`).
+
 ## 0.12.0 — 2026-12-14 · Following that takes care of it
 
 Following an artist now covers what is new: a new follow also requests the artist's releases from the last 30 days, and "New from your artists" shows the same 30 days, so members don't see request buttons for what they follow. After updating, artists followed before 0.11 are read in the background so that lane fills within minutes. Top albums now honour your music release types and leave out albums Deezer gives no genre (mostly audio dramas and audiobooks). Follows that exist at the update keep their cutoff: nothing is requested retroactively. One additive database migration (`artist_release_read`).

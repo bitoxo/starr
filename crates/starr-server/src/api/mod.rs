@@ -187,6 +187,7 @@ fn catalog_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(catalog::catalog_reference))
         .routes(routes!(catalog::catalog_providers))
         .routes(routes!(catalog::catalog_preview))
+        .routes(routes!(catalog::search_artists))
         .routes(routes!(
             catalog::get_content_language,
             catalog::set_content_language

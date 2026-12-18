@@ -36,20 +36,11 @@ import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/format'
 import { draftSetting, quotaDraft, sameSetting } from '@/lib/quota'
+import { useDebounced } from '@/lib/useDebounced'
 import { cn } from '@/lib/utils'
 
 type CatalogRole = CategorySettings['catalogs'][number]
 type SourceRole = NonNullable<CategorySettings['source']>
-
-/** `value` once it stopped changing for `ms`. */
-function useDebounced<T>(value: T, ms: number): T {
-  const [settled, setSettled] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms)
-    return () => clearTimeout(timer)
-  }, [value, ms])
-  return settled
-}
 
 const EMPTY: Relevance = {
   originalLanguages: [],

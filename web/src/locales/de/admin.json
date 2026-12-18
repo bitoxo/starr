@@ -83,9 +83,28 @@
       "done": "Fertig",
       "accounts": "Bestehende Konten",
       "accountsHint": "Hat diese Person schon ein Konto auf einem Medienserver, gib es an: Beim Annehmen wird es verknüpft und behält sein Passwort. Anderswo legt Starr ein neues Konto an.",
-      "accountNone": "Keins – neues Konto anlegen"
+      "accountNone": "Keins – neues Konto anlegen",
+      "artists": "Künstler, denen das Mitglied gleich folgt",
+      "artistsHint": "Optional, für alle, die ihre Künstler aus einer anderen Musik-App mitbringen. Mit dem Annehmen der Einladung folgt das Mitglied ihnen; ihre Veröffentlichungen der letzten 30 Tage und alles Neue werden wie jede andere Anfrage angefragt. Das Mitglied kann das für jeden Künstler einzeln beenden.",
+      "artistSearch": "Künstler suchen",
+      "artistSearching": "Suche läuft\u00a0…",
+      "artistNoHits": "Keine Künstler gefunden.",
+      "artistAdd": "{{name}} hinzufügen",
+      "artistAdded": "{{name}} ist schon hinzugefügt",
+      "artistAddedShort": "Hinzugefügt",
+      "artistRemove": "{{name}} entfernen",
+      "artistPaste": "Künstler-Links oder -IDs",
+      "artistPasteHint": "Künstlerseiten oder IDs von MusicBrainz, eine pro Zeile. Die Namen liest Starr nach dem Annehmen der Einladung.",
+      "artistsInvalid_one": "Kein Künstler-Link und keine ID, korrigiere oder entferne diese Zeile:",
+      "artistsInvalid_other": "Kein Künstler-Link und keine ID, korrigiere oder entferne diese {{count}} Zeilen:",
+      "artistsTooMany_one": "{{count}} Künstler: Eine Einladung kann höchstens {{max}} enthalten.",
+      "artistsTooMany_other": "{{count}} Künstler: Eine Einladung kann höchstens {{max}} enthalten.",
+      "artistsCount_one": "{{count}} von höchstens {{max}} Künstlern",
+      "artistsCount_other": "{{count}} von höchstens {{max}} Künstlern"
     },
-    "namesAccounts": "behält {{names}}"
+    "namesAccounts": "behält {{names}}",
+    "followsArtists_one": "folgt {{count}} Künstler",
+    "followsArtists_other": "folgt {{count}} Künstlern"
   },
   "services": {
     "title": "Dienste",

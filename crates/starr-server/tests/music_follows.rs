@@ -1959,3 +1959,252 @@ async fn a_first_check_while_the_catalog_is_down_is_tried_again_by_the_next_run(
         .unwrap();
     assert!(checked.is_some(), "checked now");
 }
+
+// --------------------------------------------- starter follows (invitations)
+
+/// An artist `MusicBrainz` (the fake) does not know.
+const UNKNOWN_ARTIST: &str = "0f0e0d0c-0b0a-4908-8706-050403020100";
+
+fn music_auto() -> Value {
+    json!([{ "category": "music", "enabled": true, "requestMode": "auto" }])
+}
+
+/// Create an invitation for "kim" with `artists`; its token.
+async fn invite_with(s: &Setup, artists: Value) -> String {
+    let res =
+        s.m.admin(post(
+            "/api/v1/invitations",
+            json!({ "username": "kim", "entitlements": music_auto(), "artists": artists }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let url = res.body["link"]["url"].as_str().unwrap();
+    url.rsplit('/').next().unwrap().to_owned()
+}
+
+async fn accept(s: &Setup, token: &str) -> TestResponse {
+    post(
+        &format!("/api/v1/invitations/{token}/accept"),
+        json!({ "email": "kim@example.org", "password": "a long enough password" }),
+    )
+    .send(&s.m.env.app)
+    .await
+}
+
+async fn queued(s: &Setup, kind: &str) -> i64 {
+    let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM job WHERE kind = ?")
+        .bind(kind)
+        .fetch_one(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    n
+}
+
+/// Accepting an invitation with artists follows them in the new member's
+/// name like a follow made by hand: same cutoff, recent albums asked for
+/// at once in the member's mode, each ended by the member. An MBID the
+/// catalog does not know breaks nothing, and nothing happens twice.
+#[tokio::test]
+async fn accepting_an_invitation_follows_its_artists() {
+    let s = setup_at_wall_clock().await;
+    s.discography(&[
+        album_on(OK_COMPUTER, "Forty days", &days_ago(40)),
+        album_on(MOON_SHAPED_POOL, "Twenty days", &days_ago(20)),
+    ])
+    .await;
+    // Duplicates collapse, whatever their case.
+    let token = invite_with(
+        &s,
+        json!([
+            { "id": RADIOHEAD, "name": "Radiohead" },
+            { "id": UNKNOWN_ARTIST },
+            { "id": RADIOHEAD.to_uppercase() },
+        ]),
+    )
+    .await;
+    let list = s.m.admin(get("/api/v1/invitations")).await;
+    assert_eq!(list.body[0]["presetArtistCount"], 2, "{}", list.raw);
+    let preview = get(&format!("/api/v1/invitations/{token}"))
+        .send(&s.m.env.app)
+        .await;
+    assert_eq!(preview.body["presetArtistCount"], 2, "{}", preview.raw);
+
+    let before = s.musicbrainz_requests().await;
+    let res = accept(&s, &token).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(s.musicbrainz_requests().await, before, "no catalog read");
+    assert_eq!(queued(&s, "follows.record").await, 1);
+    assert_eq!(queued(&s, "follows.check").await, 1);
+    let kim = Member {
+        id: res.body["id"].as_i64().unwrap_or_default(),
+        cookie: res.session_cookie().unwrap(),
+    };
+    let follows = s.follows(&kim).await;
+    assert_eq!(follows.as_array().unwrap().len(), 2, "{follows}");
+    for follow in follows.as_array().unwrap() {
+        assert_eq!(follow["kind"], "artist");
+        assert_eq!(follow["knownThrough"], artist_cutoff(&s).as_str());
+    }
+
+    s.m.env.drain().await;
+    let asked = s.requests(&kim).await;
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(album_ids(&asked[0]), [MOON_SHAPED_POOL]);
+    assert_eq!(asked[0]["follow"], true);
+
+    // Single use: nothing is followed twice.
+    assert_eq!(accept(&s, &token).await.code(), "invitation.used");
+    assert_eq!(s.follows(&kim).await.as_array().unwrap().len(), 2);
+
+    // Ordinary follows: the member ends them.
+    let id = s.follows(&kim).await[0]["id"].as_i64().unwrap();
+    let res = s
+        .as_member(&kim, delete(&format!("/api/v1/follows/{id}")))
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+
+    // The audit log counts the artists and never names them.
+    let audit: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT action, target, details FROM audit_log WHERE action LIKE 'invitation.%' OR action = 'follow.create'",
+    )
+    .fetch_all(s.m.env.app.state.db.pool())
+    .await
+    .unwrap();
+    let text = format!("{audit:?}");
+    assert!(
+        !text.contains("Radiohead") && !text.contains(RADIOHEAD),
+        "{text}"
+    );
+    for (action, _, details) in &audit {
+        let details: Value = serde_json::from_str(details.as_deref().unwrap()).unwrap();
+        let key = match action.as_str() {
+            "invitation.created" => "artists",
+            _ => "artistsFollowed",
+        };
+        assert_eq!(details[key], 2, "{action}: {details}");
+    }
+    assert_eq!(audit.len(), 2, "{text}");
+}
+
+/// Music switched off between invitation and acceptance: the follows are
+/// stored all the same and ask for music once it is back.
+#[tokio::test]
+async fn starter_follows_survive_music_not_being_ready() {
+    let s = setup_at_wall_clock().await;
+    s.discography(&[album_on(MOON_SHAPED_POOL, "Twenty days", &days_ago(20))])
+        .await;
+    let token = invite_with(&s, json!([{ "id": RADIOHEAD }])).await;
+    let switch = |on: bool| {
+        s.m.admin(common::services::patch(
+            "/api/v1/categories/music",
+            json!({ "enabled": on }),
+        ))
+    };
+    assert_eq!(switch(false).await.status, StatusCode::OK);
+    let res = accept(&s, &token).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let kim = Member {
+        id: 0,
+        cookie: res.session_cookie().unwrap(),
+    };
+    s.m.env.drain().await;
+    assert_eq!(s.follows(&kim).await.as_array().unwrap().len(), 1);
+    assert_eq!(s.requests(&kim).await, Vec::<Value>::new());
+
+    // Skipped while music was off, so due again a day later.
+    assert_eq!(switch(true).await.status, StatusCode::OK);
+    s.a_day_later().await;
+    s.check().await;
+    assert_eq!(s.requests(&kim).await.len(), 1);
+}
+
+/// Follows that cannot be stored never block the new member's sign-in.
+#[tokio::test]
+async fn a_failure_to_store_starter_follows_does_not_block_acceptance() {
+    let s = setup().await;
+    let token = invite_with(&s, json!([{ "id": RADIOHEAD }])).await;
+    sqlx::query(
+        "CREATE TRIGGER no_follows BEFORE INSERT ON follow BEGIN SELECT raise(ABORT, 'no'); END",
+    )
+    .execute(s.m.env.app.state.db.pool())
+    .await
+    .unwrap();
+    let res = accept(&s, &token).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let kim = Member {
+        id: 0,
+        cookie: res.session_cookie().unwrap(),
+    };
+    assert_eq!(s.follows(&kim).await, json!([]));
+}
+
+#[tokio::test]
+async fn an_invitation_with_artists_needs_music_and_valid_ids() {
+    let s = setup().await;
+    let many: Vec<Value> = (0..101)
+        .map(|n| json!({ "id": format!("00000000-0000-4000-8000-{n:012}") }))
+        .collect();
+    let one = json!([{ "id": RADIOHEAD }]);
+    let movies = json!([{ "category": "movies", "enabled": true, "requestMode": "auto" }]);
+    let music_off = json!([{ "category": "music", "enabled": false, "requestMode": "auto" }]);
+    for (entitlements, artists, code) in [
+        (movies, one.clone(), "invitations.artists_not_entitled"),
+        (music_off, one, "invitations.artists_not_entitled"),
+        (
+            music_auto(),
+            json!([{ "id": RADIOHEAD }, { "id": "radiohead" }]),
+            "invitations.artists_invalid",
+        ),
+        (music_auto(), json!(many), "invitations.artists_too_many"),
+    ] {
+        let res =
+            s.m.admin(post(
+                "/api/v1/invitations",
+                json!({ "entitlements": entitlements, "artists": artists }),
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
+        assert_eq!(res.code(), code, "{}", res.raw);
+    }
+    // The cap counts artists, not lines.
+    let mut repeated = many[..100].to_vec();
+    repeated.push(many[0].clone());
+    let res =
+        s.m.admin(post(
+            "/api/v1/invitations",
+            json!({ "entitlements": music_auto(), "artists": repeated }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["invitation"]["presetArtistCount"], 100);
+}
+
+/// Admins search artists to pick for an invitation; members cannot use it.
+#[tokio::test]
+async fn admins_search_artists_by_name() {
+    let s = setup().await;
+    let path = "/api/v1/catalog/artists?query=radiohead";
+    let res = s.m.admin(get(path)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body[0]["id"], RADIOHEAD, "{}", res.raw);
+    assert_eq!(res.body[0]["name"], "Radiohead");
+    assert!(res.body[0]["disambiguation"].is_null(), "{}", res.raw);
+    assert_eq!(res.body[1]["disambiguation"], "US tribute act");
+    let blank = s.m.admin(get("/api/v1/catalog/artists?query=%20")).await;
+    assert_eq!(blank.body, json!([]));
+    let long = format!("/api/v1/catalog/artists?query={}", "a".repeat(201));
+    assert_eq!(
+        s.m.admin(get(&long)).await.code(),
+        "validation.search_query"
+    );
+    let res = s.as_member(&s.m.mia, get(path)).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.raw);
+
+    sqlx::query("DELETE FROM service_instance WHERE adapter_type = 'musicbrainz'")
+        .execute(s.m.env.app.state.db.pool())
+        .await
+        .unwrap();
+    let res = s.m.admin(get(path)).await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.code(), "catalog.no_artist_search");
+}

@@ -253,7 +253,9 @@
       "credentials_invalid_admin": "The catalog rejected its token or key. Re-enter it under Services.",
       "not_a_catalog": "This can't be loaded right now. Try again in a moment.",
       "not_a_catalog_admin": "This service is not a catalog.",
-      "not_found": "This title can't be found."
+      "not_found": "This title can't be found.",
+      "no_artist_search": "Artists can't be searched right now.",
+      "no_artist_search_admin": "Searching artists needs a MusicBrainz service. Add one under Services; you can still paste links or IDs."
     },
     "sources": {
       "not_a_source": "This service is not a source."
@@ -337,7 +339,10 @@
     },
     "invitations": {
       "accounts_duplicate_service": "Name at most one account per server.",
-      "accounts_not_entitled": "This invitation gives no category that server serves; the named account would be disabled. Add the category or leave the account out."
+      "accounts_not_entitled": "This invitation gives no category that server serves; the named account would be disabled. Add the category or leave the account out.",
+      "artists_not_entitled": "Artists to follow need an invitation with music. Switch music on or leave the artists out.",
+      "artists_invalid": "One of the artists isn't a valid link or ID.",
+      "artists_too_many": "An invitation can carry at most 100 artists."
     }
   },
   "backToAdmin": {

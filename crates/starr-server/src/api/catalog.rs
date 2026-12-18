@@ -16,11 +16,12 @@ use serde::{Deserialize, Serialize};
 use starr_core::adapters::AdapterError;
 use starr_core::catalog::{
     CONTENT_LANGUAGES, Catalog, CatalogConfiguration, CatalogEntry, ListKind, ListQuery, MediaKind,
-    ReleaseType, Relevance, SecondaryType, content_language,
+    ReleaseType, Relevance, SearchQuery, SecondaryType, content_language,
 };
 use starr_worker::catalog::{AnyCatalog, CatalogOpenError};
 use utoipa::{IntoParams, ToSchema};
 
+use super::discover::SEARCH_MAX_CHARS;
 use super::error::{ApiError, ErrorBody};
 use crate::AppState;
 use crate::auth::AdminSession;
@@ -654,6 +655,78 @@ pub async fn catalog_preview(
         .map_err(|e| adapter_error(&e))?;
     Ok(Json(
         page.items.into_iter().filter_map(PreviewItem::of).collect(),
+    ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ArtistSearchQuery {
+    /// Search text, at most 200 characters.
+    query: String,
+}
+
+/// An artist found by name.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistHit {
+    /// The artist's MBID.
+    id: String,
+    name: String,
+    /// The short words that tell same-named artists apart.
+    disambiguation: Option<String>,
+}
+
+/// Search artists by name, to pick them for an invitation: always from
+/// the `MusicBrainz` service, whatever the music catalogs, because a follow
+/// needs the MBID. The first page only.
+#[utoipa::path(get, path = "/api/v1/catalog/artists", tag = "catalog",
+    params(ArtistSearchQuery),
+    responses(
+        (status = 200, body = Vec<ArtistHit>, description = "Best match first; empty for blank text"),
+        (status = 409, body = ErrorBody, description = "`catalog.no_artist_search` (no MusicBrainz service)"),
+        (status = 422, body = ErrorBody, description = "`validation.search_query`"),
+        (status = 503, body = ErrorBody, description = "`catalog.unavailable`"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn search_artists(
+    _admin: AdminSession,
+    State(state): State<AppState>,
+    Query(params): Query<ArtistSearchQuery>,
+) -> Result<Json<Vec<ArtistHit>>, ApiError> {
+    let text = params.query.trim();
+    if text.chars().count() > SEARCH_MAX_CHARS {
+        return Err(ApiError::Validation("validation.search_query"));
+    }
+    let service = state
+        .catalog
+        .musicbrainz_lookups(&state.db)
+        .await
+        .map_err(|err| match err {
+            CatalogOpenError::NoMusicBrainz => ApiError::Conflict("catalog.no_artist_search"),
+            other => open_error(None, other),
+        })?;
+    let found = service
+        .catalog
+        .search(&SearchQuery {
+            text,
+            kinds: &[MediaKind::Artist],
+            page: 1,
+            language: state.db.content_language().await?.code,
+        })
+        .await
+        .map_err(|e| adapter_error(&e))?;
+    Ok(Json(
+        found
+            .items
+            .into_iter()
+            .map(|e| ArtistHit {
+                id: e.item.id,
+                name: e.title,
+                disambiguation: Some(e.overview).filter(|text| !text.is_empty()),
+            })
+            .collect(),
     ))
 }
 

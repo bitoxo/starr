@@ -17,6 +17,9 @@
 //! the hour. A label follow requests at most the music
 //! category's weekly cap of albums; the rest show on the follow
 //! (`cappedAlbums`).
+//!
+//! An invitation can carry artists: accepting it follows them for the new
+//! member the same way ([`follow_starter_artists`]).
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -31,6 +34,7 @@ use starr_core::jobs::{JobKind, Trigger};
 use starr_core::members::Category;
 use starr_db::catalog::{CatalogItem, ItemKind};
 use starr_db::follows::{Cutoff, FollowRecord};
+use starr_db::invitations::PresetArtist;
 use starr_db::jobs::NewJob;
 use utoipa::ToSchema;
 
@@ -245,10 +249,8 @@ pub async fn create_follow(
     let (follow, created) = if matches!(kind, MediaKind::Artist | MediaKind::Label) {
         let title = music_title(&state, &title_ref, body.name.as_deref()).await?;
         let followed = follow_artist(&state, &session, &title).await?;
-        if title.metadata_fetched_at.is_none() {
+        if to_record(&state, &title, followed.1).await? {
             enqueue_record(&state).await?;
-        } else if followed.1 {
-            keep_recent_albums(&state, &title).await?;
         }
         if followed.1 && kind == MediaKind::Artist {
             enqueue_check(&state).await?;
@@ -285,38 +287,55 @@ async fn music_title(
     name: Option<&str>,
 ) -> Result<CatalogItem, ApiError> {
     let key = natural_key(title).ok_or(ApiError::NotFound("catalog.not_found"))?;
-    // Printable text only: no control or bidi override characters.
-    let name: String = name
-        .unwrap_or_default()
-        .chars()
-        .filter(|c| {
-            !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        })
-        .collect();
-    let name = name.trim();
-    let name = if name.is_empty() {
-        title.id.clone()
-    } else {
-        name.chars().take(NAME_MAX_CHARS).collect()
-    };
+    let name = name
+        .and_then(printable_name)
+        .unwrap_or_else(|| title.id.clone());
     Ok(state
         .db
         .ensure_catalog_item(title.kind, &key, &name, state.clock.now())
         .await?)
 }
 
-/// Artist `title`, known to Starr, was just followed: unless someone
-/// else follows it (their check or recording keeps its recent albums
-/// already), enqueue `follows.record` to keep them for "New from your
-/// artists" before the follow's first check. No catalog read here.
+/// A client's name for an artist or label as Starr keeps it: printable
+/// text only (no control or bidi override characters), at most
+/// [`NAME_MAX_CHARS`]; `None` when nothing is left.
+pub(crate) fn printable_name(name: &str) -> Option<String> {
+    let name: String = name
+        .chars()
+        .filter(|c| {
+            !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        .collect();
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.chars().take(NAME_MAX_CHARS).collect())
+}
+
+/// Whether `follows.record` has something to do for `title`, followed just
+/// now (`created`: anew): it was never read, or its recent albums are to be
+/// kept ([`recent_albums_wanted`]).
+async fn to_record(state: &AppState, title: &CatalogItem, created: bool) -> Result<bool, ApiError> {
+    Ok(title.metadata_fetched_at.is_none()
+        || (created && recent_albums_wanted(state, title).await?))
+}
+
+/// Whether artist `title`, known to Starr and just followed, needs its
+/// recent albums kept for "New from your artists" before the follow's
+/// first check: unless someone else follows it (their check or recording
+/// keeps them already).
+async fn recent_albums_wanted(state: &AppState, title: &CatalogItem) -> Result<bool, ApiError> {
+    Ok(title.kind == ItemKind::Artist
+        && title.metadata.is_some()
+        && state.db.active_follows_of(title.id).await? == 1)
+}
+
+/// Artist `title` was just followed: enqueue `follows.record` if its
+/// recent albums are to be kept ([`recent_albums_wanted`]). No catalog
+/// read here.
 pub(crate) async fn keep_recent_albums(
     state: &AppState,
     title: &CatalogItem,
 ) -> Result<(), ApiError> {
-    if title.kind == ItemKind::Artist
-        && title.metadata.is_some()
-        && state.db.active_follows_of(title.id).await? == 1
-    {
+    if recent_albums_wanted(state, title).await? {
         enqueue_record(state).await?;
     }
     Ok(())
@@ -407,6 +426,72 @@ pub(crate) async fn follow_artist(
         artist_cutoff(state)
     };
     follow_title(state, session, title, Category::Music, cutoff).await
+}
+
+/// Follow the artists an invitation carried for the member it just
+/// created, like follows made by hand: same cutoff, no catalog read, read
+/// and checked in the background (each job enqueued once, for all). Stored
+/// also while music is not ready: the jobs wait until it is. Returns how
+/// many are followed; the caller's audit entry counts them, none is named.
+/// Runs after the member was committed, so a failure is logged, not
+/// returned, and leaves out only the artist it hit.
+pub(crate) async fn follow_starter_artists(
+    state: &AppState,
+    member_id: i64,
+    artists: &[PresetArtist],
+) -> usize {
+    let mut followed = 0;
+    let mut record = false;
+    for artist in artists {
+        match follow_starter_artist(state, member_id, artist).await {
+            Ok(wanted) => {
+                followed += 1;
+                record |= wanted;
+            }
+            Err(err) => tracing::error!(
+                member = member_id,
+                code = err.code(),
+                "an artist of the invitation is not followed"
+            ),
+        }
+    }
+    if record && let Err(err) = enqueue_record(state).await {
+        tracing::warn!(
+            code = err.code(),
+            "followed artists are recorded by the next hourly run"
+        );
+    }
+    if followed > 0
+        && let Err(err) = enqueue_check(state).await
+    {
+        tracing::warn!(
+            code = err.code(),
+            "new follows are checked by the next hourly run"
+        );
+    }
+    followed
+}
+
+/// Store one follow of [`follow_starter_artists`]; whether `follows.record`
+/// has something to do for it.
+async fn follow_starter_artist(
+    state: &AppState,
+    member_id: i64,
+    artist: &PresetArtist,
+) -> Result<bool, ApiError> {
+    let title_ref = title_ref_or_404(MediaKind::Artist, &artist.mbid)?;
+    let title = music_title(state, &title_ref, artist.name.as_deref()).await?;
+    let (_, created) = state
+        .db
+        .follow(
+            member_id,
+            title.id,
+            Category::Music,
+            artist_cutoff(state),
+            state.clock.now(),
+        )
+        .await?;
+    to_record(state, &title, created).await
 }
 
 /// Follow artist `title`, recorded already, for the session's member
