@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import type { DiscographyAlbum, TitleCard } from '@/api/discover'
 
-import { activeYears, discographyGroups, groupOf, labelTypeKey, searchGroups } from './music'
+import {
+  activeYears,
+  discographyGroups,
+  groupOf,
+  labelTypeKey,
+  searchGroups,
+  toggleGroup,
+} from './music'
 
 function album(patch: Partial<DiscographyAlbum>): DiscographyAlbum {
   return {
@@ -74,6 +81,12 @@ describe('music helpers', () => {
       ['ep', ['ep']],
     ])
     expect(discographyGroups(albums, false)).toEqual(discographyGroups(albums, false, 'newest'))
+  })
+
+  it('selects the rest of a group, or none of it once all are chosen, leaving other groups', () => {
+    expect(toggleGroup(['a', 'b'], new Set(['ep']))).toEqual(new Set(['ep', 'a', 'b']))
+    expect(toggleGroup(['a', 'b'], new Set(['ep', 'a']))).toEqual(new Set(['ep', 'a', 'b']))
+    expect(toggleGroup(['a', 'b'], new Set(['ep', 'a', 'b']))).toEqual(new Set(['ep']))
   })
 
   it('splits search results into movies and series, artists, albums, labels, podcasts', () => {

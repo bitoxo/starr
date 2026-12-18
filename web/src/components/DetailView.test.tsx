@@ -15,6 +15,7 @@ import type {
   TitleRef,
 } from '@/api/discover'
 import type { Follow } from '@/api/follows'
+import type { MyQuota } from '@/api/me'
 import { useTitleSheet } from '@/lib/useTitleSheet'
 import { expectFocusNotOnBody } from '@/test/focus'
 import { mockReducedMotion } from '@/test/motion'
@@ -303,6 +304,7 @@ type Routes = {
   mine?: MyRequest[]
   /** The music release types the admin offers (`/api/v1/discover`). */
   releaseTypes?: ReleaseType[]
+  quotas?: MyQuota[]
 }
 
 function serve({
@@ -315,6 +317,7 @@ function serve({
   follows = [],
   mine = [],
   releaseTypes = ['album', 'ep'],
+  quotas = [],
 }: Routes) {
   api.GET.mockImplementation((path: string, init?: { params?: { query?: { all?: boolean } } }) => {
     switch (path) {
@@ -335,6 +338,8 @@ function serve({
             },
           ]),
         )
+      case '/api/v1/me/quotas':
+        return Promise.resolve(ok({ quotas }))
       case '/api/v1/podcasts/{id}':
         return Promise.resolve(ok(podcast))
       case '/api/v1/follows':
@@ -1211,6 +1216,123 @@ describe('DetailView: music', () => {
       within(back).getByRole('checkbox', { name: 'Choose Kid A' }).getAttribute('data-state'),
     ).toBe('checked')
     expect(within(back).getByRole('button', { name: 'Show fewer' })).toBeTruthy()
+  })
+})
+
+describe('DetailView: a whole album list', () => {
+  /** An artist with `albums` albums to choose (`Album 1`, …), then `more`. */
+  function artistWith(albums: number, more: DiscographyAlbum[] = []): ArtistDetails {
+    return {
+      ...ARTIST_DEFAULT,
+      showAll: false,
+      albums: [
+        ...Array.from({ length: albums }, (_, i) => disc(`album-${i + 1}`, `Album ${i + 1}`)),
+        ...more,
+      ],
+    }
+  }
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `album-${i + 1}`)
+  const requested = () =>
+    ok({ request: myRequest({ kind: 'artist', titleId: RADIOHEAD, items: [] }), skipped: [] })
+
+  async function openArtist(artist: ArtistDetails, quotas: MyQuota[] = []) {
+    serve({ artist, quotas })
+    host(`/?title=artist-${RADIOHEAD}`)
+    return within(await screen.findByRole('dialog', { name: 'Radiohead' }))
+  }
+
+  it('selects and clears one group, leaving out what cannot be chosen', async () => {
+    const page = await openArtist(
+      artistWith(2, [
+        disc('there', 'There already', { status: 'available' }),
+        disc('mine', 'Asked for', { status: 'requested', requestedByMe: true }),
+        disc('ep-1', 'First EP', { releaseType: 'ep' }),
+        disc('ep-2', 'Second EP', { releaseType: 'ep' }),
+      ]),
+    )
+    fireEvent.click(page.getByRole('checkbox', { name: 'Choose First EP' }))
+    fireEvent.click(page.getByRole('button', { name: 'Select all: Albums' }))
+    expect(page.getByText('3 albums selected')).toBeTruthy()
+    fireEvent.click(page.getByRole('button', { name: 'Select none: Albums' }))
+    expect(page.getByText('1 album selected')).toBeTruthy()
+    expect(page.getByRole('checkbox', { name: 'Choose First EP' }).getAttribute('data-state')).toBe(
+      'checked',
+    )
+  })
+
+  it('offers it only for a group with more than one album to choose', async () => {
+    const page = await openArtist(
+      artistWith(1, [
+        disc('there', 'There already', { status: 'available' }),
+        disc('ep-1', 'First EP', { releaseType: 'ep' }),
+        disc('ep-2', 'Second EP', { releaseType: 'ep' }),
+      ]),
+    )
+    expect(page.getAllByRole('button', { name: /^Select all/ })).toHaveLength(1)
+    expect(page.getByRole('button', { name: 'Select all: EPs' })).toBeTruthy()
+  })
+
+  it('offers it to nobody where albums cannot be requested', async () => {
+    const page = await openArtist({ ...artistWith(3), requestable: false })
+    expect(page.queryByRole('button', { name: /^Select all/ })).toBeNull()
+  })
+
+  it('selects only what is shown', async () => {
+    const page = await openArtist({
+      ...artistWith(2, [disc('hidden', 'Hidden album', { inDefaultView: false })]),
+      showAll: true,
+    })
+    fireEvent.click(page.getByRole('button', { name: 'Select all: Albums' }))
+    expect(page.getByRole('button', { name: 'Request 2 albums' })).toBeTruthy()
+  })
+
+  it('requests 19 albums at once without asking', async () => {
+    const page = await openArtist(artistWith(19))
+    api.POST.mockResolvedValueOnce(requested())
+    fireEvent.click(page.getByRole('button', { name: 'Select all: Albums' }))
+    fireEvent.click(page.getByRole('button', { name: 'Request 19 albums' }))
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/requests', {
+        body: { kind: 'artist', titleId: RADIOHEAD, albums: ids(19) },
+      }),
+    )
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('asks before requesting 20 albums, with the count and what the quota means', async () => {
+    const page = await openArtist(artistWith(20), [
+      { category: 'music', limit: 5, days: 7, used: 2, requestMode: 'auto', nextFreeAt: null },
+    ])
+    let answer: (response: ReturnType<typeof requested>) => void = () => {}
+    api.POST.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    fireEvent.click(page.getByRole('button', { name: 'Select all: Albums' }))
+    const request = page.getByRole('button', { name: 'Request 20 albums' })
+    fireEvent.click(request)
+    const first = within(await screen.findByRole('alertdialog', { name: 'Request 20 albums?' }))
+    expect(first.getByText(/Only 3 albums still fit your allowance/)).toBeTruthy()
+
+    // Cancel asks for nothing and keeps the choice, with focus back on the button.
+    fireEvent.click(first.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(api.POST).not.toHaveBeenCalled()
+    await waitFor(() => expect(document.activeElement).toBe(request))
+
+    fireEvent.click(request)
+    const again = within(await screen.findByRole('alertdialog'))
+    fireEvent.click(again.getByRole('button', { name: 'Request 20 albums' }))
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/requests', {
+        body: { kind: 'artist', titleId: RADIOHEAD, albums: ids(20) },
+      }),
+    )
+    expect(api.POST).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(document.activeElement).toBe(request))
+    act(() => answer(requested()))
+    // The button is gone with the choice: focus waits on the bar, not on the page.
+    await waitFor(() =>
+      expect(document.activeElement?.hasAttribute('data-selection-bar')).toBe(true),
+    )
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 })
 

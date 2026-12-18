@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 /*
  * Confirming an action with consequences: the title names the action, the body the consequences the
  * server reported (`effects`), Cancel has the focus and the confirming button is a `bad` outline.
+ * `tone="primary"` makes it gold instead, for a large request that takes nothing away.
  * Built on Radix AlertDialog: Esc and Cancel close it, focus returns to the opener.
  */
 
@@ -40,6 +41,7 @@ export function ConfirmDialog({
   children,
   confirmLabel,
   confirmPhrase,
+  tone = 'bad',
   pending = false,
   onConfirm,
 }: {
@@ -54,6 +56,8 @@ export function ConfirmDialog({
    * button works.
    */
   confirmPhrase?: string
+  /** `primary` when confirming takes nothing away (a large request). */
+  tone?: 'bad' | 'primary'
   pending?: boolean
   onConfirm: () => void
 }) {
@@ -93,7 +97,8 @@ export function ConfirmDialog({
             ) : null}
           </div>
           {(children || confirmPhrase) && (
-            <DialogBody>
+            // Gone while the children render nothing (a quota note without a quota).
+            <DialogBody className="empty:hidden">
               {children}
               {confirmPhrase && (
                 <div className="flex flex-col gap-1.5">
@@ -118,7 +123,11 @@ export function ConfirmDialog({
               </Button>
             </AlertDialog.Cancel>
             <Button
-              className="border-bad/60 text-bad hover:border-bad max-sm:h-11"
+              variant={tone === 'primary' ? 'primary' : 'secondary'}
+              className={cn(
+                'max-sm:h-11',
+                tone === 'bad' && 'border-bad/60 text-bad hover:border-bad',
+              )}
               disabled={pending || !confirmed}
               onClick={onConfirm}
             >

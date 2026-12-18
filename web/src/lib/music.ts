@@ -34,6 +34,15 @@ export function discographyGroups(
   ]).filter(([, items]) => items.length > 0)
 }
 
+/**
+ * "Select all" of one discography group: adds all of `ids` (its albums that can be chosen), or takes
+ * them out once all are chosen. What is chosen in other groups stays.
+ */
+export function toggleGroup(ids: string[], selected: Set<string>): Set<string> {
+  if (!ids.every((id) => selected.has(id))) return new Set([...selected, ...ids])
+  return new Set([...selected].filter((id) => !ids.includes(id)))
+}
+
 export type SearchGroup = 'video' | 'artist' | 'album' | 'label' | 'podcast'
 
 /**

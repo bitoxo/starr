@@ -6,6 +6,7 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ### Added
 - An invitation can carry artists to follow, for people who come from another music app: in the invitation dialog, search for artists or paste MusicBrainz artist links or IDs, one per line (up to 100 artists, only with music; lines that name no artist are listed until you fix them). The invited person reads how many artists they will follow, and follows them as soon as they accept, without a click. These are ordinary follows: releases from the last 30 days and everything new are requested in the member's name with their request mode and quota, and the member can end each one. API: `POST /api/v1/invitations` takes `artists`, invitations and their public preview gain `presetArtistCount`, and admins can search artists with `GET /api/v1/catalog/artists`. One additive database migration (`invitation_preset_artists`).
+- An artist's whole album list can be requested in one step: on the artist page each group (Albums, EPs, Singles …) with more than one album to choose has "Select all" / "Select none" (de: „Alle auswählen“ / „Keine auswählen“), as seasons already do. It takes only what is shown and can still be requested. Requesting 20 or more albums at once asks first, with the number of albums and what your quota means for them (#132). No API change, no database migration.
 
 ## 0.12.0 — 2026-12-14 · Following that takes care of it
 
