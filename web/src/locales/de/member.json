@@ -312,6 +312,12 @@
     "albumsRequested_other": "{{count}} Alben angefragt",
     "requestAlbums_one": "{{count}} Album anfragen",
     "requestAlbums_other": "{{count}} Alben anfragen",
+    "selectGroup": "{{action}}: {{group}}",
+    "confirmMany": {
+      "title_one": "{{count}} Album anfragen?",
+      "title_other": "{{count}} Alben anfragen?",
+      "description": "Deine Auswahl von {{artist}}, in einer Anfrage."
+    },
     "chooseHint": "Hak die Alben an, die du willst; Starr besorgt genau diese.",
     "select": "{{title}} auswählen",
     "thisAlbum": "dieses Album",
