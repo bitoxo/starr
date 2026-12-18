@@ -8,7 +8,7 @@ import type { z } from 'zod'
 
 import { api } from '@/api/client'
 import { errorCode, unwrap, useApiErrorMessage } from '@/api/errors'
-import { homePath, PASSWORD_TOKEN_KEY, signedInAs, type Me } from '@/auth/session'
+import { homePath, ME_KEY, PASSWORD_TOKEN_KEY, signedInAs, type Me } from '@/auth/session'
 import { AuthLayout } from '@/components/AuthLayout'
 import { FormField } from '@/components/FormField'
 import { ErrorNotice } from '@/components/members'
@@ -233,6 +233,7 @@ export function SetPasswordPage() {
 
 function SetPasswordForm({ token, expiresAt }: { token: string; expiresAt: string }) {
   const { t } = useTranslation('auth')
+  const client = useQueryClient()
   const errorMessage = useApiErrorMessage()
   const [failure, setFailure] = useState<unknown>(null)
   const [me, setMe] = useState<Me | null>(null)
@@ -257,6 +258,8 @@ function SetPasswordForm({ token, expiresAt }: { token: string; expiresAt: strin
       )
       // An admin with TOTP still needs a code: continue on the login page.
       if ('pendingToken' in result) {
+        // The new password ended their sessions: the login page must ask again who is signed in.
+        client.removeQueries({ queryKey: ME_KEY })
         setPendingToken(result.pendingToken)
         return
       }

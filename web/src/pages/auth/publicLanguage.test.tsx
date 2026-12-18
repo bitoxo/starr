@@ -57,6 +57,7 @@ function open(path: string) {
       </TooltipProvider>
     </QueryClientProvider>,
   )
+  return router
 }
 
 /** Fills in the invitation form shown and returns the `language` it sends. */
@@ -144,5 +145,25 @@ describe('public pages in a German browser', () => {
     expect(loadGerman).not.toHaveBeenCalled()
     // Looking at the link leaves the session as it was.
     expect(queryClient.getQueryData(ME_KEY)).toEqual(admin)
+  })
+
+  it('asks an admin with TOTP for the code after a set-password link ended their session', async () => {
+    const admin = { kind: 'admin', username: 'root', displayName: 'Root', language: 'en' }
+    let signedIn = true
+    serve(() => (signedIn ? ok(admin) : SIGNED_OUT()))
+    const router = open('/set-password/tok-1')
+    const password = await screen.findByLabelText('Password')
+    api.POST.mockImplementationOnce(() => {
+      signedIn = false
+      return Promise.resolve(ok({ pendingToken: 'pending-1' }, 202))
+    })
+    fireEvent.change(password, { target: { value: 'a long new password' } })
+    fireEvent.change(screen.getByLabelText('Confirm password'), {
+      target: { value: 'a long new password' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save password' }))
+    await waitFor(() => expect(router.state.location.pathname).not.toBe('/set-password/tok-1'))
+    expect(router.state.location.pathname).toBe('/login')
+    expect(await screen.findByLabelText(/code/i)).toBeTruthy()
   })
 })
