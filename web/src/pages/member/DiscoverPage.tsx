@@ -11,6 +11,7 @@ import { useTitleSheet } from '@/lib/useTitleSheet'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorNotice } from '@/components/members'
 import { Swimlane } from '@/components/Swimlane'
+import { WelcomeCard } from '@/components/WelcomeCard'
 
 /** A lane's shape while the categories load: heading and a row of covers. */
 function LaneSkeleton() {
@@ -85,6 +86,7 @@ export default function DiscoverPage() {
         <>
           <Hero onOpen={open} onActiveChange={onActive} />
           <div className="mt-10 flex flex-col gap-12 lg:mt-12">
+            <WelcomeCard categories={ready} />
             {ready.map((category) => (
               <Swimlane key={category.category} category={category} onOpen={open} />
             ))}

@@ -98,6 +98,32 @@
       "activeChip": "Active {{years}}"
     }
   },
+  "welcome": {
+    "title": "Welcome to Starr",
+    "dismiss": "Got it",
+    "artists_one": "You follow {{count}} artist: new releases arrive by themselves.",
+    "artists_other": "You follow {{count}} artists: new releases arrive by themselves.",
+    "artistsNone": "Follow your artists, and their new releases arrive by themselves.",
+    "series_one": "You follow {{count}} series: new seasons arrive by themselves.",
+    "series_other": "You follow {{count}} series: new seasons arrive by themselves.",
+    "seriesNone": "Follow a series, and its new seasons arrive by themselves.",
+    "request": "Request any {{things}}.",
+    "things": {
+      "movies": "movie",
+      "series": "series",
+      "music": "album",
+      "podcasts": "podcast"
+    },
+    "apps": {
+      "watch": "Watch in your own app.",
+      "music": "Listen in your music app.",
+      "podcasts": "Listen in your podcast app.",
+      "both": "Watch and listen in your own apps."
+    },
+    "findArtists": "Find artists",
+    "browseSeries": "Browse series",
+    "search": "Search"
+  },
   "categories": {
     "movies": "Movies",
     "series": "Series",

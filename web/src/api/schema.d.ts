@@ -1647,6 +1647,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/me/welcome': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Dismiss the welcome for new members, on every device and for good
+     *     (`welcome` of `GET /api/v1/auth/me`). Dismissing it again changes nothing.
+     */
+    delete: operations['dismiss_welcome']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/members': {
     parameters: {
       query?: never
@@ -4712,6 +4732,11 @@ export interface components {
        */
       totpEnrollmentRequired: boolean
       username: string
+      /**
+       * @description Members: show the welcome for new members. True from a member's
+       *     creation until they dismiss it with `DELETE /api/v1/me/welcome`.
+       */
+      welcome: boolean
     }
     /**
      * @description What a title is: a movie or series (TMDB), or an artist, album or
@@ -11658,6 +11683,42 @@ export interface operations {
       }
       /** @description `session.not_found` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  dismiss_welcome: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The welcome is gone */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
         headers: {
           [name: string]: unknown
         }

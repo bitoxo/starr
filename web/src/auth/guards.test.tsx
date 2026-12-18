@@ -64,6 +64,7 @@ const as = (role: Session['role'], pending = false, totpEnrollmentRequired = fal
             displayName: 'Mia',
             totpEnabled: false,
             totpEnrollmentRequired,
+            welcome: false,
           },
   }
 }

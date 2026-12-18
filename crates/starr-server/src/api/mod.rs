@@ -119,6 +119,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(invitations::preview_invitation))
         .routes(routes!(invitations::accept_invitation))
         .routes(routes!(me::get_profile, me::update_profile))
+        .routes(routes!(me::dismiss_welcome))
         .routes(routes!(me::change_password))
         .routes(routes!(me::get_quotas))
         .routes(routes!(me::list_sessions, me::revoke_all_sessions))

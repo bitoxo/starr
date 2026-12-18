@@ -708,6 +708,55 @@ mod tests {
         .unwrap();
     }
 
+    /// Only members this release creates are welcomed: neither those from
+    /// before the update nor one an older release adds after a rollback.
+    #[tokio::test]
+    async fn members_from_before_or_from_an_older_release_have_no_welcome() {
+        const WELCOME: i64 = 20_261_218_202_448;
+        const OLD_INSERT: &str = "INSERT INTO member (username, email, display_name, created_at)
+             VALUES (?1, ?1, ?1, 't') RETURNING id";
+        let dir = TempDir::new();
+        let before = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version < WELCOME)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &before)
+            .await
+            .unwrap();
+        let (mia,): (i64,) = sqlx::query_as(OLD_INSERT)
+            .bind("mia")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+        db.pool().close().await;
+
+        let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
+        let (noah,): (i64,) = sqlx::query_as(OLD_INSERT)
+            .bind("noah")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+        let ava = db
+            .create_member(
+                &crate::members::NewMember {
+                    username: "ava",
+                    email: "ava@example.com",
+                    display_name: "Ava",
+                    password_hash: None,
+                },
+                &[],
+                chrono::Utc::now(),
+            )
+            .await
+            .unwrap();
+        assert!(!db.welcome_pending(mia).await.unwrap());
+        assert!(!db.welcome_pending(noah).await.unwrap());
+        assert!(db.welcome_pending(ava).await.unwrap());
+    }
+
     /// Removing requests rebuilds the request tables and the notification
     /// table: every row survives, the references point at the rebuilt
     /// tables, and existing acquisitions count as "not changed by Starr"
