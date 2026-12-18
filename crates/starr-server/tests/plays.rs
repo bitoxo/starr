@@ -1,0 +1,721 @@
+//! Receiving music plays: the ListenBrainz-compatible address a music
+//! server sends them to, and the member's own switch for it.
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use axum::http::{Method, StatusCode};
+use chrono::TimeDelta;
+use common::{
+    ADMIN_PASSWORD, ADMIN_USER, PUBLIC_URL, Req, TestApp, TestResponse, get, login, post,
+    setup_admin, t0, test_app, test_app_with,
+};
+use serde_json::{Value, json};
+
+const PASSWORD: &str = "member password 1";
+const STATUS: &str = "/api/v1/me/plays";
+const TOKEN: &str = "/api/v1/me/plays/token";
+const VALIDATE: &str = "/listenbrainz/1/validate-token";
+const SUBMIT: &str = "/listenbrainz/1/submit-listens";
+
+fn delete(path: &str) -> Req {
+    Req::new(Method::DELETE, path, None)
+}
+
+struct Member {
+    id: i64,
+    cookie: String,
+}
+
+struct World {
+    app: TestApp,
+    admin: String,
+    mia: Member,
+    noah: Member,
+}
+
+async fn world() -> World {
+    world_on(test_app().await).await
+}
+
+async fn world_on(app: TestApp) -> World {
+    let admin = setup_admin(&app).await;
+    let mia = member(&app, &admin, "mia").await;
+    let noah = member(&app, &admin, "noah").await;
+    World {
+        app,
+        admin,
+        mia,
+        noah,
+    }
+}
+
+async fn member(app: &TestApp, admin: &str, username: &str) -> Member {
+    let res = post(
+        "/api/v1/members",
+        json!({ "username": username, "email": format!("{username}@example.org") }),
+    )
+    .cookie(admin)
+    .send(app)
+    .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let id = res.body["member"]["id"].as_i64().unwrap();
+    let link = res.body["setPasswordLink"]["url"].as_str().unwrap();
+    let token = link.rsplit('/').next().unwrap();
+    let res = post(
+        &format!("/api/v1/password-tokens/{token}"),
+        json!({ "password": PASSWORD }),
+    )
+    .send(app)
+    .await;
+    Member {
+        id,
+        cookie: res.session_cookie().unwrap(),
+    }
+}
+
+impl World {
+    /// Turn receiving on and return the token.
+    async fn turn_on(&self, who: &Member) -> String {
+        let res = post(TOKEN, json!({}))
+            .cookie(&who.cookie)
+            .send(&self.app)
+            .await;
+        assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+        res.body["token"].as_str().unwrap().to_owned()
+    }
+
+    async fn status(&self, who: &Member) -> Value {
+        let res = get(STATUS).cookie(&who.cookie).send(&self.app).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.body
+    }
+
+    async fn plays(&self, who: &Member) -> i64 {
+        self.status(who).await["plays"].as_i64().unwrap()
+    }
+
+    async fn submit(&self, token: &str, body: Value) -> TestResponse {
+        as_player(post(SUBMIT, body), token).send(&self.app).await
+    }
+
+    async fn validate(&self, token: &str) -> TestResponse {
+        as_player(get(VALIDATE), token).send(&self.app).await
+    }
+}
+
+/// A music server sends neither `Origin` nor cookies.
+fn as_player(req: Req, token: &str) -> Req {
+    req.origin(None)
+        .header("authorization", &format!("Token {token}"))
+}
+
+fn t0_unix() -> i64 {
+    t0().timestamp() - 600
+}
+
+/// A submission exactly as Navidrome builds it.
+fn navidrome(listened_at: i64) -> Value {
+    json!({
+        "listen_type": "single",
+        "payload": [{
+            "listened_at": listened_at,
+            "track_metadata": {
+                "artist_name": "The Placeholders feat. Sample Trio",
+                "track_name": "Blank Page",
+                "release_name": "Lorem Ipsum",
+                "additional_info": {
+                    "submission_client": "navidrome",
+                    "submission_client_version": "0.65.0",
+                    "tracknumber": 3,
+                    "artist_names": ["The Placeholders", "Sample Trio"],
+                    "artist_mbids": [
+                        "00000000-0000-4000-8000-000000000001",
+                        "00000000-0000-4000-8000-000000000002"
+                    ],
+                    "recording_mbid": "00000000-0000-4000-8000-000000000003",
+                    "release_mbid": "00000000-0000-4000-8000-000000000004",
+                    "release_group_mbid": "00000000-0000-4000-8000-000000000005",
+                    "duration_ms": 215_000
+                }
+            }
+        }]
+    })
+}
+
+/// The smallest listen a player may send.
+fn bare(listened_at: i64, title: &str) -> Value {
+    json!({
+        "listened_at": listened_at,
+        "track_metadata": { "artist_name": "Sample Trio", "track_name": title }
+    })
+}
+
+fn single(listen: &Value) -> Value {
+    json!({ "listen_type": "single", "payload": [listen] })
+}
+
+type SongRow = (
+    String,
+    String,
+    Option<String>,
+    Option<i64>,
+    Option<i64>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
+async fn songs(app: &TestApp) -> Vec<SongRow> {
+    sqlx::query_as(
+        "SELECT artist, title, album, track_number, duration_ms, recording_mbid,
+                release_mbid, release_group_mbid, artist_mbids
+         FROM song ORDER BY id",
+    )
+    .fetch_all(app.state.db.pool())
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_member_turns_receiving_on_and_their_music_server_sends_a_play() {
+    let w = world().await;
+    let off = w.status(&w.mia).await;
+    assert_eq!(
+        off,
+        json!({
+            "receiving": false,
+            "address": format!("{PUBLIC_URL}/listenbrainz/1/"),
+            "createdAt": null,
+            "lastUsedAt": null,
+            "lastPlayedAt": null,
+            "plays": 0,
+        })
+    );
+
+    let res = post(TOKEN, json!({}))
+        .cookie(&w.mia.cookie)
+        .send(&w.app)
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(
+        res.body["address"],
+        format!("{PUBLIC_URL}/listenbrainz/1/").as_str()
+    );
+    assert_eq!(res.headers["cache-control"], "no-store");
+    let token = res.body["token"].as_str().unwrap().to_owned();
+
+    let res = w.validate(&token).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["code"], 200);
+    assert_eq!(res.body["valid"], true);
+    assert_eq!(res.body["user_name"], "mia");
+    assert!(res.body["message"].is_string());
+    assert_eq!(res.headers["cache-control"], "no-store");
+
+    let res = w.submit(&token, navidrome(t0_unix())).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body, json!({ "status": "ok" }));
+
+    let on = get(STATUS).cookie(&w.mia.cookie).send(&w.app).await;
+    assert!(!on.raw.contains(&token), "the token is shown only once");
+    assert_eq!(on.body["receiving"], true);
+    assert_eq!(on.body["plays"], 1);
+    assert_eq!(on.body["createdAt"], "2026-11-01T12:00:00Z");
+    assert_eq!(on.body["lastUsedAt"], "2026-11-01T12:00:00Z");
+    assert_eq!(on.body["lastPlayedAt"], "2026-11-01T11:50:00Z");
+
+    let id = |n: u8| Some(format!("00000000-0000-4000-8000-{n:012}"));
+    assert_eq!(
+        songs(&w.app).await,
+        [(
+            "The Placeholders feat. Sample Trio".to_owned(),
+            "Blank Page".to_owned(),
+            Some("Lorem Ipsum".to_owned()),
+            Some(3),
+            Some(215_000),
+            id(3),
+            id(4),
+            id(5),
+            Some(format!("[\"{}\",\"{}\"]", id(1).unwrap(), id(2).unwrap())),
+        )]
+    );
+}
+
+#[tokio::test]
+async fn missing_and_unusable_details_are_left_out_not_refused() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    let mut empty = navidrome(t0_unix());
+    let info = &mut empty["payload"][0]["track_metadata"]["additional_info"];
+    for id in ["recording_mbid", "release_mbid", "release_group_mbid"] {
+        info[id] = json!("");
+    }
+    info["recording_mbid"] = json!("not an id");
+    info["artist_mbids"] = json!([""]);
+    info["tracknumber"] = json!(0);
+    info["duration_ms"] = json!(-1);
+    empty["payload"][0]["track_metadata"]["release_name"] = json!(" ");
+    let bare_listen = single(&bare(t0_unix(), "Blank Page"));
+    for body in [empty, bare_listen] {
+        let res = w.submit(&token, body).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    }
+    let songs = songs(&w.app).await;
+    assert_eq!(songs.len(), 2);
+    for (_, title, album, track, duration, recording, release, group, artists) in songs {
+        assert_eq!(title, "Blank Page");
+        assert_eq!((album, track, duration), (None, None, None));
+        assert_eq!(
+            (recording, release, group, artists),
+            (None, None, None, None)
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_play_sent_twice_is_stored_once() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    for _ in 0..2 {
+        let res = w.submit(&token, navidrome(t0_unix())).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    }
+    assert_eq!(w.plays(&w.mia).await, 1);
+    w.submit(&token, navidrome(t0_unix() + 300)).await;
+    assert_eq!(w.plays(&w.mia).await, 2);
+    assert_eq!(songs(&w.app).await.len(), 1);
+}
+
+#[tokio::test]
+async fn now_playing_is_answered_and_dropped() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    let mut body = navidrome(0);
+    body["listen_type"] = json!("playing_now");
+    body["payload"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("listened_at");
+    let res = w.submit(&token, body).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body, json!({ "status": "ok" }));
+    assert_eq!(w.plays(&w.mia).await, 0);
+    assert_eq!(songs(&w.app).await.len(), 0);
+}
+
+#[tokio::test]
+async fn an_import_holds_up_to_a_hundred_listens() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    let import = |n: i64| {
+        let payload: Vec<Value> = (0..n)
+            .map(|i| bare(t0_unix() - i * 200, &format!("Track {i}")))
+            .collect();
+        json!({ "listen_type": "import", "payload": payload })
+    };
+    let res = w.submit(&token, import(101)).await;
+    assert_refused(&res, StatusCode::BAD_REQUEST);
+    assert_eq!(w.plays(&w.mia).await, 0);
+    let res = w.submit(&token, import(100)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(w.plays(&w.mia).await, 100);
+}
+
+/// The protocol's error shape: the status again as a number, and a text.
+fn assert_refused(res: &TestResponse, status: StatusCode) {
+    assert_eq!(res.status, status, "{}", res.raw);
+    assert_eq!(res.body["code"], status.as_u16(), "{}", res.raw);
+    assert!(res.body["error"].is_string(), "{}", res.raw);
+}
+
+#[tokio::test]
+async fn malformed_submissions_are_refused_whole_without_echoing_them() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    let good = bare(t0_unix(), "Blank Page");
+    let long = "Secretsong".repeat(51);
+    for body in [
+        json!("Secretsong"),
+        json!({ "listen_type": "Secretsong", "payload": [good] }),
+        json!({ "listen_type": "single", "payload": [] }),
+        json!({ "listen_type": "single", "payload": [good, good] }),
+        json!({ "listen_type": "single", "payload": "Secretsong" }),
+        single(&bare(t0_unix(), " ")),
+        single(&bare(t0_unix(), &long)),
+        single(
+            &json!({ "listened_at": t0_unix(), "track_metadata": { "track_name": "Secretsong" } }),
+        ),
+        single(&json!({ "track_metadata": { "artist_name": "Secretsong", "track_name": "x" } })),
+        json!({ "listen_type": "import", "payload": [good, bare(1, "Secretsong")] }),
+    ] {
+        let res = w.submit(&token, body.clone()).await;
+        assert_refused(&res, StatusCode::BAD_REQUEST);
+        assert!(!res.raw.contains("Secretsong"), "{}", res.raw);
+    }
+    assert_eq!(w.plays(&w.mia).await, 0);
+    assert_eq!(songs(&w.app).await.len(), 0);
+}
+
+#[tokio::test]
+async fn long_names_fit_and_an_excess_of_details_does_not_lose_the_play() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    let longest = "ä".repeat(500);
+    let with_artists = |n: usize| {
+        let ids = vec!["00000000-0000-4000-8000-000000000001"; n];
+        let mut listen = bare(t0_unix(), &longest);
+        listen["track_metadata"]["artist_name"] = json!(longest);
+        listen["track_metadata"]["release_name"] = json!("ä".repeat(400 + n));
+        listen["track_metadata"]["additional_info"] = json!({ "artist_mbids": ids });
+        single(&listen)
+    };
+    for n in [100, 101] {
+        let res = w.submit(&token, with_artists(n)).await;
+        assert_eq!(res.status, StatusCode::OK, "{n}: {}", res.raw);
+    }
+    let songs = songs(&w.app).await;
+    assert_eq!(songs.len(), 2);
+    assert_eq!(songs[0].2.as_ref().unwrap().chars().count(), 500);
+    assert!(songs[0].8.is_some());
+    assert_eq!((&songs[1].2, &songs[1].8), (&None, &None));
+
+    let mut listen = bare(t0_unix(), "Blank Page");
+    listen["track_metadata"]["artist_name"] = json!("ä".repeat(501));
+    let res = w.submit(&token, single(&listen)).await;
+    assert_refused(&res, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn implausible_times_are_refused() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    let now = t0().timestamp();
+    let y2k = 946_684_800;
+    for at in [i64::MIN, -1, 0, y2k - 1, now + 3601, now * 1000, i64::MAX] {
+        let res = w.submit(&token, single(&bare(at, "Blank Page"))).await;
+        assert_refused(&res, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(w.plays(&w.mia).await, 0);
+    for at in [y2k, now + 3600] {
+        let res = w.submit(&token, single(&bare(at, "Blank Page"))).await;
+        assert_eq!(res.status, StatusCode::OK, "{at}: {}", res.raw);
+    }
+}
+
+#[tokio::test]
+async fn an_oversize_body_is_refused() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    let mut body = navidrome(t0_unix());
+    body["padding"] = json!("x".repeat(256 * 1024));
+    // Without a valid token the body is not even read.
+    let res = w.submit("made-up", body.clone()).await;
+    assert_refused(&res, StatusCode::UNAUTHORIZED);
+    let res = w.submit(&token, body).await;
+    assert_refused(&res, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(w.plays(&w.mia).await, 0);
+}
+
+#[tokio::test]
+async fn too_many_plays_are_slowed_down_per_member() {
+    let w = world().await;
+    let mia = w.turn_on(&w.mia).await;
+    let noah = w.turn_on(&w.noah).await;
+    let import: Vec<Value> = (0..100)
+        .map(|i| bare(t0_unix() - i, "Blank Page"))
+        .collect();
+    let import = json!({ "listen_type": "import", "payload": import });
+    for _ in 0..3 {
+        let res = w.submit(&mia, import.clone()).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    }
+    w.app.clock.advance(TimeDelta::seconds(20));
+    let res = w.submit(&mia, navidrome(t0_unix())).await;
+    assert_refused(&res, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(res.headers["x-ratelimit-reset-in"], "40");
+    assert_refused(&w.validate(&mia).await, StatusCode::TOO_MANY_REQUESTS);
+    // A new token is no way around it, and others are not slowed down.
+    let again = w.turn_on(&w.mia).await;
+    assert_refused(&w.validate(&again).await, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(w.validate(&noah).await.status, StatusCode::OK);
+
+    w.app.clock.advance(TimeDelta::seconds(40));
+    let res = w.submit(&again, navidrome(t0_unix())).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+}
+
+#[tokio::test]
+async fn now_playing_counts_and_an_import_over_the_rest_is_refused_whole() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    let now_playing = json!({ "listen_type": "playing_now", "payload": [] });
+    for _ in 0..201 {
+        let res = w.submit(&token, now_playing.clone()).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    }
+    let payload: Vec<Value> = (0..100)
+        .map(|i| bare(t0_unix() - i, "Blank Page"))
+        .collect();
+    let import = json!({ "listen_type": "import", "payload": payload });
+    let res = w.submit(&token, import.clone()).await;
+    assert_refused(&res, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(w.plays(&w.mia).await, 0);
+    w.app.clock.advance(TimeDelta::minutes(1));
+    let res = w.submit(&token, import).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(w.plays(&w.mia).await, 100);
+}
+
+#[tokio::test]
+async fn only_a_live_token_is_accepted() {
+    let w = world().await;
+    let replaced = w.turn_on(&w.mia).await;
+    let revoked = w.turn_on(&w.mia).await;
+    assert_eq!(w.validate(&revoked).await.status, StatusCode::OK);
+    let res = delete(TOKEN).cookie(&w.mia.cookie).send(&w.app).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+
+    for token in [&replaced, &revoked, "", "made-up"] {
+        assert_refused(&w.validate(token).await, StatusCode::UNAUTHORIZED);
+        let res = w.submit(token, navidrome(t0_unix())).await;
+        assert_refused(&res, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(w.plays(&w.mia).await, 0);
+    assert_eq!(w.status(&w.mia).await["receiving"], false);
+}
+
+#[tokio::test]
+async fn a_session_is_no_token_and_a_token_is_no_session() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    let session = w.mia.cookie.split_once('=').unwrap().1.to_owned();
+    for path in [VALIDATE, SUBMIT] {
+        let method = if path == SUBMIT {
+            Method::POST
+        } else {
+            Method::GET
+        };
+        let req = || Req::new(method.clone(), path, Some(navidrome(t0_unix())));
+        let res = req().cookie(&w.mia.cookie).send(&w.app).await;
+        assert_refused(&res, StatusCode::UNAUTHORIZED);
+        let res = as_player(req(), &session).send(&w.app).await;
+        assert_refused(&res, StatusCode::UNAUTHORIZED);
+        // Another scheme is not the protocol's.
+        let res = req()
+            .header("authorization", &format!("Bearer {token}"))
+            .send(&w.app)
+            .await;
+        assert_refused(&res, StatusCode::UNAUTHORIZED);
+    }
+    for req in [
+        get(STATUS),
+        get("/api/v1/me"),
+        delete(STATUS),
+        delete(TOKEN),
+    ] {
+        let res = req
+            .header("authorization", &format!("Token {token}"))
+            .cookie(&format!("starr_session={token}"))
+            .send(&w.app)
+            .await;
+        assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{}", res.raw);
+    }
+}
+
+#[tokio::test]
+async fn a_suspended_or_deleted_members_token_is_refused() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    w.submit(&token, navidrome(t0_unix())).await;
+    let path = format!("/api/v1/members/{}", w.mia.id);
+    common::elevate_in_place(&w.app, &w.admin).await;
+    let res = post(&format!("{path}/suspend"), json!({}))
+        .cookie(&w.admin)
+        .send(&w.app)
+        .await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    assert_refused(&w.validate(&token).await, StatusCode::UNAUTHORIZED);
+    let res = w.submit(&token, navidrome(t0_unix() + 300)).await;
+    assert_refused(&res, StatusCode::UNAUTHORIZED);
+
+    let res = Req::new(Method::DELETE, &path, Some(json!({ "username": "mia" })))
+        .cookie(&w.admin)
+        .send(&w.app)
+        .await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    assert_refused(&w.validate(&token).await, StatusCode::UNAUTHORIZED);
+    let totals = w.app.state.db.play_totals(w.mia.id).await.unwrap();
+    assert_eq!(totals.plays, 1, "nothing was added while refused");
+
+    let due = w.app.clock.now() + TimeDelta::days(31);
+    w.app.state.db.tombstone_due_members(due).await.unwrap();
+    assert_refused(&w.validate(&token).await, StatusCode::UNAUTHORIZED);
+    let totals = w.app.state.db.play_totals(w.mia.id).await.unwrap();
+    assert_eq!(totals.plays, 0);
+    assert_eq!(songs(&w.app).await.len(), 0);
+}
+
+#[tokio::test]
+async fn members_never_reach_each_others_plays() {
+    let w = world().await;
+    let mia = w.turn_on(&w.mia).await;
+    let noah = w.turn_on(&w.noah).await;
+    for _ in 0..2 {
+        w.submit(&mia, navidrome(t0_unix())).await;
+    }
+    w.submit(&mia, navidrome(t0_unix() + 300)).await;
+    w.submit(&noah, navidrome(t0_unix())).await;
+    assert_eq!(w.plays(&w.mia).await, 2);
+    assert_eq!(w.plays(&w.noah).await, 1);
+
+    let res = delete(TOKEN).cookie(&w.noah.cookie).send(&w.app).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let res = delete(STATUS).cookie(&w.noah.cookie).send(&w.app).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    assert_eq!(w.plays(&w.noah).await, 0);
+    assert_eq!(w.plays(&w.mia).await, 2);
+    assert_eq!(w.validate(&mia).await.status, StatusCode::OK);
+
+    // Deleting leaves receiving on.
+    let res = delete(STATUS).cookie(&w.mia.cookie).send(&w.app).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let status = w.status(&w.mia).await;
+    assert_eq!(
+        (&status["plays"], &status["receiving"]),
+        (&json!(0), &json!(true))
+    );
+    assert_eq!(songs(&w.app).await.len(), 0);
+}
+
+#[tokio::test]
+async fn admins_are_refused_in_their_own_session_and_in_the_member_view() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    w.submit(&token, navidrome(t0_unix())).await;
+
+    let res = Req::new(
+        Method::PUT,
+        "/api/v1/auth/linked-member",
+        Some(json!({ "memberId": w.mia.id, "memberPassword": PASSWORD })),
+    )
+    .cookie(&w.admin)
+    .send(&w.app)
+    .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let admin = login(&w.app, ADMIN_USER, ADMIN_PASSWORD)
+        .await
+        .session_cookie()
+        .unwrap();
+    let res = post("/api/v1/auth/switch", json!({}))
+        .cookie(&w.admin)
+        .send(&w.app)
+        .await;
+    let member_view = res.session_cookie().unwrap();
+    let res = get("/api/v1/me").cookie(&member_view).send(&w.app).await;
+    assert_eq!(res.status, StatusCode::OK, "the member view itself works");
+
+    for cookie in [&admin, &member_view] {
+        for req in [
+            get(STATUS),
+            post(TOKEN, json!({})),
+            delete(TOKEN),
+            delete(STATUS),
+        ] {
+            let res = req.cookie(cookie).send(&w.app).await;
+            assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.raw);
+            assert_eq!(res.code(), "auth.forbidden");
+        }
+    }
+    assert_eq!(w.validate(&token).await.status, StatusCode::OK);
+    assert_eq!(w.plays(&w.mia).await, 1);
+}
+
+#[tokio::test]
+async fn changes_are_audited_without_content() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    w.submit(&token, navidrome(t0_unix())).await;
+    for _ in 0..2 {
+        // The second time there is nothing to turn off or delete.
+        for path in [TOKEN, STATUS] {
+            let res = delete(path).cookie(&w.mia.cookie).send(&w.app).await;
+            assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+        }
+    }
+    let entries: Vec<_> = w
+        .app
+        .state
+        .db
+        .recent_audit(50)
+        .await
+        .unwrap()
+        .into_iter()
+        .rev()
+        .filter(|e| e.action.starts_with("plays."))
+        .collect();
+    let actions: Vec<_> = entries.iter().map(|e| e.action.as_str()).collect();
+    assert_eq!(
+        actions,
+        ["plays.receiving_on", "plays.receiving_off", "plays.deleted"]
+    );
+    for entry in entries {
+        assert_eq!(entry.actor_name.as_deref(), Some("mia"));
+        assert_eq!((entry.target, entry.details), (None, None));
+    }
+}
+
+#[tokio::test]
+async fn wrong_paths_below_the_address_never_answer_with_the_web_ui() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    for path in [
+        "/listenbrainz",
+        "/listenbrainz/",
+        "/listenbrainz/1",
+        "/listenbrainz/1/",
+        "/listenbrainz/validate-token",
+        "/listenbrainz/1/validate-token/",
+        "/listenbrainz/1/user/mia/listens",
+        "/listenbrainz/1/1/submit-listens",
+    ] {
+        for method in [Method::GET, Method::POST] {
+            let req = Req::new(method, path, None);
+            let res = as_player(req, &token).send(&w.app).await;
+            assert_refused(&res, StatusCode::NOT_FOUND);
+        }
+    }
+    let res = as_player(get(SUBMIT), &token).send(&w.app).await;
+    assert_refused(&res, StatusCode::METHOD_NOT_ALLOWED);
+}
+
+#[tokio::test]
+async fn without_a_public_url_the_address_is_only_a_path() {
+    let app = test_app_with(None).await;
+    // Setup needs a public URL; the member is made in the database.
+    sqlx::query(
+        "INSERT INTO member (id, username, display_name, created_at)
+         VALUES (1, 'mia', 'Mia', '2026-11-01T12:00:00.000Z')",
+    )
+    .execute(app.state.db.pool())
+    .await
+    .unwrap();
+    app.state
+        .db
+        .create_session(
+            &starr_db::auth::NewSession {
+                token_hash: &starr_server::auth::crypto::hash_token("s"),
+                subject_kind: starr_core::auth::SubjectKind::Member,
+                subject_id: 1,
+                expires_at: t0() + TimeDelta::days(1),
+                ip: "203.0.113.1",
+                user_agent: None,
+            },
+            t0(),
+        )
+        .await
+        .unwrap();
+    let res = get(STATUS).cookie("starr_session=s").send(&app).await;
+    assert_eq!(res.body["address"], "/listenbrainz/1/", "{}", res.raw);
+}

@@ -5,7 +5,8 @@
 //! route missing from the `OpenAPI` document is protected. A request passes
 //! only if its method and path are in [`PUBLIC_ENDPOINTS`] or it carries a
 //! valid session. Handlers then pick the account kind they need with the
-//! [`AnySession`], [`AdminSession`] or [`MemberSession`] extractors.
+//! [`AnySession`], [`AdminSession`], [`MemberSession`] or
+//! [`OwnMemberSession`] extractors.
 //! [`check_origin`] rejects cross-site mutating requests (CSRF).
 
 pub mod crypto;
@@ -265,7 +266,8 @@ pub async fn trust_forwarded_from_proxy(
 
 /// Middleware on the whole application: under `/api/`, public endpoints pass,
 /// everything else needs a valid session, which is then available to the
-/// session extractors. Paths outside `/api/` (the web UI) are untouched.
+/// session extractors. Paths outside `/api/` are untouched: the web UI and
+/// the address for plays, which checks its own token.
 pub async fn require_session(
     State(state): State<AppState>,
     mut req: Request,
@@ -362,6 +364,11 @@ pub struct AdminSession(pub Session);
 #[derive(Debug)]
 pub struct MemberSession(pub Session);
 
+/// A member who logged in themselves, for what is theirs alone: admins get
+/// `403`, in the member view of their linked member too.
+#[derive(Debug)]
+pub struct OwnMemberSession(pub Session);
+
 /// The session placed by [`require_session`]. Its absence means the handler
 /// runs without the auth layer (or on a public route), which is a wiring bug:
 /// fail loudly instead of quietly answering 401, so the `OpenAPI` sweep test
@@ -411,6 +418,22 @@ impl<S: Send + Sync> FromRequestParts<S> for MemberSession {
                 SubjectKind::Admin => Err(ApiError::Forbidden),
             }),
         )
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for OwnMemberSession {
+    type Rejection = ApiError;
+    fn from_request_parts(
+        parts: &mut Parts,
+        _: &S,
+    ) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
+        std::future::ready(take_session(parts).and_then(|session| {
+            if session.subject.kind == SubjectKind::Member && session.origin_admin_id.is_none() {
+                Ok(Self(session))
+            } else {
+                Err(ApiError::Forbidden)
+            }
+        }))
     }
 }
 

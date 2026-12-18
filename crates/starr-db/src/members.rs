@@ -536,6 +536,8 @@ impl Database {
         }
         delete_sessions_in(&mut tx, id).await?;
         delete_password_tokens_in(&mut tx, id).await?;
+        // Their plays went with the row.
+        crate::plays::delete_unplayed_songs_in(&mut tx).await?;
         let now = Utc::now();
         for (acquisition,) in linked {
             crate::requests::release_acquisition(&mut tx, acquisition, now).await?;
@@ -651,6 +653,7 @@ impl Database {
                 .execute(&mut *tx)
                 .await?;
         }
+        crate::plays::delete_tombstoned_history_in(&mut tx).await?;
         tx.commit().await?;
         Ok(due.into_iter().map(|(_, name)| name).collect())
     }
@@ -972,8 +975,8 @@ mod tests {
                     .unwrap();
             for (index, unique) in indexes {
                 // Deliberately across members: a service account belongs to
-                // at most one member.
-                if !unique || index == "service_account_remote" {
+                // at most one member, a play token names exactly one.
+                if !unique || ["service_account_remote", "play_token_hash"].contains(&&*index) {
                     continue;
                 }
                 let columns: Vec<(Option<String>,)> =

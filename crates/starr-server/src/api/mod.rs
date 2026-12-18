@@ -26,6 +26,7 @@ pub(crate) use login_art::LoginArtMemo;
 mod me;
 mod members;
 mod music;
+mod my_plays;
 mod my_services;
 mod notifications;
 mod password_tokens;
@@ -172,6 +173,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(requests::retry_acquisition))
         .routes(routes!(follows::list_follows, follows::create_follow))
         .routes(routes!(follows::delete_follow))
+        .merge(my_plays_routes())
         .merge(admin_routes())
         .merge(catalog_routes())
         .merge(notification_routes())
@@ -179,6 +181,16 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(discover_routes())
         .merge(sign_in_page_routes())
         .merge(private_routes())
+}
+
+/// The member's own music plays (`me`).
+fn my_plays_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(my_plays::get_my_plays, my_plays::delete_my_plays))
+        .routes(routes!(
+            my_plays::create_play_token,
+            my_plays::revoke_play_token
+        ))
 }
 
 /// Catalog reference data, previews and the content language; source
