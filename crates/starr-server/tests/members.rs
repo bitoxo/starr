@@ -1093,3 +1093,67 @@ async fn sessions_are_listed_and_revoked_only_for_their_owner() {
     assert_eq!(status_of(&w.app, &w.mia.1).await, StatusCode::UNAUTHORIZED);
     assert_eq!(status_of(&w.app, &w.noah.1).await, StatusCode::OK);
 }
+
+// -------------------------------------------------------------------- welcome
+
+async fn welcome(app: &TestApp, cookie: &str) -> Value {
+    let me = get("/api/v1/auth/me").cookie(cookie).send(app).await;
+    assert_eq!(me.status, StatusCode::OK, "{}", me.raw);
+    me.body["welcome"].clone()
+}
+
+async fn dismiss_welcome(app: &TestApp, cookie: &str) -> TestResponse {
+    delete("/api/v1/me/welcome", None)
+        .cookie(cookie)
+        .send(app)
+        .await
+}
+
+#[tokio::test]
+async fn new_members_are_welcomed_until_they_dismiss_it_on_any_device() {
+    let w = world().await;
+    assert_eq!(welcome(&w.app, &w.mia.1).await, true);
+
+    let res = dismiss_welcome(&w.app, &w.mia.1).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    assert_eq!(welcome(&w.app, &w.mia.1).await, false);
+    // Again (a second tab): nothing changes.
+    let again = dismiss_welcome(&w.app, &w.mia.1).await;
+    assert_eq!(again.status, StatusCode::NO_CONTENT, "{}", again.raw);
+
+    // Another device: gone from the sign-in's own answer on.
+    let other = login(&w.app, "mia", PASSWORD).await;
+    assert_eq!(other.body["welcome"], false, "{}", other.raw);
+    assert_eq!(
+        welcome(&w.app, &other.session_cookie().unwrap()).await,
+        false
+    );
+    // Only Mia's own welcome went.
+    assert_eq!(welcome(&w.app, &w.noah.1).await, true);
+}
+
+#[tokio::test]
+async fn accepting_an_invitation_welcomes_the_member() {
+    let app = test_app().await;
+    let admin = setup_admin(&app).await;
+    let (_, token) = invite(&app, &admin, json!({})).await;
+    let res = accept(
+        &app,
+        &token,
+        json!({ "username": "mia", "email": "mia@example.org", "password": PASSWORD }),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(res.body["welcome"], true, "{}", res.raw);
+}
+
+#[tokio::test]
+async fn only_members_have_a_welcome_to_dismiss() {
+    let w = world().await;
+    assert_eq!(welcome(&w.app, &w.admin).await, false);
+    let res = dismiss_welcome(&w.app, &w.admin).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.raw);
+    assert_eq!(res.code(), "auth.forbidden");
+    let anonymous = delete("/api/v1/me/welcome", None).send(&w.app).await;
+    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+}

@@ -147,10 +147,12 @@ pub(crate) async fn insert_member(
     entitlements: &[Entitlement],
     now: DateTime<Utc>,
 ) -> Result<i64, DbError> {
-    // A password set at creation (invitation) is generation 0.
+    // A password set at creation (invitation) is generation 0. Only members
+    // created here are welcomed; the column's default is "no welcome".
     let id = sqlx::query(
-        "INSERT INTO member (username, email, display_name, password_hash, created_at)
-         VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO member (username, email, display_name, password_hash, created_at,
+             welcome_pending)
+         VALUES (?, ?, ?, ?, ?, 1)",
     )
     .bind(member.username)
     .bind(member.email)
@@ -703,6 +705,26 @@ impl Database {
             .execute(&self.pool)
             .await?;
         Ok(result.rows_affected() == 1)
+    }
+
+    /// Whether the member still has the welcome for new members: from their
+    /// creation until they dismiss it. False for an unknown member.
+    pub async fn welcome_pending(&self, member_id: i64) -> Result<bool, DbError> {
+        let row: Option<(bool,)> =
+            sqlx::query_as("SELECT welcome_pending FROM member WHERE id = ?")
+                .bind(member_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(row.is_some_and(|(pending,)| pending))
+    }
+
+    /// The member dismissed the welcome, for good; again changes nothing.
+    pub async fn dismiss_welcome(&self, member_id: i64) -> Result<(), DbError> {
+        sqlx::query("UPDATE member SET welcome_pending = 0 WHERE id = ?")
+            .bind(member_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     /// Live sessions of one account, most recently used first.

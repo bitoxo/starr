@@ -1,5 +1,5 @@
 //! Member self-service: `/api/v1/me` (profile), `/me/password`, `/me/sessions`,
-//! `/me/quotas`.
+//! `/me/quotas`, `/me/welcome`.
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -210,6 +210,22 @@ pub async fn update_profile(
     }
     common::audit_session(&state, &session, "member.profile_updated", None, None).await?;
     Ok(Json(profile(&state, &session).await?))
+}
+
+/// Dismiss the welcome for new members, on every device and for good
+/// (`welcome` of `GET /api/v1/auth/me`). Dismissing it again changes nothing.
+#[utoipa::path(delete, path = "/api/v1/me/welcome", tag = "me",
+    responses(
+        (status = 204, description = "The welcome is gone"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+    ))]
+pub async fn dismiss_welcome(
+    MemberSession(session): MemberSession,
+    State(state): State<AppState>,
+) -> Result<StatusCode, ApiError> {
+    state.db.dismiss_welcome(session.subject.id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Change the password. Requires the current one; ends all other sessions.

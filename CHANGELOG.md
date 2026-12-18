@@ -6,6 +6,7 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ### Added
 - An artist's whole album list can be requested in one step: on the artist page each group (Albums, EPs, Singles …) with more than one album to choose has "Select all" / "Select none" (de: „Alle auswählen“ / „Keine auswählen“), as seasons already do. It takes only what is shown and can still be requested. Requesting 20 or more albums at once asks first, with the number of albums and what your quota means for them (#132). No API change, no database migration.
+- New members see a short welcome on Discover that says what Starr does for them, in a line per action for the categories they have: whom they follow ("You follow 40 artists: new releases arrive by themselves", or where to find artists while they follow none), what they can request, and where to watch and listen, each with a link. "Got it" (de: „Verstanden“) puts it away for good, on every device. Members who exist at the update don't see it (#134). API: `GET /api/v1/auth/me` gains `welcome`; new `DELETE /api/v1/me/welcome`. One additive database migration (`member.welcome_pending`).
 
 ## 0.12.0 — 2026-12-14 · Following that takes care of it
 

@@ -76,6 +76,9 @@ pub struct MeResponse {
     /// UI language code (`en` unless chosen). Change it with
     /// `PATCH /api/v1/me` (members) or `PATCH /api/v1/admin/me` (admins).
     language: String,
+    /// Members: show the welcome for new members. True from a member's
+    /// creation until they dismiss it with `DELETE /api/v1/me/welcome`.
+    welcome: bool,
     /// Admins: TOTP is on.
     totp_enabled: bool,
     /// Admins: `STARR_ADMIN_TOTP_REQUIRED` is set and TOTP is off. Until it
@@ -105,6 +108,7 @@ impl MeResponse {
             username: subject.username,
             display_name: subject.display_name,
             language,
+            welcome: false,
             totp_enabled: false,
             totp_enrollment_required: false,
             linked_member: None,
@@ -145,7 +149,11 @@ pub(crate) async fn me_response(
             }
             me
         }
-        SubjectKind::Member => MeResponse::plain(subject, language),
+        SubjectKind::Member => {
+            let mut me = MeResponse::plain(subject, language);
+            me.welcome = state.db.welcome_pending(id).await?;
+            me
+        }
     };
     if let Some(origin) = origin_admin_id
         && let Some(admin) = state.db.get_admin(origin).await?

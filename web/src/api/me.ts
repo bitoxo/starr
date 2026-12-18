@@ -75,6 +75,25 @@ export function useSetLanguage() {
   })
 }
 
+/**
+ * Put the welcome on Discover away for good, on every device. Gone at once; back if the server
+ * refuses.
+ */
+export function useDismissWelcome() {
+  const client = useQueryClient()
+  // A refetch of `auth/me` started before the server stored it would bring the welcome back.
+  const show = async (welcome: boolean) => {
+    await client.cancelQueries({ queryKey: ME_KEY })
+    client.setQueryData<Me | null>(ME_KEY, (me) => (me ? { ...me, welcome } : me))
+  }
+  return useMutation({
+    mutationFn: () => unwrap(api.DELETE('/api/v1/me/welcome')),
+    onMutate: () => show(false),
+    onSuccess: () => show(false),
+    onError: () => show(true),
+  })
+}
+
 export function useChangePassword() {
   const client = useQueryClient()
   return useMutation({

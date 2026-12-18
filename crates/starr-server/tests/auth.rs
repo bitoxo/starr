@@ -71,6 +71,7 @@ async fn setup_with_token_creates_admin_and_logs_in() {
             "language": "en",
             "totpEnabled": false,
             "totpEnrollmentRequired": false,
+            "welcome": false,
             "linkedMember": null,
             "switchedFrom": null,
             "elevatedUntil": null,
