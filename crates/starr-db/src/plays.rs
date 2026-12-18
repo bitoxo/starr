@@ -6,6 +6,8 @@
 //! explained in the migration `received_plays`). Errors and logs never
 //! carry a song, an artist or a token.
 
+use std::time::Duration;
+
 use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::{Sqlite, Transaction};
 
@@ -14,8 +16,21 @@ use crate::{Database, DbError, parse_ts, ts};
 /// `play.source`: sent live by the music server.
 const SOURCE_RECEIVED: i64 = 1;
 
+/// The most plays one member can have: decades of listening. It also ends
+/// what a leaked token can write, though late: with the longest names
+/// accepted each time that is tens of gigabytes.
+pub const MAX_PLAYS_PER_MEMBER: u32 = 1_000_000;
+
 /// How old `play_token.last_used_at` may get before a use is written again.
 const TOKEN_TOUCH_INTERVAL: TimeDelta = TimeDelta::minutes(1);
+
+/// Rows deleted in one transaction. Deleting a million plays at once would
+/// hold the write lock for longer than other writers wait for it (5 s).
+const DELETE_BATCH: u32 = 25_000;
+
+/// Between two such transactions, so that waiting writers get their turn
+/// (SQLite looks for the lock every 100 ms at the latest).
+const DELETE_PAUSE: Duration = Duration::from_millis(110);
 
 /// A song as a player described it. No field is an empty string or zero:
 /// what is missing is `None`.
@@ -30,7 +45,10 @@ pub struct Song {
     pub recording_mbid: Option<String>,
     pub release_mbid: Option<String>,
     pub release_group_mbid: Option<String>,
-    pub artist_mbids: Vec<String>,
+    /// The single artists and their IDs, each in the order sent, with `None`
+    /// in the place of an unusable entry: lists of equal length pair up.
+    pub artist_names: Vec<Option<String>>,
+    pub artist_mbids: Vec<Option<String>>,
 }
 
 /// Names no song: what a member listens to stays out of logs.
@@ -45,6 +63,17 @@ impl std::fmt::Debug for Song {
 pub struct Play {
     pub played_at: DateTime<Utc>,
     pub song: Song,
+}
+
+/// What became of a submission ([`Database::record_plays`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recorded {
+    /// Every play is stored, now or before.
+    Stored,
+    /// The token does not work (any more); nothing was stored.
+    InvalidToken,
+    /// It would exceed [`MAX_PLAYS_PER_MEMBER`]; nothing was stored.
+    Full,
 }
 
 /// Who a play token belongs to.
@@ -71,6 +100,15 @@ pub struct PlayTotals {
 
 const PLAY_TOTALS: &str = "SELECT COUNT(*), MAX(played_at) FROM play WHERE member_id = ?";
 
+/// The first play after a batch of the oldest ones; none when fewer are left.
+const BATCH_END: &str = "SELECT played_at, song_id FROM play WHERE member_id = ?
+     ORDER BY played_at, song_id LIMIT 1 OFFSET ?";
+
+/// A range of the primary key: naming the rows in a subquery instead scans
+/// the whole table.
+const DELETE_PLAYS_BEFORE: &str =
+    "DELETE FROM play WHERE member_id = ? AND (played_at, song_id) < (?, ?)";
+
 /// Compares exactly the expressions of the index `song_identity`: anything
 /// else would walk all songs with this artist and title, inside the write
 /// transaction.
@@ -81,20 +119,26 @@ const FIND_SONG: &str = "SELECT id FROM song
        AND coalesce(recording_mbid, '') = coalesce(?, '')
        AND coalesce(release_mbid, '') = coalesce(?, '')
        AND coalesce(release_group_mbid, '') = coalesce(?, '')
+       AND coalesce(artist_names, '') = coalesce(?, '')
        AND coalesce(artist_mbids, '') = coalesce(?, '')";
 
 const INSERT_SONG: &str = "INSERT INTO song
          (artist, title, album, track_number, duration_ms,
-          recording_mbid, release_mbid, release_group_mbid, artist_mbids)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id";
+          recording_mbid, release_mbid, release_group_mbid, artist_names, artist_mbids)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id";
+
+/// `None` when no entry is usable.
+fn json_list(list: &[Option<String>]) -> Result<Option<String>, DbError> {
+    if list.iter().all(Option::is_none) {
+        return Ok(None);
+    }
+    Ok(Some(serde_json::to_string(list)?))
+}
 
 /// The id of `song`, written first if it is new.
 async fn song_id(tx: &mut Transaction<'_, Sqlite>, song: &Song) -> Result<i64, DbError> {
-    let artist_mbids = if song.artist_mbids.is_empty() {
-        None
-    } else {
-        Some(serde_json::to_string(&song.artist_mbids)?)
-    };
+    let artist_names = json_list(&song.artist_names)?;
+    let artist_mbids = json_list(&song.artist_mbids)?;
     for sql in [FIND_SONG, INSERT_SONG] {
         let row: Option<(i64,)> = sqlx::query_as(sql)
             .bind(&song.artist)
@@ -105,6 +149,7 @@ async fn song_id(tx: &mut Transaction<'_, Sqlite>, song: &Song) -> Result<i64, D
             .bind(&song.recording_mbid)
             .bind(&song.release_mbid)
             .bind(&song.release_group_mbid)
+            .bind(&artist_names)
             .bind(&artist_mbids)
             .fetch_optional(&mut **tx)
             .await?;
@@ -113,43 +158,6 @@ async fn song_id(tx: &mut Transaction<'_, Sqlite>, song: &Song) -> Result<i64, D
         }
     }
     Err(DbError::InvalidData("a song was not stored".to_owned()))
-}
-
-/// Delete the songs no play uses any more: a title only this member heard
-/// is part of their history too.
-pub(crate) async fn delete_unplayed_songs_in(
-    tx: &mut Transaction<'_, Sqlite>,
-) -> Result<(), DbError> {
-    sqlx::query(
-        "DELETE FROM song WHERE NOT EXISTS (SELECT 1 FROM play WHERE play.song_id = song.id)",
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
-}
-
-/// Delete plays and tokens of every tombstoned member. Covers members an
-/// older release tombstoned after a rollback, too.
-pub(crate) async fn delete_tombstoned_history_in(
-    tx: &mut Transaction<'_, Sqlite>,
-) -> Result<(), DbError> {
-    sqlx::query(
-        "DELETE FROM play_token WHERE member_id IN
-             (SELECT member_id FROM member_deletion WHERE tombstoned_at IS NOT NULL)",
-    )
-    .execute(&mut **tx)
-    .await?;
-    let plays = sqlx::query(
-        "DELETE FROM play WHERE member_id IN
-             (SELECT member_id FROM member_deletion WHERE tombstoned_at IS NOT NULL)",
-    )
-    .execute(&mut **tx)
-    .await?
-    .rows_affected();
-    if plays > 0 {
-        delete_unplayed_songs_in(tx).await?;
-    }
-    Ok(())
 }
 
 impl Database {
@@ -235,10 +243,13 @@ impl Database {
     }
 
     /// Store plays sent with a token, all or none; a play that is stored
-    /// already changes nothing. False (and nothing stored) when the token
-    /// stopped working in the meantime, so no play lands after its member
-    /// turned receiving off.
-    pub async fn record_plays(&self, token_hash: &[u8], plays: &[Play]) -> Result<bool, DbError> {
+    /// already changes nothing. The token is checked again here, so no play
+    /// lands after its member turned receiving off.
+    pub async fn record_plays(
+        &self,
+        token_hash: &[u8],
+        plays: &[Play],
+    ) -> Result<Recorded, DbError> {
         let mut tx = self.begin_write().await?;
         let owner: Option<(i64,)> = sqlx::query_as(
             "SELECT m.id FROM play_token t JOIN member m ON m.id = t.member_id
@@ -249,11 +260,12 @@ impl Database {
         .await?;
         let Some((member_id,)) = owner else {
             tx.rollback().await?;
-            return Ok(false);
+            return Ok(Recorded::InvalidToken);
         };
+        let mut added = 0;
         for play in plays {
             let song = song_id(&mut tx, &play.song).await?;
-            sqlx::query(
+            added += sqlx::query(
                 "INSERT INTO play (member_id, played_at, song_id, source) VALUES (?, ?, ?, ?)
                  ON CONFLICT DO NOTHING",
             )
@@ -262,10 +274,24 @@ impl Database {
             .bind(song)
             .bind(SOURCE_RECEIVED)
             .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        }
+        if added > 0 {
+            let (total,): (i64,) = sqlx::query_as(
+                "UPDATE member SET play_count = play_count + ? WHERE id = ? RETURNING play_count",
+            )
+            .bind(i64::try_from(added).unwrap_or(i64::MAX))
+            .bind(member_id)
+            .fetch_one(&mut *tx)
             .await?;
+            if total > i64::from(MAX_PLAYS_PER_MEMBER) {
+                tx.rollback().await?;
+                return Ok(Recorded::Full);
+            }
         }
         tx.commit().await?;
-        Ok(true)
+        Ok(Recorded::Stored)
     }
 
     /// How many plays a member has, and the time of the newest.
@@ -283,17 +309,93 @@ impl Database {
     /// Delete all of a member's plays, and the songs nobody else played.
     /// Receiving stays as it is. Returns how many plays were deleted.
     pub async fn delete_plays(&self, member_id: i64) -> Result<u64, DbError> {
-        let mut tx = self.begin_write().await?;
-        let deleted = sqlx::query("DELETE FROM play WHERE member_id = ?")
-            .bind(member_id)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
+        let deleted = self.delete_plays_by(member_id, DELETE_BATCH).await?;
         if deleted > 0 {
-            delete_unplayed_songs_in(&mut tx).await?;
+            self.delete_unplayed_songs(DELETE_BATCH).await?;
         }
-        tx.commit().await?;
         Ok(deleted)
+    }
+
+    /// Delete plays and tokens of every tombstoned member (an older release
+    /// leaves them behind), and all songs without a play.
+    pub async fn delete_tombstoned_plays(&self) -> Result<(), DbError> {
+        sqlx::query(
+            "DELETE FROM play_token WHERE member_id IN
+                 (SELECT member_id FROM member_deletion WHERE tombstoned_at IS NOT NULL)",
+        )
+        .execute(&self.pool)
+        .await?;
+        let members: Vec<(i64,)> = sqlx::query_as(
+            "SELECT member_id FROM member_deletion d WHERE tombstoned_at IS NOT NULL
+                 AND EXISTS (SELECT 1 FROM play WHERE play.member_id = d.member_id)",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        for (member_id,) in members {
+            self.delete_plays_by(member_id, DELETE_BATCH).await?;
+        }
+        self.delete_unplayed_songs(DELETE_BATCH).await
+    }
+
+    /// Delete a member's plays, `batch` per transaction, with the count kept
+    /// in step.
+    async fn delete_plays_by(&self, member_id: i64, batch: u32) -> Result<u64, DbError> {
+        let mut total = 0;
+        loop {
+            let mut tx = self.begin_write().await?;
+            let end: Option<(i64, i64)> = sqlx::query_as(BATCH_END)
+                .bind(member_id)
+                .bind(batch)
+                .fetch_optional(&mut *tx)
+                .await?;
+            let last = end.is_none();
+            let (played_at, song) = end.unwrap_or((i64::MAX, i64::MAX));
+            let deleted = sqlx::query(DELETE_PLAYS_BEFORE)
+                .bind(member_id)
+                .bind(played_at)
+                .bind(song)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+            total += deleted;
+            sqlx::query("UPDATE member SET play_count = iif(?, 0, play_count - ?) WHERE id = ?")
+                .bind(last)
+                .bind(i64::try_from(deleted).unwrap_or(i64::MAX))
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            if last {
+                return Ok(total);
+            }
+            tokio::time::sleep(DELETE_PAUSE).await;
+        }
+    }
+
+    /// Delete the songs no play uses any more, looking at `batch` ids per
+    /// transaction: a title only one member heard is part of their history
+    /// too.
+    async fn delete_unplayed_songs(&self, batch: u32) -> Result<(), DbError> {
+        let (max,): (i64,) = sqlx::query_as("SELECT coalesce(MAX(id), 0) FROM song")
+            .fetch_one(&self.pool)
+            .await?;
+        let mut from = 0;
+        while from < max {
+            let to = from + i64::from(batch);
+            sqlx::query(
+                "DELETE FROM song WHERE id > ? AND id <= ?
+                     AND NOT EXISTS (SELECT 1 FROM play WHERE play.song_id = song.id)",
+            )
+            .bind(from)
+            .bind(to)
+            .execute(&self.pool)
+            .await?;
+            from = to;
+            if from < max {
+                tokio::time::sleep(DELETE_PAUSE).await;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -316,6 +418,7 @@ mod tests {
             recording_mbid: None,
             release_mbid: None,
             release_group_mbid: None,
+            artist_names: Vec::new(),
             artist_mbids: Vec::new(),
         }
     }
@@ -369,9 +472,18 @@ mod tests {
     async fn the_same_song_is_one_row_for_all_members_and_a_repeated_play_is_one_play() {
         let (db, mia, noah) = world().await;
         let first = [play(0, song("Blank Page")), play(5, song("Blank Page"))];
-        assert!(db.record_plays(&MIA_TOKEN, &first).await.unwrap());
-        assert!(db.record_plays(&MIA_TOKEN, &first).await.unwrap());
-        assert!(db.record_plays(&NOAH_TOKEN, &first[..1]).await.unwrap());
+        assert_eq!(
+            db.record_plays(&MIA_TOKEN, &first).await.unwrap(),
+            Recorded::Stored
+        );
+        assert_eq!(
+            db.record_plays(&MIA_TOKEN, &first).await.unwrap(),
+            Recorded::Stored
+        );
+        assert_eq!(
+            db.record_plays(&NOAH_TOKEN, &first[..1]).await.unwrap(),
+            Recorded::Stored
+        );
         assert_eq!(rows(&db, "song").await, 1);
         assert_eq!(
             db.play_totals(mia).await.unwrap(),
@@ -419,7 +531,11 @@ mod tests {
                 ..base.clone()
             },
             Song {
-                artist_mbids: id(1).into_iter().collect(),
+                artist_names: vec![Some("Sample Trio".into())],
+                ..base.clone()
+            },
+            Song {
+                artist_mbids: vec![id(1)],
                 ..base.clone()
             },
         ];
@@ -444,11 +560,20 @@ mod tests {
         assert_eq!(rows(&db, "play_token").await, 2);
         let one = [play(0, song("Blank Page"))];
         assert_eq!(db.use_play_token(&MIA_TOKEN, t0()).await.unwrap(), None);
-        assert!(!db.record_plays(&MIA_TOKEN, &one).await.unwrap());
-        assert!(db.record_plays(&[9; 32], &one).await.unwrap());
+        assert_eq!(
+            db.record_plays(&MIA_TOKEN, &one).await.unwrap(),
+            Recorded::InvalidToken
+        );
+        assert_eq!(
+            db.record_plays(&[9; 32], &one).await.unwrap(),
+            Recorded::Stored
+        );
         assert!(db.delete_play_token(mia).await.unwrap());
         assert!(!db.delete_play_token(mia).await.unwrap());
-        assert!(!db.record_plays(&[9; 32], &one).await.unwrap());
+        assert_eq!(
+            db.record_plays(&[9; 32], &one).await.unwrap(),
+            Recorded::InvalidToken
+        );
         assert_eq!(db.play_token(mia).await.unwrap(), None);
         assert_eq!(plays(&db, mia).await, 1, "turning it off keeps the plays");
     }
@@ -474,9 +599,15 @@ mod tests {
         db.suspend_member(mia).await.unwrap();
         assert_eq!(db.use_play_token(&MIA_TOKEN, t0()).await.unwrap(), None);
         let one = [play(0, song("Blank Page"))];
-        assert!(!db.record_plays(&MIA_TOKEN, &one).await.unwrap());
+        assert_eq!(
+            db.record_plays(&MIA_TOKEN, &one).await.unwrap(),
+            Recorded::InvalidToken
+        );
         db.reactivate_member(mia).await.unwrap();
-        assert!(db.record_plays(&MIA_TOKEN, &one).await.unwrap());
+        assert_eq!(
+            db.record_plays(&MIA_TOKEN, &one).await.unwrap(),
+            Recorded::Stored
+        );
     }
 
     #[tokio::test]
@@ -501,6 +632,8 @@ mod tests {
             db.record_plays(token, &one).await.unwrap();
         }
         assert!(db.delete_unused_member(mia).await.unwrap());
+        // Also what an older release does. Housekeeping deletes the songs.
+        db.delete_tombstoned_plays().await.unwrap();
         assert_eq!(rows(&db, "play_token").await, 1);
         assert_eq!(rows(&db, "play").await, 1);
         assert_eq!(rows(&db, "song").await, 1);
@@ -520,6 +653,7 @@ mod tests {
         assert_eq!(db.use_play_token(&MIA_TOKEN, t0()).await.unwrap(), None);
         assert_eq!(plays(&db, mia).await, 1, "restorable until the grace ends");
         db.tombstone_due_members(until).await.unwrap();
+        db.delete_tombstoned_plays().await.unwrap();
         assert_eq!(plays(&db, mia).await, 0);
         assert_eq!(db.play_token(mia).await.unwrap(), None);
         assert_eq!(plays(&db, noah).await, 1);
@@ -539,12 +673,105 @@ mod tests {
             .execute(db.pool())
             .await
             .unwrap();
-        assert_eq!(db.tombstone_due_members(t0()).await.unwrap().len(), 0);
+        db.delete_tombstoned_plays().await.unwrap();
+        assert_eq!(counter(&db, mia).await, 0);
         for table in ["play", "song"] {
             assert_eq!(rows(&db, table).await, 0, "{table}");
         }
         assert!(db.play_token(mia).await.unwrap().is_none());
         assert!(db.play_token(noah).await.unwrap().is_some());
+    }
+
+    async fn counter(db: &Database, member: i64) -> u64 {
+        let (n,): (i64,) = sqlx::query_as("SELECT play_count FROM member WHERE id = ?")
+            .bind(member)
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+        u64::try_from(n).unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_kept_count_follows_the_plays() {
+        let (db, mia, noah) = world().await;
+        let two = [play(0, song("Blank Page")), play(5, song("Blank Page"))];
+        db.record_plays(&MIA_TOKEN, &two[..1]).await.unwrap();
+        db.record_plays(&MIA_TOKEN, &two).await.unwrap();
+        db.record_plays(&MIA_TOKEN, &two).await.unwrap();
+        db.record_plays(&NOAH_TOKEN, &two).await.unwrap();
+        for member in [mia, noah] {
+            assert_eq!(counter(&db, member).await, 2);
+            assert_eq!(plays(&db, member).await, 2);
+        }
+        db.delete_plays(mia).await.unwrap();
+        assert_eq!((counter(&db, mia).await, counter(&db, noah).await), (0, 2));
+        db.schedule_member_deletion(noah, "root", t0(), t0())
+            .await
+            .unwrap();
+        db.tombstone_due_members(t0()).await.unwrap();
+        db.delete_tombstoned_plays().await.unwrap();
+        assert_eq!(counter(&db, noah).await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_history_is_deleted_in_batches() {
+        let (db, mia, noah) = world().await;
+        let five: Vec<Play> = (0..5)
+            .map(|i| play(i / 4, song(&format!("Track {i}"))))
+            .collect();
+        db.record_plays(&MIA_TOKEN, &five).await.unwrap();
+        db.record_plays(&NOAH_TOKEN, &five[4..]).await.unwrap();
+        assert_eq!(db.delete_plays_by(mia, 2).await.unwrap(), 5);
+        assert_eq!((plays(&db, mia).await, counter(&db, mia).await), (0, 0));
+        assert_eq!(counter(&db, noah).await, 1);
+        db.delete_unplayed_songs(2).await.unwrap();
+        assert_eq!(rows(&db, "song").await, 1);
+    }
+
+    #[tokio::test]
+    async fn a_restored_member_keeps_history_and_token() {
+        let (db, mia, _) = world().await;
+        let one = [play(0, song("Blank Page"))];
+        db.record_plays(&MIA_TOKEN, &one).await.unwrap();
+        let until = t0() + TimeDelta::days(30);
+        db.schedule_member_deletion(mia, "root", until, t0())
+            .await
+            .unwrap();
+        db.delete_tombstoned_plays().await.unwrap();
+        assert!(db.restore_member(mia, t0()).await.unwrap());
+        db.reactivate_member(mia).await.unwrap();
+        assert!(db.use_play_token(&MIA_TOKEN, t0()).await.unwrap().is_some());
+        assert_eq!((plays(&db, mia).await, counter(&db, mia).await), (1, 1));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn concurrent_submissions_cannot_pass_the_cap_together() {
+        let dir = crate::test_support::TempDir::new();
+        let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
+        let mia = member(&db, "mia", &MIA_TOKEN).await;
+        sqlx::query("UPDATE member SET play_count = ?")
+            .bind(MAX_PLAYS_PER_MEMBER - 3)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        let tasks: Vec<_> = (0..8)
+            .map(|i| {
+                let db = db.clone();
+                tokio::spawn(async move {
+                    db.record_plays(&MIA_TOKEN, &[play(i, song("Blank Page"))])
+                        .await
+                        .unwrap()
+                })
+            })
+            .collect();
+        let mut stored = 0;
+        for task in tasks {
+            match task.await.unwrap() {
+                Recorded::Stored => stored += 1,
+                other => assert_eq!(other, Recorded::Full),
+            }
+        }
+        assert_eq!((stored, plays(&db, mia).await), (3, 3));
     }
 
     async fn plan(db: &Database, sql: &str) -> String {
@@ -568,10 +795,18 @@ mod tests {
             totals.contains("SEARCH play USING PRIMARY KEY (member_id=?)"),
             "{totals}"
         );
+        for sql in [BATCH_END, DELETE_PLAYS_BEFORE] {
+            let batch = plan(&db, sql).await;
+            assert!(
+                batch.contains("SEARCH play USING PRIMARY KEY (member_id=?")
+                    && !batch.contains("TEMP B-TREE"),
+                "{batch}"
+            );
+        }
         let find = plan(&db, FIND_SONG).await;
         let identity = format!(
             "song_identity (artist=? AND title=?{})",
-            " AND <expr>=?".repeat(7)
+            " AND <expr>=?".repeat(8)
         );
         assert!(find.contains(&identity), "{find}");
     }

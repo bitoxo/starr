@@ -33,7 +33,8 @@ impl std::io::Write for Capture {
 fn listen(at: i64) -> Value {
     json!({ "listen_type": "single", "payload": [{
         "listened_at": at,
-        "track_metadata": { "artist_name": ARTIST, "track_name": TITLE, "release_name": ALBUM }
+        "track_metadata": { "artist_name": ARTIST, "track_name": TITLE, "release_name": ALBUM,
+            "additional_info": { "artist_names": [ARTIST] } }
     }]})
 }
 

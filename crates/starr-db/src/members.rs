@@ -536,8 +536,6 @@ impl Database {
         }
         delete_sessions_in(&mut tx, id).await?;
         delete_password_tokens_in(&mut tx, id).await?;
-        // Their plays went with the row.
-        crate::plays::delete_unplayed_songs_in(&mut tx).await?;
         let now = Utc::now();
         for (acquisition,) in linked {
             crate::requests::release_acquisition(&mut tx, acquisition, now).await?;
@@ -617,7 +615,9 @@ impl Database {
 
     /// Turn every member whose grace period ended into a tombstone: only
     /// username and the deletion order remain; the username stays reserved,
-    /// the email is freed. Returns the usernames tombstoned.
+    /// the email is freed. Their plays are left to
+    /// [`Database::delete_tombstoned_plays`]. Returns the usernames
+    /// tombstoned.
     pub async fn tombstone_due_members(&self, now: DateTime<Utc>) -> Result<Vec<String>, DbError> {
         let mut tx = self.begin_write().await?;
         let due: Vec<(i64, String)> = sqlx::query_as(
@@ -653,7 +653,6 @@ impl Database {
                 .execute(&mut *tx)
                 .await?;
         }
-        crate::plays::delete_tombstoned_history_in(&mut tx).await?;
         tx.commit().await?;
         Ok(due.into_iter().map(|(_, name)| name).collect())
     }

@@ -7,8 +7,7 @@ mod common;
 use axum::http::{Method, StatusCode};
 use chrono::TimeDelta;
 use common::{
-    ADMIN_PASSWORD, ADMIN_USER, PUBLIC_URL, Req, TestApp, TestResponse, get, login, post,
-    setup_admin, t0, test_app, test_app_with,
+    PUBLIC_URL, Req, TestApp, TestResponse, get, post, setup_admin, t0, test_app, test_app_with,
 };
 use serde_json::{Value, json};
 
@@ -165,12 +164,13 @@ type SongRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<String>,
 );
 
 async fn songs(app: &TestApp) -> Vec<SongRow> {
     sqlx::query_as(
         "SELECT artist, title, album, track_number, duration_ms, recording_mbid,
-                release_mbid, release_group_mbid, artist_mbids
+                release_mbid, release_group_mbid, artist_mbids, artist_names
          FROM song ORDER BY id",
     )
     .fetch_all(app.state.db.pool())
@@ -239,6 +239,7 @@ async fn a_member_turns_receiving_on_and_their_music_server_sends_a_play() {
             id(4),
             id(5),
             Some(format!("[\"{}\",\"{}\"]", id(1).unwrap(), id(2).unwrap())),
+            Some("[\"The Placeholders\",\"Sample Trio\"]".to_owned()),
         )]
     );
 }
@@ -254,22 +255,24 @@ async fn missing_and_unusable_details_are_left_out_not_refused() {
     }
     info["recording_mbid"] = json!("not an id");
     info["artist_mbids"] = json!([""]);
+    info["artist_names"] = json!("no list");
     info["tracknumber"] = json!(0);
     info["duration_ms"] = json!(-1);
     empty["payload"][0]["track_metadata"]["release_name"] = json!(" ");
-    let bare_listen = single(&bare(t0_unix(), "Blank Page"));
+    let mut bare_listen = single(&bare(t0_unix(), "Blank Page"));
+    bare_listen["payload"][0]["track_metadata"]["release_name"] = json!(7);
     for body in [empty, bare_listen] {
         let res = w.submit(&token, body).await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     }
     let songs = songs(&w.app).await;
     assert_eq!(songs.len(), 2);
-    for (_, title, album, track, duration, recording, release, group, artists) in songs {
+    for (_, title, album, track, duration, recording, release, group, ids, names) in songs {
         assert_eq!(title, "Blank Page");
         assert_eq!((album, track, duration), (None, None, None));
         assert_eq!(
-            (recording, release, group, artists),
-            (None, None, None, None)
+            (recording, release, group, ids, names),
+            (None, None, None, None, None)
         );
     }
 }
@@ -321,6 +324,15 @@ async fn an_import_holds_up_to_a_hundred_listens() {
     let res = w.submit(&token, import(100)).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     assert_eq!(w.plays(&w.mia).await, 100);
+}
+
+/// The answer to a connection test with a token that does not work.
+fn assert_invalid_token(res: &TestResponse) {
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(
+        res.body,
+        json!({ "code": 200, "message": "Token invalid.", "valid": false })
+    );
 }
 
 /// The protocol's error shape: the status again as a number, and a text.
@@ -439,7 +451,7 @@ async fn too_many_plays_are_slowed_down_per_member() {
     // A new token is no way around it, and others are not slowed down.
     let again = w.turn_on(&w.mia).await;
     assert_refused(&w.validate(&again).await, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(w.validate(&noah).await.status, StatusCode::OK);
+    assert_eq!(w.validate(&noah).await.body["valid"], true);
 
     w.app.clock.advance(TimeDelta::seconds(40));
     let res = w.submit(&again, navidrome(t0_unix())).await;
@@ -473,12 +485,12 @@ async fn only_a_live_token_is_accepted() {
     let w = world().await;
     let replaced = w.turn_on(&w.mia).await;
     let revoked = w.turn_on(&w.mia).await;
-    assert_eq!(w.validate(&revoked).await.status, StatusCode::OK);
+    assert_eq!(w.validate(&revoked).await.body["valid"], true);
     let res = delete(TOKEN).cookie(&w.mia.cookie).send(&w.app).await;
     assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
 
-    for token in [&replaced, &revoked, "", "made-up"] {
-        assert_refused(&w.validate(token).await, StatusCode::UNAUTHORIZED);
+    for token in [&replaced, &revoked, "made-up"] {
+        assert_invalid_token(&w.validate(token).await);
         let res = w.submit(token, navidrome(t0_unix())).await;
         assert_refused(&res, StatusCode::UNAUTHORIZED);
     }
@@ -491,24 +503,26 @@ async fn a_session_is_no_token_and_a_token_is_no_session() {
     let w = world().await;
     let token = w.turn_on(&w.mia).await;
     let session = w.mia.cookie.split_once('=').unwrap().1.to_owned();
-    for path in [VALIDATE, SUBMIT] {
-        let method = if path == SUBMIT {
-            Method::POST
-        } else {
-            Method::GET
-        };
+    // Without a token the protocol answers a connection test with 400. A
+    // cookie, an empty token or another scheme is none.
+    for (method, path, refused) in [
+        (Method::GET, VALIDATE, StatusCode::BAD_REQUEST),
+        (Method::POST, SUBMIT, StatusCode::UNAUTHORIZED),
+    ] {
         let req = || Req::new(method.clone(), path, Some(navidrome(t0_unix())));
         let res = req().cookie(&w.mia.cookie).send(&w.app).await;
-        assert_refused(&res, StatusCode::UNAUTHORIZED);
-        let res = as_player(req(), &session).send(&w.app).await;
-        assert_refused(&res, StatusCode::UNAUTHORIZED);
-        // Another scheme is not the protocol's.
+        assert_refused(&res, refused);
+        let res = as_player(req(), "").send(&w.app).await;
+        assert_refused(&res, refused);
         let res = req()
             .header("authorization", &format!("Bearer {token}"))
             .send(&w.app)
             .await;
-        assert_refused(&res, StatusCode::UNAUTHORIZED);
+        assert_refused(&res, refused);
     }
+    assert_invalid_token(&w.validate(&session).await);
+    let res = w.submit(&session, navidrome(t0_unix())).await;
+    assert_refused(&res, StatusCode::UNAUTHORIZED);
     for req in [
         get(STATUS),
         get("/api/v1/me"),
@@ -536,7 +550,7 @@ async fn a_suspended_or_deleted_members_token_is_refused() {
         .send(&w.app)
         .await;
     assert!(res.status.is_success(), "{}", res.raw);
-    assert_refused(&w.validate(&token).await, StatusCode::UNAUTHORIZED);
+    assert_invalid_token(&w.validate(&token).await);
     let res = w.submit(&token, navidrome(t0_unix() + 300)).await;
     assert_refused(&res, StatusCode::UNAUTHORIZED);
 
@@ -545,13 +559,14 @@ async fn a_suspended_or_deleted_members_token_is_refused() {
         .send(&w.app)
         .await;
     assert!(res.status.is_success(), "{}", res.raw);
-    assert_refused(&w.validate(&token).await, StatusCode::UNAUTHORIZED);
+    assert_invalid_token(&w.validate(&token).await);
     let totals = w.app.state.db.play_totals(w.mia.id).await.unwrap();
     assert_eq!(totals.plays, 1, "nothing was added while refused");
 
     let due = w.app.clock.now() + TimeDelta::days(31);
     w.app.state.db.tombstone_due_members(due).await.unwrap();
-    assert_refused(&w.validate(&token).await, StatusCode::UNAUTHORIZED);
+    w.app.state.db.delete_tombstoned_plays().await.unwrap();
+    assert_invalid_token(&w.validate(&token).await);
     let totals = w.app.state.db.play_totals(w.mia.id).await.unwrap();
     assert_eq!(totals.plays, 0);
     assert_eq!(songs(&w.app).await.len(), 0);
@@ -576,7 +591,7 @@ async fn members_never_reach_each_others_plays() {
     assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
     assert_eq!(w.plays(&w.noah).await, 0);
     assert_eq!(w.plays(&w.mia).await, 2);
-    assert_eq!(w.validate(&mia).await.status, StatusCode::OK);
+    assert_eq!(w.validate(&mia).await.body["valid"], true);
 
     // Deleting leaves receiving on.
     let res = delete(STATUS).cookie(&w.mia.cookie).send(&w.app).await;
@@ -590,11 +605,16 @@ async fn members_never_reach_each_others_plays() {
 }
 
 #[tokio::test]
-async fn admins_are_refused_in_their_own_session_and_in_the_member_view() {
+async fn the_member_view_reaches_the_linked_members_plays_and_an_admin_session_none() {
     let w = world().await;
     let token = w.turn_on(&w.mia).await;
     w.submit(&token, navidrome(t0_unix())).await;
+    let noah = w.turn_on(&w.noah).await;
+    for at in [t0_unix(), t0_unix() + 300] {
+        w.submit(&noah, navidrome(at)).await;
+    }
 
+    // Linking needs the member's password: it is the admin's own profile.
     let res = Req::new(
         Method::PUT,
         "/api/v1/auth/linked-member",
@@ -604,31 +624,137 @@ async fn admins_are_refused_in_their_own_session_and_in_the_member_view() {
     .send(&w.app)
     .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
-    let admin = login(&w.app, ADMIN_USER, ADMIN_PASSWORD)
-        .await
-        .session_cookie()
-        .unwrap();
+    for req in [
+        get(STATUS),
+        post(TOKEN, json!({})),
+        delete(TOKEN),
+        delete(STATUS),
+    ] {
+        let res = req.cookie(&w.admin).send(&w.app).await;
+        assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.raw);
+        assert_eq!(res.code(), "auth.forbidden");
+    }
+    assert_eq!(w.validate(&token).await.body["valid"], true);
+
     let res = post("/api/v1/auth/switch", json!({}))
         .cookie(&w.admin)
         .send(&w.app)
         .await;
-    let member_view = res.session_cookie().unwrap();
-    let res = get("/api/v1/me").cookie(&member_view).send(&w.app).await;
-    assert_eq!(res.status, StatusCode::OK, "the member view itself works");
-
-    for cookie in [&admin, &member_view] {
-        for req in [
-            get(STATUS),
-            post(TOKEN, json!({})),
-            delete(TOKEN),
-            delete(STATUS),
-        ] {
-            let res = req.cookie(cookie).send(&w.app).await;
-            assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.raw);
-            assert_eq!(res.code(), "auth.forbidden");
-        }
+    let view = Member {
+        id: w.mia.id,
+        cookie: res.session_cookie().unwrap(),
+    };
+    assert_eq!(w.plays(&view).await, 1);
+    let replaced = w.turn_on(&view).await;
+    assert_invalid_token(&w.validate(&token).await);
+    assert_eq!(w.validate(&replaced).await.body["user_name"], "mia");
+    for path in [TOKEN, STATUS] {
+        let res = delete(path).cookie(&view.cookie).send(&w.app).await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
     }
-    assert_eq!(w.validate(&token).await.status, StatusCode::OK);
+    assert_eq!(w.plays(&w.mia).await, 0);
+    assert_eq!(w.plays(&w.noah).await, 2);
+    assert_eq!(w.validate(&noah).await.body["valid"], true);
+
+    // The audit log says that an admin acted, and still nothing else.
+    let entries = w.app.state.db.recent_audit(3).await.unwrap();
+    let seen: Vec<_> = entries
+        .iter()
+        .map(|e| {
+            (
+                e.action.as_str(),
+                e.actor_name.as_deref(),
+                e.details.as_deref(),
+            )
+        })
+        .collect();
+    let via = Some(r#"{"viaAdmin":"root"}"#);
+    assert_eq!(
+        seen,
+        [
+            ("plays.deleted", Some("mia"), via),
+            ("plays.receiving_off", Some("mia"), via),
+            ("plays.receiving_on", Some("mia"), via),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn artist_names_and_ids_keep_their_places() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    let id = "00000000-0000-4000-8000-000000000001";
+    let many = vec!["Someone"; 101];
+    let most = vec!["x".repeat(20); 100];
+    let long = vec!["x".repeat(1000), "y".repeat(1001)];
+    for (i, (names, ids, stored_names, stored_ids)) in [
+        // Navidrome sends an empty ID for an artist without one.
+        (
+            json!(["Sample Trio", " The Placeholders "]),
+            json!(["", id]),
+            Some(json!(["Sample Trio", "The Placeholders"])),
+            Some(json!([null, id])),
+        ),
+        (
+            json!(["", 7, "Sample Trio"]),
+            json!([id, "nonsense", null]),
+            Some(json!([null, null, "Sample Trio"])),
+            Some(json!([id, null, null])),
+        ),
+        // A hundred names with 2000 characters are the most that is kept.
+        (
+            json!(most),
+            json!([id]),
+            Some(json!(most)),
+            Some(json!([id])),
+        ),
+        (json!(many), json!([id]), None, Some(json!([id]))),
+        (json!(long), json!([]), None, None),
+        (json!(["", " "]), json!(["", ""]), None, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut listen = bare(t0_unix(), &format!("Track {i}"));
+        listen["track_metadata"]["additional_info"] =
+            json!({ "artist_names": names, "artist_mbids": ids });
+        let res = w.submit(&token, single(&listen)).await;
+        assert_eq!(res.status, StatusCode::OK, "{i}: {}", res.raw);
+        let song = songs(&w.app).await.pop().unwrap();
+        let json = |v: Option<String>| v.map(|v| serde_json::from_str::<Value>(&v).unwrap());
+        assert_eq!(
+            (json(song.9), json(song.8)),
+            (stored_names, stored_ids),
+            "{i}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_full_history_refuses_new_plays_whole() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    w.submit(&token, navidrome(t0_unix())).await;
+    sqlx::query("UPDATE member SET play_count = 999999 WHERE username = 'mia'")
+        .execute(w.app.state.db.pool())
+        .await
+        .unwrap();
+    let two = json!({ "listen_type": "import", "payload": [
+        bare(t0_unix(), "Track 1"), bare(t0_unix(), "Track 2")
+    ]});
+    assert_refused(&w.submit(&token, two).await, StatusCode::BAD_REQUEST);
+    assert_eq!(w.plays(&w.mia).await, 1);
+    assert_eq!(songs(&w.app).await.len(), 1);
+    let last = w.submit(&token, single(&bare(t0_unix(), "Track 1"))).await;
+    assert_eq!(last.status, StatusCode::OK, "{}", last.raw);
+    let over = w.submit(&token, single(&bare(t0_unix(), "Track 2"))).await;
+    assert_refused(&over, StatusCode::BAD_REQUEST);
+    // What is stored already may be sent again, and deleting makes room.
+    let res = w.submit(&token, navidrome(t0_unix())).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    delete(STATUS).cookie(&w.mia.cookie).send(&w.app).await;
+    let res = w.submit(&token, navidrome(t0_unix())).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     assert_eq!(w.plays(&w.mia).await, 1);
 }
 

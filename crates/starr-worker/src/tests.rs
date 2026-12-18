@@ -221,6 +221,9 @@ async fn housekeeping_tombstones_members_whose_grace_period_ended() {
     db.schedule_member_deletion(ids[0], "root", past, past)
         .await
         .unwrap();
+    for (id, token) in ids.iter().zip([[1; 32], [2; 32]]) {
+        db.set_play_token(*id, &token, past).await.unwrap();
+    }
     // Noah's grace period is still running.
     db.schedule_member_deletion(ids[1], "root", now + chrono::TimeDelta::days(1), now)
         .await
@@ -230,6 +233,9 @@ async fn housekeeping_tombstones_members_whose_grace_period_ended() {
     let w = worker(&db, system_jobs(), fast());
     w.tick(&shutdown).await.unwrap();
 
+    // What they let Starr receive goes with the tombstone.
+    assert_eq!(db.play_token(ids[0]).await.unwrap(), None);
+    assert!(db.play_token(ids[1]).await.unwrap().is_some());
     let runs = runs(&db).await;
     assert_eq!(runs[0].state, RunState::Succeeded, "{runs:?}");
     assert_eq!(

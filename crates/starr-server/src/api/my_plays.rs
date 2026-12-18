@@ -2,8 +2,8 @@
 //! `/me/plays/token` (turn receiving on and off). The plays themselves
 //! arrive at [`crate::listenbrainz`].
 //!
-//! Only for the member: an admin is refused, in the member view too
-//! ([`OwnMemberSession`]).
+//! Only for the member; an admin session is refused. An admin's member view
+//! is their own profile (linking needs the member's password) and works.
 
 use axum::Json;
 use axum::extract::State;
@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 use super::common;
 use super::error::{ApiError, ErrorBody};
 use crate::AppState;
-use crate::auth::OwnMemberSession;
+use crate::auth::MemberSession;
 use crate::auth::crypto::{hash_token, new_token};
 use crate::listenbrainz::ADDRESS_PATH;
 
@@ -65,10 +65,10 @@ fn address(state: &AppState) -> String {
     responses(
         (status = 200, body = MyPlays),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
-        (status = 403, description = "`auth.forbidden` (admin session, or an admin's member view)", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
     ))]
 pub async fn get_my_plays(
-    OwnMemberSession(session): OwnMemberSession,
+    MemberSession(session): MemberSession,
     State(state): State<AppState>,
 ) -> Result<Json<MyPlays>, ApiError> {
     let token = state.db.play_token(session.subject.id).await?;
@@ -90,10 +90,10 @@ pub async fn get_my_plays(
     responses(
         (status = 201, body = PlayTokenCreated),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
-        (status = 403, description = "`auth.forbidden` (admin session, or an admin's member view)", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
     ))]
 pub async fn create_play_token(
-    OwnMemberSession(session): OwnMemberSession,
+    MemberSession(session): MemberSession,
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<PlayTokenCreated>), ApiError> {
     let token = new_token();
@@ -121,10 +121,10 @@ pub async fn create_play_token(
     responses(
         (status = 204, description = "No token works any more"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
-        (status = 403, description = "`auth.forbidden` (admin session, or an admin's member view)", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
     ))]
 pub async fn revoke_play_token(
-    OwnMemberSession(session): OwnMemberSession,
+    MemberSession(session): MemberSession,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     if state.db.delete_play_token(session.subject.id).await? {
@@ -139,14 +139,22 @@ pub async fn revoke_play_token(
     responses(
         (status = 204, description = "No play is stored any more"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
-        (status = 403, description = "`auth.forbidden` (admin session, or an admin's member view)", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
     ))]
 pub async fn delete_my_plays(
-    OwnMemberSession(session): OwnMemberSession,
+    MemberSession(session): MemberSession,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
-    if state.db.delete_plays(session.subject.id).await? > 0 {
-        common::audit_session(&state, &session, "plays.deleted", None, None).await?;
-    }
-    Ok(StatusCode::NO_CONTENT)
+    // A long history takes seconds and is deleted in parts. Leaving the page
+    // must not stop it half way, so it runs as a task of its own; and the
+    // audit entry comes first, so that no part goes without one.
+    tokio::spawn(async move {
+        let member = session.subject.id;
+        if state.db.play_totals(member).await?.plays > 0 {
+            common::audit_session(&state, &session, "plays.deleted", None, None).await?;
+            state.db.delete_plays(member).await?;
+        }
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await?
 }

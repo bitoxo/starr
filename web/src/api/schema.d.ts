@@ -11497,7 +11497,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `auth.forbidden` (admin session, or an admin's member view) */
+      /** @description `auth.forbidden` (admin session) */
       403: {
         headers: {
           [name: string]: unknown
@@ -11533,7 +11533,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `auth.forbidden` (admin session, or an admin's member view) */
+      /** @description `auth.forbidden` (admin session) */
       403: {
         headers: {
           [name: string]: unknown
@@ -11570,7 +11570,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `auth.forbidden` (admin session, or an admin's member view) */
+      /** @description `auth.forbidden` (admin session) */
       403: {
         headers: {
           [name: string]: unknown
@@ -11606,7 +11606,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `auth.forbidden` (admin session, or an admin's member view) */
+      /** @description `auth.forbidden` (admin session) */
       403: {
         headers: {
           [name: string]: unknown

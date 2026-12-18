@@ -25,7 +25,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use starr_db::DbError;
-use starr_db::plays::{Play, PlayTokenOwner, Song};
+use starr_db::plays::{Play, PlayTokenOwner, Recorded, Song};
 use uuid::Uuid;
 
 use crate::AppState;
@@ -44,9 +44,12 @@ const MAX_LISTENS: usize = 100;
 /// their performers get long). A longer album counts as missing.
 const MAX_TEXT_CHARS: usize = 500;
 
-/// More artist IDs than this count as none: a choir's members are no
-/// reason to lose the play.
-const MAX_ARTIST_MBIDS: usize = 100;
+/// Longest list of single artists or their IDs. A longer one counts as
+/// missing: a choir's members are no reason to lose the play.
+const MAX_ARTISTS: usize = 100;
+
+/// Longest list of single artists in characters, all names together.
+const MAX_ARTIST_NAMES_CHARS: usize = 2000;
 
 /// 2000-01-01: no play is older, a player without a clock says 1970.
 const EARLIEST_PLAY: i64 = 946_684_800;
@@ -166,18 +169,22 @@ impl PlayLimits {
     }
 }
 
-/// The member whose token the request carries, with the token's hash.
-async fn authenticate(
-    state: &AppState,
-    headers: &HeaderMap,
-) -> Result<(PlayTokenOwner, TokenHash), Refusal> {
-    let token = headers
+/// The token of `Authorization: Token …`; `None` without one.
+fn presented_token(headers: &HeaderMap) -> Option<&str> {
+    headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.split_once(' '))
         .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("token"))
         .map(|(_, token)| token.trim())
-        .ok_or(Refusal::InvalidToken)?;
+        .filter(|token| !token.is_empty())
+}
+
+/// The member a token belongs to, with the token's hash.
+async fn authenticate(
+    state: &AppState,
+    token: &str,
+) -> Result<(PlayTokenOwner, TokenHash), Refusal> {
     let hash = hash_token(token);
     let now = state.clock.now();
     let owner = state
@@ -189,12 +196,26 @@ async fn authenticate(
     Ok((owner, hash))
 }
 
-/// Whether the token works, and whose it is.
+/// Whether the token works, and whose it is. A token that does not work is
+/// an answer here, not an error: music servers show "invalid token" for it,
+/// but an internal error for a 401.
 async fn validate_token(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, Refusal> {
-    let (owner, _) = authenticate(&state, &headers).await?;
+    let token =
+        presented_token(&headers).ok_or(Refusal::Invalid("An authorization token is needed."))?;
+    let owner = match authenticate(&state, token).await {
+        Ok((owner, _)) => owner,
+        Err(Refusal::InvalidToken) => {
+            return Ok(Json(json!({
+                "code": 200,
+                "message": "Token invalid.",
+                "valid": false,
+            })));
+        }
+        Err(refusal) => return Err(refusal),
+    };
     Ok(Json(json!({
         "code": 200,
         "message": "Token valid.",
@@ -209,7 +230,11 @@ async fn submit_listens(
     State(state): State<AppState>,
     req: Request,
 ) -> Result<Json<Value>, Refusal> {
-    let (owner, token_hash) = authenticate(&state, req.headers()).await?;
+    let (owner, token_hash) = authenticate(
+        &state,
+        presented_token(req.headers()).ok_or(Refusal::InvalidToken)?,
+    )
+    .await?;
     let body = Bytes::from_request(req, &state).await.map_err(|err| {
         if err.status() == StatusCode::PAYLOAD_TOO_LARGE {
             Refusal::TooLarge
@@ -227,8 +252,10 @@ async fn submit_listens(
         state
             .play_limits
             .spend(owner.member_id, plays.len() - 1, now)?;
-        if !state.db.record_plays(&token_hash, &plays).await? {
-            return Err(Refusal::InvalidToken);
+        match state.db.record_plays(&token_hash, &plays).await? {
+            Recorded::Stored => {}
+            Recorded::InvalidToken => return Err(Refusal::InvalidToken),
+            Recorded::Full => return Err(Refusal::Invalid("The listening history is full.")),
         }
     }
     Ok(Json(json!({ "status": "ok" })))
@@ -259,7 +286,8 @@ struct Listen {
 struct TrackMetadata {
     artist_name: String,
     track_name: String,
-    release_name: Option<String>,
+    #[serde(default)]
+    release_name: Value,
     additional_info: Option<AdditionalInfo>,
 }
 
@@ -273,6 +301,7 @@ struct AdditionalInfo {
     recording_mbid: Value,
     release_mbid: Value,
     release_group_mbid: Value,
+    artist_names: Value,
     artist_mbids: Value,
 }
 
@@ -316,13 +345,14 @@ impl Listen {
                 artist: text(&track.artist_name)?
                     .ok_or(Refusal::Invalid("artist_name is empty."))?,
                 title: text(&track.track_name)?.ok_or(Refusal::Invalid("track_name is empty."))?,
-                album: text(&track.release_name.unwrap_or_default()).unwrap_or_default(),
+                album: text(track.release_name.as_str().unwrap_or_default()).unwrap_or_default(),
                 track_number: positive(&info.tracknumber),
                 duration_ms: positive(&info.duration_ms),
                 recording_mbid: mbid(&info.recording_mbid),
                 release_mbid: mbid(&info.release_mbid),
                 release_group_mbid: mbid(&info.release_group_mbid),
-                artist_mbids: artist_mbids(&info.artist_mbids),
+                artist_names: artist_names(&info.artist_names),
+                artist_mbids: list(&info.artist_mbids, mbid),
             },
         })
     }
@@ -348,12 +378,27 @@ fn mbid(value: &Value) -> Option<String> {
         .map(|id| id.hyphenated().to_string())
 }
 
-fn artist_mbids(value: &Value) -> Vec<String> {
-    let ids = value.as_array().map_or_default(Vec::as_slice);
-    if ids.len() > MAX_ARTIST_MBIDS {
+/// A list about the single artists, read with `entry`. An unusable entry
+/// keeps its place, so names and IDs stay side by side.
+fn list(value: &Value, entry: fn(&Value) -> Option<String>) -> Vec<Option<String>> {
+    let entries = value.as_array().map_or_default(Vec::as_slice);
+    if entries.len() > MAX_ARTISTS {
         return Vec::new();
     }
-    ids.iter().filter_map(mbid).collect()
+    entries.iter().map(entry).collect()
+}
+
+/// All names or, when they are too long together, none.
+fn artist_names(value: &Value) -> Vec<Option<String>> {
+    let names = list(value, |name| {
+        let name = name.as_str()?.trim();
+        (!name.is_empty()).then(|| name.to_owned())
+    });
+    let chars: usize = names.iter().flatten().map(|n| n.chars().count()).sum();
+    if chars > MAX_ARTIST_NAMES_CHARS {
+        return Vec::new();
+    }
+    names
 }
 
 #[cfg(test)]

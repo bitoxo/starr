@@ -252,6 +252,7 @@ async fn housekeeping(
             tracing::error!(%username, error = %err, "member tombstoned but audit entry not written");
         }
     }
+    ctx.db.delete_tombstoned_plays().await?;
     let tombstoned = tombstoned.len() as u64;
     let cache_rows = ctx
         .db

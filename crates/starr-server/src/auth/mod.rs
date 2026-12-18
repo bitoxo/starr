@@ -5,8 +5,7 @@
 //! route missing from the `OpenAPI` document is protected. A request passes
 //! only if its method and path are in [`PUBLIC_ENDPOINTS`] or it carries a
 //! valid session. Handlers then pick the account kind they need with the
-//! [`AnySession`], [`AdminSession`], [`MemberSession`] or
-//! [`OwnMemberSession`] extractors.
+//! [`AnySession`], [`AdminSession`] or [`MemberSession`] extractors.
 //! [`check_origin`] rejects cross-site mutating requests (CSRF).
 
 pub mod crypto;
@@ -364,11 +363,6 @@ pub struct AdminSession(pub Session);
 #[derive(Debug)]
 pub struct MemberSession(pub Session);
 
-/// A member who logged in themselves, for what is theirs alone: admins get
-/// `403`, in the member view of their linked member too.
-#[derive(Debug)]
-pub struct OwnMemberSession(pub Session);
-
 /// The session placed by [`require_session`]. Its absence means the handler
 /// runs without the auth layer (or on a public route), which is a wiring bug:
 /// fail loudly instead of quietly answering 401, so the `OpenAPI` sweep test
@@ -418,22 +412,6 @@ impl<S: Send + Sync> FromRequestParts<S> for MemberSession {
                 SubjectKind::Admin => Err(ApiError::Forbidden),
             }),
         )
-    }
-}
-
-impl<S: Send + Sync> FromRequestParts<S> for OwnMemberSession {
-    type Rejection = ApiError;
-    fn from_request_parts(
-        parts: &mut Parts,
-        _: &S,
-    ) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
-        std::future::ready(take_session(parts).and_then(|session| {
-            if session.subject.kind == SubjectKind::Member && session.origin_admin_id.is_none() {
-                Ok(Self(session))
-            } else {
-                Err(ApiError::Forbidden)
-            }
-        }))
     }
 }
 

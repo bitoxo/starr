@@ -1,6 +1,6 @@
 -- Music plays a member lets Starr receive from their music server, stored
 -- for that member alone. Nothing here is filled until a member turns
--- receiving on. Additive (ADR 0008): an older release ignores the tables; a
+-- receiving on. Additive (ADR 0008): an older release ignores all of it; a
 -- member it deletes for good takes their plays along through the foreign
 -- keys, and one it turns into a tombstone is cleaned up by the next newer
 -- release's housekeeping.
@@ -32,7 +32,13 @@ CREATE TABLE song (
     recording_mbid      TEXT,
     release_mbid        TEXT,
     release_group_mbid  TEXT,
-    -- JSON array of artist MBIDs in the order sent.
+    -- The single artists behind `artist`, as JSON arrays in the order sent:
+    -- names, and their MusicBrainz IDs. An entry that was empty or unusable
+    -- is null and keeps its place. So when both arrays are there and equally
+    -- long, the n-th name and the n-th ID are the same artist; otherwise
+    -- (one is missing, or the player sent lists of different length) they
+    -- cannot be paired. NULL when nothing usable was sent or it was too much.
+    artist_names        TEXT CHECK (artist_names IS NULL OR json_valid(artist_names)),
     artist_mbids        TEXT CHECK (artist_mbids IS NULL OR json_valid(artist_mbids))
 ) STRICT;
 
@@ -42,7 +48,7 @@ CREATE TABLE song (
 CREATE UNIQUE INDEX song_identity ON song (
     artist, title, coalesce(album, ''), coalesce(track_number, 0), coalesce(duration_ms, 0),
     coalesce(recording_mbid, ''), coalesce(release_mbid, ''), coalesce(release_group_mbid, ''),
-    coalesce(artist_mbids, '')
+    coalesce(artist_names, ''), coalesce(artist_mbids, '')
 );
 
 -- One play. A member can have 300,000, so the row is narrow and the table
@@ -62,6 +68,11 @@ CREATE TABLE play (
 
 -- For the foreign key and for finding songs nobody's play uses any more.
 CREATE INDEX play_song ON play (song_id);
+
+-- How many plays the member has, kept along with them: the cap on a history
+-- is checked on every play, and counting a million rows each time would hold
+-- the write lock for that long.
+ALTER TABLE member ADD COLUMN play_count INTEGER NOT NULL DEFAULT 0;
 
 -- The token a member's music server sends plays with: at most one per
 -- member, only its SHA-256 hash. Turning receiving off deletes the row.
