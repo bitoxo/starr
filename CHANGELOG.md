@@ -7,6 +7,9 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 ### Added
 - An artist's whole album list can be requested in one step: on the artist page each group (Albums, EPs, Singles …) with more than one album to choose has "Select all" / "Select none" (de: „Alle auswählen“ / „Keine auswählen“), as seasons already do. It takes only what is shown and can still be requested. Requesting 20 or more albums at once asks first, with the number of albums and what your quota means for them (#132). No API change, no database migration.
 
+### Fixed
+- Invitation and set-password links now open in the browser's language, like the login page, instead of always in English. A new member's account starts in the language the invitation was shown in, so someone with a German browser gets a German Starr from the first page on. If you are signed in, such a link opens in your saved language. No API change, no database migration.
+
 ## 0.12.0 — 2026-12-14 · Following that takes care of it
 
 Following an artist now covers what is new: a new follow also requests the artist's releases from the last 30 days, and "New from your artists" shows the same 30 days, so members don't see request buttons for what they follow. After updating, artists followed before 0.11 are read in the background so that lane fills within minutes. Top albums now honour your music release types and leave out albums Deezer gives no genre (mostly audio dramas and audiobooks). Follows that exist at the update keep their cutoff: nothing is requested retroactively. One additive database migration (`artist_release_read`).

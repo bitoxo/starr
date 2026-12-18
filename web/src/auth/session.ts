@@ -45,7 +45,7 @@ export function useSession(): Session {
 /**
  * Whether an admin is behind this session: signed in as one, or looking through a member's eyes
  * (member view). Admin-only help and detail hang on it; members never see either. Follows the
- * account the guards loaded, without asking the server itself (so public pages fetch nothing).
+ * account the guards loaded, without asking the server itself.
  */
 export function useAdminBehind(): boolean {
   const me = useQuery({ queryKey: ME_KEY, queryFn: fetchMe, enabled: false }).data
