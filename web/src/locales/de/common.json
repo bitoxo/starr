@@ -253,7 +253,9 @@
       "credentials_invalid_admin": "Der Katalog hat seinen Token oder Schlüssel abgelehnt. Gib ihn unter Dienste neu ein.",
       "not_a_catalog": "Das lässt sich gerade nicht laden. Versuch es gleich noch einmal.",
       "not_a_catalog_admin": "Dieser Dienst ist kein Katalog.",
-      "not_found": "Diesen Titel gibt es nicht."
+      "not_found": "Diesen Titel gibt es nicht.",
+      "no_artist_search": "Künstler lassen sich gerade nicht suchen.",
+      "no_artist_search_admin": "Die Künstlersuche braucht einen MusicBrainz-Dienst. Füge unter Dienste einen hinzu; Links oder IDs kannst du trotzdem einfügen."
     },
     "sources": {
       "not_a_source": "Dieser Dienst ist keine Quelle."
@@ -337,7 +339,10 @@
     },
     "invitations": {
       "accounts_duplicate_service": "Nenne höchstens ein Konto pro Server.",
-      "accounts_not_entitled": "Diese Einladung enthält keine Kategorie, die dieser Server bedient; das genannte Konto wäre deaktiviert. Füge die Kategorie hinzu oder lass das Konto weg."
+      "accounts_not_entitled": "Diese Einladung enthält keine Kategorie, die dieser Server bedient; das genannte Konto wäre deaktiviert. Füge die Kategorie hinzu oder lass das Konto weg.",
+      "artists_not_entitled": "Künstlern folgen geht nur mit einer Einladung für Musik. Schalte Musik ein oder lass die Künstler weg.",
+      "artists_invalid": "Einer der Künstler ist kein gültiger Link und keine gültige ID.",
+      "artists_too_many": "Eine Einladung kann höchstens 100 Künstler enthalten."
     }
   },
   "backToAdmin": {

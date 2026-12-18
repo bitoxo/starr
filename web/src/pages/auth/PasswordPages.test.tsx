@@ -145,4 +145,23 @@ describe('accept invitation', () => {
       },
     })
   })
+
+  it.each([
+    [0, null],
+    [1, /You'll follow 1 artist right away/],
+    [40, /You'll follow 40 artists right away/],
+  ])('says how many artists will be followed (%i)', async (presetArtistCount, text) => {
+    api.GET.mockResolvedValueOnce(
+      ok({ presetUsername: 'mia', expiresAt: '2026-11-14T10:00:00Z', presetArtistCount }),
+    )
+    renderWithProviders(
+      <Routes>
+        <Route path="/invite/:token" element={<AcceptInvitePage />} />
+      </Routes>,
+      { path: '/invite/inv-1' },
+    )
+    await screen.findByLabelText('Confirm password')
+    if (text) expect(screen.getByText(text)).toBeTruthy()
+    else expect(screen.queryByText(/You'll follow/)).toBeNull()
+  })
 })

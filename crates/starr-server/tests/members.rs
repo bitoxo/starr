@@ -691,7 +691,7 @@ async fn invitation_creates_member_with_presets_and_logs_in() {
     assert_eq!(preview.status, StatusCode::OK, "{}", preview.raw);
     assert_eq!(
         preview.body,
-        json!({ "presetUsername": "mia", "presetEmail": null, "expiresAt": "2026-11-04T12:00:00Z" })
+        json!({ "presetUsername": "mia", "presetEmail": null, "expiresAt": "2026-11-04T12:00:00Z", "presetArtistCount": 0 })
     );
 
     // Email is required when not preset.

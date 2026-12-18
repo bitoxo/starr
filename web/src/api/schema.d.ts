@@ -846,6 +846,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/catalog/artists': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Search artists by name, to pick them for an invitation: always from
+     *     the `MusicBrainz` service, whatever the music catalogs, because a follow
+     *     needs the MBID. The first page only.
+     */
+    get: operations['search_artists']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/catalog/content-language': {
     parameters: {
       query?: never
@@ -1332,7 +1353,8 @@ export interface paths {
     put?: never
     /**
      * Accept an invitation: creates the member with the preset entitlements,
-     *     sets the password and logs in. Public, rate-limited, single use.
+     *     sets the password and logs in; the member follows the invitation's
+     *     artists. Public, rate-limited, single use.
      */
     post: operations['accept_invitation']
     delete?: never
@@ -3399,6 +3421,14 @@ export interface components {
        */
       showAll: boolean
     }
+    /** @description An artist found by name. */
+    ArtistHit: {
+      /** @description The short words that tell same-named artists apart. */
+      disambiguation?: string | null
+      /** @description The artist's MBID. */
+      id: string
+      name: string
+    }
     /**
      * @description One thing that needs an admin. `kind` says which of the optional
      *     fields carries its details.
@@ -3721,6 +3751,13 @@ export interface components {
        *     member gets new accounts.
        */
       accounts?: components['schemas']['PresetAccountDto'][]
+      /**
+       * @description Artists the new member follows from acceptance on, as if they had
+       *     followed them by hand; needs the music entitlement. Repeated ones
+       *     count once, at most 100. They are not looked up: an MBID that names
+       *     no artist is followed under its ID.
+       */
+      artists?: components['schemas']['PresetArtistDto'][]
       /** @description Preset email; the invited person cannot change it. */
       email?: string | null
       /** @description Entitlements the new member gets. Missing categories are off. */
@@ -4349,6 +4386,8 @@ export interface components {
       id: number
       /** @description Existing accounts the new member is linked to on acceptance. */
       presetAccounts: components['schemas']['PresetAccountDto'][]
+      /** @description How many artists the new member follows from acceptance on. */
+      presetArtistCount: number
       presetEmail?: string | null
       /** @description One entry per category. */
       presetEntitlements: components['schemas']['Entitlement'][]
@@ -4365,6 +4404,8 @@ export interface components {
     InvitationPreview: {
       /** Format: date-time */
       expiresAt: string
+      /** @description How many artists accepting follows. */
+      presetArtistCount: number
       presetEmail?: string | null
       presetUsername?: string | null
     }
@@ -5272,6 +5313,16 @@ export interface components {
       serviceId: number
       /** @description The name there when the invitation was created; ignored on input. */
       username?: string | null
+    }
+    /** @description An artist the new member follows from acceptance on. */
+    PresetArtistDto: {
+      /** @description The artist's MBID. */
+      id: string
+      /**
+       * @description The name, if known: the follow is listed under it until Starr has
+       *     read the artist.
+       */
+      name?: string | null
     }
     /** @description A title in a preview lane. */
     PreviewItem: {
@@ -9018,6 +9069,82 @@ export interface operations {
       }
     }
   }
+  search_artists: {
+    parameters: {
+      query: {
+        /** @description Search text, at most 200 characters. */
+        query: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Best match first; empty for blank text */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ArtistHit'][]
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `catalog.no_artist_search` (no MusicBrainz service) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `validation.search_query` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `catalog.unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
   get_content_language: {
     parameters: {
       query?: never
@@ -10575,7 +10702,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `validation.username_invalid`, `validation.email_invalid`, `validation.expiry_invalid`, `accounts.unsupported`, `accounts.privileged`, `accounts.ignored`, `accounts.gone`, `invitations.accounts_duplicate_service`, `invitations.accounts_not_entitled` (no category of the invitation is served there) */
+      /** @description `validation.username_invalid`, `validation.email_invalid`, `validation.expiry_invalid`, `accounts.unsupported`, `accounts.privileged`, `accounts.ignored`, `accounts.gone`, `invitations.accounts_duplicate_service`, `invitations.accounts_not_entitled` (no category of the invitation is served there), `invitations.artists_not_entitled` (artists without music), `invitations.artists_invalid` (not an MBID), `invitations.artists_too_many` (over 100) */
       422: {
         headers: {
           [name: string]: unknown

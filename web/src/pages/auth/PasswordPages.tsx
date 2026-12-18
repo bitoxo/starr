@@ -61,7 +61,12 @@ function AcceptInviteForm({
   invitation,
 }: {
   token: string
-  invitation: { presetUsername?: string | null; presetEmail?: string | null; expiresAt: string }
+  invitation: {
+    presetUsername?: string | null
+    presetEmail?: string | null
+    expiresAt: string
+    presetArtistCount: number
+  }
 }) {
   const { t, i18n } = useTranslation('auth')
   const errorMessage = useApiErrorMessage()
@@ -155,6 +160,11 @@ function AcceptInviteForm({
           passwordError={errors.password?.message}
           confirmError={errors.confirm?.message}
         />
+        {invitation.presetArtistCount > 0 && (
+          <p className="text-base text-text-2">
+            {t('invite.artists', { count: invitation.presetArtistCount })}
+          </p>
+        )}
         <p className="text-sm text-text-3">
           {t('invite.expires', { date: formatDate(invitation.expiresAt) })}
         </p>

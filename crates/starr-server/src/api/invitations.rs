@@ -2,6 +2,8 @@
 //! invited people look at and accept them through the two public,
 //! rate-limited `/api/v1/invitations/{token}` endpoints.
 
+use std::collections::HashSet;
+
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -12,9 +14,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use starr_core::auth::{Subject, SubjectKind};
 use starr_core::members::{
-    INVITATION_DEFAULT_DAYS, INVITATION_MAX_DAYS, InvitationState, invitation_state,
+    Category, Entitlement, INVITATION_DEFAULT_DAYS, INVITATION_MAX_DAYS, InvitationState,
+    invitation_state,
 };
-use starr_db::invitations::{Acceptance, InvitationRecord, NewInvitation};
+use starr_db::invitations::{Acceptance, InvitationRecord, NewInvitation, PresetArtist};
 use starr_db::members::NewMember;
 use utoipa::ToSchema;
 
@@ -26,6 +29,9 @@ use crate::auth::{AdminSession, Client, crypto, start_session};
 
 /// Web UI page that accepts invitations.
 const INVITE_PATH: &str = "/invite";
+
+/// The most artists an invitation carries.
+const MAX_ARTISTS: usize = 100;
 
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -68,6 +74,8 @@ pub struct InvitationDto {
     preset_entitlements: Vec<EntitlementDto>,
     /// Existing accounts the new member is linked to on acceptance.
     preset_accounts: Vec<PresetAccountDto>,
+    /// How many artists the new member follows from acceptance on.
+    preset_artist_count: usize,
 }
 
 /// An existing account an invitation names.
@@ -80,6 +88,53 @@ pub struct PresetAccountDto {
     /// The name there when the invitation was created; ignored on input.
     #[serde(default)]
     username: Option<String>,
+}
+
+/// An artist the new member follows from acceptance on.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PresetArtistDto {
+    /// The artist's MBID.
+    id: String,
+    /// The name, if known: the follow is listed under it until Starr has
+    /// read the artist.
+    #[serde(default)]
+    name: Option<String>,
+}
+
+/// The artists of a new invitation, each once; they need music.
+fn preset_artists(
+    artists: &[PresetArtistDto],
+    entitlements: &[Entitlement],
+) -> Result<Vec<PresetArtist>, ApiError> {
+    if artists.is_empty() {
+        return Ok(Vec::new());
+    }
+    if !entitlements
+        .iter()
+        .any(|e| e.category == Category::Music && e.enabled)
+    {
+        return Err(ApiError::Validation("invitations.artists_not_entitled"));
+    }
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for artist in artists {
+        let mbid = uuid::Uuid::parse_str(artist.id.trim())
+            .map_err(|_| ApiError::Validation("invitations.artists_invalid"))?;
+        if seen.insert(mbid) {
+            out.push(PresetArtist {
+                mbid: mbid.hyphenated().to_string(),
+                name: artist
+                    .name
+                    .as_deref()
+                    .and_then(super::follows::printable_name),
+            });
+        }
+    }
+    if out.len() > MAX_ARTISTS {
+        return Err(ApiError::Validation("invitations.artists_too_many"));
+    }
+    Ok(out)
 }
 
 fn state_of(record: &InvitationRecord, now: DateTime<Utc>) -> InvitationState {
@@ -114,6 +169,7 @@ fn invitation_dto(record: InvitationRecord, now: DateTime<Utc>) -> InvitationDto
                 username: p.username,
             })
             .collect(),
+        preset_artist_count: record.preset_artists.len(),
     }
 }
 
@@ -134,6 +190,12 @@ pub struct CreateInvitationRequest {
     /// member gets new accounts.
     #[serde(default)]
     accounts: Vec<PresetAccountDto>,
+    /// Artists the new member follows from acceptance on, as if they had
+    /// followed them by hand; needs the music entitlement. Repeated ones
+    /// count once, at most 100. They are not looked up: an MBID that names
+    /// no artist is followed under its ID.
+    #[serde(default)]
+    artists: Vec<PresetArtistDto>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -151,6 +213,8 @@ pub struct InvitationPreview {
     preset_username: Option<String>,
     preset_email: Option<String>,
     expires_at: DateTime<Utc>,
+    /// How many artists accepting follows.
+    preset_artist_count: usize,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -203,7 +267,7 @@ pub async fn list_invitations(
         (status = 404, description = "`services.not_found`, `accounts.not_found` (a named account)", body = ErrorBody),
         (status = 403, description = "`auth.forbidden`, `auth.elevation_required` (naming existing accounts adopts them: re-authenticate first)", body = ErrorBody),
         (status = 409, description = "`validation.username_taken`, `validation.email_taken`, `accounts.taken` (a named account is linked to a member)", body = ErrorBody),
-        (status = 422, description = "`validation.username_invalid`, `validation.email_invalid`, `validation.expiry_invalid`, `accounts.unsupported`, `accounts.privileged`, `accounts.ignored`, `accounts.gone`, `invitations.accounts_duplicate_service`, `invitations.accounts_not_entitled` (no category of the invitation is served there)", body = ErrorBody),
+        (status = 422, description = "`validation.username_invalid`, `validation.email_invalid`, `validation.expiry_invalid`, `accounts.unsupported`, `accounts.privileged`, `accounts.ignored`, `accounts.gone`, `invitations.accounts_duplicate_service`, `invitations.accounts_not_entitled` (no category of the invitation is served there), `invitations.artists_not_entitled` (artists without music), `invitations.artists_invalid` (not an MBID), `invitations.artists_too_many` (over 100)", body = ErrorBody),
     ))]
 pub async fn create_invitation(
     AdminSession(admin): AdminSession,
@@ -246,6 +310,7 @@ pub async fn create_invitation(
         &entitlements,
     )
     .await?;
+    let artists = preset_artists(&body.artists, &entitlements)?;
 
     let now = state.clock.now();
     let token = crypto::new_token();
@@ -261,6 +326,7 @@ pub async fn create_invitation(
                 preset_email: email.as_deref(),
                 preset_entitlements: &entitlements,
                 preset_accounts: &accounts,
+                preset_artists: &artists,
             },
             now,
         )
@@ -275,6 +341,7 @@ pub async fn create_invitation(
             "presetUsername": username,
             "entitlements": body.entitlements,
             "accounts": accounts.iter().map(|a| json!({ "serviceId": a.service_id, "remoteId": a.remote_id })).collect::<Vec<_>>(),
+            "artists": artists.len(),
         })),
     )
     .await?;
@@ -372,11 +439,13 @@ pub async fn preview_invitation(
         preset_username: record.preset_username,
         preset_email: record.preset_email,
         expires_at: record.expires_at,
+        preset_artist_count: record.preset_artists.len(),
     }))
 }
 
 /// Accept an invitation: creates the member with the preset entitlements,
-/// sets the password and logs in. Public, rate-limited, single use.
+/// sets the password and logs in; the member follows the invitation's
+/// artists. Public, rate-limited, single use.
 #[utoipa::path(post, path = "/api/v1/invitations/{token}/accept", tag = "invitations",
     params(("token" = String, Path)),
     request_body = AcceptInvitationRequest,
@@ -457,6 +526,13 @@ pub async fn accept_invitation(
             return Err(ApiError::Conflict("invitation.used"));
         }
     };
+    // The invitation is used now, so its follows get this one chance: a task
+    // of their own stores them even if the browser goes away meanwhile.
+    let artists = invitation.preset_artists;
+    let follows = tokio::spawn({
+        let state = state.clone();
+        async move { super::follows::follow_starter_artists(&state, member_id, &artists).await }
+    });
     common::token_attempt_succeeded(&state, attempt).await?;
     // The member exists and the invitation is used: a failure here must
     // not stop the sign-in; the member keeps English and can change it.
@@ -479,6 +555,10 @@ pub async fn accept_invitation(
     // creation is generation 0.
     super::my_services::offer_after_set(&state, member_id, 0, &password).await;
     drop(password);
+    let followed = follows.await.unwrap_or_else(|err| {
+        tracing::error!(error = %err, "storing the invitation's follows stopped early");
+        0
+    });
     let subject = Subject {
         kind: SubjectKind::Member,
         id: member_id,
@@ -490,7 +570,7 @@ pub async fn accept_invitation(
         &subject,
         "invitation.accepted",
         Some(&format!("invitation:{}", invitation.id)),
-        Some(json!({ "ip": client.ip })),
+        Some(json!({ "ip": client.ip, "artistsFollowed": followed })),
     )
     .await?;
     let jar = start_session(&state, jar, &headers, &client, &subject).await?;

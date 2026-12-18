@@ -180,8 +180,24 @@ export function useCreateInvitation() {
       email?: string
       entitlements: Entitlement[]
       accounts?: { serviceId: number; remoteId: string }[]
+      artists?: { id: string; name?: string }[]
     }) => unwrap(api.POST('/api/v1/invitations', { body })),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.invitations }),
+  })
+}
+
+/**
+ * Artists by name, to pick for an invitation; idle while `query` is blank. A search the text has
+ * moved past is aborted, so it does not wait in MusicBrainz's 1 req/s queue.
+ */
+export function useArtistSearch(query: string) {
+  return useQuery({
+    queryKey: ['catalog-artists', query],
+    enabled: query !== '',
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: ({ signal }) =>
+      unwrap(api.GET('/api/v1/catalog/artists', { params: { query: { query } }, signal })),
   })
 }
 

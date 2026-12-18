@@ -1,12 +1,23 @@
 //! Invitation links. Only token hashes are stored.
 
 use chrono::{DateTime, Utc};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use starr_core::members::{Category, Entitlement, RequestMode};
 
 use crate::members::{NewMember, insert_member};
 use crate::service_accounts::PresetAccount;
 use crate::{Database, DbError, parse_ts, ts};
+
+/// An artist the new member follows from acceptance on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresetArtist {
+    /// The artist's MBID, hyphenated and lower case.
+    pub mbid: String,
+    /// The name, if the admin picked the artist by search.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
 
 /// Data for a new invitation.
 #[derive(Debug)]
@@ -19,6 +30,8 @@ pub struct NewInvitation<'a> {
     pub preset_entitlements: &'a [Entitlement],
     /// Existing accounts the new member is linked to on acceptance.
     pub preset_accounts: &'a [PresetAccount],
+    /// Artists the new member follows from acceptance on.
+    pub preset_artists: &'a [PresetArtist],
 }
 
 /// A stored invitation.
@@ -37,6 +50,7 @@ pub struct InvitationRecord {
     pub preset_email: Option<String>,
     pub preset_entitlements: Vec<Entitlement>,
     pub preset_accounts: Vec<PresetAccount>,
+    pub preset_artists: Vec<PresetArtist>,
 }
 
 type InvitationRow = (
@@ -51,12 +65,13 @@ type InvitationRow = (
     Option<String>,
     String,
     Option<String>,
+    Option<String>,
 );
 
 const INVITATION_SELECT: &str = "
     SELECT i.id, a.username, i.created_at, i.expires_at, i.used_at, m.username,
            i.revoked_at, i.preset_username, i.preset_email, i.preset_entitlements,
-           i.preset_accounts
+           i.preset_accounts, i.preset_artists
     FROM invitation i
     LEFT JOIN admin_account a ON a.id = i.created_by
     LEFT JOIN member m ON m.id = i.used_by_member_id";
@@ -78,6 +93,7 @@ fn invitation_record(row: InvitationRow) -> Result<InvitationRecord, DbError> {
         email,
         presets,
         accounts,
+        artists,
     ) = row;
     Ok(InvitationRecord {
         id,
@@ -91,6 +107,11 @@ fn invitation_record(row: InvitationRow) -> Result<InvitationRecord, DbError> {
         preset_email: email,
         preset_entitlements: preset_entitlements(&presets)?,
         preset_accounts: accounts
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default(),
+        preset_artists: artists
             .as_deref()
             .map(serde_json::from_str)
             .transpose()?
@@ -145,11 +166,16 @@ impl Database {
         } else {
             Some(serde_json::to_string(invitation.preset_accounts)?)
         };
+        let artists = if invitation.preset_artists.is_empty() {
+            None
+        } else {
+            Some(serde_json::to_string(invitation.preset_artists)?)
+        };
         let result = sqlx::query(
             "INSERT INTO invitation
                 (token_hash, created_by, created_at, expires_at, preset_username, preset_email,
-                 preset_entitlements, preset_accounts)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                 preset_entitlements, preset_accounts, preset_artists)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(invitation.token_hash)
         .bind(invitation.created_by)
@@ -159,6 +185,7 @@ impl Database {
         .bind(invitation.preset_email)
         .bind(presets)
         .bind(accounts)
+        .bind(artists)
         .execute(&self.pool)
         .await?;
         Ok(result.last_insert_rowid())
@@ -295,6 +322,16 @@ mod tests {
             username: Some("Mia".to_owned()),
             confirmed: true,
         }];
+        let artists = [
+            PresetArtist {
+                mbid: "a74b1b7f-71a5-4011-9441-d0b5e4122711".to_owned(),
+                name: Some("Artist A".to_owned()),
+            },
+            PresetArtist {
+                mbid: "0f0e0d0c-0b0a-4908-8706-050403020100".to_owned(),
+                name: None,
+            },
+        ];
         let id = db
             .create_invitation(
                 &NewInvitation {
@@ -305,6 +342,7 @@ mod tests {
                     preset_email: None,
                     preset_entitlements: &presets,
                     preset_accounts: &accounts,
+                    preset_artists: &artists,
                 },
                 t0(),
             )
@@ -315,6 +353,7 @@ mod tests {
         assert_eq!(found.created_by.as_deref(), Some("root"));
         assert_eq!(found.preset_entitlements, presets);
         assert_eq!(found.preset_accounts, accounts);
+        assert_eq!(found.preset_artists, artists);
 
         let Acceptance::Created(mia) = db
             .accept_invitation(id, &member("mia", "mia@example.org"), &presets, t0())
@@ -349,6 +388,7 @@ mod tests {
             preset_email: None,
             preset_entitlements: &[],
             preset_accounts: &[],
+            preset_artists: &[],
         };
         let revoked = db.create_invitation(&new(&[1; 32]), t0()).await.unwrap();
         let expiring = db.create_invitation(&new(&[2; 32]), t0()).await.unwrap();
@@ -383,6 +423,7 @@ mod tests {
                     preset_email: None,
                     preset_entitlements: &[],
                     preset_accounts: &[],
+                    preset_artists: &[],
                 },
                 t0(),
             )

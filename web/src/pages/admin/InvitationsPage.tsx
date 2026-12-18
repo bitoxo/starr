@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { InfoIcon, MailIcon, SendIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -42,10 +42,12 @@ import {
 } from '@/components/ui/dialog'
 import { useElevation } from '@/lib/elevation'
 import { formatDate, formatRelative } from '@/lib/format'
+import { EMPTY_STARTER_DRAFT, readStarterDraft, type StarterDraft } from '@/lib/starterArtists'
 import { useUrlSort } from '@/lib/urlState'
 import { createInvitationSchema } from '@/lib/validation'
 
 import { PresetAccountsPicker, type PresetChoice } from './PresetAccountsPicker'
+import { StarterArtistsPicker } from './StarterArtistsPicker'
 
 const STATE_TONE: Record<Invitation['state'], StatusTone> = {
   pending: 'info',
@@ -136,6 +138,11 @@ export default function InvitationsPage() {
               {t('invitations.namesAccounts', {
                 names: i.presetAccounts.map((a) => a.username ?? a.remoteId).join(', '),
               })}
+            </div>
+          )}
+          {i.presetArtistCount > 0 && (
+            <div className="mt-1 text-xs text-text-3">
+              {t('invitations.followsArtists', { count: i.presetArtistCount })}
             </div>
           )}
         </>
@@ -252,6 +259,9 @@ function CreateInvitationDialog({
   const [entitlements, setEntitlements] = useState<Entitlement[]>(defaultEntitlements)
   const [link, setLink] = useState<OneTimeLink | null>(null)
   const [accounts, setAccounts] = useState<PresetChoice>({})
+  const [starter, setStarter] = useState<StarterDraft>(EMPTY_STARTER_DRAFT)
+  const pasteField = useRef<HTMLTextAreaElement>(null)
+  const music = entitlements.some((e) => e.category === 'music' && e.enabled)
   const {
     register,
     handleSubmit,
@@ -270,10 +280,17 @@ function CreateInvitationDialog({
       setLink(null)
       setEntitlements(defaultEntitlements())
       setAccounts({})
+      setStarter(EMPTY_STARTER_DRAFT)
     }
   }
 
-  const onSubmit = handleSubmit(async (values) => {
+  const send = async (values: InviteValues) => {
+    // Only with music; a line that names no artist is fixed or removed first, never dropped.
+    const { artists, ok } = readStarterDraft(music ? starter : EMPTY_STARTER_DRAFT)
+    if (!ok) {
+      pasteField.current?.focus()
+      return
+    }
     // Naming existing accounts adopts them: the server asks for a fresh elevation and the action
     // runs again after it.
     const result = await elevation
@@ -287,11 +304,12 @@ function CreateInvitationDialog({
             serviceId: Number(serviceId),
             remoteId,
           })),
+          artists: artists.map(({ id, name }) => ({ id, name })),
         }),
       )
       .catch(() => null)
     if (result) setLink(result.link)
-  })
+  }
 
   return (
     <>
@@ -319,7 +337,11 @@ function CreateInvitationDialog({
               </DialogFooter>
             </>
           ) : (
-            <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+            <form
+              onSubmit={(e) => void handleSubmit(send)(e)}
+              noValidate
+              className="flex flex-col gap-5"
+            >
               <DialogHeader>
                 <DialogTitle>{t('invitations.dialog.title')}</DialogTitle>
                 <DialogDescription>{t('invitations.dialog.description')}</DialogDescription>
@@ -364,6 +386,13 @@ function CreateInvitationDialog({
                 </fieldset>
                 <NoCategoriesWarning entitlements={entitlements} />
                 <PresetAccountsPicker value={accounts} onChange={setAccounts} />
+                {music && (
+                  <StarterArtistsPicker
+                    value={starter}
+                    onChange={setStarter}
+                    pasteRef={pasteField}
+                  />
+                )}
               </DialogBody>
               <DialogFooter>
                 <Button type="button" variant="ghost" onClick={() => close(false)}>

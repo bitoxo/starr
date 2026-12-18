@@ -83,9 +83,28 @@
       "done": "Done",
       "accounts": "Existing accounts",
       "accountsHint": "If this friend already has an account in a media server, name it: accepting links it and it keeps its password. Elsewhere Starr creates a new account.",
-      "accountNone": "None – create a new account"
+      "accountNone": "None – create a new account",
+      "artists": "Artists to follow from the start",
+      "artistsHint": "Optional, for someone who brings their artists from another music app. Accepting the invitation follows them; their releases from the last 30 days and everything new are requested like any other request. The member can stop following each one.",
+      "artistSearch": "Search artists",
+      "artistSearching": "Searching…",
+      "artistNoHits": "No artists found.",
+      "artistAdd": "Add {{name}}",
+      "artistAdded": "{{name}} is already added",
+      "artistAddedShort": "Added",
+      "artistRemove": "Remove {{name}}",
+      "artistPaste": "Artist links or IDs",
+      "artistPasteHint": "MusicBrainz artist pages or IDs, one per line. Starr looks up the names after the invitation is accepted.",
+      "artistsInvalid_one": "Not an artist link or ID, fix or remove this line:",
+      "artistsInvalid_other": "Not an artist link or ID, fix or remove these {{count}} lines:",
+      "artistsTooMany_one": "{{count}} artist: that is more than the {{max}} an invitation can carry.",
+      "artistsTooMany_other": "{{count}} artists: that is more than the {{max}} an invitation can carry.",
+      "artistsCount_one": "{{count}} of at most {{max}} artists",
+      "artistsCount_other": "{{count}} of at most {{max}} artists"
     },
-    "namesAccounts": "keeps {{names}}"
+    "namesAccounts": "keeps {{names}}",
+    "followsArtists_one": "follows {{count}} artist",
+    "followsArtists_other": "follows {{count}} artists"
   },
   "services": {
     "title": "Services",

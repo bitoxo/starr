@@ -3,7 +3,8 @@
 # login on a database migrated by the current build.
 #
 # 1. Starts the current build on a fresh data dir, completes setup through the
-#    API and creates an admin, a member with a password, an invitation, podcasts
+#    API and creates an admin, a member with a password, an invitation (with an
+#    artist to follow), podcasts
 #    switched on (granted to the member; audiobooks preset in the invitation),
 #    MusicBrainz and Deezer (unreachable) as music catalogs with two Deezer
 #    mappings (written into the database, see below),
@@ -177,7 +178,8 @@ echo "member created and password set"
 
 status=$(req POST /invitations "$admin_jar" \
   '{"entitlements": [{"category": "music", "enabled": true, "requestMode": "approval"},
-                     {"category": "audiobooks", "enabled": true, "requestMode": "approval"}]}')
+                     {"category": "audiobooks", "enabled": true, "requestMode": "approval"}],
+    "artists": [{"id": "0f0e0d0c-0b0a-4908-8706-050403020100"}]}')
 expect 201 "$status" "create invitation"
 echo "invitation created"
 

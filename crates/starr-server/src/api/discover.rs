@@ -51,7 +51,7 @@ use crate::AppState;
 use crate::auth::MemberSession;
 
 /// Longest search text accepted.
-const SEARCH_MAX_CHARS: usize = 200;
+pub(super) const SEARCH_MAX_CHARS: usize = 200;
 
 /// A browse list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
