@@ -8,7 +8,7 @@ import { usePlaysText } from './parts'
 
 /**
  * The member's whole history as a file. An ordinary link: the browser writes the file to disk as it
- * arrives, however large, and says itself when a download breaks off.
+ * arrives, however large, and shows when a download fails.
  */
 export function ExportPlays({
   plays,

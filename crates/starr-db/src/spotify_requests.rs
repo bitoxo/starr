@@ -287,6 +287,12 @@ mod tests {
         let due = db.due_deliveries(day(7), 50).await.unwrap();
         assert_eq!(due.len(), 1);
         assert_eq!(due[0].notification.member_id, Some(mia));
+        // Not sent yet, and no longer wanted: the bell keeps its entry.
+        db.clear_spotify_request(noah).await.unwrap();
+        assert_eq!(db.due_deliveries(day(7), 50).await.unwrap().len(), 1);
+        db.clear_spotify_request(mia).await.unwrap();
+        assert_eq!(db.due_deliveries(day(7), 50).await.unwrap().len(), 0);
+        assert_eq!(reminders(&db, mia).await.len(), 1);
     }
 
     #[tokio::test(flavor = "multi_thread")]

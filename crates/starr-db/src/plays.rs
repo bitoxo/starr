@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::SqliteConnection;
+use starr_core::notifications::NotificationKind;
 pub use starr_core::plays::Song;
 
 use crate::{Database, DbError, parse_ts, ts};
@@ -229,14 +230,24 @@ pub(crate) async fn song_id(conn: &mut SqliteConnection, song: &Song) -> Result<
         .ok_or_else(|| DbError::InvalidData("a song was not stored".to_owned()))
 }
 
+/// The member no longer waits for Spotify: an email asking about the file
+/// that was not sent yet stays unsent. Run in a write transaction.
 pub(crate) async fn clear_spotify_request(
     conn: &mut SqliteConnection,
     member_id: i64,
 ) -> Result<(), DbError> {
     sqlx::query("DELETE FROM spotify_request WHERE member_id = ?")
         .bind(member_id)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
+    sqlx::query(
+        "DELETE FROM notification_delivery WHERE state = 'pending' AND notification_id IN
+             (SELECT id FROM notification WHERE member_id = ? AND kind = ?)",
+    )
+    .bind(member_id)
+    .bind(NotificationKind::SpotifyReminder.as_str())
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -437,7 +448,10 @@ impl Database {
 
     /// The member no longer waits for Spotify.
     pub async fn clear_spotify_request(&self, member_id: i64) -> Result<(), DbError> {
-        clear_spotify_request(&mut *self.pool.acquire().await?, member_id).await
+        let mut tx = self.begin_write().await?;
+        clear_spotify_request(&mut tx, member_id).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Delete all of a member's plays, and the songs nobody else played.

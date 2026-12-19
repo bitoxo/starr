@@ -94,13 +94,22 @@ impl TryFrom<Row> for StoredPlay {
 }
 
 impl Database {
-    /// How many plays the member has, counted.
-    pub async fn count_plays(&self, member_id: i64) -> Result<u64, DbError> {
-        let (plays,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM play WHERE member_id = ?")
-            .bind(member_id)
-            .fetch_one(self.pool())
-            .await?;
-        Ok(u64::try_from(plays).unwrap_or_default())
+    /// Whether the member's play at `position` is still there.
+    pub async fn has_play_at(
+        &self,
+        member_id: i64,
+        position: PlayPosition,
+    ) -> Result<bool, DbError> {
+        let (found,): (bool,) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM play
+                 WHERE member_id = ? AND played_at = ? AND song_id = ?)",
+        )
+        .bind(member_id)
+        .bind(position.0)
+        .bind(position.1)
+        .fetch_one(self.pool())
+        .await?;
+        Ok(found)
     }
 
     /// Up to `limit` of the member's plays after `after` (`None`: from the
@@ -169,7 +178,6 @@ mod tests {
             assert_eq!(read, stored, "pages of {limit}");
         }
         assert_eq!(all(&db, noah, 50).await.len(), 1);
-        assert_eq!(db.count_plays(mia).await.unwrap(), 7);
     }
 
     #[tokio::test]
@@ -187,9 +195,12 @@ mod tests {
             .execute(db.pool())
             .await
             .unwrap();
+        assert!(db.has_play_at(mia, after.unwrap()).await.unwrap());
         let (rest, _) = db.plays_after(mia, after, 50).await.unwrap();
         let times: Vec<_> = rest.iter().map(|p| p.played_at - t0()).collect();
         assert_eq!(times, [TimeDelta::minutes(4), TimeDelta::minutes(6)]);
+        db.delete_plays(mia).await.unwrap();
+        assert!(!db.has_play_at(mia, after.unwrap()).await.unwrap());
     }
 
     #[tokio::test]

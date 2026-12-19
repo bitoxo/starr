@@ -227,6 +227,18 @@ async fn an_export_overtaken_by_deleting_the_history_breaks_off() {
         .send(&app)
         .await;
     assert_eq!(res.status, StatusCode::NO_CONTENT);
+    // As many new ones do not hide that the old ones are missing.
+    sql(
+        &app,
+        format!(
+            "WITH RECURSIVE n(i) AS (SELECT 10001 UNION ALL SELECT i + 1 FROM n WHERE i < 17000)
+             INSERT INTO song (id, artist, title) SELECT i, 'Sample Trio', 'Later ' || i FROM n;
+             INSERT INTO play (member_id, played_at, song_id, source)
+             SELECT {}, 1700000000 + 60 * id, id, 1 FROM song WHERE id > 10000;",
+            mia.id
+        ),
+    )
+    .await;
     assert!(body.collect().await.is_err());
 }
 

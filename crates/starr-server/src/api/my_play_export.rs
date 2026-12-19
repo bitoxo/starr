@@ -6,7 +6,9 @@
 //! By then the status line is long gone. If something goes wrong half way,
 //! the connection is broken off instead of ended, which the client sees as a
 //! failed download; and what did arrive lacks the closing brackets, so no
-//! JSON reader takes it for a complete history either.
+//! JSON reader takes it for a complete history either. HTTP/1.0, which some
+//! proxies speak to Starr, knows no broken-off response: there only the
+//! missing brackets tell.
 
 use std::io;
 use std::pin::Pin;
@@ -139,33 +141,30 @@ enum BrokenOff {
     ClientGone,
 }
 
-/// Write the member's plays, `expected` or more, into `parts`.
-async fn write(
-    db: &Database,
-    member_id: i64,
-    expected: u64,
-    parts: &mpsc::Sender<Part>,
-) -> Result<(), BrokenOff> {
+/// Write the member's plays into `parts`.
+async fn write(db: &Database, member_id: i64, parts: &mpsc::Sender<Part>) -> Result<(), BrokenOff> {
     let send = async |part| parts.send(part).await.map_err(|_| BrokenOff::ClientGone);
     let mut text = START.as_bytes().to_vec();
-    let (mut after, mut written) = (None, 0_u64);
+    let (mut after, mut first) = (None, true);
     loop {
         let (plays, last) = db.plays_after(member_id, after, PAGE).await?;
+        // Plays are deleted oldest first: while the one this page follows is
+        // still there, none is missing between them.
+        if let Some(previous) = after
+            && !db.has_play_at(member_id, previous).await?
+        {
+            return Err(BrokenOff::Deleted);
+        }
         if last.is_none() {
             break;
         }
         for play in &plays {
-            text.extend_from_slice(if written == 0 { b"\n" } else { b",\n" });
+            text.extend_from_slice(if first { b"\n" } else { b",\n" });
             serde_json::to_writer(&mut text, &Listen::from(play))?;
-            written += 1;
+            first = false;
         }
         after = last;
         send(Part::Bytes(std::mem::take(&mut text).into())).await?;
-    }
-    // Plays may have come in meanwhile, but none of those there at the
-    // start may be missing.
-    if written < expected {
-        return Err(BrokenOff::Deleted);
     }
     text.extend_from_slice(END.as_bytes());
     send(Part::Bytes(text.into())).await?;
@@ -205,7 +204,8 @@ impl AsyncRead for Export {
 /// says how the play came to Starr (`starr_source`: `received`, `spotify`,
 /// `music_server`), how long it was heard (`duration_played_ms`) and whether
 /// it was skipped, where known. The file is sent while it is read; if that
-/// fails half way, the connection breaks off and the JSON is incomplete.
+/// fails half way, the connection breaks off and the JSON is incomplete
+/// (behind a proxy that speaks HTTP/1.0 to Starr only the latter shows).
 #[utoipa::path(get, path = "/api/v1/me/plays/export", tag = "me",
     responses(
         (status = 200, description = "The file, as an attachment", body = serde_json::Value,
@@ -218,11 +218,10 @@ pub async fn export_my_plays(
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
     let member = session.subject.id;
-    let expected = state.db.count_plays(member).await?;
     let (sender, parts) = mpsc::channel(1);
     let db = state.db.clone();
     tokio::spawn(async move {
-        match write(&db, member, expected, &sender).await {
+        match write(&db, member, &sender).await {
             Ok(()) | Err(BrokenOff::ClientGone) => {}
             Err(err) => tracing::warn!(error = %err, "an export of plays broke off"),
         }

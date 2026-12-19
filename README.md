@@ -143,6 +143,8 @@ The image's health check runs inside the container and needs no published port. 
     }
 ```
 
+Members can also download their history, up to several hundred MB. For nginx to pass on that a download broke off, it must speak HTTP/1.1 to Starr: put `proxy_http_version 1.1;` in your location `/`, if it isn't there. Otherwise a broken download may look finished, and only the incomplete JSON shows it.
+
 Caddy and Traefik have no limit by default. Cloudflare's proxy allows 100 MB on its free plan: enough for the ZIP.
 
 Using the private category? Keep its paths out of your proxy's access log ([how](docs/configuration.md#reverse-proxy-and-the-private-category)).
