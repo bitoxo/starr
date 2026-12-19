@@ -44,6 +44,7 @@ mod runs;
 mod service_accounts;
 mod services;
 mod setup;
+mod songs;
 mod system;
 mod title_facts;
 mod totp;
@@ -255,6 +256,7 @@ fn discover_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(discover::discover_highlights))
         .routes(routes!(discover::discover_list))
         .routes(routes!(discover::search))
+        .routes(routes!(songs::search_songs))
         .routes(routes!(discover::title_details))
         .routes(routes!(discover::season_episodes))
         .routes(routes!(music::artist_details))

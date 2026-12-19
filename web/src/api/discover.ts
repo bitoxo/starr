@@ -20,6 +20,7 @@ export type DiscoverGenre = components['schemas']['DiscoverGenre']
 export type Attribution = components['schemas']['Attribution']
 export type TitleCard = components['schemas']['TitleCard']
 export type Highlight = components['schemas']['Highlight']
+export type SongCard = components['schemas']['SongCard']
 export type TitlePage = components['schemas']['TitlePage']
 export type TitleDetails = components['schemas']['TitleDetails']
 export type SeasonDetails = components['schemas']['SeasonDetails']
@@ -171,6 +172,24 @@ export function useSearch(query: string) {
       ),
     initialPageParam: 1,
     getNextPageParam: nextPage,
+  })
+}
+
+/**
+ * Songs matching `query`, each with the album it opens. Asked on its own, and only while `enabled`:
+ * the search page waits for the title search first, as both may share one slow request budget.
+ * Never retried by itself: the section offers "Try again". Aborted like `useSearch`. Kept for five
+ * minutes: coming back to the window does not spend that budget again.
+ */
+export function useSongs(query: string, enabled: boolean) {
+  const text = query.trim()
+  return useQuery({
+    queryKey: [...DISCOVER, 'songs', text],
+    staleTime: 5 * 60 * 1000,
+    enabled: enabled && text !== '',
+    retry: false,
+    queryFn: ({ signal }) =>
+      unwrap(api.GET('/api/v1/search/songs', { params: { query: { query: text } }, signal })),
   })
 }
 

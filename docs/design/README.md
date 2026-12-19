@@ -100,6 +100,7 @@ Motion explains where something came from and where it goes; it never carries in
 - **Info strip** (keyboard and touch): a fixed strip under the lane shows the lane's current cover: 16:9 image, title (artist for albums), rating · year · runtime/seasons/track count · certification · genres, a two-line synopsis, Request (or the state chip, plus "Open in \<server\>" for an available title) and Details. It follows the roving focus while focus is in the lane, and the selected cover on touch layouts (first tap selects, a tap on the selected cover opens the overlay); its two actions are the next tab stops after the lane. Collapsed for pointer users without keyboard focus.
 - **Gold:** the hero's Request is the view's primary action; Request (or "Open in \<server\>" for an available title) in the preview card or info strip is gold too, because only one of them exists at a time and it belongs to the focused context (principle 2).
 - **Grids** ("See all", search, private scene grid) keep a caption under the cover: they are for scanning.
+- **Songs** in search are rows, not covers: a 56 px album cover, title, artist and "On “album”", the album's `StateChip` at the end; the whole row opens the album. Two rows at first (two columns from 1024 px), the rest on demand; the section keeps that height while it loads, fails or finds nothing, so the covers below never jump.
 - **Missing image:** one fallback for every shape: `night-2` tile, category dot, title in the display face, line-clamped, full title in a tooltip.
 
 ### Hero "Bühne" (stage, A4)

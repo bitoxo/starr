@@ -22,6 +22,7 @@ mod wire;
 
 pub use wire::AlbumGenres;
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -33,7 +34,8 @@ use starr_core::adapters::{
 };
 use starr_core::catalog::{
     Catalog, CatalogConfiguration, CatalogDetails, CatalogEntry, CatalogRef, Child, Genre,
-    ListQuery, MediaKind, Page, SearchQuery, TitleFacts, WatchProvider,
+    ListQuery, MediaKind, Page, SearchQuery, SecondaryType, SongHit, TitleFacts, WatchProvider,
+    song_key,
 };
 
 /// Deezer's public API needs no credential.
@@ -76,6 +78,19 @@ pub const MAX_WAIT: Duration = Duration::from_secs(2);
 /// Longest a search takes in all (its turn plus about three seconds for
 /// the answer) before it fails and `MusicBrainz` answers.
 pub const SEARCH_WAIT: Duration = Duration::from_secs(5);
+
+/// Songs a song search answers at most.
+pub const SONGS: usize = 10;
+
+/// Albums read per song, and album reads one song search makes, at most:
+/// they tell a sampler from the artist's own album and leave most of
+/// the budget to the searches beside it.
+const SONG_ALBUMS: usize = 3;
+pub const SONG_ALBUM_READS: usize = 8;
+
+/// Longest a song search waits for those reads; Deezer's own order holds
+/// where they come too late.
+const SONG_READS_WAIT: Duration = Duration::from_secs(2);
 
 /// Longest the charts take in all before they are left out.
 pub const CHART_WAIT: Duration = Duration::from_secs(5);
@@ -273,6 +288,81 @@ impl Deezer {
         })
     }
 
+    /// Songs matching `text`, in Deezer's order (popular first), at most
+    /// [`SONGS`]: one search of [`PAGE_SIZE`] hits, the hits of one song
+    /// ([`song_key`]) as one row. Where a song came on several albums, the
+    /// artist's own go before samplers: a hit does not say which it is, so
+    /// its first albums are read ([`SONG_ALBUM_READS`] at most, kept
+    /// nowhere). An album not read goes before a known sampler.
+    pub async fn songs(&self, text: &str) -> Result<Vec<SongHit>, AdapterError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Ok(Vec::new());
+        }
+        let found: wire::ListWire<wire::SongWire> =
+            tokio::time::timeout(SEARCH_WAIT, self.search_kind("track", text, 0))
+                .await
+                .map_err(|_| AdapterError::Transient("Deezer answered too late".to_owned()))??;
+        let mut songs: Vec<Vec<wire::Song>> = Vec::new();
+        let mut rows = HashMap::new();
+        for hit in found.data.into_iter().filter_map(wire::SongWire::into_song) {
+            let row = *rows
+                .entry(song_key(&hit.title, &hit.artist))
+                .or_insert(songs.len());
+            if row == songs.len() {
+                songs.push(vec![hit]);
+            } else if let Some(song) = songs.get_mut(row)
+                && song.iter().all(|s| s.album.item != hit.album.item)
+            {
+                song.push(hit);
+            }
+        }
+        songs.truncate(SONGS);
+        self.own_albums_first(&mut songs).await;
+        Ok(songs.into_iter().filter_map(song_hit).collect())
+    }
+
+    /// Order each song's hits (Deezer's order within): on an album by the
+    /// song's artist, on one Deezer was not asked about, on a sampler.
+    async fn own_albums_first(&self, songs: &mut [Vec<wire::Song>]) {
+        let mut reads = tokio::task::JoinSet::new();
+        for hit in songs
+            .iter()
+            .filter(|hits| hits.len() > 1)
+            .flat_map(|hits| hits.iter().take(SONG_ALBUMS))
+            .take(SONG_ALBUM_READS)
+        {
+            if let Some(id) = parse_id(&hit.album.item.id) {
+                let this = self.clone();
+                reads.spawn(async move { this.album(id).await });
+            }
+        }
+        let mut albums = HashMap::new();
+        let deadline = tokio::time::Instant::now() + SONG_READS_WAIT;
+        while let Ok(Some(read)) = tokio::time::timeout_at(deadline, reads.join_next()).await {
+            if let Ok(Ok(album)) = read {
+                let entry = album.details.entry;
+                albums.insert(entry.item.id.clone(), entry);
+            }
+        }
+        for hits in songs {
+            hits.sort_by_key(|hit| match albums.get(&hit.album.item.id) {
+                Some(album) if is_own(album, &hit.artist) => 0,
+                None => 1,
+                Some(_) => 2,
+            });
+            for hit in hits {
+                // What the read knows more: credit, types, date, tracks.
+                if let Some(mut album) = albums.get(&hit.album.item.id).cloned() {
+                    if let Some(facts) = album.album.as_mut() {
+                        facts.tracks = Vec::new();
+                    }
+                    hit.album = album;
+                }
+            }
+        }
+    }
+
     /// Album `id` with its tracklist and its artist's ref.
     pub async fn album(&self, id: u64) -> Result<DeezerAlbum, AdapterError> {
         let mut wire: wire::AlbumWire = self.get(&format!("album/{id}"), &[]).await?;
@@ -397,6 +487,25 @@ impl Deezer {
             .collect();
         Ok(details(entry, Vec::new(), children))
     }
+}
+
+/// Whether `album` is by `artist` (both as Deezer names them) and no
+/// compilation.
+fn is_own(album: &CatalogEntry, artist: &str) -> bool {
+    album.album.as_ref().is_some_and(|facts| {
+        facts.artist_credit.to_lowercase() == artist.to_lowercase()
+            && !facts.secondary_types.contains(&SecondaryType::Compilation)
+    })
+}
+
+/// A song's hits as one, called as on its first album.
+fn song_hit(hits: Vec<wire::Song>) -> Option<SongHit> {
+    let first = hits.first()?;
+    Some(SongHit {
+        title: first.title.clone(),
+        artist: first.artist.clone(),
+        releases: hits.into_iter().map(|hit| hit.album).collect(),
+    })
 }
 
 /// A 403 (Deezer's bot protection refusing Starr) is a refusal, not a

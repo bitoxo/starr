@@ -43,6 +43,7 @@ change to this table in the same pull request.
 | podcasts / audiobooks                   | Podcasts / Hörbücher                       |                                                                                                               |
 | season / episode                        | Staffel / Folge                            |                                                                                                               |
 | artist / album / track                  | Künstler / Album / Track                   | „Track“, not „Titel“: „Titel“ already means a movie, series or album title; „Trackliste“                      |
+| song                                    | Song                                       | a search hit that opens its album; on an album it is a „Track“                                                |
 | scene                                   | Szene                                      |                                                                                                               |
 | performer                               | Darsteller                                 | StashDB performers in the private category; „Darsteller“ also in the plural                                   |
 | title (a catalog item)                  | Titel                                      |                                                                                                               |

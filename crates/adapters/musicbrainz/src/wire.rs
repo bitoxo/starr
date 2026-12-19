@@ -332,6 +332,39 @@ pub struct BarcodeReleaseWire {
     pub release_group: Option<IdWire>,
 }
 
+/// `GET /ws/2/recording?query=` (seen live 2026-12-19): recordings with
+/// every release they are on.
+#[derive(Debug, Deserialize)]
+pub struct RecordingSearchWire {
+    pub recordings: Vec<RecordingWire>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RecordingWire {
+    pub title: String,
+    #[serde(rename = "artist-credit", default)]
+    pub artist_credit: Vec<CreditWire>,
+    #[serde(default)]
+    pub releases: Vec<RecordingReleaseWire>,
+}
+
+/// A release a recording is on.
+#[derive(Debug, Deserialize)]
+pub struct RecordingReleaseWire {
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub date: Option<String>,
+    /// Missing where it is the recording's own.
+    #[serde(rename = "artist-credit", default)]
+    pub artist_credit: Vec<CreditWire>,
+    #[serde(rename = "track-count", default)]
+    pub track_count: Option<u32>,
+    /// Its id, title and types only.
+    #[serde(rename = "release-group")]
+    pub release_group: ReleaseGroupWire,
+}
+
 /// A release of a release group, as listed with `inc=releases`.
 #[derive(Debug, Deserialize)]
 pub struct ReleaseRefWire {

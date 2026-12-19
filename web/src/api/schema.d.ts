@@ -2481,6 +2481,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/search/songs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Songs by title, at most ten, each with the album, EP or single it is
+     *     on.
+     */
+    get: operations['search_songs']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/service-types': {
     parameters: {
       query?: never
@@ -6585,6 +6605,25 @@ export interface components {
      * @enum {string}
      */
     SmtpSecurity: 'starttls' | 'tls' | 'none'
+    /** @description A song and the album it opens. */
+    SongCard: {
+      /**
+       * @description The release the song is found on, the artist's own before samplers,
+       *     with the member's status of it.
+       */
+      album: components['schemas']['TitleCard']
+      /** @description The artist credit as the catalog prints it. */
+      artist: string
+      /**
+       * @description Another release with this song that is completely in the library,
+       *     when `album` is not; only where it is known by its `MusicBrainz` ID.
+       */
+      availableOn?: string | null
+      title: string
+    }
+    SongPage: {
+      items: components['schemas']['SongCard'][]
+    }
     /**
      * @description A `podcast` library of a podcast source (Audiobookshelf) with its
      *     folders: where new podcasts are subscribed.
@@ -14903,6 +14942,91 @@ export interface operations {
         }
       }
       /** @description `catalog.unavailable`, `catalog.credentials_invalid`: every catalog failed */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  search_songs: {
+    parameters: {
+      query: {
+        /** @description A song title, best with its artist (at most 200 characters). */
+        query: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Empty for blank text and when no song is found. Depending on the music catalogs a title is only found together with its artist */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SongPage']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.unavailable`: music is off or not for this member */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.not_ready`: music is not set up yet */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `validation.search_query` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `catalog.unavailable`, `catalog.credentials_invalid` */
       503: {
         headers: {
           [name: string]: unknown

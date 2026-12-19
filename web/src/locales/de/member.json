@@ -303,9 +303,10 @@
     "title": "Suche",
     "resultsFor": "Ergebnisse für „{{query}}“",
     "noQueryTitle": "Finde etwas zum Anschauen oder Anhören",
-    "noQueryDescription": "Gib oben einen Titel, einen Künstler oder ein Album ein. Die Suche findet mehr, als Entdecken zeigt.",
+    "noQueryDescription": "Gib oben einen Titel, einen Künstler, ein Album oder einen Song ein. Die Suche findet mehr, als Entdecken zeigt.",
     "groups": {
       "video": "Filme und Serien",
+      "song": "Songs",
       "artist": "Künstler",
       "album": "Alben",
       "label": "Labels",
@@ -329,7 +330,17 @@
     "unavailable_movies": "Die Filmsuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
     "unavailable_series": "Die Seriensuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
     "unavailable_music": "Die Musiksuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
-    "unavailable_podcasts": "Die Podcastsuche ist gerade nicht verfügbar. Versuch es gleich noch einmal."
+    "unavailable_podcasts": "Die Podcastsuche ist gerade nicht verfügbar. Versuch es gleich noch einmal.",
+    "songs": {
+      "on": "Auf „{{album}}“",
+      "availableOn": "In deiner Bibliothek auf „{{album}}“",
+      "all_one": "{{count}} Song zeigen",
+      "all_other": "Alle {{count}} Songs zeigen",
+      "fewer": "Weniger Songs zeigen",
+      "empty": "Keine Songs gefunden. Gib den Titel zusammen mit dem Künstler ein.",
+      "hint": "Einen Song findest du mit Titel und Künstler zusammen.",
+      "error": "Songs lassen sich gerade nicht suchen. Versuch es gleich noch einmal."
+    }
   },
   "music": {
     "notRequestable": "Anfragen für Musik sind noch nicht offen. Umsehen kannst du dich schon.",
