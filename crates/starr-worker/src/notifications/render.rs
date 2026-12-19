@@ -776,7 +776,8 @@ mod tests {
                     "/base/requests",
                     "/base/admin/needs-you",
                     "/base/admin/requests",
-                    "/base/services"
+                    "/base/services",
+                    "/base/for-you/listening"
                 ]
                 .contains(&link.path()),
                 "{kind:?}: {link}"

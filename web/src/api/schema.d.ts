@@ -1566,7 +1566,8 @@ export interface paths {
      *     says how the play came to Starr (`starr_source`: `received`, `spotify`,
      *     `music_server`), how long it was heard (`duration_played_ms`) and whether
      *     it was skipped, where known. The file is sent while it is read; if that
-     *     fails half way, the connection breaks off and the JSON is incomplete.
+     *     fails half way, the connection breaks off and the JSON is incomplete
+     *     (behind a proxy that speaks HTTP/1.0 to Starr only the latter shows).
      */
     get: operations['export_my_plays']
     put?: never
