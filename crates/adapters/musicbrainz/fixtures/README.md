@@ -81,3 +81,12 @@ and `ws2/search_release_barcode.json` (a barcode search: releases with
 `barcode` and `release-group`, two of them made-up placeholder releases
 sharing one barcode across two release groups). The Deezer ids (9000,
 399) are the Deezer adapter's placeholders.
+
+Addition for the song search (2026-12-19):
+`ws2/search_recording_harbor_lights.json` is `GET /ws/2/recording?query=` in
+the shape of live reads (2026-12-19, keyless, Starr's User-Agent): each
+recording with its `artist-credit` and every release it is on (`status`,
+`date`, `track-count`, `release-group` with its types, and an
+`artist-credit` that may be missing). Everything in it is made up: a song
+whose album recording comes fifth, behind a sampler, a remix, a live
+album and a cover, and two releases that are bootlegs only.

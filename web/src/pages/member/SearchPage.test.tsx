@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { type DiscoverCategory, type TitleCard, useSearch } from '@/api/discover'
-import { ok, renderWithProviders } from '@/test/render'
+import { type DiscoverCategory, type SongCard, type TitleCard, useSearch } from '@/api/discover'
+import { fail, ok, renderWithProviders } from '@/test/render'
 
 import SearchPage from './SearchPage'
 
@@ -47,13 +47,30 @@ function serve(
   items: TitleCard[] = RESULTS,
   unavailable: string[] = [],
   categories: DiscoverCategory[] = [category('movies'), category('series'), category('music')],
+  songs: () => Promise<unknown> = () => Promise.resolve(ok({ items: [] })),
 ) {
   api.GET.mockImplementation((path: string) =>
-    Promise.resolve(
-      path === '/api/v1/discover' ? ok(categories) : ok({ items, next: null, unavailable }),
-    ),
+    path === '/api/v1/search/songs'
+      ? songs()
+      : Promise.resolve(
+          path === '/api/v1/discover' ? ok(categories) : ok({ items, next: null, unavailable }),
+        ),
   )
 }
+
+const song = (title: string, album: TitleCard, availableOn: string | null = null): SongCard => ({
+  title,
+  artist: 'Placeholder Band',
+  album,
+  availableOn,
+})
+
+const SONGS = Array.from({ length: 6 }, (_, i) =>
+  song(`Lighthouse ${i + 1}`, card('album', `s${i}`, `Night Harbor ${i + 1}`, 2000)),
+)
+const found = (items: SongCard[]) => () => Promise.resolve(ok({ items }))
+const ALL = [category('movies'), category('series'), category('music')]
+const songCalls = () => api.GET.mock.calls.filter(([path]) => path === '/api/v1/search/songs')
 
 function Search() {
   return <output data-testid="search">{useLocation().search}</output>
@@ -133,7 +150,9 @@ describe('Search', () => {
       Promise.resolve(
         path === '/api/v1/discover'
           ? ok([category('movies'), category('music')])
-          : ok({ items: [card('movie', '1', 'Harbor Lights', 2001)], next: 2 }),
+          : path === '/api/v1/search/songs'
+            ? ok({ items: [] })
+            : ok({ items: [card('movie', '1', 'Harbor Lights', 2001)], next: 2 }),
       ),
     )
     renderAt('/search?q=harbor&category=music')
@@ -247,5 +266,150 @@ describe('Search', () => {
     expect(signals[1]?.aborted).toBe(false)
     // Cancelled, not failed: the old search shows no error.
     expect(client.getQueryState(['discover', 'search', 'harb'])?.status).toBe('pending')
+  })
+
+  describe('Songs', () => {
+    it('opens the album a song is on', async () => {
+      serve(RESULTS, [], ALL, found(SONGS.slice(0, 1)))
+      renderAt('/search?q=harbor')
+      const section = await screen.findByRole('region', { name: 'Songs' })
+      const row = await within(section).findByRole('button', { name: /Lighthouse 1/ })
+      expect(row.textContent).toContain('Placeholder Band')
+      expect(row.textContent).toContain('On “Night Harbor 1”')
+      fireEvent.click(row)
+      expect(screen.getByTestId('search').textContent).toBe('?q=harbor&title=album-s0')
+    })
+
+    it('come after movies and series and before the other music', async () => {
+      serve(RESULTS, [], ALL, found(SONGS.slice(0, 1)))
+      renderAt('/search?q=harbor')
+      await screen.findByRole('button', { name: /Lighthouse 1/ })
+      expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+        'Movies and series',
+        'Songs',
+        'Albums',
+      ])
+    })
+
+    it('shows four first and all on demand', async () => {
+      serve(RESULTS, [], ALL, found(SONGS))
+      renderAt('/search?q=harbor')
+      await screen.findByRole('button', { name: /Lighthouse 4/ })
+      expect(screen.queryByRole('button', { name: /Lighthouse 5/ })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Show all 6 songs' }))
+      expect(screen.getByRole('button', { name: /Lighthouse 6/ })).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Show fewer songs' }))
+      expect(screen.queryByRole('button', { name: /Lighthouse 5/ })).toBeNull()
+    })
+
+    it('says what is in the library, on this release or another', async () => {
+      const here = { ...card('album', 'x', 'Night Harbor', 2000), status: 'available' as const }
+      const there = song('Pier', card('album', 'y', 'Day Harbor', 2001), 'Live at the Pier')
+      serve(RESULTS, [], ALL, found([song('Lighthouse', here), there]))
+      renderAt('/search?q=harbor')
+      const row = await screen.findByRole('button', { name: /Lighthouse/ })
+      expect(within(row).getByText('Available')).toBeTruthy()
+      expect(
+        within(screen.getByRole('button', { name: /^Pier/ })).getByText(
+          'In your library on “Live at the Pier”',
+        ),
+      ).toBeTruthy()
+    })
+
+    it('are asked for only after the titles, which never wait for them', async () => {
+      let answer: (value: unknown) => void = () => {}
+      api.GET.mockImplementation((path: string) =>
+        path === '/api/v1/search'
+          ? new Promise((resolve) => (answer = resolve))
+          : path === '/api/v1/discover'
+            ? Promise.resolve(ok(ALL))
+            : new Promise(() => {}),
+      )
+      renderAt('/search?q=harbor')
+      await waitFor(() =>
+        expect(api.GET.mock.calls.some(([p]) => p === '/api/v1/search')).toBe(true),
+      )
+      expect(songCalls()).toHaveLength(0)
+      answer(ok({ items: RESULTS, next: null, unavailable: [] }))
+      expect(await screen.findByRole('button', { name: /Harbor Lights/ })).toBeTruthy()
+      await waitFor(() => expect(songCalls()).toHaveLength(1))
+      expect(screen.getByRole('region', { name: 'Songs' }).getAttribute('aria-busy')).toBe('true')
+    })
+
+    it('fail alone, with their own "Try again"', async () => {
+      const answers = [
+        () => Promise.resolve(fail('catalog.unavailable', 503)),
+        found(SONGS.slice(0, 1)),
+      ]
+      serve(RESULTS, [], ALL, () => (answers.shift() ?? found([]))())
+      renderAt('/search?q=harbor')
+      const section = await screen.findByRole('region', { name: 'Songs' })
+      expect(
+        await within(section).findByText(
+          "Songs can't be searched right now. Try again in a moment.",
+        ),
+      ).toBeTruthy()
+      expect(screen.getByRole('button', { name: /Harbor Lights/ })).toBeTruthy()
+      expect(screen.queryByRole('alert')).toBeNull()
+      const retry = within(section).getByRole('button', { name: 'Try again' })
+      retry.focus()
+      fireEvent.click(retry)
+      expect(await screen.findByRole('button', { name: /Lighthouse 1/ })).toBeTruthy()
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Songs' }))
+    })
+
+    it('stand alone when nothing else matches', async () => {
+      serve([], [], ALL, found(SONGS.slice(0, 1)))
+      renderAt('/search?q=lighthouse')
+      expect(await screen.findByRole('button', { name: /Lighthouse 1/ })).toBeTruthy()
+      expect(screen.queryByText('No matches')).toBeNull()
+    })
+
+    it('say how to find one when there are no matches at all', async () => {
+      serve([])
+      renderAt('/search?q=zzz')
+      expect(
+        await screen.findByText(/To find a song, type its title together with the artist\./),
+      ).toBeTruthy()
+      expect(screen.queryByRole('region', { name: 'Songs' })).toBeNull()
+    })
+
+    it('stay away from other categories, and say so in "Music" when there are none', async () => {
+      serve()
+      renderAt('/search?q=harbor&category=movies')
+      await screen.findByRole('button', { name: /Harbor Lights/ })
+      expect(songCalls()).toHaveLength(0)
+      fireEvent.click(screen.getByRole('button', { name: 'Music' }))
+      expect(
+        await screen.findByText('No songs found. Type the title together with the artist.'),
+      ).toBeTruthy()
+    })
+
+    it('leave no heading over movies while they load or when there are none', async () => {
+      let answer: (value: unknown) => void = () => {}
+      serve(RESULTS.slice(0, 2), [], ALL, () => new Promise((resolve) => (answer = resolve)))
+      renderAt('/search?q=harbor')
+      await screen.findByRole('button', { name: /Harbor Lights/ })
+      await screen.findByRole('region', { name: 'Songs' })
+      expect(screen.queryByRole('heading', { name: 'Movies and series' })).toBeNull()
+      answer(ok({ items: [] }))
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Songs' })).toBeNull())
+      expect(screen.queryByRole('heading', { name: 'Movies and series' })).toBeNull()
+    })
+
+    it('say how to find one in "Music" when only other categories match', async () => {
+      serve(RESULTS.slice(0, 2))
+      renderAt('/search?q=harbor&category=music')
+      expect(
+        await screen.findByText(/To find a song, type its title together with the artist\./),
+      ).toBeTruthy()
+    })
+
+    it('are not looked for without music', async () => {
+      serve(RESULTS.slice(0, 2), [], [category('movies'), category('series')], found(SONGS))
+      renderAt('/search?q=harbor')
+      await screen.findByRole('button', { name: /Harbor Lights/ })
+      expect(songCalls()).toHaveLength(0)
+    })
   })
 })

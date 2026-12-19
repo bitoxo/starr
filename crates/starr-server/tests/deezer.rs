@@ -3107,3 +3107,250 @@ async fn a_hundred_follows_load_without_asking_any_catalog() {
     assert_eq!(dates[0], today.to_string());
     assert!(items.iter().all(|c| c["status"] == "new"));
 }
+
+const NIGHT_HARBOR: &str = "00000000-0000-4000-8000-0000000000a1";
+const PIER: &str = "00000000-0000-4000-8000-0000000000a3";
+
+/// Deezer finds "Harbor Lights" on a sampler first, then on the band's own
+/// album 9021, then on their album 9022.
+async fn deezer_knows_the_song(deezer: &MockServer) {
+    let hit = |album: u64, title: &str| {
+        json!({ "id": album * 10, "title": "Harbor Lights",
+                "artist": { "id": 77, "name": "Placeholder Band" },
+                "album": { "id": album, "title": title, "md5_image": MD5 } })
+    };
+    Mock::given(path("/search/track"))
+        .and(query_param("q", "harbor lights"))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [
+            hit(9020, "Party Sampler"), hit(9021, "Night Harbor"), hit(9022, "Live at the Pier"),
+        ], "total": 3 })))
+        .mount(deezer)
+        .await;
+    for (id, title, artist) in [
+        (9020, "Party Sampler", "Various Artists"),
+        (9021, "Night Harbor", "Placeholder Band"),
+        (9022, "Live at the Pier", "Placeholder Band"),
+    ] {
+        Mock::given(path(format!("/album/{id}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": id, "title": title, "record_type": "album", "nb_tracks": 11,
+                "md5_image": MD5, "artist": { "id": 77, "name": artist },
+            })))
+            .with_priority(1)
+            .mount(deezer)
+            .await;
+    }
+}
+
+async fn musicbrainz_knows_the_song(m: &Music) {
+    Mock::given(path("/ws/2/recording"))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .respond_with(mb_ok("ws2/search_recording_harbor_lights.json"))
+        .mount(&m.mb)
+        .await;
+}
+
+async fn songs(m: &Music) -> common::TestResponse {
+    let res = m
+        .mia(get("/api/v1/search/songs?query=harbor%20lights"))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    res
+}
+
+/// Deezer finds the songs whenever it is a music catalog, also as priority
+/// 2 (`MusicBrainz` is not asked) and alone; the song names the band's own
+/// album, by its MBID once mapped, and nothing of Deezer is stored.
+#[tokio::test]
+async fn songs_come_from_deezer_whenever_it_is_a_music_catalog() {
+    for (first, alone) in [(false, false), (true, false), (true, true)] {
+        let (m, deezer, id) = if first {
+            deezer_first().await
+        } else {
+            both().await
+        };
+        if alone {
+            remove_musicbrainz_role(&m).await;
+        }
+        deezer_knows_the_song(&deezer).await;
+        let res = songs(&m).await;
+        let items = res.body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1, "{}", res.raw);
+        assert_eq!(items[0]["title"], "Harbor Lights");
+        assert_eq!(items[0]["artist"], "Placeholder Band");
+        assert_eq!(items[0]["availableOn"], Value::Null);
+        let album = &items[0]["album"];
+        assert_eq!(album["kind"], "album");
+        assert_eq!(album["id"], "deezer:9021");
+        assert_eq!(album["title"], "Night Harbor");
+        assert_eq!(album["poster"], format!("deezer:cover:{MD5}"));
+        assert_eq!(album["status"], "new");
+
+        mapped(&m, starr_db::deezer::DeezerKind::Album, 9021, NIGHT_HARBOR).await;
+        let res = songs(&m).await;
+        assert_eq!(
+            res.body["items"][0]["album"]["id"], NIGHT_HARBOR,
+            "{}",
+            res.raw
+        );
+
+        assert!(!paths(&m.mb).await.iter().any(|p| p == "/ws/2/recording"));
+        assert_eq!(deezer_rows(&m, id).await, 0);
+    }
+}
+
+/// `MusicBrainz` finds the songs without Deezer, and when Deezer fails; as
+/// a mere service beside Deezer alone it is not searched.
+#[tokio::test]
+async fn songs_come_from_musicbrainz_without_deezer_or_when_it_fails() {
+    let m = music(Some(
+        json!({ "releaseTypes": ["album"], "excludedSecondaryTypes": [] }),
+    ))
+    .await;
+    musicbrainz_knows_the_song(&m).await;
+    let res = songs(&m).await;
+    assert_eq!(
+        res.body["items"][0]["album"]["id"], NIGHT_HARBOR,
+        "{}",
+        res.raw
+    );
+    assert_eq!(res.body["items"][0]["album"]["artist"], "Placeholder Band");
+    assert_eq!(res.body["items"][1]["artist"], "Cover Band");
+    // One word names no title and artist: nothing is asked.
+    let before = paths(&m.mb).await.len();
+    let res = m.mia(get("/api/v1/search/songs?query=harbor")).await;
+    assert_eq!(res.body, json!({ "items": [] }));
+    assert_eq!(paths(&m.mb).await.len(), before);
+
+    let (m, deezer, _) = deezer_first().await;
+    musicbrainz_knows_the_song(&m).await;
+    Mock::given(path("/search/track"))
+        .respond_with(ok("error_other.json"))
+        .mount(&deezer)
+        .await;
+    let res = songs(&m).await;
+    assert_eq!(
+        res.body["items"][0]["album"]["id"], NIGHT_HARBOR,
+        "{}",
+        res.raw
+    );
+
+    remove_musicbrainz_role(&m).await;
+    let before = paths(&m.mb).await.len();
+    let res = m
+        .mia(get("/api/v1/search/songs?query=harbor%20lights"))
+        .await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    assert_eq!(res.body["code"], "catalog.unavailable");
+    assert_eq!(paths(&m.mb).await.len(), before);
+}
+
+/// A failing song search leaves the search over titles as it is.
+#[tokio::test]
+async fn a_failing_song_search_fails_alone() {
+    let m = music(Some(
+        json!({ "releaseTypes": ["album"], "excludedSecondaryTypes": [] }),
+    ))
+    .await;
+    mb_fails(&m, "/ws/2/recording", 500).await;
+    let res = m.mia(get("/api/v1/search/songs?query=ok%20computer")).await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    let res = m.mia(get("/api/v1/search?query=ok%20computer")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_ne!(summary(&res).len(), 0);
+    assert_eq!(res.body["unavailable"], json!([]));
+}
+
+/// A song on another release the library has completely says so, by MBID;
+/// not when the album it opens is there itself, nor for a part of one.
+#[tokio::test]
+async fn a_song_says_when_another_release_with_it_is_in_the_library() {
+    for (release, tracks, status, on) in [
+        (PIER, 10, "new", json!("Live at the Pier")),
+        (PIER, 4, "new", Value::Null),
+        (NIGHT_HARBOR, 11, "available", Value::Null),
+    ] {
+        let (m, deezer, _) = partly_present(Priority::DeezerFirst, 12).await;
+        musicbrainz_knows_the_song(&m).await;
+        Mock::given(path("/search/track"))
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&deezer)
+            .await;
+        sqlx::query("UPDATE inventory SET natural_key = ?, tracks = ?")
+            .bind(format!("album:mbrg:{release}"))
+            .bind(tracks)
+            .execute(m.env.app.state.db.pool())
+            .await
+            .unwrap();
+        let res = songs(&m).await;
+        assert_eq!(
+            res.body["items"][0]["album"]["status"], status,
+            "{}",
+            res.raw
+        );
+        assert_eq!(res.body["items"][0]["availableOn"], on, "{}", res.raw);
+    }
+}
+
+/// Deezer's hits have no track count: for an album in the library it is
+/// read, so a complete one is available and a part of one is not.
+#[tokio::test]
+async fn a_song_on_a_complete_album_is_available_on_deezer_too() {
+    for (tracks, status) in [(11, "available"), (4, "partially_available")] {
+        let (m, deezer, _) = partly_present(Priority::DeezerFirst, 12).await;
+        mapped(&m, starr_db::deezer::DeezerKind::Album, 9021, NIGHT_HARBOR).await;
+        Mock::given(path("/search/track"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [
+                { "id": 1, "title": "Harbor Lights",
+                  "artist": { "id": 77, "name": "Placeholder Band" },
+                  "album": { "id": 9021, "title": "Night Harbor", "md5_image": MD5 } },
+            ], "total": 1 })))
+            .mount(&deezer)
+            .await;
+        Mock::given(path("/album/9021"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": 9021, "title": "Night Harbor", "record_type": "album", "nb_tracks": 11,
+                "md5_image": MD5, "artist": { "id": 77, "name": "Placeholder Band" },
+            })))
+            .with_priority(1)
+            .mount(&deezer)
+            .await;
+        sqlx::query("UPDATE inventory SET natural_key = ?, tracks = ?")
+            .bind(format!("album:mbrg:{NIGHT_HARBOR}"))
+            .bind(tracks)
+            .execute(m.env.app.state.db.pool())
+            .await
+            .unwrap();
+        let res = songs(&m).await;
+        assert_eq!(
+            res.body["items"][0]["album"]["status"], status,
+            "{}",
+            res.raw
+        );
+    }
+}
+
+/// Song search is for members with music, when music is ready; over-long
+/// text is refused and blank text finds nothing.
+#[tokio::test]
+async fn song_search_is_for_members_with_music() {
+    let (m, deezer, _) = both().await;
+    let res = m
+        .mia(get(&format!(
+            "/api/v1/search/songs?query={}",
+            "a".repeat(201)
+        )))
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
+    let res = m.mia(get("/api/v1/search/songs?query=%20")).await;
+    assert_eq!(res.body, json!({ "items": [] }));
+    let res = m.admin(get("/api/v1/search/songs?query=harbor")).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.raw);
+
+    let m = music(None).await;
+    let res = m.mia(get("/api/v1/search/songs?query=harbor")).await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.body["code"], "discover.not_ready");
+    assert!(!paths(&deezer).await.iter().any(|p| p == "/search/track"));
+}

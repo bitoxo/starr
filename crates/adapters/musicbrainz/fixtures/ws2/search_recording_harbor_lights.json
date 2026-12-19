@@ -1,0 +1,350 @@
+{
+ "created": "2026-12-19T12:00:00.000Z",
+ "count": 6,
+ "offset": 0,
+ "recordings": [
+  {
+   "id": "00000000-0000-4000-8000-0000000000d1",
+   "score": 100,
+   "title": "Harbor Lights",
+   "artist-credit": [
+    {
+     "name": "Placeholder Band",
+     "artist": {
+      "id": "00000000-0000-4000-8000-0000000000b1",
+      "name": "Placeholder Band",
+      "sort-name": "Placeholder Band",
+      "aliases": [
+       {
+        "name": "P. Band",
+        "sort-name": "Band, P."
+       }
+      ]
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "00000000-0000-4000-8000-0000000000c1",
+     "title": "Party Sampler",
+     "status": "Official",
+     "release-group": {
+      "id": "00000000-0000-4000-8000-0000000000a4",
+      "title": "Party Sampler",
+      "primary-type": "Album",
+      "secondary-types": [
+       "Compilation"
+      ]
+     },
+     "track-count": 10,
+     "date": "2001",
+     "artist-credit": [
+      {
+       "name": "Various Artists",
+       "artist": {
+        "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+        "name": "Various Artists",
+        "sort-name": "Various Artists"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "00000000-0000-4000-8000-0000000000d2",
+   "score": 100,
+   "title": "Harbor Lights (club mix)",
+   "artist-credit": [
+    {
+     "name": "Placeholder Band",
+     "artist": {
+      "id": "00000000-0000-4000-8000-0000000000b1",
+      "name": "Placeholder Band",
+      "sort-name": "Placeholder Band",
+      "aliases": [
+       {
+        "name": "P. Band",
+        "sort-name": "Band, P."
+       }
+      ]
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "00000000-0000-4000-8000-0000000000c2",
+     "title": "Harbor Lights",
+     "status": "Official",
+     "release-group": {
+      "id": "00000000-0000-4000-8000-0000000000a2",
+      "title": "Harbor Lights",
+      "primary-type": "Single"
+     },
+     "track-count": 10,
+     "date": "1999-02-01"
+    },
+    {
+     "id": "00000000-0000-4000-8000-0000000000c3",
+     "title": "Night Harbor",
+     "status": "Official",
+     "release-group": {
+      "id": "00000000-0000-4000-8000-0000000000a1",
+      "title": "Night Harbor",
+      "primary-type": "Album"
+     },
+     "track-count": 11,
+     "date": "1999-05-01",
+     "artist-credit": [
+      {
+       "name": "Placeholder Band",
+       "artist": {
+        "id": "00000000-0000-4000-8000-0000000000b1",
+        "name": "Placeholder Band",
+        "sort-name": "Placeholder Band",
+        "aliases": [
+         {
+          "name": "P. Band",
+          "sort-name": "Band, P."
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "00000000-0000-4000-8000-0000000000d3",
+   "score": 98,
+   "title": "Harbor Lights (live)",
+   "artist-credit": [
+    {
+     "name": "Placeholder Band",
+     "artist": {
+      "id": "00000000-0000-4000-8000-0000000000b1",
+      "name": "Placeholder Band",
+      "sort-name": "Placeholder Band",
+      "aliases": [
+       {
+        "name": "P. Band",
+        "sort-name": "Band, P."
+       }
+      ]
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "00000000-0000-4000-8000-0000000000c4",
+     "title": "Bootleg Pier",
+     "status": "Bootleg",
+     "release-group": {
+      "id": "00000000-0000-4000-8000-0000000000a5",
+      "title": "Bootleg Pier",
+      "primary-type": "Album",
+      "secondary-types": [
+       "Live"
+      ]
+     },
+     "track-count": 10,
+     "date": "1998"
+    },
+    {
+     "id": "00000000-0000-4000-8000-0000000000c5",
+     "title": "Live at the Pier",
+     "status": "Official",
+     "release-group": {
+      "id": "00000000-0000-4000-8000-0000000000a3",
+      "title": "Live at the Pier",
+      "primary-type": "Album",
+      "secondary-types": [
+       "Live"
+      ]
+     },
+     "track-count": 10,
+     "date": "2000"
+    }
+   ]
+  },
+  {
+   "id": "00000000-0000-4000-8000-0000000000d4",
+   "score": 97,
+   "title": "Harbor Lights",
+   "artist-credit": [
+    {
+     "name": "Cover Band",
+     "artist": {
+      "id": "00000000-0000-4000-8000-0000000000b3",
+      "name": "Cover Band",
+      "sort-name": "Cover Band"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "00000000-0000-4000-8000-0000000000c6",
+     "title": "Covers",
+     "status": "Official",
+     "release-group": {
+      "id": "00000000-0000-4000-8000-0000000000a6",
+      "title": "Covers",
+      "primary-type": "Album"
+     },
+     "track-count": 10,
+     "date": "2010"
+    }
+   ]
+  },
+  {
+   "id": "00000000-0000-4000-8000-0000000000d5",
+   "score": 79,
+   "title": "Harbor Lights",
+   "artist-credit": [
+    {
+     "name": "Placeholder Band",
+     "artist": {
+      "id": "00000000-0000-4000-8000-0000000000b1",
+      "name": "Placeholder Band",
+      "sort-name": "Placeholder Band",
+      "aliases": [
+       {
+        "name": "P. Band",
+        "sort-name": "Band, P."
+       }
+      ]
+     },
+     "joinphrase": " feat. "
+    },
+    {
+     "name": "Guest",
+     "artist": {
+      "id": "00000000-0000-4000-8000-0000000000b2",
+      "name": "Guest",
+      "sort-name": "Guest"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "00000000-0000-4000-8000-0000000000c7",
+     "title": "Party Sampler",
+     "status": "Official",
+     "release-group": {
+      "id": "00000000-0000-4000-8000-0000000000a4",
+      "title": "Party Sampler",
+      "primary-type": "Album",
+      "secondary-types": [
+       "Compilation"
+      ]
+     },
+     "track-count": 10,
+     "date": "1999-09-01",
+     "artist-credit": [
+      {
+       "name": "Various Artists",
+       "artist": {
+        "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+        "name": "Various Artists",
+        "sort-name": "Various Artists"
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-0000000000c8",
+     "title": "Night Harbor",
+     "status": "Official",
+     "release-group": {
+      "id": "00000000-0000-4000-8000-0000000000a1",
+      "title": "Night Harbor",
+      "primary-type": "Album"
+     },
+     "track-count": 24,
+     "date": "2019-05-01",
+     "artist-credit": [
+      {
+       "name": "Placeholder Band",
+       "artist": {
+        "id": "00000000-0000-4000-8000-0000000000b1",
+        "name": "Placeholder Band",
+        "sort-name": "Placeholder Band",
+        "aliases": [
+         {
+          "name": "P. Band",
+          "sort-name": "Band, P."
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "00000000-0000-4000-8000-0000000000c9",
+     "title": "Night Harbor",
+     "status": "Official",
+     "release-group": {
+      "id": "00000000-0000-4000-8000-0000000000a1",
+      "title": "Night Harbor",
+      "primary-type": "Album"
+     },
+     "track-count": 11,
+     "date": "1999-05-01",
+     "artist-credit": [
+      {
+       "name": "Placeholder Band",
+       "artist": {
+        "id": "00000000-0000-4000-8000-0000000000b1",
+        "name": "Placeholder Band",
+        "sort-name": "Placeholder Band",
+        "aliases": [
+         {
+          "name": "P. Band",
+          "sort-name": "Band, P."
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "00000000-0000-4000-8000-0000000000d6",
+   "score": 70,
+   "title": "Harbor Lights (demo)",
+   "artist-credit": [
+    {
+     "name": "Placeholder Band",
+     "artist": {
+      "id": "00000000-0000-4000-8000-0000000000b1",
+      "name": "Placeholder Band",
+      "sort-name": "Placeholder Band",
+      "aliases": [
+       {
+        "name": "P. Band",
+        "sort-name": "Band, P."
+       }
+      ]
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "00000000-0000-4000-8000-0000000000ca",
+     "title": "Demos",
+     "status": "Bootleg",
+     "release-group": {
+      "id": "00000000-0000-4000-8000-0000000000a7",
+      "title": "Demos",
+      "primary-type": "Album",
+      "secondary-types": [
+       "Demo"
+      ]
+     },
+     "track-count": 10
+    }
+   ]
+  }
+ ]
+}

@@ -26,7 +26,7 @@ use starr_adapter_tmdb::Tmdb;
 use starr_core::adapters::{AdapterDescriptor, AdapterError, Probe, ProbeReport, SecretClass};
 use starr_core::catalog::{
     Catalog, CatalogConfiguration, CatalogDetails, CatalogEntry, CatalogRef, ListKind, ListQuery,
-    MediaKind, Page, Relevance, SearchQuery, WatchProvider,
+    MediaKind, Page, Relevance, SearchQuery, SongHit, WatchProvider,
 };
 use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem};
 use starr_core::members::Category;
@@ -270,6 +270,16 @@ impl AnyCatalog {
             }
             (Self::MusicBrainz(c), Discography::All) => c.artist_discography(item, read).await,
             (_, Discography::Relevant(_) | Discography::All) => self.details(item, language).await,
+        }
+    }
+
+    /// Songs matching `text`, each with the releases it is on; only the
+    /// music catalogs know songs, the others find none.
+    pub async fn songs(&self, text: &str) -> Result<Vec<SongHit>, AdapterError> {
+        match self {
+            Self::Deezer(c) => c.songs(text).await,
+            Self::MusicBrainz(c) => c.songs(text).await,
+            Self::Tmdb(_) | Self::StashDb(_) | Self::Itunes(_) => Ok(Vec::new()),
         }
     }
 

@@ -168,6 +168,39 @@ pub(crate) struct TrackWire {
     artist: Option<ArtistWire>,
 }
 
+/// `GET /search/track`: a song with the album it is on. The album carries
+/// neither its artist nor its record type.
+#[derive(Debug, Deserialize)]
+pub(crate) struct SongWire {
+    #[serde(default)]
+    title: Option<String>,
+    artist: ArtistWire,
+    album: AlbumWire,
+}
+
+/// One search hit: the song as it is called on `album`.
+#[derive(Debug)]
+pub(crate) struct Song {
+    pub(crate) title: String,
+    pub(crate) artist: String,
+    pub(crate) album: CatalogEntry,
+}
+
+impl SongWire {
+    /// The hit; `None` without a title, an artist's name or an album.
+    pub(crate) fn into_song(self) -> Option<Song> {
+        let title = self.title.as_deref().map(str::trim)?;
+        if title.is_empty() {
+            return None;
+        }
+        Some(Song {
+            title: title.to_owned(),
+            artist: self.artist.name()?,
+            album: self.album.into_entry()?,
+        })
+    }
+}
+
 impl AlbumWire {
     /// The album's genres (its main genre and its list, `GET /album/{id}`
     /// only): whether Deezer files it under any genre, and what they make
