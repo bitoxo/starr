@@ -194,7 +194,7 @@ fn my_plays_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(
             my_play_import::get_play_import,
             my_play_import::upload_play_import,
-            my_play_import::discard_play_import
+            my_play_import::end_play_import
         ))
         .routes(routes!(my_play_import::confirm_play_import))
         .routes(routes!(
@@ -204,6 +204,10 @@ fn my_plays_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(
             my_plays::create_play_token,
             my_plays::revoke_play_token
+        ))
+        .routes(routes!(
+            my_plays::set_spotify_request,
+            my_plays::clear_spotify_request
         ))
 }
 

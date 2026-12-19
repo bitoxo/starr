@@ -217,10 +217,6 @@ async fn a_member_uploads_sees_what_is_in_it_confirms_and_reads_the_result() {
     let (status, body) = w.upload(&w.mia, history(&[9])).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["code"], "plays.import_under_way");
-    assert_eq!(
-        w.delete(&w.mia, IMPORT).await,
-        (StatusCode::CONFLICT, "plays.import_under_way".to_owned())
-    );
 
     w.work().await;
     let done = w.import(&w.mia).await;
@@ -299,6 +295,41 @@ async fn a_new_upload_replaces_one_that_waits_and_it_can_be_discarded() {
     assert_eq!(w.delete(&w.mia, IMPORT).await.0, StatusCode::NO_CONTENT);
     assert_eq!(w.files(), 0);
     assert_eq!(w.confirm(&w.mia, second).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn confirming_the_file_ends_the_wait_for_spotify() {
+    let w = world("wait").await;
+    let wait = Req::new(Method::PUT, "/api/v1/me/plays/spotify-request", None);
+    let res = wait.cookie(&w.mia).send(&w.app).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    let id = w.uploaded(&w.mia, &[1]).await;
+    let since = w.plays(&w.mia).await["spotifyRequestedAt"].take();
+    assert_eq!(since, "2026-11-01T12:00:00Z");
+    w.confirm(&w.mia, id).await;
+    let since = w.plays(&w.mia).await["spotifyRequestedAt"].take();
+    assert_eq!(since, Value::Null);
+}
+
+#[tokio::test]
+async fn a_member_ends_an_import_under_way_and_keeps_their_plays() {
+    let w = world("end").await;
+    let id = w.uploaded(&w.mia, &[1]).await;
+    w.confirm(&w.mia, id).await;
+    w.work().await;
+    let id = w.uploaded(&w.mia, &[1, 2, 3]).await;
+    w.confirm(&w.mia, id).await;
+    assert_eq!(w.delete(&w.noah, IMPORT).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(w.import(&w.mia).await["state"], "waiting");
+    for _ in 0..2 {
+        assert_eq!(w.delete(&w.mia, IMPORT).await.0, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(w.import(&w.mia).await, Value::Null);
+    assert_eq!(w.files(), 0);
+    w.work().await;
+    assert_eq!(w.plays(&w.mia).await["plays"], 1);
+    // Nothing is in the way of the next one.
+    w.uploaded(&w.mia, &[1, 2]).await;
 }
 
 #[tokio::test]

@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use starr_core::jobs::{JobKind, Trigger};
 use starr_core::plays::{ImportFailure, LeftOut};
 use starr_db::jobs::NewJob;
-use starr_db::play_imports::{Discarded, ImportSource, ImportState, Offered, PlayImport};
+use starr_db::play_imports::{ImportSource, ImportState, Offered, PlayImport};
 use starr_worker::play_uploads::{PlayUploads, Upload};
 use starr_worker::spotify::{self, ReadError};
 use tokio::io::AsyncWriteExt;
@@ -439,8 +439,9 @@ pub async fn upload_play_import(
     .await?
 }
 
-/// Import the uploaded plays in the background. Confirming the same upload
-/// again changes nothing and answers with how far it is.
+/// Import the uploaded plays in the background. The member no longer waits
+/// for Spotify (`spotifyRequestedAt`). Confirming the same upload again
+/// changes nothing and answers with how far it is.
 #[utoipa::path(post, path = "/api/v1/me/plays/import/confirm", tag = "me",
     request_body = ConfirmPlayImport,
     responses(
@@ -474,27 +475,24 @@ pub async fn confirm_play_import(
     .await?
 }
 
-/// Discard the uploaded file without importing it, or put away the result
-/// of a finished import. Plays in the history stay. Doing it again changes
-/// nothing.
+/// End the import wherever it stands: one that waits or runs adds nothing
+/// more, an uploaded file is deleted without being imported, a password not
+/// used yet is deleted, and the result of a finished import is put away.
+/// Plays in the history stay, those this import added until then included.
+/// Doing it again changes nothing.
 #[utoipa::path(delete, path = "/api/v1/me/plays/import", tag = "me",
     responses(
         (status = 204, description = "There is no import any more"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
-        (status = 409, body = ErrorBody, description = "`plays.import_under_way` (it is waiting or running; deleting all plays ends it)"),
     ))]
-pub async fn discard_play_import(
+pub async fn end_play_import(
     MemberSession(session): MemberSession,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
-    match state.db.discard_play_import(session.subject.id).await? {
-        Discarded::Gone(file) => {
-            delete_upload(&state, file);
-            Ok(StatusCode::NO_CONTENT)
-        }
-        Discarded::UnderWay => Err(ApiError::Conflict("plays.import_under_way")),
-    }
+    let file = state.db.end_play_import(session.subject.id).await?;
+    delete_upload(&state, file);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 fn imports(state: &AppState) -> Result<Arc<PlayImports>, ApiError> {
