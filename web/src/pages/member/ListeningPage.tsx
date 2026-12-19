@@ -29,6 +29,7 @@ import { formatLongDate, formatNumber } from '@/lib/format'
 import { firstHeading, focusElement } from '@/lib/returnFocus'
 import { NotFound } from '@/pages/ErrorPage'
 
+import { ExportPlays } from './listening/ExportPlays'
 import { ImportProgress, Progress, SourceCard, usePlaysText } from './listening/parts'
 import { Receiving } from './listening/Receiving'
 import { ServerImport } from './listening/ServerImport'
@@ -152,6 +153,7 @@ function YourData({
           />
         )}
       </ul>
+      <ExportPlays plays={plays} playImport={playImport} />
       <div className="flex flex-col items-start gap-4 border-t border-line pt-6">
         <p className="max-w-prose text-base text-text-2">{t('listening.data.privacy')}</p>
         {plays.plays > 0 && (

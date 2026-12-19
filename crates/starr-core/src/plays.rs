@@ -28,6 +28,10 @@ const EARLIEST_PLAY: i64 = 946_684_800;
 /// How far ahead the sender's clock may be.
 const MAX_CLOCK_AHEAD: TimeDelta = TimeDelta::hours(1);
 
+/// How long after a member asked Spotify for their history Starr asks, once,
+/// whether the file has come.
+pub const SPOTIFY_REMINDER_AFTER: TimeDelta = TimeDelta::days(7);
+
 /// The time of a play from Unix seconds; `None` if it is implausible.
 #[must_use]
 pub fn play_time(unix_seconds: i64, now: DateTime<Utc>) -> Option<DateTime<Utc>> {

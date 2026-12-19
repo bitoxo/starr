@@ -40,6 +40,7 @@ const MEMBER_ORDER = {
   request_partially_available: true,
   request_available: true,
   request_failed: true,
+  spotify_reminder: true,
 } satisfies Record<MemberKind, true>
 const ADMIN_ORDER = {
   approval_pending: true,

@@ -584,7 +584,8 @@
       "request_revoked": "Revoked",
       "request_partially_available": "Partly ready",
       "request_available": "Ready to watch",
-      "request_failed": "Stuck"
+      "request_failed": "Stuck",
+      "spotify_reminder": "Has Spotify sent your file?"
     },
     "kindHints": {
       "account_activate": "Starr needs your password once to set up an account in a media server.",
@@ -597,7 +598,8 @@
       "request_revoked": "An admin took back a request, with the reason.",
       "request_partially_available": "The first episodes or seasons are there.",
       "request_available": "Everything you asked for is there.",
-      "request_failed": "Fetching ran into trouble; an admin looks into it."
+      "request_failed": "Fetching ran into trouble; an admin looks into it.",
+      "spotify_reminder": "A week after you asked Spotify for your history, once per request."
     },
     "followRequested": {
       "series": {
@@ -1015,6 +1017,12 @@
       "spotify": "Plays imported so far stay. For the rest you would upload the file again.",
       "server": "Plays imported so far stay. For the rest you would enter your password again.",
       "confirm": "Stop import"
+    },
+    "export": {
+      "title": "Take your history with you",
+      "text": "{{plays}} in one JSON file: song, artist, album, time, and where each play came from. It uses the format of ListenBrainz, which some other programs can read. Starr itself can't import it.",
+      "importing": "An import is still under way. The file holds what is there so far.",
+      "button": "Download"
     },
     "delete": {
       "button": "Delete everything",

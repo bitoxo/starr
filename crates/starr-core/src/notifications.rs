@@ -66,6 +66,10 @@ pub enum NotificationKind {
     /// account in a service ("activate with your password"); the
     /// payload names the service as `title`.
     AccountActivate,
+    /// The member asked Spotify for their listening history a week ago or
+    /// longer: has the file come? Once per request to Spotify; the payload
+    /// names Spotify as `title`.
+    SpotifyReminder,
     /// Admin: a request waits for approval.
     ApprovalPending,
     /// Admin: an acquisition failed for good.
@@ -92,6 +96,7 @@ names!(NotificationKind {
     FollowRequested => "follow_requested",
     FollowCapped => "follow_capped",
     AccountActivate => "account_activate",
+    SpotifyReminder => "spotify_reminder",
     ApprovalPending => "approval_pending",
     AcquisitionFailed => "acquisition_failed",
     ImportBlocked => "import_blocked",
@@ -101,7 +106,7 @@ names!(NotificationKind {
 
 impl NotificationKind {
     /// Kinds of a member's stream, in display order.
-    pub const MEMBER: [Self; 9] = [
+    pub const MEMBER: [Self; 10] = [
         Self::AccountActivate,
         Self::FollowRequested,
         Self::FollowCapped,
@@ -111,6 +116,7 @@ impl NotificationKind {
         Self::RequestPartiallyAvailable,
         Self::RequestAvailable,
         Self::RequestFailed,
+        Self::SpotifyReminder,
     ];
 
     /// Kinds of the admin stream, in display order.

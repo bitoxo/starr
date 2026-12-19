@@ -143,6 +143,8 @@ The image's health check runs inside the container and needs no published port. 
     }
 ```
 
+Members can also download their history, up to several hundred MB. For nginx to pass on that a download broke off, it must speak HTTP/1.1 to Starr: put `proxy_http_version 1.1;` in your location `/`, if it isn't there. Otherwise a broken download may look finished, and only the incomplete JSON shows it.
+
 Caddy and Traefik have no limit by default. Cloudflare's proxy allows 100 MB on its free plan: enough for the ZIP.
 
 Using the private category? Keep its paths out of your proxy's access log ([how](docs/configuration.md#reverse-proxy-and-the-private-category)).
@@ -237,7 +239,7 @@ Members with music have a page "Your listening". To let Navidrome send it what t
 
 Restart Navidrome; it must be able to reach that address. Then each member who wants it turns on "New plays" in Starr and enters the token shown there in their personal settings in Navidrome, under ListenBrainz. Starr can't see Navidrome's setting; "Connected" on the member's page means the token was used.
 
-The address applies to the whole Navidrome: while it points at Starr, nobody's plays go to listenbrainz.org. Navidrome doesn't send songs without an artist tag. Past plays don't need this setup: members import them on the same page with their Navidrome login (from Navidrome 0.64).
+The address applies to the whole Navidrome: while it points at Starr, nobody's plays go to listenbrainz.org. Navidrome doesn't send songs without an artist tag. Past plays don't need this setup: members import them on the same page with their Navidrome login (from Navidrome 0.64). They can also download their whole history there as a JSON file, or delete it.
 
 </details>
 

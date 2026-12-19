@@ -1552,6 +1552,32 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/me/plays/export': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * All music plays Starr has of the logged-in member, as one JSON file to
+     *     keep: a `ListenBrainz` submission (`listen_type` `import`) whose
+     *     `payload` has one listen per play, oldest first. `additional_info` also
+     *     says how the play came to Starr (`starr_source`: `received`, `spotify`,
+     *     `music_server`), how long it was heard (`duration_played_ms`) and whether
+     *     it was skipped, where known. The file is sent while it is read; if that
+     *     fails half way, the connection breaks off and the JSON is incomplete
+     *     (behind a proxy that speaks HTTP/1.0 to Starr only the latter shows).
+     */
+    get: operations['export_my_plays']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me/plays/import': {
     parameters: {
       query?: never
@@ -5355,6 +5381,7 @@ export interface components {
       | 'follow_requested'
       | 'follow_capped'
       | 'account_activate'
+      | 'spotify_reminder'
       | 'approval_pending'
       | 'acquisition_failed'
       | 'import_blocked'
@@ -11883,6 +11910,44 @@ export interface operations {
           [name: string]: unknown
         }
         content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  export_my_plays: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The file, as an attachment */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
       }
       /** @description `auth.unauthenticated` */
       401: {

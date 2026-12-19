@@ -103,4 +103,5 @@ change to this table in the same pull request.
 | Your listening (the page)               | Dein Hörprofil                             |                                                                                                               |
 | For you (the menu entry)                | Für dich                                   |                                                                                                               |
 | music server                            | Musikserver                                | Navidrome and the like; for members, where its given name isn’t known                                         |
+| download (a file to keep)               | herunterladen                              | the button: „Herunterladen“; „Download“ stays the one a source does                                           |
 | stop (an import)                        | beenden                                    | „Import beenden“; not „abbrechen“, which would stand beside the dialog’s own „Abbrechen“                      |

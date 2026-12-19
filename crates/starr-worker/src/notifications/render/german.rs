@@ -221,6 +221,13 @@ fn member_text(
                 dat()
             ),
         ),
+        NotificationKind::SpotifyReminder => (
+            "Hat Spotify deine Datei geschickt?".to_owned(),
+            format!(
+                "Du hast deinen Verlauf bei {} angefordert. Ist die Datei da, lade sie in Starr hoch. Wenn nicht, warte noch ein wenig: Es kann bis zu 30 Tage dauern.",
+                dat()
+            ),
+        ),
         NotificationKind::RequestFailed => (
             "Anfrage hängt fest".to_owned(),
             format!(

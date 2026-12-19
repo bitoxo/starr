@@ -16,6 +16,7 @@ export function memberNotificationLink(
   request: Pick<MyRequest, 'kind' | 'titleId'> | null | undefined,
 ): string {
   if (n.kind === 'account_activate') return '/services'
+  if (n.kind === 'spotify_reminder') return '/for-you/listening'
   const row = n.requestId != null ? `?request=${n.requestId}` : ''
   if (n.category === 'adult') {
     return n.kind === 'follow_capped' ? '/private/following' : `/private/requests${row}`
@@ -47,6 +48,7 @@ export function notificationTone(kind: NotificationKind): StateTone {
   if (state) return STATES[state].tone
   switch (kind) {
     case 'follow_requested':
+    case 'spotify_reminder':
       return 'info'
     case 'account_privileged':
       return 'bad'

@@ -81,6 +81,10 @@ pub enum JobKind {
     /// other; the payload is empty (no member). Enqueued on confirmation;
     /// the schedule picks up what an interrupted run left.
     ListeningImport,
+    /// Asks members who requested their listening history from Spotify a
+    /// week ago whether the file has come: one notification per request.
+    /// The payload is empty; scheduled while such a request waits.
+    ListeningRemind,
 }
 
 /// Static description of a job kind.
@@ -98,7 +102,7 @@ pub struct JobSpec {
 
 impl JobKind {
     /// All kinds, in display order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Housekeeping,
         Self::Noop,
         Self::ServicesCheck,
@@ -114,6 +118,7 @@ impl JobKind {
         Self::AccountsPassword,
         Self::CatalogRefreshLists,
         Self::ListeningImport,
+        Self::ListeningRemind,
     ];
 
     /// Stable name used in the database and the API.
@@ -135,6 +140,7 @@ impl JobKind {
             Self::AccountsPassword => "accounts.password",
             Self::CatalogRefreshLists => "catalog.refresh-lists",
             Self::ListeningImport => "listening.import",
+            Self::ListeningRemind => "listening.remind",
         }
     }
 
@@ -282,6 +288,14 @@ impl JobKind {
                 max_attempts: 3,
                 backoff: Duration::from_mins(1),
                 schedule: Some(Duration::from_mins(5)),
+            },
+            // One small transaction; a retry only happens for Starr-side
+            // trouble.
+            Self::ListeningRemind => JobSpec {
+                timeout: Duration::from_mins(1),
+                max_attempts: 3,
+                backoff: Duration::from_mins(1),
+                schedule: Some(Duration::from_hours(1)),
             },
         }
     }

@@ -44,6 +44,18 @@ const UNCONFIRMED_KEPT: TimeDelta = TimeDelta::days(1);
 /// checked.
 const ORPHANS_KEPT: Duration = Duration::from_hours(1);
 
+/// `listening.remind`: ask each member whose request to Spotify is old enough
+/// whether the file has come.
+pub(crate) async fn remind(ctx: &JobContext) -> Result<Report, JobError> {
+    let reminded = ctx.db.remind_of_spotify_requests(Utc::now()).await?;
+    let expectation = if reminded == 0 {
+        Expectation::NotApplicable
+    } else {
+        Expectation::Met(format!("{reminded} member(s) asked about their file"))
+    };
+    Ok(Report::new(reminded, reminded, 0, 0, expectation)?)
+}
+
 /// Import everything that waits for it, one after the other. After one from
 /// a music server the rest is left to another run: foreign servers can be
 /// slow, and other jobs get their turn in between.
