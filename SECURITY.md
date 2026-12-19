@@ -22,6 +22,7 @@ In scope: the Starr server and worker, the web UI, the container image, and the 
 
 - reading or using a service API key, a member's password or a TOTP secret without authorisation
 - bypassing login, two-factor, re-authentication, CSRF checks or the plan-only mode for media server accounts
+- reading a member's music plays, or adding to them without that member's token
 - titles, names or images from the private category reaching a notification channel or a log, or its existence reaching a member who isn't allowed to see it
 - getting Starr to send requests to hosts it shouldn't (SSRF), or to write to a service in a way the admin didn't confirm
 
@@ -34,14 +35,15 @@ Everything lives in `/config` (or the key files you point to with `STARR_SECRET_
 | What | How |
 |---|---|
 | Admin and member passwords | Argon2 hashes only |
-| Session, invitation and set-password tokens, TOTP recovery codes | SHA-256 hashes only |
+| Session, invitation and set-password tokens, TOTP recovery codes, the token a member's music server sends plays with | SHA-256 hashes only |
 | Service credentials (API keys, the Navidrome admin password), SMTP password, webhook and Discord URLs | Encrypted with `secret.key` (age, X25519). In the web/worker split only the worker holds it; the web container can seal new values but never open them. A sealed value isn't bound to its URL: a compromised web container can't read a stored key, but it can write `starr.db` and so point a service at another host for the worker to send the key to. Through the API, moving a service needs its key again (below) |
 | Admins' TOTP secrets, catalog read tokens (TMDB, StashDB) | Encrypted with `web.key`. Starr refuses a StashDB key whose account can do more than read and vote |
 | A member's new password on its way to the media servers | Sealed for the worker, deleted after use or after one hour |
 | Members, invitations, requests, follows, notifications, audit log | Plain rows in `starr.db` |
+| A member's music plays, only if that member turns receiving on | Plain rows in `starr.db` (song, artist, album, time). Starr shows them to that member only; an admin has no access, except to those of the member profile they linked with that member's password. Anyone who can read `starr.db` or its backups can read them. Deleted when the member deletes them and with the member; a pre-migration backup keeps its copy until newer ones replace it |
 | Catalog responses and images | Cache in `starr.db` and on disk, size-limited; private category images in a separate cache that is emptied when the category is switched off |
 
-Passwords and keys never appear in logs, audit entries, job payloads, error messages or API responses.
+Passwords and keys never appear in logs, audit entries, job payloads, error messages or API responses. Neither do the songs and artists a member played.
 
 Moving a service to another server (a different scheme, host or port) needs its API key or login typed again in the same change, so a stored key never follows the URL to a host it wasn't entered for; the same holds for the SMTP password when the SMTP host or port changes. These changes, a new key, creating, suspending, reactivating or removing an admin, and adding or redirecting a notification channel also need a fresh re-authentication (password, plus TOTP when it is on), valid for five minutes.
 
@@ -52,6 +54,10 @@ Every response carries a strict `Content-Security-Policy` (scripts, styles, font
 With `STARR_BEHIND_PROXY=true` Starr reads `X-Forwarded-For` and `X-Forwarded-Proto` only from a loopback or private peer address (a proxy on the host or in a Docker network); from any other peer they are ignored. Publish port 7979 only to the proxy, as the [README](README.md#reverse-proxy) shows.
 
 `starr.db` with its WAL files, the pre-migration backups and the image cache are created readable by Starr's user only (0600, directories 0700); files from older versions keep their permissions.
+
+## The address for music plays
+
+`/listenbrainz/1/` accepts plays in the ListenBrainz protocol, so that a music server such as Navidrome can send them. It is the one part outside `/api/` that takes data, and it works without a login: a request needs a member's own token, which can only add plays to that member's history. It reads no cookies. Until a member creates a token it accepts nothing; a replaced or revoked token stops working at once, and so does the token of a suspended or deleted member. Requests are limited in size, and with a valid token to 300 plays a minute per member; one member's history holds at most 1,000,000 plays, then further ones are refused. If no member uses it, you can block `/listenbrainz/` in your proxy.
 
 ## What Starr connects to
 

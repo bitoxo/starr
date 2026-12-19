@@ -6,6 +6,7 @@ pub mod config;
 pub mod recovery;
 
 mod api;
+mod listenbrainz;
 mod web;
 
 use std::net::SocketAddr;
@@ -106,6 +107,8 @@ pub struct AppState {
     pub(crate) chart_mapping: Arc<std::sync::Mutex<Option<chrono::DateTime<chrono::Utc>>>>,
     /// What Deezer's genres make the charts' albums, in memory only.
     pub(crate) chart_kinds: Arc<api::ChartKinds>,
+    /// How much each member's music server sent within the last minute.
+    pub(crate) play_limits: Arc<listenbrainz::PlayLimits>,
 }
 
 impl AppState {
@@ -130,6 +133,7 @@ impl AppState {
             login_art: Arc::default(),
             chart_mapping: Arc::default(),
             chart_kinds: Arc::default(),
+            play_limits: Arc::default(),
         }
     }
 
@@ -270,10 +274,13 @@ pub fn app(state: AppState) -> Router {
     // The guards wrap the whole router, not individual routes: every path
     // under /api/ is closed by default (auth::require_session), documented or
     // not, and mutating requests must come from our own origin
-    // (auth::check_origin). The web UI outside /api/ is not affected.
+    // (auth::check_origin). Outside /api/ are the web UI and the address
+    // music servers send plays to, which reads no cookie and checks its own
+    // token (listenbrainz).
     Router::new()
         .merge(api)
         .route("/api/openapi.json", get(|| async move { openapi_json }))
+        .merge(listenbrainz::router())
         .fallback(web::static_handler)
         .layer(from_fn_with_state(state.clone(), auth::require_session))
         .layer(from_fn_with_state(state.clone(), auth::check_origin))
@@ -346,7 +353,7 @@ async fn no_store_api(
     next: axum::middleware::Next,
 ) -> axum::response::Response {
     let path = req.uri().path();
-    let api = path.starts_with("/api/");
+    let api = path.starts_with("/api/") || path.starts_with(listenbrainz::ADDRESS_PATH);
     let image = path.starts_with("/api/v1/images/");
     let mut res = next.run(req).await;
     let status = res.status();

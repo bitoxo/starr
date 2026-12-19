@@ -615,7 +615,9 @@ impl Database {
 
     /// Turn every member whose grace period ended into a tombstone: only
     /// username and the deletion order remain; the username stays reserved,
-    /// the email is freed. Returns the usernames tombstoned.
+    /// the email is freed. Their plays are left to
+    /// [`Database::delete_tombstoned_plays`]. Returns the usernames
+    /// tombstoned.
     pub async fn tombstone_due_members(&self, now: DateTime<Utc>) -> Result<Vec<String>, DbError> {
         let mut tx = self.begin_write().await?;
         let due: Vec<(i64, String)> = sqlx::query_as(
@@ -972,8 +974,8 @@ mod tests {
                     .unwrap();
             for (index, unique) in indexes {
                 // Deliberately across members: a service account belongs to
-                // at most one member.
-                if !unique || index == "service_account_remote" {
+                // at most one member, a play token names exactly one.
+                if !unique || ["service_account_remote", "play_token_hash"].contains(&&*index) {
                     continue;
                 }
                 let columns: Vec<(Option<String>,)> =

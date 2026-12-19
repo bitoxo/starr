@@ -265,7 +265,8 @@ pub async fn trust_forwarded_from_proxy(
 
 /// Middleware on the whole application: under `/api/`, public endpoints pass,
 /// everything else needs a valid session, which is then available to the
-/// session extractors. Paths outside `/api/` (the web UI) are untouched.
+/// session extractors. Paths outside `/api/` are untouched: the web UI and
+/// the address for plays, which checks its own token.
 pub async fn require_session(
     State(state): State<AppState>,
     mut req: Request,

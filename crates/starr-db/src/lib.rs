@@ -22,7 +22,8 @@
 //!   have), [`requests`] (requests, acquisitions, request events),
 //!   [`notifications`] (streams, channels, preferences, deliveries),
 //!   [`follows`] (follows of series), [`libraries`] (libraries of consume
-//!   instances), [`quotas`] (request quotas and their usage).
+//!   instances), [`quotas`] (request quotas and their usage), [`plays`]
+//!   (music plays a member lets Starr receive).
 
 /// SQL: the value of item `$item`'s natural key in schemes `$schemes` (an
 /// SQL list), read from `catalog_key` (keys are read only from there, the
@@ -149,6 +150,7 @@ pub mod libraries;
 pub mod members;
 pub mod notifications;
 pub mod password_handoffs;
+pub mod plays;
 pub mod quotas;
 pub mod remote_accounts;
 pub mod requests;

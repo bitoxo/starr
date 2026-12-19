@@ -3,7 +3,8 @@
 # login on a database migrated by the current build.
 #
 # 1. Starts the current build on a fresh data dir, completes setup through the
-#    API and creates an admin, a member with a password, an invitation (with an
+#    API and creates an admin, a member with a password whose music server
+#    sent a play, an invitation (with an
 #    artist to follow), podcasts
 #    switched on (granted to the member; audiobooks preset in the invitation),
 #    MusicBrainz and Deezer (unreachable) as music catalogs with two Deezer
@@ -175,6 +176,17 @@ status=$(req POST "/password-tokens/$member_token" "$member_jar" \
   "$(jq -nc --arg p "$member_pass" '{password: $p}')")
 expect 200 "$status" "set member password"
 echo "member created and password set"
+
+# A music play received for the member: tables older releases do not know.
+status=$(req POST /me/plays/token "$member_jar")
+expect 201 "$status" "turn receiving plays on"
+play_token=$(jq -r '.token' "$work/body")
+status=$(curl -sS -o "$work/body" -w '%{http_code}' -H "Authorization: Token $play_token" \
+  --data "$(jq -nc '{listen_type: "single", payload: [{listened_at: (now | floor),
+    track_metadata: {artist_name: "Placeholder Artist", track_name: "Placeholder Song"}}]}')" \
+  "$origin/listenbrainz/1/submit-listens" || echo 000)
+expect 200 "$status" "receive a play"
+echo "play received"
 
 status=$(req POST /invitations "$admin_jar" \
   '{"entitlements": [{"category": "music", "enabled": true, "requestMode": "approval"},

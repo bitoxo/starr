@@ -1526,6 +1526,55 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/me/plays': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Whether Starr receives the logged-in member's music plays, the address
+     *     for their music server and how many plays are stored. Never the token.
+     */
+    get: operations['get_my_plays']
+    put?: never
+    post?: never
+    /**
+     * Delete all of the logged-in member's plays for good. Receiving stays on
+     *     or off as it is.
+     */
+    delete: operations['delete_my_plays']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/plays/token': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Turn on receiving plays: creates the token the member's music server
+     *     sends plays with. It is shown only in this answer and replaces an
+     *     earlier one, which stops working.
+     */
+    post: operations['create_play_token']
+    /**
+     * Turn off receiving plays: the token stops working at once. Plays
+     *     received so far stay. Turning it off again changes nothing.
+     */
+    delete: operations['revoke_play_token']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me/quotas': {
     parameters: {
       query?: never
@@ -4849,6 +4898,37 @@ export interface components {
      * @enum {string}
      */
     MusicBrainzMatchDto: 'found' | 'notFound' | 'unknown'
+    /** @description Whether Starr receives the member's music plays, and how many it has. */
+    MyPlays: {
+      /**
+       * @description The `ListenBrainz` address to enter in the music server. Absolute
+       *     when `STARR_PUBLIC_URL` is set, otherwise a path.
+       */
+      address: string
+      /**
+       * Format: date-time
+       * @description When receiving was turned on (the current token).
+       */
+      createdAt?: string | null
+      /**
+       * Format: date-time
+       * @description When the newest stored play was played.
+       */
+      lastPlayedAt?: string | null
+      /**
+       * Format: date-time
+       * @description When the music server last used the current token, for a play or to
+       *     test the connection; to the minute.
+       */
+      lastUsedAt?: string | null
+      /**
+       * Format: int64
+       * @description Stored plays; they stay when receiving is turned off.
+       */
+      plays: number
+      /** @description Plays are received: there is a token. */
+      receiving: boolean
+    }
     /** @description The member's quota in one category and how much of it is used. */
     MyQuota: {
       category: components['schemas']['Category']
@@ -5286,6 +5366,13 @@ export interface components {
       remove: components['schemas']['PlanLibrary'][]
       /** @description `create`: the name the account gets. */
       username?: string | null
+    }
+    /** @description What to enter in the music server. The token is shown only here. */
+    PlayTokenCreated: {
+      /** @description Absolute when `STARR_PUBLIC_URL` is set, otherwise a path. */
+      address: string
+      /** @description Can only add plays to this member's history. */
+      token: string
     }
     /** @description A podcast as its page shows it. */
     PodcastDetails: {
@@ -11375,6 +11462,152 @@ export interface operations {
       }
       /** @description `auth.too_many_attempts` */
       429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_my_plays: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyPlays']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  delete_my_plays: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description No play is stored any more */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  create_play_token: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlayTokenCreated']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  revoke_play_token: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description No token works any more */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
         headers: {
           [name: string]: unknown
         }
