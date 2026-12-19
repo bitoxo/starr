@@ -68,6 +68,19 @@ impl PlayUploads {
         }
     }
 
+    /// The size of all uploads together, those still arriving included.
+    pub fn total_bytes(&self) -> io::Result<u64> {
+        let mut total = 0;
+        for entry in fs::read_dir(&self.dir)? {
+            match entry?.metadata() {
+                // Deleted meanwhile.
+                Err(err) if err.kind() == ErrorKind::NotFound => {}
+                other => total += other?.len(),
+            }
+        }
+        Ok(total)
+    }
+
     /// The files nothing was written to for `idle`.
     pub fn idle(&self, idle: Duration) -> io::Result<Vec<String>> {
         let entries = match fs::read_dir(&self.dir) {

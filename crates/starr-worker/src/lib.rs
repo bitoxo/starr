@@ -444,38 +444,55 @@ impl<H: JobHandler> Worker<H> {
         shutdown: &CancellationToken,
     ) -> Outcome {
         let cancel = ctx.cancel.clone();
-        let handler = self.handler.run(kind, ctx);
-        tokio::pin!(handler);
         let deadline = tokio::time::sleep(spec.timeout);
-        tokio::pin!(deadline);
         let grace = async {
             shutdown.cancelled().await;
             tokio::time::sleep(self.config.shutdown_grace).await;
         };
-        tokio::pin!(grace);
+        // Its own future next to the handler: a heartbeat may have to wait for
+        // the database while the handler is in the middle of a transaction,
+        // and only a handler that goes on can end it.
+        let ended = CancellationToken::new();
+        let lease_lost = self.heartbeats(job, &ended);
+        tokio::pin!(lease_lost);
+
+        // The handler is dropped with the `select!`, and with it any
+        // transaction it left open.
+        let outcome = tokio::select! {
+            result = self.handler.run(kind, ctx) => Outcome::Finished(result),
+            () = deadline => Outcome::TimedOut(spec.timeout),
+            () = grace => Outcome::ShutdownGraceExceeded,
+            () = &mut lease_lost => Outcome::LeaseLost,
+        };
+        if matches!(outcome, Outcome::TimedOut(_) | Outcome::LeaseLost) {
+            cancel.cancel();
+        }
+        if !matches!(outcome, Outcome::LeaseLost) {
+            // Let a heartbeat on its way finish: dropping a query half way
+            // costs its database connection.
+            ended.cancel();
+            lease_lost.await;
+        }
+        outcome
+    }
+
+    /// Renew the job's lease until it is lost or `ended` fires.
+    async fn heartbeats(&self, job: &ClaimedJob, ended: &CancellationToken) {
         let start = tokio::time::Instant::now() + self.config.heartbeat;
         let mut heartbeat = tokio::time::interval_at(start, self.config.heartbeat);
-
         loop {
             tokio::select! {
-                result = &mut handler => return Outcome::Finished(result),
-                () = &mut deadline => {
-                    cancel.cancel();
-                    return Outcome::TimedOut(spec.timeout);
-                }
-                () = &mut grace => return Outcome::ShutdownGraceExceeded,
-                _ = heartbeat.tick() => {
-                    let until = Utc::now() + delta(self.config.lease);
-                    match self.db.heartbeat_job(job.id, &self.owner, until).await {
-                        Ok(true) => {}
-                        Ok(false) => {
-                            cancel.cancel();
-                            return Outcome::LeaseLost;
-                        }
-                        // Keep going: the lease is still valid for a while and
-                        // the next heartbeat may succeed.
-                        Err(err) => tracing::warn!(error = %err, job_id = job.id, "heartbeat failed"),
-                    }
+                () = ended.cancelled() => return,
+                _ = heartbeat.tick() => {}
+            }
+            let until = Utc::now() + delta(self.config.lease);
+            match self.db.heartbeat_job(job.id, &self.owner, until).await {
+                Ok(true) => {}
+                Ok(false) => return,
+                // Keep going: the lease is still valid for a while and the
+                // next heartbeat may succeed.
+                Err(err) => {
+                    tracing::warn!(error = %err, job_id = job.id, "heartbeat failed");
                 }
             }
         }

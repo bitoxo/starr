@@ -103,6 +103,8 @@ pub enum Offered {
     },
     /// Another import is under way; nothing changed.
     UnderWay,
+    /// The member was suspended or deleted meanwhile; nothing changed.
+    MemberInactive,
 }
 
 /// What became of an import the member discards
@@ -121,6 +123,8 @@ pub struct PastPlay {
     pub play: Play,
     /// `None` when the source does not say.
     pub ms_heard: Option<u32>,
+    /// `None` when the source does not say.
+    pub skipped: Option<bool>,
 }
 
 #[derive(FromRow)]
@@ -247,6 +251,16 @@ impl Database {
             tx.rollback().await?;
             return Ok(Offered::UnderWay);
         }
+        let (active,): (bool,) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM member WHERE id = ? AND status = 'active')",
+        )
+        .bind(member_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !active {
+            tx.rollback().await?;
+            return Ok(Offered::MemberInactive);
+        }
         delete_import(&mut tx, member_id).await?;
         let row: Row = sqlx::query_as(
             "INSERT INTO play_import
@@ -283,15 +297,15 @@ impl Database {
         import_of(&mut *self.pool.acquire().await?, member_id).await
     }
 
-    /// The member confirmed import `id`: the job may start on it. An import
-    /// confirmed before is returned as it stands; `None` if the member has
-    /// no import `id` (any more).
+    /// The member confirmed import `id`: the job may start on it. Also tells
+    /// whether this call confirmed it; an import confirmed before is returned
+    /// as it stands. `None` if the member has no import `id` (any more).
     pub async fn confirm_play_import(
         &self,
         member_id: i64,
         id: i64,
-    ) -> Result<Option<PlayImport>, DbError> {
-        sqlx::query(
+    ) -> Result<Option<(PlayImport, bool)>, DbError> {
+        let confirmed = sqlx::query(
             "UPDATE play_import SET state = ? WHERE id = ? AND member_id = ? AND state = ?",
         )
         .bind(ImportState::Waiting.as_str())
@@ -299,8 +313,11 @@ impl Database {
         .bind(member_id)
         .bind(ImportState::Checked.as_str())
         .execute(&self.pool)
-        .await?;
-        Ok(self.play_import(member_id).await?.filter(|i| i.id == id))
+        .await?
+        .rows_affected()
+            == 1;
+        let import = self.play_import(member_id).await?;
+        Ok(import.filter(|i| i.id == id).map(|i| (i, confirmed)))
     }
 
     /// Remove the member's import unless it is under way: an upload that is
@@ -360,22 +377,32 @@ impl Database {
         row.map(Row::import).transpose()
     }
 
+    /// The job was stopped from outside while on import `id`: that start does
+    /// not count.
+    pub async fn return_play_import_attempt(&self, id: i64) -> Result<(), DbError> {
+        sqlx::query("UPDATE play_import SET attempts = max(attempts - 1, 0) WHERE id = ?")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// How many plays still fit into the member's history.
     pub async fn play_room(&self, member_id: i64) -> Result<u64, DbError> {
         room(&mut *self.pool.acquire().await?, member_id).await
     }
 
-    /// The times of those of `plays` the member's history does not have.
-    pub async fn missing_play_times(
+    /// Those of `plays` the member's history does not have.
+    pub async fn missing_plays(
         &self,
         member_id: i64,
-        plays: &[PastPlay],
-    ) -> Result<Vec<DateTime<Utc>>, DbError> {
+        plays: Vec<PastPlay>,
+    ) -> Result<Vec<Play>, DbError> {
         let mut conn = self.pool.acquire().await?;
         let mut missing = Vec::new();
         for PastPlay { play, .. } in plays {
-            if !is_stored(&mut conn, member_id, play).await? {
-                missing.push(play.played_at);
+            if !is_stored(&mut conn, member_id, &play).await? {
+                missing.push(play);
             }
         }
         Ok(missing)
@@ -404,7 +431,12 @@ impl Database {
         };
         let room = room(&mut tx, member_id).await?;
         let (mut added, mut not_stored) = (0, 0);
-        for PastPlay { play, ms_heard } in plays {
+        for PastPlay {
+            play,
+            ms_heard,
+            skipped,
+        } in plays
+        {
             if added >= room || from.is_some_and(|from| play.played_at < from) {
                 if !is_stored(&mut tx, member_id, play).await? {
                     not_stored += 1;
@@ -413,13 +445,14 @@ impl Database {
             }
             let song = song_id(&mut tx, &play.song).await?;
             added += sqlx::query(
-                "INSERT INTO play (member_id, played_at, song_id, ms_heard, source)
-                 VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                "INSERT INTO play (member_id, played_at, song_id, ms_heard, skipped, source)
+                 VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
             )
             .bind(member_id)
             .bind(play.played_at.timestamp())
             .bind(song)
             .bind(ms_heard)
+            .bind(skipped)
             .bind(source)
             .execute(&mut *tx)
             .await?
@@ -541,6 +574,7 @@ mod tests {
                 },
             },
             ms_heard: Some(61_000),
+            skipped: None,
         }
     }
 
@@ -625,10 +659,11 @@ mod tests {
             Discarded::UnderWay
         );
         // Confirming again changes nothing.
-        let again = db.confirm_play_import(mia, id).await.unwrap().unwrap();
+        let (again, confirmed) = db.confirm_play_import(mia, id).await.unwrap().unwrap();
+        assert!(!confirmed);
         assert_eq!(again.state, ImportState::Running);
         db.finish_play_import(id, true, t0()).await.unwrap();
-        let done = db.confirm_play_import(mia, id).await.unwrap().unwrap();
+        let (done, _) = db.confirm_play_import(mia, id).await.unwrap().unwrap();
         assert_eq!((done.state, done.file), (ImportState::Done, None));
         assert!(matches!(
             offer(&db, mia, "two").await,
@@ -706,8 +741,8 @@ mod tests {
             .unwrap();
         let plays = [past(0, "A"), past(1, "B"), past(2, "C"), past(0, "A")];
         assert_eq!(
-            db.missing_play_times(mia, &plays).await.unwrap(),
-            [1, 2].map(|m| t0() + TimeDelta::minutes(m))
+            db.missing_plays(mia, plays.to_vec()).await.unwrap(),
+            [plays[1].play.clone(), plays[2].play.clone()]
         );
         let from = t0() + TimeDelta::minutes(2);
         assert!(db.import_plays(id, &plays, Some(from)).await.unwrap());
@@ -753,8 +788,14 @@ mod tests {
             .await
             .unwrap();
         assert!(!db.import_plays(id, &[past(0, "A")], None).await.unwrap());
+        // An upload that was still being checked comes too late.
+        assert_eq!(offer(&db, mia, "late").await, Offered::MemberInactive);
         // What an older release's tombstone leaves behind.
-        offer(&db, mia, "late").await;
+        sqlx::query("UPDATE member SET status = 'active'")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        offer(&db, mia, "left").await;
         offer(&db, noah, "other").await;
         db.tombstone_due_members(t0()).await.unwrap();
         db.delete_tombstoned_plays().await.unwrap();

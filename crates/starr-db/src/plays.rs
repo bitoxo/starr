@@ -37,7 +37,7 @@ pub const WRITE_PAUSE: Duration = Duration::from_millis(110);
 
 /// A song as a player described it. No field is an empty string or zero:
 /// what is missing is `None`.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Song {
     pub artist: String,
     pub title: String,

@@ -124,6 +124,7 @@ fn a_play_starts_where_the_stream_ended_minus_what_was_heard() {
         [SpotifyPlay {
             played_at: "2020-05-01T09:59:59Z".parse().unwrap(),
             ms_heard: 200_500,
+            skipped: Some(false),
             artist: "The Placeholders".into(),
             title: "Blank Page".into(),
             album: Some("Lorem Ipsum".into()),
@@ -330,6 +331,70 @@ fn unpacked_size_is_counted_not_believed() {
     let half = vec![b' '; 1_100_000];
     let result = read(&archive(&[("a.json", &half), ("b.json", &half)]));
     assert!(matches!(result, Err(ReadError::TooLarge)), "{result:?}");
+}
+
+#[test]
+fn skipped_is_what_the_file_says_and_never_a_guess() {
+    let mut without = entry("2020-05-01T10:00:00Z", 4_000, "Blank Page");
+    without.as_object_mut().unwrap().remove("skipped");
+    let file = json!([
+        entry_with(&json!({ "skipped": true })),
+        entry_with(&json!({ "skipped": false, "ms_played": 4_000 })),
+        entry_with(&json!({ "skipped": null, "ms_played": 4_000 })),
+        entry_with(&json!({ "skipped": "trackdone" })),
+        without
+    ]);
+    let (plays, _) = plays(&bytes(&file)).unwrap();
+    let skipped: Vec<_> = plays.iter().map(|play| play.skipped).collect();
+    assert_eq!(skipped, [Some(true), Some(false), None, None, None]);
+}
+
+#[test]
+fn files_sharing_their_bytes_are_not_read_over_and_over() {
+    const FILES: u16 = 500;
+    // 300 kB that unpack to nothing but one space.
+    let mut data = [0_u8, 0, 0, 0xFF, 0xFF].repeat(60_000);
+    data.extend([1, 1, 0, 0xFE, 0xFF, b' ']);
+    let int = |n: usize| u32::try_from(n).unwrap().to_le_bytes();
+    // Flags, method 8, time, date; CRC-32 of a space, sizes; name's length.
+    let mut header = vec![0x14, 0, 0, 0, 8, 0, 0, 0, 0x21, 0];
+    header.extend(0xE96C_CF45_u32.to_le_bytes());
+    header.extend([int(data.len()), int(1)].concat());
+    header.extend([8, 0, 0, 0]);
+    let mut zip = [&b"PK\x03\x04"[..], &header, b"000.json", &data].concat();
+    let list = zip.len();
+    for i in 0..FILES {
+        zip.extend(b"PK\x01\x02\x14\0");
+        zip.extend(&header);
+        zip.extend([0; 14]);
+        zip.extend(format!("{i:03}.json").as_bytes());
+    }
+    let end = [int(zip.len() - list), int(list)].concat();
+    zip.extend(b"PK\x05\x06\0\0\0\0");
+    zip.extend([FILES.to_le_bytes(); 2].concat());
+    zip.extend(end);
+    zip.extend([0, 0]);
+
+    let mut archive = ZipArchive::new(Cursor::new(&zip)).unwrap();
+    assert_eq!(archive.len(), usize::from(FILES));
+    let content = io::read_to_string(archive.by_index(7).unwrap()).unwrap();
+    assert_eq!(content, " ", "each is a good file");
+    let limits = Limits {
+        json_left: Cell::new(MAX_JSON_BYTES),
+        value_left: Cell::new(0),
+        too_large: Cell::new(false),
+    };
+    let mut on_play = |_| true;
+    let mut history = History {
+        now: now(),
+        on_play: &mut on_play,
+        left_out: LeftOut::default(),
+        extended: false,
+        account_data: false,
+        stopped: false,
+    };
+    let result = read_archive(file(&zip), &limits, &mut history);
+    assert!(matches!(result, Err(ReadError::Unreadable)), "{result:?}");
 }
 
 #[test]

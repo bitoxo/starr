@@ -5,9 +5,10 @@
 //! in which other writers get the database. Nothing here names a song, an
 //! artist or a member: not the logs, not the report.
 
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::BTreeSet;
 use std::fs::File;
+use std::hash::{BuildHasher, RandomState};
+use std::io::ErrorKind;
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -58,7 +59,12 @@ pub(crate) async fn run(
             tracing::error!(import = import.id, "import of past plays given up");
             Outcome::Failed
         } else {
-            import_file(&ctx.db, uploads, &import, &ctx.cancel).await?
+            let outcome = import_file(&ctx.db, uploads, &import, &ctx.cancel).await;
+            if matches!(outcome, Err(JobError::Cancelled)) {
+                // Stopping Starr is not the import's fault.
+                ctx.db.return_play_import_attempt(import.id).await?;
+            }
+            outcome?
         };
         let finished = match outcome {
             Outcome::Imported => {
@@ -116,21 +122,23 @@ async fn import_file(
     cancel: &CancellationToken,
 ) -> Result<Outcome, JobError> {
     let open = || match import.file.as_deref().map(|name| uploads.open(name)) {
-        Some(Ok(file)) => Some(file),
-        Some(Err(err)) => {
-            tracing::error!(import = import.id, error = %err, "cannot open an upload of past plays");
-            None
+        Some(Ok(file)) => Ok(Some(file)),
+        Some(Err(err)) if err.kind() != ErrorKind::NotFound => {
+            Err(JobError::Failed(format!("opening an upload failed: {err}")))
         }
-        None => None,
+        _ => {
+            tracing::error!(import = import.id, "an upload of past plays is missing");
+            Ok(None)
+        }
     };
-    let Some(file) = open() else {
+    let Some(file) = open()? else {
         return Ok(Outcome::Failed);
     };
     // Only when the history would overflow: find out first which plays are
     // the newest that fit.
     let room = db.play_room(import.member_id).await?;
     let from = if import.summary.plays > room {
-        let Some(first_pass) = open() else {
+        let Some(first_pass) = open()? else {
             return Ok(Outcome::Failed);
         };
         match newest_that_fit(db, first_pass, import, room, cancel).await? {
@@ -165,14 +173,17 @@ async fn newest_that_fit(
     cancel: &CancellationToken,
 ) -> Result<Result<Option<DateTime<Utc>>, Outcome>, JobError> {
     let room = usize::try_from(room).unwrap_or(usize::MAX);
-    let mut newest = BinaryHeap::new();
+    // A play that is in the file twice needs room once. A hash stands for
+    // the song, so that a million of them stay small in memory.
+    let hasher = RandomState::new();
+    let mut newest = BTreeSet::new();
     let mut overflow = false;
     let mut batches = Batches::read(file, import.created_at);
     while let Some(batch) = batches.next(cancel).await? {
-        for at in db.missing_play_times(import.member_id, &batch).await? {
-            newest.push(Reverse(at));
+        for play in db.missing_plays(import.member_id, batch).await? {
+            newest.insert((play.played_at, hasher.hash_one(&play.song)));
             if newest.len() > room {
-                newest.pop();
+                newest.pop_first();
                 overflow = true;
             }
         }
@@ -180,7 +191,7 @@ async fn newest_that_fit(
     Ok(batches.end(import).await?.map(|()| {
         overflow.then(|| {
             newest
-                .peek()
+                .first()
                 .map_or(DateTime::<Utc>::MAX_UTC, |oldest| oldest.0)
         })
     }))
@@ -246,6 +257,7 @@ impl Batches {
 fn past_play(play: SpotifyPlay) -> PastPlay {
     PastPlay {
         ms_heard: Some(play.ms_heard),
+        skipped: play.skipped,
         play: Play {
             played_at: play.played_at,
             song: Song {

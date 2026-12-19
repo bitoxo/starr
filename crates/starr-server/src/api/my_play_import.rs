@@ -43,6 +43,16 @@ const MAX_UPLOAD_BYTES: u64 = 1024 * 1024 * 1024;
 /// An upload from which nothing arrives for this long is broken off.
 const UPLOAD_IDLE: Duration = Duration::from_secs(60);
 
+/// The longest an upload may take: 1 GiB at 400 kbit/s.
+const UPLOAD_TIME: Duration = Duration::from_hours(6);
+
+/// The most all members' uploads take up together, unconfirmed ones
+/// included: they share the disk with the database.
+const MAX_STORED_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+
+/// How much arrives between two looks at what is stored.
+const STORED_CHECK_BYTES: u64 = 16 * 1024 * 1024;
+
 /// Uploads checked at the same time, over all members; others wait. Each
 /// takes one core for seconds.
 const MAX_CHECKS: usize = 2;
@@ -213,6 +223,12 @@ pub struct MyPlayImport {
     import: Option<PlayImportInfo>,
 }
 
+/// The bytes of a file.
+#[derive(ToSchema)]
+#[schema(value_type = String, format = Binary)]
+#[expect(dead_code, reason = "only describes the request body")]
+pub struct HistoryFile(Vec<u8>);
+
 /// Which upload the member confirms.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -248,7 +264,7 @@ pub async fn get_play_import(
 /// an earlier upload and the result of an earlier import. A refused file
 /// changes nothing.
 #[utoipa::path(post, path = "/api/v1/me/plays/import", tag = "me",
-    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    request_body(content = HistoryFile, content_type = "application/octet-stream"),
     responses(
         (status = 201, body = PlayImportInfo),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
@@ -256,7 +272,7 @@ pub async fn get_play_import(
         (status = 409, body = ErrorBody, description = "`plays.import_under_way` (one is waiting or running), `plays.import_uploading` (another upload of this member is still arriving)"),
         (status = 413, body = ErrorBody, description = "`plays.import_too_large`"),
         (status = 422, body = ErrorBody, description = "`plays.import_wrong_package` (Spotify's account data, which covers one year, instead of the extended history), `plays.import_unreadable` (damaged, or no Spotify history), `plays.import_encrypted`, `plays.import_empty` (an extended history in which every entry is left out), `plays.import_interrupted` (the upload broke off)"),
-        (status = 503, body = ErrorBody, description = "`plays.import_no_space` (Starr's disk is full), `plays.import_unavailable`"),
+        (status = 503, body = ErrorBody, description = "`plays.import_no_space` (Starr's disk is full, or all members' uploads together would take up more than 4 GiB), `plays.import_unavailable`"),
     ))]
 pub async fn upload_play_import(
     MemberSession(session): MemberSession,
@@ -274,7 +290,14 @@ pub async fn upload_play_import(
     if current.is_some_and(|import| import.state.is_under_way()) {
         return Err(UNDER_WAY);
     }
-    let upload = receive(&imports.uploads, req.into_body(), MAX_UPLOAD_BYTES).await?;
+    let limits = UploadLimits {
+        upload: MAX_UPLOAD_BYTES,
+        stored: MAX_STORED_BYTES,
+    };
+    let receiving = receive(&imports.uploads, req.into_body(), limits);
+    let upload = tokio::time::timeout(UPLOAD_TIME, receiving)
+        .await
+        .map_err(|_| ApiError::Validation("plays.import_interrupted"))??;
     // The file is complete: it is checked and recorded even if the browser
     // does not wait for the answer.
     tokio::spawn(async move {
@@ -307,6 +330,7 @@ pub async fn upload_play_import(
                 Ok((StatusCode::CREATED, Json((*import).into())))
             }
             Offered::UnderWay => Err(UNDER_WAY),
+            Offered::MemberInactive => Err(ApiError::Unauthenticated),
         }
     })
     .await?
@@ -328,19 +352,22 @@ pub async fn confirm_play_import(
     Json(body): Json<ConfirmPlayImport>,
 ) -> Result<(StatusCode, Json<PlayImportInfo>), ApiError> {
     let member = session.subject.id;
-    let waited = state.db.play_import(member).await?;
-    let import = state
-        .db
-        .confirm_play_import(member, body.id)
-        .await?
-        .ok_or(ApiError::NotFound("plays.import_not_found"))?;
-    if waited.is_some_and(|before| before.state == ImportState::Checked) {
-        common::audit_session(&state, &session, "plays.import_confirmed", None, None).await?;
-    }
-    if import.state == ImportState::Waiting {
-        enqueue(&state).await?;
-    }
-    Ok((StatusCode::ACCEPTED, Json(import.into())))
+    // A task of its own: leaving the page must not stop it half way.
+    tokio::spawn(async move {
+        let (import, confirmed) = state
+            .db
+            .confirm_play_import(member, body.id)
+            .await?
+            .ok_or(ApiError::NotFound("plays.import_not_found"))?;
+        if confirmed {
+            common::audit_session(&state, &session, "plays.import_confirmed", None, None).await?;
+        }
+        if import.state == ImportState::Waiting {
+            enqueue(&state).await?;
+        }
+        Ok((StatusCode::ACCEPTED, Json(import.into())))
+    })
+    .await?
 }
 
 /// Discard the uploaded file without importing it, or put away the result
@@ -423,28 +450,49 @@ fn storage_error(err: &std::io::Error) -> ApiError {
     }
 }
 
+/// In bytes.
+#[derive(Clone, Copy)]
+struct UploadLimits {
+    upload: u64,
+    /// All uploads together.
+    stored: u64,
+}
+
 /// Write the body to a new upload as it arrives. The upload is gone again
 /// if this fails or is dropped, as when the client hangs up.
 async fn receive(
     uploads: &PlayUploads,
     mut body: Body,
-    max_bytes: u64,
+    limits: UploadLimits,
 ) -> Result<Upload, ApiError> {
     const TOO_LARGE: ApiError = ApiError::TooLarge("plays.import_too_large");
-    if body.size_hint().lower() > max_bytes {
+    const NO_SPACE: ApiError = ApiError::Unavailable("plays.import_no_space");
+    let declared = body.size_hint().lower();
+    if declared > limits.upload {
         return Err(TOO_LARGE);
     }
     let (upload, file) = uploads.create().map_err(|err| storage_error(&err))?;
     let mut file = tokio::fs::File::from_std(file);
+    let stored = || uploads.total_bytes().map_err(|err| storage_error(&err));
+    if stored()? + declared > limits.stored {
+        return Err(NO_SPACE);
+    }
     let mut received = 0;
+    let mut look_at = STORED_CHECK_BYTES;
     while let Some(bytes) = next_bytes(&mut body).await? {
         received += bytes.len() as u64;
-        if received > max_bytes {
+        if received > limits.upload {
             return Err(TOO_LARGE);
         }
         file.write_all(&bytes)
             .await
             .map_err(|err| storage_error(&err))?;
+        if received >= look_at {
+            look_at = received + STORED_CHECK_BYTES;
+            if stored()? > limits.stored {
+                return Err(NO_SPACE);
+            }
+        }
     }
     file.flush().await.map_err(|err| storage_error(&err))?;
     Ok(upload)
@@ -484,6 +532,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let uploads = PlayUploads::new(dir.clone());
         let piece = Bytes::from_static(b"0123456789");
+        let limits = UploadLimits {
+            upload: 20,
+            stored: 30,
+        };
 
         // No length declared, as with a chunked request: counted.
         for (pieces, fits) in [(2, true), (3, false)] {
@@ -492,7 +544,7 @@ mod tests {
                 sender.send_data(piece.clone()).await.unwrap();
             }
             drop(sender);
-            let received = receive(&uploads, Body::new(body), 20).await;
+            let received = receive(&uploads, Body::new(body), limits).await;
             assert_eq!(files(&dir), usize::from(fits));
             match received {
                 Ok(upload) => {
@@ -503,7 +555,7 @@ mod tests {
             }
         }
         // A declared length is refused before anything is written.
-        let received = receive(&uploads, Body::from(vec![0; 21]), 20).await;
+        let received = receive(&uploads, Body::from(vec![0; 21]), limits).await;
         assert_eq!(
             received.unwrap_err().status(),
             StatusCode::PAYLOAD_TOO_LARGE
@@ -513,20 +565,30 @@ mod tests {
         let (mut sender, body) = Channel::<Bytes, std::io::Error>::new(4);
         sender.send_data(piece.clone()).await.unwrap();
         sender.abort(std::io::Error::other("gone"));
-        let received = receive(&uploads, Body::new(body), 20).await;
+        let received = receive(&uploads, Body::new(body), limits).await;
         assert_eq!(
             received.unwrap_err(),
             ApiError::Validation("plays.import_interrupted")
         );
         let (mut sender, body) = Channel::<Bytes>::new(4);
         sender.send_data(piece).await.unwrap();
-        let half = receive(&uploads, Body::new(body), 20);
+        let half = receive(&uploads, Body::new(body), limits);
         assert!(
             tokio::time::timeout(Duration::from_millis(50), half)
                 .await
                 .is_err()
         );
         assert_eq!(files(&dir), 0);
+
+        // What others stored counts, too.
+        let first = receive(&uploads, Body::from(vec![0; 20]), limits).await;
+        let second = receive(&uploads, Body::from(vec![0; 11]), limits).await;
+        assert_eq!(
+            second.unwrap_err(),
+            ApiError::Unavailable("plays.import_no_space")
+        );
+        assert_eq!(files(&dir), 1);
+        drop(first);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

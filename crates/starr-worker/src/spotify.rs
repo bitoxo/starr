@@ -57,6 +57,8 @@ pub struct SpotifyPlay {
     /// When it started.
     pub played_at: DateTime<Utc>,
     pub ms_heard: u32,
+    /// As the file says; `None` when it does not.
+    pub skipped: Option<bool>,
     pub artist: String,
     pub title: String,
     pub album: Option<String>,
@@ -177,18 +179,18 @@ fn zip_error(err: ZipError) -> ReadError {
     }
 }
 
-/// Reads an archive; until `list_left` is lifted only so much of it.
+/// Reads an archive, and only so much of it.
 struct ArchiveFile {
     file: BufReader<File>,
-    list_left: Rc<Cell<u64>>,
+    left: Rc<Cell<u64>>,
 }
 
 impl Read for ArchiveFile {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let n = self.file.read(buf)?;
-        let left = self.list_left.get().checked_sub(n as u64);
-        self.list_left
-            .set(left.ok_or_else(|| io::Error::other("the archive's list of files is too long"))?);
+        let left = self.left.get().checked_sub(n as u64);
+        self.left
+            .set(left.ok_or_else(|| io::Error::other("the archive makes us read too much"))?);
         Ok(n)
     }
 }
@@ -222,18 +224,25 @@ fn read_archive(
     history: &mut History<'_>,
 ) -> Result<(), ReadError> {
     if has_zip64_list(&mut file).map_err(ReadError::Io)? {
+        tracing::warn!(
+            "an upload of past plays was refused: its archive has a Zip64 list of files"
+        );
         return Err(ReadError::Unreadable);
     }
-    let list_left = Rc::new(Cell::new(MAX_ARCHIVE_LIST_BYTES));
+    let len = file.metadata().map_err(ReadError::Io)?.len();
+    let left = Rc::new(Cell::new(MAX_ARCHIVE_LIST_BYTES));
     let mut archive = ZipArchive::new(ArchiveFile {
         file: BufReader::new(file),
-        list_left: Rc::clone(&list_left),
+        left: Rc::clone(&left),
     })
     .map_err(zip_error)?;
     if archive.len() > MAX_ARCHIVE_FILES {
         return Err(ReadError::TooLarge);
     }
-    list_left.set(u64::MAX);
+    // Each file is read once, so twice the archive is plenty. Files in a
+    // hostile one can share the same bytes, which may unpack to nothing and
+    // so never reach the limit on JSON.
+    left.set(len * 2 + MAX_ARCHIVE_LIST_BYTES);
     for index in 0..archive.len() {
         let is_json = archive
             .name_for_index(index)
@@ -429,6 +438,7 @@ struct Entry {
     /// When the stream ended.
     ts: Value,
     ms_played: Value,
+    skipped: Value,
     master_metadata_track_name: Value,
     master_metadata_album_artist_name: Value,
     master_metadata_album_album_name: Value,
@@ -467,6 +477,7 @@ impl Entry {
         Some(SpotifyPlay {
             played_at: play_time(started, now)?,
             ms_heard,
+            skipped: self.skipped.as_bool(),
             artist: name(&self.master_metadata_album_artist_name)?,
             title: name(&self.master_metadata_track_name)?,
             album: name(&self.master_metadata_album_album_name),

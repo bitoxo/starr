@@ -226,6 +226,59 @@ async fn a_history_that_gets_full_keeps_the_newest() {
 }
 
 #[tokio::test]
+async fn skipped_is_stored_as_the_file_says() {
+    let w = world("skipped").await;
+    let entries: Vec<Value> = [json!(true), json!(false), Value::Null]
+        .into_iter()
+        .enumerate()
+        .map(|(i, skipped)| {
+            let mut entry = entry(&format!("2020-01-01T00:0{i}:00Z"), 4_000, "Blank Page");
+            entry["skipped"] = skipped;
+            entry
+        })
+        .collect();
+    w.confirmed(w.mia, json!(entries).to_string().as_bytes())
+        .await;
+    w.run().await.unwrap();
+    let stored: Vec<(Option<bool>,)> =
+        sqlx::query_as("SELECT skipped FROM play ORDER BY played_at")
+            .fetch_all(w.db.pool())
+            .await
+            .unwrap();
+    assert_eq!(stored, [(Some(true),), (Some(false),), (None,)]);
+}
+
+#[tokio::test]
+async fn a_play_that_is_twice_in_the_file_needs_room_once() {
+    let w = world("twice").await;
+    w.sql("UPDATE member SET play_count = 999995").await;
+    w.confirmed(w.mia, &history(5).repeat(2)).await;
+    w.run().await.unwrap();
+    let import = w.import(w.mia).await;
+    assert_eq!(
+        (import.added, import.already_there(), import.not_stored),
+        (5, 5, 0)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_starr_does_not_use_up_the_attempts() {
+    let w = world("stopped").await;
+    w.confirmed(w.mia, &history(15_000)).await;
+    let cancel = CancellationToken::new();
+    let (result, ()) = tokio::join!(w.run_until(cancel.clone()), async {
+        while w.import(w.mia).await.processed == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        cancel.cancel();
+    });
+    assert!(matches!(result, Err(JobError::Cancelled)));
+    assert_eq!(w.import(w.mia).await.attempts, 0);
+    w.run().await.unwrap();
+    assert_eq!(w.plays(w.mia).await, 15_000);
+}
+
+#[tokio::test]
 async fn an_upload_that_cannot_be_read_fails_without_holding_up_others() {
     let w = world("unreadable").await;
     let broken = w.upload(w.mia, &history(3)).await;

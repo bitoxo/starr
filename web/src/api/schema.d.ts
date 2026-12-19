@@ -4505,6 +4505,11 @@ export interface components {
       rank: number
     }
     /**
+     * Format: binary
+     * @description The bytes of a file.
+     */
+    HistoryFile: string
+    /**
      * @description An invitation as admins see it. The link itself is shown only once, at
      *     creation: Starr stores only a hash of the token.
      */
@@ -11744,7 +11749,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/octet-stream': number[]
+        'application/octet-stream': components['schemas']['HistoryFile']
       }
     }
     responses: {
@@ -11801,7 +11806,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `plays.import_no_space` (Starr's disk is full), `plays.import_unavailable` */
+      /** @description `plays.import_no_space` (Starr's disk is full, or all members' uploads together would take up more than 4 GiB), `plays.import_unavailable` */
       503: {
         headers: {
           [name: string]: unknown
