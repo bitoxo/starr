@@ -930,5 +930,268 @@
       "audiobooks_one": "{{count}} audiobook",
       "audiobooks_other": "{{count}} audiobooks"
     }
+  },
+  "listening": {
+    "title": "Your listening",
+    "description": "What you have listened to, in one place.",
+    "loading": "Loading your listening…",
+    "plays_one": "{{number}} play",
+    "plays_other": "{{number}} plays",
+    "continue": "Continue",
+    "close": "Close",
+    "done": "Done",
+    "failed": "Didn't work",
+    "starting": "Starts in a moment",
+    "importing": "Being imported",
+    "importingText": "This can take a few minutes. You don't have to wait here.",
+    "data": {
+      "title": "Your data",
+      "ways": "Where plays come from",
+      "empty": "Nothing here yet. Bring your history with you, or let new plays come in from today.",
+      "period": "{{from}} to {{to}}",
+      "day": "On {{day}}",
+      "privacy": "In Starr, only you see your history; admins can't open it. Starr's log notes that you import or delete something, never what you listened to. Whoever runs the server could still read the history in its database or a backup."
+    },
+    "source": {
+      "received": "Sent by your music server",
+      "spotify": "Spotify",
+      "musicServer": "Imported from your music server",
+      "unknown": "Another source"
+    },
+    "last": {
+      "added": "Last import on {{date}}: {{plays}} added.",
+      "alreadyThere_one": "{{number}} was already there.",
+      "alreadyThere_other": "{{number}} were already there.",
+      "notStored_one": "{{number}} had no room left.",
+      "notStored_other": "{{number}} had no room left.",
+      "unreadable_one": "{{number}} couldn't be read.",
+      "unreadable_other": "{{number}} couldn't be read."
+    },
+    "result": {
+      "alreadyThere": "Already in your history",
+      "notStored": "No room left: your history is full",
+      "unreadable": "Not readable, mostly because the song is gone there"
+    },
+    "live": {
+      "title": "New plays",
+      "off": "Let your music server tell Starr what you play. Then your history grows by itself.",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "connected": "Connected",
+      "silent": "Nothing has arrived yet",
+      "lastUsed": "Your music server last got in touch {{when}}.",
+      "waiting": "Starr is ready. Play a song to the end and it shows up here soon. If nothing comes, check the token in your music server, or ask your admin whether the server is set up for Starr.",
+      "lostToken": "Lost the token? Turn this off and on again for a new one.",
+      "offTitle": "Stop receiving new plays?",
+      "offText": "The token in your music server stops working at once. Everything in your history stays.",
+      "dialog": {
+        "title": "Connect your music server",
+        "text": "Do this once, then new plays come in by themselves.",
+        "open": "Sign in to your music server in the browser and open your personal settings there.",
+        "enter": "Turn on ListenBrainz there and enter this token.",
+        "token": "Your token",
+        "copyToken": "Copy the token",
+        "once": "Starr shows it only now. Keep it to yourself: whoever has it can add plays to your history, but can't read it.",
+        "address": "Address",
+        "copyAddress": "Copy the address",
+        "addressHint": "Only needed if your music server asks for one.",
+        "admin": "Your admin has to point the music server at Starr first. If you don't see the setting or nothing arrives, ask them.",
+        "done": "Entered"
+      }
+    },
+    "stop": {
+      "title": "Stop the import?",
+      "spotify": "Plays imported so far stay. For the rest you would upload the file again.",
+      "server": "Plays imported so far stay. For the rest you would enter your password again.",
+      "confirm": "Stop import"
+    },
+    "delete": {
+      "button": "Delete everything",
+      "title": "Delete your whole history?",
+      "text": "Starr deletes {{plays}} from all sources, for good. An import that is running or waiting ends too. Nothing changes at Spotify or on your music server.",
+      "receiving": "New plays keep coming in until you turn that off.",
+      "done": "Your history is deleted."
+    },
+    "leaveUpload": {
+      "title": "Leave this page?",
+      "text": "Your file is still being uploaded. If you leave now, you have to start again."
+    },
+    "spotify": {
+      "name": "Spotify",
+      "title": "Get your Spotify history",
+      "intro": "Bring your Spotify years with you, back to your very first song.",
+      "get": "Get history",
+      "newer": "Get newer history",
+      "until": "Your Spotify history reaches to {{date}}.",
+      "requestedOn": "Requested on {{date}}.",
+      "takesDays": "It usually takes a few days, sometimes up to 30.",
+      "checked": "{{plays}} found, nothing is imported yet. Starr deletes the file after a day if you don't import it.",
+      "discard": "Discard",
+      "failed": "Starr couldn't finish importing the file. What was imported so far stays. Upload it again; nothing is added twice.",
+      "refused": "Starr couldn't take the file. Nothing was imported.",
+      "why": "See why",
+      "uploadAgain": "Upload again",
+      "chip": {
+        "uploading": "Uploading",
+        "checked": "Ready to import",
+        "waiting": "Waiting for Spotify"
+      },
+      "steps": {
+        "request": "Request",
+        "confirm": "Confirm",
+        "wait": "Wait",
+        "upload": "Upload"
+      },
+      "request": {
+        "heading": "Ask Spotify for your history",
+        "until": "Starr has your Spotify history up to {{date}}. A new file adds what came after.",
+        "text": "Sign in on Spotify's privacy page and look for the part where you download your data. Choose only this one package there:",
+        "names": "The names on Spotify's page may read a little differently.",
+        "open": "Open Spotify",
+        "next": "Requested, next",
+        "haveFile": "I already have the file"
+      },
+      "packages": {
+        "extended": {
+          "name": "Extended streaming history",
+          "text": "Everything since day one. This is the one you need."
+        },
+        "account": {
+          "name": "Account data",
+          "text": "Only the past year. Leave it out."
+        },
+        "technical": {
+          "name": "Technical logs",
+          "text": "Leave them out."
+        }
+      },
+      "confirm": {
+        "heading": "Confirm the email from Spotify",
+        "text": "Spotify sends you an email with a link to confirm. Without that click your request may not start.",
+        "missing": "No email? Look in your spam folder, and in the inbox of the address you use at Spotify.",
+        "next": "Confirmed, next"
+      },
+      "wait": {
+        "heading": "Now it's Spotify's turn",
+        "text": "It usually takes a few days, sometimes up to 30. You can close this window. Starr remembers where you were, on your other devices too.",
+        "soon": "Download the file soon after Spotify emails you, then come back here.",
+        "next": "The file is here",
+        "stop": "I'm no longer waiting"
+      },
+      "upload": {
+        "heading": "Upload the file",
+        "text": "Take the ZIP just as Spotify sent it. If your device has already unpacked it, choose all the JSON files.",
+        "pick": "Drop the file here or choose it",
+        "types": "A ZIP, or several JSON files at once",
+        "busy": "Another import is still running. Once it's done, you can upload your file here.",
+        "sending": "Your file is on its way",
+        "checking": "Starr is checking your file",
+        "checkingText": "This takes a moment. Nothing is imported yet.",
+        "keepOpen": "You can close this window, but keep the page open until the file is there.",
+        "stop": "Stop upload",
+        "show": "Show",
+        "brokeOff": "The connection broke off before the file was there. Maybe you're uploading on another device, or the file is too large for this server. Check that and try again; if it keeps happening, ask your admin."
+      },
+      "found": {
+        "heading": "{{plays}} found",
+        "period": "From {{from}} to {{to}}.",
+        "notYet": "Nothing is imported yet.",
+        "long": "Heard for 30 seconds or longer",
+        "short": "Heard for less",
+        "notMusic": "Podcasts, audiobooks and videos, left out",
+        "privateSession": "Private sessions, left out",
+        "notHeard": "Skipped right away, left out",
+        "incomplete": "Without song or time, left out",
+        "dropped": "The file also holds IP addresses, countries and devices. Starr doesn't save them, and deletes the file after the import, or after a day without one.",
+        "import": "Import",
+        "otherFile": "Choose another file"
+      },
+      "wrong": {
+        "heading": "This is a different package",
+        "text": "You uploaded Spotify's account data. It covers only the past year, so Starr didn't import anything.",
+        "again": "You need the extended streaming history. Request it from Spotify again, and choose only that package.",
+        "request": "Back to requesting"
+      }
+    },
+    "server": {
+      "name": "Your music server",
+      "title": "Get plays from your music server",
+      "intro": "This music server may already remember what you played there. Starr can bring that into your history.",
+      "get": "Get plays",
+      "another": "Another account",
+      "retry": "Try again",
+      "tooOld": "It needs an update before it can hand over your plays. Ask your admin.",
+      "blocked": "You can start here once the other import is done.",
+      "steps": {
+        "server": "Server",
+        "login": "Sign-in",
+        "result": "Result"
+      },
+      "choose": {
+        "heading": "Which music server?",
+        "text": "Starr brings over what it has remembered for your account.",
+        "tooOld": "Needs an update first. Ask your admin.",
+        "next": "Next"
+      },
+      "login": {
+        "heading": "Sign in to {{name}}",
+        "text": "Enter the username and password you use there. Starr uses the password once to fetch your plays, then deletes it. Starr changes nothing in {{name}}.",
+        "username": "Username there",
+        "password": "Password there",
+        "next": "Get plays",
+        "dropsUpload": "Your Spotify file isn't imported yet. If you go on here, Starr discards it. To keep it, close this window and import it first."
+      },
+      "waiting": {
+        "heading": "Starr is signing in"
+      },
+      "running": {
+        "heading": "Your plays are being imported",
+        "text": "This can take a few minutes. You can close this window, Starr carries on."
+      },
+      "done": {
+        "heading": "{{plays}} added",
+        "noneAdded": "No plays added",
+        "nothingNew": "Nothing new: it was all there already",
+        "another": "Do you have a second account there? You can bring in its plays as well."
+      },
+      "ended": {
+        "heading": "The import has ended",
+        "text": "Plays imported until then stay in your history."
+      },
+      "failure": {
+        "wrongLogin": {
+          "heading": "That sign-in didn't work",
+          "text": "{{name}} refused the username or the password. Check both and try again."
+        },
+        "loginLocked": {
+          "heading": "{{name}} takes no sign-ins right now",
+          "text": "There were too many in a short time. That says nothing about your password. Try again in a few minutes."
+        },
+        "unreachable": {
+          "heading": "{{name}} isn't answering",
+          "text": "Try again later. If it stays that way, tell your admin."
+        },
+        "tooOld": {
+          "heading": "{{name}} needs an update",
+          "text": "Only then can it hand over your plays. Ask your admin."
+        },
+        "noPlays": {
+          "heading": "No plays found",
+          "text": "Either nothing was played with this account, or {{name}} doesn't keep a history. Your admin can tell you which. Do you have another account there?"
+        },
+        "interrupted": {
+          "heading": "The import was interrupted",
+          "text": "What was imported so far stays. Enter your password again to bring in the rest; Starr no longer has it."
+        },
+        "unexpectedAnswer": {
+          "heading": "{{name}} gave an odd answer",
+          "text": "Starr couldn't read the rest. What was imported so far stays. Try again later; if it happens again, tell your admin."
+        },
+        "other": {
+          "heading": "The import didn't work",
+          "text": "What was imported so far stays. Try again; nothing is added twice."
+        }
+      }
+    }
   }
 }

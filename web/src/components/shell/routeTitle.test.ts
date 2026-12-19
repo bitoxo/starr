@@ -9,6 +9,7 @@ describe('routeTitleKey (a title per route)', () => {
     ['/discover/music', 'categories.music'],
     ['/search', 'nav.search'],
     ['/requests', 'nav.requests'],
+    ['/for-you/listening', 'nav.listening'],
     ['/services', 'nav.myServices'],
     ['/profile', 'nav.profile'],
     ['/profile/preferences', 'nav.profile'],

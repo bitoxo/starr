@@ -160,10 +160,6 @@ async fn a_member_enters_the_password_once_and_reads_the_result() {
         (res.status, res.code()),
         (StatusCode::CONFLICT, "plays.import_under_way")
     );
-    let res = w
-        .as_member(&w.mia, Req::new(Method::DELETE, IMPORT, None))
-        .await;
-    assert_eq!(res.code(), "plays.import_under_way");
 
     w.drain().await;
     let done = w.import(&w.mia).await;
@@ -193,6 +189,23 @@ async fn a_member_enters_the_password_once_and_reads_the_result() {
         entries[0].details.as_deref(),
         Some(&*format!("{{\"serviceId\":{}}}", w.service))
     );
+}
+
+#[tokio::test]
+async fn a_member_ends_an_import_before_the_password_is_used() {
+    let w = world().await;
+    w.enter(&w.mia, PASSWORD).await;
+    let end = Req::new(Method::DELETE, IMPORT, None);
+    let res = w.as_member(&w.mia, end).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    assert_eq!(w.import(&w.mia).await, Value::Null);
+    let logins = "SELECT COUNT(*) FROM play_import_login";
+    let pool = w.env.app.state.db.pool();
+    let (left,): (i64,) = sqlx::query_as(logins).fetch_one(pool).await.unwrap();
+    assert_eq!(left, 0);
+    w.drain().await;
+    let plays = w.as_member(&w.mia, get("/api/v1/me/plays")).await;
+    assert_eq!(plays.body["plays"], 0);
 }
 
 #[tokio::test]

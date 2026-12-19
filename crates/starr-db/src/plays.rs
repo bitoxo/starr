@@ -72,19 +72,50 @@ pub struct PlayTokenInfo {
     pub last_used_at: Option<DateTime<Utc>>,
 }
 
-/// How much listening history a member has.
+/// Where plays came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PlayTotals {
-    pub plays: u64,
-    pub last_played_at: Option<DateTime<Utc>>,
+pub enum PlaySource {
+    /// Sent live by the music server.
+    Received,
+    /// From Spotify's extended streaming history.
+    Spotify,
+    /// From the history of an account on a music server.
+    MusicServer,
+    /// One a newer release added.
+    Unknown,
 }
 
-const PLAY_TOTALS: &str = "SELECT COUNT(*), MAX(played_at) FROM play WHERE member_id = ?";
+/// The plays a member has from one source, at least one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceTotals {
+    pub source: PlaySource,
+    pub plays: u64,
+    pub first_played_at: DateTime<Utc>,
+    pub last_played_at: DateTime<Utc>,
+}
 
-/// Walks back from the newest play; only a member without any play from
-/// Spotify is read to the end.
-const SPOTIFY_UNTIL: &str = "SELECT played_at FROM play WHERE member_id = ? AND source = ?
-     ORDER BY played_at DESC LIMIT 1";
+/// How much listening history a member has.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PlayTotals {
+    pub plays: u64,
+    pub first_played_at: Option<DateTime<Utc>>,
+    pub last_played_at: Option<DateTime<Utc>>,
+    /// Only sources with plays.
+    pub sources: Vec<SourceTotals>,
+}
+
+impl PlayTotals {
+    /// How far the history from Spotify reaches, `None` without one.
+    #[must_use]
+    pub fn spotify_until(&self) -> Option<DateTime<Utc>> {
+        let spotify = |s: &&SourceTotals| s.source == PlaySource::Spotify;
+        self.sources.iter().find(spotify).map(|s| s.last_played_at)
+    }
+}
+
+/// Reads all of the member's plays once: 0.4 s for a full history.
+const PLAY_TOTALS: &str = "SELECT source, COUNT(*), MIN(played_at), MAX(played_at)
+     FROM play WHERE member_id = ? GROUP BY source ORDER BY source";
 
 /// The first play after a batch of the oldest ones; none when fewer are left.
 const BATCH_END: &str = "SELECT played_at, song_id FROM play WHERE member_id = ?
@@ -184,6 +215,17 @@ pub(crate) async fn song_id(conn: &mut SqliteConnection, song: &Song) -> Result<
     query_song(conn, INSERT_SONG, song)
         .await?
         .ok_or_else(|| DbError::InvalidData("a song was not stored".to_owned()))
+}
+
+pub(crate) async fn clear_spotify_request(
+    conn: &mut SqliteConnection,
+    member_id: i64,
+) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM spotify_request WHERE member_id = ?")
+        .bind(member_id)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 impl Database {
@@ -323,26 +365,72 @@ impl Database {
         Ok(Recorded::Stored)
     }
 
-    /// How many plays a member has, and the time of the newest.
+    /// How many plays a member has, from when to when, and from where.
     pub async fn play_totals(&self, member_id: i64) -> Result<PlayTotals, DbError> {
-        let (plays, last): (i64, Option<i64>) = sqlx::query_as(PLAY_TOTALS)
+        let rows: Vec<(i64, i64, i64, i64)> = sqlx::query_as(PLAY_TOTALS)
             .bind(member_id)
-            .fetch_one(&self.pool)
+            .fetch_all(&self.pool)
             .await?;
-        Ok(PlayTotals {
-            plays: u64::try_from(plays).unwrap_or_default(),
-            last_played_at: last.and_then(|at| DateTime::from_timestamp(at, 0)),
-        })
+        let time = |at| {
+            DateTime::from_timestamp(at, 0)
+                .ok_or_else(|| DbError::InvalidData("a play has an impossible time".to_owned()))
+        };
+        let mut totals = PlayTotals::default();
+        for (source, plays, first, last) in rows {
+            let source = SourceTotals {
+                source: match source {
+                    SOURCE_RECEIVED => PlaySource::Received,
+                    SOURCE_SPOTIFY => PlaySource::Spotify,
+                    SOURCE_SERVER => PlaySource::MusicServer,
+                    _ => PlaySource::Unknown,
+                },
+                plays: u64::try_from(plays).unwrap_or_default(),
+                first_played_at: time(first)?,
+                last_played_at: time(last)?,
+            };
+            totals.plays += source.plays;
+            totals.first_played_at = Some(
+                totals
+                    .first_played_at
+                    .map_or(source.first_played_at, |at| at.min(source.first_played_at)),
+            );
+            totals.last_played_at = totals.last_played_at.max(Some(source.last_played_at));
+            totals.sources.push(source);
+        }
+        Ok(totals)
     }
 
-    /// The newest play that came from Spotify, `None` without one.
-    pub async fn spotify_until(&self, member_id: i64) -> Result<Option<DateTime<Utc>>, DbError> {
-        let row: Option<(i64,)> = sqlx::query_as(SPOTIFY_UNTIL)
-            .bind(member_id)
-            .bind(SOURCE_SPOTIFY)
-            .fetch_optional(&self.pool)
-            .await?;
-        Ok(row.and_then(|(at,)| DateTime::from_timestamp(at, 0)))
+    /// The member asked Spotify for their history at `now`; an earlier
+    /// request is replaced.
+    pub async fn set_spotify_request(
+        &self,
+        member_id: i64,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "INSERT INTO spotify_request (member_id, requested_at) VALUES (?, ?)
+             ON CONFLICT (member_id) DO UPDATE SET requested_at = excluded.requested_at",
+        )
+        .bind(member_id)
+        .bind(ts(now))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// When the member asked Spotify for the history they still wait for.
+    pub async fn spotify_request(&self, member_id: i64) -> Result<Option<DateTime<Utc>>, DbError> {
+        let row: Option<(String,)> =
+            sqlx::query_as("SELECT requested_at FROM spotify_request WHERE member_id = ?")
+                .bind(member_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        row.map(|(at,)| parse_ts(&at)).transpose()
+    }
+
+    /// The member no longer waits for Spotify.
+    pub async fn clear_spotify_request(&self, member_id: i64) -> Result<(), DbError> {
+        clear_spotify_request(&mut *self.pool.acquire().await?, member_id).await
     }
 
     /// Delete all of a member's plays, and the songs nobody else played.
@@ -357,13 +445,16 @@ impl Database {
         Ok(deleted)
     }
 
-    /// Delete plays, tokens and imports of every tombstoned member (an
-    /// older release leaves them behind), and all songs without a play.
+    /// Delete plays, tokens, imports and requests to Spotify of every
+    /// tombstoned member (an older release leaves them behind), and all songs
+    /// without a play.
     pub async fn delete_tombstoned_plays(&self) -> Result<(), DbError> {
         for sql in [
             "DELETE FROM play_token WHERE member_id IN
                  (SELECT member_id FROM member_deletion WHERE tombstoned_at IS NOT NULL)",
             "DELETE FROM play_import WHERE member_id IN
+                 (SELECT member_id FROM member_deletion WHERE tombstoned_at IS NOT NULL)",
+            "DELETE FROM spotify_request WHERE member_id IN
                  (SELECT member_id FROM member_deletion WHERE tombstoned_at IS NOT NULL)",
         ] {
             sqlx::query(sql).execute(&self.pool).await?;
@@ -532,7 +623,14 @@ mod tests {
             db.play_totals(mia).await.unwrap(),
             PlayTotals {
                 plays: 2,
+                first_played_at: Some(t0()),
                 last_played_at: Some(t0() + TimeDelta::minutes(5)),
+                sources: vec![SourceTotals {
+                    source: PlaySource::Received,
+                    plays: 2,
+                    first_played_at: t0(),
+                    last_played_at: t0() + TimeDelta::minutes(5),
+                }],
             }
         );
         assert_eq!(plays(&db, noah).await, 1);
@@ -678,7 +776,9 @@ mod tests {
             let one = [play(0, song(if token == &MIA_TOKEN { "A" } else { "B" }))];
             db.record_plays(token, &one).await.unwrap();
         }
+        db.set_spotify_request(mia, t0()).await.unwrap();
         assert!(db.delete_unused_member(mia).await.unwrap());
+        assert_eq!(rows(&db, "spotify_request").await, 0);
         // Also what an older release does. Housekeeping deletes the songs.
         db.delete_tombstoned_plays().await.unwrap();
         assert_eq!(rows(&db, "play_token").await, 1);
@@ -712,6 +812,9 @@ mod tests {
         let (db, mia, noah) = world().await;
         let one = [play(0, song("Blank Page"))];
         db.record_plays(&MIA_TOKEN, &one).await.unwrap();
+        for member in [mia, noah] {
+            db.set_spotify_request(member, t0()).await.unwrap();
+        }
         db.schedule_member_deletion(mia, "root", t0(), t0())
             .await
             .unwrap();
@@ -727,6 +830,8 @@ mod tests {
         }
         assert!(db.play_token(mia).await.unwrap().is_none());
         assert!(db.play_token(noah).await.unwrap().is_some());
+        assert_eq!(db.spotify_request(mia).await.unwrap(), None);
+        assert_eq!(db.spotify_request(noah).await.unwrap(), Some(t0()));
     }
 
     async fn counter(db: &Database, member: i64) -> u64 {
@@ -842,7 +947,7 @@ mod tests {
             totals.contains("SEARCH play USING PRIMARY KEY (member_id=?)"),
             "{totals}"
         );
-        for sql in [BATCH_END, DELETE_PLAYS_BEFORE, SPOTIFY_UNTIL] {
+        for sql in [BATCH_END, DELETE_PLAYS_BEFORE] {
             let batch = plan(&db, sql).await;
             assert!(
                 batch.contains("SEARCH play USING PRIMARY KEY (member_id=?")

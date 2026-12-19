@@ -26,7 +26,7 @@ import {
 import { cn } from '@/lib/utils'
 
 import { AccountMenu, type ShellVariant } from './AccountMenu'
-import { ADMIN_NAV, FOCUS_SEARCH, isActive, type NavEntry } from './nav'
+import { ADMIN_NAV, FOCUS_SEARCH, FOR_YOU, isActive, type NavEntry } from './nav'
 
 /** Below 1024 px: wordmark, search (members), bell and the account menu. No drawer. */
 export function MobileTopBar({
@@ -130,11 +130,17 @@ function TabBar({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * The member tab bar below 1024 px: Discover (also on the category pages), Search, Requests,
- * Profile (with My services), and Private only while the session has unlocked it — absent
- * otherwise.
+ * The member tab bar below 1024 px: Discover (also on the category pages), Search, For you (only
+ * with a listening page), Requests, Profile (with My services), and Private only while the session
+ * has unlocked it — absent otherwise.
  */
-export function MemberTabBar({ privateOpen }: { privateOpen: boolean }) {
+export function MemberTabBar({
+  listening,
+  privateOpen,
+}: {
+  listening: boolean
+  privateOpen: boolean
+}) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
   const tabs: Tab[] = [
@@ -145,6 +151,16 @@ export function MemberTabBar({ privateOpen }: { privateOpen: boolean }) {
       active: pathname === '/' || pathname.startsWith('/discover/'),
     },
     { to: '/search', icon: SearchIcon, label: t('nav.search'), active: pathname === '/search' },
+    ...(listening
+      ? [
+          {
+            to: FOR_YOU.to,
+            icon: FOR_YOU.icon,
+            label: t('nav.forYou'),
+            active: pathname.startsWith('/for-you/'),
+          },
+        ]
+      : []),
     {
       to: '/requests',
       icon: InboxIcon,

@@ -83,6 +83,11 @@ export const routes: RouteObject[] = [
               },
               { path: '/search', lazy: page(() => import('@/pages/member/SearchPage')) },
               { path: '/requests', lazy: page(() => import('@/pages/member/RequestsPage')) },
+              { path: '/for-you', element: <Navigate to="/for-you/listening" replace /> },
+              {
+                path: '/for-you/listening',
+                lazy: page(() => import('@/pages/member/ListeningPage')),
+              },
               { path: '/services', lazy: page(() => import('@/pages/member/MyServicesPage')) },
               {
                 path: '/profile',

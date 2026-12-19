@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 const PASSWORD: &str = "member password 1";
 const STATUS: &str = "/api/v1/me/plays";
 const TOKEN: &str = "/api/v1/me/plays/token";
+const SPOTIFY_REQUEST: &str = "/api/v1/me/plays/spotify-request";
 const VALIDATE: &str = "/listenbrainz/1/validate-token";
 const SUBMIT: &str = "/listenbrainz/1/submit-listens";
 
@@ -189,9 +190,12 @@ async fn a_member_turns_receiving_on_and_their_music_server_sends_a_play() {
             "address": format!("{PUBLIC_URL}/listenbrainz/1/"),
             "createdAt": null,
             "lastUsedAt": null,
+            "firstPlayedAt": null,
             "lastPlayedAt": null,
             "spotifyUntil": null,
+            "spotifyRequestedAt": null,
             "plays": 0,
+            "sources": [],
         })
     );
 
@@ -225,7 +229,14 @@ async fn a_member_turns_receiving_on_and_their_music_server_sends_a_play() {
     assert_eq!(on.body["plays"], 1);
     assert_eq!(on.body["createdAt"], "2026-11-01T12:00:00Z");
     assert_eq!(on.body["lastUsedAt"], "2026-11-01T12:00:00Z");
+    assert_eq!(on.body["firstPlayedAt"], "2026-11-01T11:50:00Z");
     assert_eq!(on.body["lastPlayedAt"], "2026-11-01T11:50:00Z");
+    assert_eq!(
+        on.body["sources"],
+        json!([{ "source": "received", "plays": 1,
+                 "firstPlayedAt": "2026-11-01T11:50:00Z",
+                 "lastPlayedAt": "2026-11-01T11:50:00Z" }])
+    );
 
     let id = |n: u8| Some(format!("00000000-0000-4000-8000-{n:012}"));
     assert_eq!(
@@ -608,6 +619,31 @@ async fn members_never_reach_each_others_plays() {
 }
 
 #[tokio::test]
+async fn a_member_waits_for_spotify_on_every_device_until_they_say_otherwise() {
+    let w = world().await;
+    let wait = async |who: &Member| {
+        let req = Req::new(Method::PUT, SPOTIFY_REQUEST, None);
+        let res = req.cookie(&who.cookie).send(&w.app).await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    };
+    let since = async |who: &Member| w.status(who).await["spotifyRequestedAt"].take();
+    wait(&w.mia).await;
+    wait(&w.noah).await;
+    assert_eq!(since(&w.mia).await, "2026-11-01T12:00:00Z");
+    // Asked again, after the wrong package came.
+    w.app.clock.advance(TimeDelta::days(3));
+    wait(&w.mia).await;
+    assert_eq!(since(&w.mia).await, "2026-11-04T12:00:00Z");
+    for path in [SPOTIFY_REQUEST, SPOTIFY_REQUEST, STATUS] {
+        let res = delete(path).cookie(&w.mia.cookie).send(&w.app).await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+        assert_eq!(since(&w.mia).await, Value::Null);
+        wait(&w.mia).await;
+    }
+    assert_eq!(since(&w.noah).await, "2026-11-01T12:00:00Z");
+}
+
+#[tokio::test]
 async fn the_member_view_reaches_the_linked_members_plays_and_an_admin_session_none() {
     let w = world().await;
     let token = w.turn_on(&w.mia).await;
@@ -632,6 +668,8 @@ async fn the_member_view_reaches_the_linked_members_plays_and_an_admin_session_n
         post(TOKEN, json!({})),
         delete(TOKEN),
         delete(STATUS),
+        Req::new(Method::PUT, SPOTIFY_REQUEST, None),
+        delete(SPOTIFY_REQUEST),
     ] {
         let res = req.cookie(&w.admin).send(&w.app).await;
         assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.raw);

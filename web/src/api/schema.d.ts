@@ -1543,7 +1543,8 @@ export interface paths {
     /**
      * Delete all of the logged-in member's plays for good. An import ends
      *     wherever it stands, and an upload waiting for confirmation is deleted
-     *     too. Receiving stays on or off as it is.
+     *     too, as is the note that the member waits for Spotify. Receiving stays on
+     *     or off as it is.
      */
     delete: operations['delete_my_plays']
     options?: never
@@ -1576,11 +1577,13 @@ export interface paths {
      */
     post: operations['upload_play_import']
     /**
-     * Discard the uploaded file without importing it, or put away the result
-     *     of a finished import. Plays in the history stay. Doing it again changes
-     *     nothing.
+     * End the import wherever it stands: one that waits or runs adds nothing
+     *     more, an uploaded file is deleted without being imported, a password not
+     *     used yet is deleted, and the result of a finished import is put away.
+     *     Plays in the history stay, those this import added until then included.
+     *     Doing it again changes nothing.
      */
-    delete: operations['discard_play_import']
+    delete: operations['end_play_import']
     options?: never
     head?: never
     patch?: never
@@ -1596,8 +1599,9 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * Import the uploaded plays in the background. Confirming the same upload
-     *     again changes nothing and answers with how far it is.
+     * Import the uploaded plays in the background. The member no longer waits
+     *     for Spotify (`spotifyRequestedAt`). Confirming the same upload again
+     *     changes nothing and answers with how far it is.
      */
     post: operations['confirm_play_import']
     delete?: never
@@ -1629,6 +1633,32 @@ export interface paths {
      */
     post: operations['import_from_server']
     delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/plays/spotify-request': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Note that the member has just asked Spotify for their streaming history.
+     *     Spotify takes days to send it; until then `GET /api/v1/me/plays` says
+     *     since when they wait. Doing it again starts the wait anew. Starr itself
+     *     asks Spotify for nothing.
+     */
+    put: operations['set_spotify_request']
+    post?: never
+    /**
+     * The member no longer waits for a file from Spotify. Confirming an upload
+     *     and deleting all plays do the same. Doing it again changes nothing.
+     */
+    delete: operations['clear_spotify_request']
     options?: never
     head?: never
     patch?: never
@@ -4999,6 +5029,11 @@ export interface components {
     MyPlayImport: {
       import?: components['schemas']['PlayImportInfo'] | null
     }
+    /**
+     * @description Where stored plays came from.
+     * @enum {string}
+     */
+    MyPlaySource: 'received' | 'spotify' | 'musicServer' | 'unknown'
     /** @description Whether Starr receives the member's music plays, and how many it has. */
     MyPlays: {
       /**
@@ -5011,6 +5046,11 @@ export interface components {
        * @description When receiving was turned on (the current token).
        */
       createdAt?: string | null
+      /**
+       * Format: date-time
+       * @description When the oldest stored play was played.
+       */
+      firstPlayedAt?: string | null
       /**
        * Format: date-time
        * @description When the newest stored play was played.
@@ -5029,12 +5069,30 @@ export interface components {
       plays: number
       /** @description Plays are received: there is a token. */
       receiving: boolean
+      /** @description `plays` by where they came from; only sources with plays. */
+      sources: components['schemas']['MyPlaysFrom'][]
+      /**
+       * Format: date-time
+       * @description When the member asked Spotify for their history, while they wait for
+       *     the file. `null` if they don't.
+       */
+      spotifyRequestedAt?: string | null
       /**
        * Format: date-time
        * @description The newest play imported from Spotify: how far that history
        *     reaches. `null` without one.
        */
       spotifyUntil?: string | null
+    }
+    /** @description The stored plays from one source. */
+    MyPlaysFrom: {
+      /** Format: date-time */
+      firstPlayedAt: string
+      /** Format: date-time */
+      lastPlayedAt: string
+      /** Format: int64 */
+      plays: number
+      source: components['schemas']['MyPlaySource']
     }
     /** @description The member's quota in one category and how much of it is used. */
     MyQuota: {
@@ -11883,6 +11941,15 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
+      /** @description `plays.import_not_found` (the member deleted their plays meanwhile) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
       /** @description `plays.import_under_way` (one is waiting or running), `plays.import_uploading` (another upload of this member is still arriving) */
       409: {
         headers: {
@@ -11921,16 +11988,27 @@ export interface operations {
       }
     }
   }
-  discard_play_import: {
+  end_play_import: {
     parameters: {
-      query?: never
+      query?: {
+        /**
+         * @description Only the import with this `id`, not one that took its place
+         *     meanwhile. Without it: whichever there is.
+         */
+        id?: number
+        /**
+         * @description With `id`: only while it waits for confirmation. For discarding an
+         *     upload, which must not end an import confirmed on another device.
+         */
+        unconfirmed?: boolean
+      }
       header?: never
       path?: never
       cookie?: never
     }
     requestBody?: never
     responses: {
-      /** @description There is no import any more */
+      /** @description This import is over */
       204: {
         headers: {
           [name: string]: unknown
@@ -11955,7 +12033,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `plays.import_under_way` (it is waiting or running; deleting all plays ends it) */
+      /** @description `plays.import_under_way` (with `unconfirmed`: it was confirmed meanwhile) */
       409: {
         headers: {
           [name: string]: unknown
@@ -12130,6 +12208,78 @@ export interface operations {
       }
       /** @description `services.secrets_unavailable` (the worker is not running yet) */
       503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  set_spotify_request: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The member waits for Spotify */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  clear_spotify_request: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The member does not wait for Spotify */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
         headers: {
           [name: string]: unknown
         }

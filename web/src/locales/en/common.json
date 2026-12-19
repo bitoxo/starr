@@ -60,7 +60,9 @@
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
     "openSearch": "Search",
-    "privateBrowse": "Browse"
+    "privateBrowse": "Browse",
+    "forYou": "For you",
+    "listening": "Your listening"
   },
   "account": {
     "signedInAs": "Signed in as {{name}}",
@@ -262,10 +264,11 @@
     },
     "services": {
       "not_found": "This service no longer exists.",
-      "secrets_unavailable": "The worker has not started yet, so secrets cannot be stored. Try again in a moment.",
+      "secrets_unavailable": "Starr isn't ready for this yet. Try again in a moment.",
       "nothing_to_activate": "Nothing waits for your password right now.",
       "already_starr_password": "This account already uses your Starr password.",
-      "deezer_exists": "Deezer is already set up. Starr uses one Deezer."
+      "deezer_exists": "Deezer is already set up. Starr uses one Deezer.",
+      "secrets_unavailable_admin": "The worker has not started yet, so secrets cannot be stored. Try again in a moment."
     },
     "requests": {
       "not_found": "This request no longer exists.",
@@ -343,6 +346,22 @@
       "artists_not_entitled": "Artists to follow need an invitation with music. Switch music on or leave the artists out.",
       "artists_invalid": "One of the artists isn't a valid link or ID.",
       "artists_too_many": "An invitation can carry at most 100 artists."
+    },
+    "plays": {
+      "import_wrong_package": "This is Spotify's account data. It covers only the past year; Starr needs the extended streaming history.",
+      "import_unreadable": "Starr can't read this file. Take the ZIP just as Spotify sent it, or all the JSON files from it. If it still doesn't work, download it from Spotify again.",
+      "import_encrypted": "This ZIP is protected with a password. Unpack it and choose the JSON files from it.",
+      "import_empty": "There are no songs in this file that Starr can import. Maybe it holds only podcasts or private sessions. Check that you chose all the files.",
+      "import_interrupted": "The upload broke off before the file was complete. Try it again.",
+      "import_too_large": "This file is too large: Starr takes up to 1 GB. Choose only the ZIP from Spotify, or the JSON files from it.",
+      "import_no_space": "Starr has no room for the file right now. Try again later, or tell your admin.",
+      "import_unavailable": "Starr can't take files right now. Tell your admin.",
+      "import_under_way": "Another import is still running. Once it's done, you can start the next one.",
+      "import_uploading": "You're already uploading a file, maybe on another device. Wait until it's there.",
+      "import_not_found": "This file is no longer there: Starr deletes it after a day, or you uploaded another one. Upload it again.",
+      "import_login_incomplete": "Enter your username and your password.",
+      "import_too_many_logins": "That was a lot of sign-ins. To keep accounts safe, Starr takes a break. Try again in an hour.",
+      "import_server_too_old": "This music server needs an update before it can hand over your plays. Ask your admin."
     }
   },
   "backToAdmin": {
@@ -591,5 +610,11 @@
   },
   "shell": {
     "loading": "Loading Starr…"
+  },
+  "wizard": {
+    "steps": "Steps",
+    "done": "Done:",
+    "back": "Back",
+    "newTab": "(opens in a new tab)"
   }
 }

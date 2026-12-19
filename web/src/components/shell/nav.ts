@@ -5,6 +5,7 @@ import {
   ContactIcon,
   DownloadIcon,
   FilmIcon,
+  HeadphonesIcon,
   HeartIcon,
   InboxIcon,
   InfoIcon,
@@ -67,12 +68,21 @@ export function isBrowseCategory(value: string): value is BrowseCategory {
   return value in CATEGORY_ICON
 }
 
+export const FOR_YOU: NavEntry = {
+  to: '/for-you/listening',
+  icon: HeadphonesIcon,
+  label: 'nav.forYou',
+}
+
 /**
- * The member navigation: Discover with the categories the member may browse, then Search, Requests
- * and My services; the private area only while the session has unlocked it — otherwise it is not in
- * the list at all (absent, not hidden).
+ * The member navigation: Discover with the categories the member may browse, then Search, "For you"
+ * (`listening`: the member has a listening page), Requests and My services. The private area only
+ * while the session has unlocked it — otherwise it is not in the list at all (absent, not hidden).
  */
-export function memberNav(categories: BrowseCategory[], privateOpen: boolean): NavGroup[] {
+export function memberNav(
+  categories: BrowseCategory[],
+  { listening, privateOpen }: { listening: boolean; privateOpen: boolean },
+): NavGroup[] {
   const groups: NavGroup[] = [
     {
       id: 'browse',
@@ -91,6 +101,7 @@ export function memberNav(categories: BrowseCategory[], privateOpen: boolean): N
       id: 'mine',
       items: [
         { to: '/search', icon: SearchIcon, label: 'nav.search' },
+        ...(listening ? [FOR_YOU] : []),
         { to: '/requests', icon: InboxIcon, label: 'nav.requests' },
         { to: '/services', icon: ServerIcon, label: 'nav.myServices' },
       ],

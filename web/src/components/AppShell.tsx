@@ -12,6 +12,7 @@ import { Outlet, useLocation, useNavigate, useNavigationType, useSearchParams } 
 
 import { useAttention } from '@/api/attention'
 import { useDiscoverCategories } from '@/api/discover'
+import { useHasListening } from '@/api/plays'
 import { homePath, useSession } from '@/auth/session'
 import { NotificationBell } from '@/components/NotificationBell'
 import {
@@ -179,7 +180,9 @@ function MemberSidebarNav({ rail }: { rail: boolean }) {
     .filter((c) => c.enabled)
     .map((c) => c.category as string)
     .filter(isBrowseCategory)
-  return <SidebarNav label={t('nav.member')} groups={memberNav(categories, unlocked)} rail={rail} />
+  const listening = useHasListening() === true
+  const groups = memberNav(categories, { listening, privateOpen: unlocked })
+  return <SidebarNav label={t('nav.member')} groups={groups} rail={rail} />
 }
 
 function AdminSidebarNav({ rail, inbox }: { rail: boolean; inbox: number }) {
@@ -200,6 +203,7 @@ export function AppShell({ variant }: { variant: ShellVariant }) {
 
 function MemberShell() {
   const unlocked = useSession().me?.privateCategory?.unlocked === true
+  const listening = useHasListening() === true
   const { pathname } = useLocation()
   const privateSearch = usePrivateSearchHere()
   const searchTo = useSearchTarget()
@@ -210,7 +214,7 @@ function MemberShell() {
       variant="member"
       searchTo={searchTo}
       nav={(rail) => <MemberSidebarNav rail={rail} />}
-      tabBar={<MemberTabBar privateOpen={unlocked} />}
+      tabBar={<MemberTabBar listening={listening} privateOpen={unlocked} />}
       header={
         // Above the Discover hero, which reaches up under this row.
         <div

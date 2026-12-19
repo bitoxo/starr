@@ -930,5 +930,268 @@
       "audiobooks_one": "{{count}} Hörbuch",
       "audiobooks_other": "{{count}} Hörbüchern"
     }
+  },
+  "listening": {
+    "title": "Dein Hörprofil",
+    "description": "Was du gehört hast, an einem Ort.",
+    "loading": "Dein Hörprofil lädt …",
+    "plays_one": "{{number}} Wiedergabe",
+    "plays_other": "{{number}} Wiedergaben",
+    "continue": "Weitermachen",
+    "close": "Schließen",
+    "done": "Fertig",
+    "failed": "Hat nicht geklappt",
+    "starting": "Beginnt gleich",
+    "importing": "Import läuft",
+    "importingText": "Das kann ein paar Minuten dauern. Du musst nicht hier warten.",
+    "data": {
+      "title": "Deine Daten",
+      "ways": "Woher Wiedergaben kommen",
+      "empty": "Hier ist noch nichts. Bring deinen Verlauf mit oder lass ab heute neue Wiedergaben dazukommen.",
+      "period": "{{from}} bis {{to}}",
+      "day": "Am {{day}}",
+      "privacy": "In Starr siehst nur du deinen Verlauf; Admins können ihn nicht öffnen. Starrs Protokoll hält fest, dass du etwas importierst oder löschst, aber nie, was du gehört hast. Wer den Server betreibt, könnte den Verlauf trotzdem in der Datenbank oder einer Sicherung lesen."
+    },
+    "source": {
+      "received": "Vom Musikserver gemeldet",
+      "spotify": "Spotify",
+      "musicServer": "Vom Musikserver importiert",
+      "unknown": "Andere Quelle"
+    },
+    "last": {
+      "added": "Letzter Import am {{date}}: {{plays}} dazugekommen.",
+      "alreadyThere_one": "{{number}} war schon da.",
+      "alreadyThere_other": "{{number}} waren schon da.",
+      "notStored_one": "{{number}} hatte keinen Platz mehr.",
+      "notStored_other": "{{number}} hatten keinen Platz mehr.",
+      "unreadable_one": "{{number}} war nicht lesbar.",
+      "unreadable_other": "{{number}} waren nicht lesbar."
+    },
+    "result": {
+      "alreadyThere": "Schon in deinem Verlauf",
+      "notStored": "Kein Platz mehr: dein Verlauf ist voll",
+      "unreadable": "Nicht lesbar, meist weil der Song dort gelöscht ist"
+    },
+    "live": {
+      "title": "Neue Wiedergaben",
+      "off": "Lass deinen Musikserver Starr melden, was du hörst. Dann wächst dein Verlauf von selbst.",
+      "turnOn": "Einschalten",
+      "turnOff": "Ausschalten",
+      "connected": "Verbunden",
+      "silent": "Noch nichts angekommen",
+      "lastUsed": "Dein Musikserver hat sich zuletzt {{when}} gemeldet.",
+      "waiting": "Starr ist bereit. Hör einen Song zu Ende, dann taucht er bald hier auf. Kommt nichts an, prüfe den Token in deinem Musikserver oder frag deinen Admin, ob der Server für Starr eingerichtet ist.",
+      "lostToken": "Token verloren? Schalte aus und wieder ein, dann bekommst du einen neuen.",
+      "offTitle": "Keine neuen Wiedergaben mehr annehmen?",
+      "offText": "Der Token in deinem Musikserver gilt ab sofort nicht mehr. Alles in deinem Verlauf bleibt.",
+      "dialog": {
+        "title": "Verbinde deinen Musikserver",
+        "text": "Das machst du einmal, dann kommen neue Wiedergaben von selbst.",
+        "open": "Melde dich im Browser bei deinem Musikserver an und öffne dort deine persönlichen Einstellungen.",
+        "enter": "Schalte dort ListenBrainz ein und trag diesen Token ein.",
+        "token": "Dein Token",
+        "copyToken": "Token kopieren",
+        "once": "Starr zeigt ihn nur jetzt. Behalte ihn für dich: Wer ihn hat, kann deinem Verlauf Wiedergaben hinzufügen, ihn aber nicht lesen.",
+        "address": "Adresse",
+        "copyAddress": "Adresse kopieren",
+        "addressHint": "Nur nötig, wenn dein Musikserver danach fragt.",
+        "admin": "Dein Admin muss den Musikserver vorher mit Starr verbinden. Fehlt die Einstellung oder kommt nichts an, frag dort nach.",
+        "done": "Eingetragen"
+      }
+    },
+    "stop": {
+      "title": "Import beenden?",
+      "spotify": "Was schon importiert ist, bleibt. Für den Rest müsstest du die Datei noch einmal hochladen.",
+      "server": "Was schon importiert ist, bleibt. Für den Rest müsstest du dein Passwort noch einmal eingeben.",
+      "confirm": "Import beenden"
+    },
+    "delete": {
+      "button": "Alles löschen",
+      "title": "Deinen ganzen Verlauf löschen?",
+      "text": "Starr löscht {{plays}} aus allen Quellen, endgültig. Auch ein laufender oder wartender Import endet. Bei Spotify und auf deinem Musikserver ändert sich nichts.",
+      "receiving": "Neue Wiedergaben kommen weiter an, bis du das ausschaltest.",
+      "done": "Dein Verlauf ist gelöscht."
+    },
+    "leaveUpload": {
+      "title": "Seite verlassen?",
+      "text": "Deine Datei wird noch hochgeladen. Wenn du jetzt gehst, musst du von vorn anfangen."
+    },
+    "spotify": {
+      "name": "Spotify",
+      "title": "Spotify-Verlauf holen",
+      "intro": "Nimm deine Jahre bei Spotify mit, bis zurück zu deinem allerersten Song.",
+      "get": "Verlauf holen",
+      "newer": "Neueren Verlauf holen",
+      "until": "Dein Spotify-Verlauf reicht bis zum {{date}}.",
+      "requestedOn": "Angefordert am {{date}}.",
+      "takesDays": "Meist dauert es ein paar Tage, manchmal bis zu 30.",
+      "checked": "{{plays}} gefunden, noch ist nichts importiert. Importierst du die Datei nicht, löscht Starr sie nach einem Tag.",
+      "discard": "Verwerfen",
+      "failed": "Starr konnte die Datei nicht fertig importieren. Was schon importiert ist, bleibt. Lade sie noch einmal hoch; nichts kommt doppelt dazu.",
+      "refused": "Starr konnte die Datei nicht annehmen. Es wurde nichts importiert.",
+      "why": "Grund ansehen",
+      "uploadAgain": "Noch einmal hochladen",
+      "chip": {
+        "uploading": "Wird hochgeladen",
+        "checked": "Bereit zum Import",
+        "waiting": "Wartet auf Spotify"
+      },
+      "steps": {
+        "request": "Anfordern",
+        "confirm": "Bestätigen",
+        "wait": "Warten",
+        "upload": "Hochladen"
+      },
+      "request": {
+        "heading": "Fordere deinen Verlauf bei Spotify an",
+        "until": "Starr hat deinen Spotify-Verlauf bis zum {{date}}. Eine neue Datei ergänzt, was danach kam.",
+        "text": "Melde dich auf der Datenschutz-Seite von Spotify an und such den Bereich zum Herunterladen deiner Daten. Wähle dort nur dieses eine Paket:",
+        "names": "Auf der Seite von Spotify können die Namen etwas anders lauten.",
+        "open": "Spotify öffnen",
+        "next": "Angefordert, weiter",
+        "haveFile": "Ich habe die Datei schon"
+      },
+      "packages": {
+        "extended": {
+          "name": "Erweiterter Streamingverlauf (englisch „Extended streaming history“)",
+          "text": "Alles seit dem ersten Tag. Das brauchst du."
+        },
+        "account": {
+          "name": "Kontodaten",
+          "text": "Nur das letzte Jahr. Weglassen."
+        },
+        "technical": {
+          "name": "Technische Protokolle",
+          "text": "Weglassen."
+        }
+      },
+      "confirm": {
+        "heading": "Bestätige die E-Mail von Spotify",
+        "text": "Spotify schickt dir eine E-Mail mit einem Link zum Bestätigen. Ohne den Klick startet deine Anfrage vielleicht nicht.",
+        "missing": "Keine E-Mail da? Schau im Spam-Ordner nach und unter der Adresse, mit der du bei Spotify angemeldet bist.",
+        "next": "Bestätigt, weiter"
+      },
+      "wait": {
+        "heading": "Jetzt ist Spotify dran",
+        "text": "Meist dauert es ein paar Tage, manchmal bis zu 30. Du kannst das Fenster schließen. Starr merkt sich, wo du warst, auch auf einem anderen Gerät.",
+        "soon": "Lade die Datei bald herunter, wenn die E-Mail von Spotify kommt, und komm dann hierher zurück.",
+        "next": "Die Datei ist da",
+        "stop": "Ich warte nicht mehr"
+      },
+      "upload": {
+        "heading": "Lade die Datei hoch",
+        "text": "Nimm die ZIP-Datei so, wie sie von Spotify kommt. Hat dein Gerät sie schon entpackt, wähle alle JSON-Dateien aus.",
+        "pick": "Datei hierher ziehen oder auswählen",
+        "types": "Eine ZIP-Datei oder mehrere JSON-Dateien auf einmal",
+        "busy": "Ein anderer Import läuft noch. Sobald er fertig ist, kannst du deine Datei hier hochladen.",
+        "sending": "Deine Datei wird hochgeladen",
+        "checking": "Starr prüft deine Datei",
+        "checkingText": "Das dauert einen Moment. Noch wird nichts importiert.",
+        "keepOpen": "Du kannst das Fenster schließen, aber lass die Seite offen, bis die Datei da ist.",
+        "stop": "Hochladen abbrechen",
+        "show": "Anzeigen",
+        "brokeOff": "Die Verbindung ist abgebrochen, bevor die Datei da war. Vielleicht lädst du gerade auf einem anderen Gerät hoch, oder die Datei ist zu groß für diesen Server. Schau nach und versuch es noch einmal; passiert es wieder, frag deinen Admin."
+      },
+      "found": {
+        "heading": "{{plays}} gefunden",
+        "period": "Vom {{from}} bis zum {{to}}.",
+        "notYet": "Noch ist nichts importiert.",
+        "long": "30 Sekunden oder länger gehört",
+        "short": "Kürzer gehört",
+        "notMusic": "Podcasts, Hörbücher und Videos, werden weggelassen",
+        "privateSession": "Private Sitzungen, werden weggelassen",
+        "notHeard": "Sofort übersprungen, wird weggelassen",
+        "incomplete": "Ohne Song oder Zeit, wird weggelassen",
+        "dropped": "IP-Adresse, Land und Gerät stehen auch in der Datei. Starr speichert sie nicht und löscht die Datei nach dem Import, ohne Import nach einem Tag.",
+        "import": "Importieren",
+        "otherFile": "Andere Datei wählen"
+      },
+      "wrong": {
+        "heading": "Das ist ein anderes Paket",
+        "text": "Du hast Spotifys Kontodaten hochgeladen. Sie reichen nur ein Jahr zurück, deshalb hat Starr nichts importiert.",
+        "again": "Du brauchst den erweiterten Streamingverlauf. Fordere ihn bei Spotify neu an und wähle nur dieses Paket.",
+        "request": "Zurück zum Anfordern"
+      }
+    },
+    "server": {
+      "name": "Dein Musikserver",
+      "title": "Wiedergaben vom Musikserver holen",
+      "intro": "Dieser Musikserver hat sich vielleicht schon gemerkt, was du dort gehört hast. Starr kann das in deinen Verlauf holen.",
+      "get": "Wiedergaben holen",
+      "another": "Anderes Konto",
+      "retry": "Noch einmal versuchen",
+      "tooOld": "Er braucht erst ein Update, bevor er deine Wiedergaben herausgeben kann. Frag deinen Admin.",
+      "blocked": "Hier geht es weiter, sobald der andere Import fertig ist.",
+      "steps": {
+        "server": "Server",
+        "login": "Anmeldung",
+        "result": "Ergebnis"
+      },
+      "choose": {
+        "heading": "Welcher Musikserver?",
+        "text": "Starr holt, was er sich für dein Konto gemerkt hat.",
+        "tooOld": "Braucht erst ein Update. Frag deinen Admin.",
+        "next": "Weiter"
+      },
+      "login": {
+        "heading": "Melde dich bei {{name}} an",
+        "text": "Gib Benutzername und Passwort ein, die du dort benutzt. Starr braucht das Passwort einmal, um deine Wiedergaben zu holen, und löscht es dann. In {{name}} ändert Starr nichts.",
+        "username": "Benutzername dort",
+        "password": "Passwort dort",
+        "next": "Wiedergaben holen",
+        "dropsUpload": "Deine Spotify-Datei ist noch nicht importiert. Machst du hier weiter, verwirft Starr sie. Willst du sie behalten, schließ das Fenster und importiere sie zuerst."
+      },
+      "waiting": {
+        "heading": "Starr meldet sich an"
+      },
+      "running": {
+        "heading": "Deine Wiedergaben werden importiert",
+        "text": "Das kann ein paar Minuten dauern. Du kannst das Fenster schließen, Starr macht weiter."
+      },
+      "done": {
+        "heading": "{{plays}} dazugekommen",
+        "noneAdded": "Keine Wiedergaben dazugekommen",
+        "nothingNew": "Nichts Neues: Alles war schon da",
+        "another": "Hast du dort ein zweites Konto? Du kannst auch dessen Wiedergaben holen."
+      },
+      "ended": {
+        "heading": "Der Import ist beendet",
+        "text": "Was bis dahin importiert war, bleibt in deinem Verlauf."
+      },
+      "failure": {
+        "wrongLogin": {
+          "heading": "Die Anmeldung hat nicht geklappt",
+          "text": "{{name}} hat Benutzername oder Passwort abgelehnt. Prüfe beides und versuch es noch einmal."
+        },
+        "loginLocked": {
+          "heading": "{{name}} nimmt gerade keine Anmeldungen an",
+          "text": "Es waren zu viele in kurzer Zeit. Über dein Passwort sagt das nichts. Versuch es in ein paar Minuten noch einmal."
+        },
+        "unreachable": {
+          "heading": "{{name}} antwortet nicht",
+          "text": "Versuch es später noch einmal. Bleibt es so, sag deinem Admin Bescheid."
+        },
+        "tooOld": {
+          "heading": "{{name}} braucht ein Update",
+          "text": "Erst danach lassen sich deine Wiedergaben holen. Frag deinen Admin."
+        },
+        "noPlays": {
+          "heading": "Keine Wiedergaben gefunden",
+          "text": "Entweder wurde mit diesem Konto nichts gehört, oder {{name}} führt keinen Verlauf. Dein Admin weiß, was zutrifft. Hast du dort noch ein anderes Konto?"
+        },
+        "interrupted": {
+          "heading": "Der Import wurde unterbrochen",
+          "text": "Was schon importiert ist, bleibt. Gib dein Passwort noch einmal ein, um den Rest zu holen; Starr hat es nicht mehr."
+        },
+        "unexpectedAnswer": {
+          "heading": "{{name}} hat unerwartet geantwortet",
+          "text": "Den Rest konnte Starr nicht lesen. Was schon importiert ist, bleibt. Versuch es später noch einmal; passiert es wieder, sag deinem Admin Bescheid."
+        },
+        "other": {
+          "heading": "Der Import hat nicht geklappt",
+          "text": "Was schon importiert ist, bleibt. Versuch es noch einmal; nichts kommt doppelt dazu."
+        }
+      }
+    }
   }
 }

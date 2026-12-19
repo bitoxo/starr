@@ -57,6 +57,11 @@ export function formatDate(iso: string): string {
   return dateFormat({ dateStyle: 'medium' }).format(new Date(iso))
 }
 
+/** "November 6, 2026" (de: "6. November 2026"), for dates inside a sentence. */
+export function formatLongDate(iso: string): string {
+  return dateFormat({ dateStyle: 'long' }).format(new Date(iso))
+}
+
 /** A calendar day (`2026-11-03`) as "Nov 3, 2026"; an unparsable value stays as it came. */
 export function formatDay(day: string): string {
   const date = localDay(day)

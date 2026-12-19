@@ -17,7 +17,8 @@ use starr_core::plays::{ImportFailure, LeftOut, PlaySummary};
 
 use crate::password_handoffs::HANDOFF_LIFETIME;
 use crate::plays::{
-    MAX_PLAYS_PER_MEMBER, Play, SOURCE_SERVER, SOURCE_SPOTIFY, find_song, has_server_play, song_id,
+    MAX_PLAYS_PER_MEMBER, Play, SOURCE_SERVER, SOURCE_SPOTIFY, clear_spotify_request, find_song,
+    has_server_play, song_id,
 };
 use crate::{Database, DbError, parse_ts, ts};
 
@@ -133,6 +134,15 @@ impl std::fmt::Debug for SealedLogin {
     }
 }
 
+/// What became of [`Database::end_this_play_import`].
+#[derive(Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// It adds nothing more. With the file to delete, if it had one.
+    Gone(Option<String>),
+    /// It was to be discarded before it is confirmed, and is confirmed.
+    UnderWay,
+}
+
 /// What became of a new import ([`Database::offer_play_import`],
 /// [`Database::request_server_import`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,16 +156,6 @@ pub enum Offered {
     UnderWay,
     /// The member was suspended or deleted meanwhile; nothing changed.
     MemberInactive,
-}
-
-/// What became of an import the member discards
-/// ([`Database::discard_play_import`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Discarded {
-    /// There is none any more; the file to delete.
-    Gone(Option<String>),
-    /// It is under way; nothing changed.
-    UnderWay,
 }
 
 /// A past play.
@@ -474,11 +474,13 @@ impl Database {
     /// The member confirmed import `id`: the job may start on it. Also tells
     /// whether this call confirmed it; an import confirmed before is returned
     /// as it stands. `None` if the member has no import `id` (any more).
+    /// Whoever confirms has the file from Spotify and no longer waits for it.
     pub async fn confirm_play_import(
         &self,
         member_id: i64,
         id: i64,
     ) -> Result<Option<(PlayImport, bool)>, DbError> {
+        let mut tx = self.begin_write().await?;
         let confirmed = sqlx::query(
             "UPDATE play_import SET state = ? WHERE id = ? AND member_id = ? AND state = ?",
         )
@@ -486,31 +488,20 @@ impl Database {
         .bind(id)
         .bind(member_id)
         .bind(ImportState::Checked.as_str())
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected()
             == 1;
-        let import = self.play_import(member_id).await?;
+        if confirmed {
+            clear_spotify_request(&mut tx, member_id).await?;
+        }
+        let import = import_of(&mut tx, member_id).await?;
+        tx.commit().await?;
         Ok(import.filter(|i| i.id == id).map(|i| (i, confirmed)))
     }
 
-    /// Remove the member's import unless it is under way: an upload that is
-    /// not confirmed, or the result of a finished one.
-    pub async fn discard_play_import(&self, member_id: i64) -> Result<Discarded, DbError> {
-        let mut tx = self.begin_write().await?;
-        let Some(import) = import_of(&mut tx, member_id).await? else {
-            return Ok(Discarded::Gone(None));
-        };
-        if import.state.is_under_way() {
-            return Ok(Discarded::UnderWay);
-        }
-        delete_import(&mut tx, member_id).await?;
-        tx.commit().await?;
-        Ok(Discarded::Gone(import.file))
-    }
-
     /// Remove the member's import whatever its state. Once this returns, it
-    /// adds no more plays. Returns the file to delete.
+    /// adds no more plays; those it added stay. Returns the file to delete.
     pub async fn end_play_import(&self, member_id: i64) -> Result<Option<String>, DbError> {
         let row: Option<(Option<String>,)> =
             sqlx::query_as("DELETE FROM play_import WHERE member_id = ? RETURNING file")
@@ -518,6 +509,37 @@ impl Database {
                 .fetch_optional(&self.pool)
                 .await?;
         Ok(row.and_then(|(file,)| file))
+    }
+
+    /// [`Database::end_play_import`] for import `id` alone, so that a page
+    /// that is behind ends nothing it does not show. With `unconfirmed`
+    /// only while it waits for confirmation. An import that is no longer
+    /// there counts as ended.
+    pub async fn end_this_play_import(
+        &self,
+        member_id: i64,
+        id: i64,
+        unconfirmed: bool,
+    ) -> Result<Ended, DbError> {
+        let mut tx = self.begin_write().await?;
+        let import = import_of(&mut tx, member_id).await?;
+        let Some(import) = import.filter(|import| import.id == id) else {
+            return Ok(Ended::Gone(None));
+        };
+        if unconfirmed && import.state != ImportState::Checked {
+            return Ok(if import.state.is_under_way() {
+                Ended::UnderWay
+            } else {
+                Ended::Gone(None)
+            });
+        }
+        let (file,): (Option<String>,) =
+            sqlx::query_as("DELETE FROM play_import WHERE id = ? RETURNING file")
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?;
+        tx.commit().await?;
+        Ok(Ended::Gone(file))
     }
 
     /// Whether some import is confirmed and not finished.
@@ -723,7 +745,7 @@ mod tests {
 
     use super::*;
     use crate::members::NewMember;
-    use crate::plays::Song;
+    use crate::plays::{PlayTotals, Song};
     use crate::test_support::t0;
 
     async fn member(db: &Database, username: &str) -> i64 {
@@ -832,24 +854,44 @@ mod tests {
         }
         assert_eq!(state(&db, mia).await, Some(ImportState::Checked));
         assert_eq!(
-            db.discard_play_import(mia).await.unwrap(),
-            Discarded::Gone(Some("two".into()))
+            db.end_play_import(mia).await.unwrap().as_deref(),
+            Some("two")
         );
-        assert_eq!(
-            db.discard_play_import(mia).await.unwrap(),
-            Discarded::Gone(None)
-        );
+        assert_eq!(db.end_play_import(mia).await.unwrap(), None);
     }
 
     #[tokio::test]
-    async fn an_import_under_way_is_neither_replaced_nor_discarded() {
+    async fn ending_one_import_leaves_what_came_after_it() {
+        let (db, mia, noah) = world().await;
+        let Offered::Stored { import: one, .. } = offer(&db, mia, "one").await else {
+            panic!();
+        };
+        let Offered::Stored { import: two, .. } = offer(&db, mia, "two").await else {
+            panic!();
+        };
+        // Another upload took its place, or it is somebody else's.
+        for (member, id) in [(mia, one.id), (noah, two.id)] {
+            for unconfirmed in [false, true] {
+                let ended = db.end_this_play_import(member, id, unconfirmed).await;
+                assert_eq!(ended.unwrap(), Ended::Gone(None));
+            }
+        }
+        assert_eq!(state(&db, mia).await, Some(ImportState::Checked));
+        // Confirmed on another device: discarding the upload must not end it.
+        db.confirm_play_import(mia, two.id).await.unwrap();
+        let discarded = db.end_this_play_import(mia, two.id, true).await.unwrap();
+        assert_eq!(discarded, Ended::UnderWay);
+        assert_eq!(state(&db, mia).await, Some(ImportState::Waiting));
+        let ended = db.end_this_play_import(mia, two.id, false).await.unwrap();
+        assert_eq!(ended, Ended::Gone(Some("two".to_owned())));
+        assert_eq!(state(&db, mia).await, None);
+    }
+
+    #[tokio::test]
+    async fn an_import_under_way_is_not_replaced() {
         let (db, mia, _) = world().await;
         let id = running(&db, mia).await;
         assert_eq!(offer(&db, mia, "two").await, Offered::UnderWay);
-        assert_eq!(
-            db.discard_play_import(mia).await.unwrap(),
-            Discarded::UnderWay
-        );
         // Confirming again changes nothing.
         let (again, confirmed) = db.confirm_play_import(mia, id).await.unwrap().unwrap();
         assert!(!confirmed);
@@ -884,11 +926,41 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!((heard, source), (61_000, 2));
+        let until = |totals: PlayTotals| totals.spotify_until();
         assert_eq!(
-            db.spotify_until(mia).await.unwrap(),
+            until(db.play_totals(mia).await.unwrap()),
             Some(t0() + TimeDelta::minutes(2))
         );
-        assert_eq!(db.spotify_until(noah).await.unwrap(), None);
+        assert_eq!(until(db.play_totals(noah).await.unwrap()), None);
+    }
+
+    #[tokio::test]
+    async fn only_confirming_the_file_ends_the_wait_for_spotify() {
+        let (db, mia, noah) = world().await;
+        for (member, day) in [(mia, 0), (noah, 0), (mia, 2)] {
+            let at = t0() + TimeDelta::days(day);
+            db.set_spotify_request(member, at).await.unwrap();
+        }
+        let asked = Some(t0() + TimeDelta::days(2));
+        let Offered::Stored { import, .. } = offer(&db, mia, "one").await else {
+            panic!();
+        };
+        let service = service(&db).await;
+        // Neither an upload nor what another member confirms.
+        assert_eq!(db.confirm_play_import(noah, import.id).await.unwrap(), None);
+        assert_eq!(db.spotify_request(mia).await.unwrap(), asked);
+        db.confirm_play_import(mia, import.id).await.unwrap();
+        assert_eq!(db.spotify_request(mia).await.unwrap(), None);
+        // An import from a music server has nothing to do with it, nor has
+        // confirming the old upload once more.
+        db.set_spotify_request(mia, t0()).await.unwrap();
+        db.confirm_play_import(mia, import.id).await.unwrap();
+        db.end_play_import(mia).await.unwrap();
+        server_running(&db, mia, service).await;
+        assert_eq!(db.spotify_request(mia).await.unwrap(), Some(t0()));
+        db.clear_spotify_request(mia).await.unwrap();
+        assert_eq!(db.spotify_request(mia).await.unwrap(), None);
+        assert_eq!(db.spotify_request(noah).await.unwrap(), Some(t0()));
     }
 
     #[tokio::test]
@@ -1117,10 +1189,6 @@ mod tests {
         );
         assert_eq!(request(mia).await, Offered::UnderWay);
         assert_eq!(offer(&db, mia, "two").await, Offered::UnderWay);
-        assert_eq!(
-            db.discard_play_import(mia).await.unwrap(),
-            Discarded::UnderWay
-        );
         assert!(db.has_play_imports_under_way().await.unwrap());
         db.end_play_import(mia).await.unwrap();
 
