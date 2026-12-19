@@ -60,7 +60,9 @@
     "collapseSidebar": "Seitenleiste einklappen",
     "expandSidebar": "Seitenleiste ausklappen",
     "openSearch": "Suchen",
-    "privateBrowse": "Stöbern"
+    "privateBrowse": "Stöbern",
+    "forYou": "Für dich",
+    "listening": "Dein Hörprofil"
   },
   "account": {
     "signedInAs": "Angemeldet als {{name}}",
@@ -343,6 +345,22 @@
       "artists_not_entitled": "Künstlern folgen geht nur mit einer Einladung für Musik. Schalte Musik ein oder lass die Künstler weg.",
       "artists_invalid": "Einer der Künstler ist kein gültiger Link und keine gültige ID.",
       "artists_too_many": "Eine Einladung kann höchstens 100 Künstler enthalten."
+    },
+    "plays": {
+      "import_wrong_package": "Das sind Spotifys Kontodaten. Sie reichen nur ein Jahr zurück; Starr braucht den erweiterten Streamingverlauf.",
+      "import_unreadable": "Starr kann diese Datei nicht lesen. Nimm die ZIP-Datei so, wie sie von Spotify kam, oder alle JSON-Dateien daraus. Klappt es immer noch nicht, lade sie bei Spotify noch einmal herunter.",
+      "import_encrypted": "Diese ZIP-Datei ist mit einem Passwort geschützt. Entpacke sie und wähle die JSON-Dateien daraus.",
+      "import_empty": "In dieser Datei sind keine Songs, die Starr importieren kann. Vielleicht enthält sie nur Podcasts oder private Sitzungen. Schau nach, ob du alle Dateien ausgewählt hast.",
+      "import_interrupted": "Das Hochladen ist abgebrochen, bevor die Datei vollständig war. Versuch es noch einmal.",
+      "import_too_large": "Diese Datei ist zu groß: Starr nimmt bis zu 1\u00a0GB. Wähle nur die ZIP-Datei von Spotify oder die JSON-Dateien daraus.",
+      "import_no_space": "Starr hat gerade keinen Platz für die Datei. Versuch es später noch einmal oder sag deinem Admin Bescheid.",
+      "import_unavailable": "Starr kann gerade keine Dateien annehmen. Sag deinem Admin Bescheid.",
+      "import_under_way": "Ein anderer Import läuft noch. Sobald er fertig ist, kannst du den nächsten starten.",
+      "import_uploading": "Du lädst schon eine Datei hoch, vielleicht auf einem anderen Gerät. Warte, bis sie da ist.",
+      "import_not_found": "Diese Datei ist nicht mehr da: Starr löscht sie nach einem Tag, oder du hast eine andere hochgeladen. Lade sie noch einmal hoch.",
+      "import_login_incomplete": "Gib deinen Benutzernamen und dein Passwort ein.",
+      "import_too_many_logins": "Das waren viele Anmeldungen. Zum Schutz der Konten macht Starr eine Pause. Versuch es in einer Stunde noch einmal.",
+      "import_server_too_old": "Dieser Musikserver braucht erst ein Update, bevor er deine Wiedergaben herausgeben kann. Frag deinen Admin."
     }
   },
   "backToAdmin": {
@@ -591,5 +609,11 @@
   },
   "shell": {
     "loading": "Starr lädt\u00a0…"
+  },
+  "wizard": {
+    "steps": "Schritte",
+    "done": "Erledigt:",
+    "back": "Zurück",
+    "newTab": "(öffnet in einem neuen Tab)"
   }
 }

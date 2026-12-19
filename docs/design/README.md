@@ -142,9 +142,21 @@ Covers keep their category formats. These shapes never take a category color.
 - `/requests` is grouped by phase (On its way · Waiting for approval · Ready to watch · Closed, the last collapsed) with jump links and counts on top; a journey bar while on its way, else the state chip with a sentence in member words; actions always in one fixed right column; rows are of equal rank, so no gold ("Open in" is neutral there). Filters: type and "Show hidden" only.
 - Uniform rows: one 48 × 72 px thumb slot in every row and section (music 48 × 48 centred in it), the state always as chip over one detail line (the journey bar on its way), the actions in one fixed column in the same quiet style with icon and label, and Hide as an icon button with tooltip in a rightmost slot reserved in every row. "Following" uses the same grid.
 
+### Wizard
+
+`Wizard` (`web/src/components/Wizard.tsx`) guides through a task with an order, where a step needs explaining or happens somewhere else: an import, later connecting a service. A form with a few independent fields stays an ordinary dialog or page.
+
+- **Two to five steps**, each with a one-word label that is always visible, also at 320 px. Bars and labels on top; finished steps have a tick, the current one is bold and `aria-current="step"`. The list only shows where one is, it is not a tab list.
+- **One thing per step:** a heading that says what to do, at most a few short sentences, then the buttons. An outcome (found, refused, failed) is a step's content under its own heading, not a toast.
+- **One gold button**, always first: going on; for a step done elsewhere the link there (new tab), with "Done, next" beside it; closing, where there is only waiting or the task is finished. Then Back, then at most one quiet way around ("I already have the file"). Buttons say what happens, not "Next", where that is possible.
+- **Focus** goes to the heading when the step or its heading changes, and back to the opener at the end. Enter goes on.
+- **Closing is always safe.** What is done lives on the server, so reopening lands on the right step on any device, and nothing is kept in the browser's storage. Typed input that would be lost asks first (`dirty`).
+- **Layout:** 672 px wide dialog of steady height; the whole screen below 1024 px, buttons stacked at the bottom edge below 640 px. Steps cross-fade (`--dur-2`), nothing slides, and nothing moves under reduced motion.
+- **The wizard holds no data and knows no domain.** The flow that uses it owns the current step, the server state and what next, back and close do.
+
 ## Components
 
-shadcn/ui as the base (copied into `web/src/components/ui/`, restyled to these tokens), Radix primitives underneath (Dialog, AlertDialog, Tooltip, Tabs, ToggleGroup; not HoverCard, which is not keyboard-reachable). Starr components: `AppShell` (member and admin variants), `BottomTabBar`, `Poster`, `CoverCard` (cover + state chip, no caption), `Swimlane`, `PreviewCard`, `InfoStrip`, `Hero`, `EntityTile`, `GenreTile`, `CategoryDot`, `StateChip` (driven by the one state table in `web/src/lib/states.ts`), `DetailView`, `Tracklist`, `ProviderSwitcher`, `DataTable`, `ConfirmDialog`, `UndoToast`, `PrivateGateNotice`.
+shadcn/ui as the base (copied into `web/src/components/ui/`, restyled to these tokens), Radix primitives underneath (Dialog, AlertDialog, Tooltip, Tabs, ToggleGroup; not HoverCard, which is not keyboard-reachable). Starr components: `AppShell` (member and admin variants), `BottomTabBar`, `Poster`, `CoverCard` (cover + state chip, no caption), `Swimlane`, `PreviewCard`, `InfoStrip`, `Hero`, `EntityTile`, `GenreTile`, `CategoryDot`, `StateChip` (driven by the one state table in `web/src/lib/states.ts`), `DetailView`, `Tracklist`, `ProviderSwitcher`, `DataTable`, `ConfirmDialog`, `Wizard`, `UndoToast`, `PrivateGateNotice`.
 
 ## Never
 

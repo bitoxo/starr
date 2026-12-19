@@ -123,6 +123,12 @@ Version 0.64.2. Native API is not documented as stable [?]. 0.64.0 re-encoded in
 - **Accepted limitation (decided 2026-11-06):** albums already in a music library without release-group MBID tags are not recognised as available: they look requestable, and a request for one ends under "Needs you" after the download (Starr matches albums by release-group MBID only; no retagging, no fallback to Lidarr's `hasFile`). New Lidarr downloads are tagged when Lidarr's audio tagging is not "No" (e.g. "For new downloads only") [?].
 - The derived fixtures in `crates/adapters/navidrome/fixtures/0.64.2/derived/` stay for what the recording cannot show: albums with MBID tags, a second library, albums whose files are all missing, and every write.
 - Open: `mbz_release_group_id` from a real scan of tagged (Lidarr-imported) files; the album deep link clicked through [?].
+**Play history.** `GET /api/scrobble` exists in 0.64.0 and 0.65.0; 0.63.2 answers 404. It returns only the plays of the logged-in account, for an admin's account too [V 12-19, 0.63.2, 0.64.0, 0.65.0].
+- `X-Total-Count` is the total, and `_sort=id` sorts numerically. With the history switched off the answer is 200, `[]`, total 0, the same as for an account without plays [V 12-19].
+- `POST /auth/login` answers a wrong password and an unknown user with the same 401. The sixth login within 20 s gets 429 with `Retry-After: 20`; successful logins count [V 12-19].
+- `GET /api/song?id=…&id=…` returns several songs and leaves out unknown ones and those the account can't see. A song's `participants` carry no artist MBIDs; `GET /api/artist?id=…` does [V 12-19].
+- Purging missing files deletes their plays [V 12-19].
+- Songs without an artist tag are recorded in the history but not sent via ListenBrainz [V 12-19].
 **Events.** None; plugin system exists, outbound events [?].
 
 ## Audiobookshelf

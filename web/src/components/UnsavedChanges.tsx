@@ -9,9 +9,17 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
  * and leaving the page inside Starr asks first. A form renders it with `when={isDirty}` and keeps
  * Save disabled while clean. React Router allows one blocker at a time: render one guard per page
  * (combine the forms' dirty states). After saving, clear `when` before navigating away in
- * `onSuccess`, or the guard asks.
+ * `onSuccess`, or the guard asks. `title` and `description` say what is lost if it is not a form.
  */
-export function UnsavedChangesGuard({ when }: { when: boolean }) {
+export function UnsavedChangesGuard({
+  when,
+  title,
+  description,
+}: {
+  when: boolean
+  title?: string
+  description?: string
+}) {
   useEffect(() => {
     if (!when) return
     const warn = (event: BeforeUnloadEvent) => {
@@ -25,10 +33,18 @@ export function UnsavedChangesGuard({ when }: { when: boolean }) {
   // In-app navigation can only be held in a data router (the app's); plain routers (tests,
   // embedded pages) still get the tab prompt.
   const dataRouter = useContext(UNSAFE_DataRouterContext)
-  return dataRouter ? <HoldNavigation when={when} /> : null
+  return dataRouter ? <HoldNavigation when={when} title={title} description={description} /> : null
 }
 
-function HoldNavigation({ when }: { when: boolean }) {
+function HoldNavigation({
+  when,
+  title,
+  description,
+}: {
+  when: boolean
+  title?: string
+  description?: string
+}) {
   const { t } = useTranslation()
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
@@ -42,8 +58,8 @@ function HoldNavigation({ when }: { when: boolean }) {
       onOpenChange={(open) => {
         if (!open) blocker.reset?.()
       }}
-      title={t('unsaved.title')}
-      description={t('unsaved.description')}
+      title={title ?? t('unsaved.title')}
+      description={description ?? t('unsaved.description')}
       confirmLabel={t('unsaved.leave')}
       onConfirm={() => blocker.proceed?.()}
     />

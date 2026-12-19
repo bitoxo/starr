@@ -10,6 +10,7 @@ const TITLES: [RegExp, string][] = [
   [/^\/discover\/(movies|series|music)(\/|$)/, ''],
   [/^\/search$/, 'nav.search'],
   [/^\/requests$/, 'nav.requests'],
+  [/^\/for-you\/listening$/, 'nav.listening'],
   [/^\/services$/, 'nav.myServices'],
   [/^\/profile(\/|$)/, 'nav.profile'],
   [/^\/admin\/inbox$/, 'nav.inbox'],

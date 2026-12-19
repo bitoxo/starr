@@ -215,6 +215,8 @@ describe('sidebar', () => {
       'Music',
       'Series',
       'Search',
+      // With music there is a listening page.
+      'For you',
       'Requests',
       'My services',
     ])
@@ -284,6 +286,23 @@ describe('mobile tab bar', () => {
       )
       unmount()
     }
+  })
+})
+
+describe('"For you"', () => {
+  it('is in the tab bar for members with music', async () => {
+    api.GET.mockImplementation((path: string) => {
+      if (path === '/api/v1/auth/me') return Promise.resolve(ok(MEMBER))
+      if (path.includes('notifications'))
+        return Promise.resolve(ok({ unread: 0, nextBefore: null, items: [] }))
+      return Promise.resolve(ok([{ category: 'music', enabled: true, lists: [] }]))
+    })
+    renderWithProviders(<AppShell variant="member" />)
+    const links = await screen.findAllByRole('link', { name: 'For you' })
+    expect(links.map((l) => l.getAttribute('href'))).toEqual([
+      '/for-you/listening',
+      '/for-you/listening',
+    ])
   })
 })
 

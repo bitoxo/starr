@@ -14,7 +14,9 @@ change to this table in the same pull request.
   Emby, Navidrome, Audiobookshelf, TMDB, MusicBrainz, ListenBrainz, StashDB, Apple Podcasts,
   Discord, JustWatch, TOTP.
 - Members read no service names and no „Katalog“: their texts say what they can do, not which
-  service does it („Das lässt sich gerade nicht laden. Versuch es gleich noch einmal.“). Names,
+  service does it („Das lässt sich gerade nicht laden. Versuch es gleich noch einmal.“). Exceptions:
+  Spotify and ListenBrainz on the listening page, where members act in those services themselves; a
+  connected server appears there under the name the admin gave it. Names,
   causes and fixes belong in admin texts. A test guards `member.json` and the member-facing parts of
   `common.json` and `auth.json`.
 - One word per thing, also across screens: an album is „Album“, never „Platte“.
@@ -95,3 +97,9 @@ change to this table in the same pull request.
 | monitoring (in a source)                | Überwachung                                | „Überwachung beenden“                                                                                         |
 | plan only (account writes)              | Nur Plan                                   | with „live gehen“ and „An“ for the other states                                                               |
 | unlink                                  | Verknüpfung lösen                          |                                                                                                               |
+| play (a song someone heard)             | Wiedergabe                                 | „68.400 Wiedergaben“                                                                                          |
+| listening history                       | Verlauf                                    | „dein Verlauf“; with Spotify: „Spotify-Verlauf“                                                               |
+| Your listening (the page)               | Dein Hörprofil                             |                                                                                                               |
+| For you (the menu entry)                | Für dich                                   |                                                                                                               |
+| music server                            | Musikserver                                | Navidrome and the like; for members, where its given name isn’t known                                         |
+| stop (an import)                        | beenden                                    | „Import beenden“; not „abbrechen“, which would stand beside the dialog’s own „Abbrechen“                      |
