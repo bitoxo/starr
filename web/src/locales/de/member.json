@@ -1227,12 +1227,12 @@
       "rule": "Eine Wiedergabe von Spotify zählt ab 30 Sekunden; was dein Musikserver zählt, entscheidet er selbst. Stunden sind die gehörte Zeit oder, wo sie nicht bekannt ist, die Länge des Songs.",
       "allYears": "Alle Jahre",
       "onlyYear": "Nur {{year}}",
-      "tooFew": "Für mehr gibt es {{year}} zu wenige Wiedergaben.",
+      "tooFew": "{{year}} gibt es zu wenige Wiedergaben, um mehr über das Jahr zu sagen.",
       "years": {
         "best": "{{year}} war dein lautestes Jahr",
         "bestSoFar": "{{year}} ist bisher dein lautestes Jahr",
         "text": "{{year}} hast du {{time}} gehört.",
-        "pick": "Wähl ein Jahr, dann zeigen die Abschnitte darunter nur dieses.",
+        "pick": "Wähl ein Jahr, dann siehst du, was du darin am meisten gehört hast und wann.",
         "chart": "Stunden pro Jahr",
         "year": "Jahr",
         "time": "Zeit",
@@ -1261,10 +1261,38 @@
         "text": "{{period}}: {{share}} deiner Zeit fallen auf diese eine Stunde der Woche.",
         "chart": "Zeit nach Wochentag und Uhrzeit",
         "cell": "{{day}}, {{hour}}",
-        "cellShare": "{{time}}, {{share}} deiner Zeit",
-        "nothing": "Nichts gehört",
-        "less": "wenig",
-        "more": "viel"
+        "cellShare": "{{time}}, {{share}} deiner Zeit"
+      },
+      "nothing": "Nichts gehört",
+      "less": "wenig",
+      "more": "viel",
+      "artistYears": {
+        "title": "Deine Künstler über die Jahre",
+        "fromTo": "Von {{first}} zu {{last}}",
+        "oneYear": "Die Künstler, mit denen du am meisten Zeit verbracht hast. {{artist}} führt mit {{time}} im Jahr {{year}}.",
+        "twoYears": "Die Künstler, mit denen du am meisten Zeit verbracht hast, in der Reihenfolge ihrer besten Jahre bei dir. Für {{artist}} war das {{year}} ({{time}}), für {{laterArtist}} {{laterYear}} ({{laterTime}}).",
+        "chart": "Zeit nach Künstler und Jahr",
+        "cell": "{{artist}}, {{year}}"
+      },
+      "forgotten": {
+        "title": "Lange nicht gehört",
+        "rule": "Songs, die du mindestens 20-mal gehört hast, in den letzten zwei Jahren aber kein einziges Mal.",
+        "leads": "„{{title}}“ von {{artist}} führt mit {{plays}}.",
+        "last": "{{plays}}, zuletzt im {{month}}"
+      },
+      "day": {
+        "title_one": "Heute vor einem Jahr",
+        "title_other": "Heute vor {{count}} Jahren",
+        "often_one": "Am {{date}} lief „{{title}}“ von {{artist}} einmal.",
+        "often_other": "Am {{date}} lief „{{title}}“ von {{artist}} {{count}}-mal.",
+        "among": "Am {{date}} lief unter anderem „{{title}}“ von {{artist}}.",
+        "once": "Am {{date}} lief „{{title}}“ von {{artist}}.",
+        "whole": "An dem Tag: {{heard}}. Los ging es um {{from}}, Schluss war um {{to}}.",
+        "heard": "{{plays}}, {{time}}",
+        "at": "Es war die einzige Wiedergabe an dem Tag, um {{time}}.",
+        "others": "In anderen Jahren",
+        "all": "{{plays}} an dem Tag",
+        "song": "„{{title}}“ von {{artist}}"
       }
     }
   }

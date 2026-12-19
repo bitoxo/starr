@@ -5,18 +5,24 @@ import { useApiErrorMessage } from '@/api/errors'
 import { type ListeningSummary, type MyPlays, useTopPlays } from '@/api/plays'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
-import { comparableYears, peakHour, rankings } from '@/lib/listening'
+import { artistsOverTime, comparableYears, forgotten, peakHour, rankings } from '@/lib/listening'
 import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
+import { ArtistsOverTime } from './ArtistsOverTime'
+import { Forgotten } from './Forgotten'
 import { MostPlayed } from './MostPlayed'
+import { OnThisDay } from './OnThisDay'
 import { WhenYouListen } from './WhenYouListen'
 import { Years } from './Years'
 
 /** `?year=`; 0 for all years. */
 const YEAR = z.coerce.number().int()
 
-/** What the member's plays say: their years, and for one of them or all, what and when. */
+/**
+ * What the member's plays say: their years, for one of them or all what and when, and below that
+ * what only all years together can tell.
+ */
 export function Figures({ plays, summary }: { plays: MyPlays; summary: ListeningSummary }) {
   const { t } = useTranslation('member')
   const errorMessage = useApiErrorMessage()
@@ -24,6 +30,7 @@ export function Figures({ plays, summary }: { plays: MyPlays; summary: Listening
   const years = comparableYears(summary)
   const year = years?.some((y) => y.year === wanted && y.plays > 0) ? wanted : null
   const top = useTopPlays(plays, year)
+  const artists = artistsOverTime(summary)
   return (
     <>
       {years && <Years years={years} picked={year} onPick={(picked) => setWanted(picked ?? 0)} />}
@@ -38,6 +45,9 @@ export function Figures({ plays, summary }: { plays: MyPlays; summary: Listening
           <Skeleton className="h-120 w-full rounded-panel" />
         </div>
       )}
+      {artists && <ArtistsOverTime artists={artists} />}
+      <Forgotten songs={forgotten(summary)} />
+      <OnThisDay days={summary.onThisDay} />
     </>
   )
 }

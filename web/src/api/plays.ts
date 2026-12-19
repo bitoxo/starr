@@ -53,6 +53,16 @@ function timeZone(): string {
   return zone && zone !== 'Etc/Unknown' ? zone : 'UTC'
 }
 
+/** The date on the member's calendar, also when the page stays open over midnight. */
+function useToday(): string {
+  const [today, setToday] = useState(() => new Date().toDateString())
+  useEffect(() => {
+    const look = setInterval(() => setToday(new Date().toDateString()), 60_000)
+    return () => clearInterval(look)
+  }, [])
+  return today
+}
+
 /**
  * What the figures of a member's listening belong to: the stored plays. Part of their query keys,
  * so they are asked for again whenever `useMyPlays` finds plays added or deleted.
@@ -61,12 +71,14 @@ const basis = (plays: MyPlays | undefined) =>
   [plays?.plays, plays?.firstPlayedAt, plays?.lastPlayedAt, timeZone()] as const
 
 /**
- * What all plays add up to; `null`, without asking, when there are none. That `null` also keeps
+ * What all plays add up to, with this day in earlier years, so it is asked for again when the day
+ * is another one; `null`, without asking, when there are none. That `null` also keeps
  * deleted figures from coming back as the placeholder of the next ones.
  */
 export function useListeningSummary(plays: MyPlays | undefined) {
+  const today = useToday()
   return useQuery({
-    queryKey: [...FIGURES, 'summary', ...basis(plays)],
+    queryKey: [...FIGURES, 'summary', today, ...basis(plays)],
     queryFn: () =>
       plays?.plays
         ? unwrap(

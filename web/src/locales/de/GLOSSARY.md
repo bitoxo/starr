@@ -101,6 +101,8 @@ change to this table in the same pull request.
 | play (a song someone heard)             | Wiedergabe                                 | „68.400 Wiedergaben“                                                                                          |
 | song (in listening figures)             | Song                                       | „2.677 Songs“; „Track“ stays the word for an album’s tracks                                                   |
 | most played / loudest year              | Am meisten gehört / lautestes Jahr         | the year with the most hours                                                                                  |
+| forgotten favourites                    | Lange nicht gehört                         | played often, but not in the last two years                                                                   |
+| on this day {{count}} years ago         | Heute vor {{count}} Jahren                 |                                                                                                               |
 | listening history                       | Verlauf                                    | „dein Verlauf“; with Spotify: „Spotify-Verlauf“                                                               |
 | Your listening (the page)               | Dein Hörprofil                             |                                                                                                               |
 | For you (the menu entry)                | Für dich                                   |                                                                                                               |

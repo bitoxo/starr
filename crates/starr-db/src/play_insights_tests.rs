@@ -70,6 +70,16 @@ fn zone(name: &str) -> TimeZone {
     TimeZone::parse(name).unwrap()
 }
 
+async fn summary(db: &Database, member: i64, zone: &TimeZone) -> ListeningSummary {
+    db.listening_summary(member, zone, t0(), 8, 6)
+        .await
+        .unwrap()
+}
+
+fn utc(rfc3339: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(rfc3339).unwrap().to_utc()
+}
+
 /// Weekday, hour and plays of every hour with plays.
 fn when(period: &ListeningPeriod) -> Vec<(usize, usize, u64)> {
     let mut found = Vec::new();
@@ -95,10 +105,7 @@ async fn without_plays_there_is_nothing() {
     let db = Database::open_in_memory().await.unwrap();
     let mia = member(&db, "mia").await;
     let utc = zone("UTC");
-    assert_eq!(
-        db.listening_summary(mia, &utc).await.unwrap(),
-        ListeningSummary::default()
-    );
+    assert_eq!(summary(&db, mia, &utc).await, ListeningSummary::default());
     for year in [None, Some(2020), Some(i32::MIN)] {
         assert_eq!(
             db.listening_period(mia, &utc, year, 5).await.unwrap(),
@@ -142,7 +149,7 @@ async fn a_spotify_entry_counts_from_thirty_seconds_and_a_servers_play_always() 
     ] {
         play(&db, mia, at, song, source, ms).await;
     }
-    let summary = db.listening_summary(mia, &zone("UTC")).await.unwrap();
+    let summary = summary(&db, mia, &zone("UTC")).await;
     // The time heard, else the track's length, else nothing.
     let all = Heard {
         plays: 4,
@@ -171,9 +178,8 @@ async fn a_year_ends_at_the_members_midnight() {
         minute(&db, mia, at, id).await;
     }
     let years = async |name| -> Vec<(i32, u64)> {
-        db.listening_summary(mia, &zone(name))
+        summary(&db, mia, &zone(name))
             .await
-            .unwrap()
             .years
             .iter()
             .map(|(year, heard)| (*year, heard.plays))
@@ -284,7 +290,7 @@ async fn the_same_song_from_several_sources_is_one_and_members_stay_apart() {
     }
 
     let utc = zone("UTC");
-    let summary = db.listening_summary(mia, &utc).await.unwrap();
+    let summary = summary(&db, mia, &utc).await;
     assert_eq!((summary.songs, summary.artists), (2, 2));
     assert_eq!(summary.heard.plays, 4);
     let period = db.listening_period(mia, &utc, None, 5).await.unwrap();
@@ -306,6 +312,246 @@ async fn the_same_song_from_several_sources_is_one_and_members_stay_apart() {
     );
     let of_2021 = db.listening_period(mia, &utc, Some(2021), 5).await.unwrap();
     assert_eq!(of_2021.songs[0].heard.plays, 1);
+}
+
+#[tokio::test]
+async fn artists_are_followed_through_the_members_years() {
+    let db = Database::open_in_memory().await.unwrap();
+    let mia = member(&db, "mia").await;
+    let noah = member(&db, "noah").await;
+    let by = async |artist, title, duration_ms, artist_names| {
+        let described = Song {
+            artist,
+            title,
+            duration_ms,
+            artist_names,
+            ..SONG
+        };
+        song(&db, described).await
+    };
+    let first = by("Sample Trio", "One", None, None).await;
+    let again = by("SAMPLE  TRIO", "Two", Some(200_000), None).await;
+    let guests = by(
+        "Sample Trio feat. Guest",
+        "Three",
+        Some(90_000),
+        Some(r#"["Sample Trio","Guest"]"#),
+    )
+    .await;
+    let other = by("The Placeholders", "One", None, None).await;
+    let untimed = by("Unknown Length", "One", None, None).await;
+    // The last minute of 2019 in Vienna, then the first of 2020.
+    minute(&db, mia, "2019-12-31T22:59:59Z", first).await;
+    minute(&db, mia, "2019-12-31T23:00:00Z", first).await;
+    play(&db, mia, "2020-07-01T10:00:00Z", again, SOURCE_SERVER, None).await;
+    play(
+        &db,
+        mia,
+        "2022-07-01T10:00:00Z",
+        guests,
+        SOURCE_RECEIVED,
+        None,
+    )
+    .await;
+    for at in ["2022-07-01T11:00:00Z", "2022-07-01T12:00:00Z"] {
+        minute(&db, mia, at, other).await;
+        play(&db, mia, at, untimed, SOURCE_RECEIVED, None).await;
+    }
+    // Skipped, and somebody else's: neither counts.
+    play(
+        &db,
+        mia,
+        "2021-07-01T10:00:00Z",
+        first,
+        SOURCE_SPOTIFY,
+        Some(29_999),
+    )
+    .await;
+    minute(&db, noah, "2021-07-01T10:00:00Z", first).await;
+
+    let vienna = zone("Europe/Vienna");
+    let told = summary(&db, mia, &vienna).await;
+    assert_eq!(told.years.len(), 4);
+    let lines: Vec<(&str, &[u64])> = told
+        .artist_years
+        .iter()
+        .map(|artist| (&*artist.name, &*artist.milliseconds))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("Sample Trio", &[60_000, 260_000, 0, 90_000][..]),
+            ("The Placeholders", &[0, 0, 0, 120_000][..]),
+        ]
+    );
+    let one = db.listening_summary(mia, &vienna, t0(), 1, 6).await;
+    assert_eq!(one.unwrap().artist_years, told.artist_years[..1]);
+    // What a member listens to stays out of logs.
+    assert!(!format!("{told:?}").contains("Sample Trio"));
+}
+
+#[tokio::test]
+async fn a_favourite_is_forgotten_after_two_years_without_a_play() {
+    let db = Database::open_in_memory().await.unwrap();
+    let mia = member(&db, "mia").await;
+    let noah = member(&db, "noah").await;
+    let titled = async |title| song(&db, Song { title, ..SONG }).await;
+    let gone = titled("Gone").await;
+    let gone_too = titled("GONE").await;
+    let back = titled("Back").await;
+    let back_too = titled("back").await;
+    let seldom = titled("Seldom").await;
+    let skipped = titled("Skipped").await;
+    for n in 10..30 {
+        let at = |hour| format!("2020-05-{n}T{hour}:00:00Z");
+        minute(&db, mia, &at(10), if n % 2 == 0 { gone } else { gone_too }).await;
+        minute(&db, mia, &at(11), back).await;
+        minute(&db, mia, &at(12), skipped).await;
+        if n > 10 {
+            minute(&db, mia, &at(13), seldom).await;
+        }
+    }
+    let forgotten = async |now| -> Vec<(String, u64, i64)> {
+        db.listening_summary(mia, &zone("Europe/Vienna"), utc(now), 8, 6)
+            .await
+            .unwrap()
+            .forgotten
+            .into_iter()
+            .map(|song| (song.name, song.heard.plays, song.last_played_at))
+            .collect()
+    };
+    let last = |at| utc(at).timestamp();
+    // The history ends there: nobody knows what came after.
+    assert_eq!(forgotten("2024-06-01T10:00:00Z").await, []);
+    // Another spelling of it was played again; the other one only begun.
+    minute(&db, mia, "2024-06-01T10:00:00Z", back_too).await;
+    play(
+        &db,
+        mia,
+        "2024-06-01T11:00:00Z",
+        skipped,
+        SOURCE_SPOTIFY,
+        Some(5_000),
+    )
+    .await;
+    // Somebody else's plays change nothing.
+    minute(&db, noah, "2024-06-01T10:00:00Z", gone).await;
+    assert_eq!(
+        forgotten("2024-07-01T10:00:00Z").await,
+        [
+            ("GONE".to_owned(), 20, last("2020-05-29T10:00:00Z")),
+            ("Skipped".to_owned(), 20, last("2020-05-29T12:00:00Z")),
+        ]
+    );
+    // To the second, two years after the last play.
+    let names = async |now| -> Vec<String> {
+        let found = forgotten(now).await;
+        found.into_iter().map(|(name, ..)| name).collect()
+    };
+    assert_eq!(names("2022-05-29T10:00:00Z").await, [""; 0]);
+    assert_eq!(names("2022-05-29T10:00:01Z").await, ["GONE"]);
+}
+
+#[tokio::test]
+async fn on_this_day_goes_by_the_members_date() {
+    let db = Database::open_in_memory().await.unwrap();
+    let mia = member(&db, "mia").await;
+    let noah = member(&db, "noah").await;
+    let a = song(&db, SONG).await;
+    let a_too = song(
+        &db,
+        Song {
+            title: "blank page",
+            duration_ms: Some(200_000),
+            ..SONG
+        },
+    )
+    .await;
+    let b = song(
+        &db,
+        Song {
+            title: "Other",
+            ..SONG
+        },
+    )
+    .await;
+    for (at, song) in [
+        // January 1, 2020 in Vienna, from its first second to its last.
+        ("2019-12-31T22:59:59Z", b),
+        ("2019-12-31T23:00:00Z", a),
+        ("2020-01-01T12:00:00Z", b),
+        ("2020-01-01T22:59:59Z", a),
+        ("2020-01-01T23:00:00Z", b),
+        // Summer time: two hours ahead of UTC.
+        ("2021-06-30T21:59:59Z", b),
+        ("2021-06-30T22:00:00Z", a),
+        ("2020-02-28T12:00:00Z", b),
+        ("2020-02-29T12:00:00Z", a),
+        ("2020-03-01T12:00:00Z", b),
+        // Today itself is no earlier year.
+        ("2023-01-01T09:00:00Z", b),
+    ] {
+        minute(&db, mia, at, song).await;
+    }
+    play(&db, mia, "2022-01-01T10:00:00Z", a_too, SOURCE_SERVER, None).await;
+    play(
+        &db,
+        mia,
+        "2021-01-01T10:00:00Z",
+        a,
+        SOURCE_SPOTIFY,
+        Some(29_999),
+    )
+    .await;
+    minute(&db, noah, "2021-01-01T10:00:00Z", a).await;
+
+    let days = async |now| {
+        db.listening_summary(mia, &zone("Europe/Vienna"), utc(now), 8, 6)
+            .await
+            .unwrap()
+            .on_this_day
+    };
+    // Still December 31 in UTC.
+    let new_year = days("2022-12-31T23:30:00Z").await;
+    assert_eq!(
+        new_year.iter().map(|d| d.year).collect::<Vec<_>>(),
+        [2022, 2020]
+    );
+    assert_eq!(
+        new_year[0].heard,
+        Heard {
+            plays: 1,
+            milliseconds: 200_000
+        }
+    );
+    let of_2020 = &new_year[1];
+    assert_eq!(of_2020.heard.plays, 3);
+    assert_eq!(
+        (&*of_2020.top.name, of_2020.top.heard.plays),
+        ("Blank Page", 2)
+    );
+    assert_eq!(of_2020.first_played_at, utc("2019-12-31T23:00:00Z"));
+    assert_eq!(of_2020.last_played_at, utc("2020-01-01T22:59:59Z"));
+    assert!(!format!("{new_year:?}").contains("Blank"));
+
+    let found = async |now| -> Vec<(i32, u64, String)> {
+        let found = days(now).await;
+        let told = |d: DayHeard| (d.year, d.heard.plays, d.top.name);
+        found.into_iter().map(told).collect()
+    };
+    let (blank, other) = ("Blank Page".to_owned(), "Other".to_owned());
+    assert_eq!(
+        found("2022-07-01T10:00:00Z").await,
+        [(2021, 1, blank.clone())]
+    );
+    assert_eq!(found("2024-02-29T10:00:00Z").await, [(2020, 1, blank)]);
+    // A common year: February 29 belongs to neither neighbour.
+    assert_eq!(
+        found("2022-02-28T10:00:00Z").await,
+        [(2020, 1, other.clone())]
+    );
+    assert_eq!(found("2022-03-01T10:00:00Z").await, [(2020, 1, other)]);
+    assert_eq!(found("2022-03-02T10:00:00Z").await, []);
 }
 
 /// Not a check but a measurement: `cargo test --release -p starr-db
@@ -347,7 +593,7 @@ async fn insights_speed() {
         let vienna = zone("Europe/Vienna");
         for run in 1..=3 {
             let start = Instant::now();
-            let summary = db.listening_summary(mia, &vienna).await.unwrap();
+            let summary = summary(&db, mia, &vienna).await;
             let took_summary = start.elapsed();
             let start = Instant::now();
             db.listening_period(mia, &vienna, None, 6).await.unwrap();

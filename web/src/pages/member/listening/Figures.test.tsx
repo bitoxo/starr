@@ -18,6 +18,14 @@ const PLAYS = {
   spotifyRequestedAt: null,
   sources: [],
 }
+const day = (year: number, plays: number, often: number) => ({
+  year,
+  plays,
+  msHeard: plays * 180_000,
+  firstPlayedAt: `${year}-06-15T11:00:00Z`,
+  lastPlayedAt: `${year}-06-15T13:00:00Z`,
+  top: { title: `Song of the day ${year}`, artist: 'Sample Trio', plays: often },
+})
 const SUMMARY = {
   plays: 880,
   msHeard: 100 * HOUR,
@@ -30,6 +38,17 @@ const SUMMARY = {
     { year: 2021, plays: 500, msHeard: 62 * HOUR },
     { year: 2022, plays: 80, msHeard: 8 * HOUR },
   ],
+  artistYears: [
+    { name: 'Sample Trio', msHeard: [12 * HOUR, 0, 20 * HOUR, 2 * HOUR] },
+    { name: 'The Placeholders', msHeard: [15 * HOUR, 0, 9 * HOUR, 0] },
+    { name: 'Guest', msHeard: [0, 0, HOUR, 4 * HOUR] },
+  ],
+  forgotten: [
+    { title: 'Old One', artist: 'Sample Trio', plays: 41, lastPlayedAt: '2020-03-15T12:00:00Z' },
+    { title: 'Old Two', artist: 'Guest', plays: 30, lastPlayedAt: '2019-12-15T12:00:00Z' },
+    { title: 'Old Three', artist: 'Guest', plays: 20, lastPlayedAt: '2019-12-15T12:00:00Z' },
+  ],
+  onThisDay: [day(2021, 1, 1), day(2020, 12, 9), day(2019, 3, 1)],
 }
 const titles = (prefix: string, ...plays: number[]) =>
   plays.map((n, i) => ({ title: `${prefix} ${i + 1}`, artist: 'Sample Trio', plays: n }))
@@ -175,7 +194,7 @@ describe('the figures of Your listening', () => {
     const grid = within(when).getByRole('grid', { name: 'Time by weekday and hour of the day' })
     const cells = within(grid)
       .getAllByRole('gridcell')
-      .filter((c) => c.dataset.hour)
+      .filter((c) => c.dataset.cell)
     expect(cells).toHaveLength(168)
     expect(cells.filter((cell) => cell.tabIndex === 0)).toHaveLength(1)
     expect(cells[93]?.textContent).toBe('2 h')
@@ -194,7 +213,15 @@ describe('the figures of Your listening', () => {
 
   it('leave out every section there is too little for', async () => {
     const [only] = SUMMARY.years
-    state.summary = { ...SUMMARY, plays: 2, msHeard: 400_000, years: [only] }
+    state.summary = {
+      ...SUMMARY,
+      plays: 2,
+      msHeard: 400_000,
+      years: [only],
+      artistYears: [{ name: 'Sample Trio', msHeard: [400_000] }],
+      forgotten: SUMMARY.forgotten.slice(0, 2),
+      onThisDay: [],
+    }
     state.top = () => ok(NOTHING)
     await show()
     expect(await screen.findByRole('heading', { level: 1, name: '7 min of music' })).toBeTruthy()
@@ -205,10 +232,125 @@ describe('the figures of Your listening', () => {
     ])
   })
 
+  it('follow the artists through all years, whichever one is picked', async () => {
+    await show('/?year=2022')
+    const artists = await region('From The Placeholders to Guest')
+    expect(artists.textContent).toContain(
+      'For The Placeholders that was 2019 (15 hours), for Guest 2022 (4 h).',
+    )
+    const grid = within(artists).getByRole('grid', { name: 'Time by artist and year' })
+    const rows = within(grid).getAllByRole('row').slice(1, 4)
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'The Placeholders15 hoursNothing heard9 hNothing heard',
+      'Sample Trio12 hoursNothing heard20 hours2 h',
+      'GuestNothing heardNothing heard1 h4 h',
+    ])
+    const cells = within(grid)
+      .getAllByRole('gridcell')
+      .filter((cell) => cell.dataset.cell)
+    act(() => cells[5]?.focus())
+    fireEvent.keyDown(cells[5] as HTMLElement, { key: 'ArrowRight' })
+    expect(cells[6]?.textContent).toContain('Sample Trio, 2021')
+    fireEvent.pointerMove(cells[11] as HTMLElement)
+    expect(cells[11]?.textContent).toContain('Guest, 2022')
+  })
+
+  it('name what was played often but not lately, and the rule', async () => {
+    await show()
+    const songs = await region('Forgotten favourites')
+    expect(songs.textContent).toContain(
+      'Songs you played at least 20 times, but not once in the last two years. “Old One” by Sample Trio leads with 41 plays.',
+    )
+    const entries = within(songs).getAllByRole('listitem')
+    expect(entries.map((entry) => entry.textContent)).toEqual([
+      'Old OneSample Trio41 plays, last in March 2020',
+      'Old TwoGuest30 plays, last in December 2019',
+      'Old ThreeGuest20 plays, last in December 2019',
+    ])
+  })
+
+  it('tell of this day in earlier years, the fullest one first', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2022-06-15T12:00:00Z') })
+    try {
+      await show()
+      const today = await region('On this day 2 years ago')
+      expect(today.textContent).toContain(
+        'On June 15, 2020, you played “Song of the day 2020” by Sample Trio 9 times.',
+      )
+      expect(today.textContent).toContain('That day: 12 plays, 36 min. The first was at')
+      const others = within(today).getByRole('list', { name: 'In other years' })
+      expect(
+        within(others)
+          .getAllByRole('listitem')
+          .map((day) => day.textContent),
+      ).toEqual([
+        '2021“Song of the day 2021” by Sample Trio1 play that day',
+        '2019“Song of the day 2019” by Sample Trio3 plays that day',
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('tell of the next day when the page stays open over midnight', async () => {
+    const now = new Date(2022, 5, 15, 23, 59, 30)
+    vi.useFakeTimers({ shouldAdvanceTime: true, now })
+    try {
+      await show()
+      await region('On this day 2 years ago')
+      state.summary = { ...SUMMARY, onThisDay: [day(2019, 1, 1)] }
+      await act(() => vi.advanceTimersByTimeAsync(61_000))
+      expect(await region('On this day 3 years ago')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keep the value of a cell inside the chart', async () => {
+    await show()
+    const artists = await region('From The Placeholders to Guest')
+    const grid = within(artists).getByRole('grid')
+    const box = (left: number, width: number) => ({ left, width, right: left + width }) as DOMRect
+    let cell = box(0, 0)
+    // The label is 200 px wide and ends with its cell.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this === grid) return box(16, 358)
+      return this.dataset.cell ? cell : box(cell.right - 200, 200)
+    })
+    const start = (index: number, at: DOMRect) => {
+      cell = at
+      fireEvent.pointerMove(grid.querySelector(`[data-cell="${index}"]`) as HTMLElement)
+      const label = grid.querySelector<HTMLElement>('td > [aria-hidden]')
+      const shift = /translateX\((.*)px\)/.exec(label?.style.transform ?? '')?.[1]
+      return at.right - 200 + Number(shift)
+    }
+    expect(start(0, box(112, 20))).toBe(22)
+    expect(start(1, box(20, 20))).toBe(16)
+    expect(start(2, box(354, 20))).toBe(174)
+  })
+
+  it('word a day without a favourite, and one with a single play', async () => {
+    state.summary = { ...SUMMARY, onThisDay: [day(2021, 5, 1)] }
+    const view = await show()
+    const among = await region(/On this day/)
+    expect(among.textContent).toContain('by Sample Trio, among others.')
+    expect(within(among).queryByRole('list')).toBeNull()
+    view.unmount()
+    state.summary = { ...SUMMARY, onThisDay: [day(2021, 1, 1)] }
+    await show()
+    expect((await region(/On this day/)).textContent).toContain(
+      'It was your only play that day, at',
+    )
+  })
+
   it('say so when a picked year has too little', async () => {
     state.top = (year) => ok(year ? NOTHING : top())
     await show('/?year=2022')
-    expect(await screen.findByText('There are too few plays in 2022 to show more.')).toBeTruthy()
+    expect(
+      await screen.findByText('There are too few plays in 2022 to say more about that year.'),
+    ).toBeTruthy()
   })
 
   it('ask for nothing without plays, or when none of them counts', async () => {
@@ -287,11 +429,11 @@ describe('the figures of Your listening', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
       this: HTMLElement,
     ) {
-      return Math.floor(Number(this.dataset.hour ?? 0) / 24)
+      return Math.floor(Number(this.dataset.cell ?? 0) / 24)
     })
     await show()
-    const grid = await screen.findByRole('grid')
-    const cell = (hour: number) => grid.querySelector<HTMLElement>(`[data-hour="${hour}"]`)
+    const grid = await screen.findByRole('grid', { name: 'Time by weekday and hour of the day' })
+    const cell = (hour: number) => grid.querySelector<HTMLElement>(`[data-cell="${hour}"]`)
     act(() => cell(7)?.focus())
     fireEvent.keyDown(cell(7) as HTMLElement, { key: 'ArrowDown' })
     expect(document.activeElement).toBe(cell(31))

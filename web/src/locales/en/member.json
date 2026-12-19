@@ -1227,12 +1227,12 @@
       "rule": "A play from Spotify counts from 30 seconds on; your music server decides for itself what it counts. Hours are the time you listened or, where that isn't known, the length of the song.",
       "allYears": "All years",
       "onlyYear": "Only {{year}}",
-      "tooFew": "There are too few plays in {{year}} to show more.",
+      "tooFew": "There are too few plays in {{year}} to say more about that year.",
       "years": {
         "best": "{{year}} was your loudest year",
         "bestSoFar": "{{year}} is your loudest year so far",
         "text": "You listened for {{time}} in {{year}}.",
-        "pick": "Pick a year, and the sections below show only that one.",
+        "pick": "Pick a year to see what you played most in it, and when.",
         "chart": "Hours per year",
         "year": "Year",
         "time": "Time",
@@ -1261,10 +1261,38 @@
         "text": "{{period}}: {{share}} of your time fell in that one hour of the week.",
         "chart": "Time by weekday and hour of the day",
         "cell": "{{day}}, {{hour}}",
-        "cellShare": "{{time}}, {{share}} of your time",
-        "nothing": "Nothing heard",
-        "less": "less",
-        "more": "more"
+        "cellShare": "{{time}}, {{share}} of your time"
+      },
+      "nothing": "Nothing heard",
+      "less": "less",
+      "more": "more",
+      "artistYears": {
+        "title": "Your artists over the years",
+        "fromTo": "From {{first}} to {{last}}",
+        "oneYear": "The artists you spent the most time with. {{artist}} leads with {{time}} in {{year}}.",
+        "twoYears": "The artists you spent the most time with, in the order of their best year with you. For {{artist}} that was {{year}} ({{time}}), for {{laterArtist}} {{laterYear}} ({{laterTime}}).",
+        "chart": "Time by artist and year",
+        "cell": "{{artist}}, {{year}}"
+      },
+      "forgotten": {
+        "title": "Forgotten favourites",
+        "rule": "Songs you played at least 20 times, but not once in the last two years.",
+        "leads": "“{{title}}” by {{artist}} leads with {{plays}}.",
+        "last": "{{plays}}, last in {{month}}"
+      },
+      "day": {
+        "title_one": "On this day a year ago",
+        "title_other": "On this day {{count}} years ago",
+        "often_one": "On {{date}}, you played “{{title}}” by {{artist}} once.",
+        "often_other": "On {{date}}, you played “{{title}}” by {{artist}} {{count}} times.",
+        "among": "On {{date}}, you played “{{title}}” by {{artist}}, among others.",
+        "once": "On {{date}}, you played “{{title}}” by {{artist}}.",
+        "whole": "That day: {{heard}}. The first was at {{from}}, the last at {{to}}.",
+        "heard": "{{plays}}, {{time}}",
+        "at": "It was your only play that day, at {{time}}.",
+        "others": "In other years",
+        "all": "{{plays}} that day",
+        "song": "“{{title}}” by {{artist}}"
       }
     }
   }
