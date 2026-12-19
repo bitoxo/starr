@@ -1,7 +1,8 @@
 //! Importing a member's past plays: `/api/v1/me/plays/import`. They upload
 //! Spotify's extended streaming history, Starr checks it and says what is in
 //! it, and only when they confirm the job `listening.import` writes it into
-//! their history.
+//! their history. The other way, from an account on a music server, starts in
+//! [`super::my_play_servers`]; from then on it is an import like this one.
 //!
 //! Only for the member, like [`super::my_plays`]. Where the import stands is
 //! in the database, so any device sees it. Nothing here logs what a file
@@ -21,9 +22,9 @@ use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use starr_core::jobs::{JobKind, Trigger};
-use starr_core::plays::LeftOut;
+use starr_core::plays::{ImportFailure, LeftOut};
 use starr_db::jobs::NewJob;
-use starr_db::play_imports::{Discarded, ImportState, Offered, PlayImport};
+use starr_db::play_imports::{Discarded, ImportSource, ImportState, Offered, PlayImport};
 use starr_worker::play_uploads::{PlayUploads, Upload};
 use starr_worker::spotify::{self, ReadError};
 use tokio::io::AsyncWriteExt;
@@ -111,14 +112,14 @@ pub enum PlayImportState {
     /// Checked; nothing is imported until the member confirms. Deleted
     /// after a day.
     Checked,
-    /// Confirmed; starts in a moment.
+    /// Confirmed, or asked for from a music server; starts in a moment.
     Waiting,
     /// Being imported; `processed` tells how far.
     Running,
     /// Finished; `result` tells what became of the plays.
     Done,
-    /// It could not be imported. Plays imported until then stay; uploading
-    /// the file again adds none of them twice.
+    /// It could not be imported; `failure` may tell why. Plays imported until
+    /// then stay; importing again adds none of them twice.
     Failed,
 }
 
@@ -132,6 +133,77 @@ impl From<ImportState> for PlayImportState {
             ImportState::Failed => Self::Failed,
         }
     }
+}
+
+/// Where the plays come from.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PlayImportSource {
+    /// An uploaded file.
+    Spotify,
+    /// An account on a music server; `service` names it.
+    MusicServer,
+    /// One this version of Starr does not know.
+    Unknown,
+}
+
+impl From<ImportSource> for PlayImportSource {
+    fn from(source: ImportSource) -> Self {
+        match source {
+            ImportSource::Spotify => Self::Spotify,
+            ImportSource::MusicServer => Self::MusicServer,
+            ImportSource::Unknown => Self::Unknown,
+        }
+    }
+}
+
+/// Why an import from a music server failed. In every case the password is
+/// gone and has to be entered again.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PlayImportFailure {
+    /// The server refused user name or password.
+    WrongLogin,
+    /// The server takes no logins for a moment, after too many from anyone.
+    /// This says nothing about the password: try again in a few minutes.
+    LoginLocked,
+    /// The server did not answer, also not after several tries.
+    Unreachable,
+    /// The server is too old to hand out its history.
+    TooOld,
+    /// The server has no plays of this account: nothing was played with it,
+    /// or the server's history is switched off. It does not tell which.
+    NoPlays,
+    /// Starr was interrupted after it had used the password, needed more
+    /// than an hour, could not begin within an hour, or the admin moved the
+    /// server to another address meanwhile.
+    Interrupted,
+    /// The server did not answer as expected, or its history kept changing
+    /// while it was read.
+    UnexpectedAnswer,
+}
+
+impl From<ImportFailure> for PlayImportFailure {
+    fn from(failure: ImportFailure) -> Self {
+        match failure {
+            ImportFailure::WrongLogin => Self::WrongLogin,
+            ImportFailure::LoginLocked => Self::LoginLocked,
+            ImportFailure::Unreachable => Self::Unreachable,
+            ImportFailure::TooOld => Self::TooOld,
+            ImportFailure::NoPlays => Self::NoPlays,
+            ImportFailure::Interrupted => Self::Interrupted,
+            ImportFailure::UnexpectedAnswer => Self::UnexpectedAnswer,
+        }
+    }
+}
+
+/// The music server an import reads.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayImportService {
+    id: i64,
+    /// As the admin named it.
+    name: String,
 }
 
 /// Entries of the file that are not imported, each counted once.
@@ -159,15 +231,20 @@ impl From<LeftOut> for PlaysLeftOut {
     }
 }
 
-/// What became of the plays. The three add up to all plays in the file.
+/// What became of the plays. The four add up to `plays`.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayImportResult {
     added: u64,
-    /// In the history before, or twice in the file.
+    /// In the history before, or twice in the source.
     already_there: u64,
-    /// No room: a history holds 1,000,000 plays. The oldest are left out.
+    /// No room: a history holds 1,000,000 plays. The oldest are left out;
+    /// from a music server, those it recorded first.
     not_stored: u64,
+    /// Plays from a music server Starr can't read: mostly the song was
+    /// deleted there or the account can't see it any more, rarely it has no
+    /// artist or title or the time is impossible. Always 0 for a file.
+    unreadable: u64,
 }
 
 /// A member's import of past plays.
@@ -177,13 +254,24 @@ pub struct PlayImportInfo {
     /// Names this upload when confirming it.
     id: i64,
     state: PlayImportState,
+    source: PlayImportSource,
+    /// The music server; `null` for a file, or if it was removed from Starr.
+    service: Option<PlayImportService>,
+    /// With `failed`, if there is more to say than that. Always `null` for a
+    /// file.
+    failure: Option<PlayImportFailure>,
+    /// When the file was uploaded, or the password of the music server
+    /// entered.
     uploaded_at: DateTime<Utc>,
     /// When it was done or failed.
     finished_at: Option<DateTime<Utc>>,
-    /// Plays in the file that can be imported, short ones included.
+    /// Plays in the file that can be imported, short ones included. From a
+    /// music server: all it recorded for the account, 0 until Starr has
+    /// logged in.
     plays: u64,
     /// Those of `plays` heard for less than 30 seconds.
     short_plays: u64,
+    /// This and `lastPlayedAt`: from a music server, the period read so far.
     first_played_at: Option<DateTime<Utc>>,
     last_played_at: Option<DateTime<Utc>>,
     left_out: PlaysLeftOut,
@@ -194,11 +282,22 @@ pub struct PlayImportInfo {
     result: Option<PlayImportResult>,
 }
 
-impl From<PlayImport> for PlayImportInfo {
-    fn from(import: PlayImport) -> Self {
-        Self {
+impl PlayImportInfo {
+    /// `import`, with the name of its music server.
+    pub(super) async fn of(state: &AppState, import: PlayImport) -> Result<Self, ApiError> {
+        let service = match import.service_id {
+            Some(id) => state.db.get_service(id).await?,
+            None => None,
+        };
+        Ok(Self {
             id: import.id,
             state: import.state.into(),
+            source: import.source.into(),
+            service: service.map(|service| PlayImportService {
+                id: service.id,
+                name: service.name,
+            }),
+            failure: import.failure.map(Into::into),
             uploaded_at: import.created_at,
             finished_at: import.finished_at,
             plays: import.summary.plays,
@@ -211,8 +310,9 @@ impl From<PlayImport> for PlayImportInfo {
                 added: import.added,
                 already_there: import.already_there(),
                 not_stored: import.not_stored,
+                unreadable: import.unreadable,
             }),
-        }
+        })
     }
 }
 
@@ -238,7 +338,8 @@ pub struct ConfirmPlayImport {
 }
 
 /// The logged-in member's import of past plays: an upload waiting for their
-/// confirmation, one being imported, or the result of the last one. Cheap
+/// confirmation, one being imported, or the result of the last one, be it
+/// from a file or from a music server. Cheap
 /// enough to ask every second or two while it runs.
 #[utoipa::path(get, path = "/api/v1/me/plays/import", tag = "me",
     responses(
@@ -250,10 +351,11 @@ pub async fn get_play_import(
     MemberSession(session): MemberSession,
     State(state): State<AppState>,
 ) -> Result<Json<MyPlayImport>, ApiError> {
-    let import = state.db.play_import(session.subject.id).await?;
-    Ok(Json(MyPlayImport {
-        import: import.map(Into::into),
-    }))
+    let import = match state.db.play_import(session.subject.id).await? {
+        Some(import) => Some(PlayImportInfo::of(&state, import).await?),
+        None => None,
+    };
+    Ok(Json(MyPlayImport { import }))
 }
 
 /// Upload Spotify's extended streaming history and have it checked. The
@@ -327,7 +429,8 @@ pub async fn upload_play_import(
                 if let Some(file) = replaced {
                     imports.uploads.delete(&file);
                 }
-                Ok((StatusCode::CREATED, Json((*import).into())))
+                let info = PlayImportInfo::of(&state, *import).await?;
+                Ok((StatusCode::CREATED, Json(info)))
             }
             Offered::UnderWay => Err(UNDER_WAY),
             Offered::MemberInactive => Err(ApiError::Unauthenticated),
@@ -365,7 +468,8 @@ pub async fn confirm_play_import(
         if import.state == ImportState::Waiting {
             enqueue(&state).await?;
         }
-        Ok((StatusCode::ACCEPTED, Json(import.into())))
+        let info = PlayImportInfo::of(&state, import).await?;
+        Ok((StatusCode::ACCEPTED, Json(info)))
     })
     .await?
 }
@@ -407,7 +511,7 @@ pub(super) fn delete_upload(state: &AppState, file: Option<String>) {
     }
 }
 
-async fn enqueue(state: &AppState) -> Result<(), ApiError> {
+pub(super) async fn enqueue(state: &AppState) -> Result<(), ApiError> {
     let kind = JobKind::ListeningImport;
     let now = Utc::now();
     state

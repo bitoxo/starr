@@ -1,0 +1,350 @@
+[
+    {
+        "playCount": 2,
+        "playDate": "2026-09-21T14:28:20Z",
+        "bookmarkPosition": 0,
+        "imageAbsent": true,
+        "id": "10neHbO1JcBsDrUYzVbitk",
+        "libraryId": 1,
+        "libraryPath": "/music",
+        "libraryName": "Music Library",
+        "folderId": "5Cuewd6GsofhRDoziQV8Xw",
+        "path": "Lorem/2.flac",
+        "title": "Blank Two",
+        "album": "Lorem",
+        "artistId": "1RXt30TMcDkunaN2ja1dxo",
+        "artist": "The Placeholders feat. Sample Trio",
+        "albumArtistId": "1RXt30TMcDkunaN2ja1dxo",
+        "albumArtist": "The Placeholders",
+        "albumId": "2AZPCBTRDcCtFqlMiiotXS",
+        "hasCoverArt": false,
+        "trackNumber": 2,
+        "discNumber": 0,
+        "year": 0,
+        "originalYear": 0,
+        "releaseYear": 0,
+        "size": 645452,
+        "suffix": "flac",
+        "duration": 41.23,
+        "bitRate": 124,
+        "sampleRate": 44100,
+        "bitDepth": 16,
+        "channels": 1,
+        "codec": "",
+        "genre": "",
+        "orderTitle": "blank two",
+        "orderAlbumName": "lorem",
+        "orderArtistName": "placeholders",
+        "orderAlbumArtistName": "placeholders",
+        "compilation": false,
+        "lyrics": "[]",
+        "explicitStatus": "",
+        "rgAlbumGain": null,
+        "rgAlbumPeak": null,
+        "rgTrackGain": null,
+        "rgTrackPeak": null,
+        "participants": {
+            "albumartist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                },
+                {
+                    "id": "3qmBMomRYUyZ74Eqsr6xXR",
+                    "name": "Sample Trio",
+                    "missing": false
+                }
+            ],
+            "artist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                },
+                {
+                    "id": "3qmBMomRYUyZ74Eqsr6xXR",
+                    "name": "Sample Trio",
+                    "missing": false
+                }
+            ]
+        },
+        "missing": false,
+        "birthTime": "2026-12-19T11:11:05.316274691Z",
+        "createdAt": "2026-12-19T11:11:09.353183378Z",
+        "updatedAt": "2026-12-19T11:11:05.361964881Z",
+        "addedAt": "2026-12-19T11:11:09.353183378Z"
+    },
+    {
+        "playCount": 2,
+        "playDate": "2026-09-21T14:26:40Z",
+        "bookmarkPosition": 0,
+        "imageAbsent": true,
+        "id": "2WgZMZoYjXVCX8bo7vWCGr",
+        "libraryId": 1,
+        "libraryPath": "/music",
+        "libraryName": "Music Library",
+        "folderId": "5Cuewd6GsofhRDoziQV8Xw",
+        "path": "Lorem/3.flac",
+        "title": "Blank Three",
+        "album": "Lorem",
+        "artistId": "1RXt30TMcDkunaN2ja1dxo",
+        "artist": "The Placeholders feat. Sample Trio",
+        "albumArtistId": "1RXt30TMcDkunaN2ja1dxo",
+        "albumArtist": "The Placeholders",
+        "albumId": "2AZPCBTRDcCtFqlMiiotXS",
+        "hasCoverArt": false,
+        "trackNumber": 3,
+        "discNumber": 0,
+        "year": 0,
+        "originalYear": 0,
+        "releaseYear": 0,
+        "size": 669940,
+        "suffix": "flac",
+        "duration": 42.78,
+        "bitRate": 124,
+        "sampleRate": 44100,
+        "bitDepth": 16,
+        "channels": 1,
+        "codec": "",
+        "genre": "",
+        "orderTitle": "blank three",
+        "orderAlbumName": "lorem",
+        "orderArtistName": "placeholders",
+        "orderAlbumArtistName": "placeholders",
+        "compilation": false,
+        "lyrics": "[]",
+        "explicitStatus": "",
+        "rgAlbumGain": null,
+        "rgAlbumPeak": null,
+        "rgTrackGain": null,
+        "rgTrackPeak": null,
+        "participants": {
+            "albumartist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                }
+            ],
+            "artist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                },
+                {
+                    "id": "3qmBMomRYUyZ74Eqsr6xXR",
+                    "name": "Sample Trio",
+                    "missing": false
+                }
+            ]
+        },
+        "missing": false,
+        "birthTime": "2026-12-19T11:11:05.392525591Z",
+        "createdAt": "2026-12-19T11:11:09.353668294Z",
+        "updatedAt": "2026-12-19T11:11:05.441283786Z",
+        "addedAt": "2026-12-19T11:11:09.353668294Z"
+    },
+    {
+        "playCount": 2,
+        "playDate": "2026-09-21T14:23:20Z",
+        "bookmarkPosition": 0,
+        "imageAbsent": true,
+        "id": "4KXbvOWuXc0xd2H9A5TO6c",
+        "libraryId": 1,
+        "libraryPath": "/music",
+        "libraryName": "Music Library",
+        "folderId": "6cQSkzTNudqa78d9x1Gq5v",
+        "path": "loose/bare.flac",
+        "title": "bare",
+        "album": "[Unknown Album]",
+        "artistId": "6QiT23Pg8GAJHZop58uMKH",
+        "artist": "[Unknown Artist]",
+        "albumArtistId": "6QiT23Pg8GAJHZop58uMKH",
+        "albumArtist": "[Unknown Artist]",
+        "albumId": "0jBSTGH5lq19cojtLm05ml",
+        "hasCoverArt": false,
+        "trackNumber": 0,
+        "discNumber": 0,
+        "year": 0,
+        "originalYear": 0,
+        "releaseYear": 0,
+        "size": 677619,
+        "suffix": "flac",
+        "duration": 43,
+        "bitRate": 125,
+        "sampleRate": 44100,
+        "bitDepth": 16,
+        "channels": 1,
+        "codec": "",
+        "genre": "",
+        "orderTitle": "bare",
+        "orderAlbumName": "[unknown album]",
+        "orderArtistName": "[unknown artist]",
+        "orderAlbumArtistName": "[unknown artist]",
+        "compilation": false,
+        "lyrics": "[]",
+        "explicitStatus": "",
+        "rgAlbumGain": null,
+        "rgAlbumPeak": null,
+        "rgTrackGain": null,
+        "rgTrackPeak": null,
+        "participants": {
+            "albumartist": [
+                {
+                    "id": "6QiT23Pg8GAJHZop58uMKH",
+                    "name": "[Unknown Artist]",
+                    "missing": false
+                }
+            ],
+            "artist": [
+                {
+                    "id": "6QiT23Pg8GAJHZop58uMKH",
+                    "name": "[Unknown Artist]",
+                    "missing": false
+                }
+            ]
+        },
+        "missing": false,
+        "birthTime": "2026-12-19T11:11:05.473748499Z",
+        "createdAt": "2026-12-19T11:11:09.349316294Z",
+        "updatedAt": "2026-12-19T11:11:05.521175608Z",
+        "addedAt": "2026-12-19T11:11:09.349316294Z"
+    },
+    {
+        "playCount": 2,
+        "playDate": "2026-09-21T14:30:00Z",
+        "bookmarkPosition": 0,
+        "imageAbsent": true,
+        "id": "4m7Pm82HhFFafWlbz5MxqY",
+        "libraryId": 1,
+        "libraryPath": "/music",
+        "libraryName": "Music Library",
+        "folderId": "6cQSkzTNudqa78d9x1Gq5v",
+        "path": "loose/noalbum.flac",
+        "title": "  Spaced  Title ",
+        "album": "[Unknown Album]",
+        "artistId": "1jxyK6eU3CIOk0OumSDFdB",
+        "artist": "Dummy & Co",
+        "albumArtistId": "1jxyK6eU3CIOk0OumSDFdB",
+        "albumArtist": "Dummy & Co",
+        "albumId": "0D7yKyGOwpoHAWrcVwaAeh",
+        "hasCoverArt": false,
+        "trackNumber": 0,
+        "discNumber": 0,
+        "year": 0,
+        "originalYear": 0,
+        "releaseYear": 0,
+        "size": 706195,
+        "suffix": "flac",
+        "duration": 45,
+        "bitRate": 124,
+        "sampleRate": 44100,
+        "bitDepth": 16,
+        "channels": 1,
+        "codec": "",
+        "genre": "",
+        "orderTitle": "spaced  title",
+        "orderAlbumName": "[unknown album]",
+        "orderArtistName": "dummy & co",
+        "orderAlbumArtistName": "dummy & co",
+        "compilation": false,
+        "lyrics": "[]",
+        "explicitStatus": "",
+        "rgAlbumGain": null,
+        "rgAlbumPeak": null,
+        "rgTrackGain": null,
+        "rgTrackPeak": null,
+        "participants": {
+            "albumartist": [
+                {
+                    "id": "1jxyK6eU3CIOk0OumSDFdB",
+                    "name": "Dummy & Co",
+                    "missing": false
+                }
+            ],
+            "artist": [
+                {
+                    "id": "1jxyK6eU3CIOk0OumSDFdB",
+                    "name": "Dummy & Co",
+                    "missing": false
+                }
+            ]
+        },
+        "missing": false,
+        "birthTime": "2026-12-19T11:11:05.552289486Z",
+        "createdAt": "2026-12-19T11:11:09.348483211Z",
+        "updatedAt": "2026-12-19T11:11:05.60306485Z",
+        "addedAt": "2026-12-19T11:11:09.348483211Z"
+    },
+    {
+        "playCount": 2,
+        "playDate": "2026-09-21T14:25:00Z",
+        "bookmarkPosition": 0,
+        "imageAbsent": true,
+        "id": "6H4t8E8lyaONqsHghukdFP",
+        "libraryId": 1,
+        "libraryPath": "/music",
+        "libraryName": "Music Library",
+        "folderId": "5Cuewd6GsofhRDoziQV8Xw",
+        "path": "Lorem/1.flac",
+        "title": "Blank One",
+        "album": "Lorem",
+        "artistId": "1RXt30TMcDkunaN2ja1dxo",
+        "artist": "The Placeholders",
+        "albumArtistId": "1RXt30TMcDkunaN2ja1dxo",
+        "albumArtist": "The Placeholders",
+        "albumId": "5WtvCE46CvluXFIFDMD9BA",
+        "hasCoverArt": false,
+        "trackNumber": 1,
+        "discNumber": 0,
+        "year": 0,
+        "originalYear": 0,
+        "releaseYear": 0,
+        "size": 617191,
+        "suffix": "flac",
+        "duration": 40.5,
+        "bitRate": 120,
+        "sampleRate": 44100,
+        "bitDepth": 16,
+        "channels": 1,
+        "codec": "",
+        "genre": "",
+        "orderTitle": "blank one",
+        "orderAlbumName": "lorem",
+        "orderArtistName": "placeholders",
+        "orderAlbumArtistName": "placeholders",
+        "compilation": false,
+        "lyrics": "[]",
+        "explicitStatus": "",
+        "mbzRecordingID": "00000000-0000-4000-8000-000000000011",
+        "mbzAlbumId": "00000000-0000-4000-8000-000000000021",
+        "mbzReleaseGroupId": "00000000-0000-4000-8000-000000000031",
+        "rgAlbumGain": null,
+        "rgAlbumPeak": null,
+        "rgTrackGain": null,
+        "rgTrackPeak": null,
+        "participants": {
+            "albumartist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                }
+            ],
+            "artist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                }
+            ]
+        },
+        "missing": false,
+        "birthTime": "2026-12-19T11:11:05.239634623Z",
+        "createdAt": "2026-12-19T11:11:09.352693378Z",
+        "updatedAt": "2026-12-19T11:11:05.285381022Z",
+        "addedAt": "2026-12-19T11:11:09.352693378Z"
+    }
+]

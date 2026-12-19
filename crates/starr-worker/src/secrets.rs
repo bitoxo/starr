@@ -7,10 +7,13 @@
 use std::path::Path;
 
 use secrecy::{ExposeSecret, SecretString};
+use starr_adapter_kit::LoginCredential;
 use starr_core::adapters::SecretClass;
+use starr_db::play_imports::SealedLogin;
 use starr_db::services::StoredCredential;
 use starr_db::{Database, DbError};
 use starr_secrets::{CatalogTokenSealer, KeyOrigin, SecretKey, SecretsError, ServiceCredentials};
+use url::Url;
 
 use crate::adapters;
 use crate::catalog::CATALOG_RECIPIENT_META_KEY;
@@ -224,6 +227,54 @@ impl CredentialKey {
         }
         Some(SecretString::from(password.to_owned()))
     }
+
+    /// Open the login member `member_id` entered to import their plays from
+    /// service `service_id` at `base_url`. `None` if it was sealed for another
+    /// key, member, service or server address, or does not open. Crate-private, like
+    /// [`CredentialKey::open`].
+    pub(crate) fn open_play_login(
+        &self,
+        member_id: i64,
+        service_id: i64,
+        base_url: &Url,
+        login: &SealedLogin,
+    ) -> Option<LoginCredential> {
+        let plain = self.0.open_stored(&login.recipient, &login.sealed).ok()?;
+        let (context, login) = plain.expose_secret().split_once('\n')?;
+        if context != play_login_context(member_id, service_id, base_url) {
+            return None;
+        }
+        LoginCredential::decode(&SecretString::from(login.to_owned())).ok()
+    }
+}
+
+fn play_login_context(member_id: i64, service_id: i64, base_url: &Url) -> String {
+    let origin = base_url.origin().ascii_serialization();
+    format!("member:{member_id}:plays:{service_id}:{origin}")
+}
+
+/// Seal the login of member `member_id`'s account on service `service_id`
+/// to the worker (web side), for one import of its plays. Bound to both,
+/// like a password handoff, and to the origin of `base_url`: a service moved
+/// to another host meanwhile does not get the password.
+pub fn seal_play_login(
+    sealer: &CredentialSealer,
+    member_id: i64,
+    service_id: i64,
+    base_url: &Url,
+    username: &str,
+    password: &SecretString,
+) -> Result<SealedLogin, SecretsError> {
+    let plain = SecretString::from(format!(
+        "{}\n{}",
+        play_login_context(member_id, service_id, base_url),
+        LoginCredential::encode(username, password).expose_secret()
+    ));
+    let (recipient, ciphertext) = sealer.seal(&plain)?.into_parts();
+    Ok(SealedLogin {
+        recipient,
+        sealed: ciphertext,
+    })
 }
 
 /// The context a handoff is bound to ("member id and password generation
@@ -275,6 +326,29 @@ mod handoff_tests {
         assert!(
             !ciphertext.windows(8).any(|w| w == b"line one"),
             "sealed, not plain"
+        );
+    }
+
+    #[test]
+    fn a_play_login_opens_only_for_its_member_and_service() {
+        let key = CredentialKey::ephemeral();
+        let sealer = CredentialSealer::parse(key.recipient()).unwrap();
+        let password = SecretString::from("line one\nline \"two\" ✓".to_owned());
+        let url = Url::parse("http://music.invalid:4533/nd").unwrap();
+        let login = seal_play_login(&sealer, 7, 3, &url, "mia", &password).unwrap();
+        let opened = key.open_play_login(7, 3, &url, &login).unwrap();
+        assert_eq!(opened.username, "mia");
+        assert_eq!(opened.password.expose_secret(), password.expose_secret());
+        assert!(key.open_play_login(8, 3, &url, &login).is_none());
+        assert!(key.open_play_login(7, 4, &url, &login).is_none());
+        let moved = Url::parse("http://other.invalid:4533/nd").unwrap();
+        assert!(key.open_play_login(7, 3, &moved, &login).is_none());
+        let other = CredentialKey::ephemeral();
+        assert!(other.open_play_login(7, 3, &url, &login).is_none());
+        // Nor does one kind pass for the other.
+        assert!(
+            key.open_handoff(7, 3, &login.recipient, &login.sealed)
+                .is_none()
         );
     }
 }

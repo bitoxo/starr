@@ -215,7 +215,7 @@ Then use `image: starr:0.12.0`. Expect a few minutes and several GB of build cac
 | Whisparr | private category requests | 3.1.0.2088 (v3) |
 | Jellyfin | availability, "Open in", accounts | 10.11 |
 | Emby | availability, "Open in", accounts | 4.10 |
-| Navidrome | availability, "Open in", accounts | 0.58 |
+| Navidrome | availability, "Open in", accounts; importing a member's past plays (from 0.64) | 0.58 |
 | Audiobookshelf | podcast requests, podcast and audiobook libraries, accounts | 2.26 |
 | TMDB, MusicBrainz, StashDB, Apple Podcasts directory | catalogs | |
 | Deezer (public API, no account) | optional second music catalog on top of MusicBrainz, which music always needs (you set which catalog comes first; Deezer can also be the only catalog while MusicBrainz stays connected under Services): artists, albums and covers shown live, never stored; a "Charts" lane on Discover; a result MusicBrainz knows (by its Deezer link or barcode) opens as the MusicBrainz page and can be requested; private, non-commercial use under [Deezer's terms](https://developers.deezer.com/termsofuse) | |

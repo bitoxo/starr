@@ -1560,7 +1560,8 @@ export interface paths {
     }
     /**
      * The logged-in member's import of past plays: an upload waiting for their
-     *     confirmation, one being imported, or the result of the last one. Cheap
+     *     confirmation, one being imported, or the result of the last one, be it
+     *     from a file or from a music server. Cheap
      *     enough to ask every second or two while it runs.
      */
     get: operations['get_play_import']
@@ -1599,6 +1600,34 @@ export interface paths {
      *     again changes nothing and answers with how far it is.
      */
     post: operations['confirm_play_import']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/plays/import/servers': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The music servers the member can import recorded plays from with the
+     *     password of their account there. Empty if there is none.
+     */
+    get: operations['list_play_servers']
+    put?: never
+    /**
+     * Import all plays the music server recorded for an account, in the
+     *     background. There is nothing to confirm: entering the password starts
+     *     it. Whether the login works, how far it is and what came of it is in
+     *     `GET /api/v1/me/plays/import`.
+     * @description It replaces an upload that waits for confirmation, and the result of an
+     *     earlier import. For a second account, do it again once the first is done.
+     */
+    post: operations['import_from_server']
     delete?: never
     options?: never
     head?: never
@@ -5445,14 +5474,31 @@ export interface components {
       /** @description `create`: the name the account gets. */
       username?: string | null
     }
+    /**
+     * @description Why an import from a music server failed. In every case the password is
+     *     gone and has to be entered again.
+     * @enum {string}
+     */
+    PlayImportFailure:
+      | 'wrongLogin'
+      | 'loginLocked'
+      | 'unreachable'
+      | 'tooOld'
+      | 'noPlays'
+      | 'interrupted'
+      | 'unexpectedAnswer'
     /** @description A member's import of past plays. */
     PlayImportInfo: {
+      failure?: components['schemas']['PlayImportFailure'] | null
       /**
        * Format: date-time
        * @description When it was done or failed.
        */
       finishedAt?: string | null
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description This and `lastPlayedAt`: from a music server, the period read so far.
+       */
       firstPlayedAt?: string | null
       /**
        * Format: int64
@@ -5464,7 +5510,9 @@ export interface components {
       leftOut: components['schemas']['PlaysLeftOut']
       /**
        * Format: int64
-       * @description Plays in the file that can be imported, short ones included.
+       * @description Plays in the file that can be imported, short ones included. From a
+       *     music server: all it recorded for the account, 0 until Starr has
+       *     logged in.
        */
       plays: number
       /**
@@ -5474,35 +5522,91 @@ export interface components {
        */
       processed: number
       result?: components['schemas']['PlayImportResult'] | null
+      service?: components['schemas']['PlayImportService'] | null
       /**
        * Format: int64
        * @description Those of `plays` heard for less than 30 seconds.
        */
       shortPlays: number
+      source: components['schemas']['PlayImportSource']
       state: components['schemas']['PlayImportState']
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description When the file was uploaded, or the password of the music server
+       *     entered.
+       */
       uploadedAt: string
     }
-    /** @description What became of the plays. The three add up to all plays in the file. */
+    /** @description What became of the plays. The four add up to `plays`. */
     PlayImportResult: {
       /** Format: int64 */
       added: number
       /**
        * Format: int64
-       * @description In the history before, or twice in the file.
+       * @description In the history before, or twice in the source.
        */
       alreadyThere: number
       /**
        * Format: int64
-       * @description No room: a history holds 1,000,000 plays. The oldest are left out.
+       * @description No room: a history holds 1,000,000 plays. The oldest are left out;
+       *     from a music server, those it recorded first.
        */
       notStored: number
+      /**
+       * Format: int64
+       * @description Plays from a music server Starr can't read: mostly the song was
+       *     deleted there or the account can't see it any more, rarely it has no
+       *     artist or title or the time is impossible. Always 0 for a file.
+       */
+      unreadable: number
     }
+    /** @description The music server an import reads. */
+    PlayImportService: {
+      /** Format: int64 */
+      id: number
+      /** @description As the admin named it. */
+      name: string
+    }
+    /**
+     * @description Where the plays come from.
+     * @enum {string}
+     */
+    PlayImportSource: 'spotify' | 'musicServer' | 'unknown'
     /**
      * @description Where an import stands.
      * @enum {string}
      */
     PlayImportState: 'checked' | 'waiting' | 'running' | 'done' | 'failed'
+    /** @description A music server whose recorded plays a member can import. */
+    PlayServer: {
+      /** Format: int64 */
+      id: number
+      /** @description As the admin named it. */
+      name: string
+      /**
+       * @description The server has to be updated before it can hand out its plays; an
+       *     import from it is refused.
+       */
+      tooOld: boolean
+    }
+    /** @description The login of an account on a music server. */
+    PlayServerLogin: {
+      /** Format: password */
+      password: string
+      /**
+       * Format: int64
+       * @description The `id` of one of the member's servers.
+       */
+      serviceId: number
+      /**
+       * @description User name of the account there, whatever the member is called in
+       *     Starr.
+       */
+      username: string
+    }
+    PlayServers: {
+      servers: components['schemas']['PlayServer'][]
+    }
     /** @description What to enter in the music server. The token is shown only here. */
     PlayTokenCreated: {
       /** @description Absolute when `STARR_PUBLIC_URL` is set, otherwise a path. */
@@ -11903,6 +12007,129 @@ export interface operations {
       }
       /** @description `plays.import_not_found` (discarded, expired after a day, or replaced by another upload) */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  list_play_servers: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlayServers']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  import_from_server: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlayServerLogin']
+      }
+    }
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlayImportInfo']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.not_found` (none of the member's servers) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.import_under_way` (one is waiting or running, from whatever source), `plays.import_server_too_old` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.import_login_incomplete` (user name or password is missing, empty or over 1,024 characters) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.import_too_many_logins` (5 an hour per member, 20 for all members; `Retry-After` in seconds) */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.secrets_unavailable` (the worker is not running yet) */
+      503: {
         headers: {
           [name: string]: unknown
         }

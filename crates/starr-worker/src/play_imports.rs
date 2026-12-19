@@ -1,5 +1,6 @@
-//! `listening.import`: writes the past plays members uploaded and confirmed
-//! into their private history.
+//! `listening.import`: writes members' past plays into their private
+//! history, from uploads they confirmed and from music servers they entered
+//! their password for (`server_plays.rs`).
 //!
 //! A file is read on a blocking thread and written in batches, with pauses
 //! in which other writers get the database. Nothing here names a song, an
@@ -12,8 +13,10 @@ use std::io::ErrorKind;
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
-use starr_core::jobs::{Expectation, Report};
-use starr_db::play_imports::{PastPlay, PlayImport};
+use starr_core::jobs::{Expectation, JobKind, Report, Trigger};
+use starr_core::plays::ImportFailure;
+use starr_db::jobs::NewJob;
+use starr_db::play_imports::{ImportSource, PastPlay, PlayImport};
 use starr_db::plays::{Play, Song, WRITE_PAUSE};
 use starr_db::{Database, DbError};
 use tokio::sync::mpsc;
@@ -21,8 +24,10 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::play_uploads::PlayUploads;
+use crate::secrets::CredentialKey;
+pub(crate) use crate::server_plays::PlayLogins;
 use crate::spotify::{self, ReadError, SpotifyPlay};
-use crate::{JobContext, JobError};
+use crate::{JobContext, JobError, server_plays};
 
 /// Plays written in one transaction. Other writers wait for it, 5 s at most.
 const BATCH: usize = 5_000;
@@ -39,15 +44,17 @@ const UNCONFIRMED_KEPT: TimeDelta = TimeDelta::days(1);
 /// checked.
 const ORPHANS_KEPT: Duration = Duration::from_hours(1);
 
-/// Import every confirmed upload, one after the other.
+/// Import everything that waits for it, one after the other. After one from
+/// a music server the rest is left to another run: foreign servers can be
+/// slow, and other jobs get their turn in between.
 pub(crate) async fn run(
     ctx: &JobContext,
     uploads: Option<&PlayUploads>,
+    key: &CredentialKey,
+    logins: &PlayLogins,
 ) -> Result<Report, JobError> {
-    let uploads =
-        uploads.ok_or_else(|| JobError::Failed("no directory for uploads is set".to_owned()))?;
     let (mut done, mut failed, mut ended) = (0, 0, 0);
-    let (mut added, mut already_there, mut not_stored) = (0, 0, 0);
+    let (mut added, mut already_there, mut not_stored, mut unreadable) = (0, 0, 0, 0);
     loop {
         if ctx.cancel.is_cancelled() {
             return Err(JobError::Cancelled);
@@ -57,9 +64,19 @@ pub(crate) async fn run(
         };
         let outcome = if import.attempts > MAX_ATTEMPTS {
             tracing::error!(import = import.id, "import of past plays given up");
-            Outcome::Failed
+            Outcome::Failed(None)
         } else {
-            let outcome = import_file(&ctx.db, uploads, &import, &ctx.cancel).await;
+            let outcome = match import.source {
+                ImportSource::MusicServer => {
+                    server_plays::import(&ctx.db, key, logins, &import, &ctx.cancel).await
+                }
+                ImportSource::Spotify | ImportSource::Unknown => match uploads {
+                    Some(uploads) => import_file(&ctx.db, uploads, &import, &ctx.cancel).await,
+                    None => Err(JobError::Failed(
+                        "no directory for uploads is set".to_owned(),
+                    )),
+                },
+            };
             if matches!(outcome, Err(JobError::Cancelled)) {
                 // Stopping Starr is not the import's fault.
                 if let Err(err) = ctx.db.return_play_import_attempt(import.id).await {
@@ -71,17 +88,17 @@ pub(crate) async fn run(
         let finished = match outcome {
             Outcome::Imported => {
                 ctx.db
-                    .finish_play_import(import.id, true, Utc::now())
+                    .finish_play_import(import.id, Ok(()), Utc::now())
                     .await?
             }
-            Outcome::Failed => {
+            Outcome::Failed(why) => {
                 ctx.db
-                    .finish_play_import(import.id, false, Utc::now())
+                    .finish_play_import(import.id, Err(why), Utc::now())
                     .await?
             }
             Outcome::Ended => None,
         };
-        if let Some(file) = &import.file {
+        if let (Some(uploads), Some(file)) = (uploads, &import.file) {
             uploads.delete(file);
         }
         match finished {
@@ -90,13 +107,20 @@ pub(crate) async fn run(
                 added += import.added;
                 already_there += import.already_there();
                 not_stored += import.not_stored;
+                unreadable += import.unreadable;
             }
             Some(_) => failed += 1,
             None => ended += 1,
         }
+        if import.source == ImportSource::MusicServer {
+            if ctx.db.has_play_imports_under_way().await? {
+                run_again(&ctx.db).await?;
+            }
+            break;
+        }
     }
     let expectation = if failed > 0 {
-        Expectation::Unmet("some uploads could not be imported".to_owned())
+        Expectation::Unmet("some histories could not be imported".to_owned())
     } else {
         Expectation::NotApplicable
     };
@@ -104,15 +128,33 @@ pub(crate) async fn run(
         Report::new(done + failed + ended, done, failed, ended, expectation)?
             .with_counter("plays_added", added)
             .with_counter("plays_already_there", already_there)
-            .with_counter("plays_without_room", not_stored),
+            .with_counter("plays_without_room", not_stored)
+            .with_counter("plays_unreadable", unreadable),
     )
 }
 
+/// Queue the job once more, behind what is due already. Without a unique
+/// key, which this run still holds.
+async fn run_again(db: &Database) -> Result<(), JobError> {
+    let (kind, now) = (JobKind::ListeningImport, Utc::now());
+    let job = NewJob {
+        kind: kind.name(),
+        payload: "{}",
+        unique_key: None,
+        trigger: Trigger::Schedule,
+        run_after: now,
+        max_attempts: kind.spec().max_attempts,
+    };
+    db.enqueue_job(&job, now).await?;
+    Ok(())
+}
+
 #[derive(Debug, Clone, Copy)]
-enum Outcome {
+pub(crate) enum Outcome {
     Imported,
-    /// The file cannot be imported; trying again would not help.
-    Failed,
+    /// It cannot be imported, and trying again by itself would not help; why,
+    /// if the member can be told more than that.
+    Failed(Option<ImportFailure>),
     /// The import was ended meanwhile, with the member's plays or account.
     Ended,
 }
@@ -134,14 +176,14 @@ async fn import_file(
         }
     };
     let Some(file) = open()? else {
-        return Ok(Outcome::Failed);
+        return Ok(Outcome::Failed(None));
     };
     // Only when the history would overflow: find out first which plays are
     // the newest that fit.
     let room = db.play_room(import.member_id).await?;
     let from = if import.summary.plays > room {
         let Some(first_pass) = open()? else {
-            return Ok(Outcome::Failed);
+            return Ok(Outcome::Failed(None));
         };
         match newest_that_fit(db, first_pass, import, room, cancel).await? {
             Ok(from) => from,
@@ -248,7 +290,7 @@ impl Batches {
             }
             Ok(Err(err)) => {
                 tracing::error!(import = import.id, error = %err, "an upload that was checked cannot be imported");
-                Ok(Err(Outcome::Failed))
+                Ok(Err(Outcome::Failed(None)))
             }
             // Its message could quote the file.
             Err(_) => Err(JobError::Failed("reading an upload panicked".to_owned())),

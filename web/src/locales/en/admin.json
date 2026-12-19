@@ -253,7 +253,8 @@
       "metadata": "metadata",
       "requests": "requests",
       "accounts": "accounts",
-      "libraries": "libraries"
+      "libraries": "libraries",
+      "play_history": "play history"
     },
     "confirmAddress": {
       "lead": "{{name}} is the source of categories with settings picked from it. With the new URL:",

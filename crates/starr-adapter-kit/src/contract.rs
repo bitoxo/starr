@@ -15,6 +15,7 @@ pub mod audiobookshelf;
 pub mod library;
 pub mod media_server;
 pub mod navidrome;
+pub mod navidrome_plays;
 pub mod source;
 
 use std::time::Duration;

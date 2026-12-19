@@ -15,7 +15,8 @@
 #    (unreachable) as the podcasts catalog with a country, an Audiobookshelf
 #    (unreachable) as the podcasts source and, written straight into the
 #    database after the current build stopped, that source's library and
-#    folder, adult scene requests (one waiting, one approved with its
+#    folder, a waiting import of the member's past plays from the Navidrome,
+#    adult scene requests (one waiting, one approved with its
 #    acquisition) and a podcast keyed by its iTunes id and feed hash with the
 #    member's available request for it (neutral placeholders only).
 # 2. Starts the previous release image on that data dir.
@@ -402,9 +403,24 @@ cur.executemany(
     [("album", 1000001, "00000000-0000-4000-8000-0000000000d1", "url", at, None),
      ("artist", 1000002, None, "credit", at, "2026-11-15T11:00:00.000Z")],
 )
+# A waiting import of the member's past plays from the Navidrome, with its
+# login (no real one, it opens with no key).
+cur.execute(
+    "INSERT INTO play_import (member_id, source, service_instance_id, state, created_at, plays,"
+    " short_plays, private_session, not_music, incomplete, not_heard)"
+    " SELECT ?, 3, id, 'waiting', ?, 0, 0, 0, 0, 0, 0 FROM service_instance"
+    " WHERE adapter_type = 'navidrome'",
+    (member_id, at),
+)
+assert cur.rowcount == 1, "no Navidrome"
+cur.execute(
+    "INSERT INTO play_import_login (import_id, recipient, sealed, expires_at)"
+    " VALUES (?, 'placeholder', x'00', '2026-11-02T11:00:00.000Z')",
+    (cur.lastrowid,),
+)
 con.commit()
 con.close()
-print("two adult scene requests, a podcast with its request, the podcast source's library and two Deezer mappings added")
+print("two adult scene requests, a podcast with its request, the podcast source's library, two Deezer mappings and a waiting import of past plays added")
 PY
 
 # --- 2. previous release on the migrated database --------------------------

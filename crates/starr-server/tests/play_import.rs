@@ -193,7 +193,7 @@ async fn a_member_uploads_sees_what_is_in_it_confirms_and_reads_the_result() {
         json!({
             "id": id,
             "state": "checked",
-            "uploadedAt": "2026-11-01T12:00:00Z",
+            "source": "spotify", "service": null, "failure": null, "uploadedAt": "2026-11-01T12:00:00Z",
             "finishedAt": null,
             "plays": 3,
             "shortPlays": 0,
@@ -228,7 +228,7 @@ async fn a_member_uploads_sees_what_is_in_it_confirms_and_reads_the_result() {
     assert_eq!(done["processed"], 3);
     assert_eq!(
         done["result"],
-        json!({ "added": 3, "alreadyThere": 0, "notStored": 0 })
+        json!({ "added": 3, "alreadyThere": 0, "notStored": 0, "unreadable": 0 })
     );
     let plays = w.plays(&w.mia).await;
     assert_eq!(plays["plays"], 3);
@@ -241,7 +241,7 @@ async fn a_member_uploads_sees_what_is_in_it_confirms_and_reads_the_result() {
     w.work().await;
     assert_eq!(
         w.import(&w.mia).await["result"],
-        json!({ "added": 1, "alreadyThere": 3, "notStored": 0 })
+        json!({ "added": 1, "alreadyThere": 3, "notStored": 0, "unreadable": 0 })
     );
     // The result can be put away; the plays stay.
     for _ in 0..2 {

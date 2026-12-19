@@ -378,7 +378,9 @@ async fn long_names_fit_and_an_excess_of_details_does_not_lose_the_play() {
     let longest = "ä".repeat(500);
     let with_artists = |n: usize| {
         let ids = vec!["00000000-0000-4000-8000-000000000001"; n];
-        let mut listen = bare(t0_unix(), &longest);
+        // A second each: in one second they would be one play.
+        let at = t0_unix() - i64::try_from(n).unwrap();
+        let mut listen = bare(at, &longest);
         listen["track_metadata"]["artist_name"] = json!(longest);
         listen["track_metadata"]["release_name"] = json!("ä".repeat(400 + n));
         listen["track_metadata"]["additional_info"] = json!({ "artist_mbids": ids });

@@ -28,6 +28,8 @@ mod members;
 mod music;
 mod my_play_import;
 pub(crate) use my_play_import::PlayImports;
+mod my_play_servers;
+pub(crate) use my_play_servers::PlayLoginLimits;
 mod my_plays;
 mod my_services;
 mod notifications;
@@ -195,6 +197,10 @@ fn my_plays_routes() -> OpenApiRouter<AppState> {
             my_play_import::discard_play_import
         ))
         .routes(routes!(my_play_import::confirm_play_import))
+        .routes(routes!(
+            my_play_servers::list_play_servers,
+            my_play_servers::import_from_server
+        ))
         .routes(routes!(
             my_plays::create_play_token,
             my_plays::revoke_play_token
