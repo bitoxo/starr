@@ -96,12 +96,12 @@ async fn without_plays_there_is_nothing() {
     let mia = member(&db, "mia").await;
     let utc = zone("UTC");
     assert_eq!(
-        db.listening_summary(mia, utc).await.unwrap(),
+        db.listening_summary(mia, &utc).await.unwrap(),
         ListeningSummary::default()
     );
     for year in [None, Some(2020), Some(i32::MIN)] {
         assert_eq!(
-            db.listening_period(mia, utc, year, 5).await.unwrap(),
+            db.listening_period(mia, &utc, year, 5).await.unwrap(),
             ListeningPeriod::default()
         );
     }
@@ -142,7 +142,7 @@ async fn a_spotify_entry_counts_from_thirty_seconds_and_a_servers_play_always() 
     ] {
         play(&db, mia, at, song, source, ms).await;
     }
-    let summary = db.listening_summary(mia, zone("UTC")).await.unwrap();
+    let summary = db.listening_summary(mia, &zone("UTC")).await.unwrap();
     // The time heard, else the track's length, else nothing.
     let all = Heard {
         plays: 4,
@@ -171,7 +171,7 @@ async fn a_year_ends_at_the_members_midnight() {
         minute(&db, mia, at, id).await;
     }
     let years = async |name| -> Vec<(i32, u64)> {
-        db.listening_summary(mia, zone(name))
+        db.listening_summary(mia, &zone(name))
             .await
             .unwrap()
             .years
@@ -192,7 +192,7 @@ async fn a_year_ends_at_the_members_midnight() {
         [(2020, 2), (2021, 0), (2022, 1)]
     );
     let vienna = async |year| {
-        db.listening_period(mia, zone("Europe/Vienna"), Some(year), 5)
+        db.listening_period(mia, &zone("Europe/Vienna"), Some(year), 5)
             .await
             .unwrap()
     };
@@ -223,7 +223,7 @@ async fn hours_follow_both_changes_of_the_clocks() {
         minute(&db, mia, at, id).await;
     }
     let period = db
-        .listening_period(mia, zone("Europe/Vienna"), None, 5)
+        .listening_period(mia, &zone("Europe/Vienna"), None, 5)
         .await
         .unwrap();
     assert_eq!(
@@ -284,10 +284,10 @@ async fn the_same_song_from_several_sources_is_one_and_members_stay_apart() {
     }
 
     let utc = zone("UTC");
-    let summary = db.listening_summary(mia, utc).await.unwrap();
+    let summary = db.listening_summary(mia, &utc).await.unwrap();
     assert_eq!((summary.songs, summary.artists), (2, 2));
     assert_eq!(summary.heard.plays, 4);
-    let period = db.listening_period(mia, utc, None, 5).await.unwrap();
+    let period = db.listening_period(mia, &utc, None, 5).await.unwrap();
     assert_eq!(
         named(&period.songs),
         [
@@ -301,10 +301,10 @@ async fn the_same_song_from_several_sources_is_one_and_members_stay_apart() {
         [("The Placeholders", "", 3), ("Sample Trio", "", 1)]
     );
     assert_eq!(
-        db.listening_period(mia, utc, None, 1).await.unwrap().songs,
+        db.listening_period(mia, &utc, None, 1).await.unwrap().songs,
         period.songs[..1]
     );
-    let of_2021 = db.listening_period(mia, utc, Some(2021), 5).await.unwrap();
+    let of_2021 = db.listening_period(mia, &utc, Some(2021), 5).await.unwrap();
     assert_eq!(of_2021.songs[0].heard.plays, 1);
 }
 
@@ -347,13 +347,13 @@ async fn insights_speed() {
         let vienna = zone("Europe/Vienna");
         for run in 1..=3 {
             let start = Instant::now();
-            let summary = db.listening_summary(mia, vienna).await.unwrap();
+            let summary = db.listening_summary(mia, &vienna).await.unwrap();
             let took_summary = start.elapsed();
             let start = Instant::now();
-            db.listening_period(mia, vienna, None, 6).await.unwrap();
+            db.listening_period(mia, &vienna, None, 6).await.unwrap();
             let took_all = start.elapsed();
             let start = Instant::now();
-            db.listening_period(mia, vienna, Some(2021), 6)
+            db.listening_period(mia, &vienna, Some(2021), 6)
                 .await
                 .unwrap();
             println!(

@@ -4,12 +4,13 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Datelike, NaiveDate, Offset, TimeZone as _, Utc};
+use chrono::{DateTime, Datelike, NaiveDate};
+use jiff::{Timestamp, tz::TimeZoneDatabase};
 
 /// A time zone by its IANA name, with its daylight saving and all changes of
 /// the past.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TimeZone(chrono_tz::Tz);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimeZone(jiff::tz::TimeZone);
 
 /// A stretch of time within one calendar year in which a time zone's clocks
 /// were not changed: in it, local time is UTC plus `offset_seconds`.
@@ -24,38 +25,36 @@ pub struct LocalSpan {
     pub until: i64,
 }
 
-/// How far apart clocks are looked at. Since 2000, the year of the earliest
-/// play, they were never changed twice in less than six days (parts of Brazil
-/// gave up daylight saving after a week in October 2000).
-const LOOK_SECONDS: i64 = 3 * 86_400;
-
 impl TimeZone {
     /// `None` for a name that is not in the IANA database Starr was built
     /// with.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
-        name.parse().ok().map(Self)
-    }
-
-    fn offset_at(self, unix_seconds: i64) -> i32 {
-        DateTime::from_timestamp(unix_seconds, 0).map_or(0, |at: DateTime<Utc>| {
-            self.0
-                .offset_from_utc_datetime(&at.naive_utc())
-                .fix()
-                .local_minus_utc()
-        })
+        // The bundled database, not the system's: the same answer on every
+        // machine, and none is needed in the container.
+        let zone = TimeZoneDatabase::bundled().get(name).ok()?;
+        (!zone.is_unknown()).then_some(Self(zone))
     }
 
     /// The time from `from` up to and including `to` (Unix seconds), in order
     /// and without gaps: two or three spans a year.
     #[must_use]
-    pub fn spans(self, from: i64, to: i64) -> Vec<LocalSpan> {
+    pub fn spans(&self, from: i64, to: i64) -> Vec<LocalSpan> {
         let end = to.saturating_add(1);
         let mut spans = Vec::new();
         let mut start = from;
         while start < end {
-            let offset_seconds = self.offset_at(start);
-            let until = self.next_change(start, offset_seconds, end);
+            let Ok(at) = Timestamp::from_second(start) else {
+                return spans;
+            };
+            let offset_seconds = self.0.to_offset(at).seconds();
+            // Some changes are only of the name or of what counts as daylight
+            // saving.
+            let until = self
+                .0
+                .following(at)
+                .find(|change| change.offset().seconds() != offset_seconds)
+                .map_or(end, |change| change.timestamp().as_second().min(end));
             while start < until {
                 let Some(year) = DateTime::from_timestamp(start + i64::from(offset_seconds), 0)
                     .map(|local| local.year())
@@ -77,29 +76,6 @@ impl TimeZone {
             }
         }
         spans
-    }
-
-    /// The first second after `start` with another offset than `offset`, at
-    /// most `end`.
-    fn next_change(self, start: i64, offset: i32, end: i64) -> i64 {
-        let mut same = start;
-        while same < end {
-            let mut other = (same + LOOK_SECONDS).min(end);
-            if self.offset_at(other) == offset {
-                same = other;
-                continue;
-            }
-            while other - same > 1 {
-                let middle = same + (other - same) / 2;
-                if self.offset_at(middle) == offset {
-                    same = middle;
-                } else {
-                    other = middle;
-                }
-            }
-            return other;
-        }
-        end
     }
 }
 
@@ -354,28 +330,38 @@ mod tests {
     #[test]
     fn spans_cover_every_second_once_in_every_zone() {
         let (from, to) = (unix("2000-01-01T00:00:00Z"), unix("2027-01-01T00:00:00Z"));
-        for zone in chrono_tz::TZ_VARIANTS {
-            let spans = TimeZone(zone).spans(from, to);
-            assert_eq!(spans.first().unwrap().from, from, "{zone}");
-            assert_eq!(spans.last().unwrap().until, to + 1, "{zone}");
+        let mut zones = 0;
+        for name in TimeZoneDatabase::bundled().available() {
+            let name = name.as_str();
+            let Some(zone) = TimeZone::parse(name) else {
+                assert_eq!(name, "Etc/Unknown");
+                continue;
+            };
+            zones += 1;
+            let spans = zone.spans(from, to);
+            assert_eq!(spans.first().unwrap().from, from, "{name}");
+            assert_eq!(spans.last().unwrap().until, to + 1, "{name}");
             for pair in spans.windows(2) {
-                assert_eq!(pair[0].until, pair[1].from, "{zone}");
+                assert_eq!(pair[0].until, pair[1].from, "{name}");
             }
             for span in &spans {
                 let inside = (span.from..span.until).step_by(37 * 3600);
                 for at in inside.chain([span.until - 1]) {
-                    let local = DateTime::from_timestamp(at, 0)
-                        .unwrap()
-                        .with_timezone(&zone);
-                    assert_eq!(local.year(), span.year, "{zone} {at}");
+                    let at = Timestamp::from_second(at).unwrap();
                     assert_eq!(
-                        local.offset().fix().local_minus_utc(),
+                        i32::from(zone.0.to_datetime(at).year()),
+                        span.year,
+                        "{name} {at}"
+                    );
+                    assert_eq!(
+                        zone.0.to_offset(at).seconds(),
                         span.offset_seconds,
-                        "{zone} {at}"
+                        "{name} {at}"
                     );
                 }
             }
         }
+        assert!(zones > 400, "{zones}");
     }
 
     #[test]

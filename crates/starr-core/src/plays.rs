@@ -28,6 +28,9 @@ const EARLIEST_PLAY: i64 = 946_684_800;
 /// How far ahead the sender's clock may be.
 const MAX_CLOCK_AHEAD: TimeDelta = TimeDelta::hours(1);
 
+/// How long after a member asked Spotify for their history Starr asks, once,
+/// whether the file has come.
+pub const SPOTIFY_REMINDER_AFTER: TimeDelta = TimeDelta::days(7);
 /// Heard for less, an entry of a streaming history is stored but is no play
 /// in what Starr tells a member about their listening. A music server decides
 /// for itself what it reports as a play.

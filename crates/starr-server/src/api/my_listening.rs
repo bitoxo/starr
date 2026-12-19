@@ -149,7 +149,10 @@ pub async fn get_listening_summary(
     Query(params): Query<SummaryParams>,
 ) -> Result<Json<MyListeningSummary>, ApiError> {
     let zone = time_zone(&params.time_zone)?;
-    let summary = state.db.listening_summary(session.subject.id, zone).await?;
+    let summary = state
+        .db
+        .listening_summary(session.subject.id, &zone)
+        .await?;
     Ok(Json(MyListeningSummary {
         plays: summary.heard.plays,
         ms_heard: summary.heard.milliseconds,
@@ -190,7 +193,7 @@ pub async fn get_top_plays(
     let zone = time_zone(&params.time_zone)?;
     let period = state
         .db
-        .listening_period(session.subject.id, zone, params.year, TOP)
+        .listening_period(session.subject.id, &zone, params.year, TOP)
         .await?;
     let mut total = Heard::default();
     for hour in period.week.as_flattened() {

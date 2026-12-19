@@ -27,6 +27,7 @@ mod me;
 mod members;
 mod music;
 mod my_listening;
+mod my_play_export;
 mod my_play_import;
 pub(crate) use my_play_import::PlayImports;
 mod my_play_servers;
@@ -201,6 +202,7 @@ fn my_plays_routes() -> OpenApiRouter<AppState> {
             my_play_import::end_play_import
         ))
         .routes(routes!(my_play_import::confirm_play_import))
+        .routes(routes!(my_play_export::export_my_plays))
         .routes(routes!(
             my_play_servers::list_play_servers,
             my_play_servers::import_from_server

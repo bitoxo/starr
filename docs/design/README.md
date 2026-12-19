@@ -152,7 +152,7 @@ Covers keep their category formats. These shapes never take a category color.
 - **One thing per step:** a heading that says what to do, at most a few short sentences, then the buttons. An outcome (found, refused, failed) is a step's content under its own heading, not a toast.
 - **One gold button**, always first: going on; for a step done elsewhere the link there (new tab), with "Done, next" beside it; closing, where there is only waiting or the task is finished. Then Back, then at most one quiet way around ("I already have the file"). Buttons say what happens, not "Next", where that is possible.
 - **Focus** goes to the heading when the step or its heading changes, and back to the opener at the end. Enter goes on.
-- **Closing is always safe.** What is done lives on the server, so reopening lands on the right step on any device, and nothing is kept in the browser's storage. Typed input that would be lost asks first (`dirty`).
+- **Closing is always safe.** What is done lives on the server, so reopening lands on the right step on any device, and nothing is kept in the browser's storage. Where someone waits for days, the page shows a card with what is awaited, and at most one notification asks about it; the card stays. Typed input that would be lost asks first (`dirty`).
 - **Layout:** 672 px wide dialog of steady height; the whole screen below 1024 px, buttons stacked at the bottom edge below 640 px. Steps cross-fade (`--dur-2`), nothing slides, and nothing moves under reduced motion.
 - **The wizard holds no data and knows no domain.** The flow that uses it owns the current step, the server state and what next, back and close do.
 

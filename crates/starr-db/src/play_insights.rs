@@ -107,7 +107,7 @@ impl Database {
     pub async fn listening_summary(
         &self,
         member_id: i64,
-        zone: TimeZone,
+        zone: &TimeZone,
     ) -> Result<ListeningSummary, DbError> {
         // One snapshot for all queries, whatever is imported meanwhile.
         let mut tx = self.pool.begin().await?;
@@ -170,7 +170,7 @@ impl Database {
     pub async fn listening_period(
         &self,
         member_id: i64,
-        zone: TimeZone,
+        zone: &TimeZone,
         year: Option<i32>,
         limit: usize,
     ) -> Result<ListeningPeriod, DbError> {
@@ -215,7 +215,7 @@ fn count(n: usize) -> u64 {
 async fn spans(
     conn: &mut SqliteConnection,
     member_id: i64,
-    zone: TimeZone,
+    zone: &TimeZone,
 ) -> Result<Vec<LocalSpan>, DbError> {
     let (first, last): (Option<i64>, Option<i64>) = sqlx::query_as(PERIOD)
         .bind(member_id)

@@ -298,7 +298,8 @@
       "sourcesLists": "Source settings lists",
       "accountsPassword": "Account passwords",
       "catalogRefreshLists": "Music genre lanes",
-      "listeningImport": "Import of past plays"
+      "listeningImport": "Import of past plays",
+      "listeningRemind": "Reminder about Spotify files"
     },
     "filters": {
       "job": "Job",

@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::SqliteConnection;
+use starr_core::notifications::NotificationKind;
 pub use starr_core::plays::Song;
 
 use crate::{Database, DbError, parse_ts, ts};
@@ -83,6 +84,18 @@ pub enum PlaySource {
     MusicServer,
     /// One a newer release added.
     Unknown,
+}
+
+impl PlaySource {
+    /// From `play.source`.
+    pub(crate) const fn from_stored(source: i64) -> Self {
+        match source {
+            SOURCE_RECEIVED => Self::Received,
+            SOURCE_SPOTIFY => Self::Spotify,
+            SOURCE_SERVER => Self::MusicServer,
+            _ => Self::Unknown,
+        }
+    }
 }
 
 /// The plays a member has from one source, at least one.
@@ -217,14 +230,24 @@ pub(crate) async fn song_id(conn: &mut SqliteConnection, song: &Song) -> Result<
         .ok_or_else(|| DbError::InvalidData("a song was not stored".to_owned()))
 }
 
+/// The member no longer waits for Spotify: an email asking about the file
+/// that was not sent yet stays unsent. Run in a write transaction.
 pub(crate) async fn clear_spotify_request(
     conn: &mut SqliteConnection,
     member_id: i64,
 ) -> Result<(), DbError> {
     sqlx::query("DELETE FROM spotify_request WHERE member_id = ?")
         .bind(member_id)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
+    sqlx::query(
+        "DELETE FROM notification_delivery WHERE state = 'pending' AND notification_id IN
+             (SELECT id FROM notification WHERE member_id = ? AND kind = ?)",
+    )
+    .bind(member_id)
+    .bind(NotificationKind::SpotifyReminder.as_str())
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -378,12 +401,7 @@ impl Database {
         let mut totals = PlayTotals::default();
         for (source, plays, first, last) in rows {
             let source = SourceTotals {
-                source: match source {
-                    SOURCE_RECEIVED => PlaySource::Received,
-                    SOURCE_SPOTIFY => PlaySource::Spotify,
-                    SOURCE_SERVER => PlaySource::MusicServer,
-                    _ => PlaySource::Unknown,
-                },
+                source: PlaySource::from_stored(source),
                 plays: u64::try_from(plays).unwrap_or_default(),
                 first_played_at: time(first)?,
                 last_played_at: time(last)?,
@@ -430,7 +448,10 @@ impl Database {
 
     /// The member no longer waits for Spotify.
     pub async fn clear_spotify_request(&self, member_id: i64) -> Result<(), DbError> {
-        clear_spotify_request(&mut *self.pool.acquire().await?, member_id).await
+        let mut tx = self.begin_write().await?;
+        clear_spotify_request(&mut tx, member_id).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Delete all of a member's plays, and the songs nobody else played.
@@ -534,15 +555,15 @@ impl Database {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::members::NewMember;
     use crate::test_support::t0;
 
-    const MIA_TOKEN: [u8; 32] = [1; 32];
-    const NOAH_TOKEN: [u8; 32] = [2; 32];
+    pub(crate) const MIA_TOKEN: [u8; 32] = [1; 32];
+    pub(crate) const NOAH_TOKEN: [u8; 32] = [2; 32];
 
-    fn song(title: &str) -> Song {
+    pub(crate) fn song(title: &str) -> Song {
         Song {
             artist: "The Placeholders".into(),
             title: title.into(),
@@ -557,7 +578,7 @@ mod tests {
         }
     }
 
-    fn play(minute: i64, song: Song) -> Play {
+    pub(crate) fn play(minute: i64, song: Song) -> Play {
         Play {
             played_at: t0() + TimeDelta::minutes(minute),
             song,
@@ -582,7 +603,7 @@ mod tests {
         id
     }
 
-    async fn world() -> (Database, i64, i64) {
+    pub(crate) async fn world() -> (Database, i64, i64) {
         let db = Database::open_in_memory().await.unwrap();
         let mia = member(&db, "mia", &MIA_TOKEN).await;
         let noah = member(&db, "noah", &NOAH_TOKEN).await;
@@ -926,7 +947,7 @@ mod tests {
         assert_eq!((stored, plays(&db, mia).await), (3, 3));
     }
 
-    async fn plan(db: &Database, sql: &str) -> String {
+    pub(crate) async fn plan(db: &Database, sql: &str) -> String {
         let steps: Vec<(i64, i64, i64, String)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
                 .fetch_all(db.pool())

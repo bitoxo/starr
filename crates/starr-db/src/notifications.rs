@@ -569,6 +569,31 @@ pub(crate) async fn account_activate(
     .is_some())
 }
 
+/// Ask the member whether Spotify has sent the history they requested at
+/// `requested_at` (as stored): once per request. Names no song or artist.
+pub(crate) async fn spotify_reminder(
+    conn: &mut SqliteConnection,
+    member_id: i64,
+    requested_at: &str,
+    now: DateTime<Utc>,
+) -> Result<bool, DbError> {
+    let payload = Payload {
+        title: "Spotify".to_owned(),
+        category: Category::Music.as_str().to_owned(),
+        ..Payload::default()
+    };
+    Ok(insert(
+        conn,
+        Some(member_id),
+        NotificationKind::SpotifyReminder,
+        &payload,
+        &format!("spotify_request:{requested_at}"),
+        now,
+    )
+    .await?
+    .is_some())
+}
+
 /// The admin payload about acquisition `id`: its title (the series for a
 /// season, "Artist – Album" for an album) and `reason`.
 async fn acquisition_payload(

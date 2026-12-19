@@ -73,8 +73,8 @@ dto_enum!(
     /// `account_locked` belong to the admin stream.
     NotificationKindDto as NotificationKind from NotificationKind {
         RequestApproved, RequestRejected, RequestRevoked, RequestPartiallyAvailable, RequestAvailable,
-        RequestFailed, FollowRequested, FollowCapped, AccountActivate, ApprovalPending, AcquisitionFailed,
-        ImportBlocked, AccountPrivileged, AccountLocked,
+        RequestFailed, FollowRequested, FollowCapped, AccountActivate, SpotifyReminder, ApprovalPending,
+        AcquisitionFailed, ImportBlocked, AccountPrivileged, AccountLocked,
     }
 );
 
@@ -438,6 +438,8 @@ async fn applicable(state: &AppState, session: &Session) -> Result<Applicable, A
             NotificationKind::FollowRequested => !follows.is_empty() || private_open,
             // Label follows have a weekly cap too.
             NotificationKind::FollowCapped => private_open || follows.contains(&Category::Music),
+            // Only with music is there a history to import.
+            NotificationKind::SpotifyReminder => follows.contains(&Category::Music),
             _ => true,
         })
         .collect();

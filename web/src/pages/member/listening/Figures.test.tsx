@@ -201,6 +201,7 @@ describe('the figures of Your listening', () => {
     await waitFor(() => expect(screen.queryByText('Adding up your listening…')).toBeNull())
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))).toEqual([
       'your-data',
+      'export-plays',
     ])
   })
 

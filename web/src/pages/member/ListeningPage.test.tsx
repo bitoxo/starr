@@ -443,4 +443,22 @@ describe('plays from a music server', () => {
       'Spotify',
     ])
   })
+
+  it('offers the history as a file, and nothing to take along without plays', async () => {
+    state.plays = HISTORY
+    state.import = anImport({ state: 'running', processed: 10 })
+    const { unmount } = renderWithProviders(<ListeningPage />)
+    const link = await screen.findByRole('link', { name: 'Download' })
+    expect(link.getAttribute('href')).toBe('/api/v1/me/plays/export')
+    expect(link.hasAttribute('download')).toBe(true)
+    expect(screen.getByText(/^68,520 plays in one JSON file/)).toBeTruthy()
+    expect(screen.getByText(/The file holds what is there so far/)).toBeTruthy()
+    unmount()
+
+    state.plays = PLAYS
+    state.import = null
+    renderWithProviders(<ListeningPage />)
+    await screen.findByText(/Nothing here yet/)
+    expect(screen.queryByRole('link', { name: 'Download' })).toBeNull()
+  })
 })

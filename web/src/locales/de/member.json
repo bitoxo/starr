@@ -584,7 +584,8 @@
       "request_revoked": "Widerrufen",
       "request_partially_available": "Teilweise bereit",
       "request_available": "Bereit zum Anschauen",
-      "request_failed": "Hängt fest"
+      "request_failed": "Hängt fest",
+      "spotify_reminder": "Hat Spotify deine Datei geschickt?"
     },
     "kindHints": {
       "account_activate": "Starr braucht einmal dein Passwort, um ein Konto auf einem Medienserver einzurichten.",
@@ -597,7 +598,8 @@
       "request_revoked": "Ein Admin hat eine Anfrage widerrufen, mit Begründung.",
       "request_partially_available": "Die ersten Folgen oder Staffeln sind da.",
       "request_available": "Alles, was du angefragt hast, ist da.",
-      "request_failed": "Beim Besorgen gab es Probleme; ein Admin schaut es sich an."
+      "request_failed": "Beim Besorgen gab es Probleme; ein Admin schaut es sich an.",
+      "spotify_reminder": "Eine Woche, nachdem du deinen Verlauf bei Spotify angefordert hast, einmal pro Anforderung."
     },
     "followRequested": {
       "series": {
@@ -1015,6 +1017,12 @@
       "spotify": "Was schon importiert ist, bleibt. Für den Rest müsstest du die Datei noch einmal hochladen.",
       "server": "Was schon importiert ist, bleibt. Für den Rest müsstest du dein Passwort noch einmal eingeben.",
       "confirm": "Import beenden"
+    },
+    "export": {
+      "title": "Nimm deinen Verlauf mit",
+      "text": "{{plays}} in einer JSON-Datei: Song, Künstler, Album, Zeit und woher jede Wiedergabe kam. Sie nutzt das Format von ListenBrainz, das manche anderen Programme lesen können. Starr selbst kann sie nicht importieren.",
+      "importing": "Ein Import läuft noch. Die Datei enthält, was bis jetzt da ist.",
+      "button": "Herunterladen"
     },
     "delete": {
       "button": "Alles löschen",

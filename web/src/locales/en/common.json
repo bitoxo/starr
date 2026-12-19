@@ -414,6 +414,7 @@
       "follow_capped": "More new scenes than your weekly limit — request the rest yourself",
       "follow_capped_music": "More new albums than your weekly limit — request the rest yourself",
       "account_activate": "Activate your account with your password",
+      "spotify_reminder": "Has Spotify sent your file? Bring it in here",
       "account_privileged": "{{member}}'s account has admin rights there now; Starr keeps its hands off",
       "account_locked": "{{member}}'s account was locked after failed sign-ins"
     },

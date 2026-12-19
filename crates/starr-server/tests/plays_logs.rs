@@ -103,6 +103,19 @@ async fn songs_artists_and_tokens_never_reach_the_logs() {
     let res = send(post(SUBMIT, listen(at - 300))).await;
     assert_eq!(res.status, StatusCode::INTERNAL_SERVER_ERROR, "{}", res.raw);
     assert_eq!(res.body["code"], 500, "{}", res.raw);
+    // An export, and one that breaks off at an unreadable song.
+    let export = || get("/api/v1/me/plays/export").cookie(&mia);
+    assert!(export().send(&app).await.raw.contains(TITLE));
+    sqlx::query("UPDATE song SET artist_names = ?")
+        .bind(format!("{{\"{ARTIST}\":1}}"))
+        .execute(app.state.db.pool())
+        .await
+        .unwrap();
+    let broken = tokio::spawn({
+        let (router, req) = (app.router.clone(), export());
+        async move { common::send_to(&router, req).await }
+    });
+    assert!(broken.await.is_err(), "the body must fail");
     for path in ["/api/v1/me/plays", "/api/v1/me/plays/token"] {
         let res = Req::new(Method::DELETE, path, None)
             .cookie(&mia)
@@ -114,6 +127,7 @@ async fn songs_artists_and_tokens_never_reach_the_logs() {
     let logs = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
     assert!(logs.contains("INSERT INTO play"), "the capture must work");
     assert!(logs.contains("broken"), "the failure itself is logged");
+    assert!(logs.contains("an export of plays broke off"), "{logs}");
     for secret in [ARTIST, TITLE, ALBUM, &token] {
         assert!(!logs.contains(secret), "`{secret}` reached the logs");
     }
