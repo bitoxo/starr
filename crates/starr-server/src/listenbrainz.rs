@@ -24,10 +24,9 @@ use axum::{Json, Router};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use starr_core::plays::{MAX_NAME_CHARS, play_time};
+use starr_core::plays::{SongDescription, UnusableSong, play_time};
 use starr_db::DbError;
-use starr_db::plays::{Play, PlayTokenOwner, Recorded, Song};
-use uuid::Uuid;
+use starr_db::plays::{Play, PlayTokenOwner, Recorded};
 
 use crate::AppState;
 use crate::auth::crypto::{TokenHash, hash_token};
@@ -40,13 +39,6 @@ pub const ADDRESS_PATH: &str = "/listenbrainz/1/";
 const MAX_BODY_BYTES: usize = 256 * 1024;
 
 const MAX_LISTENS: usize = 100;
-
-/// Longest list of single artists or their IDs. A longer one counts as
-/// missing: a choir's members are no reason to lose the play.
-const MAX_ARTISTS: usize = 100;
-
-/// Longest list of single artists in characters, all names together.
-const MAX_ARTIST_NAMES_CHARS: usize = 2000;
 
 /// What a member may send per [`RATE_WINDOW`]: each request and each listen
 /// of an import counts. Nobody plays that much; it leaves room for a music
@@ -328,66 +320,40 @@ impl Listen {
             .ok_or(Refusal::Invalid("listened_at is missing or implausible."))?;
         let track = self.track_metadata;
         let info = track.additional_info.unwrap_or_default();
-        Ok(Play {
-            played_at,
-            song: Song {
-                artist: text(&track.artist_name)?
-                    .ok_or(Refusal::Invalid("artist_name is empty."))?,
-                title: text(&track.track_name)?.ok_or(Refusal::Invalid("track_name is empty."))?,
-                album: text(track.release_name.as_str().unwrap_or_default()).unwrap_or_default(),
-                track_number: positive(&info.tracknumber),
-                duration_ms: positive(&info.duration_ms),
-                recording_mbid: mbid(&info.recording_mbid),
-                release_mbid: mbid(&info.release_mbid),
-                release_group_mbid: mbid(&info.release_group_mbid),
-                artist_names: artist_names(&info.artist_names),
-                artist_mbids: list(&info.artist_mbids, mbid),
-            },
-        })
+        let song = SongDescription {
+            artist: track.artist_name,
+            title: track.track_name,
+            album: text(&track.release_name).unwrap_or_default(),
+            track_number: info.tracknumber.as_u64(),
+            duration_ms: info.duration_ms.as_u64(),
+            recording_mbid: text(&info.recording_mbid),
+            release_mbid: text(&info.release_mbid),
+            release_group_mbid: text(&info.release_group_mbid),
+            artist_names: texts(&info.artist_names),
+            artist_mbids: texts(&info.artist_mbids),
+        }
+        .clean()
+        .map_err(|why| {
+            Refusal::Invalid(match why {
+                UnusableSong::NoArtist => "artist_name is empty.",
+                UnusableSong::NoTitle => "track_name is empty.",
+                UnusableSong::NameTooLong => "A name is too long.",
+            })
+        })?;
+        Ok(Play { played_at, song })
     }
 }
 
-/// Trimmed; `None` when nothing is left.
-fn text(value: &str) -> Result<Option<String>, Refusal> {
-    let value = value.trim();
-    if value.chars().count() > MAX_NAME_CHARS {
-        return Err(Refusal::Invalid("A name is too long."));
-    }
-    Ok((!value.is_empty()).then(|| value.to_owned()))
+/// `None` for anything but text.
+fn text(value: &Value) -> Option<String> {
+    value.as_str().map(str::to_owned)
 }
 
-fn positive(value: &Value) -> Option<u32> {
-    let number = u32::try_from(value.as_u64()?).ok()?;
-    (number > 0).then_some(number)
-}
-
-fn mbid(value: &Value) -> Option<String> {
-    Uuid::parse_str(value.as_str()?)
-        .ok()
-        .map(|id| id.hyphenated().to_string())
-}
-
-/// A list about the single artists, read with `entry`. An unusable entry
-/// keeps its place, so names and IDs stay side by side.
-fn list(value: &Value, entry: fn(&Value) -> Option<String>) -> Vec<Option<String>> {
-    let entries = value.as_array().map_or_default(Vec::as_slice);
-    if entries.len() > MAX_ARTISTS {
-        return Vec::new();
-    }
-    entries.iter().map(entry).collect()
-}
-
-/// All names or, when they are too long together, none.
-fn artist_names(value: &Value) -> Vec<Option<String>> {
-    let names = list(value, |name| {
-        let name = name.as_str()?.trim();
-        (!name.is_empty()).then(|| name.to_owned())
-    });
-    let chars: usize = names.iter().flatten().map(|n| n.chars().count()).sum();
-    if chars > MAX_ARTIST_NAMES_CHARS {
-        return Vec::new();
-    }
-    names
+/// The entries of a list, each in its place; none for anything but a list.
+fn texts(value: &Value) -> Vec<Option<String>> {
+    value
+        .as_array()
+        .map_or_default(|entries| entries.iter().map(text).collect())
 }
 
 #[cfg(test)]

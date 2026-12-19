@@ -27,6 +27,13 @@ pub enum ApiError {
     InvalidCredentials,
     /// Login throttled.
     TooManyAttempts,
+    /// More than Starr allows in a while, for something else than Starr's own
+    /// login; the code names it. Trying again makes sense after this many
+    /// seconds (`Retry-After`).
+    RateLimited {
+        code: &'static str,
+        retry_after: u32,
+    },
     /// Wrong TOTP or recovery code in the second login step.
     InvalidCode,
     /// The pending login of the second step is unknown, used or expired.
@@ -67,7 +74,7 @@ impl ApiError {
             | Self::SetupInvalidToken
             | Self::TotpEnrollmentRequired
             | Self::ElevationRequired => StatusCode::FORBIDDEN,
-            Self::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
+            Self::TooManyAttempts | Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::SetupAlreadyCompleted | Self::SetupPublicUrlRequired | Self::Conflict(_) => {
                 StatusCode::CONFLICT
             }
@@ -98,7 +105,8 @@ impl ApiError {
             | Self::Conflict(code)
             | Self::NotFound(code)
             | Self::TooLarge(code)
-            | Self::Unavailable(code) => code,
+            | Self::Unavailable(code)
+            | Self::RateLimited { code, .. } => code,
             Self::Internal => "internal",
         }
     }
@@ -107,8 +115,12 @@ impl ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = Json(ErrorBody { code: self.code() });
-        if self == Self::TooManyAttempts {
-            let retry_after = THROTTLE_WINDOW.num_seconds().to_string();
+        let retry_after = match self {
+            Self::TooManyAttempts => Some(THROTTLE_WINDOW.num_seconds().to_string()),
+            Self::RateLimited { retry_after, .. } => Some(retry_after.to_string()),
+            _ => None,
+        };
+        if let Some(retry_after) = retry_after {
             return (self.status(), [(header::RETRY_AFTER, retry_after)], body).into_response();
         }
         (self.status(), body).into_response()

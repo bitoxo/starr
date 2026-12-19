@@ -1,18 +1,36 @@
-//! A member's import of past music plays: uploaded and checked, confirmed by
-//! the member, then written by the job `listening.import`.
+//! A member's import of past music plays, written by the job
+//! `listening.import`: from a file, uploaded, checked and confirmed by the
+//! member, or from their account on a music server, started by entering its
+//! password.
 //!
 //! One row per member. The job writes plays only while that row exists
 //! ([`Database::import_plays`] checks it in the same transaction), so
 //! removing the row ends an import for good: nothing arrives afterwards.
 //! Files are named here but live in the data directory; whoever removes a
-//! row deletes its file, and housekeeping what was missed.
+//! row deletes its file, and housekeeping what was missed. A server
+//! account's login is stored next to the row, sealed; this module never sees
+//! it in plain text.
 
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, SqliteConnection};
-use starr_core::plays::{LeftOut, PlaySummary};
+use starr_core::plays::{ImportFailure, LeftOut, PlaySummary};
 
-use crate::plays::{MAX_PLAYS_PER_MEMBER, Play, SOURCE_SPOTIFY, find_song, song_id};
+use crate::password_handoffs::HANDOFF_LIFETIME;
+use crate::plays::{
+    MAX_PLAYS_PER_MEMBER, Play, SOURCE_SERVER, SOURCE_SPOTIFY, find_song, has_server_play, song_id,
+};
 use crate::{Database, DbError, parse_ts, ts};
+
+/// Where the plays of an import come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportSource {
+    /// An upload of Spotify's extended streaming history.
+    Spotify,
+    /// The history of an account on a music server.
+    MusicServer,
+    /// One a newer release added.
+    Unknown,
+}
 
 /// Where an import stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +84,10 @@ impl ImportState {
 pub struct PlayImport {
     pub id: i64,
     pub member_id: i64,
-    /// `None` once the upload is deleted.
+    pub source: ImportSource,
+    /// The music server, unless it was removed.
+    pub service_id: Option<i64>,
+    /// `None` without an upload, or once it is deleted.
     pub file: Option<String>,
     pub state: ImportState,
     pub created_at: DateTime<Utc>,
@@ -80,23 +101,43 @@ pub struct PlayImport {
     pub added: u64,
     /// Plays left out because the history is full.
     pub not_stored: u64,
+    /// Plays whose song could not be read.
+    pub unreadable: u64,
+    /// Why it failed, if there is more to say than that.
+    pub failure: Option<ImportFailure>,
 }
 
 impl PlayImport {
-    /// Plays that were in the history before, or twice in the upload. Only
+    /// Plays that were in the history before, or twice in the source. Only
     /// meaningful once the import is done.
     #[must_use]
     pub fn already_there(&self) -> u64 {
         self.processed
             .saturating_sub(self.added)
             .saturating_sub(self.not_stored)
+            .saturating_sub(self.unreadable)
     }
 }
 
-/// What became of a checked upload ([`Database::offer_play_import`]).
+/// The sealed login an import from a music server needs.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SealedLogin {
+    /// The age recipient it was sealed for.
+    pub recipient: String,
+    pub sealed: Vec<u8>,
+}
+
+impl std::fmt::Debug for SealedLogin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "SealedLogin(<{} bytes>)", self.sealed.len())
+    }
+}
+
+/// What became of a new import ([`Database::offer_play_import`],
+/// [`Database::request_server_import`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Offered {
-    /// It waits for confirmation; the file of the upload it replaced.
+    /// It is the member's import now; the file of the upload it replaced.
     Stored {
         import: Box<PlayImport>,
         replaced: Option<String>,
@@ -131,6 +172,8 @@ pub struct PastPlay {
 struct Row {
     id: i64,
     member_id: i64,
+    source: i64,
+    service_instance_id: Option<i64>,
     file: Option<String>,
     state: String,
     created_at: String,
@@ -147,6 +190,8 @@ struct Row {
     processed: i64,
     added: i64,
     not_stored: i64,
+    unreadable: i64,
+    failure: Option<String>,
 }
 
 fn count(value: i64) -> u64 {
@@ -163,6 +208,12 @@ impl Row {
         Ok(PlayImport {
             id: self.id,
             member_id: self.member_id,
+            source: match self.source {
+                SOURCE_SPOTIFY => ImportSource::Spotify,
+                SOURCE_SERVER => ImportSource::MusicServer,
+                _ => ImportSource::Unknown,
+            },
+            service_id: self.service_instance_id,
             file: self.file,
             state: ImportState::parse(&self.state)?,
             created_at: parse_ts(&self.created_at)?,
@@ -183,6 +234,8 @@ impl Row {
             processed: count(self.processed),
             added: count(self.added),
             not_stored: count(self.not_stored),
+            unreadable: count(self.unreadable),
+            failure: self.failure.as_deref().and_then(ImportFailure::parse),
         })
     }
 }
@@ -201,6 +254,36 @@ async fn import_of(
 async fn delete_import(conn: &mut SqliteConnection, member_id: i64) -> Result<(), DbError> {
     sqlx::query("DELETE FROM play_import WHERE member_id = ?")
         .bind(member_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Make room for a new import of the member: an earlier one goes, unless it
+/// is under way. The file to delete, or why there is no room.
+async fn replace_import(
+    conn: &mut SqliteConnection,
+    member_id: i64,
+) -> Result<Result<Option<String>, Offered>, DbError> {
+    let before = import_of(conn, member_id).await?;
+    if before.as_ref().is_some_and(|i| i.state.is_under_way()) {
+        return Ok(Err(Offered::UnderWay));
+    }
+    let (active,): (bool,) =
+        sqlx::query_as("SELECT EXISTS (SELECT 1 FROM member WHERE id = ? AND status = 'active')")
+            .bind(member_id)
+            .fetch_one(&mut *conn)
+            .await?;
+    if !active {
+        return Ok(Err(Offered::MemberInactive));
+    }
+    delete_import(conn, member_id).await?;
+    Ok(Ok(before.and_then(|i| i.file)))
+}
+
+async fn delete_login(conn: &mut SqliteConnection, import_id: i64) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM play_import_login WHERE import_id = ?")
+        .bind(import_id)
         .execute(conn)
         .await?;
     Ok(())
@@ -246,22 +329,10 @@ impl Database {
         now: DateTime<Utc>,
     ) -> Result<Offered, DbError> {
         let mut tx = self.begin_write().await?;
-        let before = import_of(&mut tx, member_id).await?;
-        if before.as_ref().is_some_and(|i| i.state.is_under_way()) {
-            tx.rollback().await?;
-            return Ok(Offered::UnderWay);
-        }
-        let (active,): (bool,) = sqlx::query_as(
-            "SELECT EXISTS (SELECT 1 FROM member WHERE id = ? AND status = 'active')",
-        )
-        .bind(member_id)
-        .fetch_one(&mut *tx)
-        .await?;
-        if !active {
-            tx.rollback().await?;
-            return Ok(Offered::MemberInactive);
-        }
-        delete_import(&mut tx, member_id).await?;
+        let replaced = match replace_import(&mut tx, member_id).await? {
+            Ok(replaced) => replaced,
+            Err(refused) => return Ok(refused),
+        };
         let row: Row = sqlx::query_as(
             "INSERT INTO play_import
                  (member_id, source, file, state, created_at, plays, short_plays,
@@ -286,10 +357,113 @@ impl Database {
         .await?;
         let import = Box::new(row.import()?);
         tx.commit().await?;
-        Ok(Offered::Stored {
-            import,
-            replaced: before.and_then(|i| i.file),
-        })
+        Ok(Offered::Stored { import, replaced })
+    }
+
+    /// Start an import from the member's account on music server
+    /// `service_id`: it waits for the job, with the login for at most
+    /// [`HANDOFF_LIFETIME`]. It replaces an earlier import unless that is
+    /// under way.
+    pub async fn request_server_import(
+        &self,
+        member_id: i64,
+        service_id: i64,
+        login: &SealedLogin,
+        now: DateTime<Utc>,
+    ) -> Result<Offered, DbError> {
+        let mut tx = self.begin_write().await?;
+        let replaced = match replace_import(&mut tx, member_id).await? {
+            Ok(replaced) => replaced,
+            Err(refused) => return Ok(refused),
+        };
+        let row: Row = sqlx::query_as(
+            "INSERT INTO play_import
+                 (member_id, source, service_instance_id, state, created_at, plays, short_plays,
+                  private_session, not_music, incomplete, not_heard)
+             VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, 0, 0) RETURNING *",
+        )
+        .bind(member_id)
+        .bind(SOURCE_SERVER)
+        .bind(service_id)
+        .bind(ImportState::Waiting.as_str())
+        .bind(ts(now))
+        .fetch_one(&mut *tx)
+        .await?;
+        let import = Box::new(row.import()?);
+        sqlx::query(
+            "INSERT INTO play_import_login (import_id, recipient, sealed, expires_at)
+             VALUES (?, ?, ?, ?)",
+        )
+        .bind(import.id)
+        .bind(&login.recipient)
+        .bind(&login.sealed)
+        .bind(ts(now + HANDOFF_LIFETIME))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(Offered::Stored { import, replaced })
+    }
+
+    /// The login of import `id`, unless it was used, or expired at `now`.
+    pub async fn play_import_login(
+        &self,
+        id: i64,
+        now: DateTime<Utc>,
+    ) -> Result<Option<SealedLogin>, DbError> {
+        let row: Option<(String, Vec<u8>)> = sqlx::query_as(
+            "SELECT recipient, sealed FROM play_import_login
+             WHERE import_id = ? AND expires_at > ?",
+        )
+        .bind(id)
+        .bind(ts(now))
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(|(recipient, sealed)| SealedLogin { recipient, sealed }))
+    }
+
+    /// The login of import `id` did its work.
+    pub async fn delete_play_import_login(&self, id: i64) -> Result<(), DbError> {
+        delete_login(&mut *self.pool.acquire().await?, id).await
+    }
+
+    /// Delete logins that expired at `now`. Returns how many.
+    pub async fn delete_expired_play_import_logins(
+        &self,
+        now: DateTime<Utc>,
+    ) -> Result<u64, DbError> {
+        let deleted = sqlx::query("DELETE FROM play_import_login WHERE expires_at <= ?")
+            .bind(ts(now))
+            .execute(&self.pool)
+            .await?;
+        Ok(deleted.rows_affected())
+    }
+
+    /// Reading the history of running import `id` begins, or begins again:
+    /// it has `total` plays. False if the import is gone.
+    pub async fn begin_server_history(&self, id: i64, total: u64) -> Result<bool, DbError> {
+        let updated = sqlx::query(
+            "UPDATE play_import SET plays = ?, processed = 0, not_stored = 0, unreadable = 0
+             WHERE id = ? AND state = 'running'",
+        )
+        .bind(int(total))
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(updated.rows_affected() == 1)
+    }
+
+    /// Count plays of running import `id` that were looked at but whose song
+    /// cannot be read.
+    pub async fn count_unreadable_plays(&self, id: i64, plays: u64) -> Result<(), DbError> {
+        sqlx::query(
+            "UPDATE play_import SET processed = processed + ?1, unreadable = unreadable + ?1
+             WHERE id = ?2 AND state = 'running'",
+        )
+        .bind(int(plays))
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     /// The member's import, finished ones included.
@@ -350,9 +524,10 @@ impl Database {
     pub async fn has_play_imports_under_way(&self) -> Result<bool, DbError> {
         let (found,): (bool,) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM play_import
-                 WHERE state IN ('waiting', 'running') AND source = ?)",
+                 WHERE state IN ('waiting', 'running') AND source IN (?, ?))",
         )
         .bind(SOURCE_SPOTIFY)
+        .bind(SOURCE_SERVER)
         .fetch_one(&self.pool)
         .await?;
         Ok(found)
@@ -365,13 +540,15 @@ impl Database {
     pub async fn start_play_import(&self) -> Result<Option<PlayImport>, DbError> {
         let row: Option<Row> = sqlx::query_as(
             "UPDATE play_import
-             SET state = 'running', attempts = attempts + 1, processed = 0, not_stored = 0
+             SET state = 'running', attempts = attempts + 1,
+                 processed = 0, not_stored = 0, unreadable = 0
              WHERE id = (SELECT id FROM play_import
-                 WHERE state IN ('waiting', 'running') AND source = ?
+                 WHERE state IN ('waiting', 'running') AND source IN (?, ?)
                  ORDER BY attempts, id LIMIT 1)
              RETURNING *",
         )
         .bind(SOURCE_SPOTIFY)
+        .bind(SOURCE_SERVER)
         .fetch_optional(&self.pool)
         .await?;
         row.map(Row::import).transpose()
@@ -411,7 +588,8 @@ impl Database {
     /// Add plays to the history of the member of running import `id`, in one
     /// transaction with its progress. Plays before `from`, and those that no
     /// longer fit into the history, are only counted. A play that is stored
-    /// already changes nothing. False if the import is gone: nothing was
+    /// already changes nothing; from a music server that includes one whose
+    /// file was tagged differently then. False if the import is gone: nothing was
     /// stored, and the caller must stop.
     pub async fn import_plays(
         &self,
@@ -431,12 +609,17 @@ impl Database {
         };
         let room = room(&mut tx, member_id).await?;
         let (mut added, mut not_stored) = (0, 0);
+        let first = plays.iter().map(|p| p.play.played_at.timestamp()).min();
+        let last = plays.iter().map(|p| p.play.played_at.timestamp()).max();
         for PastPlay {
             play,
             ms_heard,
             skipped,
         } in plays
         {
+            if source == SOURCE_SERVER && has_server_play(&mut tx, member_id, play).await? {
+                continue;
+            }
             if added >= room || from.is_some_and(|from| play.played_at < from) {
                 if !is_stored(&mut tx, member_id, play).await? {
                     not_stored += 1;
@@ -464,12 +647,17 @@ impl Database {
             .execute(&mut *tx)
             .await?;
         sqlx::query(
-            "UPDATE play_import SET processed = processed + ?, added = added + ?,
-                 not_stored = not_stored + ? WHERE id = ?",
+            "UPDATE play_import SET processed = processed + ?1, added = added + ?2,
+                 not_stored = not_stored + ?3,
+                 first_played_at = coalesce(min(first_played_at, ?4), first_played_at, ?4),
+                 last_played_at = coalesce(max(last_played_at, ?5), last_played_at, ?5)
+             WHERE id = ?6",
         )
         .bind(int(plays.len() as u64))
         .bind(int(added))
         .bind(int(not_stored))
+        .bind(first)
+        .bind(last)
         .bind(id)
         .execute(&mut *tx)
         .await?;
@@ -477,28 +665,32 @@ impl Database {
         Ok(true)
     }
 
-    /// The job is through with running import `id`, successfully or not. Its
+    /// The job is through with running import `id`, successfully or not, with
+    /// the reason if the member can be told one. Its login is deleted; its
     /// file is the caller's to delete. `None` if the import is gone.
     pub async fn finish_play_import(
         &self,
         id: i64,
-        success: bool,
+        end: Result<(), Option<ImportFailure>>,
         now: DateTime<Utc>,
     ) -> Result<Option<PlayImport>, DbError> {
-        let state = if success {
-            ImportState::Done
-        } else {
-            ImportState::Failed
+        let (state, failure) = match end {
+            Ok(()) => (ImportState::Done, None),
+            Err(failure) => (ImportState::Failed, failure),
         };
+        let mut tx = self.begin_write().await?;
+        delete_login(&mut tx, id).await?;
         let row: Option<Row> = sqlx::query_as(
-            "UPDATE play_import SET state = ?, finished_at = ?, file = NULL
+            "UPDATE play_import SET state = ?, failure = ?, finished_at = ?, file = NULL
              WHERE id = ? AND state = 'running' RETURNING *",
         )
         .bind(state.as_str())
+        .bind(failure.map(ImportFailure::as_str))
         .bind(ts(now))
         .bind(id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
+        tx.commit().await?;
         row.map(Row::import).transpose()
     }
 
@@ -662,7 +854,7 @@ mod tests {
         let (again, confirmed) = db.confirm_play_import(mia, id).await.unwrap().unwrap();
         assert!(!confirmed);
         assert_eq!(again.state, ImportState::Running);
-        db.finish_play_import(id, true, t0()).await.unwrap();
+        db.finish_play_import(id, Ok(()), t0()).await.unwrap();
         let (done, _) = db.confirm_play_import(mia, id).await.unwrap().unwrap();
         assert_eq!((done.state, done.file), (ImportState::Done, None));
         assert!(matches!(
@@ -678,7 +870,7 @@ mod tests {
         for expected in [(3, 1), (0, 4)] {
             let id = running(&db, mia).await;
             assert!(db.import_plays(id, &plays, None).await.unwrap());
-            let done = db.finish_play_import(id, true, t0()).await.unwrap();
+            let done = db.finish_play_import(id, Ok(()), t0()).await.unwrap();
             let done = done.unwrap();
             assert_eq!((done.added, done.already_there()), expected);
             assert_eq!((done.processed, done.not_stored), (4, 0));
@@ -708,7 +900,7 @@ mod tests {
         let again = db.start_play_import().await.unwrap().unwrap();
         assert_eq!((again.id, again.attempts, again.processed), (id, 2, 0));
         assert!(db.import_plays(id, &plays, None).await.unwrap());
-        let done = db.finish_play_import(id, true, t0()).await.unwrap();
+        let done = db.finish_play_import(id, Ok(()), t0()).await.unwrap();
         let done = done.unwrap();
         assert_eq!(
             (done.processed, done.added, done.already_there()),
@@ -770,7 +962,7 @@ mod tests {
         );
         db.delete_plays(mia).await.unwrap();
         assert!(!db.import_plays(id, &[past(1, "B")], None).await.unwrap());
-        assert_eq!(db.finish_play_import(id, true, t0()).await.unwrap(), None);
+        assert_eq!(db.finish_play_import(id, Ok(()), t0()).await.unwrap(), None);
         assert_eq!(db.play_totals(mia).await.unwrap().plays, 0);
         assert_eq!(db.end_play_import(mia).await.unwrap(), None);
         let (songs,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM song")
@@ -813,6 +1005,207 @@ mod tests {
         let later = t0() + TimeDelta::seconds(1);
         assert_eq!(db.delete_unconfirmed_play_imports(later).await.unwrap(), 1);
         assert_eq!(db.play_import_files().await.unwrap(), ["one"]);
+    }
+
+    fn login() -> SealedLogin {
+        SealedLogin {
+            recipient: "age1test".into(),
+            sealed: vec![1, 2, 3],
+        }
+    }
+
+    /// An import from music server `service` the job started on.
+    async fn server_running(db: &Database, member: i64, service: i64) -> i64 {
+        let offered = db
+            .request_server_import(member, service, &login(), t0())
+            .await
+            .unwrap();
+        assert!(matches!(offered, Offered::Stored { .. }), "{offered:?}");
+        db.start_play_import().await.unwrap().unwrap().id
+    }
+
+    async fn service(db: &Database) -> i64 {
+        sqlx::query(
+            "INSERT INTO service_instance (adapter_type, name, base_url, credential_sealed,
+                 credential_recipient, created_at, updated_at)
+             VALUES ('x', 'Music', 'http://music.invalid', x'00', 'r', ?, ?)",
+        )
+        .bind(ts(t0()))
+        .bind(ts(t0()))
+        .execute(db.pool())
+        .await
+        .unwrap()
+        .last_insert_rowid()
+    }
+
+    async fn logins(db: &Database) -> i64 {
+        let (logins,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM play_import_login")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+        logins
+    }
+
+    #[tokio::test]
+    async fn a_login_goes_with_its_import_whatever_ends_it() {
+        let (db, mia, noah) = world().await;
+        let service = service(&db).await;
+        let id = server_running(&db, mia, service).await;
+        assert_eq!(db.play_import_login(id, t0()).await.unwrap(), Some(login()));
+        // Useless after an hour, and then deleted.
+        let expired = t0() + HANDOFF_LIFETIME;
+        assert_eq!(db.play_import_login(id, expired).await.unwrap(), None);
+        let before = expired - TimeDelta::seconds(1);
+        for (now, deleted) in [(before, 0), (expired, 1)] {
+            let count = db.delete_expired_play_import_logins(now).await.unwrap();
+            assert_eq!(count, deleted);
+        }
+        let failed = Err(Some(ImportFailure::WrongLogin));
+        db.finish_play_import(id, failed, t0()).await.unwrap();
+        let import = db.play_import(mia).await.unwrap().unwrap();
+        assert_eq!(import.state, ImportState::Failed);
+        assert_eq!(import.failure, Some(ImportFailure::WrongLogin));
+
+        let id = server_running(&db, mia, service).await;
+        db.delete_play_import_login(id).await.unwrap();
+        assert_eq!(logins(&db).await, 0);
+        db.finish_play_import(id, Ok(()), t0()).await.unwrap();
+
+        let id = server_running(&db, mia, service).await;
+        db.finish_play_import(id, Err(None), t0()).await.unwrap();
+        assert_eq!(logins(&db).await, 0);
+
+        server_running(&db, mia, service).await;
+        db.end_play_import(mia).await.unwrap();
+        assert_eq!(logins(&db).await, 0);
+
+        server_running(&db, mia, service).await;
+        server_running(&db, noah, service).await;
+        db.schedule_member_deletion(mia, "root", t0(), t0())
+            .await
+            .unwrap();
+        assert_eq!(logins(&db).await, 1);
+        assert!(db.delete_unused_member(noah).await.unwrap());
+        assert_eq!(logins(&db).await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_member_has_one_import_whatever_its_source() {
+        let (db, mia, noah) = world().await;
+        let service = service(&db).await;
+        let request = |member| {
+            let db = &db;
+            async move {
+                db.request_server_import(member, service, &login(), t0())
+                    .await
+                    .unwrap()
+            }
+        };
+        // A checked upload gives way, as it does to another upload.
+        offer(&db, mia, "one").await;
+        let Offered::Stored { import, replaced } = request(mia).await else {
+            panic!();
+        };
+        assert_eq!(replaced.as_deref(), Some("one"));
+        assert_eq!(
+            (import.source, import.state, import.service_id),
+            (
+                ImportSource::MusicServer,
+                ImportState::Waiting,
+                Some(service)
+            )
+        );
+        assert_eq!(request(mia).await, Offered::UnderWay);
+        assert_eq!(offer(&db, mia, "two").await, Offered::UnderWay);
+        assert_eq!(
+            db.discard_play_import(mia).await.unwrap(),
+            Discarded::UnderWay
+        );
+        assert!(db.has_play_imports_under_way().await.unwrap());
+        db.end_play_import(mia).await.unwrap();
+
+        running(&db, noah).await;
+        assert_eq!(request(noah).await, Offered::UnderWay);
+        sqlx::query("UPDATE member SET status = 'suspended' WHERE id = ?")
+            .bind(mia)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(request(mia).await, Offered::MemberInactive);
+        assert_eq!(logins(&db).await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_play_from_a_server_is_one_play_however_its_file_is_tagged() {
+        let (db, mia, noah) = world().await;
+        let service = service(&db).await;
+        let server = |minute, title: &str| PastPlay {
+            ms_heard: None,
+            ..past(minute, title)
+        };
+        let mut retagged = server(0, "A");
+        retagged.play.song.album = Some("Ipsum".into());
+        let mut spotify = past(5, "A");
+        spotify.play.song.album = None;
+
+        // From Spotify in the same second: another source, both stay.
+        let id = running(&db, mia).await;
+        assert!(db.import_plays(id, &[spotify], None).await.unwrap());
+        db.finish_play_import(id, Ok(()), t0()).await.unwrap();
+
+        // Sent live before, then read from the history, and the other way
+        // round.
+        db.set_play_token(mia, &[7; 32], t0()).await.unwrap();
+        db.record_plays(&[7; 32], &[server(0, "A").play])
+            .await
+            .unwrap();
+        let id = server_running(&db, mia, service).await;
+        assert!(db.begin_server_history(id, 6).await.unwrap());
+        let plays = [
+            server(5, "A"),
+            server(1, "A"),
+            server(0, "B"),
+            retagged.clone(),
+            server(0, "A"),
+        ];
+        assert!(db.import_plays(id, &plays, None).await.unwrap());
+        db.count_unreadable_plays(id, 1).await.unwrap();
+        let done = db.finish_play_import(id, Ok(()), t0()).await.unwrap();
+        let done = done.unwrap();
+        assert_eq!((done.processed, done.added), (6, 3));
+        assert_eq!((done.already_there(), done.unreadable), (2, 1));
+        assert_eq!(
+            (done.summary.first_played_at, done.summary.last_played_at),
+            (Some(t0()), Some(t0() + TimeDelta::minutes(5)))
+        );
+        let mut late = server(1, "A");
+        late.play.song.track_number = Some(4);
+        db.record_plays(&[7; 32], &[late.play]).await.unwrap();
+        assert_eq!(db.play_totals(mia).await.unwrap().plays, 5);
+
+        // Another member's play is none of this one's.
+        let id = server_running(&db, noah, service).await;
+        assert!(db.import_plays(id, &[retagged], None).await.unwrap());
+        assert_eq!(db.play_totals(noah).await.unwrap().plays, 1);
+        let sources: Vec<(i64, i64)> =
+            sqlx::query_as("SELECT source, COUNT(*) FROM play GROUP BY source ORDER BY source")
+                .fetch_all(db.pool())
+                .await
+                .unwrap();
+        assert_eq!(sources, [(1, 1), (2, 1), (3, 4)]);
+    }
+
+    #[tokio::test]
+    async fn an_import_outlives_its_service() {
+        let (db, mia, _) = world().await;
+        let service = service(&db).await;
+        server_running(&db, mia, service).await;
+        sqlx::query("DELETE FROM service_instance")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        let import = db.play_import(mia).await.unwrap().unwrap();
+        assert_eq!(import.service_id, None);
     }
 
     #[tokio::test]

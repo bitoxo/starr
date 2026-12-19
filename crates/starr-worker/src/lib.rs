@@ -31,6 +31,7 @@ pub mod play_uploads;
 pub mod provisioning;
 mod requests;
 pub mod secrets;
+mod server_plays;
 mod services;
 pub mod sources;
 pub mod spotify;
@@ -612,6 +613,8 @@ mod play_imports_tests;
 mod podcast_requests_tests;
 #[cfg(test)]
 mod requests_tests;
+#[cfg(test)]
+mod server_plays_tests;
 #[cfg(test)]
 mod services_tests;
 #[cfg(test)]

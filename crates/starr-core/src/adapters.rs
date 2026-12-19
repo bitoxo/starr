@@ -21,14 +21,18 @@ pub enum Capability {
     /// Libraries in the service: reading what they hold ([`Library`](crate::library::Library));
     /// granting access to them comes with accounts (phase 2).
     Libraries,
+    /// Hands an account the plays it recorded
+    /// ([`PlayHistory`](crate::plays::PlayHistory)).
+    PlayHistory,
 }
 
 impl Capability {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Metadata,
         Self::Requests,
         Self::Accounts,
         Self::Libraries,
+        Self::PlayHistory,
     ];
 
     /// Stable name used in the database and the API.
@@ -39,6 +43,7 @@ impl Capability {
             Self::Requests => "requests",
             Self::Accounts => "accounts",
             Self::Libraries => "libraries",
+            Self::PlayHistory => "play_history",
         }
     }
 

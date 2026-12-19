@@ -2,13 +2,14 @@
 //! to descriptor, auth scheme and capability implementations.
 
 use secrecy::SecretString;
-use starr_adapter_kit::{AuthScheme, ClientOptions, ServiceClient};
+use starr_adapter_kit::{AuthScheme, ClientOptions, Endpoint, LoginCredential, ServiceClient};
 use starr_core::accounts::{
     Accounts, CreateOutcome, DeletePlan, NewAccount, NonEmpty, RemoteAccount,
 };
-use starr_core::adapters::{AdapterDescriptor, AdapterError, Listing, Probe, ProbeReport};
+use starr_core::adapters::{AdapterDescriptor, AdapterError, Listing, Probe, ProbeReport, Version};
 use starr_core::library::{ItemLink, Library};
 use starr_core::members::Category;
+use starr_core::plays::PlayHistory;
 use starr_core::source::{
     AddOutcome, AddRequest, Lookup, MetadataProfile, MonitorScope, NaturalKey, Progress,
     QualityProfile, RootFolder, Source, SourceLibrary, WriteReport,
@@ -572,6 +573,41 @@ impl AnyAccounts {
     }
 }
 
+/// Since which version adapter type `type_id` implements [`PlayHistory`];
+/// `None` if it does not.
+#[must_use]
+pub fn play_history_since(type_id: &str) -> Option<Version> {
+    match type_id {
+        "navidrome" => Some(starr_adapter_navidrome::PLAY_HISTORY_MIN_VERSION),
+        _ => None,
+    }
+}
+
+/// The play history of a service of type `type_id` at `base_url`; `None` if
+/// it has none. The client is this reading's own: a member's session never
+/// mixes with Starr's, and what it answers stays out of logs and errors.
+pub(crate) fn play_history(
+    type_id: &str,
+    base_url: Url,
+) -> Option<Result<impl PlayHistory + use<>, AdapterError>> {
+    let descriptor = match type_id {
+        "navidrome" => &starr_adapter_navidrome::DESCRIPTOR,
+        _ => return None,
+    };
+    let options = ClientOptions {
+        private_content: true,
+        ..client_options(descriptor, &base_url, crate::services::FULL_SHARE)
+    };
+    let endpoint = Endpoint {
+        base_url,
+        auth: starr_adapter_navidrome::AUTH,
+        // The member's login is not kept by the client.
+        credential: LoginCredential::encode("", &SecretString::from(String::new())),
+    };
+    let client = ServiceClient::with_options(descriptor, endpoint, options);
+    Some(client.map(starr_adapter_navidrome::NavidromePlays::new))
+}
+
 /// The "open in" URL of an item in a service of type `type_id`; `None` for
 /// types without [`Library`]. Pure: the web process calls it with stored
 /// inventory data (public URL, server ID, remote ID).
@@ -726,6 +762,19 @@ mod tests {
             assert_eq!(
                 has_accounts(d.type_id),
                 d.capabilities.contains(&Capability::Accounts),
+                "{}",
+                d.type_id
+            );
+            assert_eq!(
+                play_history_since(d.type_id).is_some(),
+                d.capabilities.contains(&Capability::PlayHistory),
+                "{}",
+                d.type_id
+            );
+            let url = Url::parse("http://service.invalid").unwrap();
+            assert_eq!(
+                play_history(d.type_id, url).is_some(),
+                play_history_since(d.type_id).is_some(),
                 "{}",
                 d.type_id
             );

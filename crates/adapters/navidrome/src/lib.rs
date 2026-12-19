@@ -2,7 +2,9 @@
 //! and albums, keyed by the albums' `MusicBrainz` release-group IDs from
 //! the file tags; reads are `GET`s besides the admin login (`POST
 //! /auth/login`). [`Accounts`] (`accounts.rs`): users, their libraries
-//! and passwords, with the writes listed there.
+//! and passwords, with the writes listed there. [`PlayHistory`]
+//! (`play_history.rs`): the plays of a member's account, read with the
+//! account's own login.
 //!
 //! Navidrome has no admin API key: the admin's username and password are
 //! exchanged for a JWT (`X-ND-Authorization: Bearer …`), renewed by every
@@ -27,8 +29,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use starr_adapter_kit::{AuthScheme, ServiceClient};
 mod accounts;
+mod play_history;
 
 pub use accounts::ACCOUNT_RULES;
+pub use play_history::{MIN_VERSION as PLAY_HISTORY_MIN_VERSION, NavidromePlays};
 
 use starr_core::adapters::{
     AdapterDescriptor, AdapterError, Budgets, Capability, IdentityRule, Listing, Probe,
@@ -52,7 +56,12 @@ const MAX_PAGES: usize = 10_000;
 pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     type_id: "navidrome",
     display_name: "Navidrome",
-    capabilities: &[Capability::Libraries, Capability::Accounts],
+    capabilities: &[
+        Capability::Libraries,
+        Capability::Accounts,
+        // Since `PLAY_HISTORY_MIN_VERSION`.
+        Capability::PlayHistory,
+    ],
     // Multi-library (`library_id`, `/api/library`) since 0.58.0; 0.64.x is
     // the newest line read (0.64.0 re-encoded internal IDs, which Starr
     // only caches).
@@ -202,6 +211,40 @@ impl Navidrome {
         Self { client }
     }
 
+    /// The server's version, from the Subsonic ping: no credential is sent.
+    /// Anything but a Navidrome is refused.
+    async fn version(&self) -> Result<Version, AdapterError> {
+        let ping: Ping = self
+            .client
+            .get_json_cached(
+                "rest/ping",
+                &[
+                    ("v", "1.16.1".to_owned()),
+                    ("c", "starr".to_owned()),
+                    ("f", "json".to_owned()),
+                ],
+                None,
+            )
+            .await?;
+        if !ping
+            .response
+            .kind
+            .as_deref()
+            .is_some_and(|k| k.eq_ignore_ascii_case("navidrome"))
+        {
+            return Err(AdapterError::Unknown(
+                "the service at this URL is no Navidrome".to_owned(),
+            ));
+        }
+        let raw = ping.response.server_version.unwrap_or_default();
+        server_version(&raw).ok_or_else(|| {
+            AdapterError::Unknown(format!(
+                "unparseable version {:?}",
+                self.client.redactor().redact(&raw)
+            ))
+        })
+    }
+
     /// Log in with the stored admin login and keep the token. Only an
     /// administrator sees every library.
     async fn login(&self) -> Result<(), AdapterError> {
@@ -267,35 +310,7 @@ impl Probe for Navidrome {
     /// then the login (or, with a token, a library read) proves the
     /// credential.
     async fn probe(&self) -> Result<ProbeReport, AdapterError> {
-        let ping: Ping = self
-            .client
-            .get_json_cached(
-                "rest/ping",
-                &[
-                    ("v", "1.16.1".to_owned()),
-                    ("c", "starr".to_owned()),
-                    ("f", "json".to_owned()),
-                ],
-                None,
-            )
-            .await?;
-        if !ping
-            .response
-            .kind
-            .as_deref()
-            .is_some_and(|k| k.eq_ignore_ascii_case("navidrome"))
-        {
-            return Err(AdapterError::Unknown(
-                "the service at this URL is no Navidrome".to_owned(),
-            ));
-        }
-        let raw = ping.response.server_version.unwrap_or_default();
-        let version = server_version(&raw).ok_or_else(|| {
-            AdapterError::Unknown(format!(
-                "unparseable version {:?}",
-                self.client.redactor().redact(&raw)
-            ))
-        })?;
+        let version = self.version().await?;
         let _: (Vec<WireLibrary>, _) = self.get("api/library", &[]).await?;
         DESCRIPTOR.check_version(version)?;
         Ok(ProbeReport { version })

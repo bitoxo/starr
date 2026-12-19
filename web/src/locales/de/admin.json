@@ -253,7 +253,8 @@
       "metadata": "Metadaten",
       "requests": "Anfragen",
       "accounts": "Konten",
-      "libraries": "Bibliotheken"
+      "libraries": "Bibliotheken",
+      "play_history": "Wiedergabeverlauf"
     },
     "confirmAddress": {
       "lead": "{{name}} ist die Quelle von Kategorien, deren Einstellungen aus diesem Dienst gewählt wurden. Mit der neuen URL:",

@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::SqliteConnection;
+pub use starr_core::plays::Song;
 
 use crate::{Database, DbError, parse_ts, ts};
 
@@ -18,6 +19,9 @@ const SOURCE_RECEIVED: i64 = 1;
 
 /// `play.source`: from Spotify's extended streaming history.
 pub(crate) const SOURCE_SPOTIFY: i64 = 2;
+
+/// `play.source`: from the history of a member's account on a music server.
+pub(crate) const SOURCE_SERVER: i64 = 3;
 
 /// The most plays one member can have: decades of listening. It also ends
 /// what a leaked token can write, though late: with the longest names
@@ -34,32 +38,6 @@ const DELETE_BATCH: u32 = 25_000;
 /// Between two such transactions, so that waiting writers get their turn
 /// (SQLite looks for the lock every 100 ms at the latest).
 pub const WRITE_PAUSE: Duration = Duration::from_millis(110);
-
-/// A song as a player described it. No field is an empty string or zero:
-/// what is missing is `None`.
-#[derive(Clone, PartialEq, Eq, Hash)]
-pub struct Song {
-    pub artist: String,
-    pub title: String,
-    pub album: Option<String>,
-    pub track_number: Option<u32>,
-    pub duration_ms: Option<u32>,
-    /// `MusicBrainz` IDs, lower case with hyphens.
-    pub recording_mbid: Option<String>,
-    pub release_mbid: Option<String>,
-    pub release_group_mbid: Option<String>,
-    /// The single artists and their IDs, each in the order sent, with `None`
-    /// in the place of an unusable entry: lists of equal length pair up.
-    pub artist_names: Vec<Option<String>>,
-    pub artist_mbids: Vec<Option<String>>,
-}
-
-/// Names no song: what a member listens to stays out of logs.
-impl std::fmt::Debug for Song {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Song(..)")
-    }
-}
 
 /// One play of a song.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +112,31 @@ const INSERT_SONG: &str = "INSERT INTO song
          (artist, title, album, track_number, duration_ms,
           recording_mbid, release_mbid, release_group_mbid, artist_names, artist_mbids)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id";
+
+/// Whether the member has this play from a music server, sent live or read
+/// from its history: in the same second, the same title by the same artist.
+/// The rest of the description may differ when the file was tagged anew in
+/// between.
+const HAS_SERVER_PLAY: &str = "SELECT EXISTS (SELECT 1 FROM play JOIN song ON song.id = song_id
+     WHERE member_id = ? AND played_at = ? AND source IN (?, ?) AND title = ? AND artist = ?)";
+
+/// Runs [`HAS_SERVER_PLAY`].
+pub(crate) async fn has_server_play(
+    conn: &mut SqliteConnection,
+    member_id: i64,
+    play: &Play,
+) -> Result<bool, DbError> {
+    let (found,): (bool,) = sqlx::query_as(HAS_SERVER_PLAY)
+        .bind(member_id)
+        .bind(play.played_at.timestamp())
+        .bind(SOURCE_RECEIVED)
+        .bind(SOURCE_SERVER)
+        .bind(&play.song.title)
+        .bind(&play.song.artist)
+        .fetch_one(conn)
+        .await?;
+    Ok(found)
+}
 
 /// `None` when no entry is usable.
 fn json_list(list: &[Option<String>]) -> Result<Option<String>, DbError> {
@@ -266,8 +269,8 @@ impl Database {
     }
 
     /// Store plays sent with a token, all or none; a play that is stored
-    /// already changes nothing. The token is checked again here, so no play
-    /// lands after its member turned receiving off.
+    /// already changes nothing, however its file was tagged then. The token
+    /// is checked again here, so no play lands after its member turned receiving off.
     pub async fn record_plays(
         &self,
         token_hash: &[u8],
@@ -287,6 +290,9 @@ impl Database {
         };
         let mut added = 0;
         for play in plays {
+            if has_server_play(&mut tx, member_id, play).await? {
+                continue;
+            }
             let song = song_id(&mut tx, &play.song).await?;
             added += sqlx::query(
                 "INSERT INTO play (member_id, played_at, song_id, source) VALUES (?, ?, ?, ?)
@@ -577,7 +583,11 @@ mod tests {
             },
         ];
         for _ in 0..2 {
-            let plays: Vec<Play> = variants.iter().map(|s| play(0, s.clone())).collect();
+            // A minute each: in one second they would be one play.
+            let plays: Vec<Play> = (0..)
+                .zip(&variants)
+                .map(|(minute, song)| play(minute, song.clone()))
+                .collect();
             db.record_plays(&MIA_TOKEN, &plays).await.unwrap();
         }
         assert_eq!(
@@ -840,6 +850,12 @@ mod tests {
                 "{batch}"
             );
         }
+        let known = plan(&db, HAS_SERVER_PLAY).await;
+        assert!(
+            known.contains("SEARCH play USING PRIMARY KEY (member_id=? AND played_at=?)")
+                && known.contains("SEARCH song USING INTEGER PRIMARY KEY"),
+            "{known}"
+        );
         let find = plan(&db, FIND_SONG).await;
         let identity = format!(
             "song_identity (artist=? AND title=?{})",

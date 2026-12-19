@@ -1,0 +1,132 @@
+[
+    {
+        "playCount": 6,
+        "playDate": "2026-09-21T14:28:20Z",
+        "imageHash": "d9008a97effde0f9",
+        "thumbHash": "oNcNJwKghnh4eId3eIeHh3d3Jz+Z94kN",
+        "dominantColor": "#596e85",
+        "imageWidth": 1000,
+        "imageHeight": 1000,
+        "id": "1RXt30TMcDkunaN2ja1dxo",
+        "name": "The Placeholders",
+        "orderArtistName": "placeholders",
+        "mbzArtistId": "00000000-0000-4000-8000-000000000001",
+        "stats": {
+            "albumartist": {
+                "songCount": 3,
+                "albumCount": 2,
+                "size": 1932583
+            },
+            "artist": {
+                "songCount": 3,
+                "albumCount": 2,
+                "size": 1932583
+            },
+            "maincredit": {
+                "songCount": 3,
+                "albumCount": 2,
+                "size": 3865166
+            }
+        },
+        "size": 3865166,
+        "albumCount": 2,
+        "songCount": 3,
+        "missing": false,
+        "createdAt": "2026-12-19T11:11:09.350590211Z",
+        "updatedAt": "2026-12-19T11:11:09.350590211Z"
+    },
+    {
+        "playCount": 2,
+        "playDate": "2026-09-21T14:30:00Z",
+        "imageAbsent": true,
+        "id": "1jxyK6eU3CIOk0OumSDFdB",
+        "name": "Dummy & Co",
+        "orderArtistName": "dummy & co",
+        "stats": {
+            "albumartist": {
+                "songCount": 1,
+                "albumCount": 1,
+                "size": 706195
+            },
+            "artist": {
+                "songCount": 1,
+                "albumCount": 1,
+                "size": 706195
+            },
+            "maincredit": {
+                "songCount": 1,
+                "albumCount": 1,
+                "size": 1412390
+            }
+        },
+        "size": 1412390,
+        "albumCount": 1,
+        "songCount": 1,
+        "missing": false,
+        "createdAt": "2026-12-19T11:11:09.345422336Z",
+        "updatedAt": "2026-12-19T11:11:09.345422336Z"
+    },
+    {
+        "playCount": 4,
+        "playDate": "2026-09-21T14:28:20Z",
+        "imageAbsent": true,
+        "id": "3qmBMomRYUyZ74Eqsr6xXR",
+        "name": "Sample Trio",
+        "orderArtistName": "sample trio",
+        "mbzArtistId": "00000000-0000-4000-8000-000000000002",
+        "stats": {
+            "albumartist": {
+                "songCount": 1,
+                "albumCount": 1,
+                "size": 645452
+            },
+            "artist": {
+                "songCount": 2,
+                "albumCount": 1,
+                "size": 1315392
+            },
+            "maincredit": {
+                "songCount": 2,
+                "albumCount": 1,
+                "size": 1960844
+            }
+        },
+        "size": 1960844,
+        "albumCount": 1,
+        "songCount": 2,
+        "missing": false,
+        "createdAt": "2026-12-19T11:11:09.350796878Z",
+        "updatedAt": "2026-12-19T11:11:09.350796878Z"
+    },
+    {
+        "playCount": 2,
+        "playDate": "2026-09-21T14:23:20Z",
+        "imageAbsent": true,
+        "id": "6QiT23Pg8GAJHZop58uMKH",
+        "name": "[Unknown Artist]",
+        "orderArtistName": "[unknown artist]",
+        "stats": {
+            "albumartist": {
+                "songCount": 1,
+                "albumCount": 1,
+                "size": 677619
+            },
+            "artist": {
+                "songCount": 1,
+                "albumCount": 1,
+                "size": 677619
+            },
+            "maincredit": {
+                "songCount": 1,
+                "albumCount": 1,
+                "size": 1355238
+            }
+        },
+        "size": 1355238,
+        "albumCount": 1,
+        "songCount": 1,
+        "missing": false,
+        "createdAt": "2026-12-19T11:11:09.345974211Z",
+        "updatedAt": "2026-12-19T11:11:09.345974211Z"
+    }
+]

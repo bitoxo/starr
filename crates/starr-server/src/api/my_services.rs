@@ -223,7 +223,7 @@ pub struct MyServices {
 /// The member may use one of `categories` (an instance's consume roles)
 /// and it is not the private one: only then is an undecided instance
 /// listed, so no service ever hints at the private category.
-fn has_public_category(
+pub(super) fn has_public_category(
     mut categories: impl Iterator<Item = Category>,
     entitlements: &[Entitlement],
     enabled: &[Category],

@@ -14,6 +14,7 @@ use crate::catalog::{CATALOG_CACHE_MAX_ROWS, CatalogAccess};
 use crate::image_cache::{
     ADULT_IMAGE_CACHE_DEFAULT_BYTES, ADULT_UNUSED_FOR, IMAGE_CACHE_DEFAULT_BYTES, ImageCache,
 };
+use crate::play_imports::PlayLogins;
 use crate::play_uploads::PlayUploads;
 use crate::secrets::CredentialKey;
 use crate::services::Openers;
@@ -58,6 +59,8 @@ pub struct SystemJobs {
     /// Where members' uploads of past plays wait; read by
     /// `listening.import`, tidied by housekeeping.
     uploads: Option<PlayUploads>,
+    /// When `listening.import` logs in to members' music servers.
+    pub(crate) play_logins: PlayLogins,
 }
 
 impl SystemJobs {
@@ -72,6 +75,7 @@ impl SystemJobs {
             adult_image_bytes: ADULT_IMAGE_CACHE_DEFAULT_BYTES,
             public_url: None,
             uploads: None,
+            play_logins: PlayLogins::default(),
         }
     }
 
@@ -172,7 +176,15 @@ impl JobHandler for SystemJobs {
                 passwords::run(&ctx, self.openers(), &self.credentials).await
             }
             JobKind::CatalogRefreshLists => crate::catalog::refresh_lists(&ctx, self).await,
-            JobKind::ListeningImport => play_imports::run(&ctx, self.uploads.as_ref()).await,
+            JobKind::ListeningImport => {
+                play_imports::run(
+                    &ctx,
+                    self.uploads.as_ref(),
+                    &self.credentials,
+                    &self.play_logins,
+                )
+                .await
+            }
         }
     }
 
@@ -258,7 +270,8 @@ async fn housekeeping(
         .delete_notifications_before(now - NOTIFICATION_RETENTION)
         .await?;
     // A handoff lives at most an hour, also without a worker run.
-    let handoffs = ctx.db.delete_expired_password_handoffs(now).await?;
+    let handoffs = ctx.db.delete_expired_password_handoffs(now).await?
+        + ctx.db.delete_expired_play_import_logins(now).await?;
     for username in &tombstoned {
         let entry = AuditEntry {
             actor_kind: ActorKind::System,
