@@ -26,11 +26,14 @@ pub mod image_cache;
 mod inventory;
 pub mod notifications;
 mod passwords;
+mod play_imports;
+pub mod play_uploads;
 pub mod provisioning;
 mod requests;
 pub mod secrets;
 mod services;
 pub mod sources;
+pub mod spotify;
 
 use std::future::Future;
 use std::sync::Arc;
@@ -586,6 +589,8 @@ mod lifecycle_tests;
 mod navidrome_tests;
 #[cfg(test)]
 mod passwords_tests;
+#[cfg(test)]
+mod play_imports_tests;
 #[cfg(test)]
 mod podcast_requests_tests;
 #[cfg(test)]

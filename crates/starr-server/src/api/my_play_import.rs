@@ -1,0 +1,543 @@
+//! Importing a member's past plays: `/api/v1/me/plays/import`. They upload
+//! Spotify's extended streaming history, Starr checks it and says what is in
+//! it, and only when they confirm the job `listening.import` writes it into
+//! their history.
+//!
+//! Only for the member, like [`super::my_plays`]. Where the import stands is
+//! in the database, so any device sees it. Nothing here logs what a file
+//! says.
+
+use std::collections::HashSet;
+use std::future::poll_fn;
+use std::io::ErrorKind;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use axum::Json;
+use axum::body::{Body, Bytes, HttpBody};
+use axum::extract::{Request, State};
+use axum::http::StatusCode;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use starr_core::jobs::{JobKind, Trigger};
+use starr_core::plays::LeftOut;
+use starr_db::jobs::NewJob;
+use starr_db::play_imports::{Discarded, ImportState, Offered, PlayImport};
+use starr_worker::play_uploads::{PlayUploads, Upload};
+use starr_worker::spotify::{self, ReadError};
+use tokio::io::AsyncWriteExt;
+use tokio::sync::Semaphore;
+use utoipa::ToSchema;
+
+use super::common;
+use super::error::{ApiError, ErrorBody};
+use crate::AppState;
+use crate::auth::MemberSession;
+
+/// The largest upload. The ZIP of fifteen years has some 20 MB; unpacked,
+/// as some browsers leave it, a history comes to a few hundred, and no more
+/// JSON than this is read anyway.
+const MAX_UPLOAD_BYTES: u64 = 1024 * 1024 * 1024;
+
+/// An upload from which nothing arrives for this long is broken off.
+const UPLOAD_IDLE: Duration = Duration::from_secs(60);
+
+/// Uploads checked at the same time, over all members; others wait. Each
+/// takes one core for seconds.
+const MAX_CHECKS: usize = 2;
+
+/// The uploads being received and checked by this process.
+#[derive(Debug)]
+pub(crate) struct PlayImports {
+    uploads: PlayUploads,
+    checks: Semaphore,
+    /// Members with an upload in progress: one each, or one member could
+    /// fill the disk.
+    uploading: Arc<Mutex<HashSet<i64>>>,
+}
+
+/// A member's one upload in progress; over when dropped.
+struct Slot {
+    member: i64,
+    uploading: Arc<Mutex<HashSet<i64>>>,
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.uploading
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.member);
+    }
+}
+
+impl PlayImports {
+    pub(crate) fn new(uploads: PlayUploads) -> Self {
+        Self {
+            uploads,
+            checks: Semaphore::new(MAX_CHECKS),
+            uploading: Arc::default(),
+        }
+    }
+
+    fn begin(&self, member: i64) -> Option<Slot> {
+        let free = self
+            .uploading
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(member);
+        free.then(|| Slot {
+            member,
+            uploading: Arc::clone(&self.uploading),
+        })
+    }
+}
+
+/// Where an import stands.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PlayImportState {
+    /// Checked; nothing is imported until the member confirms. Deleted
+    /// after a day.
+    Checked,
+    /// Confirmed; starts in a moment.
+    Waiting,
+    /// Being imported; `processed` tells how far.
+    Running,
+    /// Finished; `result` tells what became of the plays.
+    Done,
+    /// It could not be imported. Plays imported until then stay; uploading
+    /// the file again adds none of them twice.
+    Failed,
+}
+
+impl From<ImportState> for PlayImportState {
+    fn from(state: ImportState) -> Self {
+        match state {
+            ImportState::Checked => Self::Checked,
+            ImportState::Waiting => Self::Waiting,
+            ImportState::Running => Self::Running,
+            ImportState::Done => Self::Done,
+            ImportState::Failed => Self::Failed,
+        }
+    }
+}
+
+/// Entries of the file that are not imported, each counted once.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaysLeftOut {
+    /// Heard in a private session.
+    private_session: u64,
+    /// Podcasts, audiobooks and videos.
+    not_music: u64,
+    /// Without a usable time, artist or title.
+    incomplete: u64,
+    /// Skipped before anything was heard.
+    not_heard: u64,
+}
+
+impl From<LeftOut> for PlaysLeftOut {
+    fn from(left_out: LeftOut) -> Self {
+        Self {
+            private_session: left_out.private_session,
+            not_music: left_out.not_music,
+            incomplete: left_out.incomplete,
+            not_heard: left_out.not_heard,
+        }
+    }
+}
+
+/// What became of the plays. The three add up to all plays in the file.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayImportResult {
+    added: u64,
+    /// In the history before, or twice in the file.
+    already_there: u64,
+    /// No room: a history holds 1,000,000 plays. The oldest are left out.
+    not_stored: u64,
+}
+
+/// A member's import of past plays.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayImportInfo {
+    /// Names this upload when confirming it.
+    id: i64,
+    state: PlayImportState,
+    uploaded_at: DateTime<Utc>,
+    /// When it was done or failed.
+    finished_at: Option<DateTime<Utc>>,
+    /// Plays in the file that can be imported, short ones included.
+    plays: u64,
+    /// Those of `plays` heard for less than 30 seconds.
+    short_plays: u64,
+    first_played_at: Option<DateTime<Utc>>,
+    last_played_at: Option<DateTime<Utc>>,
+    left_out: PlaysLeftOut,
+    /// How many of `plays` were looked at so far. Starts over after an
+    /// interruption.
+    processed: u64,
+    /// Only once the import is done.
+    result: Option<PlayImportResult>,
+}
+
+impl From<PlayImport> for PlayImportInfo {
+    fn from(import: PlayImport) -> Self {
+        Self {
+            id: import.id,
+            state: import.state.into(),
+            uploaded_at: import.created_at,
+            finished_at: import.finished_at,
+            plays: import.summary.plays,
+            short_plays: import.summary.short_plays,
+            first_played_at: import.summary.first_played_at,
+            last_played_at: import.summary.last_played_at,
+            left_out: import.summary.left_out.into(),
+            processed: import.processed,
+            result: (import.state == ImportState::Done).then(|| PlayImportResult {
+                added: import.added,
+                already_there: import.already_there(),
+                not_stored: import.not_stored,
+            }),
+        }
+    }
+}
+
+/// The member's import, if there is one.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyPlayImport {
+    import: Option<PlayImportInfo>,
+}
+
+/// Which upload the member confirms.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfirmPlayImport {
+    /// The `id` the summary came with.
+    id: i64,
+}
+
+/// The logged-in member's import of past plays: an upload waiting for their
+/// confirmation, one being imported, or the result of the last one. Cheap
+/// enough to ask every second or two while it runs.
+#[utoipa::path(get, path = "/api/v1/me/plays/import", tag = "me",
+    responses(
+        (status = 200, body = MyPlayImport),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+    ))]
+pub async fn get_play_import(
+    MemberSession(session): MemberSession,
+    State(state): State<AppState>,
+) -> Result<Json<MyPlayImport>, ApiError> {
+    let import = state.db.play_import(session.subject.id).await?;
+    Ok(Json(MyPlayImport {
+        import: import.map(Into::into),
+    }))
+}
+
+/// Upload Spotify's extended streaming history and have it checked. The
+/// body is the file itself: the ZIP as it came, or its JSON files one after
+/// the other in one body (`new Blob(files)`). At most 1 GiB, packed or not.
+///
+/// Nothing is imported yet. The answer says what is in the file; it replaces
+/// an earlier upload and the result of an earlier import. A refused file
+/// changes nothing.
+#[utoipa::path(post, path = "/api/v1/me/plays/import", tag = "me",
+    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    responses(
+        (status = 201, body = PlayImportInfo),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "`plays.import_under_way` (one is waiting or running), `plays.import_uploading` (another upload of this member is still arriving)"),
+        (status = 413, body = ErrorBody, description = "`plays.import_too_large`"),
+        (status = 422, body = ErrorBody, description = "`plays.import_wrong_package` (Spotify's account data, which covers one year, instead of the extended history), `plays.import_unreadable` (damaged, or no Spotify history), `plays.import_encrypted`, `plays.import_empty` (an extended history in which every entry is left out), `plays.import_interrupted` (the upload broke off)"),
+        (status = 503, body = ErrorBody, description = "`plays.import_no_space` (Starr's disk is full), `plays.import_unavailable`"),
+    ))]
+pub async fn upload_play_import(
+    MemberSession(session): MemberSession,
+    State(state): State<AppState>,
+    req: Request,
+) -> Result<(StatusCode, Json<PlayImportInfo>), ApiError> {
+    const UNDER_WAY: ApiError = ApiError::Conflict("plays.import_under_way");
+    let imports = imports(&state)?;
+    let member = session.subject.id;
+    let slot = imports
+        .begin(member)
+        .ok_or(ApiError::Conflict("plays.import_uploading"))?;
+    // Before the body is read, and again when the upload is recorded.
+    let current = state.db.play_import(member).await?;
+    if current.is_some_and(|import| import.state.is_under_way()) {
+        return Err(UNDER_WAY);
+    }
+    let upload = receive(&imports.uploads, req.into_body(), MAX_UPLOAD_BYTES).await?;
+    // The file is complete: it is checked and recorded even if the browser
+    // does not wait for the answer.
+    tokio::spawn(async move {
+        let _slot = slot;
+        let _permit = imports
+            .checks
+            .acquire()
+            .await
+            .map_err(|_| ApiError::Internal)?;
+        let now = state.clock.now();
+        let file = upload.open().map_err(|err| storage_error(&err))?;
+        let summary = tokio::task::spawn_blocking(move || spotify::check(file, now))
+            .await
+            .map_err(|_| {
+                // Its message could quote the file.
+                tracing::error!("checking an upload of past plays panicked");
+                ApiError::Internal
+            })?
+            .map_err(read_error)?;
+        match state
+            .db
+            .offer_play_import(member, upload.name(), &summary, now)
+            .await?
+        {
+            Offered::Stored { import, replaced } => {
+                upload.keep();
+                if let Some(file) = replaced {
+                    imports.uploads.delete(&file);
+                }
+                Ok((StatusCode::CREATED, Json((*import).into())))
+            }
+            Offered::UnderWay => Err(UNDER_WAY),
+        }
+    })
+    .await?
+}
+
+/// Import the uploaded plays in the background. Confirming the same upload
+/// again changes nothing and answers with how far it is.
+#[utoipa::path(post, path = "/api/v1/me/plays/import/confirm", tag = "me",
+    request_body = ConfirmPlayImport,
+    responses(
+        (status = 202, body = PlayImportInfo),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+        (status = 404, body = ErrorBody, description = "`plays.import_not_found` (discarded, expired after a day, or replaced by another upload)"),
+    ))]
+pub async fn confirm_play_import(
+    MemberSession(session): MemberSession,
+    State(state): State<AppState>,
+    Json(body): Json<ConfirmPlayImport>,
+) -> Result<(StatusCode, Json<PlayImportInfo>), ApiError> {
+    let member = session.subject.id;
+    let waited = state.db.play_import(member).await?;
+    let import = state
+        .db
+        .confirm_play_import(member, body.id)
+        .await?
+        .ok_or(ApiError::NotFound("plays.import_not_found"))?;
+    if waited.is_some_and(|before| before.state == ImportState::Checked) {
+        common::audit_session(&state, &session, "plays.import_confirmed", None, None).await?;
+    }
+    if import.state == ImportState::Waiting {
+        enqueue(&state).await?;
+    }
+    Ok((StatusCode::ACCEPTED, Json(import.into())))
+}
+
+/// Discard the uploaded file without importing it, or put away the result
+/// of a finished import. Plays in the history stay. Doing it again changes
+/// nothing.
+#[utoipa::path(delete, path = "/api/v1/me/plays/import", tag = "me",
+    responses(
+        (status = 204, description = "There is no import any more"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "`plays.import_under_way` (it is waiting or running; deleting all plays ends it)"),
+    ))]
+pub async fn discard_play_import(
+    MemberSession(session): MemberSession,
+    State(state): State<AppState>,
+) -> Result<StatusCode, ApiError> {
+    match state.db.discard_play_import(session.subject.id).await? {
+        Discarded::Gone(file) => {
+            delete_upload(&state, file);
+            Ok(StatusCode::NO_CONTENT)
+        }
+        Discarded::UnderWay => Err(ApiError::Conflict("plays.import_under_way")),
+    }
+}
+
+fn imports(state: &AppState) -> Result<Arc<PlayImports>, ApiError> {
+    state
+        .play_imports
+        .clone()
+        .ok_or(ApiError::Unavailable("plays.import_unavailable"))
+}
+
+/// Delete the file of an import that is gone; housekeeping would, too.
+pub(super) fn delete_upload(state: &AppState, file: Option<String>) {
+    if let (Some(imports), Some(file)) = (&state.play_imports, file) {
+        imports.uploads.delete(&file);
+    }
+}
+
+async fn enqueue(state: &AppState) -> Result<(), ApiError> {
+    let kind = JobKind::ListeningImport;
+    let now = Utc::now();
+    state
+        .db
+        .enqueue_job(
+            &NewJob {
+                kind: kind.name(),
+                payload: "{}",
+                unique_key: Some(&kind.unique_key()),
+                trigger: Trigger::Manual,
+                run_after: now,
+                max_attempts: kind.spec().max_attempts,
+            },
+            now,
+        )
+        .await?;
+    state.wake.notify_one();
+    Ok(())
+}
+
+fn read_error(err: ReadError) -> ApiError {
+    match err {
+        ReadError::WrongPackage => ApiError::Validation("plays.import_wrong_package"),
+        ReadError::Unreadable => ApiError::Validation("plays.import_unreadable"),
+        ReadError::Encrypted => ApiError::Validation("plays.import_encrypted"),
+        ReadError::Empty => ApiError::Validation("plays.import_empty"),
+        ReadError::TooLarge => ApiError::TooLarge("plays.import_too_large"),
+        ReadError::Io(err) => storage_error(&err),
+        ReadError::Stopped => ApiError::Internal,
+    }
+}
+
+fn storage_error(err: &std::io::Error) -> ApiError {
+    tracing::error!(error = %err, "storing an upload of past plays failed");
+    match err.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => {
+            ApiError::Unavailable("plays.import_no_space")
+        }
+        _ => ApiError::Internal,
+    }
+}
+
+/// Write the body to a new upload as it arrives. The upload is gone again
+/// if this fails or is dropped, as when the client hangs up.
+async fn receive(
+    uploads: &PlayUploads,
+    mut body: Body,
+    max_bytes: u64,
+) -> Result<Upload, ApiError> {
+    const TOO_LARGE: ApiError = ApiError::TooLarge("plays.import_too_large");
+    if body.size_hint().lower() > max_bytes {
+        return Err(TOO_LARGE);
+    }
+    let (upload, file) = uploads.create().map_err(|err| storage_error(&err))?;
+    let mut file = tokio::fs::File::from_std(file);
+    let mut received = 0;
+    while let Some(bytes) = next_bytes(&mut body).await? {
+        received += bytes.len() as u64;
+        if received > max_bytes {
+            return Err(TOO_LARGE);
+        }
+        file.write_all(&bytes)
+            .await
+            .map_err(|err| storage_error(&err))?;
+    }
+    file.flush().await.map_err(|err| storage_error(&err))?;
+    Ok(upload)
+}
+
+/// The next piece of the body, `None` at its end.
+async fn next_bytes(body: &mut Body) -> Result<Option<Bytes>, ApiError> {
+    const INTERRUPTED: ApiError = ApiError::Validation("plays.import_interrupted");
+    loop {
+        let frame = poll_fn(|cx| Pin::new(&mut *body).poll_frame(cx));
+        match tokio::time::timeout(UPLOAD_IDLE, frame).await {
+            Ok(None) => return Ok(None),
+            Ok(Some(Ok(frame))) => {
+                // Anything but data is a trailer, of no interest here.
+                if let Ok(bytes) = frame.into_data() {
+                    return Ok(Some(bytes));
+                }
+            }
+            Ok(Some(Err(_))) | Err(_) => return Err(INTERRUPTED),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use http_body_util::channel::Channel;
+
+    use super::*;
+
+    fn files(dir: &std::path::Path) -> usize {
+        std::fs::read_dir(dir).map_or(0, Iterator::count)
+    }
+
+    #[tokio::test]
+    async fn an_upload_is_stored_whole_or_not_at_all() {
+        let dir = std::env::temp_dir().join(format!("starr-receive-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let uploads = PlayUploads::new(dir.clone());
+        let piece = Bytes::from_static(b"0123456789");
+
+        // No length declared, as with a chunked request: counted.
+        for (pieces, fits) in [(2, true), (3, false)] {
+            let (mut sender, body) = Channel::<Bytes>::new(4);
+            for _ in 0..pieces {
+                sender.send_data(piece.clone()).await.unwrap();
+            }
+            drop(sender);
+            let received = receive(&uploads, Body::new(body), 20).await;
+            assert_eq!(files(&dir), usize::from(fits));
+            match received {
+                Ok(upload) => {
+                    let content = std::io::read_to_string(upload.open().unwrap()).unwrap();
+                    assert_eq!(content, "01234567890123456789");
+                }
+                Err(err) => assert_eq!(err, ApiError::TooLarge("plays.import_too_large")),
+            }
+        }
+        // A declared length is refused before anything is written.
+        let received = receive(&uploads, Body::from(vec![0; 21]), 20).await;
+        assert_eq!(
+            received.unwrap_err().status(),
+            StatusCode::PAYLOAD_TOO_LARGE
+        );
+
+        // The connection breaks, or the request is dropped half way.
+        let (mut sender, body) = Channel::<Bytes, std::io::Error>::new(4);
+        sender.send_data(piece.clone()).await.unwrap();
+        sender.abort(std::io::Error::other("gone"));
+        let received = receive(&uploads, Body::new(body), 20).await;
+        assert_eq!(
+            received.unwrap_err(),
+            ApiError::Validation("plays.import_interrupted")
+        );
+        let (mut sender, body) = Channel::<Bytes>::new(4);
+        sender.send_data(piece).await.unwrap();
+        let half = receive(&uploads, Body::new(body), 20);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), half)
+                .await
+                .is_err()
+        );
+        assert_eq!(files(&dir), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_member_has_one_upload_at_a_time() {
+        let imports = PlayImports::new(PlayUploads::new("unused".into()));
+        let mia = imports.begin(1);
+        assert!(mia.is_some());
+        assert!(imports.begin(1).is_none());
+        assert!(imports.begin(2).is_some());
+        drop(mia);
+        assert!(imports.begin(1).is_some());
+    }
+}

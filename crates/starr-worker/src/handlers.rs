@@ -14,11 +14,12 @@ use crate::catalog::{CATALOG_CACHE_MAX_ROWS, CatalogAccess};
 use crate::image_cache::{
     ADULT_IMAGE_CACHE_DEFAULT_BYTES, ADULT_UNUSED_FOR, IMAGE_CACHE_DEFAULT_BYTES, ImageCache,
 };
+use crate::play_uploads::PlayUploads;
 use crate::secrets::CredentialKey;
 use crate::services::Openers;
 use crate::{
     JobContext, JobError, JobHandler, accounts, follows, inventory, notifications, passwords,
-    provisioning, requests, services, sources,
+    play_imports, provisioning, requests, services, sources,
 };
 
 /// Finished runs older than this are deleted by `system.housekeeping`.
@@ -54,6 +55,9 @@ pub struct SystemJobs {
     adult_image_bytes: u64,
     /// `STARR_PUBLIC_URL`, for links in notifications.
     public_url: Option<Url>,
+    /// Where members' uploads of past plays wait; read by
+    /// `listening.import`, tidied by housekeeping.
+    uploads: Option<PlayUploads>,
 }
 
 impl SystemJobs {
@@ -67,7 +71,15 @@ impl SystemJobs {
             covers: None,
             adult_image_bytes: ADULT_IMAGE_CACHE_DEFAULT_BYTES,
             public_url: None,
+            uploads: None,
         }
+    }
+
+    /// Import members' past plays from `uploads`.
+    #[must_use]
+    pub fn with_play_uploads(mut self, uploads: PlayUploads) -> Self {
+        self.uploads = Some(uploads);
+        self
     }
 
     /// Let housekeeping evict from the image proxy's disk cache, keeping
@@ -135,7 +147,13 @@ impl JobHandler for SystemJobs {
                         0
                     }
                 };
-                Ok(report.with_counter("catalog_tokens_resealed", resealed))
+                let uploads = match &self.uploads {
+                    Some(uploads) => play_imports::tidy(&ctx.db, uploads, Utc::now()).await?,
+                    None => 0,
+                };
+                Ok(report
+                    .with_counter("catalog_tokens_resealed", resealed)
+                    .with_counter("play_uploads_deleted", uploads))
             }
             JobKind::Noop => noop(),
             JobKind::ServicesCheck => services::check(&ctx, self.openers()).await,
@@ -154,6 +172,7 @@ impl JobHandler for SystemJobs {
                 passwords::run(&ctx, self.openers(), &self.credentials).await
             }
             JobKind::CatalogRefreshLists => crate::catalog::refresh_lists(&ctx, self).await,
+            JobKind::ListeningImport => play_imports::run(&ctx, self.uploads.as_ref()).await,
         }
     }
 
@@ -190,6 +209,7 @@ impl JobHandler for SystemJobs {
             JobKind::CatalogRefreshLists => {
                 Ok(crate::catalog::music_lanes_catalog(db).await?.is_some())
             }
+            JobKind::ListeningImport => db.has_play_imports_under_way().await,
             _ => Ok(true),
         }
     }

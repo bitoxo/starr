@@ -9,12 +9,15 @@
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
-use sqlx::{Sqlite, Transaction};
+use sqlx::SqliteConnection;
 
 use crate::{Database, DbError, parse_ts, ts};
 
 /// `play.source`: sent live by the music server.
 const SOURCE_RECEIVED: i64 = 1;
+
+/// `play.source`: from Spotify's extended streaming history.
+pub(crate) const SOURCE_SPOTIFY: i64 = 2;
 
 /// The most plays one member can have: decades of listening. It also ends
 /// what a leaked token can write, though late: with the longest names
@@ -30,7 +33,7 @@ const DELETE_BATCH: u32 = 25_000;
 
 /// Between two such transactions, so that waiting writers get their turn
 /// (SQLite looks for the lock every 100 ms at the latest).
-const DELETE_PAUSE: Duration = Duration::from_millis(110);
+pub const WRITE_PAUSE: Duration = Duration::from_millis(110);
 
 /// A song as a player described it. No field is an empty string or zero:
 /// what is missing is `None`.
@@ -100,6 +103,11 @@ pub struct PlayTotals {
 
 const PLAY_TOTALS: &str = "SELECT COUNT(*), MAX(played_at) FROM play WHERE member_id = ?";
 
+/// Walks back from the newest play; only a member without any play from
+/// Spotify is read to the end.
+const SPOTIFY_UNTIL: &str = "SELECT played_at FROM play WHERE member_id = ? AND source = ?
+     ORDER BY played_at DESC LIMIT 1";
+
 /// The first play after a batch of the oldest ones; none when fewer are left.
 const BATCH_END: &str = "SELECT played_at, song_id FROM play WHERE member_id = ?
      ORDER BY played_at, song_id LIMIT 1 OFFSET ?";
@@ -135,29 +143,44 @@ fn json_list(list: &[Option<String>]) -> Result<Option<String>, DbError> {
     Ok(Some(serde_json::to_string(list)?))
 }
 
+/// Runs [`FIND_SONG`] or [`INSERT_SONG`].
+async fn query_song(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+    song: &Song,
+) -> Result<Option<i64>, DbError> {
+    let row: Option<(i64,)> = sqlx::query_as(sql)
+        .bind(&song.artist)
+        .bind(&song.title)
+        .bind(&song.album)
+        .bind(song.track_number)
+        .bind(song.duration_ms)
+        .bind(&song.recording_mbid)
+        .bind(&song.release_mbid)
+        .bind(&song.release_group_mbid)
+        .bind(json_list(&song.artist_names)?)
+        .bind(json_list(&song.artist_mbids)?)
+        .fetch_optional(conn)
+        .await?;
+    Ok(row.map(|(id,)| id))
+}
+
+/// The id of `song` if it is stored.
+pub(crate) async fn find_song(
+    conn: &mut SqliteConnection,
+    song: &Song,
+) -> Result<Option<i64>, DbError> {
+    query_song(conn, FIND_SONG, song).await
+}
+
 /// The id of `song`, written first if it is new.
-async fn song_id(tx: &mut Transaction<'_, Sqlite>, song: &Song) -> Result<i64, DbError> {
-    let artist_names = json_list(&song.artist_names)?;
-    let artist_mbids = json_list(&song.artist_mbids)?;
-    for sql in [FIND_SONG, INSERT_SONG] {
-        let row: Option<(i64,)> = sqlx::query_as(sql)
-            .bind(&song.artist)
-            .bind(&song.title)
-            .bind(&song.album)
-            .bind(song.track_number)
-            .bind(song.duration_ms)
-            .bind(&song.recording_mbid)
-            .bind(&song.release_mbid)
-            .bind(&song.release_group_mbid)
-            .bind(&artist_names)
-            .bind(&artist_mbids)
-            .fetch_optional(&mut **tx)
-            .await?;
-        if let Some((id,)) = row {
-            return Ok(id);
-        }
+pub(crate) async fn song_id(conn: &mut SqliteConnection, song: &Song) -> Result<i64, DbError> {
+    if let Some(id) = find_song(conn, song).await? {
+        return Ok(id);
     }
-    Err(DbError::InvalidData("a song was not stored".to_owned()))
+    query_song(conn, INSERT_SONG, song)
+        .await?
+        .ok_or_else(|| DbError::InvalidData("a song was not stored".to_owned()))
 }
 
 impl Database {
@@ -306,8 +329,20 @@ impl Database {
         })
     }
 
+    /// The newest play that came from Spotify, `None` without one.
+    pub async fn spotify_until(&self, member_id: i64) -> Result<Option<DateTime<Utc>>, DbError> {
+        let row: Option<(i64,)> = sqlx::query_as(SPOTIFY_UNTIL)
+            .bind(member_id)
+            .bind(SOURCE_SPOTIFY)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.and_then(|(at,)| DateTime::from_timestamp(at, 0)))
+    }
+
     /// Delete all of a member's plays, and the songs nobody else played.
-    /// Receiving stays as it is. Returns how many plays were deleted.
+    /// Receiving stays as it is; an import must be ended first
+    /// ([`Database::end_play_import`]), or it goes on adding. Returns how
+    /// many plays were deleted.
     pub async fn delete_plays(&self, member_id: i64) -> Result<u64, DbError> {
         let deleted = self.delete_plays_by(member_id, DELETE_BATCH).await?;
         if deleted > 0 {
@@ -316,15 +351,17 @@ impl Database {
         Ok(deleted)
     }
 
-    /// Delete plays and tokens of every tombstoned member (an older release
-    /// leaves them behind), and all songs without a play.
+    /// Delete plays, tokens and imports of every tombstoned member (an
+    /// older release leaves them behind), and all songs without a play.
     pub async fn delete_tombstoned_plays(&self) -> Result<(), DbError> {
-        sqlx::query(
+        for sql in [
             "DELETE FROM play_token WHERE member_id IN
                  (SELECT member_id FROM member_deletion WHERE tombstoned_at IS NOT NULL)",
-        )
-        .execute(&self.pool)
-        .await?;
+            "DELETE FROM play_import WHERE member_id IN
+                 (SELECT member_id FROM member_deletion WHERE tombstoned_at IS NOT NULL)",
+        ] {
+            sqlx::query(sql).execute(&self.pool).await?;
+        }
         let members: Vec<(i64,)> = sqlx::query_as(
             "SELECT member_id FROM member_deletion d WHERE tombstoned_at IS NOT NULL
                  AND EXISTS (SELECT 1 FROM play WHERE play.member_id = d.member_id)",
@@ -368,7 +405,7 @@ impl Database {
             if last {
                 return Ok(total);
             }
-            tokio::time::sleep(DELETE_PAUSE).await;
+            tokio::time::sleep(WRITE_PAUSE).await;
         }
     }
 
@@ -392,7 +429,7 @@ impl Database {
             .await?;
             from = to;
             if from < max {
-                tokio::time::sleep(DELETE_PAUSE).await;
+                tokio::time::sleep(WRITE_PAUSE).await;
             }
         }
         Ok(())
@@ -795,7 +832,7 @@ mod tests {
             totals.contains("SEARCH play USING PRIMARY KEY (member_id=?)"),
             "{totals}"
         );
-        for sql in [BATCH_END, DELETE_PLAYS_BEFORE] {
+        for sql in [BATCH_END, DELETE_PLAYS_BEFORE, SPOTIFY_UNTIL] {
             let batch = plan(&db, sql).await;
             assert!(
                 batch.contains("SEARCH play USING PRIMARY KEY (member_id=?")

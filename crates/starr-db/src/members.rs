@@ -577,10 +577,13 @@ impl Database {
         .bind(ts(grace_until))
         .execute(&mut *tx)
         .await?;
-        sqlx::query("DELETE FROM password_handoff WHERE member_id = ?")
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+        // An import stops; housekeeping deletes its file.
+        for sql in [
+            "DELETE FROM password_handoff WHERE member_id = ?",
+            "DELETE FROM play_import WHERE member_id = ?",
+        ] {
+            sqlx::query(sql).bind(id).execute(&mut *tx).await?;
+        }
         delete_sessions_in(&mut tx, id).await?;
         delete_password_tokens_in(&mut tx, id).await?;
         tx.commit().await?;

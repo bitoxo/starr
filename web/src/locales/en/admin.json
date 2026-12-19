@@ -296,7 +296,8 @@
       "accountsReconcile": "Account plan",
       "sourcesLists": "Source settings lists",
       "accountsPassword": "Account passwords",
-      "catalogRefreshLists": "Music genre lanes"
+      "catalogRefreshLists": "Music genre lanes",
+      "listeningImport": "Import of past plays"
     },
     "filters": {
       "job": "Job",

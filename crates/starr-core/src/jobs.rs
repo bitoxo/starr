@@ -76,6 +76,11 @@ pub enum JobKind {
     /// of the budget, cached a day. The web process only reads them from the
     /// cache.
     CatalogRefreshLists,
+    /// Imports past plays members uploaded and confirmed into their private
+    /// listening history: every waiting import in one run, one after the
+    /// other; the payload is empty (no member). Enqueued on confirmation;
+    /// the schedule picks up what an interrupted run left.
+    ListeningImport,
 }
 
 /// Static description of a job kind.
@@ -93,7 +98,7 @@ pub struct JobSpec {
 
 impl JobKind {
     /// All kinds, in display order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Housekeeping,
         Self::Noop,
         Self::ServicesCheck,
@@ -108,6 +113,7 @@ impl JobKind {
         Self::AccountsReconcile,
         Self::AccountsPassword,
         Self::CatalogRefreshLists,
+        Self::ListeningImport,
     ];
 
     /// Stable name used in the database and the API.
@@ -128,6 +134,7 @@ impl JobKind {
             Self::AccountsReconcile => "accounts.reconcile",
             Self::AccountsPassword => "accounts.password",
             Self::CatalogRefreshLists => "catalog.refresh-lists",
+            Self::ListeningImport => "listening.import",
         }
     }
 
@@ -265,6 +272,16 @@ impl JobKind {
                 max_attempts: 2,
                 backoff: Duration::from_mins(5),
                 schedule: Some(Duration::from_hours(12)),
+            },
+            // A member watches its progress. A million plays take minutes,
+            // longer on a slow disk. A file that cannot be imported is part
+            // of the report; a retry only happens for Starr-side trouble and
+            // starts the import over, which adds nothing twice.
+            Self::ListeningImport => JobSpec {
+                timeout: Duration::from_hours(1),
+                max_attempts: 3,
+                backoff: Duration::from_mins(1),
+                schedule: Some(Duration::from_mins(5)),
             },
         }
     }

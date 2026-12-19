@@ -190,6 +190,7 @@ async fn a_member_turns_receiving_on_and_their_music_server_sends_a_play() {
             "createdAt": null,
             "lastUsedAt": null,
             "lastPlayedAt": null,
+            "spotifyUntil": null,
             "plays": 0,
         })
     );

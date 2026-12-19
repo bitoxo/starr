@@ -18,6 +18,7 @@ pub mod libraries;
 pub mod library;
 pub mod members;
 pub mod notifications;
+pub mod plays;
 pub mod provisioning;
 pub mod quotas;
 pub mod requests;

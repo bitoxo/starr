@@ -46,6 +46,8 @@ pub enum ApiError {
     NotFound(&'static str),
     /// Conflicts with existing data; the code names it.
     Conflict(&'static str),
+    /// The request body is too large; the code names it.
+    TooLarge(&'static str),
     /// A dependency is not ready (e.g. the worker has not published the
     /// sealing key yet); the code names it.
     Unavailable(&'static str),
@@ -71,6 +73,7 @@ impl ApiError {
             }
             Self::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
+            Self::TooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -94,6 +97,7 @@ impl ApiError {
             Self::Validation(code)
             | Self::Conflict(code)
             | Self::NotFound(code)
+            | Self::TooLarge(code)
             | Self::Unavailable(code) => code,
             Self::Internal => "internal",
         }
