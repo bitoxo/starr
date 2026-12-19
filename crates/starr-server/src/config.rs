@@ -193,6 +193,13 @@ impl Config {
         self.data_dir.join("backups")
     }
 
+    /// Where members' uploads of past plays wait for their import:
+    /// `<data_dir>/imports`.
+    #[must_use]
+    pub fn play_uploads_dir(&self) -> PathBuf {
+        self.data_dir.join("imports")
+    }
+
     /// Disk cache of proxied images (written by the web side, evicted by
     /// the worker's housekeeping).
     #[must_use]

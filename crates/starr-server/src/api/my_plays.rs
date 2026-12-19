@@ -1,6 +1,7 @@
 //! A member's own music plays: `/api/v1/me/plays` (status, delete) and
 //! `/me/plays/token` (turn receiving on and off). The plays themselves
-//! arrive at [`crate::listenbrainz`].
+//! arrive at [`crate::listenbrainz`], past ones through
+//! [`super::my_play_import`].
 //!
 //! Only for the member; an admin session is refused. An admin's member view
 //! is their own profile (linking needs the member's password) and works.
@@ -15,6 +16,7 @@ use utoipa::ToSchema;
 
 use super::common;
 use super::error::{ApiError, ErrorBody};
+use super::my_play_import::delete_upload;
 use crate::AppState;
 use crate::auth::MemberSession;
 use crate::auth::crypto::{hash_token, new_token};
@@ -38,6 +40,9 @@ pub struct MyPlays {
     last_played_at: Option<DateTime<Utc>>,
     /// Stored plays; they stay when receiving is turned off.
     plays: u64,
+    /// The newest play imported from Spotify: how far that history
+    /// reaches. `null` without one.
+    spotify_until: Option<DateTime<Utc>>,
 }
 
 /// What to enter in the music server. The token is shown only here.
@@ -80,6 +85,7 @@ pub async fn get_my_plays(
         last_used_at: token.and_then(|t| t.last_used_at),
         last_played_at: totals.last_played_at,
         plays: totals.plays,
+        spotify_until: state.db.spotify_until(session.subject.id).await?,
     }))
 }
 
@@ -133,8 +139,9 @@ pub async fn revoke_play_token(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Delete all of the logged-in member's plays for good. Receiving stays on
-/// or off as it is.
+/// Delete all of the logged-in member's plays for good. An import ends
+/// wherever it stands, and an upload waiting for confirmation is deleted
+/// too. Receiving stays on or off as it is.
 #[utoipa::path(delete, path = "/api/v1/me/plays", tag = "me",
     responses(
         (status = 204, description = "No play is stored any more"),
@@ -150,6 +157,8 @@ pub async fn delete_my_plays(
     // audit entry comes first, so that no part goes without one.
     tokio::spawn(async move {
         let member = session.subject.id;
+        // First, so that it adds nothing to what is deleted below.
+        delete_upload(&state, state.db.end_play_import(member).await?);
         if state.db.play_totals(member).await?.plays > 0 {
             common::audit_session(&state, &session, "plays.deleted", None, None).await?;
             state.db.delete_plays(member).await?;

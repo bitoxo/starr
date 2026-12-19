@@ -132,6 +132,19 @@ A proxy in the same Docker network needs no published port (point it at `starr:7
 
 The image's health check runs inside the container and needs no published port. For outside monitoring use `https://starr.example.com/api/v1/health` (200, or 503 when the database doesn't answer).
 
+**Uploads:** members can import their Spotify history as a file. The ZIP usually has a few dozen MB, its unpacked JSON files together several hundred; Starr accepts up to 1 GiB on `/api/v1/me/plays/import` and little everywhere else. nginx refuses more than 1 MB unless told otherwise:
+
+```nginx
+    location = /api/v1/me/plays/import {
+        client_max_body_size 1g;
+        proxy_request_buffering off;   # no second copy on the proxy's disk
+        proxy_read_timeout 5m;         # Starr reads the file before it answers
+        # proxy_pass and headers as in your location /
+    }
+```
+
+Caddy and Traefik have no limit by default. Cloudflare's proxy allows 100 MB on its free plan: enough for the ZIP.
+
 Using the private category? Keep its paths out of your proxy's access log ([how](docs/configuration.md#reverse-proxy-and-the-private-category)).
 
 </details>

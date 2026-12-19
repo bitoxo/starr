@@ -16,6 +16,7 @@ use starr_server::recovery::{RecoverRequest, recover_admin};
 use starr_server::{AppState, HttpSettings, ImageProxy};
 use starr_worker::catalog::{CatalogAccess, FULL_SHARE, WEB_SHARE, WORKER_SHARE};
 use starr_worker::image_cache::ImageCache;
+use starr_worker::play_uploads::PlayUploads;
 use starr_worker::secrets::CredentialKey;
 use starr_worker::{SystemJobs, Worker, WorkerConfig};
 use tokio::net::TcpListener;
@@ -155,6 +156,7 @@ fn worker_jobs(config: &Config, credentials: CredentialKey) -> SystemJobs {
             config.image_cache_bytes(),
         )
         .with_adult_image_limit(config.adult_image_cache_bytes())
+        .with_play_uploads(PlayUploads::new(config.play_uploads_dir()))
 }
 
 async fn open_database(config: &Config) -> anyhow::Result<Database> {
@@ -252,7 +254,8 @@ async fn start_web(
     let state = AppState::new(db, http_settings(config))
         .with_totp_key(totp_key)
         .with_catalog(Arc::new(catalog))
-        .with_images(images);
+        .with_images(images)
+        .with_play_uploads(PlayUploads::new(config.play_uploads_dir()));
     if let Some(token) = state
         .issue_setup_token()
         .await

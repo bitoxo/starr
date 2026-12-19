@@ -40,7 +40,8 @@ Everything lives in `/config` (or the key files you point to with `STARR_SECRET_
 | Admins' TOTP secrets, catalog read tokens (TMDB, StashDB) | Encrypted with `web.key`. Starr refuses a StashDB key whose account can do more than read and vote |
 | A member's new password on its way to the media servers | Sealed for the worker, deleted after use or after one hour |
 | Members, invitations, requests, follows, notifications, audit log | Plain rows in `starr.db` |
-| A member's music plays, only if that member turns receiving on | Plain rows in `starr.db` (song, artist, album, time). Starr shows them to that member only; an admin has no access, except to those of the member profile they linked with that member's password. Anyone who can read `starr.db` or its backups can read them. Deleted when the member deletes them and with the member; a pre-migration backup keeps its copy until newer ones replace it |
+| A member's music plays, only if that member turns receiving on or imports past ones | Plain rows in `starr.db` (song, artist, album, time and, for imported ones, how long it was heard and whether it was skipped). Starr shows them to that member only; an admin has no access, except to those of the member profile they linked with that member's password. Anyone who can read `starr.db` or its backups can read them. Deleted when the member deletes them and with the member; a pre-migration backup keeps its copy until newer ones replace it |
+| A member's upload of Spotify's extended streaming history | The file as uploaded, which also holds IP addresses, countries and device names, in `/config/imports`, readable by Starr's user only. Starr reads time, length, song, artist, album and whether the song was skipped from it and stores nothing else. Deleted when its import ends, when the member discards it or deletes their plays, and after a day if they never confirm the import; if the member is deleted or Starr stops halfway, housekeeping deletes it within a few hours. A backup of all of `/config` made in between contains it |
 | Catalog responses and images | Cache in `starr.db` and on disk, size-limited; private category images in a separate cache that is emptied when the category is switched off |
 
 Passwords and keys never appear in logs, audit entries, job payloads, error messages or API responses. Neither do the songs and artists a member played.
@@ -53,11 +54,15 @@ Every response carries a strict `Content-Security-Policy` (scripts, styles, font
 
 With `STARR_BEHIND_PROXY=true` Starr reads `X-Forwarded-For` and `X-Forwarded-Proto` only from a loopback or private peer address (a proxy on the host or in a Docker network); from any other peer they are ignored. Publish port 7979 only to the proxy, as the [README](README.md#reverse-proxy) shows.
 
-`starr.db` with its WAL files, the pre-migration backups and the image cache are created readable by Starr's user only (0600, directories 0700); files from older versions keep their permissions.
+`starr.db` with its WAL files, the pre-migration backups, the image cache and members' uploads are created readable by Starr's user only (0600, directories 0700); files from older versions keep their permissions.
 
 ## The address for music plays
 
 `/listenbrainz/1/` accepts plays in the ListenBrainz protocol, so that a music server such as Navidrome can send them. It is the one part outside `/api/` that takes data, and it works without a login: a request needs a member's own token, which can only add plays to that member's history. It reads no cookies. Until a member creates a token it accepts nothing; a replaced or revoked token stops working at once, and so does the token of a suspended or deleted member. Requests are limited in size, and with a valid token to 300 plays a minute per member; one member's history holds at most 1,000,000 plays, then further ones are refused. If no member uses it, you can block `/listenbrainz/` in your proxy.
+
+## Uploads of past plays
+
+A logged-in member can upload their listening history as a file, and Starr treats it as hostile. It is written to disk as it arrives (at most 1 GiB, one upload per member at a time, and 4 GiB for all members' uploads together), under a name Starr makes up. An archive is read without unpacking it to disk: at most 1,000 files and 1 GiB of JSON, counted while unpacking; names and paths in it are never used, archives inside it and everything that isn't JSON are passed over, and encrypted ones are refused. At most two uploads are checked at the same time. Nothing is imported before the member confirms, and no error or log quotes the file.
 
 ## What Starr connects to
 

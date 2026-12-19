@@ -19,6 +19,7 @@ use axum::routing::get;
 use secrecy::SecretString;
 use starr_db::{Database, DbError};
 use starr_worker::catalog::CatalogAccess;
+use starr_worker::play_uploads::PlayUploads;
 use starr_worker::secrets::CredentialSealer;
 use tokio::net::TcpListener;
 use tokio::sync::{Notify, OnceCell, Semaphore};
@@ -109,6 +110,9 @@ pub struct AppState {
     pub(crate) chart_kinds: Arc<api::ChartKinds>,
     /// How much each member's music server sent within the last minute.
     pub(crate) play_limits: Arc<listenbrainz::PlayLimits>,
+    /// Receives members' uploads of past plays; `None` answers
+    /// `503 plays.import_unavailable`.
+    pub(crate) play_imports: Option<Arc<api::PlayImports>>,
 }
 
 impl AppState {
@@ -134,7 +138,15 @@ impl AppState {
             chart_mapping: Arc::default(),
             chart_kinds: Arc::default(),
             play_limits: Arc::default(),
+            play_imports: None,
         }
+    }
+
+    /// Keep members' uploads of past plays in `uploads`.
+    #[must_use]
+    pub fn with_play_uploads(mut self, uploads: PlayUploads) -> Self {
+        self.play_imports = Some(Arc::new(api::PlayImports::new(uploads)));
+        self
     }
 
     /// Open and seal catalog tokens through `access` (the web key).

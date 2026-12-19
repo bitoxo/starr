@@ -1541,10 +1541,65 @@ export interface paths {
     put?: never
     post?: never
     /**
-     * Delete all of the logged-in member's plays for good. Receiving stays on
-     *     or off as it is.
+     * Delete all of the logged-in member's plays for good. An import ends
+     *     wherever it stands, and an upload waiting for confirmation is deleted
+     *     too. Receiving stays on or off as it is.
      */
     delete: operations['delete_my_plays']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/plays/import': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The logged-in member's import of past plays: an upload waiting for their
+     *     confirmation, one being imported, or the result of the last one. Cheap
+     *     enough to ask every second or two while it runs.
+     */
+    get: operations['get_play_import']
+    put?: never
+    /**
+     * Upload Spotify's extended streaming history and have it checked. The
+     *     body is the file itself: the ZIP as it came, or its JSON files one after
+     *     the other in one body (`new Blob(files)`). At most 1 GiB, packed or not.
+     * @description Nothing is imported yet. The answer says what is in the file; it replaces
+     *     an earlier upload and the result of an earlier import. A refused file
+     *     changes nothing.
+     */
+    post: operations['upload_play_import']
+    /**
+     * Discard the uploaded file without importing it, or put away the result
+     *     of a finished import. Plays in the history stay. Doing it again changes
+     *     nothing.
+     */
+    delete: operations['discard_play_import']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/plays/import/confirm': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Import the uploaded plays in the background. Confirming the same upload
+     *     again changes nothing and answers with how far it is.
+     */
+    post: operations['confirm_play_import']
+    delete?: never
     options?: never
     head?: never
     patch?: never
@@ -3727,6 +3782,14 @@ export interface components {
       /** @description The fingerprint of the plan the admin saw (`AccountPlan.fingerprint`). */
       fingerprint: string
     }
+    /** @description Which upload the member confirms. */
+    ConfirmPlayImport: {
+      /**
+       * Format: int64
+       * @description The `id` the summary came with.
+       */
+      id: number
+    }
     /**
      * @description The action has consequences (`effects`) and was not carried out: send
      *     it again with `confirm` once the admin agreed (409 `*.confirm_required`).
@@ -4442,6 +4505,11 @@ export interface components {
       rank: number
     }
     /**
+     * Format: binary
+     * @description The bytes of a file.
+     */
+    HistoryFile: string
+    /**
      * @description An invitation as admins see it. The link itself is shown only once, at
      *     creation: Starr stores only a hash of the token.
      */
@@ -4898,6 +4966,10 @@ export interface components {
      * @enum {string}
      */
     MusicBrainzMatchDto: 'found' | 'notFound' | 'unknown'
+    /** @description The member's import, if there is one. */
+    MyPlayImport: {
+      import?: components['schemas']['PlayImportInfo'] | null
+    }
     /** @description Whether Starr receives the member's music plays, and how many it has. */
     MyPlays: {
       /**
@@ -4928,6 +5000,12 @@ export interface components {
       plays: number
       /** @description Plays are received: there is a token. */
       receiving: boolean
+      /**
+       * Format: date-time
+       * @description The newest play imported from Spotify: how far that history
+       *     reaches. `null` without one.
+       */
+      spotifyUntil?: string | null
     }
     /** @description The member's quota in one category and how much of it is used. */
     MyQuota: {
@@ -5367,12 +5445,93 @@ export interface components {
       /** @description `create`: the name the account gets. */
       username?: string | null
     }
+    /** @description A member's import of past plays. */
+    PlayImportInfo: {
+      /**
+       * Format: date-time
+       * @description When it was done or failed.
+       */
+      finishedAt?: string | null
+      /** Format: date-time */
+      firstPlayedAt?: string | null
+      /**
+       * Format: int64
+       * @description Names this upload when confirming it.
+       */
+      id: number
+      /** Format: date-time */
+      lastPlayedAt?: string | null
+      leftOut: components['schemas']['PlaysLeftOut']
+      /**
+       * Format: int64
+       * @description Plays in the file that can be imported, short ones included.
+       */
+      plays: number
+      /**
+       * Format: int64
+       * @description How many of `plays` were looked at so far. Starts over after an
+       *     interruption.
+       */
+      processed: number
+      result?: components['schemas']['PlayImportResult'] | null
+      /**
+       * Format: int64
+       * @description Those of `plays` heard for less than 30 seconds.
+       */
+      shortPlays: number
+      state: components['schemas']['PlayImportState']
+      /** Format: date-time */
+      uploadedAt: string
+    }
+    /** @description What became of the plays. The three add up to all plays in the file. */
+    PlayImportResult: {
+      /** Format: int64 */
+      added: number
+      /**
+       * Format: int64
+       * @description In the history before, or twice in the file.
+       */
+      alreadyThere: number
+      /**
+       * Format: int64
+       * @description No room: a history holds 1,000,000 plays. The oldest are left out.
+       */
+      notStored: number
+    }
+    /**
+     * @description Where an import stands.
+     * @enum {string}
+     */
+    PlayImportState: 'checked' | 'waiting' | 'running' | 'done' | 'failed'
     /** @description What to enter in the music server. The token is shown only here. */
     PlayTokenCreated: {
       /** @description Absolute when `STARR_PUBLIC_URL` is set, otherwise a path. */
       address: string
       /** @description Can only add plays to this member's history. */
       token: string
+    }
+    /** @description Entries of the file that are not imported, each counted once. */
+    PlaysLeftOut: {
+      /**
+       * Format: int64
+       * @description Without a usable time, artist or title.
+       */
+      incomplete: number
+      /**
+       * Format: int64
+       * @description Skipped before anything was heard.
+       */
+      notHeard: number
+      /**
+       * Format: int64
+       * @description Podcasts, audiobooks and videos.
+       */
+      notMusic: number
+      /**
+       * Format: int64
+       * @description Heard in a private session.
+       */
+      privateSession: number
     }
     /** @description A podcast as its page shows it. */
     PodcastDetails: {
@@ -11535,6 +11694,215 @@ export interface operations {
       }
       /** @description `auth.forbidden` (admin session) */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_play_import: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyPlayImport']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  upload_play_import: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/octet-stream': components['schemas']['HistoryFile']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlayImportInfo']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.import_under_way` (one is waiting or running), `plays.import_uploading` (another upload of this member is still arriving) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.import_too_large` */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.import_wrong_package` (Spotify's account data, which covers one year, instead of the extended history), `plays.import_unreadable` (damaged, or no Spotify history), `plays.import_encrypted`, `plays.import_empty` (an extended history in which every entry is left out), `plays.import_interrupted` (the upload broke off) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.import_no_space` (Starr's disk is full, or all members' uploads together would take up more than 4 GiB), `plays.import_unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  discard_play_import: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description There is no import any more */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.import_under_way` (it is waiting or running; deleting all plays ends it) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  confirm_play_import: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConfirmPlayImport']
+      }
+    }
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlayImportInfo']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.import_not_found` (discarded, expired after a day, or replaced by another upload) */
+      404: {
         headers: {
           [name: string]: unknown
         }

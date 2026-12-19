@@ -296,7 +296,8 @@
       "accountsReconcile": "Kontenplan",
       "sourcesLists": "Einstellungslisten der Quellen",
       "accountsPassword": "Kontopasswörter",
-      "catalogRefreshLists": "Musik-Genre-Listen"
+      "catalogRefreshLists": "Musik-Genre-Listen",
+      "listeningImport": "Import früherer Wiedergaben"
     },
     "filters": {
       "job": "Job",

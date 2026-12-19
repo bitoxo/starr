@@ -24,6 +24,7 @@ use axum::{Json, Router};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use starr_core::plays::{MAX_NAME_CHARS, play_time};
 use starr_db::DbError;
 use starr_db::plays::{Play, PlayTokenOwner, Recorded, Song};
 use uuid::Uuid;
@@ -40,22 +41,12 @@ const MAX_BODY_BYTES: usize = 256 * 1024;
 
 const MAX_LISTENS: usize = 100;
 
-/// Longest artist, title or album in characters (classical works with all
-/// their performers get long). A longer album counts as missing.
-const MAX_TEXT_CHARS: usize = 500;
-
 /// Longest list of single artists or their IDs. A longer one counts as
 /// missing: a choir's members are no reason to lose the play.
 const MAX_ARTISTS: usize = 100;
 
 /// Longest list of single artists in characters, all names together.
 const MAX_ARTIST_NAMES_CHARS: usize = 2000;
-
-/// 2000-01-01: no play is older, a player without a clock says 1970.
-const EARLIEST_PLAY: i64 = 946_684_800;
-
-/// How far ahead the music server's clock may be.
-const MAX_CLOCK_AHEAD: TimeDelta = TimeDelta::hours(1);
 
 /// What a member may send per [`RATE_WINDOW`]: each request and each listen
 /// of an import counts. Nobody plays that much; it leaves room for a music
@@ -333,9 +324,7 @@ impl Listen {
     fn play(self, now: DateTime<Utc>) -> Result<Play, Refusal> {
         let played_at = self
             .listened_at
-            .filter(|at| *at >= EARLIEST_PLAY)
-            .and_then(|at| DateTime::from_timestamp(at, 0))
-            .filter(|at| *at <= now + MAX_CLOCK_AHEAD)
+            .and_then(|at| play_time(at, now))
             .ok_or(Refusal::Invalid("listened_at is missing or implausible."))?;
         let track = self.track_metadata;
         let info = track.additional_info.unwrap_or_default();
@@ -361,7 +350,7 @@ impl Listen {
 /// Trimmed; `None` when nothing is left.
 fn text(value: &str) -> Result<Option<String>, Refusal> {
     let value = value.trim();
-    if value.chars().count() > MAX_TEXT_CHARS {
+    if value.chars().count() > MAX_NAME_CHARS {
         return Err(Refusal::Invalid("A name is too long."));
     }
     Ok((!value.is_empty()).then(|| value.to_owned()))
