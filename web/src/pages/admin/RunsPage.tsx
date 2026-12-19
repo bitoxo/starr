@@ -55,6 +55,7 @@ const JOB_KINDS = {
   'accounts.password': 'accountsPassword',
   'catalog.refresh-lists': 'catalogRefreshLists',
   'listening.import': 'listeningImport',
+  'listening.remind': 'listeningRemind',
 } as const
 
 type JobKind = keyof typeof JOB_KINDS

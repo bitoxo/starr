@@ -413,6 +413,7 @@
       "follow_capped": "Mehr neue Szenen als dein Wochenlimit – frag den Rest selbst an",
       "follow_capped_music": "Mehr neue Alben als dein Wochenlimit – frag den Rest selbst an",
       "account_activate": "Aktiviere dein Konto mit deinem Passwort",
+      "spotify_reminder": "Hat Spotify deine Datei geschickt? Hol sie hier herein",
       "account_privileged": "Das Konto von {{member}} hat dort jetzt Admin-Rechte; Starr lässt die Finger davon",
       "account_locked": "Das Konto von {{member}} wurde nach fehlgeschlagenen Anmeldungen gesperrt"
     },

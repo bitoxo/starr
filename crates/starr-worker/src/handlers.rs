@@ -176,6 +176,7 @@ impl JobHandler for SystemJobs {
                 passwords::run(&ctx, self.openers(), &self.credentials).await
             }
             JobKind::CatalogRefreshLists => crate::catalog::refresh_lists(&ctx, self).await,
+            JobKind::ListeningRemind => play_imports::remind(&ctx).await,
             JobKind::ListeningImport => {
                 play_imports::run(
                     &ctx,
@@ -222,6 +223,7 @@ impl JobHandler for SystemJobs {
                 Ok(crate::catalog::music_lanes_catalog(db).await?.is_some())
             }
             JobKind::ListeningImport => db.has_play_imports_under_way().await,
+            JobKind::ListeningRemind => db.has_due_spotify_reminders(Utc::now()).await,
             _ => Ok(true),
         }
     }

@@ -59,6 +59,12 @@ describe('notifications', () => {
         undefined,
       ),
     ).toBe('/services')
+    expect(
+      memberNotificationLink(
+        { kind: 'spotify_reminder', category: 'music', requestId: null },
+        undefined,
+      ),
+    ).toBe('/for-you/listening')
   })
 
   it('keeps private notifications inside the private area', () => {

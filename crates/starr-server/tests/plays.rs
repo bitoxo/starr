@@ -6,6 +6,7 @@ mod common;
 
 use axum::http::{Method, StatusCode};
 use chrono::TimeDelta;
+use common::services::{Env, patch, wall_clock_env};
 use common::{
     PUBLIC_URL, Req, TestApp, TestResponse, get, post, setup_admin, t0, test_app, test_app_with,
 };
@@ -102,6 +103,81 @@ impl World {
     async fn validate(&self, token: &str) -> TestResponse {
         as_player(get(VALIDATE), token).send(&self.app).await
     }
+}
+
+/// The kinds in the member's bell, newest first.
+async fn bell(env: &Env, who: &Member) -> Vec<Value> {
+    let res = get("/api/v1/notifications")
+        .cookie(&who.cookie)
+        .send(&env.app)
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    res.body["items"].as_array().unwrap().clone()
+}
+
+#[tokio::test]
+async fn a_week_after_asking_spotify_the_worker_asks_the_member_once() {
+    // The worker reads the wall clock, the web side the manual one.
+    let env = wall_clock_env().await;
+    let mia = member(&env.app, &env.admin, "mia").await;
+    let noah = member(&env.app, &env.admin, "noah").await;
+    let prefs = async |who: &Member| {
+        let req = get("/api/v1/me/notification-preferences").cookie(&who.cookie);
+        req.send(&env.app).await.body["kinds"].clone()
+    };
+    let reminder = json!("spotify_reminder");
+    assert!(!prefs(&mia).await.as_array().unwrap().contains(&reminder));
+    for req in [
+        patch("/api/v1/categories/music", json!({ "enabled": true })),
+        Req::new(
+            Method::PUT,
+            &format!("/api/v1/members/{}/entitlements", mia.id),
+            Some(json!({ "entitlements": [
+                { "category": "music", "enabled": true, "requestMode": "approval" }] })),
+        ),
+    ] {
+        let res = env.send(req).await;
+        assert!(res.status.is_success(), "{}", res.raw);
+    }
+    assert!(prefs(&mia).await.as_array().unwrap().contains(&reminder));
+
+    let ask = async |who: &Member| {
+        let req = Req::new(Method::PUT, SPOTIFY_REQUEST, None).cookie(&who.cookie);
+        assert_eq!(req.send(&env.app).await.status, StatusCode::NO_CONTENT);
+    };
+    ask(&mia).await;
+    ask(&noah).await;
+    env.drain().await;
+    assert_eq!(bell(&env, &mia).await, [] as [Value; 0]);
+
+    sqlx::query(
+        "UPDATE spotify_request
+         SET requested_at = strftime('%Y-%m-%dT%H:%M:%fZ', requested_at, '-7 days')",
+    )
+    .execute(env.app.state.db.pool())
+    .await
+    .unwrap();
+    env.drain().await;
+    let first = bell(&env, &mia).await;
+    assert_eq!(first.len(), 1, "{first:?}");
+    assert_eq!(first[0]["kind"], "spotify_reminder");
+    assert_eq!(first[0]["title"], "Spotify");
+    assert_eq!(bell(&env, &noah).await, [] as [Value; 0], "has no music");
+    // Nothing is left to do, so the scheduler queues no further run.
+    env.drain().await;
+    assert_eq!(bell(&env, &mia).await.len(), 1);
+    let (runs,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM run WHERE kind = 'listening.remind'")
+            .fetch_one(env.app.state.db.pool())
+            .await
+            .unwrap();
+    assert_eq!(runs, 1);
+    let (details,): (String,) =
+        sqlx::query_as("SELECT report FROM run WHERE kind = 'listening.remind'")
+            .fetch_one(env.app.state.db.pool())
+            .await
+            .unwrap();
+    assert!(!details.contains("mia"), "{details}");
 }
 
 /// A music server sends neither `Origin` nor cookies.
@@ -665,6 +741,7 @@ async fn the_member_view_reaches_the_linked_members_plays_and_an_admin_session_n
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     for req in [
         get(STATUS),
+        get("/api/v1/me/plays/export"),
         post(TOKEN, json!({})),
         delete(TOKEN),
         delete(STATUS),

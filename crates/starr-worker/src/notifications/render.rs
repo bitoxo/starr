@@ -97,6 +97,7 @@ fn link(public_url: Option<&Url>, kind: NotificationKind) -> Option<Url> {
         | NotificationKind::AccountLocked => "admin/needs-you",
         NotificationKind::AcquisitionFailed | NotificationKind::ImportBlocked => "admin/requests",
         NotificationKind::AccountActivate => "services",
+        NotificationKind::SpotifyReminder => "for-you/listening",
         _ => "requests",
     };
     public_url.and_then(|base| {
@@ -246,6 +247,12 @@ fn english(kind: NotificationKind, payload: &Payload) -> (String, String) {
             "Activate your account".to_owned(),
             format!(
                 "Starr needs your password once to set up your account in {title}. Open My services and activate it."
+            ),
+        ),
+        NotificationKind::SpotifyReminder => (
+            "Has Spotify sent your file?".to_owned(),
+            format!(
+                "You asked {title} for your listening history. If the file has come, upload it in Starr. If not, give it a little longer: it can take up to 30 days."
             ),
         ),
         NotificationKind::RequestFailed => (

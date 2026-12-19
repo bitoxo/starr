@@ -1,7 +1,8 @@
 //! A member's own music plays: `/api/v1/me/plays` (status, delete) and
 //! `/me/plays/token` (turn receiving on and off), and since when they wait
 //! for a file from Spotify: `/me/plays/spotify-request`. The plays arrive at
-//! [`crate::listenbrainz`], past ones through [`super::my_play_import`].
+//! [`crate::listenbrainz`], past ones through [`super::my_play_import`],
+//! and all of them leave as a file through [`super::my_play_export`].
 //!
 //! Only for the member; an admin session is refused. An admin's member view
 //! is their own profile (linking needs the member's password) and works.

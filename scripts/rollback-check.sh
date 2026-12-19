@@ -16,6 +16,8 @@
 #    (unreachable) as the podcasts source and, written straight into the
 #    database after the current build stopped, that source's library and
 #    folder, a waiting import of the member's past plays from the Navidrome,
+#    a request to Spotify with its reminder (a notification kind and an email
+#    choice older releases do not know),
 #    adult scene requests (one waiting, one approved with its
 #    acquisition) and a podcast keyed by its iTunes id and feed hash with the
 #    member's available request for it (neutral placeholders only).
@@ -418,9 +420,38 @@ cur.execute(
     " VALUES (?, 'placeholder', x'00', '2026-11-02T11:00:00.000Z')",
     (cur.lastrowid,),
 )
+# The member waits for Spotify and was reminded: a notification kind and an
+# email choice older releases do not know, beside ones they do. The reminder's
+# email is still to be sent.
+cur.execute(
+    "INSERT INTO spotify_request (member_id, requested_at, reminded_for) VALUES (?, ?, ?)",
+    (member_id, at, at),
+)
+cur.execute(
+    "INSERT INTO notification_channel (kind, name, settings, admin_events, created_at, updated_at)"
+    " VALUES ('email', 'Rollback mail', ?, '[]', ?, ?)",
+    ('{"host": "127.0.0.1", "port": 9, "security": "none", "fromAddress": "starr@example.com"}',
+     at, at),
+)
+channel = cur.lastrowid
+for kind, title in [("request_available", "Podcast A"), ("spotify_reminder", "Spotify")]:
+    cur.execute(
+        "INSERT INTO member_notification_pref (member_id, kind, email) VALUES (?, ?, 1)",
+        (member_id, kind),
+    )
+    cur.execute(
+        "INSERT INTO notification (member_id, kind, payload, dedup_key, created_at)"
+        " VALUES (?, ?, json_object('title', ?, 'category', 'music'), ?, ?)",
+        (member_id, kind, title, f"rollback:{kind}", at),
+    )
+cur.execute(
+    "INSERT INTO notification_delivery (notification_id, channel_id, state, next_attempt_at,"
+    " created_at, updated_at) VALUES (?, ?, 'pending', ?, ?, ?)",
+    (cur.lastrowid, channel, at, at, at),
+)
 con.commit()
 con.close()
-print("two adult scene requests, a podcast with its request, the podcast source's library, two Deezer mappings and a waiting import of past plays added")
+print("two adult scene requests, a podcast with its request, the podcast source's library, two Deezer mappings, a waiting import of past plays and a reminder about Spotify added")
 PY
 
 # --- 2. previous release on the migrated database --------------------------
@@ -509,6 +540,18 @@ for who_path in admin:/admin/requests admin:/admin/approvals admin:/admin/acquis
   expect 200 "$status" "$who GET $path with adult scene and podcast requests"
   echo "ok   GET $path ($who, adult scene and podcast requests present)"
 done
+
+# A notification kind and an email choice the previous release does not know:
+# it leaves them out and shows the others.
+status=$(req GET /notifications "$work/member-old.jar")
+expect 200 "$status" "member GET /notifications with a reminder about Spotify"
+kinds=$(jq -c '[.items[].kind]' "$work/body")
+[ "$kinds" = '["request_available"]' ] || fail "GET /notifications: unexpected kinds $kinds"
+status=$(req GET /me/notification-preferences "$work/member-old.jar")
+expect 200 "$status" "member GET /me/notification-preferences with an unknown kind"
+email=$(jq -c '.email' "$work/body")
+[ "$email" = '["request_available"]' ] || fail "GET /me/notification-preferences: unexpected email $email"
+echo "ok   GET /notifications and /me/notification-preferences (a reminder about Spotify present)"
 
 # --- 4. non-fatal checks ----------------------------------------------------
 

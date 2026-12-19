@@ -237,7 +237,7 @@ Members with music have a page "Your listening". To let Navidrome send it what t
 
 Restart Navidrome; it must be able to reach that address. Then each member who wants it turns on "New plays" in Starr and enters the token shown there in their personal settings in Navidrome, under ListenBrainz. Starr can't see Navidrome's setting; "Connected" on the member's page means the token was used.
 
-The address applies to the whole Navidrome: while it points at Starr, nobody's plays go to listenbrainz.org. Navidrome doesn't send songs without an artist tag. Past plays don't need this setup: members import them on the same page with their Navidrome login (from Navidrome 0.64).
+The address applies to the whole Navidrome: while it points at Starr, nobody's plays go to listenbrainz.org. Navidrome doesn't send songs without an artist tag. Past plays don't need this setup: members import them on the same page with their Navidrome login (from Navidrome 0.64). They can also download their whole history there as a JSON file, or delete it.
 
 </details>
 

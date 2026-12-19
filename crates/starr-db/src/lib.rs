@@ -151,6 +151,7 @@ pub mod libraries;
 pub mod members;
 pub mod notifications;
 pub mod password_handoffs;
+pub mod play_export;
 pub mod play_imports;
 pub mod plays;
 pub mod quotas;
@@ -161,6 +162,7 @@ pub mod service_accounts;
 pub mod services;
 pub mod settings;
 pub mod source_lists;
+pub mod spotify_requests;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
@@ -710,6 +712,73 @@ mod tests {
         .execute(db.pool())
         .await
         .unwrap();
+    }
+
+    /// Adding `spotify_reminder` rebuilds the notification tables and the
+    /// email choices, and leaves requests to Spotify not reminded of.
+    #[tokio::test]
+    async fn the_spotify_reminder_migration_keeps_every_row() {
+        const REMINDER: i64 = 20_261_219_160_000;
+        let dir = TempDir::new();
+        let before = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version < REMINDER)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &before)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO member (id, username, email, display_name, created_at)
+             VALUES (5, 'mia', 'mia@example.org', 'Mia', 't');
+             INSERT INTO spotify_request (member_id, requested_at)
+             VALUES (5, '2026-11-01T12:00:00.000Z');
+             INSERT INTO member_notification_pref (member_id, kind, email)
+             VALUES (5, 'follow_capped', 1);
+             INSERT INTO notification_channel (id, kind, name, admin_events, created_at, updated_at)
+             VALUES (1, 'email', 'mail', '[]', 't', 't');
+             INSERT INTO notification (id, member_id, kind, payload, dedup_key, created_at, read_at)
+             VALUES (7, 5, 'account_activate', '{}', 'k', 't', 'r');
+             INSERT INTO notification_delivery (id, notification_id, channel_id, state,
+                 attempts, last_error, created_at, updated_at)
+             VALUES (3, 7, 1, 'failed', 4, 'no', 't', 't');",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        db.pool().close().await;
+
+        let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
+        let kept: (String, i64, String, String, Option<String>) = sqlx::query_as(
+            "SELECT n.read_at, d.attempts, d.last_error, p.kind, r.reminded_for
+             FROM notification n JOIN notification_delivery d ON d.notification_id = n.id
+             JOIN member_notification_pref p ON p.member_id = n.member_id
+             JOIN spotify_request r ON r.member_id = n.member_id
+             WHERE n.id = 7 AND d.id = 3 AND n.kind = 'account_activate'",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        let text = str::to_owned;
+        assert_eq!(
+            kept,
+            (text("r"), 4, text("no"), text("follow_capped"), None)
+        );
+        // The references moved to the rebuilt tables.
+        sqlx::query("DELETE FROM member WHERE id = 5")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        let (left,): (i64,) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM notification_delivery)
+                  + (SELECT count(*) FROM member_notification_pref)",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(left, 0);
     }
 
     /// Only members this release creates are welcomed: neither those from
