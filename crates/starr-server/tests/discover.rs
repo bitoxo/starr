@@ -211,6 +211,11 @@ async fn invalid_list_requests_are_refused() {
             "discover.unavailable",
         ),
         (
+            "/api/v1/search/songs?query=harbor%20lights",
+            StatusCode::NOT_FOUND,
+            "discover.unavailable",
+        ),
+        (
             "/api/v1/discover/nope/trending",
             StatusCode::NOT_FOUND,
             "discover.unavailable",

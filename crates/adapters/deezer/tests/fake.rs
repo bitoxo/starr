@@ -642,3 +642,161 @@ async fn the_charts_country_is_the_asking_ips() {
         .unwrap_err();
     assert!(matches!(err, AdapterError::Transient(_)), "{err:?}");
 }
+
+/// A hit of `GET /search/track`: its album names neither artist nor type.
+fn song(title: &str, artist: &str, album: u64, album_title: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": album * 10, "title": title, "rank": 1, "type": "track",
+        "artist": { "id": 1, "name": artist, "type": "artist" },
+        "album": { "id": album, "title": album_title, "type": "album",
+                   "md5_image": "00112233445566778899aabbccddeeff" },
+    })
+}
+
+async fn mount_songs(server: &MockServer, text: &str, hits: &[serde_json::Value]) {
+    Mock::given(method("GET"))
+        .and(path("/search/track"))
+        .and(header("user-agent", USER_AGENT))
+        .and(query_param("q", text))
+        .and(query_param("limit", "25"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({ "data": hits, "total": hits.len() })),
+        )
+        .mount(server)
+        .await;
+}
+
+async fn mount_album(server: &MockServer, id: u64, title: &str, artist: &str, kind: &str) {
+    let body = serde_json::json!({
+        "id": id, "title": title, "record_type": kind, "nb_tracks": 12,
+        "md5_image": "00112233445566778899aabbccddeeff",
+        "artist": { "id": 1, "name": artist },
+    });
+    mount(
+        server,
+        &format!("/album/{id}"),
+        ResponseTemplate::new(200).set_body_json(body),
+    )
+    .await;
+}
+
+/// Each song as title, artist and its albums' ids, best first.
+fn songs_of(hits: &[starr_core::catalog::SongHit]) -> Vec<(&str, &str, Vec<&str>)> {
+    hits.iter()
+        .map(|h| {
+            let albums = h.releases.iter().map(|r| r.item.id.as_str()).collect();
+            (h.title.as_str(), h.artist.as_str(), albums)
+        })
+        .collect()
+}
+
+async fn album_reads(server: &MockServer) -> usize {
+    let requests = server.received_requests().await.unwrap();
+    requests
+        .iter()
+        .filter(|r| r.url.path().starts_with("/album/"))
+        .count()
+}
+
+/// Songs come in Deezer's order, one row each whatever the version; the
+/// artist's own album goes before samplers (by artist or record type), and
+/// only songs on several albums cost reads.
+#[tokio::test]
+async fn a_song_opens_on_the_artists_own_album_before_samplers() {
+    let server = MockServer::start().await;
+    mount_songs(
+        &server,
+        "harbor lights",
+        &[
+            song("Harbor Lights", "Placeholder Band", 1, "Party Sampler"),
+            song("Harbor Lights", "Placeholder Band", 2, "Our Best"),
+            song(
+                "Harbor Lights (Live)",
+                "PLACEHOLDER BAND",
+                3,
+                "Night Harbor",
+            ),
+            song("Harbor Lights", "Placeholder Band", 4, "Not Read"),
+            song("Harbor Lights", "Cover Band", 5, "Covers"),
+            serde_json::json!({ "id": 9, "title": "No album" }),
+        ],
+    )
+    .await;
+    mount_album(&server, 1, "Party Sampler", "Various Artists", "album").await;
+    mount_album(&server, 2, "Our Best", "Placeholder Band", "compile").await;
+    mount_album(&server, 3, "Night Harbor", "Placeholder Band", "album").await;
+    let deezer = Deezer::new(client(&server.uri()));
+    let hits = deezer.songs(" harbor lights ").await.unwrap();
+    assert_eq!(
+        songs_of(&hits),
+        [
+            (
+                "Harbor Lights (Live)",
+                "PLACEHOLDER BAND",
+                vec!["deezer:3", "deezer:4", "deezer:1", "deezer:2"]
+            ),
+            ("Harbor Lights", "Cover Band", vec!["deezer:5"]),
+        ]
+    );
+    let own = &hits[0].releases[0];
+    assert_eq!(own.title, "Night Harbor");
+    assert_eq!(own.item.kind, MediaKind::Album);
+    assert_eq!(own.poster.as_deref(), Some(COVER));
+    assert_eq!(own.album.as_ref().unwrap().track_count, Some(12));
+    assert_eq!(album_reads(&server).await, 3);
+    assert_eq!(deezer.songs("  ").await.unwrap(), []);
+}
+
+/// Albums that cannot be read leave Deezer's order; the reads and the rows
+/// are capped.
+#[tokio::test]
+async fn song_search_survives_failed_album_reads_and_caps_them() {
+    let server = MockServer::start().await;
+    let hits: Vec<_> = (0..12_u64)
+        .flat_map(|n| {
+            let title = format!("Song {n}");
+            [
+                song(&title, "Placeholder Band", 100 + n, "First"),
+                song(&title, "Placeholder Band", 200 + n, "Second"),
+            ]
+        })
+        .collect();
+    mount_songs(&server, "song", &hits).await;
+    let found = Deezer::new(client(&server.uri()))
+        .songs("song")
+        .await
+        .unwrap();
+    assert_eq!(found.len(), starr_adapter_deezer::SONGS);
+    assert_eq!(
+        songs_of(&found)[0],
+        (
+            "Song 0",
+            "Placeholder Band",
+            vec!["deezer:100", "deezer:200"]
+        )
+    );
+    assert_eq!(
+        album_reads(&server).await,
+        starr_adapter_deezer::SONG_ALBUM_READS
+    );
+}
+
+/// Deezer's own errors (HTTP 200) fail the song search, so the caller can
+/// ask elsewhere.
+#[tokio::test]
+async fn a_failing_song_search_says_so() {
+    for (answer, throttled) in [("error_quota.json", true), ("error_other.json", false)] {
+        let server = MockServer::start().await;
+        mount(&server, "/search/track", json(answer)).await;
+        let err = Deezer::new(client(&server.uri()))
+            .songs("harbor")
+            .await
+            .unwrap_err();
+        assert_eq!(
+            matches!(err, AdapterError::Throttled { .. }),
+            throttled,
+            "{err:?}"
+        );
+    }
+}

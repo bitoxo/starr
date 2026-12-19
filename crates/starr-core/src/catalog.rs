@@ -784,6 +784,55 @@ pub struct SearchQuery<'a> {
     pub language: &'a str,
 }
 
+/// A song a music catalog found by its title. Songs are only a way to an
+/// album: they are no [`MediaKind`], have no id here and are never
+/// requested or stored.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SongHit {
+    pub title: String,
+    /// The artist credit as the catalog prints it.
+    pub artist: String,
+    /// The albums, EPs and singles the song is on, best first: the artist's
+    /// own before samplers. Never empty.
+    pub releases: Vec<CatalogEntry>,
+}
+
+/// What makes two search hits the same song: the title without its trailing
+/// additions (`(Live)`, `[Remastered]`, `(feat. …)`) and the artist's name,
+/// both without case and punctuation. Only for grouping one catalog's own
+/// hits, never for matching titles between catalogs.
+#[must_use]
+pub fn song_key(title: &str, artist: &str) -> (String, String) {
+    let mut base = title.trim();
+    while let Some(open) = match base.chars().last() {
+        Some(')') => base.rfind('('),
+        Some(']') => base.rfind('['),
+        _ => None,
+    } {
+        let shorter = base.get(..open).unwrap_or_default().trim_end();
+        if shorter.is_empty() {
+            break;
+        }
+        base = shorter;
+    }
+    (plain(base), plain(artist))
+}
+
+/// `text` in lower case with single spaces for everything but letters and
+/// digits; text without any of them stays as it is.
+fn plain(text: &str) -> String {
+    let words: Vec<String> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    if words.is_empty() {
+        text.trim().to_owned()
+    } else {
+        words.join(" ")
+    }
+}
+
 /// One page of a list. `next` is `None` at the end of the list, which
 /// includes the catalog's page cap: running into it is not an error.
 #[derive(Debug, Clone, PartialEq)]
@@ -1038,6 +1087,34 @@ pub trait Catalog: Probe {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_song_is_one_song_whatever_its_version_is_called() {
+        let key = song_key("Harbor Lights", "The Placeholders");
+        for (title, artist) in [
+            ("Harbor Lights (Live at the Pier)", "The Placeholders"),
+            ("Harbor Lights [2011 Remaster]", "THE PLACEHOLDERS"),
+            (
+                "Harbor Lights (feat. Someone) (Radio Edit)",
+                "The Placeholders",
+            ),
+            ("harbor  lights!", "The Placeholders "),
+        ] {
+            assert_eq!(song_key(title, artist), key, "{title}");
+        }
+        for (title, artist) in [
+            ("Harbor Lights", "Another Band"),
+            ("Harbor Lights Reprise", "The Placeholders"),
+            ("(Harbor) Lights Out", "The Placeholders"),
+        ] {
+            assert_ne!(song_key(title, artist), key, "{title}");
+        }
+        // Nothing but an addition or punctuation stays a title of its own.
+        assert_eq!(song_key("(Untitled)", "A").0, "untitled");
+        assert_ne!(song_key("???", "A"), song_key("!!!", "A"));
+        // An unmatched bracket ends the trimming.
+        assert_eq!(song_key("Odd)", "A").0, "odd");
+    }
 
     #[test]
     fn content_languages_are_unique_and_offer_english_and_german() {

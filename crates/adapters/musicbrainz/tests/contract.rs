@@ -2622,3 +2622,82 @@ async fn an_artist_alone_is_one_lookup() {
         .collect();
     assert_eq!(paths, [format!("/ws/2/artist/{RADIOHEAD}")]);
 }
+
+/// The answer's songs, not its order or score, name the album: a song's
+/// recordings are one row that opens on the artist's own, earliest album,
+/// then their single, then live albums and samplers; bootlegs never show.
+/// Answered from the cache, in a compact form, the second time.
+#[tokio::test]
+async fn songs_open_on_the_artists_own_album_before_samplers() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    ws("recording")
+        .and(query_param(
+            "query",
+            "((recording:\"harbor lights\" AND artist:\"placeholder band\") \
+             OR (recording:\"placeholder band\" AND artist:\"harbor lights\")) \
+             AND status:official AND primarytype:(album OR single OR ep)",
+        ))
+        .and(query_param("limit", "100"))
+        .respond_with(json("ws2/search_recording_harbor_lights.json"))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    for _ in 0..2 {
+        let songs = a.songs("harbor lights - placeholder band").await.unwrap();
+        let rows: Vec<(&str, &str, Vec<&str>)> = songs
+            .iter()
+            .map(|s| (s.title.as_str(), s.artist.as_str(), titles(&s.releases)))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (
+                    "Harbor Lights",
+                    "Placeholder Band feat. Guest",
+                    vec![
+                        "Night Harbor",
+                        "Harbor Lights",
+                        "Live at the Pier",
+                        "Party Sampler"
+                    ]
+                ),
+                ("Harbor Lights", "Cover Band", vec!["Covers"]),
+            ]
+        );
+        let album = &songs[0].releases[0];
+        assert_eq!(album.item.id, "00000000-0000-4000-8000-0000000000a1");
+        assert_eq!(
+            album.poster.as_deref(),
+            Some("caa:00000000-0000-4000-8000-0000000000a1")
+        );
+        let facts = album.album.as_ref().unwrap();
+        assert_eq!(facts.artist_credit, "Placeholder Band");
+        // The earliest edition's count, not the later deluxe one's.
+        assert_eq!(facts.track_count, Some(11));
+    }
+    assert_only_starr_identifies(&mb).await;
+    let entries = cache.0.lock().unwrap();
+    let (key, (body, ttl)) = entries.iter().next().unwrap();
+    assert!(key.starts_with("songs:ws/2/recording?"), "{key}");
+    assert_eq!(*ttl, starr_adapter_musicbrainz::SEARCH_CACHE.min_ttl);
+    assert!(!String::from_utf8_lossy(body).contains("aliases"));
+}
+
+/// `MusicBrainz` cannot rank a title alone, so it is not asked for one.
+#[tokio::test]
+async fn a_single_word_asks_for_no_songs_and_failures_are_not_cached() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    assert_eq!(a.songs("harbor").await.unwrap(), []);
+    assert!(mb.received_requests().await.unwrap().is_empty());
+    ws("recording")
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&mb)
+        .await;
+    let err = a.songs("harbor lights").await.unwrap_err();
+    assert!(matches!(err, AdapterError::Throttled { .. }), "{err:?}");
+    assert!(cache.0.lock().unwrap().is_empty());
+}

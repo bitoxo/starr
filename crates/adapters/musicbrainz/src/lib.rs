@@ -18,9 +18,11 @@
 
 pub mod covers;
 mod mapping;
+mod songs;
 mod wire;
 
 pub use mapping::{BARCODE_BATCH, URL_BATCH, UrlLinks};
+pub use songs::SONGS;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -35,7 +37,7 @@ use starr_core::adapters::{
 };
 use starr_core::catalog::{
     Catalog, CatalogConfiguration, CatalogDetails, CatalogEntry, CatalogRef, Child, ExternalId,
-    Genre, ListKind, ListQuery, MediaKind, Page, Relevance, SearchQuery, SecondaryType,
+    Genre, ListKind, ListQuery, MediaKind, Page, Relevance, SearchQuery, SecondaryType, SongHit,
     TracklistRelease, WatchProvider,
 };
 use url::Url;
@@ -65,6 +67,14 @@ pub const PAGE_SIZE: u32 = 25;
 
 /// Pages a search or list offers at most.
 pub const PAGE_CAP: u32 = 20;
+
+/// Recordings a song search reads (the search maximum): a popular song has
+/// dozens, and the one on its album may be far down.
+const SONG_RECORDINGS: u32 = 100;
+
+/// Marks the cache keys of song searches (the request key follows): they
+/// hold the songs, not `MusicBrainz`'s answer.
+const SONG_KEY_PREFIX: &str = "songs:";
 
 /// Release groups per discography page (the browse maximum).
 const BROWSE_LIMIT: u32 = 100;
@@ -563,6 +573,49 @@ impl MusicBrainz {
                 .collect(),
             more,
         )
+    }
+
+    /// Songs matching `text`, at most [`SONGS`], each with the official
+    /// releases it is on, the artist's own before samplers: one recording
+    /// search, its songs cached for [`SEARCH_CACHE`]. `MusicBrainz` cannot
+    /// rank a title alone (it lists covers and namesakes alike), so `text`
+    /// is always read as a title and an artist; a single word is not
+    /// asked for, and a longer title alone finds little or nothing.
+    pub async fn songs(&self, text: &str) -> Result<Vec<SongHit>, AdapterError> {
+        const PATH: &str = "ws/2/recording";
+        let Some(query) = songs::query(text) else {
+            return Ok(Vec::new());
+        };
+        let query = [
+            ("query", query),
+            ("limit", SONG_RECORDINGS.to_string()),
+            ("fmt", "json".to_owned()),
+        ];
+        let key = format!(
+            "{SONG_KEY_PREFIX}{}",
+            starr_adapter_kit::cache_key(PATH, &query)
+        );
+        let cache = self.cache.as_deref();
+        let cached = match cache {
+            Some(cache) => cache.get(&key).await,
+            None => None,
+        };
+        // A body this Starr cannot read is asked for again.
+        let cached = cached.and_then(|b| serde_json::from_slice::<Vec<songs::Song>>(&b).ok());
+        let found = if let Some(found) = cached {
+            found
+        } else {
+            let wire: wire::RecordingSearchWire =
+                self.client.get_json_cached(PATH, &query, None).await?;
+            let found = songs::songs(wire.recordings);
+            if let Some(cache) = cache {
+                let body =
+                    serde_json::to_vec(&found).map_err(|e| AdapterError::Unknown(e.to_string()))?;
+                cache.put(&key, &body, SEARCH_CACHE.min_ttl).await;
+            }
+            found
+        };
+        Ok(found.into_iter().map(songs::Song::into_hit).collect())
     }
 
     /// The listens of an album search's release groups: one popularity

@@ -10,7 +10,13 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { z } from 'zod'
 
-import { type TitleCard, uniqueCards, useDiscoverCategories, useSearch } from '@/api/discover'
+import {
+  type TitleCard,
+  uniqueCards,
+  useDiscoverCategories,
+  useSearch,
+  useSongs,
+} from '@/api/discover'
 import { Button } from '@/components/ui/button'
 import { useApiErrorMessage } from '@/api/errors'
 import { PageHeader } from '@/components/AppShell'
@@ -20,8 +26,9 @@ import { EmptyState } from '@/components/EmptyState'
 import { ErrorNotice } from '@/components/members'
 import { Poster } from '@/components/Poster'
 import { QueryError } from '@/components/QueryError'
+import { SongResults } from '@/components/SongResults'
 import { type BrowseCategory, isBrowseCategory } from '@/components/shell/nav'
-import { searchGroups } from '@/lib/music'
+import { type SearchGroup, searchGroups } from '@/lib/music'
 import { useUrlState } from '@/lib/urlState'
 import { useLoadMore } from '@/lib/useLoadMore'
 import { cn } from '@/lib/utils'
@@ -71,7 +78,8 @@ function ResultsSkeleton() {
  * `/search?q=&category=`: results as a grid with captions and a category marker per card; a
  * category filter in the URL for the categories the member may browse; empty states that lead
  * somewhere. A category whose catalog could not be searched says so instead of looking empty.
- * Search covers no private titles.
+ * Songs load on their own after the titles, ahead of the other music, so they neither delay nor
+ * break them. Search covers no private titles.
  */
 export default function SearchPage() {
   const { t } = useTranslation(['member', 'common'])
@@ -100,14 +108,34 @@ export default function SearchPage() {
   const all = uniqueCards(pages)
   const cards = all.filter((card) => inCategory(card, filter))
   const groups = searchGroups(cards)
+  // Songs stand with music: in "All" and in its own view, once the titles have answered.
+  const songsWanted =
+    query !== '' && browsable.includes('music') && (filter === 'all' || filter === 'music')
+  const songSearch = useSongs(query, songsWanted && !search.isPending)
+  const songs = {
+    songs: songSearch.data?.items ?? [],
+    // Also while "Try again" asks once more.
+    isPending: songSearch.isPending || (songSearch.isFetching && !songSearch.data),
+    isError: songSearch.isError && !songSearch.data,
+    refetch: () => void songSearch.refetch(),
+  }
+  const songsShown = songsWanted && !search.isPending
+  // Nothing may claim "no matches" while songs are still looked for, failed or are there.
+  const noSongs = !songsShown || (songSearch.isSuccess && songs.songs.length === 0)
   // Categories whose catalog failed while others answered: in the filter's view, only its own.
   // Over every loaded page: a category that failed on a later page has results missing too.
   const down = [...new Set(pages.flatMap((p) => p.unavailable))].filter(
     (c): c is BrowseCategory => isBrowseCategory(c) && (filter === 'all' || c === filter),
   )
   const downText = (c: BrowseCategory) => t(`search.unavailable_${c}`)
-  // Headings only once music or podcasts are in the results.
-  const headed = groups.some(([g]) => g !== 'video')
+  const firstMusic = groups.findIndex(([g]) => g !== 'video')
+  const songsAt = firstMusic === -1 ? groups.length : firstMusic
+  const sections: [SearchGroup | 'song', TitleCard[]][] = songsShown
+    ? [...groups.slice(0, songsAt), ['song', []], ...groups.slice(songsAt)]
+    : groups
+  // Headings only once music, songs or podcasts are in the results, not while songs may still come.
+  const headed =
+    groups.some(([g]) => g !== 'video') || (songsShown && (songs.songs.length > 0 || songs.isError))
   // After a failed page, wait for "Try again" instead of asking in a loop.
   // A filter that matches nothing loaded yet does not page through the whole search by
   // itself: the empty state offers "Load more results" instead.
@@ -220,11 +248,15 @@ export default function SearchPage() {
           </ul>
         </div>
       )}
-      {search.isSuccess && all.length === 0 && down.length === 0 && (
+      {search.isSuccess && all.length === 0 && down.length === 0 && noSongs && (
         <EmptyState
           icon={SearchXIcon}
           title={t('search.noResultsTitle')}
-          description={t('search.noResultsDescription', { query })}
+          description={
+            songsShown
+              ? `${t('search.noResultsDescription', { query })} ${t('search.songs.hint')}`
+              : t('search.noResultsDescription', { query })
+          }
           action={
             <Button asChild variant="secondary" className="max-lg:h-11">
               <Link to="/">
@@ -240,6 +272,7 @@ export default function SearchPage() {
         cards.length === 0 &&
         filter !== 'all' &&
         down.length === 0 &&
+        noSongs &&
         !search.isFetchingNextPage && (
           <EmptyState
             icon={SearchXIcon}
@@ -247,7 +280,9 @@ export default function SearchPage() {
             description={
               search.hasNextPage
                 ? t('search.filteredEmptyMore')
-                : t('search.filteredEmptyDescription')
+                : songsShown
+                  ? `${t('search.filteredEmptyDescription')} ${t('search.songs.hint')}`
+                  : t('search.filteredEmptyDescription')
             }
             action={
               <div className="flex flex-wrap gap-2">
@@ -275,30 +310,44 @@ export default function SearchPage() {
           />
         )}
       <div className="flex flex-col gap-12" aria-busy={search.isFetching}>
-        {groups.map(([group, items]) => (
-          <section
-            key={group}
-            aria-labelledby={headed ? `results-${group}` : undefined}
-            className="flex flex-col gap-4"
-          >
-            {headed && (
-              <h2 id={`results-${group}`} className="type-display text-xl font-bold text-text">
-                {t(`search.groups.${group}`)}
-              </h2>
-            )}
-            <ul className={GRID}>
-              {items.map((card) => (
-                <li key={`${card.kind}-${card.id}`}>
-                  <Poster
-                    card={card}
-                    onOpen={open}
-                    sizes="(min-width: 1280px) 200px, (min-width: 768px) 25vw, 45vw"
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        {sections.map(([group, items]) => {
+          if (group === 'song') {
+            return (
+              <SongResults
+                // Back to the first few for another search.
+                key={`songs-${query}`}
+                search={songs}
+                // Above other results the section stays, so they do not jump up under a finger.
+                emptyHint={songsAt < groups.length}
+                onOpen={open}
+              />
+            )
+          }
+          return (
+            <section
+              key={group}
+              aria-labelledby={headed ? `results-${group}` : undefined}
+              className="flex flex-col gap-4"
+            >
+              {headed && (
+                <h2 id={`results-${group}`} className="type-display text-xl font-bold text-text">
+                  {t(`search.groups.${group}`)}
+                </h2>
+              )}
+              <ul className={GRID}>
+                {items.map((card) => (
+                  <li key={`${card.kind}-${card.id}`}>
+                    <Poster
+                      card={card}
+                      onOpen={open}
+                      sizes="(min-width: 1280px) 200px, (min-width: 768px) 25vw, 45vw"
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        })}
       </div>
       <div ref={sentinel} aria-hidden className="h-px" />
       {search.isFetchingNextPage && (

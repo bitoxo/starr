@@ -221,6 +221,17 @@ pub struct TitleCard {
     ended: bool,
 }
 
+impl TitleCard {
+    pub(super) fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Whether the member has all of it in the library.
+    pub(super) fn is_available(&self) -> bool {
+        matches!(self.status, AvailabilityDto::Available)
+    }
+}
+
 /// How much of a partial release date is known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -602,7 +613,7 @@ fn parse_list(catalog: &BrowsableCatalog, raw: &str) -> Result<ListKind, ApiErro
 
 /// Cards for catalog entries, each with the member's status; genre names
 /// from `genres`.
-async fn cards(
+pub(super) async fn cards(
     state: &AppState,
     member_id: i64,
     entries: Vec<CatalogEntry>,
