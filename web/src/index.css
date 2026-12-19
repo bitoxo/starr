@@ -29,6 +29,12 @@
   --color-cat-podcasts: #a99cf2;
   --color-cat-audiobooks: #b5c46b;
 
+  /* Amounts in charts, little to much (design README, "Charts"). */
+  --color-data-1: #3f5878;
+  --color-data-2: #5f80a8;
+  --color-data-3: #8db0d8;
+  --color-data-4: #c9def5;
+
   --color-ok: #5cc08a;
   --color-info: #6aa8ea;
   --color-warn: #e3a54a;

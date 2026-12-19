@@ -149,6 +149,7 @@
       "member_password_invalid": "That isn't the member's password."
     },
     "validation": {
+      "time_zone": "Starr doesn't know your browser's time zone. Check the time settings of your device.",
       "follow_cap": "The weekly limit must be between 1 and 100.",
       "quota": "A quota is 1 to 999 requests per 1 to 365 days.",
       "username_invalid": "That username isn't allowed.",

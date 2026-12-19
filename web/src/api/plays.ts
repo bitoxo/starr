@@ -1,4 +1,10 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { uploadFetch } from '@/lib/upload'
@@ -12,10 +18,13 @@ const PLAYS = ['me', 'plays'] as const
 const OVERVIEW = [...PLAYS, 'overview'] as const
 const IMPORT = [...PLAYS, 'import'] as const
 const SERVERS = [...PLAYS, 'servers'] as const
+const FIGURES = [...PLAYS, 'figures'] as const
 
 export type MyPlays = components['schemas']['MyPlays']
 export type PlayImport = components['schemas']['PlayImportInfo']
 export type PlayServer = components['schemas']['PlayServer']
+export type ListeningSummary = components['schemas']['MyListeningSummary']
+export type TopPlays = components['schemas']['MyTopPlays']
 
 /** The largest file Starr takes (1 GiB). */
 export const MAX_UPLOAD_BYTES = 1024 ** 3
@@ -26,11 +35,66 @@ export function isUnderWay(playImport: PlayImport | null | undefined): boolean {
 }
 
 /** What is stored of the member's listening, whether plays are received, and what is awaited. */
-export function useMyPlays({ enabled = true }: { enabled?: boolean } = {}) {
+export function useMyPlays({
+  enabled = true,
+  refetchInterval = false,
+}: { enabled?: boolean; refetchInterval?: number | false } = {}) {
   return useQuery({
     queryKey: OVERVIEW,
     queryFn: () => unwrap(api.GET('/api/v1/me/plays')),
     enabled,
+    refetchInterval,
+  })
+}
+
+/** The browser's time zone by its IANA name; UTC when the browser does not know it. */
+function timeZone(): string {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  return zone && zone !== 'Etc/Unknown' ? zone : 'UTC'
+}
+
+/**
+ * What the figures of a member's listening belong to: the stored plays. Part of their query keys,
+ * so they are asked for again whenever `useMyPlays` finds plays added or deleted.
+ */
+const basis = (plays: MyPlays | undefined) =>
+  [plays?.plays, plays?.firstPlayedAt, plays?.lastPlayedAt, timeZone()] as const
+
+/**
+ * What all plays add up to; `null`, without asking, when there are none. That `null` also keeps
+ * deleted figures from coming back as the placeholder of the next ones.
+ */
+export function useListeningSummary(plays: MyPlays | undefined) {
+  return useQuery({
+    queryKey: [...FIGURES, 'summary', ...basis(plays)],
+    queryFn: () =>
+      plays?.plays
+        ? unwrap(
+            api.GET('/api/v1/me/plays/summary', { params: { query: { timeZone: timeZone() } } }),
+          )
+        : null,
+    enabled: !!plays,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/**
+ * What was played most and when, in one year or in all. `data.year` says which one: the year
+ * before stays until the new one is there.
+ */
+export function useTopPlays(plays: MyPlays | undefined, year: number | null) {
+  return useQuery({
+    queryKey: [...FIGURES, 'top', year, ...basis(plays)],
+    queryFn: async () => ({
+      year,
+      ...(await unwrap(
+        api.GET('/api/v1/me/plays/top', {
+          params: { query: { timeZone: timeZone(), ...(year !== null && { year }) } },
+        }),
+      )),
+    }),
+    enabled: !!plays && plays.plays > 0,
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -166,6 +230,7 @@ export function useDeletePlays() {
     onSuccess: async () => {
       await showImport(client, null)
       await client.invalidateQueries({ queryKey: OVERVIEW })
+      client.removeQueries({ queryKey: FIGURES })
     },
   })
 }

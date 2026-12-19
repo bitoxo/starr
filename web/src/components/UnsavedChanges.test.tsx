@@ -24,6 +24,18 @@ function Form() {
   )
 }
 
+/** An upload on a page with a filter in the address. */
+function Upload() {
+  return (
+    <main>
+      <h1>Upload</h1>
+      <Link to="?year=2021">2021</Link>
+      <Link to="/elsewhere">Elsewhere</Link>
+      <UnsavedChangesGuard when samePageIsSafe />
+    </main>
+  )
+}
+
 function app() {
   const router = createMemoryRouter(
     [
@@ -37,6 +49,19 @@ function app() {
 }
 
 describe('unsaved changes', () => {
+  it('can let a filter of the same page through, but not leaving it', async () => {
+    const router = createMemoryRouter([
+      { path: '/', element: <Upload /> },
+      { path: '/elsewhere', element: <h1>Elsewhere page</h1> },
+    ])
+    render(<RouterProvider router={router} />)
+    fireEvent.click(screen.getByRole('link', { name: '2021' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?year=2021'))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    fireEvent.click(screen.getByRole('link', { name: 'Elsewhere' }))
+    expect(await screen.findByRole('alertdialog')).toBeTruthy()
+  })
+
   it('lets a clean form go without asking', async () => {
     app()
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true)

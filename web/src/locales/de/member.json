@@ -1211,6 +1211,61 @@
           "text": "Was schon importiert ist, bleibt. Versuch es noch einmal; nichts kommt doppelt dazu."
         }
       }
+    },
+    "figures": {
+      "loading": "Dein Hörprofil wird ausgerechnet …",
+      "hours_one": "{{number}} Stunde",
+      "hours_other": "{{number}} Stunden",
+      "songs_one": "{{number}} Song",
+      "songs_other": "{{number}} Songs",
+      "artists_one": "{{number}} Künstler",
+      "artists_other": "{{number}} Künstlern",
+      "ofMusic": "{{time}} Musik",
+      "what": "{{songs}} von {{artists}}, seit dem {{date}}.",
+      "days": "Das sind {{days}} Tage am Stück.",
+      "first": "Angefangen hat es mit „{{title}}“ von {{artist}}.",
+      "rule": "Eine Wiedergabe von Spotify zählt ab 30 Sekunden; was dein Musikserver zählt, entscheidet er selbst. Stunden sind die gehörte Zeit oder, wo sie nicht bekannt ist, die Länge des Songs.",
+      "allYears": "Alle Jahre",
+      "onlyYear": "Nur {{year}}",
+      "tooFew": "Für mehr gibt es {{year}} zu wenige Wiedergaben.",
+      "years": {
+        "best": "{{year}} war dein lautestes Jahr",
+        "bestSoFar": "{{year}} ist bisher dein lautestes Jahr",
+        "text": "{{year}} hast du {{time}} gehört.",
+        "pick": "Wähl ein Jahr, dann zeigen die Abschnitte darunter nur dieses.",
+        "chart": "Stunden pro Jahr",
+        "year": "Jahr",
+        "time": "Zeit",
+        "plays": "Wiedergaben",
+        "nothing": "nichts gehört",
+        "unknown": "{{year}} gab es {{plays}}; wie lange sie dauerten, ist nicht bekannt."
+      },
+      "top": {
+        "title": "Am meisten gehört",
+        "kind": "Anzeigen",
+        "songs": "Songs",
+        "albums": "Alben",
+        "artists": "Künstler",
+        "leadsTitle": "{{period}}: „{{title}}“ von {{artist}} führt mit {{plays}}.",
+        "leadsArtist": "{{period}}: {{artist}} führt mit {{plays}}."
+      },
+      "when": {
+        "title": "Am liebsten {{day}} um {{hour}}",
+        "day0": "montags",
+        "day1": "dienstags",
+        "day2": "mittwochs",
+        "day3": "donnerstags",
+        "day4": "freitags",
+        "day5": "samstags",
+        "day6": "sonntags",
+        "text": "{{period}}: {{share}} deiner Zeit fallen auf diese eine Stunde der Woche.",
+        "chart": "Zeit nach Wochentag und Uhrzeit",
+        "cell": "{{day}}, {{hour}}",
+        "cellShare": "{{time}}, {{share}} deiner Zeit",
+        "nothing": "Nichts gehört",
+        "less": "wenig",
+        "more": "viel"
+      }
     }
   }
 }

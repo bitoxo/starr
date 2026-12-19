@@ -31,6 +31,10 @@ const MAX_CLOCK_AHEAD: TimeDelta = TimeDelta::hours(1);
 /// How long after a member asked Spotify for their history Starr asks, once,
 /// whether the file has come.
 pub const SPOTIFY_REMINDER_AFTER: TimeDelta = TimeDelta::days(7);
+/// Heard for less, an entry of a streaming history is stored but is no play
+/// in what Starr tells a member about their listening. A music server decides
+/// for itself what it reports as a play.
+pub const MIN_HEARD_MS: u32 = 30_000;
 
 /// The time of a play from Unix seconds; `None` if it is implausible.
 #[must_use]

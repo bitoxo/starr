@@ -26,6 +26,7 @@ pub(crate) use login_art::LoginArtMemo;
 mod me;
 mod members;
 mod music;
+mod my_listening;
 mod my_play_export;
 mod my_play_import;
 pub(crate) use my_play_import::PlayImports;
@@ -193,6 +194,8 @@ pub fn router() -> OpenApiRouter<AppState> {
 fn my_plays_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(my_plays::get_my_plays, my_plays::delete_my_plays))
+        .routes(routes!(my_listening::get_listening_summary))
+        .routes(routes!(my_listening::get_top_plays))
         .routes(routes!(
             my_play_import::get_play_import,
             my_play_import::upload_play_import,

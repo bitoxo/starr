@@ -16,7 +16,7 @@ pub use starr_core::plays::Song;
 use crate::{Database, DbError, parse_ts, ts};
 
 /// `play.source`: sent live by the music server.
-const SOURCE_RECEIVED: i64 = 1;
+pub(crate) const SOURCE_RECEIVED: i64 = 1;
 
 /// `play.source`: from Spotify's extended streaming history.
 pub(crate) const SOURCE_SPOTIFY: i64 = 2;

@@ -1211,6 +1211,61 @@
           "text": "What was imported so far stays. Try again; nothing is added twice."
         }
       }
+    },
+    "figures": {
+      "loading": "Adding up your listening…",
+      "hours_one": "{{number}} hour",
+      "hours_other": "{{number}} hours",
+      "songs_one": "{{number}} song",
+      "songs_other": "{{number}} songs",
+      "artists_one": "{{number}} artist",
+      "artists_other": "{{number}} artists",
+      "ofMusic": "{{time}} of music",
+      "what": "{{songs}} by {{artists}}, since {{date}}.",
+      "days": "That's {{days}} days without a break.",
+      "first": "It began with “{{title}}” by {{artist}}.",
+      "rule": "A play from Spotify counts from 30 seconds on; your music server decides for itself what it counts. Hours are the time you listened or, where that isn't known, the length of the song.",
+      "allYears": "All years",
+      "onlyYear": "Only {{year}}",
+      "tooFew": "There are too few plays in {{year}} to show more.",
+      "years": {
+        "best": "{{year}} was your loudest year",
+        "bestSoFar": "{{year}} is your loudest year so far",
+        "text": "You listened for {{time}} in {{year}}.",
+        "pick": "Pick a year, and the sections below show only that one.",
+        "chart": "Hours per year",
+        "year": "Year",
+        "time": "Time",
+        "plays": "Plays",
+        "nothing": "nothing heard",
+        "unknown": "In {{year}} there were {{plays}}; how long they lasted is not known."
+      },
+      "top": {
+        "title": "Most played",
+        "kind": "Show",
+        "songs": "Songs",
+        "albums": "Albums",
+        "artists": "Artists",
+        "leadsTitle": "{{period}}: “{{title}}” by {{artist}} leads with {{plays}}.",
+        "leadsArtist": "{{period}}: {{artist}} leads with {{plays}}."
+      },
+      "when": {
+        "title": "You listen most on {{day}} at {{hour}}",
+        "day0": "Mondays",
+        "day1": "Tuesdays",
+        "day2": "Wednesdays",
+        "day3": "Thursdays",
+        "day4": "Fridays",
+        "day5": "Saturdays",
+        "day6": "Sundays",
+        "text": "{{period}}: {{share}} of your time fell in that one hour of the week.",
+        "chart": "Time by weekday and hour of the day",
+        "cell": "{{day}}, {{hour}}",
+        "cellShare": "{{time}}, {{share}} of your time",
+        "nothing": "Nothing heard",
+        "less": "less",
+        "more": "more"
+      }
     }
   }
 }
