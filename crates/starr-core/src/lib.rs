@@ -16,6 +16,7 @@ pub mod journey;
 pub mod language;
 pub mod libraries;
 pub mod library;
+pub mod listening;
 pub mod members;
 pub mod notifications;
 pub mod plays;

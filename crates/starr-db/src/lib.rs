@@ -152,6 +152,7 @@ pub mod members;
 pub mod notifications;
 pub mod password_handoffs;
 pub mod play_imports;
+pub mod play_insights;
 pub mod plays;
 pub mod quotas;
 pub mod remote_accounts;

@@ -28,6 +28,11 @@ const EARLIEST_PLAY: i64 = 946_684_800;
 /// How far ahead the sender's clock may be.
 const MAX_CLOCK_AHEAD: TimeDelta = TimeDelta::hours(1);
 
+/// Heard for less, an entry of a streaming history is stored but is no play
+/// in what Starr tells a member about their listening. A music server decides
+/// for itself what it reports as a play.
+pub const MIN_HEARD_MS: u32 = 30_000;
+
 /// The time of a play from Unix seconds; `None` if it is implausible.
 #[must_use]
 pub fn play_time(unix_seconds: i64, now: DateTime<Utc>) -> Option<DateTime<Utc>> {

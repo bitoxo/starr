@@ -24,7 +24,7 @@ use serde::de::{
     value::MapAccessDeserializer,
 };
 use serde_json::Value;
-use starr_core::plays::{LeftOut, MAX_NAME_CHARS, PlaySummary, play_time};
+use starr_core::plays::{LeftOut, MAX_NAME_CHARS, MIN_HEARD_MS, PlaySummary, play_time};
 use zip::ZipArchive;
 use zip::result::ZipError;
 
@@ -46,9 +46,6 @@ const MAX_ENTRY_BYTES: usize = 64 * 1024;
 /// The largest JSON document that is no list of entries. It is only
 /// skipped, but how deep it is nested costs memory.
 const MAX_OTHER_BYTES: usize = 16 * 1024 * 1024;
-
-/// Plays heard for less are counted separately.
-const SHORT_PLAY_MS: u32 = 30_000;
 
 /// A song somebody heard. Not `Debug`-printable with its names: what a
 /// member listens to stays out of logs.
@@ -99,7 +96,7 @@ pub fn check(file: File, now: DateTime<Utc>) -> Result<PlaySummary, ReadError> {
     let mut summary = PlaySummary::default();
     let left_out = read(file, now, &mut |play| {
         summary.plays += 1;
-        summary.short_plays += u64::from(play.ms_heard < SHORT_PLAY_MS);
+        summary.short_plays += u64::from(play.ms_heard < MIN_HEARD_MS);
         let at = Some(play.played_at);
         summary.first_played_at = summary.first_played_at.min(at).or(at);
         summary.last_played_at = summary.last_played_at.max(at);
