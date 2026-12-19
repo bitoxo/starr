@@ -13,13 +13,14 @@ export function renderWithProviders(
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   if (me !== undefined) client.setQueryData(['auth', 'me'], me)
   // The app's root providers (main.tsx), so components can rely on them as in the app.
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
         {router ? <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter> : ui}
       </TooltipProvider>
     </QueryClientProvider>,
   )
+  return { ...view, client }
 }
 
 /** A member whose session has unlocked the private category. */

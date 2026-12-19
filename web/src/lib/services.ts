@@ -1,6 +1,6 @@
 import type { CategoryName, CategorySettings, RoleKind } from '@/api/categories'
 import type { MyServiceState } from '@/api/me'
-import type { Service } from '@/api/services'
+import type { Service, ServiceType } from '@/api/services'
 import type admin from '@/locales/en/admin.json'
 
 type ServiceErrorKey = keyof (typeof admin)['services']['errors']
@@ -72,6 +72,24 @@ const EXAMPLE_URL: Record<string, string> = {
 
 export function exampleUrl(typeId: string, defaultBaseUrl?: string | null): string {
   return defaultBaseUrl ?? EXAMPLE_URL[typeId] ?? 'http://service:port'
+}
+
+/** Public catalogs Starr talks to through one connection only, to stay within their limits. */
+const ONE_ONLY = new Set(['musicbrainz', 'deezer', 'itunes', 'stashdb'])
+
+/** Whether a second service of this type would be refused (the server has the last word). */
+export function oneIsEnough(typeId: string): boolean {
+  return ONE_ONLY.has(typeId)
+}
+
+/** What a service type is for in Starr, in the order they are offered. */
+export const SERVICE_GROUPS = ['sources', 'servers', 'catalogs', 'private'] as const
+export type ServiceGroup = (typeof SERVICE_GROUPS)[number]
+
+export function serviceGroup(type: Pick<ServiceType, 'capabilities' | 'categories'>): ServiceGroup {
+  if (type.categories.length > 0 && type.categories.every((c) => c === 'adult')) return 'private'
+  if (type.capabilities.includes('libraries')) return 'servers'
+  return type.capabilities.includes('requests') ? 'sources' : 'catalogs'
 }
 
 /** One role a service plays in a category (what removing it takes away). */
