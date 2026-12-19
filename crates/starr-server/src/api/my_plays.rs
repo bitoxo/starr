@@ -1,7 +1,7 @@
 //! A member's own music plays: `/api/v1/me/plays` (status, delete) and
 //! `/me/plays/token` (turn receiving on and off), and since when they wait
-//! for a file from Spotify: `/me/plays/spotify-request`. The plays arrive at [`crate::listenbrainz`], past ones through
-//! [`super::my_play_import`].
+//! for a file from Spotify: `/me/plays/spotify-request`. The plays arrive at
+//! [`crate::listenbrainz`], past ones through [`super::my_play_import`].
 //!
 //! Only for the member; an admin session is refused. An admin's member view
 //! is their own profile (linking needs the member's password) and works.
@@ -17,7 +17,7 @@ use utoipa::ToSchema;
 
 use super::common;
 use super::error::{ApiError, ErrorBody};
-use super::my_play_import::delete_upload;
+use super::my_play_import::{delete_upload, discard_upload_in_progress};
 use crate::AppState;
 use crate::auth::MemberSession;
 use crate::auth::crypto::{hash_token, new_token};
@@ -251,7 +251,9 @@ pub async fn delete_my_plays(
     // audit entry comes first, so that no part goes without one.
     tokio::spawn(async move {
         let member = session.subject.id;
-        // First, so that it adds nothing to what is deleted below.
+        // First, so that nothing is added to what is deleted below: neither
+        // by an upload still arriving or being checked, nor by an import.
+        discard_upload_in_progress(&state, member);
         delete_upload(&state, state.db.end_play_import(member).await?);
         state.db.clear_spotify_request(member).await?;
         if state.db.play_totals(member).await?.plays > 0 {

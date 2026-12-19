@@ -960,9 +960,12 @@
     },
     "last": {
       "added": "Letzter Import am {{date}}: {{plays}} dazugekommen.",
-      "alreadyThere": "{{number}} waren schon da.",
-      "notStored": "{{number}} hatten keinen Platz mehr.",
-      "unreadable": "{{number}} waren nicht lesbar."
+      "alreadyThere_one": "{{number}} war schon da.",
+      "alreadyThere_other": "{{number}} waren schon da.",
+      "notStored_one": "{{number}} hatte keinen Platz mehr.",
+      "notStored_other": "{{number}} hatten keinen Platz mehr.",
+      "unreadable_one": "{{number}} war nicht lesbar.",
+      "unreadable_other": "{{number}} waren nicht lesbar."
     },
     "result": {
       "alreadyThere": "Schon in deinem Verlauf",
@@ -1022,9 +1025,11 @@
       "until": "Dein Spotify-Verlauf reicht bis zum {{date}}.",
       "requestedOn": "Angefordert am {{date}}.",
       "takesDays": "Meist dauert es ein paar Tage, manchmal bis zu 30.",
-      "checked": "{{plays}} gefunden, noch ist nichts gespeichert. Importierst du die Datei nicht, löscht Starr sie nach einem Tag.",
+      "checked": "{{plays}} gefunden, noch ist nichts importiert. Importierst du die Datei nicht, löscht Starr sie nach einem Tag.",
       "discard": "Verwerfen",
       "failed": "Starr konnte die Datei nicht fertig importieren. Was schon importiert ist, bleibt. Lade sie noch einmal hoch; nichts kommt doppelt dazu.",
+      "refused": "Starr konnte die Datei nicht annehmen. Es wurde nichts importiert.",
+      "why": "Grund ansehen",
       "uploadAgain": "Noch einmal hochladen",
       "chip": {
         "uploading": "Wird hochgeladen",
@@ -1090,14 +1095,14 @@
       "found": {
         "heading": "{{plays}} gefunden",
         "period": "Vom {{from}} bis zum {{to}}.",
-        "notYet": "Noch ist nichts gespeichert.",
+        "notYet": "Noch ist nichts importiert.",
         "long": "30 Sekunden oder länger gehört",
         "short": "Kürzer gehört",
         "notMusic": "Podcasts, Hörbücher und Videos, werden weggelassen",
         "privateSession": "Private Sitzungen, werden weggelassen",
         "notHeard": "Sofort übersprungen, wird weggelassen",
         "incomplete": "Ohne Song oder Zeit, wird weggelassen",
-        "dropped": "IP-Adresse, Land und Gerät stehen auch in der Datei. Starr speichert sie nicht und löscht die Datei nach dem Import.",
+        "dropped": "IP-Adresse, Land und Gerät stehen auch in der Datei. Starr speichert sie nicht und löscht die Datei nach dem Import, ohne Import nach einem Tag.",
         "import": "Importieren",
         "otherFile": "Andere Datei wählen"
       },
@@ -1145,6 +1150,7 @@
       },
       "done": {
         "heading": "{{plays}} dazugekommen",
+        "noneAdded": "Keine Wiedergaben dazugekommen",
         "nothingNew": "Nichts Neues: Alles war schon da",
         "another": "Hast du dort ein zweites Konto? Du kannst auch dessen Wiedergaben holen."
       },

@@ -58,11 +58,13 @@ export function SpotifyImport({
 
   // The last step shown stays while the dialog fades out.
   const [shown, setShown] = useState<SpotifyStep>('request')
+  /** The file was the wrong package, so the next request is a new one. */
+  const [again, setAgain] = useState(false)
   if (step && step !== shown) setShown(step)
 
   const go = (next: SpotifyStep | null) => {
     for (const call of [wait, confirm, end]) call.reset()
-    if (next !== 'upload' && next !== null) upload.reset()
+    if (next !== 'upload') upload.reset()
     onStep(next)
   }
   const wrongPackage =
@@ -70,10 +72,13 @@ export function SpotifyImport({
   const checked =
     playImport?.source === 'spotify' && playImport.state === 'checked' ? playImport : null
 
+  // Whoever comes with a file has skipped these steps, not done them.
+  const waiting = plays.spotifyRequestedAt != null
   const waitError = wait.isError && <ErrorNotice>{errorMessage(wait.error)}</ErrorNotice>
   const steps: WizardStep[] = [
     {
       id: 'request',
+      done: waiting,
       label: t('listening.spotify.steps.request'),
       heading: t('listening.spotify.request.heading'),
       content: (
@@ -95,6 +100,7 @@ export function SpotifyImport({
     },
     {
       id: 'confirm',
+      done: waiting,
       label: t('listening.spotify.steps.confirm'),
       heading: t('listening.spotify.confirm.heading'),
       content: (
@@ -107,6 +113,7 @@ export function SpotifyImport({
     },
     {
       id: 'wait',
+      done: waiting,
       label: t('listening.spotify.steps.wait'),
       heading: t('listening.spotify.wait.heading'),
       content: (
@@ -176,7 +183,7 @@ export function SpotifyImport({
         next: t('listening.spotify.found.import'),
         other: {
           label: t('listening.spotify.found.otherFile'),
-          onClick: () => end.mutate(),
+          onClick: () => end.mutate(checked),
         },
       }
     }
@@ -225,12 +232,25 @@ export function SpotifyImport({
   }
 
   const next = () => {
-    if (shown === 'request') wait.mutate(true, { onSuccess: () => go('confirm') })
-    else if (shown === 'confirm') go('wait')
+    if (shown === 'request') {
+      // Going back to read again is no new request: its date stays.
+      if (plays.spotifyRequestedAt && !again) go('confirm')
+      else {
+        wait.mutate(true, {
+          onSuccess: () => {
+            setAgain(false)
+            go('confirm')
+          },
+        })
+      }
+    } else if (shown === 'confirm') go('wait')
     else if (shown === 'wait') go('upload')
     else if (checked && upload.upload.phase === 'idle') {
       confirm.mutate(checked.id, { onSuccess: () => go(null) })
-    } else go('request')
+    } else {
+      setAgain(true)
+      go('request')
+    }
   }
   const back = {
     request: undefined,

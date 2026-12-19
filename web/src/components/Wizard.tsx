@@ -18,6 +18,8 @@ export interface WizardStep {
   id: string
   /** One word, shown in the list of steps. */
   label: string
+  /** Whether a step before the current one was done (default) or skipped: the tick. */
+  done?: boolean
   /** What to do in this step; gets the focus when the step comes up. */
   heading: string
   content: ReactNode
@@ -199,7 +201,7 @@ function Steps({ steps, index }: { steps: WizardStep[]; index: number }) {
             className={cn('h-1 rounded-full', i <= index ? 'bg-text' : 'bg-line')}
           />
           <span className="flex items-center gap-1 hyphens-auto">
-            {i < index && (
+            {i < index && step.done !== false && (
               <>
                 <CheckIcon aria-hidden className="size-3.5 shrink-0" />
                 <span className="sr-only">{t('wizard.done')}</span>

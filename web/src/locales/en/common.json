@@ -264,10 +264,11 @@
     },
     "services": {
       "not_found": "This service no longer exists.",
-      "secrets_unavailable": "The worker has not started yet, so secrets cannot be stored. Try again in a moment.",
+      "secrets_unavailable": "Starr isn't ready for this yet. Try again in a moment.",
       "nothing_to_activate": "Nothing waits for your password right now.",
       "already_starr_password": "This account already uses your Starr password.",
-      "deezer_exists": "Deezer is already set up. Starr uses one Deezer."
+      "deezer_exists": "Deezer is already set up. Starr uses one Deezer.",
+      "secrets_unavailable_admin": "The worker has not started yet, so secrets cannot be stored. Try again in a moment."
     },
     "requests": {
       "not_found": "This request no longer exists.",

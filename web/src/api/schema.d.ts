@@ -11941,6 +11941,15 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
+      /** @description `plays.import_not_found` (the member deleted their plays meanwhile) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
       /** @description `plays.import_under_way` (one is waiting or running), `plays.import_uploading` (another upload of this member is still arriving) */
       409: {
         headers: {
@@ -11981,14 +11990,25 @@ export interface operations {
   }
   end_play_import: {
     parameters: {
-      query?: never
+      query?: {
+        /**
+         * @description Only the import with this `id`, not one that took its place
+         *     meanwhile. Without it: whichever there is.
+         */
+        id?: number
+        /**
+         * @description With `id`: only while it waits for confirmation. For discarding an
+         *     upload, which must not end an import confirmed on another device.
+         */
+        unconfirmed?: boolean
+      }
       header?: never
       path?: never
       cookie?: never
     }
     requestBody?: never
     responses: {
-      /** @description There is no import any more */
+      /** @description This import is over */
       204: {
         headers: {
           [name: string]: unknown
@@ -12006,6 +12026,15 @@ export interface operations {
       }
       /** @description `auth.forbidden` (admin session) */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.import_under_way` (with `unconfirmed`: it was confirmed meanwhile) */
+      409: {
         headers: {
           [name: string]: unknown
         }

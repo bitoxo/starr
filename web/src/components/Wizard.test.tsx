@@ -102,6 +102,20 @@ describe('Wizard', () => {
     expect(items().map((li) => li.getAttribute('aria-current'))).toEqual([null, 'step', null])
   })
 
+  it('does not call a skipped step done', async () => {
+    const steps: WizardStep[] = [
+      { id: 'a', label: 'Ask', heading: 'Ask', content: null, next: 'Go', done: false },
+      { id: 'b', label: 'Upload', heading: 'Upload', content: null },
+    ]
+    render(<Flow steps={steps} />)
+    const dialog = await opened()
+    fireEvent.click(button('Go'))
+    const items = within(within(dialog).getByRole('list', { name: 'Steps' })).getAllByRole(
+      'listitem',
+    )
+    expect(items.map((li) => li.textContent)).toEqual(['Ask', 'Upload'])
+  })
+
   it('puts the focus on the heading of each step, and back on the opener at the end', async () => {
     render(<Flow />)
     await opened()

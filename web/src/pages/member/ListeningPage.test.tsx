@@ -114,6 +114,27 @@ describe('Your listening', () => {
     expect(screen.queryByRole('heading', { name: 'Your data' })).toBeNull()
   })
 
+  it('offers to try again when it cannot be loaded', async () => {
+    api.GET.mockResolvedValue({
+      error: { code: 'unavailable' },
+      response: new Response(null, { status: 503 }),
+    })
+    renderWithProviders(<ListeningPage />)
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+
+  it('stays after deleting a history from when there was music', async () => {
+    state.music = false
+    state.plays = HISTORY
+    await show()
+    press('Delete everything')
+    const ask = await screen.findByRole('alertdialog')
+    state.plays = PLAYS
+    press('Delete everything', ask)
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Your data' })).toBeTruthy()
+  })
+
   it('deletes everything only after asking', async () => {
     state.plays = { ...HISTORY, receiving: true }
     await show()
@@ -212,7 +233,7 @@ describe('the history from Spotify', () => {
     const pick = screen.getByLabelText(/Drop the file here or choose it/)
     fireEvent.change(pick, { target: { files: [new File(['x'], 'a.zip')] } })
     await step('1,000 plays found')
-    expect(screen.getByText(/Nothing is saved yet/)).toBeTruthy()
+    expect(screen.getByText(/Nothing is imported yet/)).toBeTruthy()
     expect(screen.getByText('Private sessions, left out').nextSibling?.textContent).toBe('12')
     // Nothing that is zero.
     expect(screen.queryByText(/Podcasts/)).toBeNull()
@@ -225,6 +246,38 @@ describe('the history from Spotify', () => {
       body: { id: 9 },
     })
     expect(within(card('Spotify')).getByText('Starts in a moment')).toBeTruthy()
+  })
+
+  it('keeps the date of the request when only going back to read again', async () => {
+    state.plays = { ...PLAYS, spotifyRequestedAt: '2026-12-10T10:00:00Z' }
+    await show()
+    press('Continue')
+    await step("Now it's Spotify's turn")
+    press('Back')
+    press('Back')
+    press('Requested, next')
+    await step('Confirm the email from Spotify')
+    expect(api.PUT).not.toHaveBeenCalled()
+  })
+
+  it('discards only what still waits for confirmation', async () => {
+    state.import = anImport({})
+    await show()
+    press('Discard')
+    await waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith('/api/v1/me/plays/import', {
+        params: { query: { id: 9, unconfirmed: true } },
+      }),
+    )
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('H1'))
+    // Confirmed on another device meanwhile: now the page shows that.
+    state.import = anImport({ state: 'running' })
+    api.DELETE.mockResolvedValue({
+      error: { code: 'plays.import_under_way' },
+      response: new Response(null, { status: 409 }),
+    })
+    press('Discard')
+    expect(await screen.findByText('Being imported')).toBeTruthy()
   })
 
   it('leads from the wrong package back to the first step', async () => {
@@ -258,7 +311,9 @@ describe('an import under way', () => {
     state.import = null
     press('Stop import', ask)
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-    expect(api.DELETE).toHaveBeenCalledWith('/api/v1/me/plays/import')
+    expect(api.DELETE).toHaveBeenCalledWith('/api/v1/me/plays/import', {
+      params: { query: { id: 9, unconfirmed: false } },
+    })
     expectFocusNotOnBody()
   })
 })
@@ -283,10 +338,11 @@ describe('plays from a music server', () => {
     ).toBeTruthy()
     const password = screen.getByLabelText('Password there')
     expect(password.getAttribute('type')).toBe('password')
-    expect(password.getAttribute('autocomplete')).toBe('off')
+    expect(password.getAttribute('autocomplete')).toBe('new-password')
     // Nothing is sent without both.
     press('Get plays', screen.getByRole('dialog'))
     expect(api.POST).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(screen.getByLabelText('Username there'))
   })
 
   it('clears the password once sent, keeps the name for another try', async () => {
@@ -302,6 +358,16 @@ describe('plays from a music server', () => {
     press('Try again', screen.getByRole('dialog'))
     expect(screen.getByLabelText('Username there')).toHaveProperty('value', 'lena')
     expect(screen.getByLabelText('Password there')).toHaveProperty('value', '')
+  })
+
+  it('does not say everything was there already when there was no room', async () => {
+    await show()
+    press('Get plays', card('Keller'))
+    signIn('lena')
+    const result = { added: 0, alreadyThere: 10, notStored: 3_000, unreadable: 0 }
+    answerWith(fromServer({ state: 'done', finishedAt: '2026-12-19T11:00:00Z', result }))
+    press('Get plays', screen.getByRole('dialog'))
+    await step('No plays added')
   })
 
   it('offers a second account after a success', async () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useApiErrorMessage } from '@/api/errors'
@@ -53,6 +53,8 @@ export function ServerImport({
   /** The user name that was sent: keeping it for another try is no unsaved input. */
   const [sent, setSent] = useState('')
   const [missing, setMissing] = useState(false)
+  const usernameField = useRef<HTMLInputElement>(null)
+  const passwordField = useRef<HTMLInputElement>(null)
   const [refused, setRefused] = useState<Error | null>(null)
 
   const server = servers.find((s) => s.id === serverId) ?? usable[0] ?? servers[0]
@@ -85,6 +87,8 @@ export function ServerImport({
     if (!server) return
     if (!username.trim() || !password) {
       setMissing(true)
+      const first = username.trim() ? passwordField : usernameField
+      first.current?.focus()
       return
     }
     setMissing(false)
@@ -118,6 +122,7 @@ export function ServerImport({
             </p>
           )}
           <FormField
+            ref={usernameField}
             label={t('listening.server.login.username')}
             value={username}
             onChange={(event) => setUsername(event.target.value)}
@@ -129,12 +134,14 @@ export function ServerImport({
             maxLength={1024}
           />
           <FormField
+            ref={passwordField}
             label={t('listening.server.login.password')}
             type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             error={missing && !password ? 'required' : undefined}
-            autoComplete="off"
+            // Browsers ignore "off" here and would fill in the password for Starr.
+            autoComplete="new-password"
             maxLength={1024}
           />
         </>
@@ -210,12 +217,16 @@ export function ServerImport({
       }
     }
     if (result.state === 'done' && result.result) {
-      const { added } = result.result
+      const { added, notStored, unreadable } = result.result
       return {
         heading:
           added > 0
             ? t('listening.server.done.heading', { plays: playsText(added) })
-            : t('listening.server.done.nothingNew'),
+            : t(
+                notStored + unreadable > 0
+                  ? 'listening.server.done.noneAdded'
+                  : 'listening.server.done.nothingNew',
+              ),
         content: (
           <>
             <Figures figures={resultFigures(result.result)} />

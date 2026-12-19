@@ -94,6 +94,29 @@ describe('useHistoryUpload', () => {
     )
   })
 
+  it('finds the checked file when the answer got lost', async () => {
+    const { result } = hook(useHistoryUpload)
+    const checked = (id: number) => ok({ import: { id, state: 'checked', source: 'spotify' } })
+    for (const lost of [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      // A proxy that gave up answers with a page of its own.
+      () => Promise.resolve(fail('unavailable', 504)),
+    ]) {
+      api.POST.mockImplementation(lost)
+      api.GET.mockResolvedValueOnce(checked(3)).mockResolvedValue(checked(4))
+      act(() => result.current.start([file()]))
+      await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(result.current.upload).toEqual({ phase: 'idle' }))
+      api.GET.mockClear()
+    }
+    // The upload from before is no success.
+    api.GET.mockResolvedValue(checked(3))
+    act(() => result.current.start([file()]))
+    await waitFor(() =>
+      expect(result.current.upload).toEqual({ phase: 'refused', code: BROKE_OFF }),
+    )
+  })
+
   it('ends with cancel, and when the page goes', async () => {
     const signals: AbortSignal[] = []
     api.POST.mockImplementation(
@@ -147,5 +170,12 @@ describe('useHasListening', () => {
     serve(music, plays)
     const { result } = hook(useHasListening)
     await waitFor(() => expect(result.current).toBe(expected))
+  })
+
+  it('does not take a failed call for a no', async () => {
+    api.GET.mockResolvedValue(fail('unavailable', 503))
+    const { result, client } = hook(useHasListening)
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    expect(result.current).toBeUndefined()
   })
 })

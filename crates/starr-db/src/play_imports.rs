@@ -134,6 +134,15 @@ impl std::fmt::Debug for SealedLogin {
     }
 }
 
+/// What became of [`Database::end_this_play_import`].
+#[derive(Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// It adds nothing more. With the file to delete, if it had one.
+    Gone(Option<String>),
+    /// It was to be discarded before it is confirmed, and is confirmed.
+    UnderWay,
+}
+
 /// What became of a new import ([`Database::offer_play_import`],
 /// [`Database::request_server_import`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -502,6 +511,37 @@ impl Database {
         Ok(row.and_then(|(file,)| file))
     }
 
+    /// [`Database::end_play_import`] for import `id` alone, so that a page
+    /// that is behind ends nothing it does not show. With `unconfirmed`
+    /// only while it waits for confirmation. An import that is no longer
+    /// there counts as ended.
+    pub async fn end_this_play_import(
+        &self,
+        member_id: i64,
+        id: i64,
+        unconfirmed: bool,
+    ) -> Result<Ended, DbError> {
+        let mut tx = self.begin_write().await?;
+        let import = import_of(&mut tx, member_id).await?;
+        let Some(import) = import.filter(|import| import.id == id) else {
+            return Ok(Ended::Gone(None));
+        };
+        if unconfirmed && import.state != ImportState::Checked {
+            return Ok(if import.state.is_under_way() {
+                Ended::UnderWay
+            } else {
+                Ended::Gone(None)
+            });
+        }
+        let (file,): (Option<String>,) =
+            sqlx::query_as("DELETE FROM play_import WHERE id = ? RETURNING file")
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?;
+        tx.commit().await?;
+        Ok(Ended::Gone(file))
+    }
+
     /// Whether some import is confirmed and not finished.
     pub async fn has_play_imports_under_way(&self) -> Result<bool, DbError> {
         let (found,): (bool,) = sqlx::query_as(
@@ -818,6 +858,33 @@ mod tests {
             Some("two")
         );
         assert_eq!(db.end_play_import(mia).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn ending_one_import_leaves_what_came_after_it() {
+        let (db, mia, noah) = world().await;
+        let Offered::Stored { import: one, .. } = offer(&db, mia, "one").await else {
+            panic!();
+        };
+        let Offered::Stored { import: two, .. } = offer(&db, mia, "two").await else {
+            panic!();
+        };
+        // Another upload took its place, or it is somebody else's.
+        for (member, id) in [(mia, one.id), (noah, two.id)] {
+            for unconfirmed in [false, true] {
+                let ended = db.end_this_play_import(member, id, unconfirmed).await;
+                assert_eq!(ended.unwrap(), Ended::Gone(None));
+            }
+        }
+        assert_eq!(state(&db, mia).await, Some(ImportState::Checked));
+        // Confirmed on another device: discarding the upload must not end it.
+        db.confirm_play_import(mia, two.id).await.unwrap();
+        let discarded = db.end_this_play_import(mia, two.id, true).await.unwrap();
+        assert_eq!(discarded, Ended::UnderWay);
+        assert_eq!(state(&db, mia).await, Some(ImportState::Waiting));
+        let ended = db.end_this_play_import(mia, two.id, false).await.unwrap();
+        assert_eq!(ended, Ended::Gone(Some("two".to_owned())));
+        assert_eq!(state(&db, mia).await, None);
     }
 
     #[tokio::test]

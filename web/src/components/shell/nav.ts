@@ -75,9 +75,9 @@ export const FOR_YOU: NavEntry = {
 }
 
 /**
- * The member navigation: Discover with the categories the member may browse, then Search, Requests
- * and My services. `listening`: the member has a listening page ("For you"). The private area only while the session has unlocked it — otherwise it is not in
- * the list at all (absent, not hidden).
+ * The member navigation: Discover with the categories the member may browse, then Search, "For you"
+ * (`listening`: the member has a listening page), Requests and My services. The private area only
+ * while the session has unlocked it — otherwise it is not in the list at all (absent, not hidden).
  */
 export function memberNav(
   categories: BrowseCategory[],

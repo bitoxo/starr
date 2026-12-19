@@ -64,7 +64,7 @@ With `STARR_BEHIND_PROXY=true` Starr reads `X-Forwarded-For` and `X-Forwarded-Pr
 
 ## Uploads of past plays
 
-A logged-in member can upload their listening history as a file, and Starr treats it as hostile. It is written to disk as it arrives (at most 1 GiB, one upload per member at a time, and 4 GiB for all members' uploads together), under a name Starr makes up. An archive is read without unpacking it to disk: at most 1,000 files and 1 GiB of JSON, counted while unpacking; names and paths in it are never used, archives inside it and everything that isn't JSON are passed over, and encrypted ones are refused. At most two uploads are checked at the same time. Nothing is imported before the member confirms, and no error or log quotes the file.
+A logged-in member can upload their listening history as a file, and Starr treats it as hostile. It is written to disk as it arrives (at most 1 GiB, one upload per member at a time, and 4 GiB for all members' uploads together), under a name Starr makes up. An archive is read without unpacking it to disk: at most 1,000 files and 1 GiB of JSON, counted while unpacking; names and paths in it are never used, archives inside it and everything that isn't JSON are passed over, and encrypted ones are refused. At most two uploads are checked at the same time. Nothing is imported before the member confirms; a member who deletes their plays also ends an upload still arriving or being checked. And no error or log quotes the file.
 
 ## Past plays from a music server
 

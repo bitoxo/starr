@@ -146,7 +146,7 @@ Covers keep their category formats. These shapes never take a category color.
 
 `Wizard` (`web/src/components/Wizard.tsx`) guides through a task with an order, where a step needs explaining or happens somewhere else: an import, later connecting a service. A form with a few independent fields stays an ordinary dialog or page.
 
-- **Two to five steps**, each with a one-word label that is always visible, also at 320 px. Bars and labels on top; finished steps have a tick, the current one is bold and `aria-current="step"`. The list only shows where one is, it is not a tab list.
+- **Two to five steps**, each with a one-word label that is always visible, also at 320 px. Bars and labels on top; finished steps have a tick (skipped ones don't), the current one is bold and `aria-current="step"`. The list only shows where one is, it is not a tab list.
 - **One thing per step:** a heading that says what to do, at most a few short sentences, then the buttons. An outcome (found, refused, failed) is a step's content under its own heading, not a toast.
 - **One gold button**, always first: going on; for a step done elsewhere the link there (new tab), with "Done, next" beside it; closing, where there is only waiting or the task is finished. Then Back, then at most one quiet way around ("I already have the file"). Buttons say what happens, not "Next", where that is possible.
 - **Focus** goes to the heading when the step or its heading changes, and back to the opener at the end. Enter goes on.

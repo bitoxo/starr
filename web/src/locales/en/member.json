@@ -960,9 +960,12 @@
     },
     "last": {
       "added": "Last import on {{date}}: {{plays}} added.",
-      "alreadyThere": "{{number}} were already there.",
-      "notStored": "{{number}} had no room left.",
-      "unreadable": "{{number}} couldn't be read."
+      "alreadyThere_one": "{{number}} was already there.",
+      "alreadyThere_other": "{{number}} were already there.",
+      "notStored_one": "{{number}} had no room left.",
+      "notStored_other": "{{number}} had no room left.",
+      "unreadable_one": "{{number}} couldn't be read.",
+      "unreadable_other": "{{number}} couldn't be read."
     },
     "result": {
       "alreadyThere": "Already in your history",
@@ -1022,9 +1025,11 @@
       "until": "Your Spotify history reaches to {{date}}.",
       "requestedOn": "Requested on {{date}}.",
       "takesDays": "It usually takes a few days, sometimes up to 30.",
-      "checked": "{{plays}} found, nothing is saved yet. Starr deletes the file after a day if you don't import it.",
+      "checked": "{{plays}} found, nothing is imported yet. Starr deletes the file after a day if you don't import it.",
       "discard": "Discard",
       "failed": "Starr couldn't finish importing the file. What was imported so far stays. Upload it again; nothing is added twice.",
+      "refused": "Starr couldn't take the file. Nothing was imported.",
+      "why": "See why",
       "uploadAgain": "Upload again",
       "chip": {
         "uploading": "Uploading",
@@ -1090,14 +1095,14 @@
       "found": {
         "heading": "{{plays}} found",
         "period": "From {{from}} to {{to}}.",
-        "notYet": "Nothing is saved yet.",
+        "notYet": "Nothing is imported yet.",
         "long": "Heard for 30 seconds or longer",
         "short": "Heard for less",
         "notMusic": "Podcasts, audiobooks and videos, left out",
         "privateSession": "Private sessions, left out",
         "notHeard": "Skipped right away, left out",
         "incomplete": "Without song or time, left out",
-        "dropped": "The file also holds IP addresses, countries and devices. Starr doesn't save them, and deletes the file after the import.",
+        "dropped": "The file also holds IP addresses, countries and devices. Starr doesn't save them, and deletes the file after the import, or after a day without one.",
         "import": "Import",
         "otherFile": "Choose another file"
       },
@@ -1145,6 +1150,7 @@
       },
       "done": {
         "heading": "{{plays}} added",
+        "noneAdded": "No plays added",
         "nothingNew": "Nothing new: it was all there already",
         "another": "Do you have a second account there? You can bring in its plays as well."
       },

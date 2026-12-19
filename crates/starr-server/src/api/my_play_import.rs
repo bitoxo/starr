@@ -8,7 +8,7 @@
 //! in the database, so any device sees it. Nothing here logs what a file
 //! says.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::future::poll_fn;
 use std::io::ErrorKind;
 use std::pin::Pin;
@@ -17,19 +17,19 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::body::{Body, Bytes, HttpBody};
-use axum::extract::{Request, State};
+use axum::extract::{Query, Request, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use starr_core::jobs::{JobKind, Trigger};
 use starr_core::plays::{ImportFailure, LeftOut};
 use starr_db::jobs::NewJob;
-use starr_db::play_imports::{ImportSource, ImportState, Offered, PlayImport};
+use starr_db::play_imports::{Ended, ImportSource, ImportState, Offered, PlayImport};
 use starr_worker::play_uploads::{PlayUploads, Upload};
 use starr_worker::spotify::{self, ReadError};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Semaphore;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
 use super::common;
 use super::error::{ApiError, ErrorBody};
@@ -65,13 +65,27 @@ pub(crate) struct PlayImports {
     checks: Semaphore,
     /// Members with an upload in progress: one each, or one member could
     /// fill the disk.
-    uploading: Arc<Mutex<HashSet<i64>>>,
+    uploading: Uploading,
 }
+
+/// The members with an upload in progress, and whether they deleted their
+/// plays since it began: then it must not be recorded any more.
+type Uploading = Arc<Mutex<HashMap<i64, bool>>>;
 
 /// A member's one upload in progress; over when dropped.
 struct Slot {
     member: i64,
-    uploading: Arc<Mutex<HashSet<i64>>>,
+    uploading: Uploading,
+}
+
+impl Slot {
+    fn is_discarded(&self) -> bool {
+        let uploading = self
+            .uploading
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        uploading.get(&self.member).copied().unwrap_or_default()
+    }
 }
 
 impl Drop for Slot {
@@ -93,15 +107,28 @@ impl PlayImports {
     }
 
     fn begin(&self, member: i64) -> Option<Slot> {
-        let free = self
+        let mut uploading = self
             .uploading
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(member);
-        free.then(|| Slot {
+            .unwrap_or_else(PoisonError::into_inner);
+        if uploading.contains_key(&member) {
+            return None;
+        }
+        uploading.insert(member, false);
+        Some(Slot {
             member,
             uploading: Arc::clone(&self.uploading),
         })
+    }
+
+    fn discard(&self, member: i64) {
+        let mut uploading = self
+            .uploading
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(discarded) = uploading.get_mut(&member) {
+            *discarded = true;
+        }
     }
 }
 
@@ -337,6 +364,20 @@ pub struct ConfirmPlayImport {
     id: i64,
 }
 
+/// Which import to end.
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query)]
+pub struct EndPlayImport {
+    /// Only the import with this `id`, not one that took its place
+    /// meanwhile. Without it: whichever there is.
+    id: Option<i64>,
+    /// With `id`: only while it waits for confirmation. For discarding an
+    /// upload, which must not end an import confirmed on another device.
+    #[serde(default)]
+    unconfirmed: bool,
+}
+
 /// The logged-in member's import of past plays: an upload waiting for their
 /// confirmation, one being imported, or the result of the last one, be it
 /// from a file or from a music server. Cheap
@@ -371,6 +412,7 @@ pub async fn get_play_import(
         (status = 201, body = PlayImportInfo),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+        (status = 404, body = ErrorBody, description = "`plays.import_not_found` (the member deleted their plays meanwhile)"),
         (status = 409, body = ErrorBody, description = "`plays.import_under_way` (one is waiting or running), `plays.import_uploading` (another upload of this member is still arriving)"),
         (status = 413, body = ErrorBody, description = "`plays.import_too_large`"),
         (status = 422, body = ErrorBody, description = "`plays.import_wrong_package` (Spotify's account data, which covers one year, instead of the extended history), `plays.import_unreadable` (damaged, or no Spotify history), `plays.import_encrypted`, `plays.import_empty` (an extended history in which every entry is left out), `plays.import_interrupted` (the upload broke off)"),
@@ -403,7 +445,6 @@ pub async fn upload_play_import(
     // The file is complete: it is checked and recorded even if the browser
     // does not wait for the answer.
     tokio::spawn(async move {
-        let _slot = slot;
         let _permit = imports
             .checks
             .acquire()
@@ -425,10 +466,20 @@ pub async fn upload_play_import(
             .await?
         {
             Offered::Stored { import, replaced } => {
-                upload.keep();
                 if let Some(file) = replaced {
                     imports.uploads.delete(&file);
                 }
+                // Looked at only now: a member who deletes their plays first
+                // sets this and then ends the recorded import, so one of the
+                // two sees the other.
+                if slot.is_discarded() {
+                    state
+                        .db
+                        .end_this_play_import(member, import.id, false)
+                        .await?;
+                    return Err(ApiError::NotFound("plays.import_not_found"));
+                }
+                upload.keep();
                 let info = PlayImportInfo::of(&state, *import).await?;
                 Ok((StatusCode::CREATED, Json(info)))
             }
@@ -481,16 +532,32 @@ pub async fn confirm_play_import(
 /// Plays in the history stay, those this import added until then included.
 /// Doing it again changes nothing.
 #[utoipa::path(delete, path = "/api/v1/me/plays/import", tag = "me",
+    params(EndPlayImport),
     responses(
-        (status = 204, description = "There is no import any more"),
+        (status = 204, description = "This import is over"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "`plays.import_under_way` (with `unconfirmed`: it was confirmed meanwhile)"),
     ))]
 pub async fn end_play_import(
     MemberSession(session): MemberSession,
     State(state): State<AppState>,
+    Query(which): Query<EndPlayImport>,
 ) -> Result<StatusCode, ApiError> {
-    let file = state.db.end_play_import(session.subject.id).await?;
+    let member = session.subject.id;
+    let file = match which.id {
+        None => state.db.end_play_import(member).await?,
+        Some(id) => {
+            let ended = state
+                .db
+                .end_this_play_import(member, id, which.unconfirmed)
+                .await?;
+            match ended {
+                Ended::Gone(file) => file,
+                Ended::UnderWay => return Err(ApiError::Conflict("plays.import_under_way")),
+            }
+        }
+    };
     delete_upload(&state, file);
     Ok(StatusCode::NO_CONTENT)
 }
@@ -506,6 +573,14 @@ fn imports(state: &AppState) -> Result<Arc<PlayImports>, ApiError> {
 pub(super) fn delete_upload(state: &AppState, file: Option<String>) {
     if let (Some(imports), Some(file)) = (&state.play_imports, file) {
         imports.uploads.delete(&file);
+    }
+}
+
+/// The member deletes their plays: an upload still arriving or being checked
+/// must not be recorded afterwards.
+pub(super) fn discard_upload_in_progress(state: &AppState, member: i64) {
+    if let Some(imports) = &state.play_imports {
+        imports.discard(member);
     }
 }
 

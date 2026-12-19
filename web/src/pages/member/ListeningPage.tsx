@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { useApiErrorMessage } from '@/api/errors'
+import { useDiscoverCategories } from '@/api/discover'
 import {
   type HistoryUpload,
   isUnderWay,
@@ -25,6 +26,7 @@ import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { UnsavedChangesGuard } from '@/components/UnsavedChanges'
 import { formatLongDate, formatNumber } from '@/lib/format'
+import { firstHeading, focusElement } from '@/lib/returnFocus'
 import { NotFound } from '@/pages/ErrorPage'
 
 import { ImportProgress, Progress, SourceCard, usePlaysText } from './listening/parts'
@@ -39,13 +41,18 @@ import { SpotifyImport, type SpotifyStep, spotifyStep } from './listening/Spotif
 export default function ListeningPage() {
   const { t } = useTranslation('member')
   const errorMessage = useApiErrorMessage()
-  const visible = useHasListening()
+  const has = useHasListening()
+  // Once shown it stays: whoever deletes their history sees that it is gone, not a missing page.
+  const [shown, setShown] = useState(false)
+  if (has && !shown) setShown(true)
+  const categories = useDiscoverCategories()
   const plays = useMyPlays()
   const playImport = usePlayImport()
   const servers = usePlayServers()
-  if (visible === false) return <NotFound />
-  const failed = [plays, playImport, servers].find((query) => query.isError && !query.data)
-  const ready = visible && plays.data && playImport.data !== undefined && servers.data
+  if (has === false && !shown) return <NotFound />
+  const queries = [categories, plays, playImport, servers]
+  const failed = queries.find((query) => query.isError && !query.data)
+  const ready = shown && plays.data && playImport.data !== undefined && servers.data
   return (
     <>
       <PageHeader
@@ -57,7 +64,7 @@ export default function ListeningPage() {
         <QueryError
           message={errorMessage(failed.error)}
           onRetry={() => {
-            for (const query of [plays, playImport, servers]) void query.refetch()
+            for (const query of queries) void query.refetch()
           }}
         />
       ) : ready ? (
@@ -103,7 +110,8 @@ function YourData({
 
   return (
     <section aria-labelledby="your-data" className="flex max-w-4xl flex-col gap-6">
-      {uploading && (
+      {/* Once the file is there, Starr checks it without this page. */}
+      {upload.upload.phase === 'sending' && (
         <UnsavedChangesGuard
           when
           title={t('listening.leaveUpload.title')}
@@ -122,7 +130,17 @@ function YourData({
           upload={upload}
           onOpen={setSpotify}
           onStop={() => setStopping(true)}
-          onDiscard={() => end.mutate(undefined, { onError: failed })}
+          onDiscard={() =>
+            playImport &&
+            end.mutate(playImport, {
+              // The button that had the focus goes with the upload.
+              onSuccess: () => {
+                const heading = firstHeading()
+                if (heading) focusElement(heading, { quiet: true })
+              },
+              onError: failed,
+            })
+          }
         />
         {(servers.length > 0 || playImport?.source === 'musicServer') && (
           <ServerCard
@@ -165,7 +183,8 @@ function YourData({
         confirmLabel={t('listening.stop.confirm')}
         pending={end.isPending}
         onConfirm={() =>
-          end.mutate(undefined, { onSuccess: () => setStopping(false), onError: failed })
+          playImport &&
+          end.mutate(playImport, { onSuccess: () => setStopping(false), onError: failed })
         }
       />
       <ConfirmDialog
@@ -277,6 +296,18 @@ function SpotifyCard({
   }
   if (isUnderWay(mine) && mine) {
     return <UnderWay title={title} playImport={mine} onStop={onStop} />
+  }
+  if (phase === 'refused') {
+    // Refused while the wizard was closed.
+    return (
+      <SourceCard
+        title={title}
+        chip={<StatusChip tone="bad">{t('listening.failed')}</StatusChip>}
+        actions={<Button onClick={() => onOpen('upload')}>{t('listening.spotify.why')}</Button>}
+      >
+        <p>{t('listening.spotify.refused')}</p>
+      </SourceCard>
+    )
   }
   if (mine?.state === 'checked') {
     return (
@@ -445,6 +476,7 @@ function LastResult({ playImport }: { playImport: PlayImport | null }) {
     .filter((key) => ({ alreadyThere, notStored, unreadable })[key] > 0)
     .map((key) =>
       t(`listening.last.${key}`, {
+        count: { alreadyThere, notStored, unreadable }[key],
         number: formatNumber({ alreadyThere, notStored, unreadable }[key]),
       }),
     )

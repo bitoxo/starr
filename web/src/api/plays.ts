@@ -36,14 +36,14 @@ export function useMyPlays({ enabled = true }: { enabled?: boolean } = {}) {
 
 /**
  * Whether the member has a listening page: with music, or with a history (or a music server that
- * still sends plays) from when they had it. `undefined` until known.
+ * still sends plays) from when they had it. `undefined` until known, also while it can't be asked:
+ * a failed call says nothing about the member.
  */
 export function useHasListening(): boolean | undefined {
   const categories = useDiscoverCategories()
   const music = categories.data?.some((c) => c.enabled && c.category === 'music')
   const plays = useMyPlays({ enabled: music === false })
-  if (music) return true
-  if (categories.isError || plays.isError) return false
+  if (music !== false) return music
   return plays.data && (plays.data.plays > 0 || plays.data.receiving)
 }
 
@@ -130,15 +130,20 @@ export function useConfirmImport() {
   })
 }
 
-/** Discard an upload, or stop an import under way; what it added stays. */
+/**
+ * Discard an upload, or stop an import under way; what it added stays. Names the import the member
+ * sees: on another device it may have gone on, and then a discard (`checked`) is refused.
+ */
 export function useEndImport() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () => unwrap(api.DELETE('/api/v1/me/plays/import')),
-    onSuccess: async () => {
-      await showImport(client, null)
-      await client.invalidateQueries({ queryKey: OVERVIEW })
-    },
+    mutationFn: ({ id, state }: PlayImport) =>
+      unwrap(
+        api.DELETE('/api/v1/me/plays/import', {
+          params: { query: { id, unconfirmed: state === 'checked' } },
+        }),
+      ),
+    onSettled: () => client.invalidateQueries({ queryKey: PLAYS }),
   })
 }
 
@@ -165,6 +170,16 @@ export function useDeletePlays() {
   })
 }
 
+/** Answers of a proxy in front of Starr that gave up or found the file too large. */
+const PROXY = new Set([413, 502, 503, 504])
+
+/** Whether a failed upload carries no reason from Starr itself. */
+const isUnexplained = (error: unknown) =>
+  !(error instanceof ApiError) || (error.code === 'unavailable' && PROXY.has(error.status))
+
+/** How often, two seconds apart, to look for the result of a check nobody told us about. */
+const LOOKS = 15
+
 /** The connection ended before Starr answered: anything from a lost network to a refusal. */
 export const BROKE_OFF = 'broke_off'
 
@@ -189,11 +204,22 @@ export function useHistoryUpload() {
   // Leaving the page ends it: nothing would show how it went.
   useEffect(() => () => running.current?.abort(), [])
 
-  const underWay = useCallback(async () => {
+  const look = useCallback(async () => {
     const current = await fetchImport()
     await showImport(client, current)
-    return isUnderWay(current)
+    return current
   }, [client])
+
+  /** After a break: did Starr get the file anyway? It checks a complete one by itself. */
+  const explain = async (before: number | undefined, complete: boolean, signal: AbortSignal) => {
+    for (let looks = complete ? LOOKS : 1; looks > 0 && !signal.aborted; looks -= 1) {
+      const current = await look().catch(() => null)
+      if (isUnderWay(current)) return 'plays.import_under_way'
+      if (current?.state === 'checked' && current.id !== before) return null
+      if (looks > 1) await new Promise((resolve) => setTimeout(resolve, 2_000))
+    }
+    return BROKE_OFF
+  }
 
   const start = async (files: File[]) => {
     const [first] = files
@@ -203,9 +229,13 @@ export function useHistoryUpload() {
     // The ZIP as it is; loose JSON files one after the other.
     const body = files.length === 1 ? first : new Blob(files)
     setUpload({ phase: 'sending', sent: 0 })
+    let before: number | undefined
+    let complete = false
     try {
       if (body.size > MAX_UPLOAD_BYTES) throw new ApiError('plays.import_too_large', 413)
-      if (await underWay()) throw new ApiError('plays.import_under_way', 409)
+      const current = await look()
+      if (isUnderWay(current)) throw new ApiError('plays.import_under_way', 409)
+      before = current?.id
       controller.signal.throwIfAborted()
       const checked = await unwrap(
         api.POST('/api/v1/me/plays/import', {
@@ -215,6 +245,7 @@ export function useHistoryUpload() {
           headers: { 'Content-Type': 'application/octet-stream' },
           signal: controller.signal,
           fetch: uploadFetch(body, (sent) => {
+            complete = sent >= 1
             if (!controller.signal.aborted) {
               setUpload(sent < 1 ? { phase: 'sending', sent } : { phase: 'checking' })
             }
@@ -228,11 +259,10 @@ export function useHistoryUpload() {
         setUpload({ phase: 'idle' })
         return
       }
-      let code = error instanceof ApiError ? error.code : BROKE_OFF
-      if (code === BROKE_OFF && (await underWay().catch(() => false))) {
-        code = 'plays.import_under_way'
-      }
-      setUpload({ phase: 'refused', code })
+      const code = isUnexplained(error)
+        ? await explain(before, complete, controller.signal)
+        : errorCode(error)
+      setUpload(code && !controller.signal.aborted ? { phase: 'refused', code } : { phase: 'idle' })
     } finally {
       if (running.current === controller) running.current = null
     }
