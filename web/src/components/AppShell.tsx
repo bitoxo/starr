@@ -363,17 +363,20 @@ export function PageHeader({
   title,
   description,
   actions,
+  className,
 }: {
   variant: ShellVariant
   title: string
   description?: string
   actions?: ReactNode
+  className?: string
 }) {
   return (
     <div
       className={cn(
         'flex flex-wrap items-end justify-between gap-4',
         variant === 'admin' ? 'mb-6' : 'mb-10',
+        className,
       )}
     >
       <div className="flex flex-col gap-1.5">

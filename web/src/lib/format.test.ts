@@ -8,7 +8,9 @@ import {
   formatDateTime,
   formatDay,
   formatDayMonth,
+  formatDayOfWeek,
   formatElapsed,
+  formatHour,
   formatLanguage,
   formatRegion,
   formatMinutes,
@@ -17,6 +19,7 @@ import {
   formatRelative,
   formatReleaseDay,
   formatSeconds,
+  formatShare,
   formatTime,
   formatTrackLength,
   formatUpcomingDay,
@@ -192,5 +195,23 @@ describe('no locale formatting outside format.ts', () => {
       .filter(([, source]) => /\.toLocale(Date|Time)?String\(|new Intl\./.test(source))
       .map(([path]) => path)
     expect(offenders).toEqual([])
+  })
+})
+
+describe('figures of listening', () => {
+  it('writes full hours in the hour cycle of the browser', async () => {
+    browserLocale('en-US')
+    expect([0, 9, 21].map(formatHour)).toEqual(['12 AM', '9 AM', '9 PM'])
+    browserLocale('de-DE')
+    expect([0, 9, 21].map(formatHour)).toEqual(['00:00', '09:00', '21:00'])
+    await loadLanguage('de')
+    await i18n.changeLanguage('de')
+    expect([0, 9, 21].map(formatHour)).toEqual(['0 Uhr', '9 Uhr', '21 Uhr'])
+  })
+
+  it('writes days of the week from Monday on, and small shares with a decimal', () => {
+    expect([0, 3, 6].map((day) => formatDayOfWeek(day))).toEqual(['Monday', 'Thursday', 'Sunday'])
+    expect(formatDayOfWeek(6, 'short')).toBe('Sun')
+    expect([0.0234, 0.02, 0.354].map(formatShare)).toEqual(['2.3%', '2%', '35%'])
   })
 })

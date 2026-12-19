@@ -149,6 +149,7 @@
       "member_password_invalid": "Das ist nicht das Passwort des Mitglieds."
     },
     "validation": {
+      "time_zone": "Starr kennt die Zeitzone deines Browsers nicht. Prüf die Zeiteinstellungen deines Geräts.",
       "follow_cap": "Das Wochenlimit muss zwischen 1 und 100 liegen.",
       "quota": "Ein Kontingent umfasst 1 bis 999 Anfragen in 1 bis 365 Tagen.",
       "username_invalid": "Dieser Benutzername ist nicht erlaubt.",
