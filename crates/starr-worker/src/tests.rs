@@ -412,13 +412,21 @@ async fn heartbeat_keeps_a_long_job_from_being_claimed_twice() {
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
-/// Holds a transaction for a while, as a job does that writes a lot.
-struct Writing;
+/// Holds a transaction for this long, as a job does that writes a lot.
+struct Writing(Duration);
 
 impl JobHandler for Writing {
+    fn spec(&self, kind: JobKind) -> JobSpec {
+        JobSpec {
+            timeout: Duration::from_millis(500),
+            schedule: None,
+            ..kind.spec()
+        }
+    }
+
     async fn run(&self, _: JobKind, ctx: JobContext) -> Result<Report, JobError> {
         let tx = ctx.db.pool().begin().await.unwrap();
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        tokio::time::sleep(self.0).await;
         tx.commit().await.unwrap();
         Ok(Report::new(
             0,
@@ -432,19 +440,22 @@ impl JobHandler for Writing {
 
 #[tokio::test]
 async fn a_heartbeat_waiting_for_the_database_does_not_stop_the_job_that_holds_it() {
-    let db = Database::open_in_memory().await.unwrap();
-    let config = WorkerConfig {
-        heartbeat: Duration::from_millis(50),
-        ..fast()
-    };
-    enqueue_noop(&db, "{}").await;
-    let w = Worker::new(db.clone(), Writing, Arc::new(Notify::new()), config);
-    let shutdown = CancellationToken::new();
-    tokio::time::timeout(Duration::from_secs(5), w.tick(&shutdown))
-        .await
-        .expect("job and heartbeat wait for each other")
-        .unwrap();
-    assert_eq!(runs(&db).await[0].state, RunState::Succeeded);
+    // The second job runs into its timeout in the middle of its transaction.
+    for (writes_for, state) in [(300, RunState::Succeeded), (60_000, RunState::Failed)] {
+        let db = Database::open_in_memory().await.unwrap();
+        let config = WorkerConfig {
+            heartbeat: Duration::from_millis(50),
+            ..fast()
+        };
+        enqueue_noop(&db, "{}").await;
+        let w = worker(&db, Writing(Duration::from_millis(writes_for)), config);
+        let shutdown = CancellationToken::new();
+        tokio::time::timeout(Duration::from_secs(5), w.tick(&shutdown))
+            .await
+            .expect("job and heartbeat wait for each other")
+            .unwrap();
+        assert_eq!(runs(&db).await[0].state, state);
+    }
 }
 
 #[tokio::test]

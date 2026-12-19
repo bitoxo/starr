@@ -62,7 +62,9 @@ pub(crate) async fn run(
             let outcome = import_file(&ctx.db, uploads, &import, &ctx.cancel).await;
             if matches!(outcome, Err(JobError::Cancelled)) {
                 // Stopping Starr is not the import's fault.
-                ctx.db.return_play_import_attempt(import.id).await?;
+                if let Err(err) = ctx.db.return_play_import_attempt(import.id).await {
+                    tracing::warn!(import = import.id, error = %err, "a stopped import keeps its attempt");
+                }
             }
             outcome?
         };
