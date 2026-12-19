@@ -137,7 +137,7 @@ export function WhenYouListen({
                             hour: formatHour(hour),
                           })}
                         </span>
-                        {ms > 0
+                        {ms / top.msHeard >= 0.001
                           ? t('listening.figures.when.cellShare', {
                               time: value,
                               share: formatShare(ms / top.msHeard),
