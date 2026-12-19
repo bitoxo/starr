@@ -35,6 +35,7 @@ Star trails around Polaris: a long exposure where all stars circle the one fixed
 | `polaris-ink` | `#1D1505` | text on polaris |
 | `cat-movies` / `cat-series` / `cat-music` / `cat-adult` / `cat-podcasts` / `cat-audiobooks` | `#E8935A` / `#5FB8C9` / `#E07AA6` / `#D95B55` / `#A99CF2` / `#B5C46B` | category dots and chips only |
 | `ok` / `info` / `warn` / `bad` | `#5CC08A` / `#6AA8EA` / `#E3A54A` / `#E5645B` | states: available, in progress, needs attention, failed |
+| `data-1` / `data-2` / `data-3` / `data-4` | `#3F5878` / `#5F80A8` / `#8DB0D8` / `#C9DEF5` | amounts in charts, little to much (see "Charts") |
 
 Chips: tinted background (`color-mix` 16 %), text 82 % toward white, leading dot in full color.
 
@@ -154,6 +155,17 @@ Covers keep their category formats. These shapes never take a category color.
 - **Closing is always safe.** What is done lives on the server, so reopening lands on the right step on any device, and nothing is kept in the browser's storage. Typed input that would be lost asks first (`dirty`).
 - **Layout:** 672 px wide dialog of steady height; the whole screen below 1024 px, buttons stacked at the bottom edge below 640 px. Steps cross-fade (`--dur-2`), nothing slides, and nothing moves under reduced motion.
 - **The wizard holds no data and knows no domain.** The flow that uses it owns the current step, the server state and what next, back and close do.
+
+### Charts
+
+For a member's own figures ("Your listening"), in plain HTML, without a chart library.
+
+- **One scale for amounts**, `data-1` to `data-4`, on `night-0` and `night-1`. Plain bars are `data-2`, and the one value the sentence talks about is `data-4`. In a heat map the four steps are quarters of the largest value; next to nothing (under 4 %) is `night-2`. No colour per artist, year or category, and no gold: that stays with actions. Numbers and labels wear the text colours.
+- **A sentence first.** The heading says what the chart shows ("2021 was your loudest year"), the line below it has the member's own numbers. No comparison with other people.
+- **Too little data, no chart.** One bar, or a ranking of titles each played once, says nothing: the section is left out. Only where the member picked a period does a line say why nothing follows.
+- **Every value can be read:** beside the bar, or on hover, keyboard focus and tap, and by screen readers in a table. A heat map is that table itself (`role="grid"`). A chart is one tab stop and moves with the arrow keys; Esc puts the value away.
+- **Marks:** bars at most 36 px wide with 4 px rounded ends, 2 px between cells, a hairline as the base, no grid lines. Values show above the bright bar only.
+- **Touch targets:** columns and cells are as wide as the chart allows instead of 44 px. A year's column is at least 24 px wide and 200 px high, with more years than fit the chart scrolls sideways; in the heat map a finger can slide to the cell.
 
 ## Components
 

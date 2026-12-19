@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 
 const PASSWORD: &str = "member password 1";
 const STATUS: &str = "/api/v1/me/plays";
+const SUMMARY: &str = "/api/v1/me/plays/summary?timeZone=Europe/Vienna";
+const TOP: &str = "/api/v1/me/plays/top?timeZone=Europe/Vienna";
 const TOKEN: &str = "/api/v1/me/plays/token";
 const SPOTIFY_REQUEST: &str = "/api/v1/me/plays/spotify-request";
 const VALIDATE: &str = "/listenbrainz/1/validate-token";
@@ -665,6 +667,8 @@ async fn the_member_view_reaches_the_linked_members_plays_and_an_admin_session_n
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     for req in [
         get(STATUS),
+        get(SUMMARY),
+        get(TOP),
         post(TOKEN, json!({})),
         delete(TOKEN),
         delete(STATUS),
@@ -686,6 +690,10 @@ async fn the_member_view_reaches_the_linked_members_plays_and_an_admin_session_n
         cookie: res.session_cookie().unwrap(),
     };
     assert_eq!(w.plays(&view).await, 1);
+    for path in [SUMMARY, TOP] {
+        let res = get(path).cookie(&view.cookie).send(&w.app).await;
+        assert_eq!(res.body["plays"], 1, "{}", res.raw);
+    }
     let replaced = w.turn_on(&view).await;
     assert_invalid_token(&w.validate(&token).await);
     assert_eq!(w.validate(&replaced).await.body["user_name"], "mia");
@@ -885,4 +893,82 @@ async fn without_a_public_url_the_address_is_only_a_path() {
         .unwrap();
     let res = get(STATUS).cookie("starr_session=s").send(&app).await;
     assert_eq!(res.body["address"], "/listenbrainz/1/", "{}", res.raw);
+}
+
+#[tokio::test]
+async fn a_member_sees_what_their_own_plays_add_up_to() {
+    let w = world().await;
+    let ask = async |who: &Member, path: &str| {
+        let res = get(path).cookie(&who.cookie).send(&w.app).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.body
+    };
+    assert_eq!(
+        ask(&w.mia, SUMMARY).await,
+        json!({ "plays": 0, "msHeard": 0, "songs": 0, "artists": 0, "firstPlay": null, "years": [] })
+    );
+    let nothing = json!({ "plays": 0, "msHeard": 0, "songs": [], "albums": [], "artists": [],
+        "week": vec![vec![0; 24]; 7] });
+    assert_eq!(ask(&w.mia, TOP).await, nothing);
+
+    // 2020-12-31 23:30 UTC, a Thursday: already 2021 in Vienna, Friday 00:30.
+    let token = w.turn_on(&w.mia).await;
+    let noah = w.turn_on(&w.noah).await;
+    w.submit(&token, navidrome(1_609_457_400)).await;
+    for at in [1_609_457_400, 1_609_457_700] {
+        w.submit(&noah, navidrome(at)).await;
+    }
+    assert_eq!(
+        ask(&w.mia, SUMMARY).await,
+        json!({
+            "plays": 1, "msHeard": 215_000, "songs": 1, "artists": 1,
+            "firstPlay": { "playedAt": "2020-12-31T23:30:00Z", "title": "Blank Page",
+                "artist": "The Placeholders feat. Sample Trio" },
+            "years": [{ "year": 2021, "plays": 1, "msHeard": 215_000 }],
+        })
+    );
+    let top = ask(&w.mia, &format!("{TOP}&year=2021")).await;
+    assert_eq!(top["plays"], 1);
+    assert_eq!(top["week"][4][0], 215_000);
+    assert_eq!(
+        top["songs"],
+        json!([{ "title": "Blank Page", "artist": "The Placeholders", "plays": 1 }])
+    );
+    assert_eq!(
+        top["albums"],
+        json!([{ "title": "Lorem Ipsum", "artist": "The Placeholders", "plays": 1 }])
+    );
+    assert_eq!(
+        top["artists"],
+        json!([{ "name": "The Placeholders", "plays": 1 }])
+    );
+    assert_eq!(ask(&w.mia, &format!("{TOP}&year=2020")).await, nothing);
+    assert_eq!(ask(&w.noah, SUMMARY).await["plays"], 2);
+
+    delete(STATUS).cookie(&w.mia.cookie).send(&w.app).await;
+    assert_eq!(ask(&w.mia, TOP).await, nothing);
+}
+
+#[tokio::test]
+async fn an_unknown_time_zone_is_refused_and_nobody_else_gets_in() {
+    let w = world().await;
+    for path in ["summary", "top"] {
+        for zone in [
+            "",
+            "Europe/Nowhere",
+            "%2B02:00",
+            "..%2F..%2Fetc%2Flocaltime",
+            "%00",
+        ] {
+            let res = get(&format!("/api/v1/me/plays/{path}?timeZone={zone}"))
+                .cookie(&w.mia.cookie)
+                .send(&w.app)
+                .await;
+            assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{zone}");
+            assert_eq!(res.code(), "validation.time_zone");
+        }
+        let url = format!("/api/v1/me/plays/{path}?timeZone=UTC");
+        let res = get(&url).send(&w.app).await;
+        assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    }
 }

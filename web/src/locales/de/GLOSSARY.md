@@ -99,6 +99,8 @@ change to this table in the same pull request.
 | plan only (account writes)              | Nur Plan                                   | with „live gehen“ and „An“ for the other states                                                               |
 | unlink                                  | Verknüpfung lösen                          |                                                                                                               |
 | play (a song someone heard)             | Wiedergabe                                 | „68.400 Wiedergaben“                                                                                          |
+| song (in listening figures)             | Song                                       | „2.677 Songs“; „Track“ stays the word for an album’s tracks                                                   |
+| most played / loudest year              | Am meisten gehört / lautestes Jahr         | the year with the most hours                                                                                  |
 | listening history                       | Verlauf                                    | „dein Verlauf“; with Spotify: „Spotify-Verlauf“                                                               |
 | Your listening (the page)               | Dein Hörprofil                             |                                                                                                               |
 | For you (the menu entry)                | Für dich                                   |                                                                                                               |

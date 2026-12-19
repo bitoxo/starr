@@ -1664,6 +1664,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/me/plays/summary': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * What all of the logged-in member's music plays add up to: hours, songs,
+     *     artists, the first play, and the hours of every year.
+     */
+    get: operations['get_listening_summary']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me/plays/token': {
     parameters: {
       query?: never
@@ -1684,6 +1704,27 @@ export interface paths {
      *     received so far stay. Turning it off again changes nothing.
      */
     delete: operations['revoke_play_token']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/plays/top': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The songs, albums and artists the logged-in member played most in one
+     *     year or in all of them, and at which hours of the week they listened. A
+     *     year without plays gives empty lists.
+     */
+    get: operations['get_top_plays']
+    put?: never
+    post?: never
+    delete?: never
     options?: never
     head?: never
     patch?: never
@@ -5045,6 +5086,49 @@ export interface components {
      * @enum {string}
      */
     MusicBrainzMatchDto: 'found' | 'notFound' | 'unknown'
+    /** @description The oldest play that counts. */
+    MyFirstPlay: {
+      artist: string
+      /** Format: date-time */
+      playedAt: string
+      title: string
+    }
+    /**
+     * @description A member's whole listening history. A play from Spotify counts from 30
+     *     seconds heard; a music server decides itself what it reports. Times are
+     *     the time heard where the source says it, else the track's length.
+     */
+    MyListeningSummary: {
+      /** Format: int64 */
+      artists: number
+      firstPlay?: components['schemas']['MyFirstPlay'] | null
+      /** Format: int64 */
+      msHeard: number
+      /**
+       * Format: int64
+       * @description Plays that count: at most `plays` of `GET /api/v1/me/plays`.
+       */
+      plays: number
+      /**
+       * Format: int64
+       * @description Different songs: the same title by the same artist is one, whatever
+       *     album and source it came from.
+       */
+      songs: number
+      /**
+       * @description Every year from the first with a play to the last, those without one
+       *     included.
+       */
+      years: components['schemas']['MyListeningYear'][]
+    }
+    MyListeningYear: {
+      /** Format: int64 */
+      msHeard: number
+      /** Format: int64 */
+      plays: number
+      /** Format: int32 */
+      year: number
+    }
     /** @description The member's import, if there is one. */
     MyPlayImport: {
       import?: components['schemas']['PlayImportInfo'] | null
@@ -5273,6 +5357,37 @@ export interface components {
     MyServiceWaitingFor: 'nameTaken' | 'locked' | 'writesOff' | 'admin'
     MyServices: {
       services: components['schemas']['MyService'][]
+    }
+    MyTopArtist: {
+      name: string
+      /** Format: int64 */
+      plays: number
+    }
+    /**
+     * @description What a member played most in a period, and when. Counts as
+     *     `MyListeningSummary` does.
+     */
+    MyTopPlays: {
+      albums: components['schemas']['MyTopTitle'][]
+      artists: components['schemas']['MyTopArtist'][]
+      /** Format: int64 */
+      msHeard: number
+      /** Format: int64 */
+      plays: number
+      /** @description At most six, the most played first; so are albums and artists. */
+      songs: components['schemas']['MyTopTitle'][]
+      /**
+       * @description Milliseconds heard by weekday (seven, Monday first) and hour of the
+       *     day (24).
+       */
+      week: number[][]
+    }
+    /** @description A song or an album with how often it was played. */
+    MyTopTitle: {
+      artist: string
+      /** Format: int64 */
+      plays: number
+      title: string
     }
     /** @description A code with its English name. */
     NamedCode: {
@@ -12328,6 +12443,58 @@ export interface operations {
       }
     }
   }
+  get_listening_summary: {
+    parameters: {
+      query: {
+        /**
+         * @description The member's time zone by its IANA name, e.g. `Europe/Vienna`: it
+         *     decides in which year a play was.
+         */
+        timeZone: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyListeningSummary']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `validation.time_zone`: unknown */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
   create_play_token: {
     parameters: {
       query?: never
@@ -12392,6 +12559,60 @@ export interface operations {
       }
       /** @description `auth.forbidden` (admin session) */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_top_plays: {
+    parameters: {
+      query: {
+        /**
+         * @description The member's time zone by its IANA name, e.g. `Europe/Vienna`: it
+         *     decides in which year and hour a play was.
+         */
+        timeZone: string
+        /** @description Only this year; absent: all years. */
+        year?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyTopPlays']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `validation.time_zone`: unknown */
+      422: {
         headers: {
           [name: string]: unknown
         }

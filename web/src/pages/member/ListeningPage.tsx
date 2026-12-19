@@ -14,6 +14,7 @@ import {
   useEndImport,
   useHasListening,
   useHistoryUpload,
+  useListeningSummary,
   useMyPlays,
   usePlayImport,
   usePlayServers,
@@ -29,14 +30,20 @@ import { formatLongDate, formatNumber } from '@/lib/format'
 import { firstHeading, focusElement } from '@/lib/returnFocus'
 import { NotFound } from '@/pages/ErrorPage'
 
+import { Figures } from './listening/Figures'
+import { Opening } from './listening/Opening'
 import { ImportProgress, Progress, SourceCard, usePlaysText } from './listening/parts'
 import { Receiving } from './listening/Receiving'
 import { ServerImport } from './listening/ServerImport'
 import { SpotifyImport, type SpotifyStep, spotifyStep } from './listening/SpotifyImport'
 
+/** How often to look for new plays: while an import adds them, and otherwise. */
+const IMPORTING_MS = 10_000
+const LISTENING_MS = 60_000
+
 /**
- * "Your listening": the member's own listening history. For now what is stored and how plays get
- * in. Only for members with music, or with a history from when they had it.
+ * "Your listening": what the member's own listening history tells, what is stored of it and how
+ * plays get in. Only for members with music, or with a history from when they had it.
  */
 export default function ListeningPage() {
   const { t } = useTranslation('member')
@@ -46,20 +53,31 @@ export default function ListeningPage() {
   const [shown, setShown] = useState(false)
   if (has && !shown) setShown(true)
   const categories = useDiscoverCategories()
-  const plays = useMyPlays()
   const playImport = usePlayImport()
+  const plays = useMyPlays({
+    refetchInterval: isUnderWay(playImport.data) ? IMPORTING_MS : LISTENING_MS,
+  })
+  const summary = useListeningSummary(plays.data)
   const servers = usePlayServers()
   if (has === false && !shown) return <NotFound />
   const queries = [categories, plays, playImport, servers]
   const failed = queries.find((query) => query.isError && !query.data)
   const ready = shown && plays.data && playImport.data !== undefined && servers.data
+  // Everything deleted: what was told before is gone at once.
+  const hasPlays = !!plays.data && plays.data.plays > 0
+  const told = (hasPlays && summary.data) || undefined
   return (
-    <>
-      <PageHeader
-        variant="member"
-        title={t('listening.title')}
-        description={t('listening.description')}
-      />
+    <div className="flex max-w-5xl flex-col gap-14">
+      {shown && told && told.plays > 0 ? (
+        <Opening summary={told} />
+      ) : (
+        <PageHeader
+          variant="member"
+          title={t('listening.title')}
+          description={t('listening.description')}
+          className="mb-0"
+        />
+      )}
       {failed ? (
         <QueryError
           message={errorMessage(failed.error)}
@@ -68,20 +86,35 @@ export default function ListeningPage() {
           }}
         />
       ) : ready ? (
-        <YourData
-          plays={plays.data as MyPlays}
-          playImport={playImport.data ?? null}
-          servers={servers.data as PlayServer[]}
-        />
+        <>
+          {told && told.plays > 0 && <Figures plays={plays.data as MyPlays} summary={told} />}
+          {hasPlays && !summary.data && !summary.isError && (
+            <div aria-busy>
+              <span className="sr-only">{t('listening.figures.loading')}</span>
+              <Skeleton className="h-72 w-full rounded-panel" />
+            </div>
+          )}
+          {hasPlays && summary.isError && !told && (
+            <QueryError
+              message={errorMessage(summary.error)}
+              onRetry={() => void summary.refetch()}
+            />
+          )}
+          <YourData
+            plays={plays.data as MyPlays}
+            playImport={playImport.data ?? null}
+            servers={servers.data as PlayServer[]}
+          />
+        </>
       ) : (
-        <div aria-busy className="flex max-w-4xl flex-col gap-4">
+        <div aria-busy className="flex flex-col gap-4">
           <span className="sr-only">{t('listening.loading')}</span>
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-24 w-full" />
           <Skeleton className="h-24 w-full" />
         </div>
       )}
-    </>
+    </div>
   )
 }
 
@@ -109,11 +142,12 @@ function YourData({
   const failed = (error: unknown) => void toast.error(errorMessage(error))
 
   return (
-    <section aria-labelledby="your-data" className="flex max-w-4xl flex-col gap-6">
+    <section aria-labelledby="your-data" className="flex flex-col gap-6">
       {/* Once the file is there, Starr checks it without this page. */}
       {upload.upload.phase === 'sending' && (
         <UnsavedChangesGuard
           when
+          samePageIsSafe
           title={t('listening.leaveUpload.title')}
           description={t('listening.leaveUpload.text')}
         />

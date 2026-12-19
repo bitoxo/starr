@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+chrono-tz = "0.10.4"
 secrecy = "0.10"
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.21"

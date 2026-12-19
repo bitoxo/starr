@@ -126,6 +126,22 @@ export function formatTime(iso: string): string {
   )
 }
 
+/** A full hour of the day (0–23): "9 PM", "21:00", de "21 Uhr", in the user's hour cycle. */
+export function formatHour(hour: number): string {
+  const at = new Date(2026, 0, 1, hour)
+  const cycle = hourCycle()
+  const short = dateFormat({ hour: 'numeric', hourCycle: cycle }).format(at)
+  return /^\d+$/.test(short)
+    ? dateFormat({ hour: '2-digit', minute: '2-digit', hourCycle: cycle }).format(at)
+    : short.replace(/^0(?=\d)/, '')
+}
+
+/** A day of the week by its place, Monday being 0: "Thursday", short "Thu". */
+export function formatDayOfWeek(day: number, weekday: 'long' | 'short' = 'long'): string {
+  // January 5, 2026 was a Monday.
+  return dateFormat({ weekday }).format(new Date(2026, 0, 5 + day))
+}
+
 /** "Nov 6, 2026, 21:14". */
 export function formatDateTime(iso: string): string {
   return dateFormat({ dateStyle: 'medium', timeStyle: 'short', hourCycle: hourCycle() }).format(
@@ -174,6 +190,13 @@ export function formatOrList(items: string[]): string {
 /** A count or decimal: "12,345.5". */
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
   return numberFormat(options).format(value)
+}
+
+/** A part of a whole as a percentage, with one decimal when it is small: "2.3%", "35%". */
+export function formatShare(fraction: number): string {
+  return numberFormat({ style: 'percent', maximumFractionDigits: fraction < 0.1 ? 1 : 0 }).format(
+    fraction,
+  )
 }
 
 /** A fraction 0–1 as a whole percentage: "35%". */
