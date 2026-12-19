@@ -39,7 +39,7 @@ pub struct TopParams {
 }
 
 /// The oldest play that counts.
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MyFirstPlay {
     played_at: DateTime<Utc>,
@@ -76,7 +76,7 @@ pub struct MyListeningSummary {
 }
 
 /// A song or an album with how often it was played.
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MyTopTitle {
     title: String,
@@ -84,7 +84,7 @@ pub struct MyTopTitle {
     plays: u64,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MyTopArtist {
     name: String,
@@ -106,6 +106,18 @@ pub struct MyTopPlays {
     /// day (24).
     week: Vec<Vec<u64>>,
 }
+
+/// `Debug` without the names: what a member listens to stays out of logs.
+macro_rules! nameless_debug {
+    ($($type:ident),+) => {$(
+        impl std::fmt::Debug for $type {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(concat!(stringify!($type), "(..)"))
+            }
+        }
+    )+};
+}
+nameless_debug!(MyFirstPlay, MyTopTitle, MyTopArtist);
 
 fn time_zone(name: &str) -> Result<TimeZone, ApiError> {
     TimeZone::parse(name).ok_or(ApiError::Validation("validation.time_zone"))

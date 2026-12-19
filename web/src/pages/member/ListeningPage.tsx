@@ -64,7 +64,8 @@ export default function ListeningPage() {
   const failed = queries.find((query) => query.isError && !query.data)
   const ready = shown && plays.data && playImport.data !== undefined && servers.data
   // Everything deleted: what was told before is gone at once.
-  const told = plays.data && plays.data.plays > 0 ? summary.data : undefined
+  const hasPlays = !!plays.data && plays.data.plays > 0
+  const told = (hasPlays && summary.data) || undefined
   return (
     <div className="flex max-w-5xl flex-col gap-14">
       {shown && told && told.plays > 0 ? (
@@ -87,13 +88,13 @@ export default function ListeningPage() {
       ) : ready ? (
         <>
           {told && told.plays > 0 && <Figures plays={plays.data as MyPlays} summary={told} />}
-          {summary.isLoading && (
+          {hasPlays && !summary.data && !summary.isError && (
             <div aria-busy>
               <span className="sr-only">{t('listening.figures.loading')}</span>
               <Skeleton className="h-72 w-full rounded-panel" />
             </div>
           )}
-          {summary.isError && !told && (
+          {hasPlays && summary.isError && !told && (
             <QueryError
               message={errorMessage(summary.error)}
               onRetry={() => void summary.refetch()}
@@ -146,6 +147,7 @@ function YourData({
       {upload.upload.phase === 'sending' && (
         <UnsavedChangesGuard
           when
+          samePageIsSafe
           title={t('listening.leaveUpload.title')}
           description={t('listening.leaveUpload.text')}
         />

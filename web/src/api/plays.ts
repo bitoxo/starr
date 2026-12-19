@@ -60,13 +60,20 @@ function timeZone(): string {
 const basis = (plays: MyPlays | undefined) =>
   [plays?.plays, plays?.firstPlayedAt, plays?.lastPlayedAt, timeZone()] as const
 
-/** What all plays add up to. Nothing is asked without plays. */
+/**
+ * What all plays add up to; `null`, without asking, when there are none. That `null` also keeps
+ * deleted figures from coming back as the placeholder of the next ones.
+ */
 export function useListeningSummary(plays: MyPlays | undefined) {
   return useQuery({
     queryKey: [...FIGURES, 'summary', ...basis(plays)],
     queryFn: () =>
-      unwrap(api.GET('/api/v1/me/plays/summary', { params: { query: { timeZone: timeZone() } } })),
-    enabled: !!plays && plays.plays > 0,
+      plays?.plays
+        ? unwrap(
+            api.GET('/api/v1/me/plays/summary', { params: { query: { timeZone: timeZone() } } }),
+          )
+        : null,
+    enabled: !!plays,
     placeholderData: keepPreviousData,
   })
 }

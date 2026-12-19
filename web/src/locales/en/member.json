@@ -1218,7 +1218,8 @@
         "year": "Year",
         "time": "Time",
         "plays": "Plays",
-        "nothing": "nothing heard"
+        "nothing": "nothing heard",
+        "unknown": "In {{year}} there were {{plays}}; how long they lasted is not known."
       },
       "top": {
         "title": "Most played",
@@ -1230,7 +1231,7 @@
         "leadsArtist": "{{period}}: {{artist}} leads with {{plays}}."
       },
       "when": {
-        "title": "Mostly {{day}} at {{hour}}",
+        "title": "You listen most on {{day}} at {{hour}}",
         "day0": "Mondays",
         "day1": "Tuesdays",
         "day2": "Wednesdays",

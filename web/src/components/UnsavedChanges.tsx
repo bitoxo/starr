@@ -10,15 +10,18 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
  * Save disabled while clean. React Router allows one blocker at a time: render one guard per page
  * (combine the forms' dirty states). After saving, clear `when` before navigating away in
  * `onSuccess`, or the guard asks. `title` and `description` say what is lost if it is not a form.
+ * With `samePageIsSafe` a change of the query string alone (a filter) does not ask.
  */
 export function UnsavedChangesGuard({
   when,
   title,
   description,
+  samePageIsSafe = false,
 }: {
   when: boolean
   title?: string
   description?: string
+  samePageIsSafe?: boolean
 }) {
   useEffect(() => {
     if (!when) return
@@ -33,24 +36,33 @@ export function UnsavedChangesGuard({
   // In-app navigation can only be held in a data router (the app's); plain routers (tests,
   // embedded pages) still get the tab prompt.
   const dataRouter = useContext(UNSAFE_DataRouterContext)
-  return dataRouter ? <HoldNavigation when={when} title={title} description={description} /> : null
+  return dataRouter ? (
+    <HoldNavigation
+      when={when}
+      title={title}
+      description={description}
+      samePageIsSafe={samePageIsSafe}
+    />
+  ) : null
 }
 
 function HoldNavigation({
   when,
   title,
   description,
+  samePageIsSafe = false,
 }: {
   when: boolean
   title?: string
   description?: string
+  samePageIsSafe?: boolean
 }) {
   const { t } = useTranslation()
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       when &&
       (currentLocation.pathname !== nextLocation.pathname ||
-        currentLocation.search !== nextLocation.search),
+        (!samePageIsSafe && currentLocation.search !== nextLocation.search)),
   )
   return (
     <ConfirmDialog

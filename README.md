@@ -228,7 +228,7 @@ Newer versions are accepted too, including releases Starr has not been tested wi
 <details>
 <summary><a id="live-plays"></a><b>New plays from Navidrome</b></summary>
 
-Members with music have a page "Your listening": their hours by year, what they played most and when they listen, seen by nobody else. To let Navidrome send it what they play, point Navidrome's ListenBrainz support at Starr, in Navidrome's environment:
+Members with music have a page "Your listening": their hours by year, what they played most and when they listen. Nobody else can open it in Starr. To let Navidrome send it what they play, point Navidrome's ListenBrainz support at Starr, in Navidrome's environment:
 
 ```yaml
       - ND_LISTENBRAINZ_ENABLED=true

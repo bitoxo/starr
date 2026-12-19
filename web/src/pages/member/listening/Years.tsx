@@ -7,6 +7,7 @@ import { bestYear, chartHours, isThisYear, type Year } from '@/lib/listening'
 import { useRovingFocus } from '@/lib/roving'
 import { cn } from '@/lib/utils'
 
+import { usePlaysText } from './parts'
 import { useListened } from './useListened'
 
 /** Hours per year. A year is also the filter of the sections below. */
@@ -21,8 +22,11 @@ export function Years({
 }) {
   const { t } = useTranslation('member')
   const listened = useListened()
+  const playsText = usePlaysText()
   const roving = useRovingFocus<HTMLButtonElement>(years.length)
   const best = bestYear(years)
+  // Two figures per year when four would run into each other.
+  const crowded = years.length > 16
   const box = useRef<HTMLDivElement>(null)
   // More years than fit: begin where the bright bar is. Only once, then the member scrolls.
   useEffect(() => {
@@ -33,7 +37,11 @@ export function Years({
   if (!best) return null
   const told = years.find((year) => year.year === picked) ?? best
   const value = (year: Year) =>
-    year.msHeard > 0 ? listened(year.msHeard) : t('listening.figures.years.nothing')
+    year.msHeard > 0
+      ? listened(year.msHeard)
+      : year.plays > 0
+        ? playsText(year.plays)
+        : t('listening.figures.years.nothing')
 
   return (
     <section aria-labelledby="listening-years" className="flex flex-col gap-6">
@@ -48,7 +56,9 @@ export function Years({
             )}
           </h2>
           <p className="max-w-prose text-base text-pretty text-text-2" aria-live="polite">
-            {t('listening.figures.years.text', { time: value(told), year: told.year })}{' '}
+            {told.msHeard > 0
+              ? t('listening.figures.years.text', { time: value(told), year: told.year })
+              : t('listening.figures.years.unknown', { plays: value(told), year: told.year })}{' '}
             {t('listening.figures.years.pick')}
           </p>
         </div>
@@ -115,8 +125,8 @@ export function Years({
                     bright ? 'font-semibold text-text' : 'text-text-2',
                   )}
                 >
-                  <span className="sm:hidden">{String(year.year).slice(2)}</span>
-                  <span className="hidden sm:inline">{year.year}</span>
+                  <span className={cn(!crowded && 'sm:hidden')}>{String(year.year).slice(2)}</span>
+                  {!crowded && <span className="hidden sm:inline">{year.year}</span>}
                 </span>
               </button>
             )

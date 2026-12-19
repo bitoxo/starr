@@ -1,4 +1,4 @@
-import { type PointerEvent, useState } from 'react'
+import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { TopPlays } from '@/api/plays'
@@ -33,6 +33,16 @@ export function WhenYouListen({
   const listened = useListened()
   const roving = useRovingFocus<HTMLTableCellElement>(7 * 24, { grid: true })
   const [shown, setShown] = useState<number | null>(null)
+  const grid = useRef<HTMLTableElement>(null)
+  // A tap may leave the focus where it was, so there is no blur to wait for.
+  useEffect(() => {
+    if (shown === null) return
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !grid.current?.contains(event.target)) setShown(null)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [shown])
   const most = top.week.flat()[peak] ?? 0
   const days = [0, 1, 2, 3, 4, 5, 6] as const
   const bestDay = days[Math.floor(peak / 24)] ?? 0
@@ -61,6 +71,7 @@ export function WhenYouListen({
         </p>
       </div>
       <table
+        ref={grid}
         role="grid"
         aria-label={t('listening.figures.when.chart')}
         onKeyDown={(event) => {
@@ -70,6 +81,7 @@ export function WhenYouListen({
         onPointerDown={point}
         onPointerMove={point}
         onPointerLeave={(event) => event.pointerType === 'mouse' && setShown(null)}
+        onPointerCancel={() => setShown(null)}
         onBlur={() => setShown(null)}
         className="-mx-0.5 w-full table-fixed touch-pan-y border-separate border-spacing-0.5"
       >

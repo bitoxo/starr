@@ -53,23 +53,26 @@ function top(prefix = 'Song') {
 }
 const NOTHING = { ...top(), plays: 2, songs: [], albums: [], artists: [] }
 
-let state: { plays: object; summary: object; top: (year?: number) => unknown }
+let state: { plays: object; summary: object; servers: object[]; top: (year?: number) => unknown }
 
 beforeEach(() => {
+  vi.restoreAllMocks()
   state = {
     plays: PLAYS,
     summary: SUMMARY,
+    servers: [],
     top: (year) => ok(top(year ? `Song of ${year}` : 'Song')),
   }
   type Options = { params?: { query?: { year?: number } } }
   api.GET.mockReset().mockImplementation((path: string, options?: Options) => {
     if (path === '/api/v1/me/plays') return Promise.resolve(ok(state.plays))
-    if (path === '/api/v1/me/plays/summary') return Promise.resolve(ok(state.summary))
+    if (path === '/api/v1/me/plays/summary') return Promise.resolve(state.summary).then(ok)
     if (path === '/api/v1/me/plays/top') {
       return Promise.resolve(state.top(options?.params?.query?.year))
     }
     if (path === '/api/v1/me/plays/import') return Promise.resolve(ok({ import: null }))
-    if (path === '/api/v1/me/plays/import/servers') return Promise.resolve(ok({ servers: [] }))
+    if (path === '/api/v1/me/plays/import/servers')
+      return Promise.resolve(ok({ servers: state.servers }))
     return Promise.resolve(ok([{ category: 'music', enabled: true }]))
   })
   api.DELETE.mockReset().mockResolvedValue(ok(null))
@@ -167,7 +170,7 @@ describe('the figures of Your listening', () => {
   it('show when, with the value of an hour on focus, hover and tap', async () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
     await show()
-    const when = await region('Mostly Thursdays at 9 PM')
+    const when = await region('You listen most on Thursdays at 9 PM')
     expect(when.textContent).toContain('All years: 2% of your time fell in that one hour')
     const grid = within(when).getByRole('grid', { name: 'Time by weekday and hour of the day' })
     const cells = within(grid)
@@ -229,6 +232,73 @@ describe('the figures of Your listening', () => {
     fireEvent.click(within(ask).getByRole('button', { name: 'Delete everything' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Your listening' })).toBeTruthy()
     expect(screen.queryByText('Most played')).toBeNull()
+  })
+
+  it('do not come back from before a deletion when the next play arrives', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await show()
+      await region('Most played')
+      fireEvent.click(screen.getByRole('button', { name: 'Delete everything' }))
+      const ask = await screen.findByRole('alertdialog')
+      state.plays = { ...PLAYS, plays: 0, firstPlayedAt: null, lastPlayedAt: null }
+      fireEvent.click(within(ask).getByRole('button', { name: 'Delete everything' }))
+      await screen.findByRole('heading', { level: 1, name: 'Your listening' })
+      state.plays = { ...PLAYS, plays: 1 }
+      state.summary = new Promise(() => {})
+      await act(() => vi.advanceTimersByTimeAsync(61_000))
+      expect(await screen.findByText('Adding up your listening…')).toBeTruthy()
+      expect(screen.queryByText(/Blank Page/)).toBeNull()
+      expect(screen.getByRole('heading', { level: 1, name: 'Your listening' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leave an open wizard alone when they appear', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      state.plays = { ...PLAYS, plays: 0, firstPlayedAt: null, lastPlayedAt: null }
+      state.servers = [{ id: 4, name: 'Keller', tooOld: false }]
+      await show()
+      fireEvent.click(screen.getByRole('button', { name: 'Get plays' }))
+      const dialog = await screen.findByRole('dialog')
+      state.plays = PLAYS
+      await act(() => vi.advanceTimersByTimeAsync(61_000))
+      expect(await screen.findByText('100 hours of music')).toBeTruthy()
+      expect(dialog.isConnected).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('tell the plays of a year whose songs have no known length', async () => {
+    const years = [{ year: 2018, plays: 5, msHeard: 0 }, ...SUMMARY.years]
+    state.summary = { ...SUMMARY, years }
+    await show()
+    const section = await region(/loudest year/)
+    fireEvent.click(within(section).getByRole('button', { name: '2018: 5 plays' }))
+    expect(section.textContent).toContain('In 2018 there were 5 plays; how long they lasted')
+  })
+
+  it('move by a day with Up and Down, and put the value away on a tap elsewhere', async () => {
+    // jsdom has no layout: 24 cells to a row.
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return Math.floor(Number(this.dataset.hour ?? 0) / 24)
+    })
+    await show()
+    const grid = await screen.findByRole('grid')
+    const cell = (hour: number) => grid.querySelector<HTMLElement>(`[data-hour="${hour}"]`)
+    act(() => cell(7)?.focus())
+    fireEvent.keyDown(cell(7) as HTMLElement, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(cell(31))
+    fireEvent.keyDown(cell(31) as HTMLElement, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(cell(7))
+    expect(cell(7)?.textContent).toContain('Monday')
+    fireEvent.pointerDown(document.body)
+    expect(cell(7)?.textContent).toBe('1 h')
   })
 
   it('are added up again when plays have come in', async () => {

@@ -1218,7 +1218,8 @@
         "year": "Jahr",
         "time": "Zeit",
         "plays": "Wiedergaben",
-        "nothing": "nichts gehört"
+        "nothing": "nichts gehört",
+        "unknown": "{{year}} gab es {{plays}}; wie lange sie dauerten, ist nicht bekannt."
       },
       "top": {
         "title": "Am meisten gehört",

@@ -223,8 +223,7 @@ async fn spans(
         .await?;
     Ok(first
         .zip(last)
-        .map(|(first, last)| zone.spans(first, last))
-        .unwrap_or_default())
+        .map_or_else(Vec::new, |(first, last)| zone.spans(first, last)))
 }
 
 /// Runs [`HOURS_OF_WEEK`] or [`SONGS`].

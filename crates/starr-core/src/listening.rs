@@ -24,9 +24,10 @@ pub struct LocalSpan {
     pub until: i64,
 }
 
-/// How far apart clocks are looked at. No zone changed them twice within a
-/// week since 2000, the year of the earliest play.
-const LOOK_SECONDS: i64 = 7 * 86_400;
+/// How far apart clocks are looked at. Since 2000, the year of the earliest
+/// play, they were never changed twice in less than six days (parts of Brazil
+/// gave up daylight saving after a week in October 2000).
+const LOOK_SECONDS: i64 = 3 * 86_400;
 
 impl TimeZone {
     /// `None` for a name that is not in the IANA database Starr was built
@@ -361,7 +362,8 @@ mod tests {
                 assert_eq!(pair[0].until, pair[1].from, "{zone}");
             }
             for span in &spans {
-                for at in [span.from, span.until - 1] {
+                let inside = (span.from..span.until).step_by(37 * 3600);
+                for at in inside.chain([span.until - 1]) {
                     let local = DateTime::from_timestamp(at, 0)
                         .unwrap()
                         .with_timezone(&zone);
