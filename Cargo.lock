@@ -3535,6 +3535,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "starr-mix"
+version = "0.12.0"
+dependencies = [
+ "chrono",
+ "starr-core",
+]
+
+[[package]]
 name = "starr-secrets"
 version = "0.12.0"
 dependencies = [

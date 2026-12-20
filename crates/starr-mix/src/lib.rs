@@ -1,0 +1,30 @@
+//! Personal playlists from what a member heard and what the household owns.
+//! Pure logic: no IO, no clock, no database.
+//!
+//! The tracks become a [`Library`] once, a member's plays a [`History`] once,
+//! and [`build`] makes of them one mix of a [`Family`]. Every family goes
+//! through the same steps:
+//!
+//! candidates → filter → score → quotas → order → title and reasons
+//!
+//! What differs is a value, the family's recipe. The same input and the same
+//! seed give the same mix. No `Debug` output names a song, an artist or a
+//! track.
+
+mod candidates;
+mod history;
+mod library;
+mod order;
+mod pipeline;
+mod recipe;
+mod seed;
+mod title;
+
+pub use history::{History, MIN_ARTISTS, MIN_PLAYS, PartOfDay, Play};
+pub use library::Library;
+pub use pipeline::{Edition, Editions, Kept, Mix, Outcome, Pick, Withdrawn, build};
+pub use recipe::{Family, MAX_TRACKS, MIN_TRACKS};
+pub use title::{About, Period, Reason};
+
+/// Raised with every change that gives another mix for the same input.
+pub const ENGINE_VERSION: u32 = 1;

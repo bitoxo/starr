@@ -1,0 +1,153 @@
+//! What a mix and its tracks say about themselves: as data, so that every
+//! place can word it in its own way, and a title from fixed building blocks.
+
+use chrono::Weekday;
+use starr_core::language::Language;
+
+use crate::history::PartOfDay;
+
+/// A month or a year on the member's calendar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Period {
+    Year(i32),
+    /// January is 1.
+    Month {
+        year: i32,
+        month: u32,
+    },
+}
+
+/// Why a mix exists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum About {
+    /// What was played again and again since a time (Unix seconds), out of so
+    /// many plays.
+    OnRepeat { since: i64, plays: u32 },
+    /// What was played in a period, out of so many plays.
+    BackThen { period: Period, plays: u32 },
+    /// What is played at this time of day, out of so many plays. The weekday
+    /// is that of the mix: the plays are those of every day.
+    YourDay {
+        weekday: Weekday,
+        part: PartOfDay,
+        plays: u32,
+    },
+}
+
+/// Why a track is in a mix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    /// Played so often since its first play in the time the mix looks at
+    /// (Unix seconds).
+    PlayedSince { since: i64, plays: u32 },
+    /// Played so often in that period.
+    PlayedIn { period: Period, plays: u32 },
+    /// Played so often in that part of the day.
+    PlayedAt { part: PartOfDay, plays: u32 },
+    /// Not (or only once) played in that part of the day itself, but its
+    /// leading artist was, so often.
+    ArtistPlayedAt { part: PartOfDay, plays: u32 },
+}
+
+impl About {
+    /// The mix's title.
+    #[must_use]
+    pub fn title(&self, language: Language) -> String {
+        match (*self, language) {
+            (Self::OnRepeat { .. }, Language::English) => "On repeat".into(),
+            (Self::OnRepeat { .. }, Language::German) => "In Dauerschleife".into(),
+            (Self::BackThen { period, .. }, Language::English) => match period {
+                Period::Year(year) => format!("Your {year}"),
+                Period::Month { year, month } => {
+                    format!("Your {} {year}", name_of(&MONTHS_EN, month))
+                }
+            },
+            (Self::BackThen { period, .. }, Language::German) => match period {
+                Period::Year(year) => format!("Dein {year}"),
+                Period::Month { year, month } => {
+                    format!("Dein {} {year}", name_of(&MONTHS_DE, month))
+                }
+            },
+            (Self::YourDay { weekday, part, .. }, Language::English) => {
+                let part = match part {
+                    PartOfDay::Morning => "morning",
+                    PartOfDay::Afternoon => "afternoon",
+                    PartOfDay::Evening => "evening",
+                    PartOfDay::Night => "night",
+                };
+                format!("Your {} {part}", weekday_en(weekday))
+            }
+            (Self::YourDay { weekday, part, .. }, Language::German) => {
+                let (your, part) = match part {
+                    PartOfDay::Morning => ("Dein", "morgen"),
+                    PartOfDay::Afternoon => ("Dein", "nachmittag"),
+                    PartOfDay::Evening => ("Dein", "abend"),
+                    PartOfDay::Night => ("Deine", "nacht"),
+                };
+                format!("{your} {}{part}", weekday_de(weekday))
+            }
+        }
+    }
+}
+
+const MONTHS_EN: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+const MONTHS_DE: [&str; 12] = [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+];
+
+/// The calendar only gives months from 1 to 12.
+fn name_of(names: &[&'static str; 12], month: u32) -> &'static str {
+    (1..)
+        .zip(names)
+        .find(|(n, _)| *n == month)
+        .map_or("", |(_, name)| name)
+}
+
+fn weekday_en(day: Weekday) -> &'static str {
+    match day {
+        Weekday::Mon => "Monday",
+        Weekday::Tue => "Tuesday",
+        Weekday::Wed => "Wednesday",
+        Weekday::Thu => "Thursday",
+        Weekday::Fri => "Friday",
+        Weekday::Sat => "Saturday",
+        Weekday::Sun => "Sunday",
+    }
+}
+
+fn weekday_de(day: Weekday) -> &'static str {
+    match day {
+        Weekday::Mon => "Montag",
+        Weekday::Tue => "Dienstag",
+        Weekday::Wed => "Mittwoch",
+        Weekday::Thu => "Donnerstag",
+        Weekday::Fri => "Freitag",
+        Weekday::Sat => "Samstag",
+        Weekday::Sun => "Sonntag",
+    }
+}
