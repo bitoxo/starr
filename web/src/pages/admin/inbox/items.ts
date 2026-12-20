@@ -92,9 +92,7 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
       return t('inbox.album.title', { artist: item.album?.artist, album: item.album?.album })
     case 'held':
     case 'writes_paused':
-      return w?.kind === 'accounts'
-        ? t('inbox.writes.accountsTitle', { service: w.serviceName })
-        : t('inbox.writes.sourceTitle', { service: w?.serviceName })
+      return t(`inbox.writes.${w?.kind ?? 'source'}Title`, { service: w?.serviceName })
     case 'account_plan_held':
       return t('inbox.plan.title', { service: item.plan?.serviceName })
     case 'setup':

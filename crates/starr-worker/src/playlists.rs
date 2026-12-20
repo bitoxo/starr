@@ -40,7 +40,7 @@ const CHECK_EVERY: TimeDelta = TimeDelta::days(1);
 const ON_HOLD: TimeDelta = TimeDelta::hours(6);
 
 /// Writes to this service are paused.
-const CODE_PAUSED: &str = "paused";
+const CODE_PAUSED: &str = starr_db::mixes::PAUSED;
 /// The playlist differs, and only a new list of the tracks can tell why.
 const CODE_UNCLEAR: &str = "unclear";
 /// The stored mix cannot be read, or the server has none of its tracks.
@@ -149,8 +149,7 @@ pub(crate) async fn write(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
                 continue;
             };
             let opened = if conn.writes_paused {
-                let detail = "writes to this service are paused".to_owned();
-                Err(Failure::starr(CODE_PAUSED, detail))
+                Err(paused())
             } else {
                 instance_client(openers, &conn).and_then(|(_, client)| {
                     adapters::playlists(&conn.adapter_type, client).ok_or_else(|| {
@@ -160,6 +159,13 @@ pub(crate) async fn write(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
                 })
             };
             entry.insert(opened);
+        } else if db
+            .account_writes(id)
+            .await?
+            .is_some_and(|writes| writes.paused_at.is_some())
+        {
+            // Since this run began.
+            servers.insert(id, Err(paused()));
         }
         let outcome = outcomes.entry(id).or_default();
         let failure = match servers.get(&id) {
@@ -204,6 +210,11 @@ pub(crate) async fn write(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
         down.push(id);
     }
     report(db, outcomes).await
+}
+
+fn paused() -> Failure {
+    let detail = "writes to this service are paused".to_owned();
+    Failure::starr(CODE_PAUSED, detail)
 }
 
 async fn report(db: &Database, outcomes: BTreeMap<i64, Outcome>) -> Result<Report, JobError> {

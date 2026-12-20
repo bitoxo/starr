@@ -49,6 +49,10 @@ pub enum ConfirmRefusal {
     PlanIncomplete,
     /// The plan is older than an hour: scan again first.
     PlanStale,
+    /// An admin holds the playlists written there
+    /// ([`Database::pause_playlists`]). Going live would end that pause, so
+    /// they are to be resumed first.
+    PlaylistsPaused,
 }
 
 /// What a confirmation changed.
@@ -73,6 +77,17 @@ pub enum PauseOutcome {
     },
     /// Never switched live: nothing to pause.
     NotLive,
+}
+
+/// What pausing or resuming playlists did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlaylistsPause {
+    Changed,
+    /// They were paused, or written, already.
+    Unchanged,
+    /// Account writes were switched live: one pause holds both, and only
+    /// confirming the plan ends it.
+    AccountsLive,
 }
 
 /// The result of one write to an account.
@@ -193,6 +208,9 @@ impl Database {
             Some((_, true, computed_at)) if now - computed_at > FRESH_FOR => {
                 Some(ConfirmRefusal::PlanStale)
             }
+            Some(_) if before.live_since.is_none() && before.paused_at.is_some() => {
+                Some(ConfirmRefusal::PlaylistsPaused)
+            }
             Some(_) => None,
         };
         if let Some(refusal) = refusal {
@@ -271,6 +289,39 @@ impl Database {
             writes,
             changed: true,
         }))
+    }
+
+    /// Pause (`paused_by`: the admin's username) or resume (`None`) the
+    /// playlists of a service whose account writes were never live; those
+    /// stay plan only either way. `None` if the instance does not exist.
+    pub async fn pause_playlists(
+        &self,
+        id: i64,
+        paused_by: Option<&str>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<PlaylistsPause>, DbError> {
+        let mut tx = self.begin_write().await?;
+        let Some(before) = writes_in(&mut tx, id).await? else {
+            return Ok(None);
+        };
+        if before.live_since.is_some() {
+            return Ok(Some(PlaylistsPause::AccountsLive));
+        }
+        if before.paused_at.is_some() == paused_by.is_some() {
+            return Ok(Some(PlaylistsPause::Unchanged));
+        }
+        sqlx::query(
+            "UPDATE service_instance SET writes_paused_at = iif(?1 IS NULL, NULL, ?2),
+                 writes_paused_by = ?1, updated_at = ?2
+             WHERE id = ?3",
+        )
+        .bind(paused_by)
+        .bind(ts(now))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(Some(PlaylistsPause::Changed))
     }
 
     /// A complete live run finished at `now`. An approval of the plan it
@@ -539,6 +590,97 @@ mod tests {
                 by: Some("root".into())
             })
         );
+    }
+
+    /// Every mode with every step an admin can take: what the pause of
+    /// playlists does to account writes, and the other way round.
+    #[tokio::test]
+    async fn pausing_playlists_never_switches_account_writes() {
+        let db = Database::open_in_memory().await.unwrap();
+        let id = instance(&db).await;
+        let now = t0();
+        let later = now + TimeDelta::minutes(1);
+        plan(&db, id, "fp", true, now).await;
+        let state = async || db.account_writes(id).await.unwrap().unwrap();
+        let playlists = async |by, at| db.pause_playlists(id, by, at).await.unwrap();
+
+        // Plan only, not paused.
+        assert_eq!(playlists(None, now).await, Some(PlaylistsPause::Unchanged));
+        assert_eq!(
+            playlists(Some("root"), now).await,
+            Some(PlaylistsPause::Changed)
+        );
+        // Plan only, paused: a second admin changes nothing.
+        assert_eq!(
+            playlists(Some("ops"), later).await,
+            Some(PlaylistsPause::Unchanged)
+        );
+        let paused = state().await;
+        assert_eq!(paused.mode(), WritesMode::PlanOnly);
+        assert_eq!(
+            (paused.paused_at, paused.paused_by.as_deref()),
+            (Some(now), Some("root"))
+        );
+        assert_eq!(
+            db.pause_account_writes(id, "ops", later).await.unwrap(),
+            Some(PauseOutcome::NotLive)
+        );
+        // Going live would lose the pause.
+        assert_eq!(
+            db.confirm_account_plan(id, "fp", "ops", later)
+                .await
+                .unwrap(),
+            Some(ConfirmOutcome::Refused(ConfirmRefusal::PlaylistsPaused))
+        );
+        // Starr's own pause is for live account writes only.
+        assert_eq!(
+            db.pause_all_live_account_writes("starr", later)
+                .await
+                .unwrap(),
+            vec![]
+        );
+        assert_eq!(state().await, paused);
+        assert_eq!(playlists(None, later).await, Some(PlaylistsPause::Changed));
+        let resumed = state().await;
+        assert_eq!(resumed.mode(), WritesMode::PlanOnly);
+        assert_eq!((resumed.paused_at, resumed.paused_by), (None, None));
+
+        // Live, and paused then: only the plan's own way there and back.
+        let confirm = async || {
+            db.confirm_account_plan(id, "fp", "root", later)
+                .await
+                .unwrap()
+        };
+        assert!(matches!(
+            confirm().await,
+            Some(ConfirmOutcome::Confirmed {
+                went_live: true,
+                resumed: false,
+                ..
+            })
+        ));
+        for paused in [false, true] {
+            if paused {
+                db.pause_account_writes(id, "root", later).await.unwrap();
+            }
+            let before = state().await;
+            for by in [Some("ops"), None] {
+                assert_eq!(
+                    playlists(by, later).await,
+                    Some(PlaylistsPause::AccountsLive)
+                );
+            }
+            assert_eq!(state().await, before);
+        }
+        assert!(matches!(
+            confirm().await,
+            Some(ConfirmOutcome::Confirmed {
+                went_live: false,
+                resumed: true,
+                ..
+            })
+        ));
+        assert_eq!(db.pause_playlists(id + 1, None, now).await.unwrap(), None);
     }
 
     #[tokio::test]

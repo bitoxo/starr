@@ -125,11 +125,12 @@ function planWith(n: number, writes: Record<string, unknown> = WRITES) {
 }
 
 let plan: unknown = PLAN
+let service: unknown = SERVICE
 
 function routes(path: string) {
   switch (path) {
     case '/api/v1/services':
-      return ok([SERVICE])
+      return ok([service])
     case '/api/v1/service-types':
       return ok([{ typeId: 'jellyfin', capabilities: ['accounts', 'libraries'] }])
     case '/api/v1/categories':
@@ -154,6 +155,7 @@ describe('Accounts', () => {
     api.PUT.mockReset()
     api.GET.mockImplementation((path: string) => Promise.resolve(routes(path)))
     plan = PLAN
+    service = SERVICE
   })
 
   it('shows who gets which account, with suggestions and planned steps', async () => {
@@ -415,6 +417,28 @@ describe('Accounts', () => {
     expect(
       screen.getByRole('link', { name: 'Set up two-factor authentication' }).getAttribute('href'),
     ).toBe('/admin/system/security')
+  })
+
+  it('goes live only once paused playlists are resumed', async () => {
+    const withPlaylists = (paused: boolean) => ({
+      ...SERVICE,
+      writes: { ...SERVICE.writes, playlists: { paused, waiting: 0 } },
+    })
+    const goLive = () => screen.findByRole('button', { name: 'Go live…' })
+    plan = planWith(1)
+    service = withPlaylists(true)
+    api.PUT.mockImplementation(() => {
+      service = withPlaylists(false)
+      return Promise.resolve(ok(service))
+    })
+    renderWithProviders(<AccountsPage />, { path: '/admin/media/accounts?service=2' })
+    expect(((await goLive()) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(/To go live, resume the playlists first/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Resume playlists' }))
+    expect(await screen.findByRole('button', { name: 'Pause playlists' })).toBeTruthy()
+    expect(((await goLive()) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.getByText(/only the playlists of mixes are written there/)).toBeTruthy()
+    expect(api.POST).not.toHaveBeenCalled()
   })
 
   it('cannot go live on an incomplete plan and explains a held one', async () => {

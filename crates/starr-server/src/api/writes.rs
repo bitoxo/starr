@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use starr_core::adapters::Capability;
+use starr_core::jobs::Trigger;
 use starr_core::provisioning::WritesMode;
 use starr_db::services::ServiceInstance;
 use starr_worker::adapters;
@@ -69,6 +70,18 @@ pub struct WritesWaiting {
     pub reason: WaitingReason,
 }
 
+/// The playlists Starr keeps for members' mixes on a service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistWrites {
+    /// None is written or removed; what would go out waits. While `state`
+    /// is `planOnly` they are paused and resumed on their own (`PUT
+    /// /api/v1/services/{id}/writes-paused`), else with the account writes.
+    pub paused: bool,
+    /// How many wait; 0 unless `paused`.
+    pub waiting: u32,
+}
+
 /// The writes of one service, in one shape for every kind.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -78,9 +91,12 @@ pub struct ServiceWrites {
     pub state: Option<WritesState>,
     /// Absent while nothing waits.
     pub waiting: Option<WritesWaiting>,
-    /// Since when the writes are paused; absent unless `paused`.
+    /// Absent unless somebody has mixes there or they are paused.
+    pub playlists: Option<PlaylistWrites>,
+    /// Since when the writes, or only the playlists, are paused; absent
+    /// unless one of them is.
     pub paused_at: Option<DateTime<Utc>>,
-    /// The admin who paused them; absent unless `paused`, and when Starr
+    /// The admin who paused them; absent like `pausedAt`, and when Starr
     /// paused them itself (`automatic`).
     pub paused_by: Option<String>,
     /// Starr paused them by itself: an active admin has no two-step
@@ -102,6 +118,10 @@ pub(crate) struct WritesFacts<'a> {
     pub plan_held: bool,
     /// Media servers: failed account writes.
     pub failed: u32,
+    /// Adapters that keep playlists.
+    pub keeps_playlists: bool,
+    /// Playlists to write or remove there; `None` if nobody has mixes.
+    pub playlists: Option<u32>,
 }
 
 /// The admin who paused, unless Starr did it itself (then `automatic`).
@@ -172,7 +192,13 @@ pub(crate) fn derive(facts: &WritesFacts<'_>) -> ServiceWrites {
             )
         }
     };
-    let is_paused = state == Some(WritesState::Paused);
+    let pausable = facts.playlists.is_some() || (facts.keeps_playlists && paused);
+    let playlists = pausable.then(|| PlaylistWrites {
+        paused,
+        waiting: facts.playlists.filter(|_| paused).unwrap_or(0),
+    });
+    let is_paused =
+        state == Some(WritesState::Paused) || playlists.is_some_and(|playlists| playlists.paused);
     let (paused_by, automatic) = if is_paused {
         paused_by_admin(facts.paused_by)
     } else {
@@ -182,6 +208,7 @@ pub(crate) fn derive(facts: &WritesFacts<'_>) -> ServiceWrites {
         kind,
         state,
         waiting,
+        playlists,
         paused_at: facts.paused_at.filter(|_| is_paused),
         paused_by,
         automatic,
@@ -262,7 +289,21 @@ pub(crate) async fn writes_of(
         }
         WritesKind::Source | WritesKind::None => {}
     }
+    if adapters::has_playlists(&s.adapter_type) {
+        facts.keeps_playlists = true;
+        facts.playlists = state.db.playlists_to_write(s.id).await?;
+    }
     Ok(derive(&facts))
+}
+
+/// Writes to a service go out again: have the playlists that waited written
+/// now.
+pub(crate) async fn write_waiting_playlists(state: &AppState) -> Result<(), ApiError> {
+    if state.db.has_due_playlists(state.clock.now()).await? {
+        starr_worker::playlists::enqueue(&state.db, Trigger::Manual).await?;
+        state.wake.notify_one();
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -295,6 +336,7 @@ mod tests {
                 kind: WritesKind::None,
                 state: None,
                 waiting: None,
+                playlists: None,
                 paused_at: None,
                 paused_by: None,
                 automatic: false,
@@ -452,6 +494,39 @@ mod tests {
             ..facts(WritesKind::Accounts)
         });
         assert_eq!(live.waiting, None);
+    }
+
+    /// Paused or not × account writes live or not × mixes there or not.
+    #[test]
+    fn playlists_are_paused_on_their_own_only_while_accounts_are_plan_only() {
+        for accounts_live in [false, true] {
+            for paused in [false, true] {
+                for open in [None, Some(0), Some(2)] {
+                    let w = derive(&WritesFacts {
+                        accounts_live,
+                        paused_at: paused.then(at),
+                        paused_by: paused.then_some("root"),
+                        keeps_playlists: true,
+                        playlists: open,
+                        ..facts(WritesKind::Accounts)
+                    });
+                    let expected = match (accounts_live, paused) {
+                        (false, _) => WritesState::PlanOnly,
+                        (true, true) => WritesState::Paused,
+                        (true, false) => WritesState::Live,
+                    };
+                    assert_eq!(w.state, Some(expected));
+                    assert_eq!(w.waiting, None, "nothing for an admin to decide");
+                    assert_eq!(w.paused_at.is_some(), paused);
+                    assert_eq!(w.paused_by.is_some(), paused);
+                    let playlists = (open.is_some() || paused).then(|| PlaylistWrites {
+                        paused,
+                        waiting: if paused { open.unwrap_or(0) } else { 0 },
+                    });
+                    assert_eq!(w.playlists, playlists);
+                }
+            }
+        }
     }
 
     #[test]
