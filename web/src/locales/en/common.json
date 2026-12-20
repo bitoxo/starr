@@ -363,6 +363,10 @@
       "import_login_incomplete": "Enter your username and your password.",
       "import_too_many_logins": "That was a lot of sign-ins. To keep accounts safe, Starr takes a break. Try again in an hour.",
       "import_server_too_old": "This music server needs an update before it can hand over your plays. Ask your admin."
+    },
+    "mixes": {
+      "unavailable": "Starr can't keep mixes for you right now. Ask your admin.",
+      "off": "Your mixes are off. Turn them on first."
     }
   },
   "backToAdmin": {

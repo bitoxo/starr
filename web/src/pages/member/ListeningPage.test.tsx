@@ -62,13 +62,28 @@ const anImport = (overrides: object) => ({
 const fromServer = (overrides: object) =>
   anImport({ source: 'musicServer', service: { id: 4, name: 'Keller' }, ...overrides })
 
+const NO_MIXES = {
+  availability: 'noAccount',
+  on: false,
+  since: null,
+  timeZone: null,
+  mixes: [],
+}
+
 /** What the server says now; a test changes it as the server would. */
-let state: { plays: object; import: object | null; servers: object[]; music: boolean }
+let state: {
+  plays: object
+  import: object | null
+  servers: object[]
+  music: boolean
+  mixes: object
+}
 
 beforeEach(() => {
-  state = { plays: PLAYS, import: null, servers: [SERVER], music: true }
+  state = { plays: PLAYS, import: null, servers: [SERVER], music: true, mixes: NO_MIXES }
   api.GET.mockReset().mockImplementation((path: string) => {
     if (path === '/api/v1/me/plays') return Promise.resolve(ok(state.plays))
+    if (path === '/api/v1/me/mixes') return Promise.resolve(ok(state.mixes))
     if (path === '/api/v1/me/plays/import') return Promise.resolve(ok({ import: state.import }))
     if (path === '/api/v1/me/plays/import/servers') {
       return Promise.resolve(ok({ servers: state.servers }))
@@ -133,6 +148,17 @@ describe('Your listening', () => {
     press('Delete everything', ask)
     expect(await screen.findByText(/Nothing here yet/)).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Your data' })).toBeTruthy()
+  })
+
+  it('says that the mixes end with the history', async () => {
+    state.plays = HISTORY
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
+    state.mixes = { ...NO_MIXES, availability: 'available', on: true, timeZone }
+    await show()
+    await screen.findByRole('heading', { name: 'Your mixes' })
+    press('Delete everything')
+    const ask = await screen.findByRole('alertdialog')
+    expect(ask.textContent).toContain('Your mixes end too')
   })
 
   it('deletes everything only after asking', async () => {

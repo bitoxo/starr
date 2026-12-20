@@ -394,7 +394,9 @@
       "catalogRefreshLists": "Music genre lanes",
       "listeningImport": "Import of past plays",
       "listeningRemind": "Reminder about Spotify files",
-      "tracksSync": "Music tracks and matching"
+      "tracksSync": "Music tracks and matching",
+      "mixesBuild": "Mixes from listening",
+      "playlistsWrite": "Mixes as playlists on the music server"
     },
     "filters": {
       "job": "Job",

@@ -394,7 +394,9 @@
       "catalogRefreshLists": "Musik-Genre-Listen",
       "listeningImport": "Import früherer Wiedergaben",
       "listeningRemind": "Erinnerung an Spotify-Dateien",
-      "tracksSync": "Musik-Tracks und Zuordnung"
+      "tracksSync": "Musik-Tracks und Zuordnung",
+      "mixesBuild": "Mixe aus dem Gehörten",
+      "playlistsWrite": "Mixe als Playlists auf dem Musikserver"
     },
     "filters": {
       "job": "Job",

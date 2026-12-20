@@ -1027,9 +1027,10 @@
     "delete": {
       "button": "Alles löschen",
       "title": "Deinen ganzen Verlauf löschen?",
-      "text": "Starr löscht {{plays}} aus allen Quellen, endgültig. Auch ein laufender oder wartender Import endet. Bei Spotify und auf deinem Musikserver ändert sich nichts.",
+      "text": "Starr löscht {{plays}} aus allen Quellen, endgültig. Auch ein laufender oder wartender Import endet. Was Spotify und dein Musikserver selbst aufgezeichnet haben, bleibt dort.",
       "receiving": "Neue Wiedergaben kommen weiter an, bis du das ausschaltest.",
-      "done": "Dein Verlauf ist gelöscht."
+      "done": "Dein Verlauf ist gelöscht.",
+      "mixes": "Auch deine Mixe enden: Starr entfernt seine Playlists aus deiner Musik-App. Playlists, die du geändert hast, bleiben."
     },
     "leaveUpload": {
       "title": "Seite verlassen?",
@@ -1302,6 +1303,56 @@
         "others": "In anderen Jahren",
         "all": "{{plays}} an dem Tag",
         "song": "„{{title}}“ von {{artist}}"
+      }
+    },
+    "mixes": {
+      "title": "Deine Mixe",
+      "text": "Starr macht Playlists aus dem, was du gehört hast, und legt sie in deine Musik-App. Sie erneuern sich von selbst.",
+      "switch": "Mixe in meiner Musik-App",
+      "privacy": "Die Playlists sind privat: Andere Mitglieder sehen sie nicht. Admins des Musikservers können sie dort sehen, mit Titel und Tracks.",
+      "family": {
+        "onRepeat": {
+          "name": "In Dauerschleife",
+          "text": "Was du gerade immer wieder hörst. Jeden Montag neu."
+        },
+        "backThen": {
+          "name": "Damals",
+          "text": "Was du in einem früheren Monat oder Jahr gehört hast. Jeden Montag eine andere Zeit."
+        },
+        "yourDay": {
+          "name": "Dein Tag",
+          "text": "Was du um diese Zeit gern hörst: morgens, nachmittags, abends und nachts."
+        }
+      },
+      "state": {
+        "waiting": "Unterwegs",
+        "inApp": "In deiner App",
+        "tooLittle": "Noch zu wenig",
+        "letGo": "Gehört jetzt dir",
+        "deleted": "Von dir gelöscht",
+        "removing": "Wird entfernt"
+      },
+      "tracks_one": "{{number}} Track",
+      "tracks_other": "{{number}} Tracks",
+      "built": "„{{title}}“ mit {{tracks}}, vom {{when}}.",
+      "there": "„{{title}}“ mit {{tracks}}.",
+      "waiting": "Starr stellt den ersten zusammen. Er taucht von selbst in deiner Musik-App auf.",
+      "letGo": "Du hast „{{title}}“ geändert. Die Playlist gehört jetzt dir, und Starr lässt sie in Ruhe. Schalte den Mix wieder ein, dann bekommst du einen neuen.",
+      "deleted": "Du hast „{{title}}“ gelöscht, deshalb macht Starr ihn nicht mehr. Schalte den Mix wieder ein, dann bekommst du einen neuen.",
+      "removing": "„{{title}}“ verschwindet bald aus deiner Musik-App.",
+      "unavailable": {
+        "noMusic": "Du hast in Starr gerade keine Musik, deshalb ruhen deine Mixe.",
+        "noServer": "Gerade ist kein Musikserver verbunden, auf dem Starr Playlists anlegen kann. Deshalb ruhen deine Mixe.",
+        "noAccount": "Starr kennt gerade kein Konto von dir auf dem Musikserver, deshalb ruhen deine Mixe. Ein Admin kann es wieder verknüpfen."
+      },
+      "removingAll": "Starr entfernt seine Playlists aus deiner Musik-App.",
+      "delayed": "Dein Musikserver ist gerade nicht erreichbar oder nimmt keine Änderungen an. Starr versucht es weiter.",
+      "tooLittleHeard": "Für einen Mix braucht Starr {{playsNeeded}} Wiedergaben von {{artistsNeeded}} Künstlern aus der Musik, die es hier gibt. Bisher sind es {{plays}} Wiedergaben und {{artists}} Künstler.",
+      "tooFewTracks": "Bisher passen nur {{found}} Tracks; ein Mix braucht {{needed}}. Starr sucht weiter.",
+      "off": {
+        "title": "Mixe ausschalten?",
+        "text": "Starr entfernt seine Playlists aus deiner Musik-App. Playlists, die du geändert hast, gehören dir und bleiben.",
+        "confirm": "Ausschalten"
       }
     }
   }

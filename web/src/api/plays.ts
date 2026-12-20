@@ -48,7 +48,7 @@ export function useMyPlays({
 }
 
 /** The browser's time zone by its IANA name; UTC when the browser does not know it. */
-function timeZone(): string {
+export function timeZone(): string {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   return zone && zone !== 'Etc/Unknown' ? zone : 'UTC'
 }
@@ -243,6 +243,8 @@ export function useDeletePlays() {
       await showImport(client, null)
       await client.invalidateQueries({ queryKey: OVERVIEW })
       client.removeQueries({ queryKey: FIGURES })
+      // The mixes made of them end as well.
+      await client.invalidateQueries({ queryKey: ['me', 'mixes'] })
     },
   })
 }
