@@ -3067,6 +3067,12 @@ export interface paths {
      *     the acquisitions wait as held. Reading (sync, lists) goes on. A write
      *     already on its way to the source when the pause lands still completes.
      *     Resuming queues `requests.submit`, which sends the held acquisitions out.
+     * @description A music server Starr keeps the playlists of members' mixes on
+     *     (Navidrome) takes this too while its account writes were never live:
+     *     meanwhile no playlist is written or removed, and resuming queues
+     *     `playlists.write`. Its account writes stay plan only either way. Once
+     *     they are live, their own pause holds both.
+     *
      *     Only a change is audit-logged; repeating the current state is a no-op.
      */
     put: operations['set_writes_paused']
@@ -5836,6 +5842,11 @@ export interface components {
       pausedAt?: string | null
       /** @description The admin who paused them; absent when Starr did (`automatic`). */
       pausedBy?: string | null
+      /**
+       * Format: int32
+       * @description Playlists of members' mixes that wait there.
+       */
+      playlists: number
       /** Format: int64 */
       serviceId: number
       serviceName: string
@@ -5844,7 +5855,7 @@ export interface components {
      * @description Which writes are paused.
      * @enum {string}
      */
-    PausedWritesKind: 'source' | 'accounts'
+    PausedWritesKind: 'source' | 'accounts' | 'playlists'
     /** @enum {string} */
     PlanAction: 'create' | 'enable' | 'disable' | 'setLibraries' | 'setPassword' | 'delete'
     /** @description Counts of a plan. */
@@ -6066,6 +6077,20 @@ export interface components {
       address: string
       /** @description Can only add plays to this member's history. */
       token: string
+    }
+    /** @description The playlists Starr keeps for members' mixes on a service. */
+    PlaylistWrites: {
+      /**
+       * @description None is written or removed; what would go out waits. While `state`
+       *     is `planOnly` they are paused and resumed on their own (`PUT
+       *     /api/v1/services/{id}/writes-paused`), else with the account writes.
+       */
+      paused: boolean
+      /**
+       * Format: int32
+       * @description How many wait; 0 unless `paused`.
+       */
+      waiting: number
     }
     /** @description Entries of the file that are not imported, each counted once. */
     PlaysLeftOut: {
@@ -6907,14 +6932,16 @@ export interface components {
       kind: components['schemas']['WritesKind']
       /**
        * Format: date-time
-       * @description Since when the writes are paused; absent unless `paused`.
+       * @description Since when the writes, or only the playlists, are paused; absent
+       *     unless one of them is.
        */
       pausedAt?: string | null
       /**
-       * @description The admin who paused them; absent unless `paused`, and when Starr
+       * @description The admin who paused them; absent like `pausedAt`, and when Starr
        *     paused them itself (`automatic`).
        */
       pausedBy?: string | null
+      playlists?: components['schemas']['PlaylistWrites'] | null
       state?: components['schemas']['WritesState'] | null
       waiting?: components['schemas']['WritesWaiting'] | null
     }
@@ -6983,7 +7010,7 @@ export interface components {
       /** Format: int64 */
       serviceId: number
     }
-    /** @description Pause or resume writes to a source. */
+    /** @description Pause or resume writes to a source, or the playlists of a music server. */
     SetWritesPaused: {
       paused: boolean
     }
@@ -16482,7 +16509,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `accounts.plan_changed` (the plan is not the one confirmed; look again), `accounts.totp_required` (an active admin has no TOTP; see `adminsWithoutTotp`) */
+      /** @description `accounts.plan_changed` (the plan is not the one confirmed; look again), `accounts.totp_required` (an active admin has no TOTP; see `adminsWithoutTotp`), `accounts.playlists_paused` (going live would end the pause of the playlists there; resume them first) */
       409: {
         headers: {
           [name: string]: unknown
@@ -17443,6 +17470,15 @@ export interface operations {
       }
       /** @description `services.not_found` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `accounts.already_live` (account writes are or were live there: pause them with `POST …/account-writes/pause`, resume by confirming the plan) */
+      409: {
         headers: {
           [name: string]: unknown
         }

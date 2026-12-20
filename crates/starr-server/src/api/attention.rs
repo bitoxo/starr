@@ -20,6 +20,7 @@ use starr_core::provisioning::WritesMode;
 use starr_core::requests::AcquisitionState;
 use starr_db::members::MemberFilter;
 use starr_db::requests::RequestFilter;
+use starr_worker::adapters;
 use utoipa::ToSchema;
 
 use super::account_writes::{
@@ -119,6 +120,9 @@ pub enum PausedWritesKind {
     Source,
     /// Account writes to a media server (Jellyfin, Emby, Navidrome).
     Accounts,
+    /// Only the playlists of members' mixes, on a music server whose account
+    /// writes were never live.
+    Playlists,
 }
 
 /// Paused writes of one service.
@@ -143,6 +147,8 @@ pub struct PausedWrites {
     /// Sources (and Audiobookshelf as the podcast source): what resuming
     /// sends out.
     held: Option<HeldAcquisitions>,
+    /// Playlists of members' mixes that wait there.
+    playlists: u32,
 }
 
 /// A category that takes no requests.
@@ -490,8 +496,11 @@ async fn accounts(state: &AppState, items: &mut Vec<AttentionItem>) -> Result<()
     Ok(())
 }
 
-/// Services whose writes are paused: sources (with what they hold back)
-/// and media servers' account writes (with whether the reason is gone).
+/// Services whose writes are paused: sources (with what they hold back),
+/// media servers' account writes (with whether the reason is gone), and the
+/// playlists of music servers without those, if members have mixes there.
+/// Account writes to a server no category watches in are left out: without
+/// a plan they cannot be resumed until one does again.
 async fn paused_writes(
     state: &AppState,
     session: &Session,
@@ -510,76 +519,58 @@ async fn paused_writes(
         };
         let (paused_by, automatic) =
             super::writes::paused_by_admin(service.writes_paused_by.as_deref());
-        let is_source = super::writes::kind_of(&service.adapter_type) == WritesKind::Source;
-        let (kind, writes) = if is_source {
-            let held = held_acquisitions(state, service.id, adult).await?;
-            let kind = if held.total > 0 || held.stop_total > 0 {
-                AttentionKind::Held
-            } else {
-                AttentionKind::WritesPaused
-            };
-            let redacted = held.redacted();
-            (
-                kind,
-                (
-                    redacted,
-                    PausedWrites {
-                        service_id: service.id,
-                        service_name: service.name,
-                        adapter_type: service.adapter_type,
-                        kind: PausedWritesKind::Source,
-                        paused_at: Some(paused_at),
-                        paused_by,
-                        automatic: false,
-                        admins_without_totp: vec![],
-                        can_resume: true,
-                        held: Some(held),
-                    },
-                ),
-            )
-        } else if account_instances.contains(&service.id)
-            && state
-                .db
-                .account_writes(service.id)
-                .await?
-                .is_some_and(|w| w.mode() == WritesMode::Paused)
-        {
-            // Audiobookshelf is a podcast source too: what the pause holds
-            // there is listed like a source's.
-            let held = if super::writes::is_source(&service.adapter_type) {
-                Some(held_acquisitions(state, service.id, adult).await?)
-                    .filter(|h| h.total > 0 || h.stop_total > 0)
-            } else {
-                None
-            };
-            let kind = if held.is_some() {
-                AttentionKind::Held
-            } else {
-                AttentionKind::WritesPaused
-            };
-            let redacted = held.as_ref().is_some_and(HeldAcquisitions::redacted);
-            (
-                kind,
-                (
-                    redacted,
-                    PausedWrites {
-                        service_id: service.id,
-                        service_name: service.name,
-                        adapter_type: service.adapter_type,
-                        kind: PausedWritesKind::Accounts,
-                        paused_at: Some(paused_at),
-                        paused_by,
-                        automatic,
-                        admins_without_totp: missing.clone(),
-                        can_resume: missing.is_empty(),
-                        held,
-                    },
-                ),
-            )
+        let playlists = if adapters::has_playlists(&service.adapter_type) {
+            state.db.playlists_to_write(service.id).await?
         } else {
-            continue;
+            None
         };
-        let (redacted, writes) = writes;
+        let accounts_live = state
+            .db
+            .account_writes(service.id)
+            .await?
+            .is_some_and(|w| w.mode() != WritesMode::PlanOnly);
+        // Audiobookshelf is a podcast source too: what its pause holds is
+        // listed like a source's.
+        let held = if super::writes::is_source(&service.adapter_type) {
+            Some(held_acquisitions(state, service.id, adult).await?)
+        } else {
+            None
+        };
+        let any_held = held
+            .as_ref()
+            .is_some_and(|h| h.total > 0 || h.stop_total > 0);
+        let mut writes = PausedWrites {
+            service_id: service.id,
+            service_name: service.name,
+            kind: PausedWritesKind::Source,
+            paused_at: Some(paused_at),
+            paused_by,
+            automatic: false,
+            admins_without_totp: vec![],
+            can_resume: true,
+            held,
+            playlists: playlists.unwrap_or(0),
+            adapter_type: service.adapter_type,
+        };
+        if super::writes::kind_of(&writes.adapter_type) != WritesKind::Source {
+            writes.held = writes.held.filter(|_| any_held);
+            if accounts_live && account_instances.contains(&service.id) {
+                writes.kind = PausedWritesKind::Accounts;
+                writes.automatic = automatic;
+                writes.admins_without_totp.clone_from(&missing);
+                writes.can_resume = missing.is_empty();
+            } else if !accounts_live && playlists.is_some() {
+                writes.kind = PausedWritesKind::Playlists;
+            } else {
+                continue;
+            }
+        }
+        let kind = if any_held {
+            AttentionKind::Held
+        } else {
+            AttentionKind::WritesPaused
+        };
+        let redacted = writes.held.as_ref().is_some_and(HeldAcquisitions::redacted);
         let prefix = if kind == AttentionKind::Held {
             "held"
         } else {

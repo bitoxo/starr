@@ -15,6 +15,7 @@ use serde_json::json;
 use starr_core::adapters::{AdapterDescriptor, SecretClass};
 use starr_core::categories::{RoleKind, SourceSettings};
 use starr_core::jobs::{JobKind, Trigger};
+use starr_db::account_writes::PlaylistsPause;
 use starr_db::audit::{ActorKind, AuditEntry};
 use starr_db::jobs::NewJob;
 use starr_db::services::{
@@ -26,7 +27,7 @@ use utoipa::ToSchema;
 
 use super::common::{self, CategoryDto, ConfirmRequired, Effect};
 use super::error::{ApiError, ErrorBody};
-use super::writes::{AccountsWaiting, ServiceWrites, writes_of};
+use super::writes::{AccountsWaiting, ServiceWrites, WritesKind, writes_of};
 use crate::AppState;
 use crate::auth::AdminSession;
 
@@ -148,7 +149,7 @@ pub struct ServiceWithCheck {
     job_id: Option<i64>,
 }
 
-/// Pause or resume writes to a source.
+/// Pause or resume writes to a source, or the playlists of a music server.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SetWritesPaused {
@@ -1051,6 +1052,13 @@ pub async fn check_service(
 /// the acquisitions wait as held. Reading (sync, lists) goes on. A write
 /// already on its way to the source when the pause lands still completes.
 /// Resuming queues `requests.submit`, which sends the held acquisitions out.
+///
+/// A music server Starr keeps the playlists of members' mixes on
+/// (Navidrome) takes this too while its account writes were never live:
+/// meanwhile no playlist is written or removed, and resuming queues
+/// `playlists.write`. Its account writes stay plan only either way. Once
+/// they are live, their own pause holds both.
+///
 /// Only a change is audit-logged; repeating the current state is a no-op.
 #[utoipa::path(put, path = "/api/v1/services/{id}/writes-paused", tag = "services",
     params(("id" = i64, Path, description = "Service id")),
@@ -1059,6 +1067,7 @@ pub async fn check_service(
         (status = 200, body = Service),
         (status = 404, body = ErrorBody, description = "`services.not_found`"),
         (status = 422, body = ErrorBody, description = "`sources.not_a_source` (the service has no writes to pause)"),
+        (status = 409, body = ErrorBody, description = "`accounts.already_live` (account writes are or were live there: pause them with `POST …/account-writes/pause`, resume by confirming the plan)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -1070,15 +1079,25 @@ pub async fn set_writes_paused(
     Json(body): Json<SetWritesPaused>,
 ) -> Result<Json<Service>, ApiError> {
     let current = load(&state, id).await?;
-    if super::writes::kind_of(&current.adapter_type) != super::writes::WritesKind::Source {
+    let is_source = super::writes::kind_of(&current.adapter_type) == WritesKind::Source;
+    if !is_source && !adapters::has_playlists(&current.adapter_type) {
         return Err(ApiError::Validation("sources.not_a_source"));
     }
     let paused_by = body.paused.then_some(admin.0.subject.username.as_str());
-    let (updated, changed) = state
-        .db
-        .set_writes_paused(id, paused_by, state.clock.now())
-        .await?
-        .ok_or(ApiError::NotFound("services.not_found"))?;
+    let now = state.clock.now();
+    let changed = if is_source {
+        let set = state.db.set_writes_paused(id, paused_by, now).await?;
+        set.map(|(_, changed)| changed)
+    } else {
+        match state.db.pause_playlists(id, paused_by, now).await? {
+            Some(PlaylistsPause::AccountsLive) => {
+                return Err(ApiError::Conflict("accounts.already_live"));
+            }
+            set => set.map(|set| set == PlaylistsPause::Changed),
+        }
+    }
+    .ok_or(ApiError::NotFound("services.not_found"))?;
+    let updated = load(&state, id).await?;
     if changed {
         let (action, details) = if body.paused {
             ("services.writes_paused", json!({ "id": id }))
@@ -1089,8 +1108,10 @@ pub async fn set_writes_paused(
             )
         };
         audit(&state, &admin, action, &updated.name, &details).await?;
-        if !body.paused {
+        if !body.paused && is_source {
             super::requests::enqueue_submit(&state).await?;
+        } else if !body.paused {
+            super::writes::write_waiting_playlists(&state).await?;
         }
     }
     Ok(Json(dto(&state, updated).await?))

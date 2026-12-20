@@ -100,6 +100,55 @@ describe('WritesControl', () => {
     )
   })
 
+  const navidrome = (writes: Partial<ServiceWrites>) =>
+    service(4, 'Navidrome', { kind: 'accounts', state: 'planOnly', ...writes })
+
+  it.each([false, true])('switches the playlists of mixes, paused: %s', async (paused) => {
+    const before = navidrome({
+      playlists: { paused, waiting: paused ? 2 : 0 },
+      pausedAt: paused ? '2026-12-06T09:00:00Z' : null,
+      pausedBy: paused ? 'root' : null,
+    })
+    api.PUT.mockResolvedValue(ok(before))
+    renderWithProviders(<WritesControl service={before} />)
+    expect(screen.getByText('Plan only')).toBeTruthy()
+    expect(screen.getByText(paused ? 'Paused' : 'On')).toBeTruthy()
+    expect(screen.queryByText('2 playlists wait') != null).toBe(paused)
+    expect(screen.queryByText(/Paused by root/) != null).toBe(paused)
+    const toggle = screen.getByRole('switch', { name: 'Playlists of mixes on Navidrome' })
+    expect(toggle.getAttribute('aria-checked')).toBe(String(!paused))
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/services/{id}/writes-paused', {
+        params: { path: { id: 4 } },
+        body: { paused: !paused },
+      }),
+    )
+    const said = paused
+      ? /resumed\. What waited is written shortly/
+      : /None is written or deleted until/
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(said)))
+  })
+
+  it('has no switch for playlists that are held with the account writes, or that nobody has', () => {
+    const { unmount } = renderWithProviders(
+      <WritesControl
+        service={navidrome({
+          state: 'paused',
+          playlists: { paused: true, waiting: 1 },
+          pausedAt: '2026-12-06T09:00:00Z',
+          pausedBy: 'root',
+        })}
+      />,
+    )
+    expect(screen.getByText('1 playlist waits')).toBeTruthy()
+    expect(screen.queryByRole('switch')).toBeNull()
+    unmount()
+    renderWithProviders(<WritesControl service={navidrome({})} />)
+    expect(screen.queryByText(/[Pp]laylist/)).toBeNull()
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
   it('names an automatic pause without an admin', () => {
     renderWithProviders(
       <WritesControl

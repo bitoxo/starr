@@ -60,7 +60,7 @@ const COVERS_SET: &str = "covers_set";
 const COVERS_FAILED: &str = "covers_failed";
 
 /// Writes to this service are paused.
-const CODE_PAUSED: &str = "paused";
+const CODE_PAUSED: &str = starr_db::mixes::PAUSED;
 /// The playlist differs, and only a new list of the tracks can tell why.
 const CODE_UNCLEAR: &str = "unclear";
 /// The stored mix cannot be read, or the server has none of its tracks.
@@ -181,8 +181,7 @@ pub(crate) async fn write(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
                 continue;
             };
             let opened = if conn.writes_paused {
-                let detail = "writes to this service are paused".to_owned();
-                Err(Failure::starr(CODE_PAUSED, detail))
+                Err(paused())
             } else {
                 instance_client(openers, &conn).and_then(|(_, client)| {
                     adapters::playlists(&conn.adapter_type, client).ok_or_else(|| {
@@ -192,6 +191,9 @@ pub(crate) async fn write(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
                 })
             };
             entry.insert(opened);
+        } else if is_paused(db, id).await? {
+            // Since this run began.
+            servers.insert(id, Err(paused()));
         }
         let outcome = outcomes.entry(id).or_default();
         let failure = match servers.get(&id) {
@@ -243,6 +245,16 @@ const fn is_of_the_server(err: &AdapterError) -> bool {
             | AdapterError::CredentialsInvalid
             | AdapterError::VersionUnsupported { .. }
     )
+}
+
+async fn is_paused(db: &Database, service_id: i64) -> Result<bool, DbError> {
+    let writes = db.account_writes(service_id).await?;
+    Ok(writes.is_some_and(|writes| writes.paused_at.is_some()))
+}
+
+fn paused() -> Failure {
+    let detail = "writes to this service are paused".to_owned();
+    Failure::starr(CODE_PAUSED, detail)
 }
 
 async fn report(db: &Database, outcomes: BTreeMap<i64, Outcome>) -> Result<Report, JobError> {
@@ -689,7 +701,8 @@ async fn finish(
     target.pending = None;
     target.trouble = None;
     set_cover(db, server, target, wish, covers, now).await?;
-    let mut next = now + CHECK_EVERY;
+    let waits = target.trouble.is_some();
+    let mut next = now + if waits { RETRY_AFTER } else { CHECK_EVERY };
     if let Some(cover) = target.cover.not_before {
         next = next.min(cover);
     }
@@ -738,6 +751,11 @@ async fn set_cover(
     // there is unknown until the server has answered.
     target.cover.set = None;
     save(db, target).await?;
+    if is_paused(db, target.service_id).await? {
+        // Since the tracks were written: due again once the pause is over.
+        target.trouble = Some(CODE_PAUSED.to_owned());
+        return Ok(());
+    }
     let at = PlaylistRef {
         remote_id: &remote_id,
         owner_id: &target.owner_id,

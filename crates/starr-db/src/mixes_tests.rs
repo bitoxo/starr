@@ -429,6 +429,84 @@ async fn a_server_that_is_down_puts_off_all_of_its_playlists() {
 }
 
 #[tokio::test]
+async fn what_waited_for_a_pause_is_due_as_soon_as_it_ends() {
+    let w = mixes().await;
+    w.build("on_repeat", 2).await;
+    w.build("your_day", 2).await;
+    let pause = async |by| w.db.pause_playlists(w.nd, by, at(2)).await.unwrap();
+    pause(Some("root")).await;
+    let mut first = w.claim(2).await.unwrap();
+    first.trouble = Some(PAUSED.into());
+    assert!(w.db.finish_mix_target(&first, Some(at(32))).await.unwrap());
+    w.db.postpone_playlists(w.nd, PAUSED, at(2), at(32))
+        .await
+        .unwrap();
+    assert!(!w.db.has_due_playlists(at(3)).await.unwrap());
+    assert!(w.claim(3).await.is_none());
+
+    pause(None).await;
+    assert!(w.db.has_due_playlists(at(3)).await.unwrap());
+    // An interrupted run leaves it due, not waiting for the old time.
+    w.claim(3).await.unwrap();
+    sqlx::query("UPDATE mix_target SET busy_until = NULL")
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    // Each of them once, also one there is nothing to do for.
+    for _ in 0..2 {
+        let target = w.claim(3).await.unwrap();
+        assert_eq!(target.trouble, None);
+        assert!(w.db.finish_mix_target(&target, Some(at(99))).await.unwrap());
+    }
+    assert!(w.claim(3).await.is_none());
+
+    // Other trouble keeps its time.
+    let mut other = w.claim(99).await.unwrap();
+    other.trouble = Some("transient".into());
+    assert!(w.db.finish_mix_target(&other, Some(at(129))).await.unwrap());
+    let rest = w.claim(99).await.unwrap();
+    assert!(w.db.finish_mix_target(&rest, None).await.unwrap());
+    assert!(!w.db.has_due_playlists(at(100)).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_server_that_is_down_when_a_pause_ends_puts_off_all_that_waited() {
+    let w = mixes().await;
+    w.build("on_repeat", 2).await;
+    w.build("your_day", 2).await;
+    let postpone = async |code, minute, next| {
+        let postponed = w.db.postpone_playlists(w.nd, code, at(minute), at(next));
+        postponed.await.unwrap()
+    };
+    w.db.pause_playlists(w.nd, Some("root"), at(2))
+        .await
+        .unwrap();
+    assert_eq!(postpone(PAUSED, 2, 32).await, 2);
+    w.db.pause_playlists(w.nd, None, at(5)).await.unwrap();
+    assert_eq!(postpone("transient", 5, 35).await, 2);
+    assert!(!w.db.has_due_playlists(at(34)).await.unwrap());
+    assert!(w.db.has_due_playlists(at(35)).await.unwrap());
+}
+
+#[tokio::test]
+async fn playlists_to_write_are_counted_per_service() {
+    let w = mixes().await;
+    let open = async || w.db.playlists_to_write(w.nd).await.unwrap();
+    assert_eq!(open().await, None, "nobody has any there");
+    w.written("on_repeat", "p-1").await;
+    assert_eq!(open().await, Some(0));
+    w.build("on_repeat", 3).await;
+    w.build("your_day", 3).await;
+    assert_eq!(open().await, Some(2), "one to renew, one to make");
+    assert!(w.db.suspend_member(w.mia).await.is_ok());
+    assert_eq!(open().await, Some(0), "not while suspended");
+    // The one that was never made needs no removing.
+    assert!(w.db.turn_mixes_off(w.mia, at(4)).await.unwrap());
+    assert_eq!(open().await, Some(1), "one to remove");
+    assert_eq!(w.db.playlists_to_write(w.nd + 1).await.unwrap(), None);
+}
+
+#[tokio::test]
 async fn a_new_language_and_a_complete_track_list_ask_for_a_look() {
     let w = mixes().await;
     w.build("on_repeat", 2).await;

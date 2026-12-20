@@ -123,13 +123,55 @@ async fn suspension_locks_navidrome_and_the_member_password_unlocks_it() {
     let plan = env
         .send(get(&format!("/api/v1/services/{id}/account-plan")))
         .await;
-    let res = env
-        .send(post(
+    let confirm = || {
+        post(
             &format!("/api/v1/services/{id}/account-plan/confirm"),
             json!({ "fingerprint": plan.body["fingerprint"] }),
-        ))
-        .await;
+        )
+    };
+    let pause_playlists = |paused: bool| {
+        let path = format!("/api/v1/services/{id}/writes-paused");
+        Req::new(Method::PUT, &path, Some(json!({ "paused": paused })))
+    };
+    // Going live does not end a pause of the playlists unnoticed.
+    let res = env.send(pause_playlists(true)).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let res = env.send(confirm()).await;
+    assert_eq!(
+        (res.status, res.code()),
+        (StatusCode::CONFLICT, "accounts.playlists_paused")
+    );
+    let service = env.send(get(&format!("/api/v1/services/{id}"))).await;
+    assert_eq!(service.body["writes"]["state"], "planOnly");
+    assert_eq!(service.body["writes"]["playlists"]["paused"], true);
+    env.send(pause_playlists(false)).await;
+    let res = env.send(confirm()).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    env.drain().await;
+
+    // Live, one pause holds both; resuming with the plan has the playlists
+    // that waited written at once.
+    let path = format!("/api/v1/services/{id}/account-writes/pause");
+    let res = env.send(post(&path, json!({}))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let db = env.app.state.db.clone();
+    sqlx::query(
+        "INSERT INTO mix_target (family, service_instance_id, owner_id, trouble, check_after)
+         VALUES ('on_repeat', ?, 'nobody', 'paused', '2099-01-01T00:00:00.000Z')",
+    )
+    .bind(id)
+    .execute(db.pool())
+    .await
+    .unwrap();
+    let queued = async || {
+        let sql = "SELECT count(*) FROM job WHERE kind = 'playlists.write'";
+        let (n,): (i64,) = sqlx::query_as(sql).fetch_one(db.pool()).await.unwrap();
+        n
+    };
+    assert_eq!(queued().await, 0);
+    let res = env.send(confirm()).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(queued().await, 1);
     env.drain().await;
     assert_eq!(
         fake.writes().await,

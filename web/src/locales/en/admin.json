@@ -1290,7 +1290,7 @@
       "failed": "Copying failed. The ID is {{id}}."
     },
     "title": "Accounts",
-    "description": "Who gets which account in your media servers, and what Starr does there. Every server starts plan only: Starr writes nothing until you go live with the plan in view.",
+    "description": "Who gets which account in your media servers, and what Starr does there. Every server starts plan only: Starr changes no account until you go live with the plan in view.",
     "servers": "Media servers",
     "scan": "Scan now",
     "scanQueued": "Scanning your media servers…",
@@ -1489,6 +1489,8 @@
       },
       "next": {
         "planOnly": "Nothing is written to {{name}}. Go live once the plan below is what you want.",
+        "planOnlyPlaylists": "No account is changed in {{name}}; only the playlists of mixes are written there. Go live once the plan below is what you want.",
+        "planOnlyPlaylistsPaused": "Nothing is written to {{name}}, and no playlist is deleted there either. To go live, resume the playlists first.",
         "paused": "Paused: plans keep updating, nothing is written to {{name}} until you resume.",
         "incomplete": "The last scan of {{name}} was incomplete: nothing is written until a scan is complete.",
         "noRecentRun": "Waits for you: no complete live run in the last hour. Starr does not undo changes made in {{name}} meanwhile without asking.",
@@ -1568,7 +1570,7 @@
     "sectionHint": {
       "decide": "Requests waiting for your approval",
       "fix": "Something failed and needs a hand",
-      "paused": "Writes are paused, so requests and account changes wait",
+      "paused": "Writes are paused, so requests, account changes or playlists wait",
       "setup": "Finish setting up Starr"
     },
     "sectionCount_one": "{{count}} item",
@@ -1709,6 +1711,8 @@
     "writes": {
       "sourceTitle": "{{service}} writes paused",
       "accountsTitle": "{{service}} account writes paused",
+      "playlistsTitle": "Playlists of mixes on {{service}} paused",
+      "playlistsWait": "Until you resume, no playlist is written or deleted there.",
       "heldIntro_one": "{{count}} approved request waits until you resume:",
       "heldIntro_other": "{{count}} approved requests wait until you resume:",
       "stopsIntro_one": "{{count}} stop (turn off monitoring) waits as well.",
@@ -1720,6 +1724,7 @@
       "waitsFor": "Resuming waits until {{names}} turns on two-step verification.",
       "resume": "Resume {{service}} writes",
       "resumeAccounts": "Resume {{service}} account writes",
+      "resumePlaylists": "Resume playlists on {{service}}",
       "resumed": "Writes to {{service}} resumed. Held requests go out now.",
       "resumedAccounts": "Account writes to {{service}} resumed.",
       "openAdmins": "Open admins",
@@ -1765,6 +1770,16 @@
     },
     "readOnly": "Read only",
     "label": "Writes to {{name}}",
+    "playlists": {
+      "title": "Playlists of mixes",
+      "label": "Playlists of mixes on {{name}}",
+      "waiting_one": "{{count}} playlist waits",
+      "waiting_other": "{{count}} playlists wait",
+      "pause": "Pause playlists",
+      "resume": "Resume playlists",
+      "pausedToast": "Playlists of mixes on {{name}} paused. None is written or deleted until you resume.",
+      "resumedToast": "Playlists of mixes on {{name}} resumed. What waited is written shortly."
+    },
     "pausedBy": "Paused by {{name}} {{when}}",
     "pausedAuto": "Paused automatically {{when}}: an admin without two-step verification was added or turned it off",
     "openPlan": "Open plan",

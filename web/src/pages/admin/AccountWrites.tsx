@@ -23,7 +23,7 @@ import { executableSteps } from '@/lib/accounts'
 import { formatDateTime, formatRelative } from '@/lib/format'
 
 import { StepList } from './AccountPlan'
-import { WritesControl } from './WritesControl'
+import { WritesControl, usePausePlaylists } from './WritesControl'
 
 /** How many steps the confirmation names (counts, first five steps). */
 const PREVIEW = 5
@@ -35,6 +35,8 @@ export type Confirming = 'goLive' | 'resume' | 'approve'
  * pause and resume; approve a plan that waits (destructive cap, one-hour rule). Going live,
  * resuming and approving ask for the admin's password again and need two-factor authentication for
  * every active admin: until then the panel says who lacks it and leads the admin to set it up.
+ * Before the first time, the playlists of mixes are paused and resumed here; going live waits until
+ * they are resumed, so that it never ends their pause by the way.
  */
 export function AccountWritesPanel({ plan, service }: { plan: AccountPlan; service: Service }) {
   const { t } = useTranslation('admin')
@@ -43,10 +45,12 @@ export function AccountWritesPanel({ plan, service }: { plan: AccountPlan; servi
   const elevation = useElevation()
   const confirm = useConfirmAccountPlan(plan.serviceId)
   const pause = usePauseAccountWrites(plan.serviceId)
+  const playlists = usePausePlaylists(service)
   const [confirming, setConfirming] = useState<Confirming | null>(null)
   const { writes } = plan
   const ready = plan.complete && plan.fingerprint != null
   const withoutTotp = plan.adminsWithoutTotp
+  const ownPause = writes.mode === 'planOnly' ? service.writes.playlists : null
 
   const runConfirm = async () => {
     const fingerprint = plan.fingerprint
@@ -87,7 +91,7 @@ export function AccountWritesPanel({ plan, service }: { plan: AccountPlan; servi
       <div className="flex min-w-0 flex-col gap-1.5">
         <WritesControl service={service} variant="full" action={false} />
         <p className="max-w-2xl text-sm text-text-2">
-          <NextLine plan={plan} serviceName={serviceName} />
+          <NextLine plan={plan} service={service} />
         </p>
         <WhoLine plan={plan} />
         {action && withoutTotp.length > 0 && <TotpFirst missing={withoutTotp} />}
@@ -99,10 +103,20 @@ export function AccountWritesPanel({ plan, service }: { plan: AccountPlan; servi
             {t('accounts.writes.pause')}
           </Button>
         )}
+        {ownPause && (
+          <Button
+            variant="secondary"
+            disabled={playlists.pending}
+            onClick={() => playlists.pause(!ownPause.paused)}
+          >
+            {ownPause.paused ? <PlayIcon aria-hidden /> : <PauseIcon aria-hidden />}
+            {t(`writes.playlists.${ownPause.paused ? 'resume' : 'pause'}`)}
+          </Button>
+        )}
         {action && (
           <Button
             variant="primary"
-            disabled={!ready || withoutTotp.length > 0}
+            disabled={!ready || withoutTotp.length > 0 || ownPause?.paused}
             onClick={() => setConfirming(action)}
           >
             <Icon aria-hidden />
@@ -159,12 +173,16 @@ function TotpFirst({ missing }: { missing: string[] }) {
 }
 
 /** What the next run does, in one sentence. */
-function NextLine({ plan, serviceName }: { plan: AccountPlan; serviceName: string }) {
+function NextLine({ plan, service }: { plan: AccountPlan; service: Service }) {
   const { t } = useTranslation('admin')
   const { writes } = plan
-  const name = serviceName
+  const { name } = service
+  const { playlists } = service.writes
   switch (writes.next) {
     case 'planOnly':
+      if (playlists?.paused)
+        return <>{t('accounts.writes.next.planOnlyPlaylistsPaused', { name })}</>
+      if (playlists) return <>{t('accounts.writes.next.planOnlyPlaylists', { name })}</>
       return <>{t('accounts.writes.next.planOnly', { name })}</>
     case 'paused':
       return <>{t('accounts.writes.next.paused', { name })}</>

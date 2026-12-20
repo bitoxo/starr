@@ -81,6 +81,7 @@ const HELD: AttentionItem = {
     automatic: false,
     adminsWithoutTotp: [],
     canResume: true,
+    playlists: 0,
     held: {
       total: 2,
       preview: [
@@ -463,6 +464,7 @@ describe('Inbox', () => {
         automatic: true,
         adminsWithoutTotp: ['lea'],
         canResume: false,
+        playlists: 0,
       },
     }
     serve([auto])
@@ -472,6 +474,42 @@ describe('Inbox', () => {
     expect(await within(paused).findByText(/Paused automatically/)).toBeTruthy()
     expect(within(paused).getByText(/until lea turns on two-step/)).toBeTruthy()
     expect(within(paused).queryByRole('button', { name: /Resume/ })).toBeNull()
+  })
+
+  it('resumes the playlists of mixes without a plan to confirm', async () => {
+    serve([
+      {
+        id: 'writes:4',
+        kind: 'writes_paused',
+        section: 'paused',
+        redacted: false,
+        since: '2026-11-07T08:00:00Z',
+        writes: {
+          serviceId: 4,
+          serviceName: 'Navidrome',
+          adapterType: 'navidrome',
+          kind: 'playlists',
+          pausedAt: '2026-11-07T08:00:00Z',
+          pausedBy: 'root',
+          automatic: false,
+          adminsWithoutTotp: [],
+          canResume: true,
+          playlists: 2,
+        },
+      },
+    ])
+    api.PUT.mockResolvedValue(ok({}))
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const paused = await screen.findByRole('region', { name: /^Paused/ })
+    expect(within(paused).getByText('Playlists of mixes on Navidrome paused')).toBeTruthy()
+    expect(within(paused).getByText(/no playlist is written or deleted there/)).toBeTruthy()
+    fireEvent.click(within(paused).getByRole('button', { name: 'Resume playlists on Navidrome' }))
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/services/{id}/writes-paused', {
+        params: { path: { id: 4 } },
+        body: { paused: false },
+      }),
+    )
   })
 
   it('resolves a taken account name in the row', async () => {
