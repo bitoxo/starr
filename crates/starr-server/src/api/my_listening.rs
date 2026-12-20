@@ -114,7 +114,8 @@ pub struct MyListeningSummary {
     /// The artists heard longest, at most eight, the first one most.
     artist_years: Vec<MyArtistYears>,
     /// Songs with at least 20 plays and none in the last two years, at most
-    /// six, the most played first. Empty when all plays are older than that.
+    /// six, the most played first. Empty with fewer than 20 different songs
+    /// in those two years: Starr then hardly knows what was played lately.
     forgotten: Vec<MyForgottenSong>,
     /// Earlier years with plays on today's date, the latest first. On
     /// February 29 only leap years.

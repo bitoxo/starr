@@ -4,6 +4,7 @@ use super::*;
 use crate::members::NewMember;
 use crate::plays::{SOURCE_RECEIVED, SOURCE_SERVER};
 use crate::test_support::{TempDir, t0};
+use starr_core::listening::FORGOTTEN_MIN_RECENT_SONGS;
 
 async fn member(db: &Database, username: &str) -> i64 {
     let new = NewMember {
@@ -395,7 +396,7 @@ async fn a_favourite_is_forgotten_after_two_years_without_a_play() {
     let db = Database::open_in_memory().await.unwrap();
     let mia = member(&db, "mia").await;
     let noah = member(&db, "noah").await;
-    let titled = async |title| song(&db, Song { title, ..SONG }).await;
+    let titled = async |title: &str| song(&db, Song { title, ..SONG }).await;
     let gone = titled("Gone").await;
     let gone_too = titled("GONE").await;
     let back = titled("Back").await;
@@ -425,6 +426,11 @@ async fn a_favourite_is_forgotten_after_two_years_without_a_play() {
     assert_eq!(forgotten("2024-06-01T10:00:00Z").await, []);
     // Another spelling of it was played again; the other one only begun.
     minute(&db, mia, "2024-06-01T10:00:00Z", back_too).await;
+    assert_eq!(forgotten("2024-07-01T10:00:00Z").await, []);
+    for n in 1..FORGOTTEN_MIN_RECENT_SONGS {
+        let new = titled(&format!("New {n}")).await;
+        minute(&db, mia, "2024-06-01T09:00:00Z", new).await;
+    }
     play(
         &db,
         mia,

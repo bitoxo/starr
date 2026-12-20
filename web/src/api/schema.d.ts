@@ -5163,7 +5163,8 @@ export interface components {
       firstPlay?: components['schemas']['MyFirstPlay'] | null
       /**
        * @description Songs with at least 20 plays and none in the last two years, at most
-       *     six, the most played first. Empty when all plays are older than that.
+       *     six, the most played first. Empty with fewer than 20 different songs
+       *     in those two years: Starr then hardly knows what was played lately.
        */
       forgotten: components['schemas']['MyForgottenSong'][]
       /** Format: int64 */

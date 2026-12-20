@@ -1051,12 +1051,14 @@ async fn a_member_sees_what_they_forgot_and_what_played_on_this_day() {
             "firstPlayedAt": "2020-11-01T12:00:00Z", "lastPlayedAt": "2020-11-01T13:35:00Z",
             "top": { "title": "Blank Page", "artist": "The Placeholders", "plays": 20 } }])
     );
-    // Nothing since: no history to have forgotten it in.
+    // Nothing since: nobody knows what was played meanwhile.
     assert_eq!(told["forgotten"], json!([]));
 
-    let mut other = navidrome(t0_unix() - 3_600);
-    other["payload"][0]["track_metadata"]["track_name"] = json!("Another Page");
-    w.submit(&token, other).await;
+    for n in 0..20 {
+        let mut other = navidrome(t0_unix() - 3_600 - n * 300);
+        other["payload"][0]["track_metadata"]["track_name"] = json!(format!("Another Page {n}"));
+        w.submit(&token, other).await;
+    }
     assert_eq!(
         ask(&w.mia).await["forgotten"],
         json!([{ "title": "Blank Page", "artist": "The Placeholders", "plays": 20,

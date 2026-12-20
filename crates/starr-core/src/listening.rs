@@ -11,6 +11,12 @@ use jiff::{Timestamp, civil::Date, tz::TimeZoneDatabase};
 /// them is recent. The page names the number (`listening.figures.forgotten`).
 pub const FORGOTTEN_MIN_PLAYS: u64 = 20;
 
+/// Nothing counts as forgotten before this many different songs are recent.
+/// With fewer, Starr hardly knows what was played lately: someone who brings
+/// an old history and has just connected their music server may have played
+/// the old favourites all along.
+pub const FORGOTTEN_MIN_RECENT_SONGS: usize = 20;
+
 /// A time zone by its IANA name, with its daylight saving and all changes of
 /// the past.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -223,12 +229,12 @@ impl Tally {
 
     /// The `limit` songs played most often among those with at least
     /// [`FORGOTTEN_MIN_PLAYS`] plays and none from `since` on. None at all
-    /// when the plays themselves end before `since`: then it is the history
-    /// that stops, and nobody knows what was forgotten.
+    /// with fewer than [`FORGOTTEN_MIN_RECENT_SONGS`] songs since then.
     #[must_use]
     pub fn forgotten_songs(&self, since: i64, limit: usize) -> Vec<Favourite> {
         let recent = |group: &Group| group.last_played_at >= since;
-        if !self.songs.0.values().any(recent) {
+        let recent_songs = self.songs.0.values().filter(|group| recent(group));
+        if recent_songs.take(FORGOTTEN_MIN_RECENT_SONGS).count() < FORGOTTEN_MIN_RECENT_SONGS {
             return Vec::new();
         }
         self.songs.top(limit, by_plays, |group| {
@@ -631,10 +637,19 @@ mod tests {
             last(song("A", "Too seldom", None, 19), 10),
             last(song("A", "Came back", None, 40), 10),
         ];
-        // Nothing since 100: the history ends there.
-        assert_eq!(tally(&old).forgotten_songs(100, 9), []);
         let mut songs = old.to_vec();
         songs.push(last(song("A", "came back", None, 1), 100));
+        let titles: Vec<String> = (1..FORGOTTEN_MIN_RECENT_SONGS)
+            .map(|n| format!("New {n}"))
+            .collect();
+        for title in &titles {
+            // Too little since 100 to tell what is forgotten.
+            assert_eq!(tally(&songs).forgotten_songs(100, 9), []);
+            songs.push(DescribedSong {
+                last_played_at: 100,
+                ..song("B", title, None, 1)
+            });
+        }
         let forgotten = tally(&songs).forgotten_songs(100, 9);
         assert_eq!(
             named(&forgotten),
