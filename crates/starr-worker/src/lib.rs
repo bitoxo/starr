@@ -24,6 +24,7 @@ mod follows;
 mod handlers;
 pub mod image_cache;
 mod inventory;
+pub mod mix_covers;
 pub mod notifications;
 mod passwords;
 mod play_imports;

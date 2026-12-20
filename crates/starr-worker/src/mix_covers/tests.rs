@@ -1,0 +1,412 @@
+use resvg::usvg::Node;
+
+use super::*;
+
+/// The margin no word may reach into.
+const MARGIN: u32 = 64;
+/// The smallest type a cover may use.
+const MIN_TYPE: u32 = 150;
+
+const WEEKDAYS: [Weekday; 7] = [
+    Weekday::Mon,
+    Weekday::Tue,
+    Weekday::Wed,
+    Weekday::Thu,
+    Weekday::Fri,
+    Weekday::Sat,
+    Weekday::Sun,
+];
+const PARTS: [PartOfDay; 4] = [
+    PartOfDay::Morning,
+    PartOfDay::Afternoon,
+    PartOfDay::Evening,
+    PartOfDay::Night,
+];
+const SEEDS: std::ops::Range<u64> = 0..3;
+
+const ON_REPEAT_MIX: About = About::OnRepeat {
+    since: 1_700_000_000,
+    plays: 300,
+};
+
+const fn month(year: i32, month: u32) -> About {
+    About::BackThen {
+        period: Period::Month { year, month },
+        plays: 300,
+    }
+}
+
+const fn year(year: i32) -> About {
+    About::BackThen {
+        period: Period::Year(year),
+        plays: 300,
+    }
+}
+
+const fn your_day(weekday: Weekday, part: PartOfDay) -> About {
+    About::YourDay {
+        weekday,
+        part,
+        plays: 300,
+    }
+}
+
+fn back_then() -> impl Iterator<Item = About> {
+    (1..=12)
+        .map(|m| month(2024, m))
+        .chain((1999..=2099).map(year))
+}
+
+fn every_mix() -> Vec<About> {
+    let days = WEEKDAYS
+        .into_iter()
+        .flat_map(|day| PARTS.map(|part| your_day(day, part)));
+    std::iter::once(ON_REPEAT_MIX)
+        .chain(back_then())
+        .chain(days)
+        .collect()
+}
+
+fn image(about: &About, language: Language, seed: u64) -> Pixmap {
+    Pixmap::decode_png(&draw(about, language, seed).unwrap()).unwrap()
+}
+
+fn pixel(image: &Pixmap, x: u32, y: u32) -> Colour {
+    let pixel = image.pixel(x, y).unwrap().demultiply();
+    assert_eq!(pixel.alpha(), 255);
+    Colour(pixel.red(), pixel.green(), pixel.blue())
+}
+
+/// The box around all pixels in exactly the word's colour: left, top, right,
+/// bottom. The board's fainter lines are not among them.
+fn word_box(image: &Pixmap, ink: Colour) -> (u32, u32, u32, u32) {
+    let mut found = (SIDE, SIDE, 0, 0);
+    for (at, pixel) in (0..).zip(image.pixels()) {
+        if (pixel.red(), pixel.green(), pixel.blue()) == (ink.0, ink.1, ink.2) {
+            let (x, y) = (at % SIDE, at / SIDE);
+            found.0 = found.0.min(x);
+            found.1 = found.1.min(y);
+            found.2 = found.2.max(x);
+            found.3 = found.3.max(y);
+        }
+    }
+    found
+}
+
+fn linear(Colour(r, g, b): Colour) -> [f64; 3] {
+    [r, g, b].map(|channel| {
+        let value = f64::from(channel) / 255.0;
+        if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    })
+}
+
+/// The contrast ratio of WCAG 2.
+fn contrast(one: Colour, other: Colour) -> f64 {
+    let luminance = |colour| {
+        let [r, g, b] = linear(colour);
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let (one, other) = (luminance(one), luminance(other));
+    (one.max(other) + 0.05) / (one.min(other) + 0.05)
+}
+
+/// How different two colours look: their distance in `OKLab`, where 0.02 is
+/// just visible side by side and black to white is 1.
+fn distance(one: Colour, other: Colour) -> f64 {
+    const TO_CONES: [[f64; 3]; 3] = [
+        [0.412_221, 0.536_333, 0.051_446],
+        [0.211_903, 0.680_700, 0.107_397],
+        [0.088_302, 0.281_719, 0.629_979],
+    ];
+    const TO_LAB: [[f64; 3]; 3] = [
+        [0.210_454, 0.793_618, -0.004_072],
+        [1.977_998, -2.428_592, 0.450_594],
+        [0.025_904, 0.782_772, -0.808_676],
+    ];
+    let times = |matrix: [[f64; 3]; 3], vector: [f64; 3]| {
+        matrix.map(|row| row.iter().zip(vector).map(|(a, b)| a * b).sum::<f64>())
+    };
+    let lab = |colour| times(TO_LAB, times(TO_CONES, linear(colour)).map(f64::cbrt));
+    let (one, other) = (lab(one), lab(other));
+    one.iter()
+        .zip(other)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f64>()
+        .sqrt()
+}
+
+#[test]
+fn the_svg_is_the_board_with_one_word() {
+    let expected = r##"<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000">
+<rect width="1000" height="1000" fill="#F2B441"/>
+<text x="500" y="737" text-anchor="middle" font-size="720" fill="#17130F">FR</text>
+<rect y="494" width="1000" height="12" fill="#F2B441"/>
+<rect y="506" width="1000" height="3" fill="#17130F" fill-opacity="0.25"/>
+</svg>"##;
+    let friday = your_day(Weekday::Fri, PartOfDay::Morning);
+    assert_eq!(svg(&friday, Language::German, 0).unwrap(), expected);
+}
+
+#[test]
+fn every_family_has_its_word_size_and_colours() {
+    let cases = [
+        (
+            ON_REPEAT_MIX,
+            Language::English,
+            0,
+            "LOOP",
+            430,
+            "#58B8A4",
+            "#17130F",
+        ),
+        (
+            ON_REPEAT_MIX,
+            Language::German,
+            0,
+            "LOOP",
+            430,
+            "#58B8A4",
+            "#17130F",
+        ),
+        (
+            month(2024, 10),
+            Language::English,
+            0,
+            "OCT",
+            500,
+            "#D18330",
+            "#17130F",
+        ),
+        (
+            month(2024, 10),
+            Language::German,
+            0,
+            "OKT",
+            500,
+            "#D18330",
+            "#17130F",
+        ),
+        (
+            month(2024, 3),
+            Language::German,
+            0,
+            "MÄRZ",
+            430,
+            "#9FBF5B",
+            "#17130F",
+        ),
+        (
+            year(2020),
+            Language::German,
+            0,
+            "2020",
+            430,
+            "#447531",
+            "#FFF3E2",
+        ),
+        // The shades: lighter under dark type, darker under light type.
+        (
+            ON_REPEAT_MIX,
+            Language::German,
+            1,
+            "LOOP",
+            430,
+            "#63BCAA",
+            "#17130F",
+        ),
+        (
+            year(2020),
+            Language::German,
+            2,
+            "2020",
+            430,
+            "#3A642A",
+            "#FFF3E2",
+        ),
+        (
+            your_day(Weekday::Sun, PartOfDay::Night),
+            Language::English,
+            0,
+            "SUN",
+            500,
+            "#25407A",
+            "#FFF3E2",
+        ),
+    ];
+    for (about, language, seed, word, size, ground, ink) in cases {
+        let svg = svg(&about, language, seed).unwrap();
+        assert!(
+            svg.contains(&format!(r#"height="1000" fill="{ground}"/>"#)),
+            "{svg}"
+        );
+        assert!(
+            svg.contains(&format!(r#"font-size="{size}" fill="{ink}">{word}</text>"#)),
+            "{svg}"
+        );
+    }
+}
+
+#[test]
+fn a_month_the_calendar_lacks_is_an_error() {
+    for wrong in [0, 13] {
+        let cover = draw(&month(2024, wrong), Language::English, 0);
+        assert!(matches!(cover, Err(MixCoverError::NoSuchMonth(m)) if m == wrong));
+    }
+}
+
+#[test]
+fn every_word_is_large_and_keeps_the_margin() {
+    let mut seen = std::collections::HashSet::new();
+    for language in Language::ALL {
+        for about in every_mix() {
+            let word = word(&about, language).unwrap();
+            if !seen.insert(word.clone()) {
+                continue;
+            }
+            assert!(type_size(&word) >= MIN_TYPE, "{word}");
+            let ink = ground(&about).unwrap().ink();
+            let (left, top, right, bottom) = word_box(&image(&about, language, 0), ink);
+            assert!(
+                left >= MARGIN && right < SIDE - MARGIN,
+                "{word}: {left} to {right}"
+            );
+            assert!(
+                top >= MARGIN && bottom < SIDE - MARGIN,
+                "{word}: {top} to {bottom}"
+            );
+            // In the middle, and capitals still 12 px high on a 48 px cover.
+            assert!(
+                left.abs_diff(SIDE - right) <= 40,
+                "{word}: {left} to {right}"
+            );
+            assert!(bottom - top >= 250, "{word}: {top} to {bottom}");
+        }
+    }
+    // 7 weekdays in each language, 101 years, "LOOP", and 12 months of which
+    // MAR, MAY, OCT and DEC differ in German.
+    assert_eq!(seen.len(), 14 + 101 + 1 + 16);
+}
+
+#[test]
+fn the_typeface_has_every_character() {
+    for language in Language::ALL {
+        for about in every_mix() {
+            let word = word(&about, language).unwrap();
+            let tree = layout(&svg(&about, language, 0).unwrap()).unwrap();
+            let glyphs: Vec<_> = tree
+                .root()
+                .children()
+                .iter()
+                .filter_map(|node| match node {
+                    Node::Text(text) => Some(text),
+                    _ => None,
+                })
+                .flat_map(|text| text.layouted())
+                .flat_map(|span| &span.positioned_glyphs)
+                .collect();
+            assert_eq!(glyphs.len(), word.chars().count(), "{word}");
+            // Glyph 0 is the box for a missing character.
+            assert!(glyphs.iter().all(|glyph| glyph.id.0 != 0), "{word}");
+        }
+    }
+}
+
+#[test]
+fn the_image_is_square_calm_and_small() {
+    for (about, seed) in [
+        (ON_REPEAT_MIX, 0),
+        (month(2024, 10), 1),
+        (your_day(Weekday::Mon, PartOfDay::Night), 2),
+    ] {
+        let png = draw(&about, Language::German, seed).unwrap();
+        assert!(png.len() < 100_000, "{} bytes", png.len());
+        let image = Pixmap::decode_png(&png).unwrap();
+        assert_eq!((image.width(), image.height()), (SIDE, SIDE));
+        let ground = ground(&about).unwrap().shade(seed);
+        // Nothing but the ground around the word, and between the flaps.
+        for at in 0..SIDE {
+            assert_eq!(pixel(&image, at, 30), ground);
+            assert_eq!(pixel(&image, at, SIDE - 30), ground);
+            assert_eq!(pixel(&image, at, SIDE / 2), ground);
+        }
+    }
+}
+
+#[test]
+fn every_word_stands_out_from_its_ground() {
+    for about in every_mix() {
+        for seed in SEEDS {
+            let ground = ground(&about).unwrap();
+            let shade = ground.shade(seed);
+            assert_eq!(shade.ink(), ground.ink(), "{about:?}");
+            let contrast = contrast(shade, shade.ink());
+            assert!(contrast >= 4.5, "{about:?}, seed {seed}: {contrast:.2}");
+        }
+    }
+}
+
+#[test]
+fn a_member_can_tell_their_mixes_apart_by_colour() {
+    let shades = |about: &About| {
+        let ground = ground(about).unwrap();
+        SEEDS.map(move |seed| ground.shade(seed))
+    };
+    let apart = |one: &About, other: &About, least: f64| {
+        for a in shades(one) {
+            for b in shades(other) {
+                let distance = distance(a, b);
+                assert!(distance >= least, "{one:?}, {other:?}: {distance:.3}");
+            }
+        }
+    };
+    let days = PARTS.map(|part| your_day(Weekday::Fri, part));
+    for (n, day) in days.iter().enumerate() {
+        apart(day, &ON_REPEAT_MIX, 0.08);
+        for other in &days[n + 1..] {
+            apart(day, other, 0.15);
+        }
+    }
+    for then in back_then() {
+        apart(&then, &ON_REPEAT_MIX, 0.08);
+        for day in &days {
+            apart(&then, day, 0.08);
+        }
+    }
+    for m in 1..=12 {
+        apart(&month(2024, m), &month(2024, m % 12 + 1), 0.1);
+        for other in m + 1..=12 {
+            apart(&month(2024, m), &month(2024, other), 0.08);
+        }
+    }
+    for y in 1999..2099 {
+        apart(&year(y), &year(y + 1), 0.1);
+    }
+}
+
+#[test]
+fn covers_stand_out_from_dark_and_light_apps() {
+    for about in every_mix() {
+        for seed in SEEDS {
+            let shade = ground(&about).unwrap().shade(seed);
+            for app in [Colour(0x0B, 0x0F, 0x15), Colour(0xFF, 0xFF, 0xFF)] {
+                let distance = distance(shade, app);
+                assert!(distance >= 0.15, "{about:?}, seed {seed}: {distance:.3}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_same_mix_and_seed_give_the_same_cover() {
+    let about = month(2024, 10);
+    let cover = |seed| draw(&about, Language::German, seed).unwrap();
+    assert_eq!(cover(7), cover(7));
+    assert_ne!(cover(7), cover(8));
+    assert_ne!(cover(8), cover(9));
+    assert_eq!(cover(7), cover(10));
+    assert!(draw(&about, Language::German, u64::MAX).is_ok());
+}

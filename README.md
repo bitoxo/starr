@@ -342,4 +342,4 @@ just check    # what CI checks
 
 ## License
 
-[GPL-3.0-or-later](LICENSE), like Sonarr and Radarr. Not affiliated with the Servarr team, Seerr, or golift's `starr` library. This product uses the TMDB API but is not endorsed or certified by TMDB. If Starr is useful to you, you can [buy me a coffee](https://buymeacoffee.com/bitoxo).
+[GPL-3.0-or-later](LICENSE), like Sonarr and Radarr. Not affiliated with the Servarr team, Seerr, or golift's `starr` library. This product uses the TMDB API but is not endorsed or certified by TMDB. The typeface on the covers of mixes is [Bricolage Grotesque](crates/starr-worker/assets/bricolage-grotesque/OFL.txt), under the SIL Open Font License 1.1. If Starr is useful to you, you can [buy me a coffee](https://buymeacoffee.com/bitoxo).
