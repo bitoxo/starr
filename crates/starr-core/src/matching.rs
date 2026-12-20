@@ -362,6 +362,58 @@ impl Credit {
     }
 }
 
+/// Who a song is by, and what it shares with every other copy of itself: the
+/// album and the sampler it is also on, a remaster. A live take or a remix
+/// is another song.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SongIdentity {
+    /// Every credited artist once, guests included, the leading one first; as
+    /// names are compared, not as they are written. Empty when the credit
+    /// names nobody ("Various Artists").
+    pub artists: Vec<String>,
+    /// Equal for two copies of one song, if they are also of
+    /// [`SongIdentity::similar_length`]: "Allegro" is many movements.
+    pub key: String,
+    pub duration_ms: Option<u32>,
+}
+
+/// Names no song, like [`Song`].
+impl std::fmt::Debug for SongIdentity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SongIdentity(..)")
+    }
+}
+
+impl SongIdentity {
+    #[must_use]
+    pub fn of(song: &Song) -> Self {
+        let (title, described) = Described::of(song);
+        let mut artists: Vec<String> = Vec::new();
+        for artist in described.artists() {
+            if !artists.contains(artist) {
+                artists.push(artist.clone());
+            }
+        }
+        let leading = described.credit.names.first();
+        let leading = leading.unwrap_or(&described.credit.whole);
+        let album = described.album.as_deref().filter(|_| described.needs_album);
+        let (takes, album) = (described.takes, album.unwrap_or_default());
+        Self {
+            key: format!("{leading}\n{title}\n{takes}\n{album}"),
+            artists,
+            duration_ms: song.duration_ms,
+        }
+    }
+
+    /// Whether the lengths can be those of one recording, or one is unknown.
+    #[must_use]
+    pub fn similar_length(&self, other: &Self) -> bool {
+        self.duration_ms
+            .zip(other.duration_ms)
+            .is_none_or(|(a, b)| a.abs_diff(b) <= SIMILAR_MS)
+    }
+}
+
 /// The leading artist of a credit, by its [`spelling`]; `None` when it names
 /// nobody ("Various Artists").
 pub(crate) fn leading_artist(credit: &str) -> Option<String> {
@@ -744,6 +796,54 @@ mod tests {
 
     fn same_title(a: &str, b: &str) -> bool {
         same_names(("The Placeholders", a), ("The Placeholders", b))
+    }
+
+    #[test]
+    fn copies_of_a_song_share_its_identity_and_every_artist_counts() {
+        let key = |song: &Song| SongIdentity::of(song).key;
+        let on = |album: &str, title: &str| Song {
+            album: some(album),
+            ..heard("The Placeholders", title)
+        };
+        let song = on("Lorem", "Blank Page");
+        for copy in [
+            on("Best of Lorem", "Blank Page - Remastered 2011"),
+            on("Lorem", "Blank page (feat. Ipsum)"),
+            heard("Placeholders, Ipsum", "Blank Page"),
+        ] {
+            assert_eq!(key(&copy), key(&song), "{}", copy.title);
+        }
+        for other in [
+            on("Lorem", "Blank Page (Live)"),
+            on("Live in Nowhere", "Blank Page"),
+            heard("Ipsum", "Blank Page"),
+        ] {
+            assert_ne!(key(&other), key(&song), "{}", other.title);
+        }
+        assert_ne!(key(&on("Lorem", "Intro")), key(&on("Ipsum", "Intro")));
+
+        let artists = |artist: &str, title: &str| SongIdentity::of(&heard(artist, title)).artists;
+        assert_eq!(
+            artists("Lorem, Ipsum", "Page (feat. Dolor & Lorem)"),
+            ["lorem", "ipsum", "dolor"]
+        );
+        assert_eq!(artists("Various Artists", "Page"), Vec::<String>::new());
+        let listed = Song {
+            artist_names: vec![some("Lorem"), None, some("Ipsum")],
+            ..heard("Lorem Ipsum Duo", "Page")
+        };
+        assert_eq!(SongIdentity::of(&listed).artists, ["lorem", "ipsum"]);
+
+        let long = |duration_ms| {
+            SongIdentity::of(&Song {
+                duration_ms,
+                ..heard("Lorem", "Allegro")
+            })
+        };
+        let minutes = |n: u32| long(Some(n * 60_000));
+        assert!(minutes(3).similar_length(&long(Some(190_000))));
+        assert!(minutes(3).similar_length(&long(None)));
+        assert!(!minutes(3).similar_length(&minutes(9)));
     }
 
     #[test]

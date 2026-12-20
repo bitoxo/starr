@@ -1,0 +1,178 @@
+//! A member's plays, arranged for mixes.
+
+use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, TimeDelta, Timelike, Weekday};
+use starr_core::listening::TimeZone;
+use starr_core::plays::MIN_HEARD_MS;
+
+use crate::library::Library;
+
+/// With fewer plays of tracks the household has, a mix would be guesswork ...
+pub const MIN_PLAYS: usize = 200;
+
+/// ... and with fewer artists it would not be taste: one album heard a
+/// hundred times is none. Only leading artists count.
+pub const MIN_ARTISTS: usize = 25;
+
+/// One play of a track.
+#[derive(Clone, Copy)]
+pub struct Play {
+    /// Unix seconds.
+    pub at: i64,
+    pub track: i64,
+    /// How long it was heard, if it comes from a streaming history: those
+    /// list what was skipped, too. `None` for a play a music server reported,
+    /// which decides for itself what is one.
+    pub streamed_ms: Option<u32>,
+}
+
+/// Names no track: what a member listens to stays out of logs.
+impl std::fmt::Debug for Play {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Play(..)")
+    }
+}
+
+/// A quarter of a member's day, though not a quarter of 24 hours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartOfDay {
+    /// From 5 to 12.
+    Morning,
+    /// From 12 to 17.
+    Afternoon,
+    /// From 17 to 22.
+    Evening,
+    /// From 22 to 5, and all of it belongs to the day it began on.
+    Night,
+}
+
+/// The hour a listening day begins: before it, people are still up.
+const DAY_BEGINS: u32 = 5;
+
+impl PartOfDay {
+    fn of(hour: u32) -> Self {
+        match hour {
+            DAY_BEGINS..12 => Self::Morning,
+            12..17 => Self::Afternoon,
+            17..22 => Self::Evening,
+            _ => Self::Night,
+        }
+    }
+}
+
+/// A member's plays of tracks in the [`Library`], by their own calendar.
+pub struct History<'a> {
+    pub(crate) library: &'a Library,
+    zone: &'a TimeZone,
+    /// The earliest first.
+    plays: Vec<Heard>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Heard {
+    pub(crate) at: i64,
+    pub(crate) song: u32,
+    pub(crate) year: i32,
+    pub(crate) month: u32,
+    pub(crate) hour: u32,
+}
+
+impl Heard {
+    pub(crate) fn part(&self) -> PartOfDay {
+        PartOfDay::of(self.hour)
+    }
+}
+
+/// Names no track, like [`Play`].
+impl std::fmt::Debug for History<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "History({} plays)", self.plays.len())
+    }
+}
+
+impl<'a> History<'a> {
+    /// `plays` may come in any order. Those of tracks that are not in the
+    /// library are left out, like everything that was hardly heard.
+    pub fn new(
+        library: &'a Library,
+        zone: &'a TimeZone,
+        plays: impl IntoIterator<Item = Play>,
+    ) -> Self {
+        let mut counted: Vec<(i64, u32)> = plays
+            .into_iter()
+            .filter(|play| play.streamed_ms.is_none_or(|ms| ms >= MIN_HEARD_MS))
+            .filter_map(|play| Some((play.at, library.song_of(play.track)?)))
+            .collect();
+        counted.sort_unstable();
+        // One play that two sources describe differently.
+        counted.dedup();
+
+        let mut plays = Vec::with_capacity(counted.len());
+        if let (Some((first, _)), Some((last, _))) = (counted.first(), counted.last()) {
+            let mut rest = counted.as_slice();
+            for span in zone.spans(*first, *last) {
+                let (within, after) =
+                    rest.split_at(rest.partition_point(|(at, _)| *at < span.until));
+                rest = after;
+                plays.extend(within.iter().map(|&(at, song)| {
+                    let local = at_offset(at, span.offset_seconds);
+                    Heard {
+                        at,
+                        song,
+                        year: local.year(),
+                        month: local.month(),
+                        hour: local.hour(),
+                    }
+                }));
+            }
+        }
+        Self {
+            library,
+            zone,
+            plays,
+        }
+    }
+
+    /// The plays up to and including `now`.
+    pub(crate) fn until(&self, now: i64) -> &[Heard] {
+        &self.plays[..self.plays.partition_point(|play| play.at <= now)]
+    }
+
+    /// The member's clock at a time.
+    pub(crate) fn local(&self, at: i64) -> NaiveDateTime {
+        let span = self.zone.spans(at, at).first().copied();
+        at_offset(at, span.map_or(0, |span| span.offset_seconds))
+    }
+}
+
+fn at_offset(at: i64, offset_seconds: i32) -> NaiveDateTime {
+    DateTime::from_timestamp(at.saturating_add(i64::from(offset_seconds)), 0)
+        .unwrap_or_default()
+        .naive_utc()
+}
+
+/// A part of one day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DayPart {
+    day: NaiveDate,
+    pub(crate) part: PartOfDay,
+}
+
+impl DayPart {
+    pub(crate) fn of(local: NaiveDateTime) -> Self {
+        let day = local.checked_sub_signed(TimeDelta::hours(i64::from(DAY_BEGINS)));
+        Self {
+            day: day.unwrap_or(local).date(),
+            part: PartOfDay::of(local.hour()),
+        }
+    }
+
+    pub(crate) fn weekday(self) -> Weekday {
+        self.day.weekday()
+    }
+}
+
+/// The weeks since 1970, each beginning on Monday.
+pub(crate) fn week(day: NaiveDate) -> i64 {
+    // 1970-01-01 was a Thursday.
+    (day.signed_duration_since(NaiveDate::default()).num_days() + 3).div_euclid(7)
+}
