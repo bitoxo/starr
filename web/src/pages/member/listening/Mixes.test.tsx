@@ -20,6 +20,7 @@ const mix = (family: string, overrides: object = {}) => ({
   builtAt: null,
   tracks: null,
   shortage: null,
+  coverVersion: null,
   delayed: false,
   ...overrides,
 })
@@ -118,6 +119,26 @@ describe('Your mixes', () => {
         body: { enabled: true },
       }),
     )
+  })
+
+  it('shows the cover of a mix in the app, and the tile alone if it does not load', async () => {
+    const there = { state: 'inApp', title: 'On repeat', tracks: 40 }
+    state = mixes(
+      {},
+      mix('onRepeat', { ...there, coverVersion: '1765699200000-en' }),
+      mix('backThen', { ...there, title: 'Your 2019' }),
+    )
+    await show()
+    const cover = row('On repeat').querySelector('img') as HTMLImageElement
+    expect(cover.getAttribute('src')).toBe('/api/v1/me/mixes/onRepeat/cover?v=1765699200000-en')
+    expect(cover.alt).toBe('')
+    // No gap for a cover this release can't draw; a mix on its way keeps the place for its own.
+    expect(row('Back then').querySelector('[data-mix-cover]')).toBeNull()
+    expect(row('Your day').querySelector('[data-mix-cover]')).toBeTruthy()
+    expect(row('Your day').querySelector('img')).toBeNull()
+    fireEvent.error(cover)
+    expect(row('On repeat').querySelector('img')).toBeNull()
+    expect(row('On repeat').querySelector('[data-mix-cover]')).toBeTruthy()
   })
 
   it('says what else can be: too few tracks, deleted, removed, a server in trouble', async () => {

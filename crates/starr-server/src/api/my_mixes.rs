@@ -1,5 +1,5 @@
 //! A member's own mixes: `/api/v1/me/mixes` (turn on and off, how they
-//! stand) and `/me/mixes/{family}` (one kind). The worker builds them
+//! stand), `/me/mixes/{family}` (one kind) and its `/cover`. The worker builds them
 //! (`mixes.build`) and keeps them as playlists in the member's account on
 //! the music server (`playlists.write`).
 //!
@@ -9,20 +9,26 @@
 
 use axum::Json;
 use axum::extract::{Path, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use starr_core::auth::SubjectKind;
 use starr_core::jobs::Trigger;
 use starr_core::language::Language;
 use starr_db::DbError;
-use starr_db::mixes::{MixView, TargetState, TurnedOn};
+use starr_db::mixes::{MixSetting, MixView, TargetState, TurnedOn};
 use starr_mix::{Family, MIN_ARTISTS, MIN_PLAYS};
 use starr_worker::mixes::{self, Shortage};
-use starr_worker::playlists;
+use starr_worker::{mix_covers, playlists};
 use utoipa::ToSchema;
 
 use super::common;
 use super::error::{ApiError, ErrorBody};
+use super::images::not_modified;
 use super::my_listening::time_zone;
 use crate::AppState;
 use crate::auth::MemberSession;
@@ -143,6 +149,9 @@ pub struct MyMix {
     /// Tracks of the playlist.
     tracks: Option<u32>,
     shortage: Option<MixShortage>,
+    /// Of a mix in the app: another value stands for another cover, see
+    /// `GET /api/v1/me/mixes/{family}/cover`.
+    cover_version: Option<String>,
     /// The music server could not be reached or is not to be written to at
     /// the moment; Starr tries again by itself.
     delayed: bool,
@@ -195,25 +204,39 @@ async fn availability(state: &AppState, member: i64) -> Result<MixAvailability, 
     })
 }
 
-async fn my_mixes(state: &AppState, member: i64) -> Result<MyMixes, ApiError> {
-    let db = &state.db;
-    let setting = db.mix_setting(member).await?;
-    let families = db.mix_families(member).await?;
-    let views = db.mix_views(member).await?;
-    let language = db.ui_language(SubjectKind::Member, member).await?;
-    let language = Language::or_default(language.as_deref());
-    let mixes = Family::ALL
-        .into_iter()
-        .map(|family| {
-            let enabled = families.iter().any(|name| name == family.as_str());
-            let on = setting.is_some() && enabled;
-            // With accounts on several servers, the one furthest along.
-            let best = views
-                .iter()
-                .filter(|view| view.family == family.as_str())
-                .map(|view| my_mix(family, enabled, on, view, language))
-                .min_by_key(|mix| rank(mix.state));
-            best.unwrap_or_else(|| MyMix {
+/// A member's mixes as stored.
+struct Stored {
+    setting: Option<MixSetting>,
+    families: Vec<String>,
+    views: Vec<MixView>,
+    language: Language,
+}
+
+impl Stored {
+    async fn of(state: &AppState, member: i64) -> Result<Self, DbError> {
+        let db = &state.db;
+        let language = db.ui_language(SubjectKind::Member, member).await?;
+        Ok(Self {
+            setting: db.mix_setting(member).await?,
+            families: db.mix_families(member).await?,
+            views: db.mix_views(member).await?,
+            language: Language::or_default(language.as_deref()),
+        })
+    }
+
+    /// How the mix stands and where; with accounts on several servers, in
+    /// the one where it is furthest along.
+    fn mix(&self, family: Family) -> (MyMix, Option<&MixView>) {
+        let enabled = self.families.iter().any(|name| name == family.as_str());
+        let on = self.setting.is_some() && enabled;
+        let best = self
+            .views
+            .iter()
+            .filter(|view| view.family == family.as_str())
+            .map(|view| (my_mix(family, enabled, on, view, self.language), Some(view)))
+            .min_by_key(|(mix, _)| rank(mix.state));
+        best.unwrap_or_else(|| {
+            let mix = MyMix {
                 family: family.into(),
                 enabled,
                 state: if on { MixState::Waiting } else { MixState::Off },
@@ -221,16 +244,23 @@ async fn my_mixes(state: &AppState, member: i64) -> Result<MyMixes, ApiError> {
                 built_at: None,
                 tracks: None,
                 shortage: None,
+                cover_version: None,
                 delayed: false,
-            })
+            };
+            (mix, None)
         })
-        .collect();
+    }
+}
+
+async fn my_mixes(state: &AppState, member: i64) -> Result<MyMixes, ApiError> {
+    let stored = Stored::of(state, member).await?;
+    let setting = stored.setting.as_ref();
     Ok(MyMixes {
         availability: availability(state, member).await?,
         on: setting.is_some(),
-        since: setting.as_ref().map(|setting| setting.since),
-        time_zone: setting.map(|setting| setting.time_zone),
-        mixes,
+        since: setting.map(|setting| setting.since),
+        time_zone: setting.map(|setting| setting.time_zone.clone()),
+        mixes: Family::ALL.map(|family| stored.mix(family).0).into(),
     })
 }
 
@@ -266,12 +296,12 @@ fn my_mix(family: Family, enabled: bool, on: bool, view: &MixView, language: Lan
         TargetState::Kept => MixState::Waiting,
     };
     let in_app = state == MixState::InApp;
+    let edition = view.edition.as_ref().filter(|_| in_app);
+    let about = edition.and_then(mixes::about);
     let title = match state {
         MixState::LetGo | MixState::Deleted | MixState::Removing => view.written_name.clone(),
-        MixState::InApp => view
-            .edition
+        MixState::InApp => about
             .as_ref()
-            .and_then(mixes::about)
             .map(|about| about.title(language))
             .or_else(|| view.written_name.clone()),
         MixState::Off | MixState::Waiting | MixState::TooLittle => None,
@@ -281,15 +311,15 @@ fn my_mix(family: Family, enabled: bool, on: bool, view: &MixView, language: Lan
         enabled,
         state,
         title,
-        built_at: view
-            .edition
-            .as_ref()
-            .filter(|_| in_app)
-            .map(|edition| edition.built_at),
+        built_at: edition.map(|edition| edition.built_at),
         tracks: view.written_tracks.filter(|_| in_app),
         shortage: shortage
             .filter(|_| state == MixState::TooLittle)
             .map(Into::into),
+        cover_version: edition.filter(|_| about.is_some()).map(|edition| {
+            let built_at = edition.built_at.timestamp_millis();
+            format!("{built_at}-{}", language.code())
+        }),
         delayed: view.trouble.as_deref().is_some_and(playlists::is_held_up)
             && matches!(state, MixState::Waiting | MixState::Removing),
     }
@@ -308,6 +338,64 @@ pub async fn get_my_mixes(
     State(state): State<AppState>,
 ) -> Result<Json<MyMixes>, ApiError> {
     Ok(Json(my_mixes(&state, session.subject.id).await?))
+}
+
+/// The cover of one of the member's mixes, drawn on request in their
+/// language. The playlist in their app gets the same one, if the music
+/// server takes covers.
+#[utoipa::path(get, path = "/api/v1/me/mixes/{family}/cover", tag = "me",
+    params(
+        ("family" = MixFamily, Path, description = "Which mix"),
+        ("v" = Option<String>, Query, description = "`coverVersion` of the mix. It changes nothing in the answer; with it, a page loads a new cover at once"),
+    ),
+    responses(
+        (status = 200, description = "PNG, 1000 × 1000 px; for this member's browser only (`Cache-Control: private, no-cache`, with an `ETag`)", content_type = "image/png"),
+        (status = 304, description = "The browser's copy is current"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+        (status = 404, description = "`mixes.cover_not_found`: the mix is not in the member's app", body = ErrorBody),
+    ))]
+pub async fn get_mix_cover(
+    MemberSession(session): MemberSession,
+    State(state): State<AppState>,
+    Path(family): Path<MixFamily>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let stored = Stored::of(&state, session.subject.id).await?;
+    let (mix, view) = stored.mix(family.into());
+    let edition = view.and_then(|view| view.edition.as_ref());
+    let Some(edition) = edition.filter(|_| mix.cover_version.is_some()) else {
+        return Err(ApiError::NotFound("mixes.cover_not_found"));
+    };
+    let image = match mix_covers::of_edition(edition, stored.language).await {
+        Ok(Some(image)) => image,
+        Ok(None) => return Err(ApiError::NotFound("mixes.cover_not_found")),
+        Err(err) => {
+            tracing::error!(error = %err, "a cover could not be drawn");
+            return Err(ApiError::Internal);
+        }
+    };
+    let etag = format!("\"{}\"", URL_SAFE_NO_PAD.encode(Sha256::digest(&image)));
+    let mut res = if not_modified(&headers, &etag) {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        ([(header::CONTENT_TYPE, "image/png")], image).into_response()
+    };
+    let headers = res.headers_mut();
+    // Asked for anew each time: the next person at this browser may be
+    // another one.
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-cache"),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    if let Ok(etag) = HeaderValue::from_str(&etag) {
+        headers.insert(header::ETAG, etag);
+    }
+    Ok(res)
 }
 
 /// Turn mixes on: Starr builds them regularly and keeps them as private

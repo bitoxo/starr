@@ -204,6 +204,7 @@ fn my_plays_routes() -> OpenApiRouter<AppState> {
             my_mixes::turn_mixes_off
         ))
         .routes(routes!(my_mixes::set_mix))
+        .routes(routes!(my_mixes::get_mix_cover))
         .routes(routes!(
             my_play_import::get_play_import,
             my_play_import::upload_play_import,
