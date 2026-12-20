@@ -1287,12 +1287,36 @@ impl ServiceClient {
         let response = self
             .request(Method::GET, path, query, None, None, MAX_JSON_BODY)
             .await?;
-        let total = response
-            .headers
-            .get("x-total-count")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.trim().parse().ok());
-        Ok((self.decode(&Method::GET, path, &response.body)?, total))
+        Ok((
+            self.decode(&Method::GET, path, &response.body)?,
+            total_count(&response.headers),
+        ))
+    }
+
+    /// [`Self::get_json_counted`] for an answer that says what people own or
+    /// listen to: whatever goes wrong, nothing of it is logged or quoted.
+    pub async fn get_json_counted_private<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> Result<(T, Option<u64>), AdapterError> {
+        let extra = Extra {
+            sensitive: true,
+            ..Extra::default()
+        };
+        let response = self
+            .request_with(Method::GET, path, query, None, None, MAX_JSON_BODY, extra)
+            .await?;
+        let body = serde_json::from_slice(&response.body).map_err(|_| {
+            let detail = format!("response of GET {path} is not the expected JSON");
+            tracing::warn!(
+                service = self.inner.service,
+                path,
+                "unexpected response body"
+            );
+            AdapterError::Unknown(detail)
+        })?;
+        Ok((body, total_count(&response.headers)))
     }
 
     fn snippet(&self, body: &[u8]) -> String {
@@ -1628,7 +1652,8 @@ fn location(headers: &HeaderMap, answered: &Url) -> Option<String> {
 struct Extra {
     /// Besides 404 and 410, this status means [`AdapterError::NotFound`].
     also_not_found: Option<StatusCode>,
-    /// The request body carries a secret (a password).
+    /// The request body carries a secret (a password), or the answer is
+    /// nobody's business: an error reply is neither logged nor quoted.
     sensitive: bool,
     /// A redirect with a `Location` is returned instead of refused.
     redirect_ok: bool,
@@ -1642,6 +1667,14 @@ struct Extra {
     unmetered: bool,
     /// The retry after a brief 503; no further one.
     retried: bool,
+}
+
+/// The total of a paged list (`X-Total-Count`); `None` without a readable one.
+fn total_count(headers: &HeaderMap) -> Option<u64> {
+    headers
+        .get("x-total-count")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse().ok())
 }
 
 /// A successful response before decoding.

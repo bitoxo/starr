@@ -35,6 +35,7 @@ mod server_plays;
 mod services;
 pub mod sources;
 pub mod spotify;
+mod tracks;
 
 use std::future::Future;
 use std::sync::Arc;
@@ -619,3 +620,5 @@ mod server_plays_tests;
 mod services_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tracks_tests;

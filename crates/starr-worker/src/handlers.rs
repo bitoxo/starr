@@ -20,7 +20,7 @@ use crate::secrets::CredentialKey;
 use crate::services::Openers;
 use crate::{
     JobContext, JobError, JobHandler, accounts, follows, inventory, notifications, passwords,
-    play_imports, provisioning, requests, services, sources,
+    play_imports, provisioning, requests, services, sources, tracks,
 };
 
 /// Finished runs older than this are deleted by `system.housekeeping`.
@@ -177,6 +177,7 @@ impl JobHandler for SystemJobs {
             }
             JobKind::CatalogRefreshLists => crate::catalog::refresh_lists(&ctx, self).await,
             JobKind::ListeningRemind => play_imports::remind(&ctx).await,
+            JobKind::TracksSync => tracks::sync(&ctx, self.openers(), Utc::now()).await,
             JobKind::ListeningImport => {
                 play_imports::run(
                     &ctx,
@@ -224,6 +225,7 @@ impl JobHandler for SystemJobs {
             }
             JobKind::ListeningImport => db.has_play_imports_under_way().await,
             JobKind::ListeningRemind => db.has_due_spotify_reminders(Utc::now()).await,
+            JobKind::TracksSync => tracks::has_work(db).await,
             _ => Ok(true),
         }
     }

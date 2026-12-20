@@ -56,6 +56,7 @@ const JOB_KINDS = {
   'catalog.refresh-lists': 'catalogRefreshLists',
   'listening.import': 'listeningImport',
   'listening.remind': 'listeningRemind',
+  'tracks.sync': 'tracksSync',
 } as const
 
 type JobKind = keyof typeof JOB_KINDS

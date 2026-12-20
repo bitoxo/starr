@@ -24,7 +24,8 @@
 //!   [`follows`] (follows of series), [`libraries`] (libraries of consume
 //!   instances), [`quotas`] (request quotas and their usage), [`plays`]
 //!   (music plays a member lets Starr receive), [`play_imports`] (a
-//!   member's import of past plays).
+//!   member's import of past plays), [`tracks`] (what music servers hold and
+//!   which of it was heard).
 
 /// SQL: the value of item `$item`'s natural key in schemes `$schemes` (an
 /// SQL list), read from `catalog_key` (keys are read only from there, the
@@ -168,6 +169,7 @@ pub mod spotify_requests;
 mod test_support;
 #[cfg(test)]
 mod tolerant_tests;
+pub mod tracks;
 pub mod worker_lease;
 
 use std::ffi::OsStr;

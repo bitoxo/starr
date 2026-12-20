@@ -246,7 +246,8 @@
       "requests": "requests",
       "accounts": "accounts",
       "libraries": "libraries",
-      "play_history": "play history"
+      "play_history": "play history",
+      "tracks": "music tracks"
     },
     "confirmAddress": {
       "lead": "{{name}} is the source of categories with settings picked from it. With the new URL:",
@@ -391,7 +392,8 @@
       "accountsPassword": "Account passwords",
       "catalogRefreshLists": "Music genre lanes",
       "listeningImport": "Import of past plays",
-      "listeningRemind": "Reminder about Spotify files"
+      "listeningRemind": "Reminder about Spotify files",
+      "tracksSync": "Music tracks and matching"
     },
     "filters": {
       "job": "Job",

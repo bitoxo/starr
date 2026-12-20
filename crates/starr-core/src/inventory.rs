@@ -33,6 +33,13 @@ impl AbsencePolicy {
         complete_runs: 2,
         min_duration: TimeDelta::hours(6),
     };
+
+    /// Whether something missing from `missing_runs` complete listings in a
+    /// row, `missing_for` this long, is gone.
+    #[must_use]
+    pub fn proves_gone(&self, missing_runs: u32, missing_for: TimeDelta) -> bool {
+        missing_runs >= self.complete_runs.max(1) && missing_for >= self.min_duration
+    }
 }
 
 /// What Starr knows about one item in one service.
@@ -177,8 +184,7 @@ pub fn plan(
                 continue;
             }
             let missing_runs = before.missing_runs.saturating_add(1);
-            let gone = missing_runs >= policy.complete_runs.max(1)
-                && now - before.last_seen >= policy.min_duration;
+            let gone = policy.proves_gone(missing_runs, now - before.last_seen);
             decisions.push(if gone {
                 Decision {
                     entry: Entry {
