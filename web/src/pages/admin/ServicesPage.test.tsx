@@ -36,7 +36,12 @@ const SONARR: Service = {
 const LIVE: Service['writes'] = { kind: 'source', state: 'live', automatic: false }
 
 const TYPES = [
-  { typeId: 'sonarr', displayName: 'Sonarr', capabilities: ['requests'] },
+  {
+    typeId: 'sonarr',
+    displayName: 'Sonarr',
+    capabilities: ['requests'],
+    categories: ['series'],
+  },
 ] as unknown as ServiceType[]
 
 function serve(held: HeldAcquisitions) {
