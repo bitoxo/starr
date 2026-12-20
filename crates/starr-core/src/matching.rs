@@ -362,6 +362,12 @@ impl Credit {
     }
 }
 
+/// The leading artist of a credit, by its [`spelling`]; `None` when it names
+/// nobody ("Various Artists").
+pub(crate) fn leading_artist(credit: &str) -> Option<String> {
+    Credit::of(credit, &[]).names.into_iter().next()
+}
+
 /// The single artists of a credit such as "A, B & C feat. D".
 fn artists(credit: &str) -> Vec<String> {
     let credit = reading(credit);
@@ -404,16 +410,18 @@ fn is_feat(word: &str) -> bool {
 
 /// A title taken apart.
 #[derive(Default)]
-struct Title {
+pub(crate) struct Title {
     /// The title with the notes that tell recordings apart.
-    key: String,
+    pub(crate) key: String,
+    /// The title without any note: the same for every version of a song.
+    pub(crate) base: String,
     guests: Vec<String>,
     /// [`takes`] of those notes.
     takes: u8,
 }
 
 impl Title {
-    fn of(title: &str) -> Self {
+    pub(crate) fn of(title: &str) -> Self {
         let text: String = reading(title)
             .chars()
             .map(|c| match c {
@@ -424,6 +432,7 @@ impl Title {
             .collect();
         let mut parsed = Self::default();
         let mut key = String::with_capacity(text.len());
+        let mut base = String::with_capacity(text.len());
         let mut rest = text.as_str();
         loop {
             let found = bracketed(rest);
@@ -438,6 +447,10 @@ impl Title {
                 if let Some(part) = part.map(|part| parsed.without_guests(part)) {
                     key.push_str(part);
                     key.push(' ');
+                    if i == 0 {
+                        base.push_str(part);
+                        base.push(' ');
+                    }
                 }
             }
             let Some((_, note, after)) = found else { break };
@@ -451,6 +464,10 @@ impl Title {
         if parsed.key.is_empty() {
             // Nothing but notes: that is the title, then.
             parsed.key = spelling(&text);
+        }
+        parsed.base = spelling(&base);
+        if parsed.base.is_empty() {
+            parsed.base.clone_from(&parsed.key);
         }
         parsed
     }
@@ -551,8 +568,48 @@ fn keeps_recording(note: &str) -> bool {
         || (note.split(' ').any(says) && note.split(' ').all(|word| says(word) || beside(word)))
 }
 
+/// What an album's name is compared as, whatever its edition. Albums come in
+/// more editions than songs: "Expanded Edition", "Super Deluxe".
+pub(crate) fn album_key(name: &str) -> String {
+    let says = |word: &&str| {
+        matches!(
+            *word,
+            "expanded" | "special" | "limited" | "super" | "collectors"
+        )
+    };
+    let beside = |word: &&str| matches!(*word, "edition" | "version" | "tracks");
+    let is_edition = |note: &str| {
+        let spelled = spelling(note);
+        let rest: Vec<&str> = spelled
+            .split(' ')
+            .filter(|word| !says(word) && !beside(word))
+            .collect();
+        if rest.is_empty() {
+            spelled.split(' ').any(|word| says(&word))
+        } else {
+            keeps_recording(&rest.join(" "))
+        }
+    };
+    let mut kept = String::with_capacity(name.len());
+    let mut rest = name;
+    while let Some((before, note, after)) = bracketed(rest) {
+        kept.push_str(before);
+        if !is_edition(note) {
+            kept.push_str(&rest[before.len()..rest.len() - after.len()]);
+        }
+        rest = after;
+    }
+    kept.push_str(rest);
+    let title = match kept.rsplit_once(" - ") {
+        Some((title, note)) if is_edition(note) => title,
+        _ => &kept,
+    };
+    // A name that is nothing but a note stays what it is.
+    Title::of(if title.trim().is_empty() { name } else { title }).key
+}
+
 /// Titles (by their [`spelling`]) an artist uses again and again.
-fn is_on_many_albums(title: &str) -> bool {
+pub(crate) fn is_on_many_albums(title: &str) -> bool {
     matches!(
         title,
         "intro" | "introduction" | "outro" | "interlude" | "skit" | "prelude" | "untitled"
@@ -859,6 +916,47 @@ mod tests {
             "Blank feat. Sample Trio (Dummy Remix) [Remastered]",
             "Blank (feat. Sample Trio) - Dummy Remix"
         ));
+    }
+
+    #[test]
+    fn editions_of_an_album_share_their_key() {
+        for name in [
+            "Lorem (Deluxe Edition)",
+            "Lorem (Expanded Edition)",
+            "Lorem [Special Edition]",
+            "Lorem (Super Deluxe)",
+            "Lorem (Limited Deluxe Edition) [2011 Remaster]",
+            "Lorem - Collector's Edition",
+            "Lorem (20th Anniversary Edition)",
+            "Lorem (Bonus Tracks Version)",
+        ] {
+            assert_eq!(album_key(name), album_key("Lorem"), "{name}");
+        }
+        for name in [
+            "Lorem (Live)",
+            "Lorem (Acoustic Version)",
+            "Lorem (Someone's Version)",
+            "Lorem (Edition)",
+            "Lorem (Tracks)",
+            "Lorem Limited",
+        ] {
+            assert_ne!(album_key(name), album_key("Lorem"), "{name}");
+        }
+        assert_ne!(album_key("(Deluxe)"), album_key("(Limited)"));
+    }
+
+    #[test]
+    fn versions_of_a_song_share_their_base() {
+        for title in [
+            "Blank Page",
+            "Blank Page - Live at Night",
+            "Blank Page (Someone Remix) [feat. Guest]",
+            "Blank Page feat. Guest - Remastered 2011",
+        ] {
+            assert_eq!(Title::of(title).base, "blank page", "{title}");
+        }
+        assert_eq!(Title::of("(Not) Blank").base, "blank");
+        assert_eq!(Title::of("(Live)").base, "live");
     }
 
     #[test]

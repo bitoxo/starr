@@ -4,6 +4,7 @@ use super::*;
 use crate::members::NewMember;
 use crate::plays::{SOURCE_RECEIVED, SOURCE_SERVER};
 use crate::test_support::{TempDir, t0};
+use crate::tracks::tests::service;
 use starr_core::listening::FORGOTTEN_MIN_RECENT_SONGS;
 
 async fn member(db: &Database, username: &str) -> i64 {
@@ -71,8 +72,15 @@ fn zone(name: &str) -> TimeZone {
     TimeZone::parse(name).unwrap()
 }
 
+const SCOPE: SummaryScope<'static> = SummaryScope {
+    artists: 8,
+    forgotten: 6,
+    missing: 6,
+    track_services: &[],
+};
+
 async fn summary(db: &Database, member: i64, zone: &TimeZone) -> ListeningSummary {
-    db.listening_summary(member, zone, t0(), 8, 6)
+    db.listening_summary(member, zone, t0(), SCOPE)
         .await
         .unwrap()
 }
@@ -385,7 +393,17 @@ async fn artists_are_followed_through_the_members_years() {
             ("The Placeholders", &[0, 0, 0, 120_000][..]),
         ]
     );
-    let one = db.listening_summary(mia, &vienna, t0(), 1, 6).await;
+    let one = db
+        .listening_summary(
+            mia,
+            &vienna,
+            t0(),
+            SummaryScope {
+                artists: 1,
+                ..SCOPE
+            },
+        )
+        .await;
     assert_eq!(one.unwrap().artist_years, told.artist_years[..1]);
     // What a member listens to stays out of logs.
     assert!(!format!("{told:?}").contains("Sample Trio"));
@@ -413,7 +431,7 @@ async fn a_favourite_is_forgotten_after_two_years_without_a_play() {
         }
     }
     let forgotten = async |now| -> Vec<(String, u64, i64)> {
-        db.listening_summary(mia, &zone("Europe/Vienna"), utc(now), 8, 6)
+        db.listening_summary(mia, &zone("Europe/Vienna"), utc(now), SCOPE)
             .await
             .unwrap()
             .forgotten
@@ -512,7 +530,7 @@ async fn on_this_day_goes_by_the_members_date() {
     minute(&db, noah, "2021-01-01T10:00:00Z", a).await;
 
     let days = async |now| {
-        db.listening_summary(mia, &zone("Europe/Vienna"), utc(now), 8, 6)
+        db.listening_summary(mia, &zone("Europe/Vienna"), utc(now), SCOPE)
             .await
             .unwrap()
             .on_this_day
@@ -558,6 +576,251 @@ async fn on_this_day_goes_by_the_members_date() {
     );
     assert_eq!(found("2022-03-01T10:00:00Z").await, [(2020, 1, other)]);
     assert_eq!(found("2022-03-02T10:00:00Z").await, []);
+}
+
+/// A music server whose tracks were listed and matched.
+async fn listed(db: &Database, name: &str) -> i64 {
+    let id = service(db, name).await;
+    db.finish_track_listing(id, t0()).await.unwrap();
+    db.finish_matching(id).await.unwrap();
+    id
+}
+
+async fn sql(db: &Database, sql: &str) {
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_owned()))
+        .execute(db.pool())
+        .await
+        .unwrap();
+}
+
+/// No server has the song.
+async fn not_found(db: &Database, service: i64, song: i64) {
+    sql(
+        db,
+        &format!("INSERT INTO song_track VALUES ({service}, {song}, NULL, NULL)"),
+    )
+    .await;
+}
+
+/// A song of `album`, played four times a day on the first `days` days of
+/// May 2020.
+async fn often(db: &Database, member: i64, artist: &str, album: &str, days: u32) -> i64 {
+    let id = song(
+        db,
+        Song {
+            artist,
+            title: &format!("Song of {album}"),
+            album: Some(album),
+            ..SONG
+        },
+    )
+    .await;
+    for day in 1..=days {
+        for hour in 10..14 {
+            minute(db, member, &format!("2020-05-{day:02}T{hour}:00:00Z"), id).await;
+        }
+    }
+    id
+}
+
+async fn missing(db: &Database, member: i64, services: &[i64]) -> Vec<(String, u64, u64)> {
+    let scope = SummaryScope {
+        track_services: services,
+        ..SCOPE
+    };
+    let vienna = zone("Europe/Vienna");
+    let summary = db.listening_summary(member, &vienna, t0(), scope).await;
+    let missing = summary.unwrap().missing.into_iter();
+    missing
+        .map(|(album, days)| (album.title, album.plays, days))
+        .collect()
+}
+
+#[tokio::test]
+async fn albums_no_server_has_are_missing_once_all_were_looked_at() {
+    let db = Database::open_in_memory().await.unwrap();
+    let mia = member(&db, "mia").await;
+    let noah = member(&db, "noah").await;
+    let lorem = often(&db, mia, "A", "Lorem", 6).await;
+    let ipsum = often(&db, mia, "B", "Ipsum", 5).await;
+    let nothing = Vec::<(String, u64, u64)>::new();
+    let both = vec![("Lorem".to_owned(), 24, 6), ("Ipsum".to_owned(), 20, 5)];
+
+    let one = service(&db, "one").await;
+    assert_eq!(missing(&db, mia, &[]).await, nothing, "no server");
+    assert_eq!(missing(&db, mia, &[one]).await, nothing, "never listed");
+    db.finish_track_listing(one, t0()).await.unwrap();
+    not_found(&db, one, lorem).await;
+    assert_eq!(missing(&db, mia, &[one]).await, nothing, "half matched");
+    not_found(&db, one, ipsum).await;
+    assert_eq!(missing(&db, mia, &[one]).await, both);
+    db.finish_matching(one).await.unwrap();
+
+    // A song heard since is not missing yet, the others still are.
+    often(&db, mia, "C", "Dolor", 9).await;
+    assert_eq!(missing(&db, mia, &[one]).await, both);
+    assert_eq!(missing(&db, noah, &[one]).await, nothing, "not theirs");
+
+    // A second server may have it.
+    let two = service(&db, "two").await;
+    assert_eq!(missing(&db, mia, &[one, two]).await, nothing);
+    db.finish_track_listing(two, t0()).await.unwrap();
+    db.finish_matching(two).await.unwrap();
+    not_found(&db, two, ipsum).await;
+    assert_eq!(missing(&db, mia, &[one, two]).await, both[1..]);
+    sql(
+        &db,
+        &format!(
+            "INSERT INTO track (id, service_instance_id, remote_id, library_id, path, artist,
+                 title, album, compilation)
+             VALUES (1, {two}, 'a', '1', 'a.flac', 'Z', 'Z', 'Z', 0);
+             INSERT INTO song_track VALUES ({two}, {lorem}, 1, 4)"
+        ),
+    )
+    .await;
+    assert_eq!(missing(&db, mia, &[one, two]).await, both[1..]);
+}
+
+#[tokio::test]
+async fn days_are_the_members_and_only_plays_that_count_make_them() {
+    let db = Database::open_in_memory().await.unwrap();
+    let mia = member(&db, "mia").await;
+    let one = listed(&db, "one").await;
+    let id = often(&db, mia, "A", "Lorem", 5).await;
+    not_found(&db, one, id).await;
+    // 00:30 on May 6 in Vienna, still May 5 in UTC; then a skipped one.
+    minute(&db, mia, "2020-05-05T22:30:00Z", id).await;
+    let skipped = Some(5_000);
+    play(
+        &db,
+        mia,
+        "2020-05-20T12:00:00Z",
+        id,
+        SOURCE_SPOTIFY,
+        skipped,
+    )
+    .await;
+    play(
+        &db,
+        mia,
+        "2020-05-21T12:00:00Z",
+        id,
+        SOURCE_SPOTIFY,
+        Some(30_000),
+    )
+    .await;
+    // Days in winter and summer, 23:30 and 00:30 on the local clock.
+    minute(&db, mia, "2020-12-31T22:30:00Z", id).await;
+    minute(&db, mia, "2020-12-31T23:30:00Z", id).await;
+    assert_eq!(
+        missing(&db, mia, &[one]).await,
+        [("Lorem".to_owned(), 24, 9)]
+    );
+}
+
+#[tokio::test]
+async fn what_the_library_or_a_request_settles_is_not_missing() {
+    let db = Database::open_in_memory().await.unwrap();
+    let mia = member(&db, "mia").await;
+    let noah = member(&db, "noah").await;
+    let one = listed(&db, "one").await;
+    let other = service(&db, "other").await;
+    for album in [
+        "Owned",
+        "Gone",
+        "Mine",
+        "Theirs",
+        "Coming",
+        "Asked",
+        "Failed",
+        "Elsewhere",
+    ] {
+        let id = often(&db, mia, album, album, 5).await;
+        not_found(&db, one, id).await;
+    }
+    // Their songs are on another album each. What comes brings them along.
+    for album in ["Mine", "Coming", "Asked"] {
+        let id = song(
+            &db,
+            Song {
+                artist: album,
+                title: &format!("Song of {album}"),
+                album: Some(&format!("{album} Too")),
+                ..SONG
+            },
+        )
+        .await;
+        minute(&db, mia, "2020-06-01T10:00:00Z", id).await;
+        not_found(&db, one, id).await;
+    }
+    sql(
+        &db,
+        &format!(
+            "INSERT INTO track (service_instance_id, remote_id, library_id, path, artist,
+                 album_artist, title, album, compilation, gone_since)
+             VALUES ({one}, 'a', '1', 'a.flac', 'Guest', 'Owned', 'Other', 'Owned', 0, NULL),
+                    ({one}, 'b', '1', 'b.flac', 'Gone', 'Gone', 'Other', 'Gone', 0, '2026');
+             INSERT INTO service_role (category, kind, service_instance_id, created_at, updated_at)
+             VALUES ('music', 'consume', {one}, '2026', '2026'),
+                    ('music', 'consume', {other}, '2026', '2026');
+             INSERT INTO inventory (service_instance_id, natural_key, kind, remote_id, title,
+                 present_since, last_seen, gone_since)
+             VALUES ({other}, 'album:mbrg:1', 'album', '1', 'ELSEWHERE', '2026', '2026', NULL),
+                    ({other}, 'album:mbrg:2', 'album', '2', 'Gone', NULL, '2026', '2026'),
+                    ({one}, 'album:mbrg:3', 'album', '3', 'Failed', '2026', '2026', NULL),
+                    ({one}, 'album:mbrg:4', 'album', '4', 'Theirs', '2026', '2026', NULL),
+                    ({other}, 'album:mbrg:4', 'album', '4', 'Theirs', '2026', '2026', NULL);
+             INSERT INTO catalog_item (id, kind, title, created_at, updated_at)
+             SELECT value, 'artist', 'Artist ' || value, '2026', '2026'
+             FROM json_each('[1, 2, 3, 4, 5]');"
+        ),
+    )
+    .await;
+    // Stored under another artist than the one credited first.
+    for (id, album) in [
+        (1, "Mine"),
+        (2, "Theirs"),
+        (3, "Coming"),
+        (4, "Failed"),
+        (5, "Asked"),
+    ] {
+        sql(
+            &db,
+            &format!(
+                r#"INSERT INTO catalog_item (id, kind, parent_id, title, metadata, metadata_source,
+                       metadata_fetched_at, metadata_expires_at, created_at, updated_at)
+                   VALUES ({id} + 10, 'album', {id}, '{album} (Deluxe Edition)',
+                       '{{"artistCredit": "{album} & Guest"}}', 'musicbrainz',
+                       '2026-01-01', '2026-01-02', '2026', '2026')"#
+            ),
+        )
+        .await;
+    }
+    sql(
+        &db,
+        &format!(
+            "INSERT INTO request (id, member_id, catalog_item_id, category, state, created_at,
+                 updated_at)
+             VALUES (1, {mia}, 1, 'music', 'rejected', '2026', '2026'),
+                    (2, {noah}, 2, 'music', 'pending_approval', '2026', '2026'),
+                    (3, {mia}, 5, 'music', 'pending_approval', '2026', '2026');
+             INSERT INTO request_item (request_id, member_id, catalog_item_id, decision)
+             VALUES (1, {mia}, 11, 'rejected'), (2, {noah}, 12, 'pending_approval'),
+                    (3, {mia}, 15, 'pending_approval');
+             INSERT INTO acquisition (catalog_item_id, category, state, quality_profile_id,
+                 root_folder_path, last_error, created_at, updated_at)
+             VALUES (13, 'music', 'downloading', 1, '/music', NULL, '2026', '2026'),
+                    (14, 'music', 'failed', 1, '/music', 'x', '2026', '2026');"
+        ),
+    )
+    .await;
+    let mut left: Vec<String> = missing(&db, mia, &[one])
+        .await
+        .into_iter()
+        .map(|(title, ..)| title)
+        .collect();
+    left.sort();
+    assert_eq!(left, ["Failed", "Gone", "Mine Too", "Theirs"]);
 }
 
 /// Not a check but a measurement: `cargo test --release -p starr-db

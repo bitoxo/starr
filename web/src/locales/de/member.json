@@ -1280,6 +1280,15 @@
         "leads": "„{{title}}“ von {{artist}} führt mit {{plays}}.",
         "last": "{{plays}}, zuletzt im {{month}}"
       },
+      "missing": {
+        "title": "Fehlt hier",
+        "rule": "Alben, die du oft gehört hast und die es hier in der Bibliothek nicht gibt.",
+        "leads": "„{{title}}“ von {{artist}} führt mit {{plays}} an {{days}} verschiedenen Tagen.",
+        "heard": "{{plays}}, zuletzt im {{month}}",
+        "open": "Album öffnen",
+        "openLabel": "Album öffnen: „{{title}}“ von {{artist}}",
+        "looking": "Wird gesucht …"
+      },
       "day": {
         "title_one": "Heute vor einem Jahr",
         "title_other": "Heute vor {{count}} Jahren",

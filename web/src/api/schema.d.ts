@@ -1700,7 +1700,8 @@ export interface paths {
     /**
      * What all of the logged-in member's music plays add up to: hours, songs,
      *     artists, the first play, the hours of every year, the artists through the
-     *     years, forgotten favourites, and this day in earlier years.
+     *     years, forgotten favourites, this day in earlier years, and often played
+     *     albums that are not in the library.
      */
     get: operations['get_listening_summary']
     put?: never
@@ -5167,6 +5168,15 @@ export interface components {
        *     in those two years: Starr then hardly knows what was played lately.
        */
       forgotten: components['schemas']['MyForgottenSong'][]
+      /**
+       * @description Albums with at least 20 plays on five different days that are not in
+       *     the library, at most six and two of one artist, the most played
+       *     first. Without those the member requested or that are on their way.
+       *     Empty without music for this member, and until Starr knows the tracks
+       *     of every music server that lists them. Only what Starr has stored is
+       *     looked at.
+       */
+      missingAlbums: components['schemas']['MyMissingAlbum'][]
       /** Format: int64 */
       msHeard: number
       /**
@@ -5198,6 +5208,33 @@ export interface components {
       plays: number
       /** Format: int32 */
       year: number
+    }
+    /**
+     * @description An album that was played often and that no music server of the household
+     *     has.
+     */
+    MyMissingAlbum: {
+      artist: string
+      /**
+       * Format: int64
+       * @description On how many days they were played, by the member's calendar.
+       */
+      days: number
+      /** Format: date-time */
+      lastPlayedAt: string
+      /**
+       * Format: int64
+       * @description Plays of these songs, also where they came from a single.
+       */
+      plays: number
+      /** @description The song of it that was played most, to find the album by. */
+      song: string
+      /**
+       * @description How many different songs of it were heard, without those that are in
+       *     the library.
+       */
+      songs: number
+      title: string
     }
     /** @description The member's import, if there is one. */
     MyPlayImport: {
