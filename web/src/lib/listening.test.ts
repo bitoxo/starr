@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest'
 import type { ListeningSummary, TopPlays } from '@/api/plays'
 
 import {
+  artistsOverTime,
   bestYear,
   chartHours,
   comparableYears,
+  forgotten,
+  fullestDay,
   isThisYear,
   peakHour,
   rankings,
@@ -19,7 +22,17 @@ const year = (value: number, hours: number) => ({
   msHeard: hours * HOUR,
 })
 const summary = (years: ListeningSummary['years']) =>
-  ({ plays: 1, msHeard: 1, songs: 1, artists: 1, firstPlay: null, years }) as ListeningSummary
+  ({
+    plays: 1,
+    msHeard: 1,
+    songs: 1,
+    artists: 1,
+    firstPlay: null,
+    years,
+    artistYears: [],
+    forgotten: [],
+    onThisDay: [],
+  }) as ListeningSummary
 const titles = (...plays: number[]) =>
   plays.map((n, i) => ({ title: `Song ${i}`, artist: 'The Placeholders', plays: n }))
 const top = (over: Partial<TopPlays> = {}): TopPlays => ({
@@ -32,7 +45,56 @@ const top = (over: Partial<TopPlays> = {}): TopPlays => ({
   ...over,
 })
 
+describe('artists over the years', () => {
+  const told = (...artists: [string, ...number[]][]) =>
+    artistsOverTime({
+      ...summary([year(2020, 4), year(2021, 2), year(2022, 1)]),
+      artistYears: artists.map(([name, ...hours]) => ({
+        name,
+        msHeard: hours.map((h) => h * HOUR),
+      })),
+    })
+
+  it('come in the order of their best year, led by the one heard most in it', () => {
+    const chart = told(['A', 1, 0, 9], ['B', 1, 0, 12], ['C', 3, 0, 3], ['D', 5, 0, 0])
+    expect(chart?.years).toEqual([2020, 2021, 2022])
+    expect(chart?.rows.map((row) => [row.name, row.bestYear])).toEqual([
+      ['D', 2020],
+      ['C', 2020],
+      ['B', 2022],
+      ['A', 2022],
+    ])
+    expect([chart?.first.name, chart?.last.name]).toEqual(['D', 'B'])
+  })
+
+  it('leave out who would be next to nothing in every year', () => {
+    const chart = told(['A', 50, 0, 0], ['B', 0, 9, 0], ['C', 0, 0, 2], ['D', 0, 0, 1.9])
+    expect(chart?.rows.map((row) => row.name)).toEqual(['A', 'B', 'C'])
+  })
+
+  it('are left out with two artists, two years or less than an hour', () => {
+    expect(told(['A', 1, 0, 9], ['B', 1, 0, 12])).toBeNull()
+    expect(told(['A', 0.9, 0, 0], ['B', 0, 0, 0.5], ['C', 0, 0, 0.2])).toBeNull()
+    const artistYears = ['A', 'B', 'C'].map((name) => ({ name, msHeard: [HOUR, 0, HOUR] }))
+    const years = [year(2020, 4), year(2021, 0), year(2022, 1)]
+    expect(artistsOverTime({ ...summary(years), artistYears })).toBeNull()
+  })
+})
+
 describe('what the figures are worth showing', () => {
+  it('names forgotten songs from three on', () => {
+    const song = { title: 'S', artist: 'A', plays: 20, lastPlayedAt: '2020-01-01T00:00:00Z' }
+    expect(forgotten({ ...summary([]), forgotten: [song, song] })).toEqual([])
+    expect(forgotten({ ...summary([]), forgotten: [song, song, song] })).toHaveLength(3)
+  })
+
+  it('tells of the day with the most plays, the latest of equals', () => {
+    const day = (value: number, plays: number) =>
+      ({ year: value, plays }) as ListeningSummary['onThisDay'][number]
+    expect(fullestDay([])).toBeUndefined()
+    expect(fullestDay([day(2023, 1), day(2022, 4), day(2020, 4)])?.year).toBe(2022)
+  })
+
   it('compares years only when two have hours, gaps included', () => {
     expect(comparableYears(summary([year(2020, 4)]))).toBeNull()
     expect(comparableYears(summary([year(2020, 4), year(2021, 0)]))).toBeNull()

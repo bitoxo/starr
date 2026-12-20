@@ -13,6 +13,9 @@ const MIN_PLAYS_FOR_WEEK = 50
 /** A ranking of fewer is no ranking. */
 const MIN_RANKED = 3
 
+/** Two years are a before and after, not a way through the years. */
+const MIN_YEARS_TO_FOLLOW = 3
+
 export type Year = ListeningSummary['years'][number]
 
 /** Hours for a chart: whole ones, below ten with one decimal. */
@@ -37,6 +40,11 @@ export function bestYear(years: Year[]): Year | undefined {
 /** The year is not over yet. */
 export function isThisYear(year: number, now: Date = new Date()): boolean {
   return year === now.getFullYear()
+}
+
+/** How many years ago it was, on today's date. */
+export function yearsAgo(year: number, now: Date = new Date()): number {
+  return now.getFullYear() - year
 }
 
 export const KINDS = ['songs', 'albums', 'artists'] as const
@@ -78,4 +86,60 @@ export function step(amount: number, max: number): 0 | 1 | 2 | 3 | 4 {
   const part = max > 0 ? amount / max : 0
   if (part < 0.04) return 0
   return (Math.min(3, Math.floor(part * 4)) + 1) as 1 | 2 | 3 | 4
+}
+
+/** An artist of the chart over the years. */
+export interface ArtistLine {
+  name: string
+  /** Time heard in each year. */
+  ms: number[]
+  /** The most in one year, and which year that was: the earlier one of two equals. */
+  most: number
+  bestYear: number
+}
+
+export interface ArtistsOverTime {
+  years: number[]
+  /** By their best year, the one heard more first when it is the same. */
+  rows: ArtistLine[]
+  /** The artist heard most among those with the earliest best year, and with the latest. */
+  first: ArtistLine
+  last: ArtistLine
+}
+
+/**
+ * The artists heard longest, in the order of their best years, without those who would be next to
+ * nothing in every year beside the others. `null` when there is too little to follow: fewer than
+ * three years with hours, fewer than three artists, or not an hour of anybody in any year.
+ */
+export function artistsOverTime(summary: ListeningSummary): ArtistsOverTime | null {
+  if (summary.years.filter((year) => year.msHeard > 0).length < MIN_YEARS_TO_FOLLOW) return null
+  const years = summary.years.map(({ year }) => year)
+  const most = Math.max(...summary.artistYears.flatMap((artist) => artist.msHeard))
+  const rows = summary.artistYears
+    .map(({ name, msHeard }) => {
+      const best = Math.max(...msHeard)
+      return { name, ms: msHeard, most: best, bestYear: years[msHeard.indexOf(best)] ?? 0 }
+    })
+    .filter((row) => step(row.most, most) > 0)
+    .sort((a, b) => a.bestYear - b.bestYear || b.most - a.most)
+  const first = rows[0]
+  const last = rows.find((row) => row.bestYear === rows.at(-1)?.bestYear)
+  if (!first || !last || rows.length < MIN_RANKED || most < HOUR_MS) return null
+  return { years, rows, first, last }
+}
+
+/** Forgotten favourites when there are at least three, as for every ranking. */
+export function forgotten(summary: ListeningSummary): ListeningSummary['forgotten'] {
+  return summary.forgotten.length < MIN_RANKED ? [] : summary.forgotten
+}
+
+type Day = ListeningSummary['onThisDay'][number]
+
+/** The day with the most plays; the latest of equals, as the days come latest first. */
+export function fullestDay(days: Day[]): Day | undefined {
+  return days.reduce<Day | undefined>(
+    (best, day) => (best && best.plays >= day.plays ? best : day),
+    undefined,
+  )
 }

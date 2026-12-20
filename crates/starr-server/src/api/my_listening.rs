@@ -18,6 +18,12 @@ use crate::auth::MemberSession;
 /// How many songs, albums and artists `GET /me/plays/top` names.
 const TOP: usize = 6;
 
+/// How many artists `GET /me/plays/summary` follows through the years.
+const ARTISTS: usize = 8;
+
+/// How many forgotten favourites it names.
+const FORGOTTEN: usize = 6;
+
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +61,38 @@ pub struct MyListeningYear {
     ms_heard: u64,
 }
 
+/// An artist's time by year.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyArtistYears {
+    name: String,
+    /// Milliseconds heard in each of `years`, in the same order.
+    ms_heard: Vec<u64>,
+}
+
+/// A song that was played often, but not lately.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyForgottenSong {
+    title: String,
+    artist: String,
+    plays: u64,
+    last_played_at: DateTime<Utc>,
+}
+
+/// What was played on today's date in an earlier year.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyDay {
+    year: i32,
+    plays: u64,
+    ms_heard: u64,
+    first_played_at: DateTime<Utc>,
+    last_played_at: DateTime<Utc>,
+    /// The song played most that day.
+    top: MyTopTitle,
+}
+
 /// A member's whole listening history. A play from Spotify counts from 30
 /// seconds heard; a music server decides itself what it reports. Times are
 /// the time heard where the source says it, else the track's length.
@@ -73,6 +111,15 @@ pub struct MyListeningSummary {
     /// Every year from the first with a play to the last, those without one
     /// included.
     years: Vec<MyListeningYear>,
+    /// The artists heard longest, at most eight, the first one most.
+    artist_years: Vec<MyArtistYears>,
+    /// Songs with at least 20 plays and none in the last two years, at most
+    /// six, the most played first. Empty with fewer than 20 different songs
+    /// in those two years: Starr then hardly knows what was played lately.
+    forgotten: Vec<MyForgottenSong>,
+    /// Earlier years with plays on today's date, the latest first. On
+    /// February 29 only leap years.
+    on_this_day: Vec<MyDay>,
 }
 
 /// A song or an album with how often it was played.
@@ -117,25 +164,33 @@ macro_rules! nameless_debug {
         }
     )+};
 }
-nameless_debug!(MyFirstPlay, MyTopTitle, MyTopArtist);
+nameless_debug!(
+    MyFirstPlay,
+    MyTopTitle,
+    MyTopArtist,
+    MyArtistYears,
+    MyForgottenSong
+);
 
 fn time_zone(name: &str) -> Result<TimeZone, ApiError> {
     TimeZone::parse(name).ok_or(ApiError::Validation("validation.time_zone"))
 }
 
+fn title(favourite: Favourite) -> MyTopTitle {
+    MyTopTitle {
+        title: favourite.name,
+        artist: favourite.artist,
+        plays: favourite.heard.plays,
+    }
+}
+
 fn titles(favourites: Vec<Favourite>) -> Vec<MyTopTitle> {
-    favourites
-        .into_iter()
-        .map(|favourite| MyTopTitle {
-            title: favourite.name,
-            artist: favourite.artist,
-            plays: favourite.heard.plays,
-        })
-        .collect()
+    favourites.into_iter().map(title).collect()
 }
 
 /// What all of the logged-in member's music plays add up to: hours, songs,
-/// artists, the first play, and the hours of every year.
+/// artists, the first play, the hours of every year, the artists through the
+/// years, forgotten favourites, and this day in earlier years.
 #[utoipa::path(get, path = "/api/v1/me/plays/summary", tag = "me", params(SummaryParams),
     responses(
         (status = 200, body = MyListeningSummary),
@@ -151,7 +206,13 @@ pub async fn get_listening_summary(
     let zone = time_zone(&params.time_zone)?;
     let summary = state
         .db
-        .listening_summary(session.subject.id, &zone)
+        .listening_summary(
+            session.subject.id,
+            &zone,
+            state.clock.now(),
+            ARTISTS,
+            FORGOTTEN,
+        )
         .await?;
     Ok(Json(MyListeningSummary {
         plays: summary.heard.plays,
@@ -170,6 +231,38 @@ pub async fn get_listening_summary(
                 year,
                 plays: heard.plays,
                 ms_heard: heard.milliseconds,
+            })
+            .collect(),
+        artist_years: summary
+            .artist_years
+            .into_iter()
+            .map(|artist| MyArtistYears {
+                name: artist.name,
+                ms_heard: artist.milliseconds,
+            })
+            .collect(),
+        forgotten: summary
+            .forgotten
+            .into_iter()
+            .filter_map(|song| {
+                Some(MyForgottenSong {
+                    last_played_at: DateTime::from_timestamp(song.last_played_at, 0)?,
+                    title: song.name,
+                    artist: song.artist,
+                    plays: song.heard.plays,
+                })
+            })
+            .collect(),
+        on_this_day: summary
+            .on_this_day
+            .into_iter()
+            .map(|day| MyDay {
+                year: day.year,
+                plays: day.heard.plays,
+                ms_heard: day.heard.milliseconds,
+                first_played_at: day.first_played_at,
+                last_played_at: day.last_played_at,
+                top: title(day.top),
             })
             .collect(),
     }))

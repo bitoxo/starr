@@ -1699,7 +1699,8 @@ export interface paths {
     }
     /**
      * What all of the logged-in member's music plays add up to: hours, songs,
-     *     artists, the first play, and the hours of every year.
+     *     artists, the first play, the hours of every year, the artists through the
+     *     years, forgotten favourites, and this day in earlier years.
      */
     get: operations['get_listening_summary']
     put?: never
@@ -5112,11 +5113,41 @@ export interface components {
      * @enum {string}
      */
     MusicBrainzMatchDto: 'found' | 'notFound' | 'unknown'
+    /** @description An artist's time by year. */
+    MyArtistYears: {
+      /** @description Milliseconds heard in each of `years`, in the same order. */
+      msHeard: number[]
+      name: string
+    }
+    /** @description What was played on today's date in an earlier year. */
+    MyDay: {
+      /** Format: date-time */
+      firstPlayedAt: string
+      /** Format: date-time */
+      lastPlayedAt: string
+      /** Format: int64 */
+      msHeard: number
+      /** Format: int64 */
+      plays: number
+      /** @description The song played most that day. */
+      top: components['schemas']['MyTopTitle']
+      /** Format: int32 */
+      year: number
+    }
     /** @description The oldest play that counts. */
     MyFirstPlay: {
       artist: string
       /** Format: date-time */
       playedAt: string
+      title: string
+    }
+    /** @description A song that was played often, but not lately. */
+    MyForgottenSong: {
+      artist: string
+      /** Format: date-time */
+      lastPlayedAt: string
+      /** Format: int64 */
+      plays: number
       title: string
     }
     /**
@@ -5125,11 +5156,24 @@ export interface components {
      *     the time heard where the source says it, else the track's length.
      */
     MyListeningSummary: {
+      /** @description The artists heard longest, at most eight, the first one most. */
+      artistYears: components['schemas']['MyArtistYears'][]
       /** Format: int64 */
       artists: number
       firstPlay?: components['schemas']['MyFirstPlay'] | null
+      /**
+       * @description Songs with at least 20 plays and none in the last two years, at most
+       *     six, the most played first. Empty with fewer than 20 different songs
+       *     in those two years: Starr then hardly knows what was played lately.
+       */
+      forgotten: components['schemas']['MyForgottenSong'][]
       /** Format: int64 */
       msHeard: number
+      /**
+       * @description Earlier years with plays on today's date, the latest first. On
+       *     February 29 only leap years.
+       */
+      onThisDay: components['schemas']['MyDay'][]
       /**
        * Format: int64
        * @description Plays that count: at most `plays` of `GET /api/v1/me/plays`.
