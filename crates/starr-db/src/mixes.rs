@@ -28,6 +28,10 @@ const HELD_FOR: TimeDelta = TimeDelta::minutes(10);
 /// the next one.
 const EDITION_RETENTION: TimeDelta = TimeDelta::days(8);
 
+/// [`MixTarget::trouble`] of a playlist that waits because writes to its
+/// service are paused.
+pub const PAUSED: &str = "paused";
+
 /// A member's choice to have mixes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MixSetting {
@@ -250,12 +254,27 @@ macro_rules! target_columns {
     };
 }
 
+/// Whether a target is to be looked at now (`?1`): its time has come, or it
+/// waited for a pause that is over, however that ended.
+macro_rules! due {
+    () => {
+        "(busy_until IS NULL OR busy_until <= ?1)
+         AND (check_after <= ?1 OR (trouble = 'paused' AND EXISTS (
+             SELECT 1 FROM service_instance s
+             WHERE s.id = mix_target.service_instance_id AND s.writes_paused_at IS NULL)))"
+    };
+}
+
 /// The target looked at longest ago that is due, on none of some services.
+/// It no longer waits for the end of a pause then, nor for the time set with
+/// it: an interrupted run leaves it due.
 const CLAIM: &str = concat!(
-    "UPDATE mix_target SET busy_until = ?2 WHERE id = (
+    "UPDATE mix_target SET busy_until = ?2, trouble = nullif(trouble, 'paused'),
+         check_after = min(check_after, ?1) WHERE id = (
          SELECT id FROM mix_target
-         WHERE check_after <= ?1 AND (busy_until IS NULL OR busy_until <= ?1)
-             AND service_instance_id NOT IN (SELECT value FROM json_each(?3))
+         WHERE ",
+    due!(),
+    " AND service_instance_id NOT IN (SELECT value FROM json_each(?3))
          ORDER BY check_after, id LIMIT 1)
      RETURNING ",
     target_columns!()
@@ -963,14 +982,34 @@ impl Database {
 
     /// Whether a playlist is to be written, checked or removed.
     pub async fn has_due_playlists(&self, now: DateTime<Utc>) -> Result<bool, DbError> {
-        let (found,): (bool,) = sqlx::query_as(
-            "SELECT EXISTS (SELECT 1 FROM mix_target WHERE check_after <= ?1
-                 AND (busy_until IS NULL OR busy_until <= ?1))",
-        )
+        let (found,): (bool,) = sqlx::query_as(concat!(
+            "SELECT EXISTS (SELECT 1 FROM mix_target WHERE ",
+            due!(),
+            ")"
+        ))
         .bind(ts(now))
         .fetch_one(&self.pool)
         .await?;
         Ok(found)
+    }
+
+    /// How many playlists on a service are to be made, renewed or removed,
+    /// but for new ones of suspended members; `None` if nobody has mixes
+    /// there.
+    pub async fn playlists_to_write(&self, service_id: i64) -> Result<Option<u32>, DbError> {
+        let (kept, open): (i64, i64) = sqlx::query_as(
+            "SELECT count(*), count(*) FILTER (WHERE iif(edition_id IS NULL,
+                 playlist_id IS NOT NULL OR pending IS NOT NULL,
+                 (pending IS NOT NULL OR written_edition_id IS NOT edition_id)
+                     AND EXISTS (SELECT 1 FROM member m
+                         WHERE m.id = mix_target.member_id AND m.status = 'active')))
+             FROM mix_target
+             WHERE service_instance_id = ? AND state = 'kept' AND released_at IS NULL",
+        )
+        .bind(service_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok((kept > 0).then(|| u32::try_from(open).unwrap_or(u32::MAX)))
     }
 
     /// Take the next target that is due, on none of the services `except`.
@@ -1136,14 +1175,14 @@ impl Database {
         now: DateTime<Utc>,
         next: DateTime<Utc>,
     ) -> Result<u64, DbError> {
-        let postponed = sqlx::query(
-            "UPDATE mix_target SET trouble = ?2, check_after = ?4
-             WHERE service_instance_id = ?1 AND check_after <= ?3
-                 AND (busy_until IS NULL OR busy_until <= ?3)",
-        )
+        let postponed = sqlx::query(concat!(
+            "UPDATE mix_target SET trouble = ?3, check_after = ?4
+             WHERE service_instance_id = ?2 AND ",
+            due!()
+        ))
+        .bind(ts(now))
         .bind(service_id)
         .bind(code)
-        .bind(ts(now))
         .bind(ts(next))
         .execute(&self.pool)
         .await?;

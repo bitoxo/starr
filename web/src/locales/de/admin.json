@@ -1290,7 +1290,7 @@
       "failed": "Kopieren fehlgeschlagen. Die ID lautet {{id}}."
     },
     "title": "Konten",
-    "description": "Wer welches Konto auf deinen Medienservern bekommt und was Starr dort tut. Jeder Server startet im Modus „Nur Plan“: Starr schreibt nichts, bis du mit dem Plan vor Augen live gehst.",
+    "description": "Wer welches Konto auf deinen Medienservern bekommt und was Starr dort tut. Jeder Server startet im Modus „Nur Plan“: Starr ändert kein Konto, bis du mit dem Plan vor Augen live gehst.",
     "servers": "Medienserver",
     "scan": "Jetzt neu einlesen",
     "scanQueued": "Deine Medienserver werden eingelesen\u00a0…",
@@ -1489,6 +1489,8 @@
       },
       "next": {
         "planOnly": "Nichts wird in {{name}} geschrieben. Geh live, sobald der Plan unten so ist, wie du ihn willst.",
+        "planOnlyPlaylists": "Kein Konto wird in {{name}} geändert; nur die Playlists der Mixe werden dort geschrieben. Geh live, sobald der Plan unten so ist, wie du ihn willst.",
+        "planOnlyPlaylistsPaused": "Nichts wird in {{name}} geschrieben, und auch keine Playlist wird dort gelöscht. Um live zu gehen, setze zuerst die Playlists fort.",
         "paused": "Pausiert: Pläne werden weiter aktualisiert, in {{name}} wird nichts geschrieben, bis du fortsetzt.",
         "incomplete": "Das letzte Einlesen von {{name}} war unvollständig: Nichts wird geschrieben, bis ein Einlesen vollständig ist.",
         "noRecentRun": "Wartet auf dich: kein vollständiger Live-Lauf in der letzten Stunde. Starr macht Änderungen, die inzwischen in {{name}} gemacht wurden, nicht ungefragt rückgängig.",
@@ -1568,7 +1570,7 @@
     "sectionHint": {
       "decide": "Anfragen, die auf deine Freigabe warten",
       "fix": "Etwas ist fehlgeschlagen und braucht deine Hilfe",
-      "paused": "Schreibzugriffe sind pausiert, deshalb warten Anfragen und Kontoänderungen",
+      "paused": "Schreibzugriffe sind pausiert, deshalb warten Anfragen, Kontoänderungen oder Playlists",
       "setup": "Richte Starr fertig ein"
     },
     "sectionCount_one": "{{count}} Eintrag",
@@ -1709,6 +1711,8 @@
     "writes": {
       "sourceTitle": "Schreibzugriffe bei {{service}} pausiert",
       "accountsTitle": "Schreibzugriffe auf Konten bei {{service}} pausiert",
+      "playlistsTitle": "Playlists der Mixe bei {{service}} pausiert",
+      "playlistsWait": "Bis du fortsetzt, wird dort keine Playlist geschrieben oder gelöscht.",
       "heldIntro_one": "{{count}} freigegebene Anfrage wartet, bis du fortsetzt:",
       "heldIntro_other": "{{count}} freigegebene Anfragen warten, bis du fortsetzt:",
       "stopsIntro_one": "{{count}} Stopp (Überwachung ausschalten) wartet ebenfalls.",
@@ -1720,6 +1724,7 @@
       "waitsFor": "Fortsetzen wartet auf die Zwei-Faktor-Authentifizierung von {{names}}.",
       "resume": "Bei {{service}} fortsetzen",
       "resumeAccounts": "Konten bei {{service}} fortsetzen",
+      "resumePlaylists": "Playlists bei {{service}} fortsetzen",
       "resumed": "Schreibzugriffe bei {{service}} fortgesetzt. Angehaltene Anfragen gehen jetzt raus.",
       "resumedAccounts": "Schreibzugriffe auf Konten bei {{service}} fortgesetzt.",
       "openAdmins": "Admins öffnen",
@@ -1765,6 +1770,16 @@
     },
     "readOnly": "Nur lesend",
     "label": "Schreibzugriffe bei {{name}}",
+    "playlists": {
+      "title": "Playlists der Mixe",
+      "label": "Playlists der Mixe bei {{name}}",
+      "waiting_one": "{{count}} Playlist wartet",
+      "waiting_other": "{{count}} Playlists warten",
+      "pause": "Playlists pausieren",
+      "resume": "Playlists fortsetzen",
+      "pausedToast": "Playlists der Mixe bei {{name}} pausiert. Bis du fortsetzt, wird keine geschrieben oder gelöscht.",
+      "resumedToast": "Playlists der Mixe bei {{name}} fortgesetzt. Was gewartet hat, wird in Kürze geschrieben."
+    },
     "pausedBy": "Pausiert von {{name}} {{when}}",
     "pausedAuto": "Automatisch pausiert {{when}}: Ein Admin ohne Zwei-Faktor-Authentifizierung kam hinzu oder hat sie ausgeschaltet",
     "openPlan": "Plan öffnen",

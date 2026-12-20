@@ -330,7 +330,7 @@ function WritesBody({ writes }: { writes: PausedWrites }) {
   const services = useServices()
   const service = services.data?.find((s) => s.id === writes.serviceId)
   // The Inbox polls; when the item changes (more held, paused by Starr), so did the service.
-  const changed = `${writes.pausedAt}:${writes.automatic}:${held?.total}:${held?.stopTotal}`
+  const changed = `${writes.pausedAt}:${writes.automatic}:${held?.total}:${held?.stopTotal}:${writes.playlists}`
   const { refetch } = services
   useEffect(() => {
     void refetch()
@@ -346,7 +346,7 @@ function WritesBody({ writes }: { writes: PausedWrites }) {
             : held && held.stopTotal > 0
               ? t('inbox.writes.stopsIntro', { count: held.stopTotal })
               : t('inbox.writes.nothingHeld')
-          : t('inbox.writes.accountsWait')}
+          : t(`inbox.writes.${writes.kind}Wait`)}
       </p>
       {held && held.total > 0 && (
         <ul className="grid gap-1 text-text">
@@ -1028,6 +1028,7 @@ function ResumeActions({
     )
   }
 
+  const playlists = writes.kind === 'playlists'
   const resume = () => {
     setError(null)
     setPaused.mutate(
@@ -1036,7 +1037,11 @@ function ResumeActions({
         onSuccess: () => {
           setConfirming(false)
           onResolved(item.id)
-          toast(t('inbox.writes.resumed', { service: writes.serviceName }))
+          toast(
+            playlists
+              ? t('writes.playlists.resumedToast', { name: writes.serviceName })
+              : t('inbox.writes.resumed', { service: writes.serviceName }),
+          )
         },
         onError: (e) => {
           setConfirming(false)
@@ -1057,7 +1062,9 @@ function ResumeActions({
           onClick={() => (sendsSomething ? setConfirming(true) : resume())}
         >
           <PlayIcon aria-hidden />
-          {t('inbox.writes.resume', { service: writes.serviceName })}
+          {t(playlists ? 'inbox.writes.resumePlaylists' : 'inbox.writes.resume', {
+            service: writes.serviceName,
+          })}
         </Button>
         {openLink}
       </Actions>

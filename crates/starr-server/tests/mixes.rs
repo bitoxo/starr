@@ -445,3 +445,123 @@ async fn on_without_an_account_says_so() {
         (&json!(true), &json!("noAccount"))
     );
 }
+
+/// What the admin pages say about the playlists there.
+async fn admin_sees(w: &World) -> (Value, Vec<Value>) {
+    let path = format!("/api/v1/services/{}", w.service);
+    let service = get(&path).cookie(&w.admin).send(&w.app).await;
+    assert_eq!(service.status, StatusCode::OK, "{}", service.raw);
+    let inbox = get("/api/v1/admin/attention").cookie(&w.admin);
+    let inbox = inbox.send(&w.app).await;
+    assert_eq!(inbox.status, StatusCode::OK, "{}", inbox.raw);
+    for raw in [&service.raw, &inbox.raw] {
+        assert!(!raw.contains("evening") && !raw.contains("Your day"));
+    }
+    let items = inbox.body["items"].as_array().unwrap().iter();
+    let paused = items.filter(|item| item["kind"] == "writes_paused");
+    let paused = paused.map(|item| item["writes"].clone()).collect();
+    (service.body["writes"].clone(), paused)
+}
+
+#[tokio::test]
+async fn an_admin_pauses_and_resumes_playlists_without_touching_account_writes() {
+    let w = world().await;
+    let db = &w.app.state.db;
+    let path = format!("/api/v1/services/{}/writes-paused", w.service);
+    let set = async |cookie: &str, paused: bool| {
+        let req = put(&path, json!({ "paused": paused })).cookie(cookie);
+        req.send(&w.app).await
+    };
+    assert_eq!(set(&w.mia.cookie, true).await.status, StatusCode::FORBIDDEN);
+
+    // Nobody has mixes: nothing to see, until it is paused all the same.
+    assert_eq!(admin_sees(&w).await.0["playlists"], Value::Null);
+    assert_eq!(set(&w.admin, true).await.status, StatusCode::OK);
+    let (writes, inbox) = admin_sees(&w).await;
+    assert_eq!(writes["playlists"], json!({ "paused": true, "waiting": 0 }));
+    assert_eq!(inbox, [] as [Value; 0]);
+    assert_eq!(set(&w.admin, false).await.status, StatusCode::OK);
+    assert_eq!(w.queued("playlists.write").await, 0, "nothing waited");
+
+    w.turn_on(VIENNA).await;
+    w.store("your_day", EVENING).await;
+    let (writes, inbox) = admin_sees(&w).await;
+    assert_eq!(writes["state"], "planOnly");
+    assert_eq!(writes["pausedAt"], Value::Null);
+    assert_eq!(
+        writes["playlists"],
+        json!({ "paused": false, "waiting": 0 })
+    );
+    assert_eq!(inbox, [] as [Value; 0]);
+
+    for _ in 0..2 {
+        let res = set(&w.admin, true).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert_eq!(res.body["writes"]["state"], "planOnly");
+        assert_eq!(res.body["writes"]["pausedBy"], common::ADMIN_USER);
+    }
+    let (writes, inbox) = admin_sees(&w).await;
+    assert_eq!(writes["playlists"], json!({ "paused": true, "waiting": 1 }));
+    assert_eq!(writes["waiting"], Value::Null);
+    assert_eq!(inbox.len(), 1);
+    assert_eq!(inbox[0]["kind"], "playlists");
+    assert_eq!(inbox[0]["playlists"], 1);
+    assert_eq!(inbox[0]["canResume"], true);
+
+    for _ in 0..2 {
+        let res = set(&w.admin, false).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert_eq!(res.body["writes"]["state"], "planOnly");
+        assert_eq!(res.body["writes"]["pausedAt"], Value::Null);
+    }
+    assert_eq!(admin_sees(&w).await.1, [] as [Value; 0]);
+    assert_eq!(w.queued("playlists.write").await, 1);
+    let mode = db.account_writes(w.service).await.unwrap().unwrap().mode();
+    assert_eq!(mode, starr_core::provisioning::WritesMode::PlanOnly);
+
+    let entries = db.recent_audit(50).await.unwrap();
+    let actions = entries.iter().rev().map(|entry| entry.action.as_str());
+    let actions: Vec<&str> = actions.filter(|a| a.contains("writes_")).collect();
+    let (pause, resume) = ("services.writes_paused", "services.writes_resumed");
+    assert_eq!(actions, [pause, resume, pause, resume]);
+}
+
+#[tokio::test]
+async fn once_account_writes_were_live_their_pause_is_the_only_one() {
+    let w = world().await;
+    let db = &w.app.state.db;
+    w.turn_on(VIENNA).await;
+    w.store("your_day", EVENING).await;
+    let path = format!("/api/v1/services/{}/writes-paused", w.service);
+    for paused_at in [None, Some("2026-11-02T00:00:00.000Z")] {
+        sqlx::query(
+            "UPDATE service_instance SET accounts_live_since = '2026-11-01T00:00:00.000Z',
+                 writes_paused_at = ?",
+        )
+        .bind(paused_at)
+        .execute(db.pool())
+        .await
+        .unwrap();
+        for paused in [true, false] {
+            let req = put(&path, json!({ "paused": paused })).cookie(&w.admin);
+            let res = req.send(&w.app).await;
+            assert_eq!(
+                (res.status, res.code()),
+                (StatusCode::CONFLICT, "accounts.already_live")
+            );
+        }
+        let (writes, inbox) = admin_sees(&w).await;
+        let paused = paused_at.is_some();
+        assert_eq!(writes["state"], if paused { "paused" } else { "live" });
+        assert_eq!(
+            writes["playlists"],
+            json!({ "paused": paused, "waiting": u32::from(paused) })
+        );
+        let shown: Vec<_> = inbox
+            .iter()
+            .map(|item| (&item["kind"], &item["playlists"]))
+            .collect();
+        let expected = [(&json!("accounts"), &json!(1))];
+        assert_eq!(shown, expected[..usize::from(paused)]);
+    }
+}

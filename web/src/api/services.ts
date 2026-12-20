@@ -121,7 +121,7 @@ export function useCheckService() {
   })
 }
 
-/** Pause or resume writes to a source; held acquisitions change with it. */
+/** Pause or resume writes to a source, or the playlists of mixes where account writes were never live. */
 export function useSetWritesPaused() {
   const client = useQueryClient()
   return useMutation({

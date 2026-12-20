@@ -33,7 +33,8 @@ type WritesService = Pick<Service, 'id' | 'name' | 'writes'>
  * The writes of one service, the same on every admin page: Plan only · On · Paused · Waits for you
  * (n), who paused them, and the way to change them. Sources are paused and resumed with the switch
  * (resuming names what goes out first); account writes are only ever confirmed with the plan in
- * view, so the control leads to the plan instead. `row` fits a table cell or a role row; `full`
+ * view, so the control leads to the plan instead. Where they were never live, the playlists of mixes
+ * are paused on their own, on a line of their own. `row` fits a table cell or a role row; `full`
  * heads a panel. Pages that bring their own action (the Inbox, the account plan) pass
  * `action={false}`.
  */
@@ -102,7 +103,21 @@ export function WritesControl({
           </Link>
         )}
       </div>
-      {writes.state === 'paused' && writes.pausedAt && (
+      {writes.playlists && writes.state === 'planOnly' && (
+        <div className="flex flex-wrap items-center gap-2">
+          {action && <PlaylistsSwitch service={service} />}
+          <span className="text-sm text-text-2">{t('writes.playlists.title')}</span>
+          <StatusChip tone={WRITES_TONE[writes.playlists.paused ? 'paused' : 'live']}>
+            {t(`writes.state.${writes.playlists.paused ? 'paused' : 'live'}`)}
+          </StatusChip>
+        </div>
+      )}
+      {writes.playlists != null && writes.playlists.waiting > 0 && (
+        <span className="text-xs text-text-2">
+          {t('writes.playlists.waiting', { count: writes.playlists.waiting })}
+        </span>
+      )}
+      {writes.pausedAt && (
         <span
           className="text-xs text-text-3"
           title={`${pausedLine} · ${formatDateTime(writes.pausedAt)}`}
@@ -111,6 +126,38 @@ export function WritesControl({
         </span>
       )}
     </div>
+  )
+}
+
+/** Pauses or resumes the playlists of mixes on a service, and says so. */
+export function usePausePlaylists({ id, name }: Pick<Service, 'id' | 'name'>) {
+  const { t } = useTranslation('admin')
+  const errorMessage = useApiErrorMessage()
+  const setPaused = useSetWritesPaused()
+  return {
+    pending: setPaused.isPending,
+    pause: (paused: boolean) =>
+      setPaused.mutate(
+        { id, paused },
+        {
+          onSuccess: () =>
+            toast(t(`writes.playlists.${paused ? 'pausedToast' : 'resumedToast'}`, { name })),
+          onError: (error) => toast.error(errorMessage(error)),
+        },
+      ),
+  }
+}
+
+function PlaylistsSwitch({ service }: { service: WritesService }) {
+  const { t } = useTranslation('admin')
+  const { pending, pause } = usePausePlaylists(service)
+  return (
+    <Switch
+      checked={!service.writes.playlists?.paused}
+      disabled={pending}
+      aria-label={t('writes.playlists.label', { name: service.name })}
+      onCheckedChange={(on) => pause(!on)}
+    />
   )
 }
 

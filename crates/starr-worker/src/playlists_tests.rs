@@ -652,6 +652,33 @@ async fn turned_off_the_playlist_goes_later_if_the_server_is_down_or_paused() {
     assert_eq!(w.there(), []);
 }
 
+/// However the pause ends, nothing waits for the next look in 30 minutes.
+#[tokio::test]
+async fn held_playlists_are_written_once_the_pause_is_over() {
+    for live in [false, true] {
+        let w = built().await;
+        let since = live.then_some("2026-12-01T00:00:00.000Z");
+        sqlx::query("UPDATE service_instance SET accounts_live_since = ?")
+            .bind(since)
+            .execute(w.db.pool())
+            .await
+            .unwrap();
+        let pause = |by| w.db.set_writes_paused(w.service, by, Utc::now());
+        pause(Some("root")).await.unwrap();
+        let report = w.write().await;
+        assert_eq!(report.counter("playlists_waiting"), Some(1));
+        assert_eq!(report.failed(), 0);
+        assert_eq!(w.db.playlists_to_write(w.service).await.unwrap(), Some(1));
+        assert_eq!((w.writes(), w.there()), (0, vec![]), "live: {live}");
+        pause(None).await.unwrap();
+        assert!(w.db.has_due_playlists(Utc::now()).await.unwrap());
+        w.write().await;
+        assert_eq!(w.there(), mix("abc"), "live: {live}");
+        assert_eq!(w.db.playlists_to_write(w.service).await.unwrap(), Some(0));
+        assert!(!w.db.has_due_playlists(Utc::now()).await.unwrap());
+    }
+}
+
 #[tokio::test]
 async fn nothing_is_written_while_it_may_not_be() {
     for what in ["paused", "suspended", "entitlement", "category", "role"] {
@@ -764,6 +791,36 @@ async fn one_playlist_in_trouble_does_not_stop_the_others() {
     assert_eq!(report.failed(), 1);
     assert_eq!(report.counter("playlists_created"), Some(1));
     assert_eq!(w.there(), mix("abc"));
+}
+
+#[tokio::test]
+async fn a_pause_during_a_run_holds_the_rest_of_it() {
+    let w = built().await;
+    let pick = json!([{ "track": w.row("f").await, "reason": null }]);
+    let built = Built::Edition(NewEdition {
+        seed: 1,
+        engine_version: 1,
+        about: r#"{"your_day":{"weekday":"Fri","part":"evening","plays":7}}"#,
+        tracks: &pick.to_string(),
+        keep_earlier: false,
+    });
+    w.db.store_mix(w.mia, "your_day", &w.account(), built, Utc::now())
+        .await
+        .unwrap();
+    // An admin pauses as soon as the first playlist is there.
+    sqlx::query(
+        "CREATE TRIGGER pause AFTER UPDATE OF written_edition_id ON mix_target
+             WHEN NEW.written_edition_id IS NOT NULL
+         BEGIN UPDATE service_instance SET writes_paused_at = '2026-12-01T00:00:00.000Z'; END",
+    )
+    .execute(w.db.pool())
+    .await
+    .unwrap();
+    let report = w.write().await;
+    assert_eq!(report.counter("playlists_created"), Some(1));
+    assert_eq!(report.counter("playlists_waiting"), Some(1));
+    assert_eq!(w.there(), mix("abc"));
+    assert_eq!(w.db.playlists_to_write(w.service).await.unwrap(), Some(1));
 }
 
 #[tokio::test]
