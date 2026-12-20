@@ -6,9 +6,13 @@
 //! spans with a fixed offset first ([`TimeZone::spans`], two or three a
 //! year), and every query goes through the plays span by span.
 
-use chrono::{DateTime, Utc};
+use std::collections::HashMap;
+
+use chrono::{DateTime, Months, Utc};
 use sqlx::SqliteConnection;
-use starr_core::listening::{DescribedSong, Favourite, Heard, LocalSpan, Tally, TimeZone};
+use starr_core::listening::{
+    DescribedSong, Favourite, Heard, LocalDay, LocalSpan, Tally, TimeZone, reading,
+};
 use starr_core::plays::MIN_HEARD_MS;
 
 use crate::plays::SOURCE_SPOTIFY;
@@ -42,21 +46,47 @@ const HOURS_OF_WEEK: &str = "WITH span AS MATERIALIZED (
          AND played_at >= first AND played_at < until
      GROUP BY hour";
 
-/// One row per stored song. The first of the single artists stands for all:
+/// One row per stored song, whose last play it names. The first of the single artists stands for all:
 /// Spotify names only the main artist, a music server adds the guests.
 const SONGS: &str = "WITH span AS MATERIALIZED (
          SELECT value ->> 2 AS first, value ->> 3 AS until FROM json_each(?4)
      ), heard AS MATERIALIZED (
          SELECT song_id, COUNT(*) AS plays, coalesce(SUM(ms_heard), 0) AS ms,
-             COUNT(*) - COUNT(ms_heard) AS untimed
+             COUNT(*) - COUNT(ms_heard) AS untimed, MAX(played_at) AS last
          FROM span CROSS JOIN play
          WHERE member_id = ?1 AND (source <> ?2 OR ms_heard >= ?3)
              AND played_at >= first AND played_at < until
          GROUP BY song_id
      )
-     SELECT coalesce(artist_names ->> 0, artist), title, album, plays,
-         ms + untimed * coalesce(duration_ms, 0)
+     SELECT song_id, coalesce(artist_names ->> 0, artist), title, album, plays,
+         ms + untimed * coalesce(duration_ms, 0), last
      FROM heard CROSS JOIN song ON song.id = song_id";
+
+/// Milliseconds by year for the songs in ?5, each with the number of its
+/// artist. Goes through all plays once more, but groups only those of a few
+/// artists: grouping every song by year would take longer. Without the type
+/// from `CAST`, `SQLite` would look through all picked songs for every play.
+const ARTIST_YEARS: &str = "WITH span AS MATERIALIZED (
+         SELECT value ->> 0 AS year, value ->> 2 AS first, value ->> 3 AS until
+         FROM json_each(?4)
+     ), picked AS MATERIALIZED (
+         SELECT CAST(value ->> 0 AS INTEGER) AS song, value ->> 1 AS artist
+         FROM json_each(?5)
+     )
+     SELECT artist, year,
+         coalesce(SUM(coalesce(ms_heard, (SELECT duration_ms FROM song WHERE id = song_id))), 0)
+     FROM span CROSS JOIN play CROSS JOIN picked ON picked.song = song_id
+     WHERE member_id = ?1 AND (source <> ?2 OR ms_heard >= ?3)
+         AND played_at >= first AND played_at < until
+     GROUP BY artist, year";
+
+/// Every play of one day, in order.
+const DAY: &str = "SELECT played_at, coalesce(artist_names ->> 0, artist), title,
+         coalesce(ms_heard, duration_ms, 0)
+     FROM play JOIN song ON song.id = song_id
+     WHERE member_id = ?1 AND (source <> ?2 OR ms_heard >= ?3)
+         AND played_at >= ?4 AND played_at < ?5
+     ORDER BY played_at, song_id";
 
 const FIRST_PLAY: &str = "SELECT played_at, artist, title FROM play JOIN song ON song.id = song_id
      WHERE member_id = ?1 AND (source <> ?2 OR ms_heard >= ?3)
@@ -76,6 +106,32 @@ pub struct ListeningSummary {
     pub first_play: Option<FirstPlay>,
     /// Every year from the first with a play to the last, in order.
     pub years: Vec<(i32, Heard)>,
+    /// The artists heard longest, the first one most.
+    pub artist_years: Vec<ArtistYears>,
+    /// Songs played often, but not in the last two years; the most played
+    /// first (see [`Tally::forgotten_songs`]).
+    pub forgotten: Vec<Favourite>,
+    /// Today's date in earlier years with plays on it, the latest first.
+    pub on_this_day: Vec<DayHeard>,
+}
+
+/// An artist's time by year.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ArtistYears {
+    pub name: String,
+    /// As many as [`ListeningSummary::years`], in the same order.
+    pub milliseconds: Vec<u64>,
+}
+
+/// What was heard on one day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DayHeard {
+    pub year: i32,
+    pub heard: Heard,
+    pub first_played_at: DateTime<Utc>,
+    pub last_played_at: DateTime<Utc>,
+    /// The song played most.
+    pub top: Favourite,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -92,6 +148,13 @@ impl std::fmt::Debug for FirstPlay {
     }
 }
 
+/// Names no artist, like [`FirstPlay`].
+impl std::fmt::Debug for ArtistYears {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ArtistYears({:?})", self.milliseconds)
+    }
+}
+
 /// What was played most in a period, and when.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ListeningPeriod {
@@ -103,11 +166,16 @@ pub struct ListeningPeriod {
 }
 
 impl Database {
-    /// All of a member's listening, counted by the years of `zone`.
+    /// All of a member's listening, counted by the years of `zone`, with
+    /// what stands out in it as of `now`: at most `artists` and `forgotten`
+    /// of each.
     pub async fn listening_summary(
         &self,
         member_id: i64,
         zone: &TimeZone,
+        now: DateTime<Utc>,
+        artists: usize,
+        forgotten: usize,
     ) -> Result<ListeningSummary, DbError> {
         // One snapshot for all queries, whatever is imported meanwhile.
         let mut tx = self.pool.begin().await?;
@@ -128,35 +196,71 @@ impl Database {
                 None => years.push((span.year, heard)),
             }
         }
+        // Entries that do not count may be older or newer than those that do.
+        let counted = |(_, heard): &(i32, Heard)| heard.plays > 0;
+        years.truncate(years.iter().rposition(counted).map_or(0, |last| last + 1));
+        years.drain(..years.iter().position(counted).unwrap_or(0));
+
         let first: Option<(i64, String, String)> = sqlx::query_as(FIRST_PLAY)
             .bind(member_id)
             .bind(SOURCE_SPOTIFY)
             .bind(MIN_HEARD_MS)
             .fetch_optional(&mut *tx)
             .await?;
-        let tally = tally(&mut tx, member_id, &spans).await?;
+        let songs: Vec<SongRow> = in_spans(&mut tx, SONGS, member_id, &spans, None).await?;
+        let two_years_ago = now
+            .checked_sub_months(Months::new(24))
+            .map_or(i64::MIN, |then| then.timestamp());
+        let (mut summary, picked) = off_thread(move || {
+            let tally = tally(&songs);
+            let longest = tally.longest_artists(artists);
+            let summary = ListeningSummary {
+                songs: count(tally.song_count()),
+                artists: count(tally.artist_count()),
+                forgotten: tally.forgotten_songs(two_years_ago, forgotten),
+                artist_years: longest
+                    .iter()
+                    .map(|artist| ArtistYears {
+                        name: artist.name.clone(),
+                        milliseconds: vec![0; years.len()],
+                    })
+                    .collect(),
+                years,
+                ..ListeningSummary::default()
+            };
+            (summary, songs_of(&longest, &songs))
+        })
+        .await?;
+
+        let rows: Vec<(i64, i32, i64)> =
+            in_spans(&mut tx, ARTIST_YEARS, member_id, &spans, Some(&picked)).await?;
+        for (artist, year, milliseconds) in rows {
+            let column = summary.years.iter().position(|(y, _)| *y == year);
+            if let Some(cell) = usize::try_from(artist)
+                .ok()
+                .and_then(|artist| summary.artist_years.get_mut(artist))
+                .zip(column)
+                .and_then(|(artist, column)| artist.milliseconds.get_mut(column))
+            {
+                *cell = u64::try_from(milliseconds).unwrap_or_default();
+            }
+        }
+        if let Some((first_year, _)) = summary.years.first() {
+            for day in zone.this_day_before(now.timestamp(), *first_year) {
+                summary
+                    .on_this_day
+                    .extend(day_heard(&mut tx, member_id, day).await?);
+            }
+        }
         tx.commit().await?;
 
-        // Entries that do not count may be older or newer than those that do.
-        let counted = |(_, heard): &(i32, Heard)| heard.plays > 0;
-        years.truncate(years.iter().rposition(counted).map_or(0, |last| last + 1));
-        years.drain(..years.iter().position(counted).unwrap_or(0));
-        let mut summary = ListeningSummary {
-            songs: count(tally.song_count()),
-            artists: count(tally.artist_count()),
-            years,
-            ..ListeningSummary::default()
-        };
         for (_, heard) in &summary.years {
             summary.heard.add(*heard);
         }
         summary.first_play = first
             .map(|(at, artist, title)| {
-                let played_at = DateTime::from_timestamp(at, 0).ok_or_else(|| {
-                    DbError::InvalidData("a play has an impossible time".to_owned())
-                })?;
                 Ok::<_, DbError>(FirstPlay {
-                    played_at,
+                    played_at: time(at)?,
                     artist,
                     title,
                 })
@@ -178,16 +282,20 @@ impl Database {
         let mut spans = spans(&mut tx, member_id, zone).await?;
         spans.retain(|span| year.is_none_or(|year| span.year == year));
         let rows: Vec<(i64, i64, i64)> =
-            in_spans(&mut tx, HOURS_OF_WEEK, member_id, &spans).await?;
-        let tally = tally(&mut tx, member_id, &spans).await?;
+            in_spans(&mut tx, HOURS_OF_WEEK, member_id, &spans, None).await?;
+        let songs: Vec<SongRow> = in_spans(&mut tx, SONGS, member_id, &spans, None).await?;
         tx.commit().await?;
 
-        let mut period = ListeningPeriod {
-            songs: tally.top_songs(limit),
-            albums: tally.top_albums(limit),
-            artists: tally.top_artists(limit),
-            ..ListeningPeriod::default()
-        };
+        let mut period = off_thread(move || {
+            let tally = tally(&songs);
+            ListeningPeriod {
+                songs: tally.top_songs(limit),
+                albums: tally.top_albums(limit),
+                artists: tally.top_artists(limit),
+                ..ListeningPeriod::default()
+            }
+        })
+        .await?;
         for (hour, plays, milliseconds) in rows {
             if let Some(cell) = usize::try_from(hour)
                 .ok()
@@ -211,6 +319,11 @@ fn count(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
 }
 
+fn time(unix: i64) -> Result<DateTime<Utc>, DbError> {
+    DateTime::from_timestamp(unix, 0)
+        .ok_or_else(|| DbError::InvalidData("a play has an impossible time".to_owned()))
+}
+
 /// The spans from the member's first play to the last; none without plays.
 async fn spans(
     conn: &mut SqliteConnection,
@@ -226,12 +339,14 @@ async fn spans(
         .map_or_else(Vec::new, |(first, last)| zone.spans(first, last)))
 }
 
-/// Runs [`HOURS_OF_WEEK`] or [`SONGS`].
+/// Runs [`HOURS_OF_WEEK`], [`SONGS`] or, with what it picks,
+/// [`ARTIST_YEARS`].
 async fn in_spans<R>(
     conn: &mut SqliteConnection,
     sql: &'static str,
     member_id: i64,
     spans: &[LocalSpan],
+    picked: Option<&[(i64, usize)]>,
 ) -> Result<Vec<R>, DbError>
 where
     R: for<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> + Send + Unpin,
@@ -240,37 +355,96 @@ where
         .iter()
         .map(|span| (span.year, span.offset_seconds, span.from, span.until))
         .collect();
-    Ok(sqlx::query_as(sql)
+    let mut query = sqlx::query_as(sql)
         .bind(member_id)
         .bind(SOURCE_SPOTIFY)
         .bind(MIN_HEARD_MS)
-        .bind(serde_json::to_string(&spans)?)
-        .fetch_all(conn)
-        .await?)
+        .bind(serde_json::to_string(&spans)?);
+    if let Some(picked) = picked {
+        query = query.bind(serde_json::to_string(picked)?);
+    }
+    Ok(query.fetch_all(conn).await?)
 }
 
-async fn tally(
+/// A row of [`SONGS`].
+type SongRow = (i64, String, String, Option<String>, i64, i64, i64);
+
+fn tally(songs: &[SongRow]) -> Tally {
+    let mut tally = Tally::default();
+    for (_, artist, title, album, plays, milliseconds, last) in songs {
+        tally.add(DescribedSong {
+            artist,
+            title,
+            album: album.as_deref(),
+            heard: heard(*plays, *milliseconds),
+            last_played_at: *last,
+        });
+    }
+    tally
+}
+
+/// The stored songs of these artists, each with the place of its artist in
+/// the list.
+fn songs_of(artists: &[Favourite], songs: &[SongRow]) -> Vec<(i64, usize)> {
+    let places: HashMap<String, usize> = artists
+        .iter()
+        .enumerate()
+        .map(|(place, artist)| (reading(&artist.name), place))
+        .collect();
+    songs
+        .iter()
+        .filter_map(|song| Some((song.0, *places.get(&reading(&song.1))?)))
+        .collect()
+}
+
+/// Tens of thousands of songs take a while to add up.
+async fn off_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, DbError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|_| DbError::InvalidData("adding up plays failed".to_owned()))
+}
+
+/// `None` for a day without plays.
+async fn day_heard(
     conn: &mut SqliteConnection,
     member_id: i64,
-    spans: &[LocalSpan],
-) -> Result<Tally, DbError> {
-    type Row = (String, String, Option<String>, i64, i64);
-    let rows: Vec<Row> = in_spans(conn, SONGS, member_id, spans).await?;
-    // Tens of thousands of songs take a while to add up.
-    tokio::task::spawn_blocking(move || {
-        let mut tally = Tally::default();
-        for (artist, title, album, plays, milliseconds) in &rows {
-            tally.add(DescribedSong {
-                artist,
-                title,
-                album: album.as_deref(),
-                heard: heard(*plays, *milliseconds),
-            });
-        }
-        tally
-    })
-    .await
-    .map_err(|_| DbError::InvalidData("adding up plays failed".to_owned()))
+    day: LocalDay,
+) -> Result<Option<DayHeard>, DbError> {
+    let plays: Vec<(i64, String, String, i64)> = sqlx::query_as(DAY)
+        .bind(member_id)
+        .bind(SOURCE_SPOTIFY)
+        .bind(MIN_HEARD_MS)
+        .bind(day.from)
+        .bind(day.until)
+        .fetch_all(conn)
+        .await?;
+    let mut tally = Tally::default();
+    let mut total = Heard::default();
+    for (at, artist, title, milliseconds) in &plays {
+        let heard = heard(1, *milliseconds);
+        total.add(heard);
+        tally.add(DescribedSong {
+            artist,
+            title,
+            album: None,
+            heard,
+            last_played_at: *at,
+        });
+    }
+    let (Some(first), Some(last), Some(top)) =
+        (plays.first(), plays.last(), tally.top_songs(1).pop())
+    else {
+        return Ok(None);
+    };
+    Ok(Some(DayHeard {
+        year: day.year,
+        heard: total,
+        first_played_at: time(first.0)?,
+        last_played_at: time(last.0)?,
+        top,
+    }))
 }
 
 #[cfg(test)]

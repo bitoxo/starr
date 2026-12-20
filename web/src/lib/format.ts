@@ -119,6 +119,11 @@ export function formatDayMonth(iso: string): string {
   return dateFormat({ month: 'short', day: 'numeric' }).format(new Date(iso))
 }
 
+/** "March 2021" (de: "März 2021"): the local month of an instant. */
+export function formatMonth(iso: string): string {
+  return dateFormat({ month: 'long', year: 'numeric' }).format(new Date(iso))
+}
+
 /** "21:14" or "9:14 PM", in the user's hour cycle. */
 export function formatTime(iso: string): string {
   return dateFormat({ hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }).format(
@@ -184,6 +189,15 @@ export function formatOrList(items: string[]): string {
     'list',
     { type: 'disjunction' },
     (lang) => new Intl.ListFormat(lang, { type: 'disjunction' }),
+  ).format(items)
+}
+
+/** Things that all apply as one phrase: "Movies, Series and Music". */
+export function formatAndList(items: string[]): string {
+  return cached(
+    'list',
+    { type: 'conjunction' },
+    (lang) => new Intl.ListFormat(lang, { type: 'conjunction' }),
   ).format(items)
 }
 

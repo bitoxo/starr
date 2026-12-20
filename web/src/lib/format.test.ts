@@ -9,6 +9,7 @@ import {
   formatDay,
   formatDayMonth,
   formatDayOfWeek,
+  formatMonth,
   formatElapsed,
   formatHour,
   formatLanguage,
@@ -207,6 +208,10 @@ describe('figures of listening', () => {
     await loadLanguage('de')
     await i18n.changeLanguage('de')
     expect([0, 9, 21].map(formatHour)).toEqual(['0 Uhr', '9 Uhr', '21 Uhr'])
+  })
+
+  it('names the local month of an instant', () => {
+    expect(formatMonth('2021-03-15T12:00:00Z')).toBe('March 2021')
   })
 
   it('writes days of the week from Monday on, and small shares with a decimal', () => {

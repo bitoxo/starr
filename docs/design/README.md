@@ -146,7 +146,7 @@ Covers keep their category formats. These shapes never take a category color.
 
 ### Wizard
 
-`Wizard` (`web/src/components/Wizard.tsx`) guides through a task with an order, where a step needs explaining or happens somewhere else: an import, later connecting a service. A form with a few independent fields stays an ordinary dialog or page.
+`Wizard` (`web/src/components/Wizard.tsx`) guides through a task with an order, where a step needs explaining or happens somewhere else: an import, or adding a service (`AddServiceWizard`; editing one stays a form). A form with a few independent fields stays an ordinary dialog or page.
 
 - **Two to five steps**, each with a one-word label that is always visible, also at 320 px. Bars and labels on top; finished steps have a tick (skipped ones don't), the current one is bold and `aria-current="step"`. The list only shows where one is, it is not a tab list.
 - **One thing per step:** a heading that says what to do, at most a few short sentences, then the buttons. An outcome (found, refused, failed) is a step's content under its own heading, not a toast.
@@ -162,6 +162,7 @@ For a member's own figures ("Your listening"), in plain HTML, without a chart li
 
 - **One scale for amounts**, `data-1` to `data-4`, on `night-0` and `night-1`. Plain bars are `data-2`, and the one value the sentence talks about is `data-4`. In a heat map the four steps are quarters of the largest value; next to nothing (under 4 %) is `night-2`. No colour per artist, year or category, and no gold: that stays with actions. Numbers and labels wear the text colours.
 - **A sentence first.** The heading says what the chart shows ("2021 was your loudest year"), the line below it has the member's own numbers. No comparison with other people.
+- **A picked year** narrows only the sections right below the years (most played, when). What compares years or looks back over them always covers all.
 - **Too little data, no chart.** One bar, or a ranking of titles each played once, says nothing: the section is left out. Only where the member picked a period does a line say why nothing follows.
 - **Every value can be read:** beside the bar, or on hover, keyboard focus and tap, and by screen readers in a table. A heat map is that table itself (`role="grid"`). A chart is one tab stop and moves with the arrow keys; Esc puts the value away.
 - **Marks:** bars at most 36 px wide with 4 px rounded ends, 2 px between cells, a hairline as the base, no grid lines. Values show above the bright bar only.

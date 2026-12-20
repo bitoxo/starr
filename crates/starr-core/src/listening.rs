@@ -5,7 +5,17 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Datelike, NaiveDate};
-use jiff::{Timestamp, tz::TimeZoneDatabase};
+use jiff::{Timestamp, civil::Date, tz::TimeZoneDatabase};
+
+/// A song is a forgotten favourite from this many plays on, when none of
+/// them is recent. The page names the number (`listening.figures.forgotten`).
+pub const FORGOTTEN_MIN_PLAYS: u64 = 20;
+
+/// Nothing counts as forgotten before this many different songs are recent.
+/// With fewer, Starr hardly knows what was played lately: someone who brings
+/// an old history and has just connected their music server may have played
+/// the old favourites all along.
+pub const FORGOTTEN_MIN_RECENT_SONGS: usize = 20;
 
 /// A time zone by its IANA name, with its daylight saving and all changes of
 /// the past.
@@ -19,6 +29,16 @@ pub struct LocalSpan {
     /// The year on the local calendar.
     pub year: i32,
     pub offset_seconds: i32,
+    /// Unix seconds.
+    pub from: i64,
+    /// Unix seconds, not included.
+    pub until: i64,
+}
+
+/// One day on a local calendar; 23 or 25 hours where the clocks change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalDay {
+    pub year: i32,
     /// Unix seconds.
     pub from: i64,
     /// Unix seconds, not included.
@@ -77,6 +97,34 @@ impl TimeZone {
         }
         spans
     }
+
+    /// The day `now` (Unix seconds) falls on, in every earlier year since
+    /// `first_year`, the latest first. Only the very same date: on
+    /// February 29 these are the leap years, and on February 28 or March 1
+    /// nothing of a February 29 is included.
+    #[must_use]
+    pub fn this_day_before(&self, now: i64, first_year: i32) -> Vec<LocalDay> {
+        let Ok(now) = Timestamp::from_second(now) else {
+            return Vec::new();
+        };
+        let today = self.0.to_datetime(now).date();
+        // Where the clocks skip midnight, the day starts after the gap.
+        let start = |day: Date| {
+            let midnight = self.0.to_timestamp(day.at(0, 0, 0, 0)).ok()?;
+            Some(midnight.as_second())
+        };
+        (first_year..i32::from(today.year()))
+            .rev()
+            .filter_map(|year| {
+                let day = Date::new(i16::try_from(year).ok()?, today.month(), today.day()).ok()?;
+                Some(LocalDay {
+                    year,
+                    from: start(day)?,
+                    until: start(day.tomorrow().ok()?)?,
+                })
+            })
+            .collect()
+    }
 }
 
 /// How often and how long something was heard.
@@ -102,6 +150,8 @@ pub struct Favourite {
     /// Whose song or album it is; empty for an artist.
     pub artist: String,
     pub heard: Heard,
+    /// Unix seconds.
+    pub last_played_at: i64,
 }
 
 /// Names no song: what a member listens to stays out of logs.
@@ -119,6 +169,8 @@ pub struct DescribedSong<'a> {
     pub title: &'a str,
     pub album: Option<&'a str>,
     pub heard: Heard,
+    /// Unix seconds.
+    pub last_played_at: i64,
 }
 
 /// Names no song, like [`Favourite`].
@@ -152,11 +204,11 @@ impl std::fmt::Debug for Tally {
 impl Tally {
     pub fn add(&mut self, song: DescribedSong<'_>) {
         let artist = reading(song.artist);
-        self.songs.add(&artist, song.title, song.artist, song.heard);
+        self.songs.add(&artist, song.title, song.artist, &song);
         if let Some(album) = song.album {
-            self.albums.add(&artist, album, song.artist, song.heard);
+            self.albums.add(&artist, album, song.artist, &song);
         }
-        self.artists.add("", song.artist, "", song.heard);
+        self.artists.add("", song.artist, "", &song);
     }
 
     #[must_use]
@@ -172,17 +224,40 @@ impl Tally {
     /// The `limit` songs played most often, the first one most.
     #[must_use]
     pub fn top_songs(&self, limit: usize) -> Vec<Favourite> {
-        self.songs.top(limit)
+        self.songs.top(limit, by_plays, |_| true)
+    }
+
+    /// The `limit` songs played most often among those with at least
+    /// [`FORGOTTEN_MIN_PLAYS`] plays and none from `since` on. None at all
+    /// with fewer than [`FORGOTTEN_MIN_RECENT_SONGS`] songs since then.
+    #[must_use]
+    pub fn forgotten_songs(&self, since: i64, limit: usize) -> Vec<Favourite> {
+        let recent = |group: &Group| group.last_played_at >= since;
+        let recent_songs = self.songs.0.values().filter(|group| recent(group));
+        if recent_songs.take(FORGOTTEN_MIN_RECENT_SONGS).count() < FORGOTTEN_MIN_RECENT_SONGS {
+            return Vec::new();
+        }
+        self.songs.top(limit, by_plays, |group| {
+            group.heard.plays >= FORGOTTEN_MIN_PLAYS && !recent(group)
+        })
     }
 
     #[must_use]
     pub fn top_albums(&self, limit: usize) -> Vec<Favourite> {
-        self.albums.top(limit)
+        self.albums.top(limit, by_plays, |_| true)
     }
 
     #[must_use]
     pub fn top_artists(&self, limit: usize) -> Vec<Favourite> {
-        self.artists.top(limit)
+        self.artists.top(limit, by_plays, |_| true)
+    }
+
+    /// The `limit` artists heard for the longest time, without those of
+    /// whom no time is known.
+    #[must_use]
+    pub fn longest_artists(&self, limit: usize) -> Vec<Favourite> {
+        self.artists
+            .top(limit, by_time, |group| group.heard.milliseconds > 0)
     }
 }
 
@@ -192,6 +267,15 @@ struct Group {
     /// Plays of the description whose spelling is shown.
     spelling_plays: u64,
     heard: Heard,
+    last_played_at: i64,
+}
+
+fn by_plays(heard: Heard) -> (u64, u64) {
+    (heard.plays, heard.milliseconds)
+}
+
+fn by_time(heard: Heard) -> (u64, u64) {
+    (heard.milliseconds, heard.plays)
 }
 
 #[derive(Default)]
@@ -199,7 +283,8 @@ struct Groups(HashMap<String, Group>);
 
 impl Groups {
     /// `within`: the [`reading`] that tells equal names apart.
-    fn add(&mut self, within: &str, name: &str, artist: &str, heard: Heard) {
+    fn add(&mut self, within: &str, name: &str, artist: &str, song: &DescribedSong<'_>) {
+        let heard = song.heard;
         let mut key = reading(name);
         key.push('\n');
         key.push_str(within);
@@ -208,8 +293,10 @@ impl Groups {
             artist: artist.to_owned(),
             spelling_plays: heard.plays,
             heard: Heard::default(),
+            last_played_at: song.last_played_at,
         });
         group.heard.add(heard);
+        group.last_played_at = group.last_played_at.max(song.last_played_at);
         // The most played spelling is shown; which one wins a tie must not
         // depend on the order.
         let ahead = heard.plays.cmp(&group.spelling_plays);
@@ -222,11 +309,18 @@ impl Groups {
         }
     }
 
-    fn top(&self, limit: usize) -> Vec<Favourite> {
-        let mut groups: Vec<&Group> = self.0.values().collect();
+    /// The first `limit` groups that are `wanted`, the one with the highest
+    /// `rank` first.
+    fn top(
+        &self,
+        limit: usize,
+        rank: fn(Heard) -> (u64, u64),
+        wanted: impl Fn(&Group) -> bool,
+    ) -> Vec<Favourite> {
+        let mut groups: Vec<&Group> = self.0.values().filter(|group| wanted(group)).collect();
         let order = |a: &&Group, b: &&Group| {
-            (b.heard.plays, b.heard.milliseconds)
-                .cmp(&(a.heard.plays, a.heard.milliseconds))
+            rank(b.heard)
+                .cmp(&rank(a.heard))
                 .then_with(|| (&a.name, &a.artist).cmp(&(&b.name, &b.artist)))
         };
         if limit < groups.len() {
@@ -240,6 +334,7 @@ impl Groups {
                 name: group.name.clone(),
                 artist: group.artist.clone(),
                 heard: group.heard,
+                last_played_at: group.last_played_at,
             })
             .collect()
     }
@@ -248,7 +343,8 @@ impl Groups {
 /// How a name reads: the same for upper and lower case, for any amount of
 /// white space, and for straight and typographic apostrophes, quotes and
 /// hyphens.
-pub(crate) fn reading(name: &str) -> String {
+#[must_use]
+pub fn reading(name: &str) -> String {
     let mut read = String::with_capacity(name.len());
     for word in name.split_whitespace() {
         if !read.is_empty() {
@@ -386,6 +482,78 @@ mod tests {
         assert!(TimeZone::parse("Asia/Calcutta").is_some());
     }
 
+    fn days(zone: &str, now: &str, since: i32) -> Vec<(i32, String, i64)> {
+        TimeZone::parse(zone)
+            .unwrap()
+            .this_day_before(unix(now), since)
+            .into_iter()
+            .map(|day| {
+                let from = DateTime::from_timestamp(day.from, 0).unwrap();
+                let hours = (day.until - day.from) / 3600;
+                (day.year, from.format("%m-%d %H:%M").to_string(), hours)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn this_day_is_the_members_own_and_as_long_as_the_clocks_make_it() {
+        // Just after midnight on New Year's Day in Vienna, still 2025 in UTC.
+        let new_year = "2025-12-31T23:00:00Z";
+        assert_eq!(
+            days("Europe/Vienna", new_year, 2024),
+            [
+                (2025, "12-31 23:00".to_owned(), 24),
+                (2024, "12-31 23:00".to_owned(), 24)
+            ]
+        );
+        assert_eq!(
+            days("UTC", new_year, 2024),
+            [(2024, "12-31 00:00".to_owned(), 24)]
+        );
+        // March 29 and October 25 were the Sundays of the change in 2020.
+        assert_eq!(
+            days("Europe/Vienna", "2021-03-29T12:00:00Z", 2020),
+            [(2020, "03-28 23:00".to_owned(), 23)]
+        );
+        assert_eq!(
+            days("Europe/Vienna", "2021-10-25T12:00:00Z", 2020),
+            [(2020, "10-24 22:00".to_owned(), 25)]
+        );
+        // In Beirut the clocks went from 0:00 to 1:00 that day.
+        assert_eq!(
+            days("Asia/Beirut", "2021-03-29T12:00:00Z", 2020),
+            [(2020, "03-28 22:00".to_owned(), 23)]
+        );
+        // Samoa left out December 30, 2011.
+        assert_eq!(
+            days("Pacific/Apia", "2012-12-29T12:00:00Z", 2011),
+            [(2011, "12-30 10:00".to_owned(), 0)]
+        );
+        assert_eq!(days("UTC", "2021-05-05T12:00:00Z", 2021), []);
+    }
+
+    #[test]
+    fn february_29_is_only_itself() {
+        let years = |now| -> Vec<(i32, String)> {
+            days("UTC", now, 2019)
+                .into_iter()
+                .map(|(year, from, _)| (year, from))
+                .collect()
+        };
+        let on = |day: &str, years: &[i32]| -> Vec<(i32, String)> {
+            years.iter().map(|y| (*y, format!("{day} 00:00"))).collect()
+        };
+        assert_eq!(years("2028-02-29T12:00:00Z"), on("02-29", &[2024, 2020]));
+        assert_eq!(
+            years("2023-02-28T12:00:00Z"),
+            on("02-28", &[2022, 2021, 2020, 2019])
+        );
+        assert_eq!(
+            years("2023-03-01T12:00:00Z"),
+            on("03-01", &[2022, 2021, 2020, 2019])
+        );
+    }
+
     fn song<'a>(
         artist: &'a str,
         title: &'a str,
@@ -400,6 +568,7 @@ mod tests {
                 plays,
                 milliseconds: plays * 1000,
             },
+            last_played_at: 0,
         }
     }
 
@@ -452,6 +621,56 @@ mod tests {
             );
             assert_eq!(tally.top_songs(1)[0].heard.milliseconds, 6000);
         }
+    }
+
+    #[test]
+    fn a_favourite_is_forgotten_when_no_spelling_of_it_was_played_lately() {
+        let last = |song: DescribedSong<'static>, last_played_at| DescribedSong {
+            last_played_at,
+            ..song
+        };
+        let old = [
+            last(song("A", "Often", None, 30), 10),
+            last(song("a", "OFTEN", None, 5), 90),
+            last(song("A", "Just enough", None, 12), 50),
+            last(song("A", "just enough", None, 8), 99),
+            last(song("A", "Too seldom", None, 19), 10),
+            last(song("A", "Came back", None, 40), 10),
+        ];
+        let mut songs = old.to_vec();
+        songs.push(last(song("A", "came back", None, 1), 100));
+        let titles: Vec<String> = (1..FORGOTTEN_MIN_RECENT_SONGS)
+            .map(|n| format!("New {n}"))
+            .collect();
+        for title in &titles {
+            // Too little since 100 to tell what is forgotten.
+            assert_eq!(tally(&songs).forgotten_songs(100, 9), []);
+            songs.push(DescribedSong {
+                last_played_at: 100,
+                ..song("B", title, None, 1)
+            });
+        }
+        let forgotten = tally(&songs).forgotten_songs(100, 9);
+        assert_eq!(
+            named(&forgotten),
+            [("Often", "A", 35), ("Just enough", "A", 20)]
+        );
+        assert_eq!(forgotten[0].last_played_at, 90);
+        assert_eq!(tally(&songs).forgotten_songs(100, 1).len(), 1);
+    }
+
+    #[test]
+    fn artists_by_time_leave_out_those_without_a_known_time() {
+        let mut untimed = song("B", "X", None, 9);
+        untimed.heard.milliseconds = 0;
+        let mut long = song("C", "Y", None, 1);
+        long.heard.milliseconds = 60_000;
+        let tally = tally(&[song("A", "X", None, 5), untimed, long]);
+        assert_eq!(
+            named(&tally.longest_artists(9)),
+            [("C", "", 1), ("A", "", 5)]
+        );
+        assert_eq!(tally.longest_artists(1).len(), 1);
     }
 
     #[test]

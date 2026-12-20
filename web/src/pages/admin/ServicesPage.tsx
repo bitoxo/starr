@@ -33,6 +33,7 @@ import { serviceErrorKey, serviceStatus } from '@/lib/services'
 import { useUrlSort } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
+import { AddServiceWizard } from './AddServiceWizard'
 import { DeleteServiceDialog, ServiceFormDialog } from './ServiceDialogs'
 import { WritesControl } from './WritesControl'
 
@@ -42,6 +43,7 @@ export default function ServicesPage() {
   const types = useServiceTypes()
   const check = useCheckService()
   const [dialog, setDialog] = useState<{ open: boolean; service?: Service }>({ open: false })
+  const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Service | null>(null)
   const [sort, setSort] = useUrlSort()
   // Checks queued from the table: service id → job id, until the run finished.
@@ -58,7 +60,7 @@ export default function ServicesPage() {
   const type = (id: string) => types.data?.find((ty) => ty.typeId === id)
   const typeName = (id: string) => type(id)?.displayName ?? id
   const addButton = (
-    <Button variant="primary" onClick={() => setDialog({ open: true })}>
+    <Button variant="primary" onClick={() => setAdding(true)}>
       <PlusIcon aria-hidden />
       {t('services.add')}
     </Button>
@@ -227,6 +229,7 @@ export default function ServicesPage() {
       {Object.entries(checking).map(([serviceId, jobId]) => (
         <JobWatcher key={jobId} jobId={jobId} onDone={() => finishCheck(Number(serviceId))} />
       ))}
+      {adding && <AddServiceWizard onClose={() => setAdding(false)} />}
       <ServiceFormDialog
         service={dialog.service}
         open={dialog.open}
