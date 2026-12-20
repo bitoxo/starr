@@ -524,4 +524,4 @@ impl Database {
 
 #[cfg(test)]
 #[path = "tracks_tests.rs"]
-mod tests;
+pub(crate) mod tests;

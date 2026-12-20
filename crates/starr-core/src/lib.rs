@@ -19,6 +19,7 @@ pub mod library;
 pub mod listening;
 pub mod matching;
 pub mod members;
+pub mod missing;
 pub mod notifications;
 pub mod plays;
 pub mod provisioning;

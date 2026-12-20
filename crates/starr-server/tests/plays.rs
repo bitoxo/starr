@@ -983,7 +983,7 @@ async fn a_member_sees_what_their_own_plays_add_up_to() {
     assert_eq!(
         ask(&w.mia, SUMMARY).await,
         json!({ "plays": 0, "msHeard": 0, "songs": 0, "artists": 0, "firstPlay": null, "years": [],
-            "artistYears": [], "forgotten": [], "onThisDay": [] })
+            "artistYears": [], "forgotten": [], "onThisDay": [], "missingAlbums": [] })
     );
     let nothing = json!({ "plays": 0, "msHeard": 0, "songs": [], "albums": [], "artists": [],
         "week": vec![vec![0; 24]; 7] });
@@ -1004,7 +1004,7 @@ async fn a_member_sees_what_their_own_plays_add_up_to() {
                 "artist": "The Placeholders feat. Sample Trio" },
             "years": [{ "year": 2021, "plays": 1, "msHeard": 215_000 }],
             "artistYears": [{ "name": "The Placeholders", "msHeard": [215_000] }],
-            "forgotten": [], "onThisDay": [],
+            "forgotten": [], "onThisDay": [], "missingAlbums": [],
         })
     );
     let top = ask(&w.mia, &format!("{TOP}&year=2021")).await;
@@ -1068,6 +1068,66 @@ async fn a_member_sees_what_they_forgot_and_what_played_on_this_day() {
     let noahs = ask(&w.noah).await;
     assert_eq!(noahs["onThisDay"][0]["plays"], 1);
     assert_eq!(noahs["forgotten"], json!([]));
+}
+
+#[tokio::test]
+async fn a_member_with_music_sees_which_albums_they_played_often_are_missing() {
+    let w = world().await;
+    let token = w.turn_on(&w.mia).await;
+    let noah = w.turn_on(&w.noah).await;
+    // Noon on November 1, 2020, then four plays a day.
+    let noon = 1_604_232_000;
+    for n in 0..24 {
+        let at = noon + n / 4 * 86_400 + n % 4 * 300;
+        w.submit(&token, navidrome(at)).await;
+    }
+    w.submit(&noah, navidrome(noon)).await;
+    let ask = async |who: &Member| {
+        let res = get(SUMMARY).cookie(&who.cookie).send(&w.app).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.body["missingAlbums"].clone()
+    };
+    // Music is switched on and theirs, but no server lists its tracks.
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "UPDATE category SET enabled = 1 WHERE name = 'music';
+         DELETE FROM entitlement WHERE category = 'music';
+         INSERT INTO entitlement (member_id, category, enabled, updated_at)
+         VALUES ({}, 'music', 1, '2026'), ({}, 'music', 1, '2026')",
+        w.mia.id, w.noah.id
+    )))
+    .execute(w.app.state.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(ask(&w.mia).await, json!([]));
+    sqlx::raw_sql(
+        "INSERT INTO service_instance (id, adapter_type, name, base_url, credential_sealed,
+             credential_recipient, created_at, updated_at)
+         VALUES (1, 'navidrome', 'nd', 'http://nd:4533', x'00', 'x',
+             '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
+         INSERT INTO service_role (category, kind, service_instance_id, created_at, updated_at)
+         VALUES ('music', 'consume', 1, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
+         INSERT INTO track_listing (service_instance_id, listed_at, matched_rules)
+         VALUES (1, '2026-11-01T00:00:00.000Z', 1);
+         INSERT INTO song_track (service_instance_id, song_id) SELECT 1, id FROM song;",
+    )
+    .execute(w.app.state.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        ask(&w.mia).await,
+        json!([{ "title": "Lorem Ipsum", "artist": "The Placeholders", "song": "Blank Page",
+            "songs": 1, "plays": 24, "days": 6, "lastPlayedAt": "2020-11-06T12:15:00Z" }])
+    );
+    // One play is no habit, and what mia plays is nobody else's business.
+    assert_eq!(ask(&w.noah).await, json!([]));
+
+    // Without music, what the library has or lacks is not theirs to see.
+    sqlx::query("UPDATE entitlement SET enabled = 0 WHERE member_id = ? AND category = 'music'")
+        .bind(w.mia.id)
+        .execute(w.app.state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(ask(&w.mia).await, json!([]));
 }
 
 #[tokio::test]

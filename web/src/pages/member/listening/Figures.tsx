@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 
 import { ArtistsOverTime } from './ArtistsOverTime'
 import { Forgotten } from './Forgotten'
+import { MissingHere } from './MissingHere'
 import { MostPlayed } from './MostPlayed'
 import { OnThisDay } from './OnThisDay'
 import { WhenYouListen } from './WhenYouListen'
@@ -47,6 +48,7 @@ export function Figures({ plays, summary }: { plays: MyPlays; summary: Listening
       )}
       {artists && <ArtistsOverTime artists={artists} />}
       <Forgotten songs={forgotten(summary)} />
+      <MissingHere albums={summary.missingAlbums} />
       <OnThisDay days={summary.onThisDay} />
     </>
   )

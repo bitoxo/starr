@@ -32,6 +32,7 @@ const summary = (years: ListeningSummary['years']) =>
     artistYears: [],
     forgotten: [],
     onThisDay: [],
+    missingAlbums: [],
   }) as ListeningSummary
 const titles = (...plays: number[]) =>
   plays.map((n, i) => ({ title: `Song ${i}`, artist: 'The Placeholders', plays: n }))

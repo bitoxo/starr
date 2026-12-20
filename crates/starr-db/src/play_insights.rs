@@ -13,10 +13,11 @@ use sqlx::SqliteConnection;
 use starr_core::listening::{
     DescribedSong, Favourite, Heard, LocalDay, LocalSpan, Tally, TimeZone, reading,
 };
+use starr_core::missing::{MissingAlbum, choose};
 use starr_core::plays::MIN_HEARD_MS;
 
 use crate::plays::SOURCE_SPOTIFY;
-use crate::{Database, DbError};
+use crate::{Database, DbError, missing_albums};
 
 // What counts, in every query: an entry from Spotify (?2) heard for at least
 // ?3 milliseconds; a music server reports only what it counts itself. A song
@@ -80,6 +81,21 @@ const ARTIST_YEARS: &str = "WITH span AS MATERIALIZED (
          AND played_at >= first AND played_at < until
      GROUP BY artist, year";
 
+/// On how many days of the member's calendar each of the albums in ?5 was
+/// played, which names their songs.
+const ALBUM_DAYS: &str = "WITH span AS MATERIALIZED (
+         SELECT value ->> 1 AS utc_offset, value ->> 2 AS first, value ->> 3 AS until
+         FROM json_each(?4)
+     ), picked AS MATERIALIZED (
+         SELECT CAST(value ->> 0 AS INTEGER) AS song, value ->> 1 AS album
+         FROM json_each(?5)
+     )
+     SELECT album, COUNT(DISTINCT (played_at + utc_offset) / 86400)
+     FROM picked CROSS JOIN play ON play.song_id = picked.song
+         CROSS JOIN span ON played_at >= first AND played_at < until
+     WHERE member_id = ?1 AND (source <> ?2 OR ms_heard >= ?3)
+     GROUP BY album";
+
 /// Every play of one day, in order.
 const DAY: &str = "SELECT played_at, coalesce(artist_names ->> 0, artist), title,
          coalesce(ms_heard, duration_ms, 0)
@@ -113,6 +129,21 @@ pub struct ListeningSummary {
     pub forgotten: Vec<Favourite>,
     /// Today's date in earlier years with plays on it, the latest first.
     pub on_this_day: Vec<DayHeard>,
+    /// Albums the library does not have, each with the number of days it was
+    /// played on; the most played first (see [`choose`]).
+    pub missing: Vec<(MissingAlbum, u64)>,
+}
+
+/// What a summary is to name besides the totals.
+#[derive(Debug, Clone, Copy)]
+pub struct SummaryScope<'a> {
+    /// At most so many of each.
+    pub artists: usize,
+    pub forgotten: usize,
+    pub missing: usize,
+    /// The music servers whose tracks say what the library has. Without any,
+    /// nothing is missing.
+    pub track_services: &'a [i64],
 }
 
 /// An artist's time by year.
@@ -167,15 +198,13 @@ pub struct ListeningPeriod {
 
 impl Database {
     /// All of a member's listening, counted by the years of `zone`, with
-    /// what stands out in it as of `now`: at most `artists` and `forgotten`
-    /// of each.
+    /// what stands out in it as of `now`.
     pub async fn listening_summary(
         &self,
         member_id: i64,
         zone: &TimeZone,
         now: DateTime<Utc>,
-        artists: usize,
-        forgotten: usize,
+        scope: SummaryScope<'_>,
     ) -> Result<ListeningSummary, DbError> {
         // One snapshot for all queries, whatever is imported meanwhile.
         let mut tx = self.pool.begin().await?;
@@ -211,8 +240,11 @@ impl Database {
         let two_years_ago = now
             .checked_sub_months(Months::new(24))
             .map_or(i64::MIN, |then| then.timestamp());
-        let (mut summary, picked) = off_thread(move || {
+        let stock = missing_albums::stock(&mut tx, member_id, scope.track_services).await?;
+        let (artists, forgotten) = (scope.artists, scope.forgotten);
+        let (mut summary, picked, missing) = off_thread(move || {
             let tally = tally(&songs);
+            let missing = stock.map_or_else(Vec::new, |stock| stock.missing(&songs));
             let longest = tally.longest_artists(artists);
             let summary = ListeningSummary {
                 songs: count(tally.song_count()),
@@ -228,7 +260,7 @@ impl Database {
                 years,
                 ..ListeningSummary::default()
             };
-            (summary, songs_of(&longest, &songs))
+            (summary, songs_of(&longest, &songs), missing)
         })
         .await?;
 
@@ -252,6 +284,8 @@ impl Database {
                     .extend(day_heard(&mut tx, member_id, day).await?);
             }
         }
+        let days = days_played(&mut tx, member_id, &spans, &missing).await?;
+        summary.missing = choose(missing, &days, scope.missing);
         tx.commit().await?;
 
         for (_, heard) in &summary.years {
@@ -339,8 +373,33 @@ async fn spans(
         .map_or_else(Vec::new, |(first, last)| zone.spans(first, last)))
 }
 
-/// Runs [`HOURS_OF_WEEK`], [`SONGS`] or, with what it picks,
-/// [`ARTIST_YEARS`].
+/// On how many days each of `albums` was played, in their order.
+async fn days_played(
+    conn: &mut SqliteConnection,
+    member_id: i64,
+    spans: &[LocalSpan],
+    albums: &[MissingAlbum],
+) -> Result<Vec<u64>, DbError> {
+    let mut days = vec![0; albums.len()];
+    if albums.is_empty() {
+        return Ok(days);
+    }
+    let picked: Vec<(i64, usize)> = albums
+        .iter()
+        .enumerate()
+        .flat_map(|(place, album)| album.song_ids.iter().map(move |song| (*song, place)))
+        .collect();
+    let rows: Vec<(i64, i64)> = in_spans(conn, ALBUM_DAYS, member_id, spans, Some(&picked)).await?;
+    for (album, played_on) in rows {
+        if let Some(cell) = usize::try_from(album).ok().and_then(|i| days.get_mut(i)) {
+            *cell = u64::try_from(played_on).unwrap_or_default();
+        }
+    }
+    Ok(days)
+}
+
+/// Runs [`HOURS_OF_WEEK`], [`SONGS`] or, with what they pick,
+/// [`ARTIST_YEARS`] and [`ALBUM_DAYS`].
 async fn in_spans<R>(
     conn: &mut SqliteConnection,
     sql: &'static str,
@@ -367,7 +426,7 @@ where
 }
 
 /// A row of [`SONGS`].
-type SongRow = (i64, String, String, Option<String>, i64, i64, i64);
+pub(crate) type SongRow = (i64, String, String, Option<String>, i64, i64, i64);
 
 fn tally(songs: &[SongRow]) -> Tally {
     let mut tally = Tally::default();

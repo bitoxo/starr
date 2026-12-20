@@ -8,7 +8,10 @@ use axum::Json;
 use axum::extract::{Query, State};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use starr_core::libraries;
 use starr_core::listening::{Favourite, Heard, TimeZone};
+use starr_core::members::Category;
+use starr_db::play_insights::SummaryScope;
 use utoipa::{IntoParams, ToSchema};
 
 use super::error::{ApiError, ErrorBody};
@@ -23,6 +26,9 @@ const ARTISTS: usize = 8;
 
 /// How many forgotten favourites it names.
 const FORGOTTEN: usize = 6;
+
+/// How many albums that are not in the library.
+const MISSING: usize = 6;
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -80,6 +86,25 @@ pub struct MyForgottenSong {
     last_played_at: DateTime<Utc>,
 }
 
+/// An album that was played often and that no music server of the household
+/// has.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyMissingAlbum {
+    title: String,
+    artist: String,
+    /// The song of it that was played most, to find the album by.
+    song: String,
+    /// How many different songs of it were heard, without those that are in
+    /// the library.
+    songs: usize,
+    /// Plays of these songs, also where they came from a single.
+    plays: u64,
+    /// On how many days they were played, by the member's calendar.
+    days: u64,
+    last_played_at: DateTime<Utc>,
+}
+
 /// What was played on today's date in an earlier year.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -120,6 +145,13 @@ pub struct MyListeningSummary {
     /// Earlier years with plays on today's date, the latest first. On
     /// February 29 only leap years.
     on_this_day: Vec<MyDay>,
+    /// Albums with at least 20 plays on five different days that are not in
+    /// the library, at most six and two of one artist, the most played
+    /// first. Without those the member requested or that are on their way.
+    /// Empty without music for this member, and until Starr knows the tracks
+    /// of every music server that lists them. Only what Starr has stored is
+    /// looked at.
+    missing_albums: Vec<MyMissingAlbum>,
 }
 
 /// A song or an album with how often it was played.
@@ -169,7 +201,8 @@ nameless_debug!(
     MyTopTitle,
     MyTopArtist,
     MyArtistYears,
-    MyForgottenSong
+    MyForgottenSong,
+    MyMissingAlbum
 );
 
 fn time_zone(name: &str) -> Result<TimeZone, ApiError> {
@@ -188,9 +221,26 @@ fn titles(favourites: Vec<Favourite>) -> Vec<MyTopTitle> {
     favourites.into_iter().map(title).collect()
 }
 
+/// The music servers that say what is missing for a member: none without the
+/// music category, whose library is not theirs to see.
+async fn track_services(state: &AppState, member_id: i64) -> Result<Vec<i64>, ApiError> {
+    let categories = state.db.list_categories().await?;
+    let enabled: Vec<Category> = categories
+        .into_iter()
+        .filter(|c| c.enabled)
+        .map(|c| c.category)
+        .collect();
+    let entitlements = state.db.entitlements(member_id).await?;
+    if !libraries::entitled(&entitlements, &enabled, Category::Music) {
+        return Ok(Vec::new());
+    }
+    Ok(starr_worker::track_services(&state.db).await?)
+}
+
 /// What all of the logged-in member's music plays add up to: hours, songs,
 /// artists, the first play, the hours of every year, the artists through the
-/// years, forgotten favourites, and this day in earlier years.
+/// years, forgotten favourites, this day in earlier years, and often played
+/// albums that are not in the library.
 #[utoipa::path(get, path = "/api/v1/me/plays/summary", tag = "me", params(SummaryParams),
     responses(
         (status = 200, body = MyListeningSummary),
@@ -204,15 +254,16 @@ pub async fn get_listening_summary(
     Query(params): Query<SummaryParams>,
 ) -> Result<Json<MyListeningSummary>, ApiError> {
     let zone = time_zone(&params.time_zone)?;
+    let member_id = session.subject.id;
+    let scope = SummaryScope {
+        artists: ARTISTS,
+        forgotten: FORGOTTEN,
+        missing: MISSING,
+        track_services: &track_services(&state, member_id).await?,
+    };
     let summary = state
         .db
-        .listening_summary(
-            session.subject.id,
-            &zone,
-            state.clock.now(),
-            ARTISTS,
-            FORGOTTEN,
-        )
+        .listening_summary(member_id, &zone, state.clock.now(), scope)
         .await?;
     Ok(Json(MyListeningSummary {
         plays: summary.heard.plays,
@@ -263,6 +314,21 @@ pub async fn get_listening_summary(
                 first_played_at: day.first_played_at,
                 last_played_at: day.last_played_at,
                 top: title(day.top),
+            })
+            .collect(),
+        missing_albums: summary
+            .missing
+            .into_iter()
+            .filter_map(|(album, days)| {
+                Some(MyMissingAlbum {
+                    last_played_at: DateTime::from_timestamp(album.last_played_at, 0)?,
+                    title: album.title,
+                    artist: album.artist,
+                    song: album.song,
+                    songs: album.songs,
+                    plays: album.plays,
+                    days,
+                })
             })
             .collect(),
     }))

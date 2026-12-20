@@ -1,5 +1,7 @@
 import {
+  infiniteQueryOptions,
   type QueryClient,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -8,6 +10,7 @@ import {
 
 import { api } from './client'
 import { retryUnlessNotFound } from '@/lib/detail'
+import { albumQuery, albumsMeant, songQuery, type WantedAlbum } from '@/lib/findAlbum'
 
 import { unwrap } from './errors'
 import { FOLLOWS } from './follows'
@@ -160,9 +163,12 @@ export function useHighlights(category?: string, { enabled = true }: { enabled?:
  */
 export function useSearch(query: string) {
   const text = query.trim()
-  return useInfiniteQuery({
+  return useInfiniteQuery({ ...searchFor(text), enabled: text !== '' })
+}
+
+const searchFor = (text: string) =>
+  infiniteQueryOptions({
     queryKey: [...DISCOVER, 'search', text],
-    enabled: text !== '',
     queryFn: ({ pageParam, signal }) =>
       unwrap(
         api.GET('/api/v1/search', {
@@ -173,7 +179,6 @@ export function useSearch(query: string) {
     initialPageParam: 1,
     getNextPageParam: nextPage,
   })
-}
 
 /**
  * Songs matching `query`, each with the album it opens. Asked on its own, and only while `enabled`:
@@ -183,14 +188,36 @@ export function useSearch(query: string) {
  */
 export function useSongs(query: string, enabled: boolean) {
   const text = query.trim()
-  return useQuery({
+  return useQuery({ ...songsFor(text), enabled: enabled && text !== '' })
+}
+
+const songsFor = (text: string) =>
+  queryOptions({
     queryKey: [...DISCOVER, 'songs', text],
     staleTime: 5 * 60 * 1000,
-    enabled: enabled && text !== '',
     retry: false,
     queryFn: ({ signal }) =>
       unwrap(api.GET('/api/v1/search/songs', { params: { query: { query: text } }, signal })),
   })
+
+/**
+ * Looks for the album a member means, with the searches they could type themselves: by artist and
+ * title, then by artist and song. Asks outside, so only ever on their click. `null` when no hit, or
+ * more than one, fits; the search page then has the first answer already.
+ */
+export function useFindAlbum() {
+  const client = useQueryClient()
+  return async (wanted: WantedAlbum): Promise<string | null> => {
+    const found = await client.fetchInfiniteQuery(searchFor(albumQuery(wanted)))
+    const [album, another] = albumsMeant(wanted, uniqueCards(found.pages))
+    if (album) return another ? null : album
+    const { items } = await client.fetchQuery(songsFor(songQuery(wanted)))
+    const [songs, others] = albumsMeant(
+      wanted,
+      items.map((song) => song.album),
+    )
+    return songs && !others ? songs : null
+  }
 }
 
 /**

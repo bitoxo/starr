@@ -1280,6 +1280,15 @@
         "leads": "“{{title}}” by {{artist}} leads with {{plays}}.",
         "last": "{{plays}}, last in {{month}}"
       },
+      "missing": {
+        "title": "Missing here",
+        "rule": "Albums you've played often that aren't in the library here.",
+        "leads": "“{{title}}” by {{artist}} leads with {{plays}} on {{days}} different days.",
+        "heard": "{{plays}}, last in {{month}}",
+        "open": "Open album",
+        "openLabel": "Open album: “{{title}}” by {{artist}}",
+        "looking": "Looking for it…"
+      },
       "day": {
         "title_one": "On this day a year ago",
         "title_other": "On this day {{count}} years ago",

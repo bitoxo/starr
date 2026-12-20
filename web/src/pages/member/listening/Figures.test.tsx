@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useLocation, useSearchParams } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fail, ok, renderWithProviders } from '@/test/render'
@@ -26,6 +27,15 @@ const day = (year: number, plays: number, often: number) => ({
   lastPlayedAt: `${year}-06-15T13:00:00Z`,
   top: { title: `Song of the day ${year}`, artist: 'Sample Trio', plays: often },
 })
+const missing = (title: string, plays: number) => ({
+  title,
+  artist: 'Sample Trio',
+  song: `Song of ${title}`,
+  songs: 3,
+  plays,
+  days: 31,
+  lastPlayedAt: '2022-03-15T12:00:00Z',
+})
 const SUMMARY = {
   plays: 880,
   msHeard: 100 * HOUR,
@@ -49,6 +59,7 @@ const SUMMARY = {
     { title: 'Old Three', artist: 'Guest', plays: 20, lastPlayedAt: '2019-12-15T12:00:00Z' },
   ],
   onThisDay: [day(2021, 1, 1), day(2020, 12, 9), day(2019, 3, 1)],
+  missingAlbums: [missing('Lorem Ipsum', 1204), missing('Dolor', 40)],
 }
 const titles = (prefix: string, ...plays: number[]) =>
   plays.map((n, i) => ({ title: `${prefix} ${i + 1}`, artist: 'Sample Trio', plays: n }))
@@ -72,7 +83,26 @@ function top(prefix = 'Song') {
 }
 const NOTHING = { ...top(), plays: 2, songs: [], albums: [], artists: [] }
 
-let state: { plays: object; summary: object; servers: object[]; top: (year?: number) => unknown }
+const album = (id: string, title = 'Lorem Ipsum') => ({
+  kind: 'album',
+  id,
+  title,
+  artist: 'Sample Trio',
+  genres: [],
+  journeys: [],
+  status: 'new',
+  requestedByMe: false,
+})
+
+let state: {
+  plays: object
+  summary: object
+  servers: object[]
+  top: (year?: number) => unknown
+  discover: object[]
+  found: () => unknown
+  songs: object[]
+}
 
 beforeEach(() => {
   vi.restoreAllMocks()
@@ -81,6 +111,9 @@ beforeEach(() => {
     summary: SUMMARY,
     servers: [],
     top: (year) => ok(top(year ? `Song of ${year}` : 'Song')),
+    discover: [{ category: 'music', enabled: true, discoverReady: true }],
+    found: () => ok({ items: [album('a1')], next: null, unavailable: [] }),
+    songs: [],
   }
   type Options = { params?: { query?: { year?: number } } }
   api.GET.mockReset().mockImplementation((path: string, options?: Options) => {
@@ -92,13 +125,36 @@ beforeEach(() => {
     if (path === '/api/v1/me/plays/import') return Promise.resolve(ok({ import: null }))
     if (path === '/api/v1/me/plays/import/servers')
       return Promise.resolve(ok({ servers: state.servers }))
-    return Promise.resolve(ok([{ category: 'music', enabled: true }]))
+    if (path === '/api/v1/search') return Promise.resolve(state.found())
+    if (path === '/api/v1/search/songs') return Promise.resolve(ok({ items: state.songs }))
+    if (path === '/api/v1/albums/{id}') {
+      return Promise.resolve(ok({ ...album('a1'), status: 'requested', requestedByMe: true }))
+    }
+    return Promise.resolve(ok(state.discover))
   })
   api.DELETE.mockReset().mockResolvedValue(ok(null))
 })
 
+function Where() {
+  const { pathname, search } = useLocation()
+  const [, setParams] = useSearchParams()
+  return (
+    <>
+      <output data-testid="where">{pathname + search}</output>
+      <button onClick={() => setParams({ year: '2021' })}>elsewhere</button>
+    </>
+  )
+}
+const where = () => screen.getByTestId('where').textContent
+
 const show = async (path = '/') => {
-  const view = renderWithProviders(<ListeningPage />, { path })
+  const view = renderWithProviders(
+    <>
+      <ListeningPage />
+      <Where />
+    </>,
+    { path },
+  )
   await screen.findByRole('heading', { name: 'Your data' })
   return view
 }
@@ -220,6 +276,7 @@ describe('the figures of Your listening', () => {
       years: [only],
       artistYears: [{ name: 'Sample Trio', msHeard: [400_000] }],
       forgotten: SUMMARY.forgotten.slice(0, 2),
+      missingAlbums: [],
       onThisDay: [],
     }
     state.top = () => ok(NOTHING)
@@ -267,6 +324,124 @@ describe('the figures of Your listening', () => {
       'Old TwoGuest30 plays, last in December 2019',
       'Old ThreeGuest20 plays, last in December 2019',
     ])
+  })
+
+  it('name albums that are missing here, without asking anybody about them', async () => {
+    await show()
+    const section = await region('Missing here')
+    expect(section.textContent).toContain(
+      '“Lorem Ipsum” by Sample Trio leads with 1,204 plays on 31 different days.',
+    )
+    const items = within(section).getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Lorem IpsumSample Trio1,204 plays, last in March 2022Open album',
+      'DolorSample Trio40 plays, last in March 2022Open album',
+    ])
+    expect(asked('/api/v1/search')).toEqual([])
+    expect(asked('/api/v1/search/songs')).toEqual([])
+    expect(section.querySelector('img')).toBeNull()
+  })
+
+  it('open the page of a missing album on a click, and then say what became of it', async () => {
+    await show()
+    const open = await screen.findByRole('button', {
+      name: 'Open album: “Lorem Ipsum” by Sample Trio',
+    })
+    fireEvent.click(open)
+    expect(screen.getAllByText('Looking for it…')).toHaveLength(2)
+    await waitFor(() => expect(where()).toBe('/?title=album-a1'))
+    expect(asked('/api/v1/search').map(([, options]) => options)).toEqual([
+      expect.objectContaining({
+        params: { query: { query: 'Sample Trio Lorem Ipsum', page: 1 } },
+      }),
+    ])
+    expect(asked('/api/v1/search/songs')).toEqual([])
+    const section = await region('Missing here')
+    expect(await within(section).findByText('Requested')).toBeTruthy()
+    expect(api.POST).not.toHaveBeenCalled()
+    // Its page is known now.
+    fireEvent.click(open)
+    expect(asked('/api/v1/search')).toHaveLength(1)
+  })
+
+  it('find a missing album by its song, else leave the choice to the search page', async () => {
+    state.found = () => ok({ items: [], next: null, unavailable: [] })
+    state.songs = [{ title: 'Song of Lorem Ipsum', artist: 'Sample Trio', album: album('a2') }]
+    const view = await show()
+    const button = (name: string) => screen.findByRole('button', { name: new RegExp(name) })
+    fireEvent.click(await button('“Lorem Ipsum”'))
+    await waitFor(() => expect(where()).toBe('/?title=album-a2'))
+    fireEvent.click(await button('“Dolor”'))
+    await waitFor(() => expect(where()).toBe('/search?q=Sample+Trio+Dolor&category=music'))
+    view.unmount()
+
+    // A failed search is told, and tried again, on its page.
+    state.found = () => fail('catalog.unavailable', 503)
+    await show()
+    fireEvent.click(await button('“Lorem Ipsum”'))
+    await waitFor(() => expect(where()).toBe('/search?q=Sample+Trio+Lorem+Ipsum&category=music'))
+  })
+
+  it('open only the missing album clicked last', async () => {
+    const answers: ((value: unknown) => void)[] = []
+    state.found = () => new Promise((resolve) => answers.push(resolve))
+    await show()
+    const button = (name: string) => screen.findByRole('button', { name: new RegExp(name) })
+    fireEvent.click(await button('“Lorem Ipsum”'))
+    fireEvent.click(await button('“Dolor”'))
+    await waitFor(() => expect(answers).toHaveLength(2))
+    const page = (id: string, title: string) =>
+      ok({ items: [album(id, title)], next: null, unavailable: [] })
+    await act(async () => answers[0]?.(page('a1', 'Lorem Ipsum')))
+    expect(where()).toBe('/')
+    await act(async () => answers[1]?.(page('a3', 'Dolor')))
+    await waitFor(() => expect(where()).toBe('/?title=album-a3'))
+  })
+
+  it('open no album over the one opened since', async () => {
+    let answer: (value: unknown) => void = () => undefined
+    await show()
+    const button = (name: string) => screen.findByRole('button', { name: new RegExp(name) })
+    fireEvent.click(await button('“Lorem Ipsum”'))
+    await waitFor(() => expect(where()).toBe('/?title=album-a1'))
+    state.found = () => new Promise((resolve) => (answer = resolve))
+    fireEvent.click(await button('“Dolor”'))
+    fireEvent.click(await button('“Lorem Ipsum”'))
+    expect(screen.queryByText('Looking for it…')).toBeNull()
+    await act(async () =>
+      answer(ok({ items: [album('a3', 'Dolor')], next: null, unavailable: [] })),
+    )
+    expect(where()).toBe('/?title=album-a1')
+  })
+
+  it('keep the year picked while a missing album is looked for', async () => {
+    let answer: (value: unknown) => void = () => undefined
+    state.found = () => new Promise((resolve) => (answer = resolve))
+    await show()
+    fireEvent.click(await screen.findByRole('button', { name: /“Lorem Ipsum”/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'elsewhere' }))
+    expect(where()).toBe('/?year=2021')
+    await act(async () => answer(ok({ items: [album('a1')], next: null, unavailable: [] })))
+    await waitFor(() => expect(where()).toBe('/?year=2021&title=album-a1'))
+  })
+
+  it('leave the choice to the member when several albums fit', async () => {
+    const two = [album('a1'), album('a2')]
+    state.found = () => ok({ items: two, next: null, unavailable: [] })
+    state.songs = [{ title: 'Song of Lorem Ipsum', artist: 'Sample Trio', album: album('a2') }]
+    await show()
+    fireEvent.click(await screen.findByRole('button', { name: /“Lorem Ipsum”/ }))
+    await waitFor(() => expect(where()).toBe('/search?q=Sample+Trio+Lorem+Ipsum&category=music'))
+    expect(asked('/api/v1/search/songs')).toEqual([])
+  })
+
+  it('offer no way to a missing album while music cannot be searched', async () => {
+    state.discover = [{ category: 'music', enabled: true, discoverReady: false }]
+    await show()
+    const section = await region('Missing here')
+    await act(async () => undefined)
+    expect(asked('/api/v1/discover')).not.toEqual([])
+    expect(within(section).queryByRole('button')).toBeNull()
   })
 
   it('tell of this day in earlier years, the fullest one first', async () => {

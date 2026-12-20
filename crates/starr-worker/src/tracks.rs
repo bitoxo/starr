@@ -47,7 +47,7 @@ pub(crate) async fn has_work(db: &Database) -> Result<bool, DbError> {
 
 /// The music servers the music category watches in, as far as they list
 /// tracks.
-async fn services(db: &Database) -> Result<Vec<i64>, DbError> {
+pub async fn services(db: &Database) -> Result<Vec<i64>, DbError> {
     let mut ids = Vec::new();
     for id in db.consume_instance_ids().await? {
         if db.watches_in(Category::Music, id).await?
