@@ -383,7 +383,15 @@ async fn whatever_the_member_changes_makes_the_playlist_theirs() {
             } else {
                 w.build(&["d", "e"]).await;
             }
-            let report = w.write().await;
+            let mut report = w.write().await;
+            if what == "given away" {
+                // That may be an update of the server, until the accounts
+                // were listed anew.
+                assert_eq!(report.counter("playlists_let_go"), None, "{what}");
+                assert!(w.scan_asked_for().await);
+                w.scan().await;
+                report = w.write_later().await;
+            }
             assert_eq!(report.counter("playlists_let_go"), Some(1), "{what}");
             assert_eq!(w.fake.state().playlists, edited, "{what}");
             assert_eq!(w.writes(), before, "{what}");
@@ -521,6 +529,13 @@ async fn a_deleted_playlist_stays_deleted_until_the_mix_is_turned_on_again() {
     let w = written().await;
     w.fake.state().playlists.clear();
     w.build(&["d", "e"]).await;
+    // That may be an update of the server, until the accounts were listed
+    // anew; Starr asks for that.
+    let report = w.write().await;
+    assert_eq!(report.counter("playlists_deleted_by_member"), None);
+    assert_eq!(w.view().await.state, TargetState::Kept);
+    assert!(w.scan_asked_for().await);
+    w.scan().await;
     let report = w.write().await;
     assert_eq!(report.counter("playlists_deleted_by_member"), Some(1));
     assert_eq!(w.view().await.state, TargetState::Deleted);
@@ -1233,4 +1248,302 @@ async fn playlists_gone_with_the_account_were_not_deleted_by_the_member() {
     let report = w.write_later().await;
     assert_eq!(report.counter("playlists_deleted_by_member"), None);
     assert_eq!(w.view().await.state, TargetState::Kept);
+}
+
+impl World {
+    async fn scan(&self) {
+        let report = self.run(JobKind::AccountsScan).await;
+        assert_eq!(report.failed(), 0, "{report:?}");
+    }
+
+    /// Whether an `accounts.scan` is queued.
+    async fn scan_asked_for(&self) -> bool {
+        let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM job WHERE kind = 'accounts.scan'")
+            .fetch_one(self.db.pool())
+            .await
+            .unwrap();
+        n > 0
+    }
+
+    /// The playlists on the server, as owner, name and tracks.
+    fn all(&self) -> Vec<(String, String, String)> {
+        let state = self.fake.state();
+        let playlists = state.playlists.iter();
+        playlists
+            .map(|p| (p.owner_id.clone(), p.name.clone(), p.tracks.concat()))
+            .collect()
+    }
+
+    async fn state(&self) -> (TargetState, bool) {
+        let view = self.view().await;
+        (view.state, view.in_app)
+    }
+}
+
+fn in_account(owner: &str, tracks: &str) -> Vec<(String, String, String)> {
+    vec![(owner.to_owned(), "On repeat".to_owned(), tracks.to_owned())]
+}
+
+/// An update of the server gave the accounts and playlists new IDs (as
+/// Navidrome 0.64.0 did), and `playlists.write` ran before or after the next
+/// `accounts.scan`. Nothing is decided for the member: the mix waits until an
+/// admin links the account under its new ID, and then goes on with its
+/// playlist. Afterwards a deletion by the member counts again.
+#[tokio::test]
+async fn new_ids_after_an_update_are_no_decision_of_the_member() {
+    for scan_first in [false, true] {
+        for new_playlist_ids in [true, false] {
+            let what = format!("scan first: {scan_first}, new playlist IDs: {new_playlist_ids}");
+            let w = written().await;
+            let uploads = w.uploads();
+            w.fake.state().give_new_ids(new_playlist_ids);
+            w.build(&["d", "e"]).await;
+            if scan_first {
+                w.scan().await;
+            }
+            let before = w.writes();
+            let report = w.write_later().await;
+            assert_eq!(
+                report.counter("playlists_deleted_by_member"),
+                None,
+                "{what}"
+            );
+            assert_eq!(report.counter("playlists_let_go"), None, "{what}");
+            assert_eq!(w.state().await, (TargetState::Kept, true), "{what}");
+            assert_eq!(w.writes(), before, "{what}");
+            if !scan_first {
+                assert!(w.scan_asked_for().await, "{what}");
+                w.scan().await;
+            }
+            // The old ID is gone for good, and still nothing is decided.
+            w.scan().await;
+            w.write_later().await;
+            assert_eq!(w.state().await, (TargetState::Kept, true), "{what}");
+            assert_eq!(w.all(), in_account("id-mia-new", "abc"), "{what}");
+
+            // The admin links the account under its new ID: the same
+            // playlist gets the new mix, no second one is made.
+            w.link(w.mia, "id-mia-new").await;
+            let report = w.write_later().await;
+            assert_eq!(
+                report.counter("playlists_updated"),
+                Some(1),
+                "{what}: {report:?}"
+            );
+            assert_eq!(w.all(), in_account("id-mia-new", "de"), "{what}");
+            assert_eq!(w.state().await, (TargetState::Kept, true), "{what}");
+            // The cover again, as the playlist has another ID.
+            let sent = usize::from(new_playlist_ids);
+            assert_eq!(w.uploads(), uploads + sent, "{what}");
+            assert_eq!(w.targets().await, 1, "{what}");
+
+            // Now the member deletes it, and that counts.
+            w.fake.state().playlists.clear();
+            w.write_later().await;
+            w.scan().await;
+            let report = w.write_later().await;
+            assert_eq!(
+                report.counter("playlists_deleted_by_member"),
+                Some(1),
+                "{what}"
+            );
+            assert_eq!(w.view().await.state, TargetState::Deleted, "{what}");
+        }
+    }
+}
+
+/// After the update somebody else got the member's old name: nothing is
+/// written there, whatever the order.
+#[tokio::test]
+async fn a_stranger_with_the_old_name_gets_nothing() {
+    for scan_first in [false, true] {
+        let w = written().await;
+        {
+            let mut state = w.fake.state();
+            state.give_new_ids(true);
+            state.names.retain(|(id, _)| id != "id-mia-new");
+            state.names.push(("id-mia-new".into(), "mia-old".into()));
+            state.accounts.push("id-stranger".into());
+            state.names.push(("id-stranger".into(), "id-mia".into()));
+        }
+        w.build(&["d", "e"]).await;
+        if scan_first {
+            w.scan().await;
+        }
+        let before = w.writes();
+        for _ in 0..3 {
+            w.write_later().await;
+            w.scan().await;
+        }
+        assert_eq!(w.writes(), before, "scan first: {scan_first}");
+        assert_eq!(w.all(), in_account("id-mia-new", "abc"));
+        assert_eq!(w.state().await, (TargetState::Kept, true));
+    }
+}
+
+/// Mixes turned off or their history deleted while the account is not
+/// listed: the playlist is not forgotten, and goes once the admin linked the
+/// account under its new ID.
+#[tokio::test]
+async fn turned_off_while_the_account_is_unlisted_the_playlist_still_goes() {
+    for delete in [false, true] {
+        for scan_first in [false, true] {
+            let what = format!("deleted: {delete}, scan first: {scan_first}");
+            let w = written().await;
+            w.fake.state().give_new_ids(true);
+            if scan_first {
+                w.scan().await;
+            }
+            if delete {
+                w.db.delete_mixes(w.mia, Utc::now()).await.unwrap();
+            } else {
+                w.off().await;
+            }
+            let before = w.writes();
+            w.write_later().await;
+            w.scan().await;
+            w.write_later().await;
+            assert_eq!(w.writes(), before, "{what}");
+            assert_eq!(w.targets().await, 1, "{what}");
+            assert_eq!(w.all(), in_account("id-mia-new", "abc"), "{what}");
+
+            w.link(w.mia, "id-mia-new").await;
+            let report = w.write_later().await;
+            assert_eq!(
+                report.counter("playlists_removed"),
+                Some(1),
+                "{what}: {report:?}"
+            );
+            assert_eq!(w.all(), [], "{what}");
+            assert_eq!(w.targets().await, 0, "{what}");
+        }
+    }
+}
+
+/// An admin links another account that has none of the playlists: the
+/// mixes are made there, and none is taken for deleted.
+#[tokio::test]
+async fn linked_to_another_account_after_one_vanished_the_mixes_go_on() {
+    let w = written().await;
+    {
+        let mut state = w.fake.state();
+        state.accounts.retain(|id| id != "id-mia");
+        state.playlists.clear();
+        state.accounts.push("id-mia-2".into());
+    }
+    w.scan().await;
+    w.scan().await;
+    w.link(w.mia, "id-mia-2").await;
+    w.write_later().await;
+    assert_eq!(w.all(), in_account("id-mia-2", "abc"));
+    assert_eq!(w.state().await, (TargetState::Kept, true));
+    assert_eq!(w.targets().await, 1);
+}
+
+/// The update gave the tracks new IDs as well, and Starr has not listed them
+/// yet when the admin links the account anew. The member deletes the
+/// playlist meanwhile: that counts, and no second one is made.
+#[tokio::test]
+async fn a_deletion_while_the_tracks_are_unclear_counts_after_a_relink() {
+    let w = written().await;
+    {
+        let mut state = w.fake.state();
+        state.give_new_ids(true);
+        state.songs = ["A", "B", "C", "D", "E", "F"].map(str::to_owned).into();
+        state.playlists[0].tracks = ["A", "B", "C"].map(str::to_owned).into();
+    }
+    w.scan().await;
+    w.link(w.mia, "id-mia-new").await;
+    let report = w.write_later().await;
+    assert_eq!(report.counter("playlists_waiting"), Some(1), "{report:?}");
+    w.fake.state().playlists.clear();
+    let before = w.writes();
+    w.write_later().await;
+    w.scan().await;
+    let report = w.write_later().await;
+    assert_eq!(
+        report.counter("playlists_deleted_by_member"),
+        Some(1),
+        "{report:?}"
+    );
+    assert_eq!(w.writes(), before);
+    assert_eq!(w.view().await.state, TargetState::Deleted);
+}
+
+/// A listing of the accounts that is not complete decides nothing: the
+/// playlist waits its time and is not made due again and again.
+#[tokio::test]
+async fn an_incomplete_listing_of_the_accounts_decides_nothing() {
+    let w = written().await;
+    w.fake.state().playlists.clear();
+    w.build(&["d", "e"]).await;
+    w.write().await;
+    w.fake.state().accounts_incomplete = true;
+    w.scan().await;
+    assert!(!w.db.has_due_playlists(Utc::now()).await.unwrap());
+    assert_eq!(w.view().await.state, TargetState::Kept);
+    w.fake.state().accounts_incomplete = false;
+    w.scan().await;
+    let report = w.write().await;
+    assert_eq!(
+        report.counter("playlists_deleted_by_member"),
+        Some(1),
+        "{report:?}"
+    );
+}
+
+/// After a new link the member has a playlist of the same name, and the
+/// tracks of both are unclear: neither is taken for Starr's until the tracks
+/// are listed, and then Starr's goes on and the member's stays theirs.
+#[tokio::test]
+async fn a_namesake_of_the_members_is_not_taken_for_starrs_after_a_relink() {
+    let w = written().await;
+    {
+        let mut state = w.fake.state();
+        state.give_new_ids(true);
+        state.songs = ["A", "B", "C", "D", "E", "F"].map(str::to_owned).into();
+        state.playlists[0].tracks = ["A", "B", "C"].map(str::to_owned).into();
+        let mine = FakePlaylist {
+            id: "mine".into(),
+            owner_id: "id-mia-new".into(),
+            name: "On repeat".into(),
+            tracks: ["F", "E"].map(str::to_owned).into(),
+            ..FakePlaylist::default()
+        };
+        state.playlists.insert(0, mine);
+    }
+    w.build(&["d", "e"]).await;
+    w.scan().await;
+    w.link(w.mia, "id-mia-new").await;
+    w.write_later().await;
+    let (id,): (Option<String>,) = sqlx::query_as("SELECT playlist_id FROM mix_target")
+        .fetch_one(w.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(id, None);
+    for (old, new) in [
+        ("a", "A"),
+        ("b", "B"),
+        ("c", "C"),
+        ("d", "D"),
+        ("e", "E"),
+        ("f", "F"),
+    ] {
+        let track = track(new, song("Artist", old));
+        let write = TrackWrite {
+            id: Some(w.row(old).await),
+            track: &track,
+        };
+        w.db.store_tracks(w.service, &[write]).await.unwrap();
+    }
+    let later = Utc::now() + TimeDelta::seconds(1);
+    w.db.finish_track_listing(w.service, later, true)
+        .await
+        .unwrap();
+    let report = w.write_later().await;
+    assert_eq!(report.counter("playlists_updated"), Some(1), "{report:?}");
+    assert_eq!(w.view().await.state, TargetState::Kept);
+    let mut state = w.fake.state();
+    assert_eq!(state.playlist("mine").tracks, ["F", "E"]);
+    assert_eq!(state.playlist("made-1-new").tracks, ["D", "E"]);
 }

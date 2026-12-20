@@ -10,7 +10,11 @@
 //! - `DELETE /api/playlist/{id}/tracks?id=` removes positions, and the
 //!   others move up;
 //! - `POST /api/playlist/{id}/image` exists since 0.61.0;
+//! - `GET /api/user` lists every account and `GET /api/library` the one
+//!   library, enough for a scan of the accounts;
 //! - everything under `/api/` needs the token of the last login.
+//!
+//! [`PlaylistsState::give_new_ids`] does what the update to 0.64.0 did.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -58,6 +62,8 @@ pub struct PlaylistsState {
     pub version: String,
     /// IDs of the accounts.
     pub accounts: Vec<String>,
+    /// Names of accounts by ID, where it is not the ID.
+    pub names: Vec<(String, String)>,
     /// IDs of the tracks.
     pub songs: Vec<String>,
     /// Those of them whose file is gone.
@@ -72,6 +78,8 @@ pub struct PlaylistsState {
     pub refused: Vec<String>,
     /// The list of playlists says it is longer than it is.
     pub list_incomplete: bool,
+    /// So does the list of accounts.
+    pub accounts_incomplete: bool,
     /// The member changes the tracks to these right before the request for
     /// a playlist's tracks with this number, counted down from 1.
     pub member_edits: Option<(usize, Vec<String>)>,
@@ -95,6 +103,37 @@ impl PlaylistsState {
     fn minor(&self) -> u32 {
         let minor = self.version.split('.').nth(1);
         minor.and_then(|m| m.parse().ok()).unwrap_or_default()
+    }
+
+    fn name_of(&self, id: &str) -> String {
+        let named = self.names.iter().find(|(of, _)| of == id);
+        named.map_or_else(|| id.to_owned(), |(_, name)| name.clone())
+    }
+
+    fn user(&self, id: &str) -> Value {
+        json!({ "id": id, "userName": self.name_of(id), "name": self.name_of(id),
+            "libraries": [{ "id": 1, "name": "Music" }], "isAdmin": id == ADMIN_ID,
+            "createdAt": "2026-11-01T00:00:00Z" })
+    }
+
+    /// What the update to 0.64.0 did: every account gets a new ID,
+    /// `<id>-new`, under the same name, and the playlists follow their
+    /// owners. With `playlists`, these get new IDs as well; 0.64.0 left
+    /// some of them as they were.
+    pub fn give_new_ids(&mut self, playlists: bool) {
+        let renamed: Vec<(String, String)> = self
+            .accounts
+            .iter()
+            .map(|id| (format!("{id}-new"), self.name_of(id)))
+            .collect();
+        self.accounts = renamed.iter().map(|(id, _)| id.clone()).collect();
+        self.names = renamed;
+        for playlist in &mut self.playlists {
+            playlist.owner_id = format!("{}-new", playlist.owner_id);
+            if playlists {
+                playlist.id = format!("{}-new", playlist.id);
+            }
+        }
     }
 
     /// The playlist with this ID.
@@ -165,10 +204,15 @@ impl PlaylistsState {
         let body: Value = serde_json::from_slice(&request.body).unwrap_or_default();
         let parts: Vec<&str> = path.split('/').skip(2).collect();
         match (method, &*parts) {
-            ("GET", ["user", id]) if self.accounts.iter().any(|a| a == id) => found(
-                &json!({ "id": id, "userName": id, "libraries": [{ "id": 1, "name": "Music" }],
-                    "isAdmin": *id == ADMIN_ID }),
-            ),
+            ("GET", ["user", id]) if self.accounts.iter().any(|a| a == id) => found(&self.user(id)),
+            ("GET", ["user"]) => {
+                let all: Vec<Value> = self.accounts.iter().map(|id| self.user(id)).collect();
+                let total = all.len() + usize::from(self.accounts_incomplete);
+                found(&json!(all)).insert_header("x-total-count", total.to_string().as_str())
+            }
+            ("GET", ["library"]) => {
+                found(&json!([{ "id": 1, "name": "Music" }])).insert_header("x-total-count", "1")
+            }
             ("GET", ["song"]) => {
                 // Without IDs, the whole list on one page.
                 let songs: Vec<Value> = self
@@ -190,7 +234,7 @@ impl PlaylistsState {
                     .iter()
                     .map(|p| {
                         json!({ "id": p.id, "name": p.name, "comment": p.comment,
-                            "ownerId": p.owner_id, "ownerName": p.owner_id.replace("id-", ""),
+                            "ownerId": p.owner_id, "ownerName": self.name_of(&p.owner_id).replace("id-", ""),
                             "public": p.public, "rules": p.rules,
                             "uploadedImage": if p.cover.is_empty() { "" } else { "cover.png" } })
                     })

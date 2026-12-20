@@ -10,6 +10,15 @@
 //!
 //! What may be either waits until Starr has read the server's tracks anew.
 //!
+//! An update of the server may also give the accounts new IDs (Navidrome
+//! 0.64.0 did). So a playlist counts as deleted, or as given away, only once
+//! a listing of the accounts newer than that finding still has its owner
+//! under the ID Starr knows; until then it waits, and a listing is asked
+//! for. Where the server no longer lists the account, nothing is written,
+//! made, removed or decided: the account may be back under another ID, and
+//! only an admin can tell whose that is. Once they link it, the playlists
+//! go along to it (`starr_db::mixes`).
+//!
 //! Its cover (`crate::mix_covers`) is an extra: it is set last, once the
 //! playlist is recorded as written, and no trouble with it is the
 //! playlist's. Which picture was set is remembered, so that a check sends it
@@ -61,6 +70,10 @@ const COVERS_FAILED: &str = "covers_failed";
 
 /// Writes to this service are paused.
 const CODE_PAUSED: &str = starr_db::mixes::PAUSED;
+/// The server did not list the account the last time.
+const CODE_UNLISTED: &str = starr_db::mixes::ACCOUNT_UNLISTED;
+/// Only a new listing of the accounts can tell what became of the playlist.
+const CODE_ACCOUNT_UNCLEAR: &str = starr_db::mixes::ACCOUNT_UNCLEAR;
 /// The playlist differs, and only a new list of the tracks can tell why.
 const CODE_UNCLEAR: &str = "unclear";
 /// The stored mix cannot be read, or the server has none of its tracks.
@@ -70,7 +83,10 @@ const CODE_NOTHING_TO_WRITE: &str = "nothing_to_write";
 /// not that Starr still has something to find out.
 #[must_use]
 pub fn is_held_up(trouble: &str) -> bool {
-    !matches!(trouble, CODE_UNCLEAR | CODE_NOTHING_TO_WRITE)
+    !matches!(
+        trouble,
+        CODE_UNCLEAR | CODE_NOTHING_TO_WRITE | CODE_ACCOUNT_UNCLEAR
+    )
 }
 
 /// Queue `playlists.write` (deduplicated with a pending one).
@@ -373,6 +389,12 @@ pub(crate) async fn write_one(
         }
         return Ok(Done::Unchanged);
     }
+    if owner.account == AccountOwner::Unlisted {
+        // Gone, or back under another ID: nothing is decided until an admin
+        // tells.
+        target.differs_since = None;
+        return Ok(wait(db, target, CODE_UNLISTED, now + ON_HOLD).await?);
+    }
     let Some(edition_id) = target.edition_id else {
         return remove(db, server, target, now).await;
     };
@@ -393,11 +415,17 @@ pub(crate) async fn write_one(
 
     let Some(playlist) = locate(db, server, target).await? else {
         if target.playlist_id.is_some() {
+            if !owner_is_there(db, target, now).await? {
+                return Ok(ask_for_accounts(db, target, now).await?);
+            }
             db.end_mix_target(target, TargetState::Deleted).await?;
             return Ok(Done::Deleted);
         }
         return create(db, server, target, &wish, covers, now).await;
     };
+    if playlist.owner_id != target.owner_id && !owner_is_there(db, target, now).await? {
+        return Ok(ask_for_accounts(db, target, now).await?);
+    }
     match judge(db, target, &playlist, now).await? {
         Verdict::Ours => {}
         Verdict::Theirs => {
@@ -407,6 +435,32 @@ pub(crate) async fn write_one(
         Verdict::Unsure => return Ok(wait(db, target, CODE_UNCLEAR, now + CHECK_EVERY).await?),
     }
     update(db, server, target, &wish, &playlist, covers, now).await
+}
+
+/// Whether the server listed the owner's account under its ID after the
+/// playlist was first found missing or in another account; that is noted
+/// now if it was not.
+async fn owner_is_there(
+    db: &Database,
+    target: &mut MixTarget,
+    now: DateTime<Utc>,
+) -> Result<bool, DbError> {
+    // A time noted for another question says nothing about the accounts.
+    if target.trouble.as_deref() != Some(CODE_ACCOUNT_UNCLEAR) {
+        target.differs_since = None;
+    }
+    let since = *target.differs_since.get_or_insert(now);
+    Ok(db.owner_listed_since(target, since).await? == Some(true))
+}
+
+/// Wait for the next listing of the accounts, and ask for one.
+async fn ask_for_accounts(
+    db: &Database,
+    target: &mut MixTarget,
+    now: DateTime<Utc>,
+) -> Result<Done, DbError> {
+    crate::accounts::enqueue(db, target.service_id).await?;
+    wait(db, target, CODE_ACCOUNT_UNCLEAR, now + RETRY_AFTER).await
 }
 
 /// What the playlist is to be.
@@ -455,10 +509,14 @@ async fn wish(db: &Database, target: &MixTarget, edition_id: i64) -> Result<Opti
 /// The playlist, under another ID if need be. Not found under its own ID, it
 /// may have got a new one from an updated server; without an ID, the answer
 /// to creating it may have got lost.
+///
+/// The only one of its names in the account is known by its ID from then on,
+/// even before it is clear whose it is: gone later, it was deleted. So it is
+/// after an admin linked the account anew while the tracks were unclear.
 async fn locate(
     db: &Database,
     server: &impl Playlists,
-    target: &MixTarget,
+    target: &mut MixTarget,
 ) -> Result<Option<Playlist>, WriteError> {
     if let Some(id) = &target.playlist_id
         && let Some(playlist) = server.playlist(id).await?
@@ -472,6 +530,9 @@ async fn locate(
     }
     // The member had these before.
     found.retain(|playlist| !target.namesakes.contains(&playlist.remote_id));
+    if let [only] = found.as_slice() {
+        target.playlist_id = Some(only.remote_id.clone());
+    }
     // Best the one that looks like Starr's. If none does, the member changed
     // it since, so any will do to say so.
     let mut best: Option<(Verdict, Playlist)> = None;
@@ -520,6 +581,10 @@ async fn judge(
     }
     if verdict == Verdict::Theirs {
         return Ok(verdict);
+    }
+    if target.trouble.as_deref() == Some(CODE_ACCOUNT_UNCLEAR) {
+        // Noted for the accounts, not for the tracks.
+        target.differs_since = None;
     }
     let since = *target.differs_since.get_or_insert(now);
     let listing = db.track_listing(target.service_id).await?;
@@ -819,12 +884,28 @@ async fn remove(
     target: &mut MixTarget,
     now: DateTime<Utc>,
 ) -> Result<Done, WriteError> {
-    let known = target.playlist_id.is_some() || target.pending.is_some();
+    // Without an ID it may be one that went along to another account.
+    let known =
+        target.playlist_id.is_some() || target.pending.is_some() || target.written.is_some();
     let playlist = if known {
         locate(db, server, target).await?
     } else {
         None
     };
+    let mine = playlist
+        .as_ref()
+        .is_none_or(|playlist| playlist.owner_id == target.owner_id);
+    // Not found, or in another account: that may be an update of the
+    // server. Unless the account is not listed: then it is nobody's (a
+    // member's would wait above), and what may be left in it under a new
+    // ID nobody can link any more.
+    let unsure = known && (playlist.is_none() || !mine);
+    if unsure
+        && db.is_listed(target.service_id, &target.owner_id).await?
+        && !owner_is_there(db, target, now).await?
+    {
+        return Ok(ask_for_accounts(db, target, now).await?);
+    }
     if let Some(playlist) = playlist {
         match judge(db, target, &playlist, now).await? {
             Verdict::Ours => {
