@@ -14,6 +14,7 @@ use starr_core::source::{
     AddOutcome, AddRequest, Lookup, MetadataProfile, MonitorScope, NaturalKey, Progress,
     QualityProfile, RootFolder, Source, SourceLibrary, WriteReport,
 };
+use starr_core::tracks::TrackInventory;
 
 use url::Url;
 
@@ -608,6 +609,20 @@ pub(crate) fn play_history(
     Some(client.map(starr_adapter_navidrome::NavidromePlays::new))
 }
 
+/// Whether adapter type `type_id` implements [`TrackInventory`].
+#[must_use]
+pub(crate) fn has_tracks(type_id: &str) -> bool {
+    matches!(type_id, "navidrome")
+}
+
+/// The tracks of a service of type `type_id`; `None` if it lists none.
+pub(crate) fn track_inventory(
+    type_id: &str,
+    client: ServiceClient,
+) -> Option<impl TrackInventory + use<>> {
+    has_tracks(type_id).then(|| starr_adapter_navidrome::Navidrome::new(client))
+}
+
 /// The "open in" URL of an item in a service of type `type_id`; `None` for
 /// types without [`Library`]. Pure: the web process calls it with stored
 /// inventory data (public URL, server ID, remote ID).
@@ -768,6 +783,12 @@ mod tests {
             assert_eq!(
                 play_history_since(d.type_id).is_some(),
                 d.capabilities.contains(&Capability::PlayHistory),
+                "{}",
+                d.type_id
+            );
+            assert_eq!(
+                has_tracks(d.type_id),
+                d.capabilities.contains(&Capability::Tracks),
                 "{}",
                 d.type_id
             );

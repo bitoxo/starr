@@ -17,6 +17,7 @@ pub mod language;
 pub mod libraries;
 pub mod library;
 pub mod listening;
+pub mod matching;
 pub mod members;
 pub mod notifications;
 pub mod plays;
@@ -25,6 +26,7 @@ pub mod quotas;
 pub mod requests;
 pub mod source;
 pub mod system;
+pub mod tracks;
 
 /// Human-readable application name.
 pub const APP_NAME: &str = "Starr";

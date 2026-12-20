@@ -1,4 +1,4 @@
-//! A fake Navidrome for reading play histories, seeded from the Navidrome
+//! A fake Navidrome for reading play histories and the track list, seeded from the Navidrome
 //! adapter's fixtures **recorded** from a throwaway 0.65.0. It answers as
 //! that server did (both were compared, see the fixtures' README):
 //! - `POST /auth/login` checks name and password; 401 for a wrong one, 429
@@ -8,6 +8,9 @@
 //!   before 0.64.0;
 //! - `GET /api/song` and `GET /api/artist` answer with those of the IDs in
 //!   `id` they know and leave out the others;
+//! - `GET /api/song` without `id` lists all songs by ID, from `_start` to
+//!   `_end`, those with a missing file included, with the total in
+//!   `X-Total-Count`;
 //! - everything under `/api/` needs the token of a login.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -61,6 +64,16 @@ pub struct PlaysState {
     pub purge_after: Option<(usize, String)>,
     /// Logins tried, whatever came of them.
     pub logins: usize,
+    /// Names of the accounts that are administrators.
+    pub admins: Vec<String>,
+    /// Pages of the track list asked for so far.
+    pub track_pages: usize,
+    /// This page of the track list, counted from 1, answers 502.
+    pub track_page_fails: Option<usize>,
+    /// Songs the scanner finds after the first page of the track list.
+    pub found_while_listing: Vec<Value>,
+    /// The track list has no `X-Total-Count`.
+    pub no_track_total: bool,
 }
 
 impl PlaysState {
@@ -88,7 +101,8 @@ impl PlaysState {
             .find(|a| body["username"] == *a.name && body["password"] == *a.password);
         match account {
             Some(account) => ResponseTemplate::new(200).set_body_json(json!({
-                "id": account.name, "isAdmin": false, "name": account.name,
+                "id": account.name, "isAdmin": self.admins.contains(&account.name),
+                "name": account.name,
                 "token": format!("session-of-{}", account.name), "username": account.name,
             })),
             None => ResponseTemplate::new(401)
@@ -124,6 +138,24 @@ impl PlaysState {
             Some((left, _)) => *left -= 1,
             None => {}
         }
+        reply
+    }
+
+    fn track_list(&mut self, start: usize, end: usize) -> ResponseTemplate {
+        self.track_pages += 1;
+        if self.track_page_fails == Some(self.track_pages) {
+            return ResponseTemplate::new(502);
+        }
+        self.songs
+            .sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+        let end = end.min(self.songs.len());
+        let page = self.songs.get(start..end).unwrap_or_default().to_vec();
+        let mut reply = ResponseTemplate::new(200).set_body_json(page);
+        if !self.no_track_total {
+            reply = reply.insert_header("x-total-count", self.songs.len().to_string().as_str());
+        }
+        let found = std::mem::take(&mut self.found_while_listing);
+        self.songs.extend(found);
         reply
     }
 
@@ -172,6 +204,9 @@ impl PlaysState {
         match request.url.path() {
             "/api/scrobble" if !self.version.starts_with("0.63") => {
                 self.scrobbles(account, number("_start"), number("_end"))
+            }
+            "/api/song" if !query.iter().any(|(k, _)| k == "id") => {
+                self.track_list(number("_start"), number("_end"))
             }
             "/api/song" => known(&self.songs),
             "/api/artist" => known(&self.artists),

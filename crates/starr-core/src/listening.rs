@@ -248,7 +248,7 @@ impl Groups {
 /// How a name reads: the same for upper and lower case, for any amount of
 /// white space, and for straight and typographic apostrophes, quotes and
 /// hyphens.
-fn reading(name: &str) -> String {
+pub(crate) fn reading(name: &str) -> String {
     let mut read = String::with_capacity(name.len());
     for word in name.split_whitespace() {
         if !read.is_empty() {

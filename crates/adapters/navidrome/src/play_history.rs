@@ -56,10 +56,11 @@ struct WireScrobble {
     submission_time: i64,
 }
 
+/// One song of `GET /api/song` as far as a play sent live describes it.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct WireSong {
-    id: String,
+pub(crate) struct WireSong {
+    pub(crate) id: String,
     #[serde(default)]
     title: String,
     #[serde(default)]
@@ -152,10 +153,14 @@ impl NavidromePlays {
         query.push(("_end", ids.len().to_string()));
         Ok(self.get(path, &query).await?.0)
     }
+}
 
+impl WireSong {
     /// The song as Navidrome describes it to `ListenBrainz`
-    /// (`adapters/listenbrainz/agent.go`, `formatListen`).
-    fn describe(&self, song: WireSong) -> SongDescription {
+    /// (`adapters/listenbrainz/agent.go`, `formatListen`), with the single
+    /// artists' `MusicBrainz` IDs from `artist_mbid`.
+    pub(crate) fn describe(self, artist_mbid: impl Fn(&str) -> Option<String>) -> SongDescription {
+        let song = self;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // saturates
         let duration_ms = (song.duration * 1000.0) as u64;
         let artists = song.participants.artist;
@@ -170,7 +175,7 @@ impl NavidromePlays {
             release_group_mbid: song.mbz_release_group_id,
             artist_mbids: artists
                 .iter()
-                .map(|artist| self.artists.get(&artist.id).cloned().flatten())
+                .map(|artist| artist_mbid(&artist.id))
                 .collect(),
             artist_names: artists.into_iter().map(|a| Some(a.name)).collect(),
         }
@@ -270,7 +275,8 @@ impl PlayHistory for NavidromePlays {
             }
             for song in songs {
                 let id = song.id.clone();
-                if let Ok(song) = self.describe(song).clean() {
+                let mbid = |id: &str| self.artists.get(id).cloned().flatten();
+                if let Ok(song) = song.describe(mbid).clean() {
                     found.insert(id, song);
                 }
             }

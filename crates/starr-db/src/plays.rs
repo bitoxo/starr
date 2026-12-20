@@ -183,7 +183,7 @@ pub(crate) async fn has_server_play(
 }
 
 /// `None` when no entry is usable.
-fn json_list(list: &[Option<String>]) -> Result<Option<String>, DbError> {
+pub(crate) fn json_list(list: &[Option<String>]) -> Result<Option<String>, DbError> {
     if list.iter().all(Option::is_none) {
         return Ok(None);
     }

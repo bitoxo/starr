@@ -4,7 +4,8 @@
 //! /auth/login`). [`Accounts`] (`accounts.rs`): users, their libraries
 //! and passwords, with the writes listed there. [`PlayHistory`]
 //! (`play_history.rs`): the plays of a member's account, read with the
-//! account's own login.
+//! account's own login. [`TrackInventory`] (`tracks.rs`): every track, read
+//! with the admin login.
 //!
 //! Navidrome has no admin API key: the admin's username and password are
 //! exchanged for a JWT (`X-ND-Authorization: Bearer …`), renewed by every
@@ -28,8 +29,30 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use starr_adapter_kit::{AuthScheme, ServiceClient};
+/// Send a request with the session: log in first if there is no token, and
+/// once more if the service refused the one Starr had (expired, or the
+/// admin's password changed). The request expression is built anew for
+/// the retry.
+macro_rules! session {
+    ($self:ident, $request:expr) => {{
+        let had_session = $self.client.has_session();
+        if !had_session {
+            $self.login().await?;
+        }
+        match $request.await {
+            Err(AdapterError::CredentialsInvalid) if had_session => {
+                $self.client.clear_session();
+                $self.login().await?;
+                $request.await
+            }
+            other => other,
+        }
+    }};
+}
+
 mod accounts;
 mod play_history;
+mod tracks;
 
 pub use accounts::ACCOUNT_RULES;
 pub use play_history::{MIN_VERSION as PLAY_HISTORY_MIN_VERSION, NavidromePlays};
@@ -61,6 +84,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
         Capability::Accounts,
         // Since `PLAY_HISTORY_MIN_VERSION`.
         Capability::PlayHistory,
+        Capability::Tracks,
     ],
     // Multi-library (`library_id`, `/api/library`) since 0.58.0; 0.64.x is
     // the newest line read (0.64.0 re-encoded internal IDs, which Starr
@@ -77,7 +101,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
             requests: 1,
             per: Duration::from_secs(20),
         }),
-        expensive_endpoints: &["api/album"],
+        expensive_endpoints: &["api/album", "api/song"],
     },
     identity: IdentityRule::RemoteId,
     // An admin login: opened only by the worker.
@@ -177,27 +201,6 @@ fn media_item(album: WireAlbum) -> MediaItem {
         year: album.max_year.filter(|y| *y > 0),
         units: UnitCounts::Tracks(album.song_count.unwrap_or(0)),
     }
-}
-
-/// Send a request with the session: log in first if there is no token, and
-/// once more if the service refused the one Starr had (expired, or the
-/// admin's password changed). The request expression is built anew for
-/// the retry.
-macro_rules! session {
-    ($self:ident, $request:expr) => {{
-        let had_session = $self.client.has_session();
-        if !had_session {
-            $self.login().await?;
-        }
-        match $request.await {
-            Err(AdapterError::CredentialsInvalid) if had_session => {
-                $self.client.clear_session();
-                $self.login().await?;
-                $request.await
-            }
-            other => other,
-        }
-    }};
 }
 
 #[derive(Debug)]

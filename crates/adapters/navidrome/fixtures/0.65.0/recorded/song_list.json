@@ -1,0 +1,434 @@
+[
+    {
+        "bookmarkPosition": 0,
+        "id": "0KkMp1GjmTH5UM51gJXzTC",
+        "libraryId": 1,
+        "libraryPath": "/music",
+        "libraryName": "Music Library",
+        "folderId": "3yFRAEcm1MkVXd5Vf8e6ar",
+        "path": "Gone/01.flac",
+        "title": "Blank Gone",
+        "album": "Gone",
+        "artistId": "1jxyK6eU3CIOk0OumSDFdB",
+        "artist": "Dummy & Co",
+        "albumArtistId": "1jxyK6eU3CIOk0OumSDFdB",
+        "albumArtist": "Dummy & Co",
+        "albumId": "53gI3SKtUaSsWCfRk6d2AO",
+        "hasCoverArt": false,
+        "trackNumber": 1,
+        "discNumber": 1,
+        "year": 2000,
+        "date": "2000",
+        "originalYear": 0,
+        "releaseYear": 0,
+        "size": 484149,
+        "suffix": "flac",
+        "duration": 30,
+        "bitRate": 127,
+        "sampleRate": 44100,
+        "bitDepth": 16,
+        "channels": 1,
+        "codec": "",
+        "genre": "",
+        "orderTitle": "blank gone",
+        "orderAlbumName": "gone",
+        "orderArtistName": "dummy & co",
+        "orderAlbumArtistName": "dummy & co",
+        "compilation": false,
+        "lyrics": "[]",
+        "explicitStatus": "",
+        "rgAlbumGain": null,
+        "rgAlbumPeak": null,
+        "rgTrackGain": null,
+        "rgTrackPeak": null,
+        "participants": {
+            "albumartist": [
+                {
+                    "id": "1jxyK6eU3CIOk0OumSDFdB",
+                    "name": "Dummy & Co",
+                    "missing": false
+                }
+            ],
+            "artist": [
+                {
+                    "id": "1jxyK6eU3CIOk0OumSDFdB",
+                    "name": "Dummy & Co",
+                    "missing": false
+                }
+            ]
+        },
+        "missing": true,
+        "birthTime": "2026-12-20T01:14:37.822364979Z",
+        "createdAt": "2026-12-20T01:14:42.52356551Z",
+        "updatedAt": "2026-12-20T01:14:42.89993976Z",
+        "addedAt": "2026-12-20T01:14:42.52356551Z"
+    },
+    {
+        "bookmarkPosition": 0,
+        "id": "2xVB8ojEgViifcDJXDMXxY",
+        "libraryId": 1,
+        "libraryPath": "/music",
+        "libraryName": "Music Library",
+        "folderId": "5Cuewd6GsofhRDoziQV8Xw",
+        "path": "Lorem/1-01.flac",
+        "title": "Blank One",
+        "album": "Lorem",
+        "artistId": "1RXt30TMcDkunaN2ja1dxo",
+        "artist": "The Placeholders",
+        "albumArtistId": "1RXt30TMcDkunaN2ja1dxo",
+        "albumArtist": "The Placeholders",
+        "albumId": "5WtvCE46CvluXFIFDMD9BA",
+        "hasCoverArt": false,
+        "trackNumber": 1,
+        "discNumber": 1,
+        "year": 2019,
+        "date": "2019-04-05",
+        "originalYear": 0,
+        "releaseYear": 0,
+        "size": 638372,
+        "suffix": "flac",
+        "duration": 41.23,
+        "bitRate": 122,
+        "sampleRate": 44100,
+        "bitDepth": 16,
+        "channels": 1,
+        "codec": "",
+        "genre": "Ambient",
+        "genres": [
+            {
+                "id": "35NylIdyQvMZdoZg2mR79J",
+                "name": "Ambient"
+            },
+            {
+                "id": "0gBxfnTG1MlJ5kkIdlj0Zr",
+                "name": "Drone"
+            }
+        ],
+        "orderTitle": "blank one",
+        "orderAlbumName": "lorem",
+        "orderArtistName": "placeholders",
+        "orderAlbumArtistName": "placeholders",
+        "compilation": false,
+        "lyrics": "[]",
+        "explicitStatus": "",
+        "mbzRecordingID": "00000000-0000-4000-8000-000000000011",
+        "mbzAlbumId": "00000000-0000-4000-8000-000000000021",
+        "mbzReleaseGroupId": "00000000-0000-4000-8000-000000000031",
+        "rgAlbumGain": null,
+        "rgAlbumPeak": null,
+        "rgTrackGain": null,
+        "rgTrackPeak": null,
+        "tags": {
+            "genre": [
+                "Ambient",
+                "Drone"
+            ]
+        },
+        "participants": {
+            "albumartist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                }
+            ],
+            "artist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                }
+            ]
+        },
+        "missing": false,
+        "birthTime": "2026-12-20T01:14:37.827708784Z",
+        "createdAt": "2026-12-20T01:14:42.559085093Z",
+        "updatedAt": "2026-12-20T01:14:37.829306538Z",
+        "addedAt": "2026-12-20T01:14:42.559085093Z"
+    },
+    {
+        "bookmarkPosition": 0,
+        "id": "3yw8VnLaJPPIISiGZNmkwS",
+        "libraryId": 1,
+        "libraryPath": "/music",
+        "libraryName": "Music Library",
+        "folderId": "5Cuewd6GsofhRDoziQV8Xw",
+        "path": "Lorem/2-01.flac",
+        "title": "Blank One (Live)",
+        "album": "Lorem",
+        "artistId": "1RXt30TMcDkunaN2ja1dxo",
+        "artist": "The Placeholders",
+        "albumArtistId": "1RXt30TMcDkunaN2ja1dxo",
+        "albumArtist": "The Placeholders",
+        "albumId": "2AZPCBTRDcCtFqlMiiotXS",
+        "hasCoverArt": false,
+        "trackNumber": 1,
+        "discNumber": 2,
+        "year": 2019,
+        "date": "2019",
+        "originalYear": 0,
+        "releaseYear": 0,
+        "size": 668046,
+        "suffix": "flac",
+        "duration": 44,
+        "bitRate": 120,
+        "sampleRate": 44100,
+        "bitDepth": 16,
+        "channels": 1,
+        "codec": "",
+        "genre": "",
+        "orderTitle": "blank one (live)",
+        "orderAlbumName": "lorem",
+        "orderArtistName": "placeholders",
+        "orderAlbumArtistName": "placeholders",
+        "compilation": false,
+        "lyrics": "[]",
+        "explicitStatus": "",
+        "rgAlbumGain": null,
+        "rgAlbumPeak": null,
+        "rgTrackGain": null,
+        "rgTrackPeak": null,
+        "participants": {
+            "albumartist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                }
+            ],
+            "artist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                }
+            ]
+        },
+        "missing": false,
+        "birthTime": "2026-12-20T01:14:37.824541401Z",
+        "createdAt": "2026-12-20T01:14:42.560208843Z",
+        "updatedAt": "2026-12-20T01:14:37.827086116Z",
+        "addedAt": "2026-12-20T01:14:42.560208843Z"
+    },
+    {
+        "bookmarkPosition": 0,
+        "id": "4W9Vn1tdb5bdOvYjfkEiNV",
+        "libraryId": 1,
+        "libraryPath": "/music",
+        "libraryName": "Music Library",
+        "folderId": "6cQSkzTNudqa78d9x1Gq5v",
+        "path": "loose/bare.flac",
+        "title": "bare",
+        "album": "[Unknown Album]",
+        "artistId": "6QiT23Pg8GAJHZop58uMKH",
+        "artist": "[Unknown Artist]",
+        "albumArtistId": "6QiT23Pg8GAJHZop58uMKH",
+        "albumArtist": "[Unknown Artist]",
+        "albumId": "0jBSTGH5lq19cojtLm05ml",
+        "hasCoverArt": false,
+        "trackNumber": 0,
+        "discNumber": 0,
+        "year": 0,
+        "originalYear": 0,
+        "releaseYear": 0,
+        "size": 482977,
+        "suffix": "flac",
+        "duration": 30,
+        "bitRate": 127,
+        "sampleRate": 44100,
+        "bitDepth": 16,
+        "channels": 1,
+        "codec": "",
+        "genre": "",
+        "orderTitle": "bare",
+        "orderAlbumName": "[unknown album]",
+        "orderArtistName": "[unknown artist]",
+        "orderAlbumArtistName": "[unknown artist]",
+        "compilation": false,
+        "lyrics": "[]",
+        "explicitStatus": "",
+        "rgAlbumGain": null,
+        "rgAlbumPeak": null,
+        "rgTrackGain": null,
+        "rgTrackPeak": null,
+        "participants": {
+            "albumartist": [
+                {
+                    "id": "6QiT23Pg8GAJHZop58uMKH",
+                    "name": "[Unknown Artist]",
+                    "missing": false
+                }
+            ],
+            "artist": [
+                {
+                    "id": "6QiT23Pg8GAJHZop58uMKH",
+                    "name": "[Unknown Artist]",
+                    "missing": false
+                }
+            ]
+        },
+        "missing": false,
+        "birthTime": "2026-12-20T01:14:37.816341382Z",
+        "createdAt": "2026-12-20T01:14:42.529423218Z",
+        "updatedAt": "2026-12-20T01:14:37.818634304Z",
+        "addedAt": "2026-12-20T01:14:42.529423218Z"
+    },
+    {
+        "bookmarkPosition": 0,
+        "id": "6Ft3eIzW3j5oGRRMw1zTO4",
+        "libraryId": 1,
+        "libraryPath": "/music",
+        "libraryName": "Music Library",
+        "folderId": "5Cuewd6GsofhRDoziQV8Xw",
+        "path": "Lorem/1-02.flac",
+        "title": "Blank Two",
+        "album": "Lorem",
+        "artistId": "1RXt30TMcDkunaN2ja1dxo",
+        "artist": "The Placeholders feat. Sample Trio",
+        "albumArtistId": "1RXt30TMcDkunaN2ja1dxo",
+        "albumArtist": "The Placeholders",
+        "albumId": "2AZPCBTRDcCtFqlMiiotXS",
+        "hasCoverArt": false,
+        "trackNumber": 2,
+        "discNumber": 1,
+        "year": 2019,
+        "date": "2019",
+        "originalYear": 0,
+        "releaseYear": 0,
+        "size": 552690,
+        "suffix": "flac",
+        "duration": 35.5,
+        "bitRate": 123,
+        "sampleRate": 44100,
+        "bitDepth": 16,
+        "channels": 1,
+        "codec": "",
+        "genre": "Ambient",
+        "genres": [
+            {
+                "id": "35NylIdyQvMZdoZg2mR79J",
+                "name": "Ambient"
+            }
+        ],
+        "orderTitle": "blank two",
+        "orderAlbumName": "lorem",
+        "orderArtistName": "placeholders",
+        "orderAlbumArtistName": "placeholders",
+        "compilation": false,
+        "lyrics": "[]",
+        "explicitStatus": "",
+        "rgAlbumGain": null,
+        "rgAlbumPeak": null,
+        "rgTrackGain": null,
+        "rgTrackPeak": null,
+        "tags": {
+            "genre": [
+                "Ambient"
+            ]
+        },
+        "participants": {
+            "albumartist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                }
+            ],
+            "artist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                },
+                {
+                    "id": "3qmBMomRYUyZ74Eqsr6xXR",
+                    "name": "Sample Trio",
+                    "missing": false
+                }
+            ]
+        },
+        "missing": false,
+        "birthTime": "2026-12-20T01:14:37.829767205Z",
+        "createdAt": "2026-12-20T01:14:42.55971276Z",
+        "updatedAt": "2026-12-20T01:14:37.831358126Z",
+        "addedAt": "2026-12-20T01:14:42.55971276Z"
+    },
+    {
+        "bookmarkPosition": 0,
+        "id": "7a348FgxYUiMCzRtc80fv2",
+        "libraryId": 1,
+        "libraryPath": "/music",
+        "libraryName": "Music Library",
+        "folderId": "5RoqnAD0OqN4tjIkbgc5G5",
+        "path": "Mix/01.flac",
+        "title": "Blank One",
+        "album": "Various Blanks",
+        "artistId": "1RXt30TMcDkunaN2ja1dxo",
+        "artist": "The Placeholders",
+        "albumArtistId": "63sqASlAfjbGMuLP4JhnZU",
+        "albumArtist": "Various Artists",
+        "albumId": "1es0zLdgTBbeK9NHmySGOa",
+        "hasCoverArt": false,
+        "trackNumber": 1,
+        "discNumber": 1,
+        "year": 2021,
+        "date": "2021",
+        "originalYear": 0,
+        "releaseYear": 0,
+        "size": 659479,
+        "suffix": "flac",
+        "duration": 41.23,
+        "bitRate": 126,
+        "sampleRate": 44100,
+        "bitDepth": 16,
+        "channels": 1,
+        "codec": "",
+        "genre": "Pop",
+        "genres": [
+            {
+                "id": "4H0KjnlS2ob9nKLL0zHOqB",
+                "name": "Pop"
+            }
+        ],
+        "orderTitle": "blank one",
+        "orderAlbumName": "various blanks",
+        "orderArtistName": "placeholders",
+        "orderAlbumArtistName": "various artists",
+        "compilation": true,
+        "lyrics": "[]",
+        "explicitStatus": "",
+        "mbzRecordingID": "00000000-0000-4000-8000-000000000011",
+        "mbzAlbumId": "00000000-0000-4000-8000-000000000022",
+        "mbzReleaseGroupId": "00000000-0000-4000-8000-000000000032",
+        "rgAlbumGain": null,
+        "rgAlbumPeak": null,
+        "rgTrackGain": null,
+        "rgTrackPeak": null,
+        "tags": {
+            "genre": [
+                "Pop"
+            ]
+        },
+        "participants": {
+            "albumartist": [
+                {
+                    "id": "63sqASlAfjbGMuLP4JhnZU",
+                    "name": "Various Artists",
+                    "missing": false
+                }
+            ],
+            "artist": [
+                {
+                    "id": "1RXt30TMcDkunaN2ja1dxo",
+                    "name": "The Placeholders",
+                    "missing": false
+                }
+            ]
+        },
+        "missing": false,
+        "birthTime": "2026-12-20T01:14:37.819823807Z",
+        "createdAt": "2026-12-20T01:14:42.531982718Z",
+        "updatedAt": "2026-12-20T01:14:37.821696353Z",
+        "addedAt": "2026-12-20T01:14:42.531982718Z"
+    }
+]

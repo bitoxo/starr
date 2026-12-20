@@ -24,15 +24,19 @@ pub enum Capability {
     /// Hands an account the plays it recorded
     /// ([`PlayHistory`](crate::plays::PlayHistory)).
     PlayHistory,
+    /// Lists every music track it holds
+    /// ([`TrackInventory`](crate::tracks::TrackInventory)).
+    Tracks,
 }
 
 impl Capability {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Metadata,
         Self::Requests,
         Self::Accounts,
         Self::Libraries,
         Self::PlayHistory,
+        Self::Tracks,
     ];
 
     /// Stable name used in the database and the API.
@@ -44,6 +48,7 @@ impl Capability {
             Self::Accounts => "accounts",
             Self::Libraries => "libraries",
             Self::PlayHistory => "play_history",
+            Self::Tracks => "tracks",
         }
     }
 

@@ -193,6 +193,59 @@ async fn webhook_urls_are_redacted_from_logs_errors_and_debug() {
             .is_err()
     );
 }
+
+/// What a household owns or hears stays out of logs and errors, whatever the
+/// service answers.
+#[tokio::test]
+async fn a_private_answer_is_neither_logged_nor_quoted() {
+    const NAME: &str = "Placeholder Title";
+    let capture = Capture(Arc::new(Mutex::new(Vec::new())));
+    let writer = capture.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(Level::TRACE)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    let server = MockServer::start().await;
+    for (at, status, body) in [
+        ("/list", 200, format!("[\"{NAME}\"]")),
+        ("/shape", 200, format!("{{\"title\": \"{NAME}\"}}")),
+        ("/refused", 400, format!("cannot sort {NAME}")),
+        ("/down", 500, format!("failed at {NAME}")),
+    ] {
+        let reply = ResponseTemplate::new(status)
+            .insert_header("x-total-count", "7")
+            .set_body_string(body);
+        Mock::given(path(at))
+            .respond_with(reply)
+            .mount(&server)
+            .await;
+    }
+    let client = ServiceClient::new(
+        &DESCRIPTOR,
+        Endpoint {
+            base_url: Url::parse(&server.uri()).unwrap(),
+            auth: AuthScheme::ApiKeyHeader("X-Api-Key"),
+            credential: SecretString::from(KEY.to_owned()),
+        },
+    )
+    .unwrap();
+    let get = async |at| {
+        client
+            .get_json_counted_private::<Vec<String>>(at, &[])
+            .await
+    };
+    assert_eq!(get("list").await, Ok((vec![NAME.to_owned()], Some(7))));
+    for at in ["shape", "refused", "down"] {
+        let err = format!("{:?}", get(at).await.unwrap_err());
+        assert!(!err.contains(NAME), "{err}");
+    }
+    let logs = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+    assert!(logs.contains("unexpected response body"), "{logs}");
+    assert!(!logs.contains(NAME), "{logs}");
+}
+
 /// A password sent to a service never shows up in logs or error details,
 /// even when the service echoes the request body in its error reply.
 #[tokio::test]

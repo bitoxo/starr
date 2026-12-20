@@ -85,6 +85,10 @@ pub enum JobKind {
     /// week ago whether the file has come: one notification per request.
     /// The payload is empty; scheduled while such a request waits.
     ListeningRemind,
+    /// Reads the tracks of the music servers members listen on and finds the
+    /// track of every song they heard. The payload is empty; scheduled while
+    /// Starr holds plays.
+    TracksSync,
 }
 
 /// Static description of a job kind.
@@ -102,7 +106,7 @@ pub struct JobSpec {
 
 impl JobKind {
     /// All kinds, in display order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Housekeeping,
         Self::Noop,
         Self::ServicesCheck,
@@ -119,6 +123,7 @@ impl JobKind {
         Self::CatalogRefreshLists,
         Self::ListeningImport,
         Self::ListeningRemind,
+        Self::TracksSync,
     ];
 
     /// Stable name used in the database and the API.
@@ -141,6 +146,7 @@ impl JobKind {
             Self::CatalogRefreshLists => "catalog.refresh-lists",
             Self::ListeningImport => "listening.import",
             Self::ListeningRemind => "listening.remind",
+            Self::TracksSync => "tracks.sync",
         }
     }
 
@@ -151,6 +157,7 @@ impl JobKind {
         Self::ALL.into_iter().find(|kind| kind.name() == name)
     }
 
+    #[allow(clippy::too_many_lines)] // one entry per kind
     #[must_use]
     pub const fn spec(self) -> JobSpec {
         match self {
@@ -295,6 +302,16 @@ impl JobKind {
                 timeout: Duration::from_mins(1),
                 max_attempts: 3,
                 backoff: Duration::from_mins(1),
+                schedule: Some(Duration::from_hours(1)),
+            },
+            // Hourly for the songs heard since; the tracks themselves are
+            // listed twice a day, which takes a large library minutes.
+            // Listing failures are part of the report and tried again in an
+            // hour; a retry only happens for Starr-side trouble.
+            Self::TracksSync => JobSpec {
+                timeout: Duration::from_mins(30),
+                max_attempts: 2,
+                backoff: Duration::from_mins(5),
                 schedule: Some(Duration::from_hours(1)),
             },
         }

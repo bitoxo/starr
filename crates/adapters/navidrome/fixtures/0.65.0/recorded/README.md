@@ -13,6 +13,7 @@ are redacted, everything else is as answered.
 | `auth_login_refused.json` | the same with a wrong password (HTTP 401; an unknown user gets the same) |
 | `scrobble.json` | `GET /api/scrobble?_sort=id&_order=ASC&_start=0&_end=1000` as `mia` (`X-Total-Count: 10`) |
 | `song.json` | `GET /api/song?id=…&id=…` with the five IDs of those plays |
+| `song_list.json` | `GET /api/song?_start=0&_end=500&_sort=id&_order=ASC` as the admin of another throwaway container with six generated tones, one of them deleted after the scan (`missing`; `X-Total-Count: 6`); 0.58.0 answers the same shape |
 | `artist.json` | `GET /api/artist?id=…&id=…` with the artists of those songs |
 
 0.64.0 answered every request the same way. What the files do not show:

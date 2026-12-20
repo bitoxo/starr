@@ -254,7 +254,8 @@
       "requests": "Anfragen",
       "accounts": "Konten",
       "libraries": "Bibliotheken",
-      "play_history": "Wiedergabeverlauf"
+      "play_history": "Wiedergabeverlauf",
+      "tracks": "Musik-Tracks"
     },
     "confirmAddress": {
       "lead": "{{name}} ist die Quelle von Kategorien, deren Einstellungen aus diesem Dienst gewählt wurden. Mit der neuen URL:",
@@ -299,7 +300,8 @@
       "accountsPassword": "Kontopasswörter",
       "catalogRefreshLists": "Musik-Genre-Listen",
       "listeningImport": "Import früherer Wiedergaben",
-      "listeningRemind": "Erinnerung an Spotify-Dateien"
+      "listeningRemind": "Erinnerung an Spotify-Dateien",
+      "tracksSync": "Musik-Tracks und Zuordnung"
     },
     "filters": {
       "job": "Job",

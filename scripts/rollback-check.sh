@@ -16,6 +16,7 @@
 #    (unreachable) as the podcasts source and, written straight into the
 #    database after the current build stopped, that source's library and
 #    folder, a waiting import of the member's past plays from the Navidrome,
+#    two tracks of the Navidrome, one matched to the play,
 #    a request to Spotify with its reminder (a notification kind and an email
 #    choice older releases do not know),
 #    adult scene requests (one waiting, one approved with its
@@ -420,6 +421,27 @@ cur.execute(
     " VALUES (?, 'placeholder', x'00', '2026-11-02T11:00:00.000Z')",
     (cur.lastrowid,),
 )
+# The Navidrome's tracks as the current build stores them, one of them what
+# the member heard, the other gone (placeholders).
+cur.executemany(
+    "INSERT INTO track (service_instance_id, remote_id, library_id, path, artist, title,"
+    " compilation, missing_runs, missing_since, gone_since)"
+    " SELECT id, ?, '1', ?, 'Placeholder Artist', 'Placeholder Track', 0, ?, ?, ?"
+    " FROM service_instance WHERE adapter_type = 'navidrome'",
+    [("placeholder-1", "placeholder/1.flac", 0, None, None),
+     ("placeholder-2", "placeholder/2.flac", 2, at, at)],
+)
+cur.execute(
+    "INSERT INTO track_listing (service_instance_id, listed_at, matched_rules)"
+    " SELECT id, ?, 1 FROM service_instance WHERE adapter_type = 'navidrome'",
+    (at,),
+)
+cur.execute(
+    "INSERT INTO song_track (service_instance_id, song_id, track_id, method)"
+    " SELECT t.service_instance_id, s.id, t.id, 4 FROM track t, song s"
+    " WHERE t.remote_id = 'placeholder-1'",
+)
+assert cur.rowcount >= 1, "no song was matched"
 # The member waits for Spotify and was reminded: a notification kind and an
 # email choice older releases do not know, beside ones they do. The reminder's
 # email is still to be sent.
