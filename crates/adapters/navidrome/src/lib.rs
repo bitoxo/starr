@@ -5,7 +5,9 @@
 //! and passwords, with the writes listed there. [`PlayHistory`]
 //! (`play_history.rs`): the plays of a member's account, read with the
 //! account's own login. [`TrackInventory`] (`tracks.rs`): every track, read
-//! with the admin login.
+//! with the admin login. [`Playlists`](starr_core::playlists::Playlists)
+//! (`playlists.rs`): private playlists in members' accounts, written with
+//! the admin login.
 //!
 //! Navidrome has no admin API key: the admin's username and password are
 //! exchanged for a JWT (`X-ND-Authorization: Bearer …`), renewed by every
@@ -52,6 +54,7 @@ macro_rules! session {
 
 mod accounts;
 mod play_history;
+mod playlists;
 mod tracks;
 
 pub use accounts::ACCOUNT_RULES;
@@ -85,6 +88,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
         // Since `PLAY_HISTORY_MIN_VERSION`.
         Capability::PlayHistory,
         Capability::Tracks,
+        Capability::Playlists,
     ],
     // Multi-library (`library_id`, `/api/library`) since 0.58.0; 0.64.x is
     // the newest line read (0.64.0 re-encoded internal IDs, which Starr
@@ -286,14 +290,16 @@ impl Navidrome {
         session!(self, self.client.get_json_counted(path, query))
     }
 
-    /// `PUT` with the session; `sensitive`: the body carries a password,
-    /// an error reply is neither logged nor quoted. A refused token means
-    /// nothing was written, so the write is sent once more after a login.
+    /// `PUT` with the session; `sensitive`: the body carries a password or
+    /// what a member listens to, an error reply is neither logged nor
+    /// quoted. A refused token means nothing was written, so the write is
+    /// sent once more after a login.
     async fn put(&self, path: &str, body: &Value, sensitive: bool) -> Result<(), AdapterError> {
         session!(self, self.client.put_json_sensitive(path, body, sensitive))
     }
 
-    /// `POST` with the session; the body always carries a password.
+    /// `POST` with the session; the body carries a password or
+    /// what a member listens to: an error reply is neither logged nor quoted.
     async fn post(&self, path: &str, body: &Value) -> Result<Value, AdapterError> {
         session!(self, self.client.post_json_sensitive(path, body, true))
     }
