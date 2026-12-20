@@ -840,3 +840,40 @@ async fn a_503_without_retry_after_is_retried_once_where_the_client_waits() {
     assert_eq!(value, serde_json::json!({}));
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn a_file_is_sent_as_a_form() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/cover"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    let client = bearer(&server.uri());
+    client
+        .post_file("cover", "image", b"\x89PNG\r\n\0\xff")
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let request = &requests[0];
+    let content_type = request.headers["content-type"].to_str().unwrap();
+    let boundary = content_type
+        .strip_prefix("multipart/form-data; boundary=")
+        .unwrap();
+    let mut expected = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"image\"\r\n\
+         Content-Type: application/octet-stream\r\n\r\n"
+    )
+    .into_bytes();
+    expected.extend(b"\x89PNG\r\n\0\xff");
+    expected.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
+    assert_eq!(request.body, expected);
+    // A file that would end the form early is not sent.
+    assert!(matches!(
+        client
+            .post_file("cover", "image", boundary.as_bytes())
+            .await,
+        Err(AdapterError::Rejected(_))
+    ));
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}

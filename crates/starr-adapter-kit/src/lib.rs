@@ -103,6 +103,10 @@ const BODY_SNIPPET: usize = 300;
 /// What logs show in place of the path or a detail of a private-content
 /// request ([`ClientOptions::private_content`]).
 const PRIVATE_LOG: &str = "[private]";
+/// Between the parts of an uploaded form ([`ServiceClient::post_file`]).
+const FORM_BOUNDARY: &str = "starr-5d1c0a7be94f4c28a3f6e2d90b817c64";
+const FORM_CONTENT_TYPE: &str =
+    "multipart/form-data; boundary=starr-5d1c0a7be94f4c28a3f6e2d90b817c64";
 /// Largest JSON body accepted.
 const MAX_JSON_BODY: usize = 16 * 1024 * 1024;
 
@@ -1137,6 +1141,47 @@ impl ServiceClient {
         Ok(())
     }
 
+    /// `POST` `content` as the file `field` of a form (`multipart/form-data`)
+    /// to a path relative to the base URL. The reply body is ignored, and an
+    /// error reply is neither logged nor quoted.
+    pub async fn post_file(
+        &self,
+        path: &str,
+        field: &str,
+        content: &[u8],
+    ) -> Result<(), AdapterError> {
+        let boundary = FORM_BOUNDARY.as_bytes();
+        if content.windows(boundary.len()).any(|w| w == boundary) {
+            return Err(AdapterError::Rejected(
+                "the file contains the form's boundary".to_owned(),
+            ));
+        }
+        let mut body = format!(
+            "--{FORM_BOUNDARY}\r\n\
+             Content-Disposition: form-data; name=\"{field}\"; filename=\"{field}\"\r\n\
+             Content-Type: application/octet-stream\r\n\r\n"
+        )
+        .into_bytes();
+        body.extend_from_slice(content);
+        body.extend_from_slice(format!("\r\n--{FORM_BOUNDARY}--\r\n").as_bytes());
+        let extra = Extra {
+            sensitive: true,
+            content_type: Some(FORM_CONTENT_TYPE),
+            ..Extra::default()
+        };
+        self.request_with(
+            Method::POST,
+            path,
+            &[],
+            Some(body),
+            None,
+            MAX_JSON_BODY,
+            extra,
+        )
+        .await?;
+        Ok(())
+    }
+
     /// `DELETE` a path relative to the base URL. The reply body is ignored:
     /// callers verify by reading back.
     pub async fn delete(&self, path: &str) -> Result<(), AdapterError> {
@@ -1432,7 +1477,8 @@ impl ServiceClient {
         let started = Instant::now();
         let had_body = body.is_some();
         if let Some(body) = body {
-            builder = builder.header(CONTENT_TYPE, "application/json").body(body);
+            let content_type = extra.content_type.unwrap_or("application/json");
+            builder = builder.header(CONTENT_TYPE, content_type).body(body);
         }
         let mut response = builder.send().await.map_err(|err| {
             let detail = self.inner.redactor.redact(&describe(&err));
@@ -1667,6 +1713,8 @@ struct Extra {
     unmetered: bool,
     /// The retry after a brief 503; no further one.
     retried: bool,
+    /// Of the request body, if it is not JSON.
+    content_type: Option<&'static str>,
 }
 
 /// The total of a paged list (`X-Total-Count`); `None` without a readable one.

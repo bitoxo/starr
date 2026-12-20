@@ -247,7 +247,8 @@
       "accounts": "Konten",
       "libraries": "Bibliotheken",
       "play_history": "Wiedergabeverlauf",
-      "tracks": "Musik-Tracks"
+      "tracks": "Musik-Tracks",
+      "playlists": "Playlists"
     },
     "confirmAddress": {
       "lead": "{{name}} ist die Quelle von Kategorien, deren Einstellungen aus diesem Dienst gewählt wurden. Mit der neuen URL:",
