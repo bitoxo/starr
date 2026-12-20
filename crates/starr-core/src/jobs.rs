@@ -89,6 +89,16 @@ pub enum JobKind {
     /// track of every song they heard. The payload is empty; scheduled while
     /// Starr holds plays.
     TracksSync,
+    /// Builds the mixes of one member that are due (payload `{"memberId":
+    /// n}`) from what they heard; writes nothing to a service. Scheduled
+    /// without a payload while some are due, it queues one run for each
+    /// member concerned.
+    MixesBuild,
+    /// Brings the playlists in members' accounts on music servers in line
+    /// with their mixes: creates, changes and deletes only what Starr made
+    /// and the member did not change. The payload is empty; scheduled while
+    /// a playlist is due.
+    PlaylistsWrite,
 }
 
 /// Static description of a job kind.
@@ -106,7 +116,7 @@ pub struct JobSpec {
 
 impl JobKind {
     /// All kinds, in display order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::Housekeeping,
         Self::Noop,
         Self::ServicesCheck,
@@ -124,6 +134,8 @@ impl JobKind {
         Self::ListeningImport,
         Self::ListeningRemind,
         Self::TracksSync,
+        Self::MixesBuild,
+        Self::PlaylistsWrite,
     ];
 
     /// Stable name used in the database and the API.
@@ -147,6 +159,8 @@ impl JobKind {
             Self::ListeningImport => "listening.import",
             Self::ListeningRemind => "listening.remind",
             Self::TracksSync => "tracks.sync",
+            Self::MixesBuild => "mixes.build",
+            Self::PlaylistsWrite => "playlists.write",
         }
     }
 
@@ -313,6 +327,25 @@ impl JobKind {
                 max_attempts: 2,
                 backoff: Duration::from_mins(5),
                 schedule: Some(Duration::from_hours(1)),
+            },
+            // A part of the day begins on each member's own clock, so every
+            // five minutes, only while a mix is due: one indexed look
+            // otherwise. A member's run takes seconds.
+            Self::MixesBuild => JobSpec {
+                timeout: Duration::from_mins(5),
+                max_attempts: 2,
+                backoff: Duration::from_mins(1),
+                schedule: Some(Duration::from_mins(5)),
+            },
+            // Queued after each build and each change a member makes; the
+            // schedule picks up what a server that was down or paused left.
+            // Failures of single playlists are part of the report and tried
+            // again later; a retry only happens for Starr-side trouble.
+            Self::PlaylistsWrite => JobSpec {
+                timeout: Duration::from_mins(15),
+                max_attempts: 2,
+                backoff: Duration::from_mins(1),
+                schedule: Some(Duration::from_mins(5)),
             },
         }
     }

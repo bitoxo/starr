@@ -57,6 +57,8 @@ const JOB_KINDS = {
   'listening.import': 'listeningImport',
   'listening.remind': 'listeningRemind',
   'tracks.sync': 'tracksSync',
+  'mixes.build': 'mixesBuild',
+  'playlists.write': 'playlistsWrite',
 } as const
 
 type JobKind = keyof typeof JOB_KINDS

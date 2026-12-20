@@ -363,6 +363,10 @@
       "import_login_incomplete": "Gib deinen Benutzernamen und dein Passwort ein.",
       "import_too_many_logins": "Das waren viele Anmeldungen. Zum Schutz der Konten macht Starr eine Pause. Versuch es in einer Stunde noch einmal.",
       "import_server_too_old": "Dieser Musikserver braucht erst ein Update, bevor er deine Wiedergaben herausgeben kann. Frag deinen Admin."
+    },
+    "mixes": {
+      "unavailable": "Starr kann gerade keine Mixe für dich anlegen. Frag deinen Admin.",
+      "off": "Deine Mixe sind aus. Schalte sie erst ein."
     }
   },
   "backToAdmin": {

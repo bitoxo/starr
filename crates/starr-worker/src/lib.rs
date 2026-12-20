@@ -25,10 +25,12 @@ mod handlers;
 pub mod image_cache;
 mod inventory;
 pub mod mix_covers;
+pub mod mixes;
 pub mod notifications;
 mod passwords;
 mod play_imports;
 pub mod play_uploads;
+pub mod playlists;
 pub mod provisioning;
 mod requests;
 pub mod secrets;
@@ -607,11 +609,15 @@ mod inventory_tests;
 #[cfg(test)]
 mod lifecycle_tests;
 #[cfg(test)]
+mod mixes_tests;
+#[cfg(test)]
 mod navidrome_tests;
 #[cfg(test)]
 mod passwords_tests;
 #[cfg(test)]
 mod play_imports_tests;
+#[cfg(test)]
+mod playlists_tests;
 #[cfg(test)]
 mod podcast_requests_tests;
 #[cfg(test)]

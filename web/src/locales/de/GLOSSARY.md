@@ -108,5 +108,8 @@ change to this table in the same pull request.
 | Your listening (the page)               | Dein Hörprofil                             |                                                                                                               |
 | For you (the menu entry)                | Für dich                                   |                                                                                                               |
 | music server                            | Musikserver                                | Navidrome and the like; for members, where its given name isn’t known                                         |
+| mix (a playlist Starr makes)            | Mix                                        | der Mix, die Mixe; „Deine Mixe“. The playlist in the app: „Playlist“                                          |
+| On repeat / Back then / Your day        | In Dauerschleife / Damals / Dein Tag       | the three kinds of mix                                                                                        |
+| music app                               | Musik-App                                  | where members listen to the music server                                                                      |
 | download (a file to keep)               | herunterladen                              | the button: „Herunterladen“; „Download“ stays the one a source does                                           |
 | stop (an import)                        | beenden                                    | „Import beenden“; not „abbrechen“, which would stand beside the dialog’s own „Abbrechen“                      |

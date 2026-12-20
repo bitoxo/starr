@@ -1,5 +1,9 @@
 //! What makes a family: values for the steps of the one pipeline.
 
+use starr_core::listening::TimeZone;
+
+use crate::history::{DayPart, local, week};
+
 /// Tracks in a mix: two to three hours, longer than most listen in one go.
 pub const MAX_TRACKS: usize = 40;
 
@@ -45,11 +49,56 @@ pub(crate) enum Renewal {
     PartOfDay,
 }
 
+impl Renewal {
+    /// Whether what was built at one time is due for renewal at another.
+    pub(crate) fn is_due(self, zone: &TimeZone, built_at: i64, now: i64) -> bool {
+        let (then, now) = (local(zone, built_at), local(zone, now));
+        match self {
+            Self::Weekly => week(then.date()) != week(now.date()),
+            Self::PartOfDay => DayPart::of(then) != DayPart::of(now),
+        }
+    }
+}
+
+/// Every time zone's clocks differ from UTC by a multiple of this (a few did
+/// not a century ago), so parts of the day and weeks begin on one.
+const QUARTER_HOUR: i64 = 15 * 60;
+
+/// Enough of them for a week in which the clocks were set back.
+const QUARTERS: i64 = 8 * 24 * 4;
+
 /// Enough for a favourite album to show, too few for it to take over.
 const PER_ARTIST: usize = 3;
 
 impl Family {
     pub const ALL: [Self; 3] = [Self::OnRepeat, Self::BackThen, Self::YourDay];
+
+    /// Its name where it is stored; never change one.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::OnRepeat => "on_repeat",
+            Self::BackThen => "back_then",
+            Self::YourDay => "your_day",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|family| family.as_str() == name)
+    }
+
+    /// When an edition built at `built_at` is due for renewal by the clock of
+    /// `zone` (Unix seconds).
+    #[must_use]
+    pub fn renewed_at(self, zone: &TimeZone, built_at: i64) -> i64 {
+        let renewal = self.recipe().renewal;
+        let first = (built_at.div_euclid(QUARTER_HOUR) + 1) * QUARTER_HOUR;
+        (0..QUARTERS)
+            .map(|quarter| first + quarter * QUARTER_HOUR)
+            .find(|at| renewal.is_due(zone, built_at, *at))
+            .unwrap_or(first + QUARTERS * QUARTER_HOUR)
+    }
 
     pub(crate) const fn recipe(self) -> Recipe {
         match self {

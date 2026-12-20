@@ -581,7 +581,7 @@ async fn on_this_day_goes_by_the_members_date() {
 /// A music server whose tracks were listed and matched.
 async fn listed(db: &Database, name: &str) -> i64 {
     let id = service(db, name).await;
-    db.finish_track_listing(id, t0()).await.unwrap();
+    db.finish_track_listing(id, t0(), true).await.unwrap();
     db.finish_matching(id).await.unwrap();
     id
 }
@@ -649,7 +649,7 @@ async fn albums_no_server_has_are_missing_once_all_were_looked_at() {
     let one = service(&db, "one").await;
     assert_eq!(missing(&db, mia, &[]).await, nothing, "no server");
     assert_eq!(missing(&db, mia, &[one]).await, nothing, "never listed");
-    db.finish_track_listing(one, t0()).await.unwrap();
+    db.finish_track_listing(one, t0(), true).await.unwrap();
     not_found(&db, one, lorem).await;
     assert_eq!(missing(&db, mia, &[one]).await, nothing, "half matched");
     not_found(&db, one, ipsum).await;
@@ -664,7 +664,7 @@ async fn albums_no_server_has_are_missing_once_all_were_looked_at() {
     // A second server may have it.
     let two = service(&db, "two").await;
     assert_eq!(missing(&db, mia, &[one, two]).await, nothing);
-    db.finish_track_listing(two, t0()).await.unwrap();
+    db.finish_track_listing(two, t0(), true).await.unwrap();
     db.finish_matching(two).await.unwrap();
     not_found(&db, two, ipsum).await;
     assert_eq!(missing(&db, mia, &[one, two]).await, both[1..]);

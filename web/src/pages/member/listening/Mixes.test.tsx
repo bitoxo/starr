@@ -1,0 +1,186 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { ok, renderWithProviders } from '@/test/render'
+
+import { Mixes } from './Mixes'
+
+const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() }))
+vi.mock('@/api/client', () => ({ api }))
+
+const zone = () => {
+  const name = Intl.DateTimeFormat().resolvedOptions().timeZone
+  return name && name !== 'Etc/Unknown' ? name : 'UTC'
+}
+const mix = (family: string, overrides: object = {}) => ({
+  family,
+  enabled: true,
+  state: 'off',
+  title: null,
+  builtAt: null,
+  tracks: null,
+  shortage: null,
+  delayed: false,
+  ...overrides,
+})
+const mixes = (overrides: object = {}, ...changed: ReturnType<typeof mix>[]) => ({
+  availability: 'available',
+  on: true,
+  since: '2026-12-01T08:00:00Z',
+  timeZone: zone(),
+  mixes: ['onRepeat', 'backThen', 'yourDay'].map(
+    (family) => changed.find((one) => one.family === family) ?? mix(family, { state: 'waiting' }),
+  ),
+  ...overrides,
+})
+const OFF = {
+  ...mixes({ on: false, since: null, timeZone: null }),
+  mixes: ['onRepeat', 'backThen', 'yourDay'].map((family) => mix(family)),
+}
+
+let state: object
+beforeEach(() => {
+  state = OFF
+  api.GET.mockReset().mockImplementation(() => Promise.resolve(ok(state)))
+  for (const call of [api.PUT, api.PATCH, api.DELETE]) {
+    call.mockReset().mockImplementation(() => Promise.resolve(ok(state)))
+  }
+})
+
+const show = async (hasPlays = true) => {
+  renderWithProviders(<Mixes hasPlays={hasPlays} />)
+  await screen.findByRole('heading', { name: 'Your mixes' })
+}
+const main = () => screen.getByRole('switch', { name: 'Mixes in my music app' })
+const row = (name: string) => screen.getByText(name).closest('li') as HTMLElement
+
+describe('Your mixes', () => {
+  it.each(['noMusic', 'noServer', 'noAccount'])(
+    'is not there when there can be none: %s',
+    async (availability) => {
+      state = { ...OFF, availability }
+      renderWithProviders(<Mixes hasPlays />)
+      await waitFor(() => expect(api.GET).toHaveBeenCalled())
+      expect(screen.queryByRole('heading')).toBeNull()
+    },
+  )
+
+  it('is not there before the first play', async () => {
+    renderWithProviders(<Mixes hasPlays={false} />)
+    await waitFor(() => expect(api.GET).toHaveBeenCalled())
+    expect(screen.queryByRole('heading')).toBeNull()
+  })
+
+  it('is off at first, says who can see the playlists, and turns on with the time zone', async () => {
+    await show()
+    expect(main().getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText(/Admins of the music server can see them/)).toBeTruthy()
+    expect(screen.queryByRole('list')).toBeNull()
+    state = mixes()
+    fireEvent.click(main())
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(4))
+    expect(api.PUT).toHaveBeenCalledWith('/api/v1/me/mixes', { body: { timeZone: zone() } })
+    expect(within(row('Your day')).getByText(/putting the first one together/)).toBeTruthy()
+  })
+
+  it('says of each mix where it stands', async () => {
+    state = mixes(
+      {},
+      mix('onRepeat', {
+        state: 'inApp',
+        title: 'On repeat',
+        tracks: 40,
+        builtAt: '2026-12-14T08:00:00Z',
+      }),
+      mix('backThen', {
+        state: 'tooLittle',
+        shortage: {
+          plays: { found: 120, needed: 200 },
+          artists: { found: 9, needed: 25 },
+          tracks: null,
+        },
+      }),
+      mix('yourDay', { state: 'letGo', enabled: false, title: 'Your Friday evening' }),
+    )
+    await show()
+    expect(screen.getByText('“On repeat” with 40 tracks, from December 14, 2026.')).toBeTruthy()
+    // Said once for all mixes, not in the row.
+    const heard = screen.getByText(/200 plays by 25 artists/)
+    expect(heard.textContent).toContain('120 plays and 9 artists')
+    expect(row('Back then').contains(heard)).toBe(false)
+    expect(row('Your day').textContent).toContain('You changed “Your Friday evening”')
+    const day = within(row('Your day')).getByRole('switch', { name: 'Your day' })
+    expect(day.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(day)
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/me/mixes/{family}', {
+        params: { path: { family: 'yourDay' } },
+        body: { enabled: true },
+      }),
+    )
+  })
+
+  it('says what else can be: too few tracks, deleted, removed, a server in trouble', async () => {
+    state = mixes(
+      {},
+      mix('onRepeat', {
+        state: 'tooLittle',
+        shortage: { plays: null, artists: null, tracks: { found: 12, needed: 20 } },
+      }),
+      mix('backThen', { state: 'deleted', enabled: false, title: 'Your 2019' }),
+      mix('yourDay', { state: 'removing', enabled: false, title: 'Your Sunday', delayed: true }),
+    )
+    await show()
+    expect(row('On repeat').textContent).toContain('Only 12 tracks fit so far; a mix needs 20.')
+    expect(row('Back then').textContent).toContain('You deleted “Your 2019”')
+    expect(row('Your day').textContent).toContain('“Your Sunday” will be gone')
+    expect(row('Your day').textContent).toContain("can't be reached")
+  })
+
+  it('asks before turning off and then says that the playlists are still going', async () => {
+    state = mixes()
+    await show()
+    fireEvent.click(main())
+    const ask = await screen.findByRole('alertdialog')
+    expect(ask.textContent).toContain('Playlists you changed are yours and stay.')
+    expect(api.DELETE).not.toHaveBeenCalled()
+    state = {
+      ...OFF,
+      mixes: [mix('onRepeat', { state: 'removing', delayed: true }), mix('backThen')],
+    }
+    fireEvent.click(within(ask).getByRole('button', { name: 'Turn off' }))
+    expect(await screen.findByText(/Starr is removing its playlists/)).toBeTruthy()
+    expect(screen.getByText(/can't be reached/)).toBeTruthy()
+    expect(main().getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('stays while something is left, also without an account', async () => {
+    state = { ...OFF, availability: 'noAccount', mixes: [mix('onRepeat', { state: 'removing' })] }
+    await show(false)
+    expect(main()).toHaveProperty('disabled', true)
+  })
+
+  it('tells Starr once about another time zone, and nothing while mixes are off', async () => {
+    state = mixes({ timeZone: 'Antarctica/Troll' })
+    await show()
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalledTimes(1))
+    expect(api.PATCH).toHaveBeenCalledWith('/api/v1/me/mixes', { body: { timeZone: zone() } })
+    // Never the request that turns mixes on.
+    expect(api.PUT).not.toHaveBeenCalled()
+  })
+
+  it('leaves the time zone alone when it is the same', async () => {
+    state = mixes()
+    await show()
+    expect(api.PATCH).not.toHaveBeenCalled()
+  })
+
+  it('promises nothing while there is no account any more, and can be turned off', async () => {
+    state = mixes({ availability: 'noAccount' })
+    await show()
+    expect(screen.getByText(/knows no account of yours/)).toBeTruthy()
+    expect(screen.queryByText(/putting the first one together/)).toBeNull()
+    expect(screen.queryByText('On its way')).toBeNull()
+    expect(main()).toHaveProperty('disabled', false)
+  })
+})

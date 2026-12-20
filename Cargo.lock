@@ -3797,6 +3797,8 @@ name = "starr-mix"
 version = "0.12.0"
 dependencies = [
  "chrono",
+ "serde",
+ "serde_json",
  "starr-core",
 ]
 
@@ -3840,6 +3842,7 @@ dependencies = [
  "starr-adapter-tmdb",
  "starr-core",
  "starr-db",
+ "starr-mix",
  "starr-secrets",
  "starr-worker",
  "subtle",

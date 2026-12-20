@@ -151,6 +151,7 @@ pub mod jobs;
 pub mod libraries;
 pub mod members;
 mod missing_albums;
+pub mod mixes;
 pub mod notifications;
 pub mod password_handoffs;
 pub mod play_export;

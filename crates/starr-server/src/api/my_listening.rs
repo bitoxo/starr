@@ -205,7 +205,7 @@ nameless_debug!(
     MyMissingAlbum
 );
 
-fn time_zone(name: &str) -> Result<TimeZone, ApiError> {
+pub(super) fn time_zone(name: &str) -> Result<TimeZone, ApiError> {
     TimeZone::parse(name).ok_or(ApiError::Validation("validation.time_zone"))
 }
 

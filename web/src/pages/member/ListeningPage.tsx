@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 
 import { useApiErrorMessage } from '@/api/errors'
 import { useDiscoverCategories } from '@/api/discover'
+import { useMyMixes } from '@/api/mixes'
 import {
   type HistoryUpload,
   isUnderWay,
@@ -32,6 +33,7 @@ import { NotFound } from '@/pages/ErrorPage'
 
 import { ExportPlays } from './listening/ExportPlays'
 import { Figures } from './listening/Figures'
+import { Mixes } from './listening/Mixes'
 import { Opening } from './listening/Opening'
 import { ImportProgress, Progress, SourceCard, usePlaysText } from './listening/parts'
 import { Receiving } from './listening/Receiving'
@@ -101,6 +103,7 @@ export default function ListeningPage() {
               onRetry={() => void summary.refetch()}
             />
           )}
+          <Mixes hasPlays={hasPlays} />
           <YourData
             plays={plays.data as MyPlays}
             playImport={playImport.data ?? null}
@@ -133,6 +136,7 @@ function YourData({
   const upload = useHistoryUpload()
   const end = useEndImport()
   const remove = useDeletePlays()
+  const mixes = useMyMixes()
   const playsText = usePlaysText()
   const [spotify, setSpotify] = useState<SpotifyStep | null>(null)
   const [server, setServer] = useState(false)
@@ -244,6 +248,7 @@ function YourData({
         {plays.receiving && (
           <p className="text-base text-text-2">{t('listening.delete.receiving')}</p>
         )}
+        {mixes.data?.on && <p className="text-base text-text-2">{t('listening.delete.mixes')}</p>}
       </ConfirmDialog>
     </section>
   )

@@ -704,11 +704,23 @@ impl Database {
             SubjectKind::Member => "UPDATE member SET language = ? WHERE id = ?",
             SubjectKind::Admin => "UPDATE admin_account SET language = ? WHERE id = ?",
         };
+        let mut tx = self.begin_write().await?;
         let result = sqlx::query(sql)
             .bind(language)
             .bind(id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        if kind == SubjectKind::Member {
+            // Their mixes are named in their language.
+            sqlx::query(
+                "UPDATE mix_target SET check_after = ?1 WHERE member_id = ?2 AND check_after > ?1",
+            )
+            .bind(ts(Utc::now()))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
         Ok(result.rows_affected() == 1)
     }
 

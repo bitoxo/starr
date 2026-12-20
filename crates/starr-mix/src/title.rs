@@ -2,12 +2,14 @@
 //! place can word it in its own way, and a title from fixed building blocks.
 
 use chrono::Weekday;
+use serde::{Deserialize, Serialize};
 use starr_core::language::Language;
 
 use crate::history::PartOfDay;
 
 /// A month or a year on the member's calendar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Period {
     Year(i32),
     /// January is 1.
@@ -18,7 +20,8 @@ pub enum Period {
 }
 
 /// Why a mix exists.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum About {
     /// What was played again and again since a time (Unix seconds), out of so
     /// many plays.
@@ -35,7 +38,8 @@ pub enum About {
 }
 
 /// Why a track is in a mix.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Reason {
     /// Played so often since its first play in the time the mix looks at
     /// (Unix seconds).
@@ -85,6 +89,38 @@ impl About {
                     PartOfDay::Night => ("Deine", "nacht"),
                 };
                 format!("{your} {}{part}", weekday_de(weekday))
+            }
+        }
+    }
+
+    /// Why the mix exists and whose it is, in two sentences for its
+    /// description. No figures: the admins of a music server can read it.
+    #[must_use]
+    pub const fn description(&self, language: Language) -> &'static str {
+        match (self, language) {
+            (Self::OnRepeat { .. }, Language::English) => {
+                "What you keep playing at the moment, renewed by Starr every Monday. \
+                 Change it, and it's yours: Starr then leaves it alone."
+            }
+            (Self::OnRepeat { .. }, Language::German) => {
+                "Was du gerade immer wieder hörst, jeden Montag neu von Starr. \
+                 Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
+            }
+            (Self::BackThen { .. }, Language::English) => {
+                "What you listened to back then. Starr picks another time every Monday. \
+                 Change it, and it's yours: Starr then leaves it alone."
+            }
+            (Self::BackThen { .. }, Language::German) => {
+                "Was du damals gehört hast. Jeden Montag sucht Starr eine andere Zeit aus. \
+                 Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
+            }
+            (Self::YourDay { .. }, Language::English) => {
+                "What you like to hear at this time of day, renewed by Starr four times a day. \
+                 Change it, and it's yours: Starr then leaves it alone."
+            }
+            (Self::YourDay { .. }, Language::German) => {
+                "Was du um diese Tageszeit gern hörst, viermal am Tag neu von Starr. \
+                 Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
             }
         }
     }

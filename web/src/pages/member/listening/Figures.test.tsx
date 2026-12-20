@@ -122,6 +122,9 @@ beforeEach(() => {
     if (path === '/api/v1/me/plays/top') {
       return Promise.resolve(state.top(options?.params?.query?.year))
     }
+    if (path === '/api/v1/me/mixes') {
+      return Promise.resolve(ok({ availability: 'noAccount', on: false, mixes: [] }))
+    }
     if (path === '/api/v1/me/plays/import') return Promise.resolve(ok({ import: null }))
     if (path === '/api/v1/me/plays/import/servers')
       return Promise.resolve(ok({ servers: state.servers }))

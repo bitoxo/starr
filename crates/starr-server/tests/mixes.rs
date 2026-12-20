@@ -1,0 +1,447 @@
+//! A member's own mixes: who may see and switch them, and what each state
+//! says. What is built and written is the worker's (its own tests).
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use axum::http::{Method, StatusCode};
+use common::{Req, TestApp, TestResponse, get, post, setup_admin, t0, test_app};
+use serde_json::{Value, json};
+use starr_core::adapters::SecretClass;
+use starr_db::mixes::{Built, MixAccount, MixTarget, NewEdition, TargetState};
+use starr_db::remote_accounts::{AccountScan, ObservedAccount};
+use starr_db::service_accounts::DecisionChange;
+use starr_db::services::{NewServiceInstance, StoredCredential};
+
+const PASSWORD: &str = "member password 1";
+const MIXES: &str = "/api/v1/me/mixes";
+const VIENNA: &str = "Europe/Vienna";
+
+struct Member {
+    id: i64,
+    cookie: String,
+}
+
+struct World {
+    app: TestApp,
+    admin: String,
+    /// With an account on the music server.
+    mia: Member,
+    /// Without one.
+    noah: Member,
+    service: i64,
+}
+
+async fn member(app: &TestApp, admin: &str, username: &str, music: bool) -> Member {
+    let body = json!({ "username": username, "email": format!("{username}@example.org"),
+        "entitlements": [{ "category": "music", "enabled": music, "requestMode": "approval" }] });
+    let res = post("/api/v1/members", body).cookie(admin).send(app).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let id = res.body["member"]["id"].as_i64().unwrap();
+    let link = res.body["setPasswordLink"]["url"].as_str().unwrap();
+    let token = link.rsplit('/').next().unwrap();
+    let res = post(
+        &format!("/api/v1/password-tokens/{token}"),
+        json!({ "password": PASSWORD }),
+    )
+    .send(app)
+    .await;
+    Member {
+        id,
+        cookie: res.session_cookie().unwrap(),
+    }
+}
+
+async fn world() -> World {
+    let app = test_app().await;
+    let admin = setup_admin(&app).await;
+    let mia = member(&app, &admin, "mia", true).await;
+    let noah = member(&app, &admin, "noah", true).await;
+    let db = &app.state.db;
+    db.set_category_enabled(starr_core::members::Category::Music, true, t0())
+        .await
+        .unwrap();
+    let new = NewServiceInstance {
+        adapter_type: "navidrome",
+        name: "Music",
+        base_url: "http://navidrome:4533",
+        public_url: None,
+        credential: &StoredCredential {
+            ciphertext: b"sealed".to_vec(),
+            recipient: "age1test".to_owned(),
+            class: SecretClass::ServiceCredential,
+        },
+    };
+    let service = db.create_service(&new, t0()).await.unwrap().id;
+    sqlx::query(
+        "INSERT INTO service_role (category, kind, service_instance_id, created_at, updated_at)
+         VALUES ('music', 'consume', ?1, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')",
+    )
+    .bind(service)
+    .execute(db.pool())
+    .await
+    .unwrap();
+    let scan = AccountScan {
+        complete: true,
+        service_user: None,
+        observed: vec![ObservedAccount {
+            remote_id: "r-mia".into(),
+            username: "mia".into(),
+            enabled: true,
+            privileged: false,
+            locked_by_service: false,
+            libraries: None,
+        }],
+        missing: vec![],
+    };
+    db.store_account_scan(service, &scan, t0()).await.unwrap();
+    let link = DecisionChange::Link { remote_id: "r-mia" };
+    db.decide_service_account(mia.id, service, link, "root", t0())
+        .await
+        .unwrap();
+    World {
+        app,
+        admin,
+        mia,
+        noah,
+        service,
+    }
+}
+
+impl World {
+    async fn send(&self, who: &Member, req: Req) -> TestResponse {
+        req.cookie(&who.cookie).send(&self.app).await
+    }
+
+    async fn mixes(&self, who: &Member) -> Value {
+        let res = self.send(who, get(MIXES)).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.body
+    }
+
+    async fn turn_on(&self, zone: &str) -> TestResponse {
+        self.send(&self.mia, put(MIXES, json!({ "timeZone": zone })))
+            .await
+    }
+
+    async fn set(&self, family: &str, enabled: bool) -> TestResponse {
+        let path = format!("{MIXES}/{family}");
+        self.send(&self.mia, put(&path, json!({ "enabled": enabled })))
+            .await
+    }
+
+    async fn store(&self, family: &str, built: Built<'_>) {
+        let account = MixAccount {
+            service_id: self.service,
+            owner_id: "r-mia".into(),
+        };
+        let db = &self.app.state.db;
+        let stored = db.store_mix(self.mia.id, family, &account, built, t0());
+        assert!(stored.await.unwrap());
+    }
+
+    /// The worker wrote the mix it was given last.
+    async fn written(&self, family: &str, name: &str) -> MixTarget {
+        let db = &self.app.state.db;
+        self.store(family, EVENING).await;
+        let mut target = db.claim_mix_target(&[], t0()).await.unwrap().unwrap();
+        target.playlist_id = Some("p".into());
+        target.written_edition_id = target.edition_id;
+        target.written = Some(starr_db::mixes::Content {
+            name: name.into(),
+            tracks: vec![1, 2, 3],
+        });
+        assert!(db.save_mix_target(&target).await.unwrap());
+        target
+    }
+
+    async fn queued(&self, kind: &str) -> i64 {
+        let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM job WHERE kind = ?")
+            .bind(kind)
+            .fetch_one(self.app.state.db.pool())
+            .await
+            .unwrap();
+        n
+    }
+
+    async fn audited(&self) -> Vec<String> {
+        let entries = self.app.state.db.recent_audit(50).await.unwrap();
+        for entry in entries.iter().filter(|e| e.action.starts_with("mixes.")) {
+            assert_eq!((&entry.target, &entry.details), (&None, &None));
+        }
+        let actions = entries.into_iter().rev().map(|e| e.action);
+        actions.filter(|a| a.starts_with("mixes.")).collect()
+    }
+}
+
+const EVENING: Built<'static> = Built::Edition(NewEdition {
+    seed: 1,
+    engine_version: 1,
+    about: r#"{"your_day":{"weekday":"Fri","part":"evening","plays":7}}"#,
+    tracks: "[]",
+    keep_earlier: false,
+});
+
+fn put(path: &str, body: Value) -> Req {
+    Req::new(Method::PUT, path, Some(body))
+}
+
+fn delete(path: &str) -> Req {
+    Req::new(Method::DELETE, path, None)
+}
+
+/// The mix of that family in an answer.
+fn mix<'a>(mixes: &'a Value, family: &str) -> &'a Value {
+    let mixes = mixes["mixes"].as_array().unwrap();
+    mixes.iter().find(|mix| mix["family"] == family).unwrap()
+}
+
+#[tokio::test]
+async fn off_by_default_and_turned_on_with_the_browsers_time_zone() {
+    let w = world().await;
+    let before = w.mixes(&w.mia).await;
+    assert_eq!(before["availability"], "available");
+    assert_eq!(
+        (&before["on"], &before["since"]),
+        (&json!(false), &Value::Null)
+    );
+    assert_eq!(before["mixes"].as_array().unwrap().len(), 3);
+    assert_eq!(mix(&before, "yourDay")["state"], "off");
+
+    let res = w.turn_on(VIENNA).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(
+        (&res.body["on"], &res.body["timeZone"]),
+        (&json!(true), &json!(VIENNA))
+    );
+    assert_eq!(mix(&res.body, "onRepeat")["state"], "waiting");
+    assert_eq!(w.queued("mixes.build").await, 1);
+
+    // Opened again, at home and on a journey: no second entry in the log.
+    for zone in [VIENNA, "Asia/Tokyo"] {
+        assert_eq!(w.turn_on(zone).await.body["timeZone"], zone);
+    }
+    assert_eq!(w.audited().await, ["mixes.on"]);
+    let res = w.turn_on("Nowhere/Land").await;
+    assert_eq!(
+        (res.status, res.code()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "validation.time_zone")
+    );
+}
+
+#[tokio::test]
+async fn it_says_why_there_can_be_none() {
+    let w = world().await;
+    assert_eq!(w.mixes(&w.noah).await["availability"], "noAccount");
+    let res = w
+        .send(&w.noah, put(MIXES, json!({ "timeZone": VIENNA })))
+        .await;
+    assert_eq!(
+        (res.status, res.code()),
+        (StatusCode::CONFLICT, "mixes.unavailable")
+    );
+    let lea = member(&w.app, &w.admin, "lea", false).await;
+    assert_eq!(w.mixes(&lea).await["availability"], "noMusic");
+    sqlx::query("DELETE FROM service_role")
+        .execute(w.app.state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(w.mixes(&w.mia).await["availability"], "noServer");
+}
+
+#[tokio::test]
+async fn only_the_member_sees_and_switches_their_mixes() {
+    let w = world().await;
+    w.turn_on(VIENNA).await;
+    w.written("your_day", "Friday evening").await;
+    for req in [
+        get(MIXES),
+        put(MIXES, json!({ "timeZone": VIENNA })),
+        delete(MIXES),
+        put("/api/v1/me/mixes/yourDay", json!({ "enabled": false })),
+    ] {
+        let res = req.cookie(&w.admin).send(&w.app).await;
+        assert_eq!(
+            (res.status, res.code()),
+            (StatusCode::FORBIDDEN, "auth.forbidden")
+        );
+    }
+    assert_eq!(
+        get(MIXES).send(&w.app).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let other = w.mixes(&w.noah).await;
+    assert_eq!(
+        (&other["on"], &mix(&other, "yourDay")["title"]),
+        (&json!(false), &Value::Null)
+    );
+    let res = w
+        .send(
+            &w.noah,
+            put("/api/v1/me/mixes/yourDay", json!({ "enabled": false })),
+        )
+        .await;
+    assert_eq!(
+        (res.status, res.code()),
+        (StatusCode::CONFLICT, "mixes.off")
+    );
+    assert_eq!(w.send(&w.noah, delete(MIXES)).await.status, StatusCode::OK);
+    assert_eq!(mix(&w.mixes(&w.mia).await, "yourDay")["state"], "inApp");
+
+    // What an admin sees of a member, of runs and of the log tells nothing.
+    for path in [
+        format!("/api/v1/members/{}", w.mia.id),
+        "/api/v1/audit".into(),
+        "/api/v1/runs".into(),
+    ] {
+        let res = get(&path).cookie(&w.admin).send(&w.app).await;
+        assert!(!res.raw.contains("Friday evening"), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn every_state_says_what_the_page_needs() {
+    let w = world().await;
+    let db = &w.app.state.db;
+    w.turn_on(VIENNA).await;
+    let target = w.written("your_day", "Friday evening").await;
+    let heard = r#"{"heard":{"plays":120,"artists":9}}"#;
+    w.store("on_repeat", Built::Withdrawn(heard)).await;
+    let tracks = r#"{"tracks":{"found":12,"needed":20}}"#;
+    w.store("back_then", Built::Withdrawn(tracks)).await;
+
+    let seen = w.mixes(&w.mia).await;
+    let day = mix(&seen, "yourDay");
+    assert_eq!(
+        (&day["state"], &day["tracks"]),
+        (&json!("inApp"), &json!(3))
+    );
+    assert_eq!(day["title"], "Your Friday evening");
+    assert_eq!(day["builtAt"], "2026-11-01T12:00:00Z");
+    let shortage = |found, needed| json!({ "found": found, "needed": needed });
+    let repeat = mix(&seen, "onRepeat");
+    assert_eq!(repeat["state"], "tooLittle");
+    assert_eq!(repeat["shortage"]["plays"], shortage(120, 200));
+    assert_eq!(repeat["shortage"]["artists"], shortage(9, 25));
+    let then = mix(&seen, "backThen");
+    assert_eq!(then["shortage"]["tracks"], shortage(12, 20));
+
+    // In the member's language, whatever the playlist is still called.
+    let german = Req::new(
+        Method::PATCH,
+        "/api/v1/me",
+        Some(json!({ "language": "de" })),
+    );
+    let writes = w.queued("playlists.write").await;
+    assert_eq!(w.send(&w.mia, german).await.status, StatusCode::OK);
+    assert_eq!((writes, w.queued("playlists.write").await), (0, 1));
+    assert_eq!(
+        mix(&w.mixes(&w.mia).await, "yourDay")["title"],
+        "Dein Freitagabend"
+    );
+
+    // Off, the playlist is still to be removed.
+    let off = w.set("yourDay", false).await;
+    assert_eq!(mix(&off.body, "yourDay")["state"], "removing");
+    assert_eq!(mix(&off.body, "yourDay")["delayed"], false);
+    let mut troubled = target.clone();
+    troubled.trouble = Some("transient".into());
+    assert!(db.save_mix_target(&troubled).await.unwrap());
+    assert_eq!(mix(&w.mixes(&w.mia).await, "yourDay")["delayed"], true);
+    // Waiting for a list of the server's tracks is no trouble with it.
+    troubled.trouble = Some("unclear".into());
+    assert!(db.save_mix_target(&troubled).await.unwrap());
+    assert_eq!(mix(&w.mixes(&w.mia).await, "yourDay")["delayed"], false);
+    w.set("yourDay", true).await;
+
+    assert!(
+        db.end_mix_target(&target, TargetState::LetGo)
+            .await
+            .unwrap()
+    );
+    let gone = w.mixes(&w.mia).await;
+    let day = mix(&gone, "yourDay");
+    assert_eq!(
+        (&day["state"], &day["enabled"]),
+        (&json!("letGo"), &json!(false))
+    );
+    assert_eq!(day["title"], "Friday evening");
+    let on = w.set("yourDay", true).await;
+    assert_eq!(mix(&on.body, "yourDay")["state"], "waiting");
+    assert_eq!(
+        w.audited().await,
+        [
+            "mixes.on",
+            "mixes.changed",
+            "mixes.changed",
+            "mixes.changed"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn turned_off_and_with_the_history_deleted_there_are_none() {
+    for path in [MIXES, "/api/v1/me/plays"] {
+        let w = world().await;
+        w.turn_on(VIENNA).await;
+        let target = w.written("your_day", "Friday evening").await;
+        for _ in 0..2 {
+            let res = w.send(&w.mia, delete(path)).await;
+            assert!(res.status.is_success(), "{}", res.raw);
+        }
+        let seen = w.mixes(&w.mia).await;
+        assert_eq!(seen["on"], false);
+        assert_eq!(mix(&seen, "yourDay")["state"], "removing");
+        assert_eq!(w.queued("playlists.write").await, 1);
+        assert_eq!(w.audited().await, ["mixes.on", "mixes.off"]);
+        let db = &w.app.state.db;
+        assert!(db.mix_playlist_removed(&target, t0()).await.unwrap());
+        assert_eq!(mix(&w.mixes(&w.mia).await, "yourDay")["state"], "off");
+    }
+}
+
+#[tokio::test]
+async fn unknown_kinds_and_fields_are_refused() {
+    let w = world().await;
+    w.turn_on(VIENNA).await;
+    let res = w.set("somethingElse", true).await;
+    assert!(res.status.is_client_error(), "{}", res.raw);
+    let res = w
+        .send(&w.mia, put(MIXES, json!({ "timeZone": VIENNA, "more": 1 })))
+        .await;
+    assert!(res.status.is_client_error(), "{}", res.raw);
+}
+
+/// The page reports the browser's time zone by itself: never a consent.
+#[tokio::test]
+async fn another_time_zone_is_noted_but_turns_nothing_on() {
+    let w = world().await;
+    let zone = |zone: &str| Req::new(Method::PATCH, MIXES, Some(json!({ "timeZone": zone })));
+    let res = w.send(&w.mia, zone(VIENNA)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["on"], false);
+    assert_eq!(w.queued("mixes.build").await, 0);
+
+    w.turn_on(VIENNA).await;
+    let res = w.send(&w.mia, zone("America/New_York")).await;
+    assert_eq!(res.body["timeZone"], "America/New_York");
+    let res = w.send(&w.mia, zone("Mars/Base")).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(w.audited().await, ["mixes.on"]);
+}
+
+#[tokio::test]
+async fn on_without_an_account_says_so() {
+    let w = world().await;
+    w.turn_on(VIENNA).await;
+    let db = &w.app.state.db;
+    db.decide_service_account(w.mia.id, w.service, DecisionChange::NoAccount, "root", t0())
+        .await
+        .unwrap();
+    let seen = w.mixes(&w.mia).await;
+    assert_eq!(
+        (&seen["on"], &seen["availability"]),
+        (&json!(true), &json!("noAccount"))
+    );
+}

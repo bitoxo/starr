@@ -1027,9 +1027,10 @@
     "delete": {
       "button": "Delete everything",
       "title": "Delete your whole history?",
-      "text": "Starr deletes {{plays}} from all sources, for good. An import that is running or waiting ends too. Nothing changes at Spotify or on your music server.",
+      "text": "Starr deletes {{plays}} from all sources, for good. An import that is running or waiting ends too. What Spotify and your music server recorded stays there.",
       "receiving": "New plays keep coming in until you turn that off.",
-      "done": "Your history is deleted."
+      "done": "Your history is deleted.",
+      "mixes": "Your mixes end too: Starr removes its playlists from your music app. Playlists you changed stay."
     },
     "leaveUpload": {
       "title": "Leave this page?",
@@ -1302,6 +1303,56 @@
         "others": "In other years",
         "all": "{{plays}} that day",
         "song": "“{{title}}” by {{artist}}"
+      }
+    },
+    "mixes": {
+      "title": "Your mixes",
+      "text": "Starr makes playlists from what you've listened to and keeps them in your music app. They renew themselves.",
+      "switch": "Mixes in my music app",
+      "privacy": "The playlists are private: other members don't see them. Admins of the music server can see them there, with their titles and tracks.",
+      "family": {
+        "onRepeat": {
+          "name": "On repeat",
+          "text": "What you keep playing at the moment. New every Monday."
+        },
+        "backThen": {
+          "name": "Back then",
+          "text": "What you listened to in a month or year gone by. Another time every Monday."
+        },
+        "yourDay": {
+          "name": "Your day",
+          "text": "What you like to hear right now: in the morning, afternoon, evening and at night."
+        }
+      },
+      "state": {
+        "waiting": "On its way",
+        "inApp": "In your app",
+        "tooLittle": "Not enough yet",
+        "letGo": "Yours now",
+        "deleted": "Deleted by you",
+        "removing": "Being removed"
+      },
+      "tracks_one": "{{number}} track",
+      "tracks_other": "{{number}} tracks",
+      "built": "“{{title}}” with {{tracks}}, from {{when}}.",
+      "there": "“{{title}}” with {{tracks}}.",
+      "waiting": "Starr is putting the first one together. It appears in your music app by itself.",
+      "letGo": "You changed “{{title}}”, so it's yours and Starr leaves it alone. Turn this mix on again and you get a new one.",
+      "deleted": "You deleted “{{title}}”, so Starr doesn't make it any more. Turn this mix on again and you get a new one.",
+      "removing": "“{{title}}” will be gone from your music app soon.",
+      "unavailable": {
+        "noMusic": "You don't have music in Starr at the moment, so your mixes rest.",
+        "noServer": "No music server is connected that Starr can keep playlists on, so your mixes rest.",
+        "noAccount": "Starr knows no account of yours on the music server at the moment, so your mixes rest. An admin can link it again."
+      },
+      "removingAll": "Starr is removing its playlists from your music app.",
+      "delayed": "Your music server can't be reached or doesn't accept changes right now. Starr keeps trying.",
+      "tooLittleHeard": "For a mix, Starr needs {{playsNeeded}} plays by {{artistsNeeded}} artists of music you have here. So far there are {{plays}} plays and {{artists}} artists.",
+      "tooFewTracks": "Only {{found}} tracks fit so far; a mix needs {{needed}}. Starr keeps looking.",
+      "off": {
+        "title": "Turn off mixes?",
+        "text": "Starr removes its playlists from your music app. Playlists you changed are yours and stay.",
+        "confirm": "Turn off"
       }
     }
   }

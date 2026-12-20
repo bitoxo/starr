@@ -388,6 +388,9 @@ impl Database {
             now,
         )
         .await?;
+        let left = previous.as_ref().and_then(|prev| prev.remote_id.as_deref());
+        crate::mixes::account_changed(&mut tx, member_id, instance_id, left, remote_id, now)
+            .await?;
         tx.commit().await?;
         Ok(DecideOutcome::Changed { row, previous })
     }

@@ -1,0 +1,529 @@
+use starr_core::auth::SubjectKind;
+
+use super::*;
+use crate::plays::tests::world;
+use crate::remote_accounts::{AccountScan, ObservedAccount};
+use crate::service_accounts::{DecideOutcome, DecisionChange};
+use crate::test_support::t0;
+use crate::tracks::tests::service;
+
+const FAMILIES: [&str; 2] = ["on_repeat", "your_day"];
+
+struct World {
+    db: Database,
+    mia: i64,
+    noah: i64,
+    nd: i64,
+    account: MixAccount,
+}
+
+fn at(minutes: i64) -> DateTime<Utc> {
+    t0() + TimeDelta::minutes(minutes)
+}
+
+/// Mia has mixes on and an account; Noah has neither.
+async fn mixes() -> World {
+    let (db, mia, noah) = world().await;
+    let nd = service(&db, "nd").await;
+    let observed = ["r-1", "r-2"].map(|id| ObservedAccount {
+        remote_id: id.into(),
+        username: id.into(),
+        enabled: true,
+        privileged: false,
+        locked_by_service: false,
+        libraries: None,
+    });
+    let scan = AccountScan {
+        complete: true,
+        service_user: None,
+        observed: observed.into(),
+        missing: vec![],
+    };
+    db.store_account_scan(nd, &scan, t0()).await.unwrap();
+    let w = World {
+        account: MixAccount {
+            service_id: nd,
+            owner_id: "r-1".into(),
+        },
+        db,
+        mia,
+        noah,
+        nd,
+    };
+    w.link(w.mia, "r-1").await;
+    let on = w.db.turn_mixes_on(mia, "Europe/Vienna", &FAMILIES, t0());
+    assert_eq!(on.await.unwrap(), TurnedOn::Now);
+    w
+}
+
+impl World {
+    async fn decide(&self, member: i64, change: DecisionChange<'_>) {
+        let done = self
+            .db
+            .decide_service_account(member, self.nd, change, "root", at(1));
+        assert!(matches!(done.await.unwrap(), DecideOutcome::Changed { .. }));
+    }
+
+    async fn link(&self, member: i64, remote_id: &str) {
+        self.decide(member, DecisionChange::Link { remote_id })
+            .await;
+    }
+
+    async fn store(&self, family: &str, built: Built<'_>, minute: i64) -> bool {
+        self.db
+            .store_mix(self.mia, family, &self.account, built, at(minute))
+            .await
+            .unwrap()
+    }
+
+    async fn build(&self, family: &str, minute: i64) {
+        assert!(self.store(family, edition(), minute).await);
+    }
+
+    async fn claim(&self, minute: i64) -> Option<MixTarget> {
+        self.db.claim_mix_target(&[], at(minute)).await.unwrap()
+    }
+
+    /// Build a mix and note that its playlist is there.
+    async fn written(&self, family: &str, playlist: &str) {
+        self.build(family, 2).await;
+        let mut target = self.claim(2).await.unwrap();
+        target.playlist_id = Some(playlist.into());
+        target.written_edition_id = target.edition_id;
+        target.written = Some(Content {
+            name: "Title".into(),
+            tracks: vec![3, 1, 2],
+        });
+        let next = Some(at(60 * 24));
+        assert!(self.db.finish_mix_target(&target, next).await.unwrap());
+    }
+
+    async fn count(&self, table: &str) -> i64 {
+        let sql = format!("SELECT count(*) FROM {table}");
+        let (n,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .fetch_one(self.db.pool())
+            .await
+            .unwrap();
+        n
+    }
+}
+
+fn edition() -> Built<'static> {
+    Built::Edition(NewEdition {
+        seed: -5,
+        engine_version: 1,
+        about: "{}",
+        tracks: "[]",
+        keep_earlier: false,
+    })
+}
+
+#[tokio::test]
+async fn turning_mixes_on_again_brings_back_the_same_ones() {
+    let w = mixes().await;
+    let db = &w.db;
+    let mut families = db.mix_families(w.mia).await.unwrap();
+    families.sort();
+    assert_eq!(families, FAMILIES);
+    assert!(db.has_due_mixes(t0()).await.unwrap());
+
+    let off = db.set_mix_family(w.mia, "your_day", false, at(1)).await;
+    assert!(off.unwrap());
+    assert!(db.turn_mixes_off(w.mia, at(2)).await.unwrap());
+    assert!(!db.turn_mixes_off(w.mia, at(2)).await.unwrap());
+    assert_eq!(db.mix_setting(w.mia).await.unwrap(), None);
+    assert!(!db.has_due_mixes(at(9)).await.unwrap());
+    // Single ones cannot be switched while mixes are off.
+    let alone = db.set_mix_family(w.mia, "your_day", true, at(2)).await;
+    assert!(!alone.unwrap());
+
+    db.turn_mixes_on(w.mia, "UTC", &FAMILIES, at(3))
+        .await
+        .unwrap();
+    assert_eq!(db.mix_families(w.mia).await.unwrap(), ["on_repeat"]);
+
+    // Somebody who turned off the last one gets all of them.
+    let last = db.set_mix_family(w.mia, "on_repeat", false, at(4)).await;
+    assert!(last.unwrap());
+    db.turn_mixes_off(w.mia, at(5)).await.unwrap();
+    db.turn_mixes_on(w.mia, "UTC", &FAMILIES, at(6))
+        .await
+        .unwrap();
+    assert_eq!(db.mix_families(w.mia).await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn another_time_zone_asks_for_a_look_and_the_same_one_does_not() {
+    let w = mixes().await;
+    w.db.build_mixes_after(w.mia, at(1), at(60)).await.unwrap();
+    let same = w.db.turn_mixes_on(w.mia, "Europe/Vienna", &FAMILIES, at(5));
+    assert_eq!(same.await.unwrap(), TurnedOn::Unchanged);
+    assert!(!w.db.has_due_mixes(at(5)).await.unwrap());
+    let other = w.db.turn_mixes_on(w.mia, "Asia/Tokyo", &FAMILIES, at(5));
+    assert_eq!(other.await.unwrap(), TurnedOn::OtherTimeZone);
+    assert_eq!(w.db.members_with_due_mixes(at(5)).await.unwrap(), [w.mia]);
+    let setting = w.db.mix_setting(w.mia).await.unwrap().unwrap();
+    assert_eq!(setting.time_zone, "Asia/Tokyo");
+    assert_eq!(setting.since, t0());
+}
+
+#[tokio::test]
+async fn what_happened_during_a_build_is_not_put_off() {
+    let w = mixes().await;
+    // The build began at minute 5 and the member changed something at 6.
+    w.db.set_mix_family(w.mia, "on_repeat", true, at(6))
+        .await
+        .unwrap();
+    w.db.build_mixes_after(w.mia, at(5), at(300)).await.unwrap();
+    assert!(w.db.has_due_mixes(at(6)).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_claimed_target_is_nobody_elses_until_its_time_is_up() {
+    let w = mixes().await;
+    w.build("on_repeat", 2).await;
+    let first = w.claim(2).await.unwrap();
+    assert_eq!(first.owner_id, "r-1");
+    assert!(w.claim(3).await.is_none());
+    assert!(!w.db.has_due_playlists(at(3)).await.unwrap());
+
+    let second = w.claim(13).await.unwrap();
+    assert_eq!(second.id, first.id);
+    assert!(!w.db.save_mix_target(&first).await.unwrap());
+    assert!(!w.db.finish_mix_target(&first, None).await.unwrap());
+    let ended = w.db.end_mix_target(&first, TargetState::LetGo).await;
+    assert!(!ended.unwrap());
+    assert!(!w.db.mix_playlist_removed(&first, at(13)).await.unwrap());
+    assert!(w.db.save_mix_target(&second).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_decision_during_a_write_wins() {
+    let w = mixes().await;
+    w.build("on_repeat", 2).await;
+    let mut target = w.claim(2).await.unwrap();
+    w.db.turn_mixes_off(w.mia, at(3)).await.unwrap();
+    target.playlist_id = Some("p".into());
+    assert!(
+        w.db.finish_mix_target(&target, Some(at(900)))
+            .await
+            .unwrap()
+    );
+    let again = w.claim(4).await.unwrap();
+    assert_eq!(again.playlist_id.as_deref(), Some("p"));
+    assert_eq!(again.edition_id, None);
+    assert!(w.db.mix_playlist_removed(&again, at(4)).await.unwrap());
+    assert_eq!(w.count("mix_target").await, 0);
+}
+
+#[tokio::test]
+async fn what_is_written_is_read_back_the_same() {
+    let w = mixes().await;
+    w.build("on_repeat", 2).await;
+    let mut target = w.claim(2).await.unwrap();
+    target.pending = Some(Content {
+        name: "Next".into(),
+        tracks: vec![9, 8],
+    });
+    target.namesakes = vec!["x".into()];
+    target.differs_since = Some(at(1));
+    target.trouble = Some("transient".into());
+    let finished = w.db.finish_mix_target(&target, Some(at(3))).await;
+    assert!(finished.unwrap());
+    let read = w.claim(3).await.unwrap();
+    assert!(read.pending == target.pending && read.written.is_none());
+    assert_eq!(read.namesakes, ["x"]);
+    assert_eq!(read.differs_since, Some(at(1)));
+    assert_eq!(read.trouble.as_deref(), Some("transient"));
+}
+
+#[tokio::test]
+async fn a_family_the_member_took_over_is_off_until_they_turn_it_on_again() {
+    for state in [TargetState::LetGo, TargetState::Deleted] {
+        let w = mixes().await;
+        w.written("on_repeat", "p").await;
+        w.build("on_repeat", 5).await;
+        let target = w.claim(5).await.unwrap();
+        assert!(w.db.end_mix_target(&target, state).await.unwrap());
+        assert_eq!(w.db.mix_families(w.mia).await.unwrap(), ["your_day"]);
+        assert!(!w.store("on_repeat", edition(), 6).await);
+        assert!(w.claim(9_999).await.is_none());
+        let view = w.db.mix_views(w.mia).await.unwrap().remove(0);
+        assert_eq!((view.state, view.in_app), (state, false));
+        assert_eq!(view.written_name.as_deref(), Some("Title"));
+
+        let on = w.db.set_mix_family(w.mia, "on_repeat", true, at(7)).await;
+        assert!(on.unwrap());
+        w.build("on_repeat", 8).await;
+        let fresh = w.claim(8).await.unwrap();
+        assert_eq!(fresh.playlist_id, None);
+    }
+}
+
+#[tokio::test]
+async fn turning_off_leaves_behind_only_what_is_to_be_removed() {
+    let w = mixes().await;
+    w.written("on_repeat", "p").await;
+    w.build("your_day", 3).await;
+    w.db.turn_mixes_off(w.mia, at(4)).await.unwrap();
+    let left = w.claim(4).await.unwrap();
+    assert_eq!(left.playlist_id.as_deref(), Some("p"));
+    assert_eq!(left.edition_id, None);
+    assert!(w.claim(4).await.is_none());
+}
+
+/// Whoever deletes the member, this release or an older one that knows
+/// nothing of mixes: the playlist stays known until it is removed.
+#[tokio::test]
+async fn a_playlist_outlives_its_member() {
+    let w = mixes().await;
+    w.written("on_repeat", "p").await;
+    sqlx::query("DELETE FROM member WHERE id = ?")
+        .bind(w.mia)
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    for table in ["mix", "mix_setting", "mix_edition"] {
+        assert_eq!(w.count(table).await, 0, "{table}");
+    }
+    let left = w.claim(60 * 24).await.unwrap();
+    assert_eq!((left.member_id, left.edition_id), (None, None));
+    assert_eq!(left.playlist_id.as_deref(), Some("p"));
+    let owner = w.db.mix_target_owner(&left).await.unwrap();
+    assert!(owner.ended && owner.account == AccountOwner::Nobodys);
+    assert!(w.db.mix_playlist_removed(&left, at(0)).await.unwrap());
+    assert_eq!(w.count("mix_target").await, 0);
+}
+
+#[tokio::test]
+async fn a_tombstoned_member_has_no_mixes_and_their_playlist_is_to_be_removed() {
+    let w = mixes().await;
+    w.written("on_repeat", "p").await;
+    let order = w.db.schedule_member_deletion(w.mia, "root", at(5), at(4));
+    assert!(order.await.unwrap());
+    // Until then the member can come back.
+    w.db.delete_tombstoned_plays().await.unwrap();
+    assert_eq!(w.count("mix_setting").await, 1);
+
+    w.db.tombstone_due_members(at(5)).await.unwrap();
+    w.db.delete_tombstoned_plays().await.unwrap();
+    for table in ["mix", "mix_setting", "mix_edition"] {
+        assert_eq!(w.count(table).await, 0, "{table}");
+    }
+    let left = w.db.claim_mix_target(&[], Utc::now()).await.unwrap();
+    let left = left.unwrap();
+    assert_eq!(left.edition_id, None);
+    assert!(w.db.mix_target_owner(&left).await.unwrap().ended);
+}
+
+#[tokio::test]
+async fn an_account_taken_away_is_left_alone_and_taken_up_again_when_it_comes_back() {
+    let w = mixes().await;
+    w.written("on_repeat", "p").await;
+    w.link(w.mia, "r-2").await;
+    assert!(w.claim(60 * 48).await.is_none());
+    assert_eq!(w.db.mix_views(w.mia).await.unwrap().len(), 0);
+    let accounts = w.db.mix_accounts(w.mia).await.unwrap();
+    assert_eq!(accounts[0].owner_id, "r-2");
+
+    // Noah gets the account: the playlist in it is not to be touched.
+    w.link(w.noah, "r-1").await;
+    w.db.turn_mixes_off(w.mia, at(9)).await.unwrap();
+    let old = w.claim(9).await.unwrap();
+    assert!(old.released);
+    let owner = w.db.mix_target_owner(&old).await.unwrap();
+    assert_eq!(owner.account, AccountOwner::SomebodyElses);
+
+    let w = mixes().await;
+    w.written("on_repeat", "p").await;
+    w.decide(w.mia, DecisionChange::NoAccount).await;
+    assert!(w.claim(60 * 48).await.is_none());
+    w.link(w.mia, "r-1").await;
+    let back = w.claim(1).await.unwrap();
+    assert!(!back.released);
+    let owner = w.db.mix_target_owner(&back).await.unwrap();
+    assert_eq!(owner.account, AccountOwner::Theirs);
+}
+
+#[tokio::test]
+async fn deleting_a_service_forgets_its_playlists_and_keeps_the_choice() {
+    let w = mixes().await;
+    w.written("on_repeat", "p").await;
+    assert!(w.db.delete_service(w.nd, at(9)).await.unwrap());
+    for table in ["mix_target", "mix_edition"] {
+        assert_eq!(w.count(table).await, 0, "{table}");
+    }
+    assert_eq!(w.count("mix").await, 2);
+    assert_eq!(w.db.mix_accounts(w.mia).await.unwrap(), []);
+}
+
+#[tokio::test]
+async fn editions_go_after_a_while_except_those_in_use_and_those_still_needed() {
+    let w = mixes().await;
+    w.written("on_repeat", "p").await;
+    let days = |n: i64| n * 24 * 60;
+    w.build("on_repeat", days(1)).await;
+    w.build("on_repeat", days(10)).await;
+    w.build("on_repeat", days(11)).await;
+    let (editions, current) =
+        w.db.mix_editions(w.mia, "on_repeat", &w.account)
+            .await
+            .unwrap()
+            .unwrap();
+    let built: Vec<_> = editions.iter().map(|e| e.built_at).collect();
+    // The first is the one in the app.
+    assert_eq!(built, [at(2), at(days(10)), at(days(11))]);
+    assert_eq!(current, Some(editions[2].id));
+
+    for day in [1, 30, 60] {
+        let keep = Built::Edition(NewEdition {
+            seed: 1,
+            engine_version: 1,
+            about: "{}",
+            tracks: "[]",
+            keep_earlier: true,
+        });
+        assert!(w.store("your_day", keep, days(day)).await);
+    }
+    let kept = w.db.mix_editions(w.mia, "your_day", &w.account).await;
+    assert_eq!(kept.unwrap().unwrap().0.len(), 3);
+}
+
+#[tokio::test]
+async fn a_withdrawn_mix_tells_why_and_its_playlist_goes() {
+    let w = mixes().await;
+    assert!(w.store("your_day", Built::Withdrawn("{\"a\":1}"), 2).await);
+    assert!(w.claim(2).await.is_none());
+    w.written("on_repeat", "p").await;
+    assert!(w.store("on_repeat", Built::Withdrawn("{\"a\":1}"), 3).await);
+    let views = w.db.mix_views(w.mia).await.unwrap();
+    assert!(views.iter().all(|view| view.shortage.is_some()));
+    assert_eq!(views.iter().filter(|view| view.in_app).count(), 1);
+    let target = w.claim(3).await.unwrap();
+    assert!(w.db.mix_playlist_removed(&target, at(4)).await.unwrap());
+    // It stays known why there is none.
+    assert_eq!(w.db.mix_views(w.mia).await.unwrap().len(), 2);
+
+    // New matches may be what was missing.
+    w.db.build_mixes_after(w.mia, at(4), at(400)).await.unwrap();
+    w.db.rebuild_short_mixes(w.nd, at(5)).await.unwrap();
+    assert!(w.db.has_due_mixes(at(5)).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_server_that_is_down_puts_off_all_of_its_playlists() {
+    let w = mixes().await;
+    w.build("on_repeat", 2).await;
+    w.build("your_day", 2).await;
+    let first = w.claim(2).await.unwrap();
+    let put_off =
+        w.db.postpone_playlists(w.nd, "transient", at(2), at(32))
+            .await;
+    assert_eq!(put_off.unwrap(), 1);
+    let finished = w.db.finish_mix_target(&first, Some(at(32))).await;
+    assert!(finished.unwrap());
+    assert!(!w.db.has_due_playlists(at(31)).await.unwrap());
+    let except = w.db.claim_mix_target(&[w.nd], at(32)).await.unwrap();
+    assert!(except.is_none());
+    assert!(w.db.has_due_playlists(at(32)).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_new_language_and_a_complete_track_list_ask_for_a_look() {
+    let w = mixes().await;
+    w.build("on_repeat", 2).await;
+    let mut target = w.claim(2).await.unwrap();
+    target.differs_since = Some(at(2));
+    let far = Utc::now() + TimeDelta::days(2);
+    assert!(w.db.finish_mix_target(&target, Some(far)).await.unwrap());
+    assert_eq!(w.db.playlists_wait_for_tracks().await.unwrap(), [w.nd]);
+    w.db.finish_track_listing(w.nd, at(5), false).await.unwrap();
+    assert!(!w.db.has_due_playlists(at(6)).await.unwrap());
+    assert_eq!(w.db.playlists_wait_for_tracks().await.unwrap(), [w.nd]);
+    w.db.finish_track_listing(w.nd, at(6), true).await.unwrap();
+    assert_eq!(w.db.playlists_wait_for_tracks().await.unwrap().len(), 0);
+    let target = w.claim(6).await.unwrap();
+    assert!(w.db.finish_mix_target(&target, Some(far)).await.unwrap());
+
+    let german = w.db.set_ui_language(SubjectKind::Member, w.mia, "de");
+    assert!(german.await.unwrap());
+    assert!(w.db.has_due_playlists(Utc::now()).await.unwrap());
+}
+
+#[tokio::test]
+async fn debug_output_names_nothing() {
+    let w = mixes().await;
+    w.written("on_repeat", "p").await;
+    let views = w.db.mix_views(w.mia).await.unwrap();
+    let target = w.claim(60 * 24).await.unwrap();
+    let shown = format!("{views:?} {target:?} {:?}", edition());
+    assert!(!shown.contains("Title"), "{shown}");
+}
+
+/// The history is deleted while a run is at the playlist.
+#[tokio::test]
+async fn a_write_goes_on_after_its_edition_was_deleted() {
+    let w = mixes().await;
+    w.build("on_repeat", 2).await;
+    let mut target = w.claim(2).await.unwrap();
+    target.playlist_id = Some("p".into());
+    target.written_edition_id = target.edition_id;
+    target.written = Some(Content {
+        name: "Title".into(),
+        tracks: vec![1],
+    });
+    assert!(w.db.save_mix_target(&target).await.unwrap());
+    w.db.delete_mixes(w.mia, at(3)).await.unwrap();
+    assert!(w.db.save_mix_target(&target).await.unwrap());
+    let next = Some(at(60 * 24));
+    assert!(w.db.finish_mix_target(&target, next).await.unwrap());
+    // Deleting wins: it is to be removed now, not tomorrow.
+    let left = w.claim(4).await.unwrap();
+    assert_eq!((left.edition_id, left.written_edition_id), (None, None));
+    assert_eq!(left.playlist_id.as_deref(), Some("p"));
+}
+
+/// Its creation was never confirmed, so Starr only knows the name it meant.
+#[tokio::test]
+async fn a_playlist_let_go_keeps_the_name_it_was_to_have() {
+    let w = mixes().await;
+    w.build("on_repeat", 2).await;
+    let mut target = w.claim(2).await.unwrap();
+    target.pending = Some(Content {
+        name: "Title".into(),
+        tracks: vec![1],
+    });
+    assert!(w.db.save_mix_target(&target).await.unwrap());
+    let ended = w.db.end_mix_target(&target, TargetState::LetGo);
+    assert!(ended.await.unwrap());
+    let views = w.db.mix_views(w.mia).await.unwrap();
+    assert_eq!(views[0].written_name.as_deref(), Some("Title"));
+}
+
+#[tokio::test]
+async fn nothing_stays_of_a_deleted_member_who_had_no_playlist() {
+    let w = mixes().await;
+    assert!(w.store("your_day", Built::Withdrawn("{}"), 2).await);
+    w.written("on_repeat", "p").await;
+    sqlx::query("DELETE FROM member WHERE id = ?")
+        .bind(w.mia)
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    w.db.delete_tombstoned_plays().await.unwrap();
+    // Only the one whose playlist is still to be removed.
+    assert_eq!(w.count("mix_target").await, 1);
+}
+
+#[tokio::test]
+async fn an_account_the_server_no_longer_lists_is_nobodys() {
+    let w = mixes().await;
+    w.written("on_repeat", "p").await;
+    sqlx::query("UPDATE remote_account SET missing_runs = 1 WHERE remote_id = 'r-1'")
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    let target = w.claim(60 * 24).await.unwrap();
+    let owner = w.db.mix_target_owner(&target).await.unwrap();
+    assert_eq!(owner.account, AccountOwner::Nobodys);
+}
