@@ -1,0 +1,236 @@
+//! The covers of mixes: one short word on one calm colour, like a departure
+//! board. Music apps show covers small, with the mix's title beside them, so
+//! a cover has to be told from its neighbours at 48 px and says nothing the
+//! title says better.
+//!
+//! [`draw`] is plain computing (no IO, no system fonts) and takes a few
+//! milliseconds in a release build: callers in async code put it on a
+//! blocking thread.
+
+use chrono::Weekday;
+use resvg::tiny_skia::{Pixmap, Transform};
+use resvg::usvg::{self, Font, FontData, FontKey, FontResolver, Options, Resolvers, Tree};
+use starr_core::language::Language;
+use starr_mix::{About, PartOfDay, Period};
+
+/// Covers are square, with sides of so many pixels.
+pub const SIDE: u32 = 1000;
+
+/// Bricolage Grotesque in the one cut covers use, with capitals and digits
+/// only; `make.sh` beside it makes the file.
+const FONT: &[u8] = include_bytes!("../assets/bricolage-grotesque/covers.ttf");
+/// The height of its capitals, in thousandths of the type size.
+const CAPITALS: u32 = 660;
+
+#[derive(Debug, thiserror::Error)]
+pub enum MixCoverError {
+    #[error("there is no month {0}")]
+    NoSuchMonth(u32),
+    #[error("the cover's SVG is not valid: {0}")]
+    Svg(#[from] usvg::Error),
+    #[error("no image of {SIDE} px")]
+    Size,
+    #[error("the cover could not be written as PNG: {0}")]
+    Png(String),
+}
+
+/// The cover of a mix, as a PNG of [`SIDE`] pixels. The same input always
+/// gives the same picture. `seed` picks one of three
+/// close shades of the cover's colour: side by side they differ a little, and
+/// the mix stays the one the member knows.
+pub fn draw(about: &About, language: Language, seed: u64) -> Result<Vec<u8>, MixCoverError> {
+    let tree = layout(&svg(about, language, seed)?)?;
+    let mut image = Pixmap::new(SIDE, SIDE).ok_or(MixCoverError::Size)?;
+    resvg::render(&tree, Transform::identity(), &mut image.as_mut());
+    image
+        .encode_png()
+        .map_err(|err| MixCoverError::Png(err.to_string()))
+}
+
+fn layout(svg: &str) -> Result<Tree, usvg::Error> {
+    let resolvers = Resolvers {
+        font: &OneFont,
+        ..Resolvers::default()
+    };
+    Tree::from_str(svg, &Options::default(), &resolvers)
+}
+
+/// All text is in [`FONT`], whatever the machine has installed.
+struct OneFont;
+
+impl FontResolver for OneFont {
+    fn select_font(&self, _: &Font) -> Option<FontKey> {
+        Some(FontKey(0))
+    }
+
+    fn select_fallback(&self, _: char, _: &Font, _: &[FontKey]) -> Option<FontKey> {
+        None
+    }
+
+    fn load(&self, _: FontKey) -> Option<FontData> {
+        Some(FontData::new(FONT, 0))
+    }
+}
+
+fn svg(about: &About, language: Language, seed: u64) -> Result<String, MixCoverError> {
+    let word = word(about, language)?;
+    let ground = ground(about)?.shade(seed);
+    let ink = ground.ink();
+    let size = type_size(&word);
+    let middle = SIDE / 2;
+    let baseline = middle + size * CAPITALS / 2000;
+    // The gap between the two flaps of the board, and the lower one's edge.
+    let gap = middle - 6;
+    let edge = middle + 6;
+    Ok(format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{SIDE}" height="{SIDE}">
+<rect width="{SIDE}" height="{SIDE}" fill="{ground}"/>
+<text x="{middle}" y="{baseline}" text-anchor="middle" font-size="{size}" fill="{ink}">{word}</text>
+<rect y="{gap}" width="{SIDE}" height="12" fill="{ground}"/>
+<rect y="{edge}" width="{SIDE}" height="3" fill="{ink}" fill-opacity="0.25"/>
+</svg>"#,
+        ground = ground.hex(),
+        ink = ink.hex(),
+    ))
+}
+
+/// The largest type in which every word of that length keeps the margin of 64
+/// on both sides. One size per length, so that covers of a kind look alike.
+fn type_size(word: &str) -> u32 {
+    match word.chars().count() {
+        ..=2 => 720,
+        3 => 500,
+        // The longest there is: years, "MÄRZ" and "LOOP".
+        _ => 430,
+    }
+}
+
+/// What the cover says. Days and months are cut short: in full, "SEPTEMBER"
+/// would be a third as high.
+fn word(about: &About, language: Language) -> Result<String, MixCoverError> {
+    Ok(match *about {
+        About::OnRepeat { .. } => "LOOP".to_owned(),
+        About::BackThen { period, .. } => match period {
+            Period::Year(year) => year.to_string(),
+            Period::Month { month, .. } => of_month(month, months(language))?.to_owned(),
+        },
+        About::YourDay { weekday, .. } => day(weekday, language).to_owned(),
+    })
+}
+
+const fn months(language: Language) -> &'static [&'static str; 12] {
+    match language {
+        Language::English => &[
+            "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+        ],
+        Language::German => &[
+            "JAN", "FEB", "MÄRZ", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ",
+        ],
+    }
+}
+
+const fn day(day: Weekday, language: Language) -> &'static str {
+    match (language, day) {
+        (Language::English, Weekday::Mon) => "MON",
+        (Language::English, Weekday::Tue) => "TUE",
+        (Language::English, Weekday::Wed) => "WED",
+        (Language::English, Weekday::Thu) => "THU",
+        (Language::English, Weekday::Fri) => "FRI",
+        (Language::English, Weekday::Sat) => "SAT",
+        (Language::English, Weekday::Sun) => "SUN",
+        (Language::German, Weekday::Mon) => "MO",
+        (Language::German, Weekday::Tue) => "DI",
+        (Language::German, Weekday::Wed) => "MI",
+        (Language::German, Weekday::Thu) => "DO",
+        (Language::German, Weekday::Fri) => "FR",
+        (Language::German, Weekday::Sat) => "SA",
+        (Language::German, Weekday::Sun) => "SO",
+    }
+}
+
+/// The entry of a month; January is 1.
+fn of_month<T: Copy>(month: u32, entries: &[T; 12]) -> Result<T, MixCoverError> {
+    (1..)
+        .zip(entries)
+        .find(|(n, _)| *n == month)
+        .map(|(_, entry)| *entry)
+        .ok_or(MixCoverError::NoSuchMonth(month))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Colour(u8, u8, u8);
+
+const INK: Colour = Colour(0x17, 0x13, 0x0F);
+const PAPER: Colour = Colour(0xFF, 0xF3, 0xE2);
+
+const ON_REPEAT: Colour = Colour(0x58, 0xB8, 0xA4);
+
+/// From January to December, no two alike. Years go through the same twelve.
+const MONTHS: [Colour; 12] = [
+    Colour(0xB1, 0xAC, 0x9C),
+    Colour(0x79, 0x36, 0x5C),
+    Colour(0x9F, 0xBF, 0x5B),
+    Colour(0xF4, 0xB8, 0xC4),
+    Colour(0x44, 0x75, 0x31),
+    Colour(0xF2, 0xDD, 0x44),
+    Colour(0xF5, 0x70, 0x5A),
+    Colour(0x14, 0x6D, 0x86),
+    Colour(0x80, 0x63, 0x18),
+    Colour(0xD1, 0x83, 0x30),
+    Colour(0x76, 0x66, 0x69),
+    Colour(0x25, 0x4D, 0x3F),
+];
+
+/// The cover's colour. A part of the day has no word of its own, the light
+/// tells it: early sun, blue sky, sunset, night.
+fn ground(about: &About) -> Result<Colour, MixCoverError> {
+    match *about {
+        About::OnRepeat { .. } => Ok(ON_REPEAT),
+        About::BackThen { period, .. } => of_month(
+            match period {
+                Period::Year(year) => year.rem_euclid(12).unsigned_abs() + 1,
+                Period::Month { month, .. } => month,
+            },
+            &MONTHS,
+        ),
+        About::YourDay { part, .. } => Ok(match part {
+            PartOfDay::Morning => Colour(0xF2, 0xB4, 0x41),
+            PartOfDay::Afternoon => Colour(0x6D, 0xB0, 0xE2),
+            PartOfDay::Evening => Colour(0xA6, 0x3D, 0x2F),
+            PartOfDay::Night => Colour(0x25, 0x40, 0x7A),
+        }),
+    }
+}
+
+impl Colour {
+    /// One of three shades. They only ever move away from the ink, so the
+    /// word stays as readable as on the colour itself.
+    fn shade(self, seed: u64) -> Self {
+        let percent = match seed % 3 {
+            0 => 0,
+            1 => 7,
+            _ => 14,
+        };
+        let away = if self.ink() == INK { 255 } else { 0 };
+        let mix = |channel: u8| {
+            let mixed = (u32::from(channel) * (100 - percent) + away * percent) / 100;
+            u8::try_from(mixed).unwrap_or(u8::MAX)
+        };
+        Self(mix(self.0), mix(self.1), mix(self.2))
+    }
+
+    /// The colour of a word on this one.
+    fn ink(self) -> Self {
+        let Self(r, g, b) = self;
+        // Perceived brightness; the tests check the contrast it leads to.
+        let brightness = (u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114) / 1000;
+        if brightness > 128 { INK } else { PAPER }
+    }
+
+    fn hex(self) -> String {
+        format!("#{:02X}{:02X}{:02X}", self.0, self.1, self.2)
+    }
+}
+
+#[cfg(test)]
+mod tests;
