@@ -56,7 +56,6 @@ impl From<Withdrawn> for Shortage {
     }
 }
 
-/// Why a stored mix cannot be read.
 /// What the stored mix is about; `None` if this release cannot read it.
 #[must_use]
 pub fn about(edition: &StoredEdition) -> Option<About> {

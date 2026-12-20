@@ -1535,6 +1535,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/me/mixes/{family}/cover': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The cover of one of the member's mixes, drawn on request in their
+     *     language. The playlist in their app gets the same one, if the music
+     *     server takes covers.
+     */
+    get: operations['get_mix_cover']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me/notification-preferences': {
     parameters: {
       query?: never
@@ -5327,6 +5348,11 @@ export interface components {
        * @description When the mix in the app was put together.
        */
       builtAt?: string | null
+      /**
+       * @description Of a mix in the app: another value stands for another cover, see
+       *     `GET /api/v1/me/mixes/{family}/cover`.
+       */
+      coverVersion?: string | null
       /**
        * @description The music server could not be reached or is not to be written to at
        *     the moment; Starr tries again by itself.
@@ -12267,6 +12293,66 @@ export interface operations {
       }
       /** @description `mixes.off`: turn mixes on first */
       409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_mix_cover: {
+    parameters: {
+      query?: {
+        /** @description `coverVersion` of the mix. It changes nothing in the answer; with it, a page loads a new cover at once */
+        v?: string
+      }
+      header?: never
+      path: {
+        /** @description Which mix */
+        family: components['schemas']['MixFamily']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description PNG, 1000 × 1000 px; for this member's browser only (`Cache-Control: private, no-cache`, with an `ETag`) */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'image/png': unknown
+        }
+      }
+      /** @description The browser's copy is current */
+      304: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `mixes.cover_not_found`: the mix is not in the member's app */
+      404: {
         headers: {
           [name: string]: unknown
         }

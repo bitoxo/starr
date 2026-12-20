@@ -369,7 +369,8 @@ async fn no_store_api(
 ) -> axum::response::Response {
     let path = req.uri().path();
     let api = path.starts_with("/api/") || path.starts_with(listenbrainz::ADDRESS_PATH);
-    let image = path.starts_with("/api/v1/images/");
+    let image = path.starts_with("/api/v1/images/")
+        || (path.starts_with("/api/v1/me/mixes/") && path.ends_with("/cover"));
     let mut res = next.run(req).await;
     let status = res.status();
     let own_caching = image

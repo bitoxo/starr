@@ -50,10 +50,27 @@ pub enum TurnedOn {
 pub struct StoredEdition {
     pub id: i64,
     pub built_at: DateTime<Utc>,
+    pub seed: u64,
     /// JSON.
     pub about: String,
     /// JSON.
     pub tracks: String,
+}
+
+/// `id, built_at, seed, about, tracks`.
+type EditionRow = (i64, String, i64, String, String);
+
+impl StoredEdition {
+    fn from_row((id, built_at, seed, about, tracks): EditionRow) -> Result<Self, DbError> {
+        Ok(Self {
+            id,
+            built_at: parse_ts(&built_at)?,
+            // The same 64 bits: SQLite knows no unsigned ones.
+            seed: seed.cast_unsigned(),
+            about,
+            tracks,
+        })
+    }
 }
 
 /// A mix to store.
@@ -121,6 +138,17 @@ pub struct Content {
     pub tracks: Vec<i64>,
 }
 
+/// What Starr knows of the cover of a playlist it keeps.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TargetCover {
+    /// A fingerprint of the picture it last set and the playlist it is on.
+    pub set: Option<String>,
+    /// Failed attempts in a row.
+    pub failures: u32,
+    /// No attempt before then.
+    pub not_before: Option<DateTime<Utc>>,
+}
+
 /// One mix in one account, with the playlist there.
 #[derive(Clone, PartialEq, Eq)]
 pub struct MixTarget {
@@ -142,6 +170,7 @@ pub struct MixTarget {
     pub namesakes: Vec<String>,
     pub differs_since: Option<DateTime<Utc>>,
     pub trouble: Option<String>,
+    pub cover: TargetCover,
 
     check_after: Option<String>,
     /// Proves that this run holds it.
@@ -245,8 +274,8 @@ macro_rules! target_columns {
     () => {
         "id, member_id, family, service_instance_id, owner_id, edition_id,
          released_at IS NOT NULL AS released, playlist_id, written_edition_id, written_name,
-         written, pending_name, pending, namesakes, differs_since, trouble, check_after,
-         busy_until"
+         written, pending_name, pending, namesakes, differs_since, trouble, cover,
+         cover_failures, cover_after, check_after, busy_until"
     };
 }
 
@@ -266,7 +295,8 @@ const CLAIM: &str = concat!(
 const SAVE: &str = "UPDATE mix_target SET playlist_id = ?3,
          written_edition_id = (SELECT id FROM mix_edition WHERE id = ?4),
          written_name = ?5, written = ?6, pending_name = ?7, pending = ?8, namesakes = ?9,
-         differs_since = ?10, trouble = ?11,
+         differs_since = ?10, trouble = ?11, cover = ?15, cover_failures = ?16,
+         cover_after = ?17,
          busy_until = iif(?12, NULL, busy_until),
          check_after = iif(?12 AND check_after IS ?13, ?14, check_after)
      WHERE id = ?1 AND busy_until = ?2";
@@ -296,6 +326,9 @@ struct TargetRow {
     namesakes: Option<String>,
     differs_since: Option<String>,
     trouble: Option<String>,
+    cover: Option<String>,
+    cover_failures: u32,
+    cover_after: Option<String>,
     check_after: Option<String>,
     busy_until: String,
 }
@@ -329,6 +362,11 @@ impl TryFrom<TargetRow> for MixTarget {
             },
             differs_since: row.differs_since.as_deref().map(parse_ts).transpose()?,
             trouble: row.trouble,
+            cover: TargetCover {
+                set: row.cover,
+                failures: row.cover_failures,
+                not_before: row.cover_after.as_deref().map(parse_ts).transpose()?,
+            },
             check_after: row.check_after,
             busy_until: row.busy_until,
         })
@@ -637,6 +675,7 @@ impl Database {
             trouble: Option<String>,
             id: Option<i64>,
             built_at: Option<String>,
+            seed: Option<i64>,
             about: Option<String>,
             tracks: Option<String>,
         }
@@ -646,7 +685,7 @@ impl Database {
                  t.edition_id IS NOT NULL AS wanted,
                  json_array_length(t.written) AS written_tracks, t.written_name, t.shortage,
                  t.trouble,
-                 e.id, e.built_at, e.about, e.tracks
+                 e.id, e.built_at, e.seed, e.about, e.tracks
              FROM mix_target t
              LEFT JOIN mix_edition e ON e.id = coalesce(t.written_edition_id, t.edition_id)
              WHERE t.member_id = ? AND t.released_at IS NULL
@@ -657,13 +696,10 @@ impl Database {
         .await?;
         rows.into_iter()
             .map(|row| {
-                let edition = match (row.id, row.built_at, row.about, row.tracks) {
-                    (Some(id), Some(built_at), Some(about), Some(tracks)) => Some(StoredEdition {
-                        id,
-                        built_at: parse_ts(&built_at)?,
-                        about,
-                        tracks,
-                    }),
+                let edition = match (row.id, row.built_at, row.seed, row.about, row.tracks) {
+                    (Some(id), Some(built_at), Some(seed), Some(about), Some(tracks)) => Some(
+                        StoredEdition::from_row((id, built_at, seed, about, tracks))?,
+                    ),
                     _ => None,
                 };
                 Ok(MixView {
@@ -795,8 +831,8 @@ impl Database {
         if state.is_some_and(|state| TargetState::parse(&state) != TargetState::Kept) {
             return Ok(None);
         }
-        let rows: Vec<(i64, String, String, String)> = sqlx::query_as(
-            "SELECT id, built_at, about, tracks FROM mix_edition
+        let rows: Vec<EditionRow> = sqlx::query_as(
+            "SELECT id, built_at, seed, about, tracks FROM mix_edition
              WHERE mix_id = ? AND service_instance_id = ? ORDER BY id",
         )
         .bind(mix)
@@ -805,14 +841,7 @@ impl Database {
         .await?;
         let editions = rows
             .into_iter()
-            .map(|(id, built_at, about, tracks)| {
-                Ok::<_, DbError>(StoredEdition {
-                    id,
-                    built_at: parse_ts(&built_at)?,
-                    about,
-                    tracks,
-                })
-            })
+            .map(StoredEdition::from_row)
             .collect::<Result<_, _>>()?;
         Ok(Some((editions, current)))
     }
@@ -1018,6 +1047,9 @@ impl Database {
             .bind(finished)
             .bind(&target.check_after)
             .bind(next.map(ts))
+            .bind(&target.cover.set)
+            .bind(target.cover.failures)
+            .bind(target.cover.not_before.map(ts))
             .execute(&self.pool)
             .await?;
         Ok(saved.rows_affected() == 1)
@@ -1053,7 +1085,8 @@ impl Database {
                  playlist_id = NULL, written_edition_id = NULL,
                  written_name = coalesce(written_name, pending_name), written = NULL,
                  pending_name = NULL, pending = NULL, namesakes = NULL, differs_since = NULL,
-                 trouble = NULL, check_after = NULL, busy_until = NULL
+                 trouble = NULL, cover = NULL, cover_failures = 0, cover_after = NULL,
+                 check_after = NULL, busy_until = NULL
              WHERE id = ?1 AND busy_until = ?2
              RETURNING EXISTS (SELECT 1 FROM mix m JOIN mix_setting s ON s.member_id = m.member_id
                  WHERE m.member_id = mix_target.member_id AND m.family = mix_target.family
@@ -1101,7 +1134,8 @@ impl Database {
         let removed = sqlx::query(
             "UPDATE mix_target SET playlist_id = NULL, written_edition_id = NULL,
                  written_name = NULL, written = NULL, pending_name = NULL, pending = NULL,
-                 namesakes = NULL, differs_since = NULL, trouble = NULL, busy_until = NULL,
+                 namesakes = NULL, differs_since = NULL, trouble = NULL, cover = NULL,
+                 cover_failures = 0, cover_after = NULL, busy_until = NULL,
                  check_after = iif(edition_id IS NULL, NULL, ?3)
              WHERE id = ?1 AND busy_until = ?2",
         )
@@ -1195,20 +1229,13 @@ impl Database {
 
     /// An edition; `None` if it was deleted meanwhile.
     pub async fn mix_edition(&self, id: i64) -> Result<Option<StoredEdition>, DbError> {
-        let row: Option<(i64, String, String, String)> =
-            sqlx::query_as("SELECT id, built_at, about, tracks FROM mix_edition WHERE id = ?")
-                .bind(id)
-                .fetch_optional(&self.pool)
-                .await?;
-        row.map(|(id, built_at, about, tracks)| {
-            Ok(StoredEdition {
-                id,
-                built_at: parse_ts(&built_at)?,
-                about,
-                tracks,
-            })
-        })
-        .transpose()
+        let row: Option<EditionRow> = sqlx::query_as(
+            "SELECT id, built_at, seed, about, tracks FROM mix_edition WHERE id = ?",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(StoredEdition::from_row).transpose()
     }
 
     /// The tracks with these row ids.

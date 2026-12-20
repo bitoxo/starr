@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { useApiErrorMessage } from '@/api/errors'
 import {
   hasMixes,
+  mixCover,
   type MyMix,
   type MyMixes,
   useMyMixes,
@@ -142,8 +143,12 @@ function Mix({
   // Nothing is on its way to an account that isn't there.
   const state = mix.state === 'waiting' && !available ? 'off' : mix.state
   return (
-    <li className="flex items-start justify-between gap-6 p-5">
-      <div className="flex min-w-0 flex-col gap-1.5">
+    <li className="flex items-start gap-4 p-5 sm:gap-5">
+      {state === 'inApp' && mix.coverVersion && (
+        <Cover key={mix.coverVersion} src={mixCover(mix.family, mix.coverVersion)} />
+      )}
+      {state === 'waiting' && <Cover />}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <label htmlFor={id} className="text-lg font-semibold text-text">
             {t(`listening.mixes.family.${mix.family}.name`)}
@@ -168,6 +173,31 @@ function Mix({
         onCheckedChange={(enabled) => set.mutate({ family: mix.family, enabled }, { onError })}
       />
     </li>
+  )
+}
+
+/**
+ * Decorative: what it says is in the title beside it. The tile alone stands for one that is still on
+ * its way, so that nothing moves when it comes, or doesn't load.
+ */
+function Cover({ src }: { src?: string }) {
+  const [broken, setBroken] = useState(false)
+  return (
+    <span
+      data-mix-cover
+      className="mt-1 size-14 shrink-0 overflow-hidden rounded-[6px] bg-night-2 sm:size-20"
+    >
+      {src && !broken && (
+        <img
+          src={src}
+          alt=""
+          width={80}
+          height={80}
+          onError={() => setBroken(true)}
+          className="size-full object-cover"
+        />
+      )}
+    </span>
   )
 }
 

@@ -198,15 +198,25 @@ impl World {
     }
 
     async fn build(&self, remote_ids: &[&str]) {
+        self.build_shade(remote_ids, 1).await;
+    }
+
+    /// Each `seed` from 0 to 2 gives the cover another shade.
+    async fn build_shade(&self, remote_ids: &[&str], seed: i64) {
+        self.build_about(r#"{"on_repeat":{"since":0,"plays":9}}"#, remote_ids, seed)
+            .await;
+    }
+
+    async fn build_about(&self, about: &str, remote_ids: &[&str], seed: i64) {
         let mut picks = Vec::new();
         for id in remote_ids {
             let reason = json!({ "played_since": { "since": 0, "plays": 4 } });
             picks.push(json!({ "track": self.row(id).await, "reason": reason }));
         }
         let built = Built::Edition(NewEdition {
-            seed: 1,
+            seed,
             engine_version: 1,
-            about: r#"{"on_repeat":{"since":0,"plays":9}}"#,
+            about,
             tracks: &json!(picks).to_string(),
             keep_earlier: false,
         });
@@ -262,6 +272,40 @@ impl World {
             status: 502,
         };
         self.fake.state().faults.push(fault);
+    }
+
+    /// The bytes last uploaded as the cover of Starr's playlist.
+    fn cover(&self) -> Vec<u8> {
+        self.fake.state().playlist("made-1").cover.clone()
+    }
+
+    /// Covers sent so far.
+    fn uploads(&self) -> usize {
+        let state = self.fake.state();
+        let images = state.writes.iter().filter(|w| w.ends_with("/image"));
+        images.count()
+    }
+
+    /// When the next attempt at the cover is, in minutes from now.
+    async fn cover_in(&self) -> Option<i64> {
+        let (at,): (Option<String>,) = sqlx::query_as("SELECT cover_after FROM mix_target")
+            .fetch_one(self.db.pool())
+            .await
+            .unwrap();
+        let at: chrono::DateTime<Utc> = at?.parse().unwrap();
+        Some((at - Utc::now()).num_minutes() + 1)
+    }
+
+    /// Like [`Self::write_later`], with the covers put off due as well.
+    async fn write_much_later(&self) -> Report {
+        sqlx::query(
+            "UPDATE mix_target SET cover_after =
+                 iif(cover_after IS NULL, NULL, '2026-01-01T00:00:00.000Z')",
+        )
+        .execute(self.db.pool())
+        .await
+        .unwrap();
+        self.write_later().await
     }
 
     fn writes(&self) -> usize {
@@ -774,6 +818,251 @@ async fn reports_name_no_title_track_or_member() {
     let report = serde_json::to_string(&w.write().await).unwrap();
     for secret in ["On repeat", "Mine", "mia", "Artist", "on_repeat"] {
         assert!(!report.contains(secret), "{report}");
+    }
+}
+
+#[tokio::test]
+async fn a_playlist_gets_its_cover_and_another_one_only_when_the_picture_changes() {
+    let w = built().await;
+    let report = w.write().await;
+    assert_eq!(report.counter("covers_set"), Some(1), "{report:?}");
+    let first = w.cover();
+    let png = first.windows(4).any(|bytes| bytes == b"\x89PNG");
+    assert!(png, "no PNG was uploaded");
+
+    let report = w.write_later().await;
+    assert_eq!(report.counter("covers_set"), None);
+    // New tracks under the same picture.
+    w.build(&["d", "e"]).await;
+    w.write().await;
+    assert_eq!((w.uploads(), w.there()), (1, mix("de")));
+
+    w.build_shade(&["a", "b"], 2).await;
+    assert_eq!(w.write().await.counter("covers_set"), Some(1));
+    assert_eq!(w.uploads(), 2);
+    assert_ne!(w.cover(), first);
+}
+
+#[tokio::test]
+async fn a_new_language_changes_the_cover_if_it_changes_the_word() {
+    let w = built().await;
+    let day = r#"{"your_day":{"weekday":"Fri","part":"evening","plays":7}}"#;
+    w.build_about(day, &["a", "b"], 0).await;
+    w.write().await;
+    let english = w.cover();
+    let german = w.db.set_ui_language(SubjectKind::Member, w.mia, "de").await;
+    assert!(german.unwrap());
+    w.write().await;
+    assert_eq!(w.uploads(), 2);
+    assert_ne!(w.cover(), english);
+
+    // "LOOP" is the same in both.
+    let w = written().await;
+    w.db.set_ui_language(SubjectKind::Member, w.mia, "de")
+        .await
+        .unwrap();
+    assert_eq!(w.write().await.counter("playlists_updated"), Some(1));
+    assert_eq!(w.uploads(), 1);
+}
+
+/// As an earlier build left it, or a run that was stopped after the tracks.
+#[tokio::test]
+async fn a_playlist_without_a_noted_cover_gets_one() {
+    let w = written().await;
+    w.fake.state().playlist("made-1").cover.clear();
+    sqlx::query("UPDATE mix_target SET cover = NULL")
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    let report = w.write_later().await;
+    assert_eq!(report.counter("playlists_unchanged"), Some(1));
+    assert_eq!(report.counter("covers_set"), Some(1));
+    assert_ne!(w.cover(), [0_u8; 0]);
+}
+
+/// The server gave it a new ID, or an older release made it anew: what was
+/// noted is about another playlist.
+#[tokio::test]
+async fn the_cover_is_noted_for_one_playlist_only() {
+    let w = written().await;
+    w.fake.state().playlists[0].id = "renumbered".into();
+    assert_eq!(w.write_later().await.counter("covers_set"), Some(1));
+    assert_eq!(w.write_later().await.counter("covers_set"), None);
+}
+
+#[tokio::test]
+async fn a_cover_that_fails_is_not_the_playlists_trouble_and_is_tried_again() {
+    for (status, applied) in [(502, false), (502, true), (400, false)] {
+        let w = built().await;
+        w.fake.state().faults.push(Fault {
+            method: "POST",
+            path: "/image",
+            applied,
+            status,
+        });
+        let report = w.write().await;
+        assert_eq!(report.failed(), 0, "{report:?}");
+        assert_eq!(report.counter("playlists_created"), Some(1));
+        assert_eq!(report.counter("covers_failed"), Some(1));
+        let view = w.view().await;
+        assert!(view.in_app && view.trouble.is_none());
+
+        // Not before its time, whatever else is due.
+        w.build(&["d", "e"]).await;
+        w.write_later().await;
+        assert_eq!((w.uploads(), w.there()), (1, mix("de")));
+
+        let report = w.write_much_later().await;
+        assert_eq!(report.counter("covers_set"), Some(1));
+        assert_ne!(w.cover(), [0_u8; 0]);
+        assert_eq!(w.there(), mix("de"));
+        assert_eq!(w.cover_in().await, None);
+    }
+}
+
+/// The second picture arrived, its answer did not, and the next mix has the
+/// first one again.
+#[tokio::test]
+async fn a_cover_is_not_taken_for_set_after_a_lost_answer() {
+    let w = written().await;
+    let first = w.cover();
+    w.build_shade(&["d", "e"], 2).await;
+    w.fail("POST", "/image", true);
+    w.write().await;
+    assert_ne!(w.cover(), first);
+    w.build(&["a", "b"]).await;
+    w.write_much_later().await;
+    assert_eq!(w.cover(), first);
+}
+
+#[tokio::test]
+async fn a_cover_that_keeps_failing_is_tried_less_and_less_often() {
+    let w = built().await;
+    for minutes in [30, 60, 120, 240, 480, 960, 1440, 1440] {
+        w.fail("POST", "/image", false);
+        w.write_much_later().await;
+        assert_eq!(w.cover_in().await, Some(minutes));
+    }
+    assert_eq!(w.uploads(), 8);
+    assert_eq!(w.there(), mix("abc"));
+    w.write_much_later().await;
+    // From the beginning the next time.
+    w.build_shade(&["a"], 2).await;
+    w.fail("POST", "/image", false);
+    w.write().await;
+    assert_eq!(w.cover_in().await, Some(30));
+}
+
+/// One more playlist, due after the first.
+async fn with_a_second() -> World {
+    let w = built().await;
+    let pick = json!([{ "track": w.row("f").await, "reason": null }]);
+    let built = Built::Edition(NewEdition {
+        seed: 1,
+        engine_version: 1,
+        about: r#"{"your_day":{"weekday":"Fri","part":"evening","plays":7}}"#,
+        tracks: &pick.to_string(),
+        keep_earlier: false,
+    });
+    w.db.store_mix(w.mia, "your_day", &w.account(), built, Utc::now())
+        .await
+        .unwrap();
+    w
+}
+
+/// A server that cannot store images still gets every playlist, and one
+/// playlist whose cover keeps failing does not keep the others waiting.
+#[tokio::test]
+async fn trouble_with_covers_holds_up_neither_playlists_nor_other_covers() {
+    let w = with_a_second().await;
+    w.fail("POST", "/made-1/image", false);
+    let report = w.write().await;
+    assert_eq!(report.counter("playlists_created"), Some(2));
+    assert_eq!(report.counter("covers_failed"), Some(1));
+    assert_eq!((report.failed(), w.uploads()), (0, 1));
+
+    w.fail("POST", "/made-1/image", false);
+    w.write_much_later().await;
+    let failures: Vec<(u32,)> = sqlx::query_as("SELECT cover_failures FROM mix_target ORDER BY id")
+        .fetch_all(w.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(failures, [(2,), (0,)]);
+    // So the second is due first.
+    sqlx::query("UPDATE mix_target SET cover_after = NULL WHERE cover_failures = 0")
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(w.write_later().await.counter("covers_set"), Some(1));
+    assert_ne!(w.fake.state().playlist("made-2").cover, [0_u8; 0]);
+}
+
+/// The server wants a pause, or takes the login no more: whatever the cover
+/// was told, its playlist is done, and the next request finds out.
+#[tokio::test]
+async fn a_server_that_refuses_a_cover_is_left_alone_after_it() {
+    for status in [429, 401] {
+        let w = with_a_second().await;
+        for _ in 0..2 {
+            w.fake.state().faults.push(Fault {
+                method: "POST",
+                path: "/image",
+                applied: false,
+                status,
+            });
+        }
+        let report = w.write().await;
+        assert_eq!(report.counter("playlists_created"), Some(1), "{status}");
+        assert_eq!(report.counter("covers_failed"), Some(1), "{status}");
+        assert_eq!(report.failed(), 1, "{status} {report:?}");
+        assert_eq!(w.there().len(), 1, "{status}");
+        assert!(w.view().await.trouble.is_none(), "{status}");
+        assert!(!w.db.has_due_playlists(Utc::now()).await.unwrap());
+    }
+}
+
+#[tokio::test]
+async fn a_server_too_old_for_covers_is_asked_again_once_it_may_be_newer() {
+    let w = built().await;
+    w.fake.state().version = "0.58.5".into();
+    let report = w.write().await;
+    assert_eq!(report.counter("playlists_created"), Some(1));
+    for counter in ["covers_set", "covers_failed"] {
+        assert_eq!(report.counter(counter), None);
+    }
+    assert_eq!(w.cover_in().await, Some(7 * 24 * 60));
+    w.fake.state().version = "0.65.0".into();
+    w.build(&["d", "e"]).await;
+    w.write_later().await;
+    assert_eq!(w.uploads(), 0);
+    w.write_much_later().await;
+    assert_eq!((w.uploads(), w.there()), (1, mix("de")));
+}
+
+/// Another picture is due each time, and none is sent.
+#[tokio::test]
+async fn no_cover_goes_where_starr_does_not_write() {
+    for what in ["edited", "deleted", "released", "paused", "unclear", "off"] {
+        let w = written().await;
+        w.build_shade(&["a", "b", "c"], 2).await;
+        match what {
+            "edited" => w.fake.state().playlist("made-1").name = "Mine".into(),
+            "deleted" => w.fake.state().playlists.clear(),
+            "released" => w.decide(w.mia, DecisionChange::NoAccount).await,
+            "paused" => {
+                let by = Some("root");
+                w.db.set_writes_paused(w.service, by, Utc::now())
+                    .await
+                    .unwrap();
+            }
+            "unclear" => {
+                w.fake.state().playlist("made-1").tracks.remove(1);
+            }
+            _ => w.off().await,
+        }
+        w.write().await;
+        w.write_later().await;
+        assert_eq!(w.uploads(), 1, "{what}");
     }
 }
 

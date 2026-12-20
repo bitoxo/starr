@@ -246,7 +246,7 @@ The address applies to the whole Navidrome: while it points at Starr, nobody's p
 <details>
 <summary><a id="mixes"></a><b>Mixes in Navidrome</b></summary>
 
-A member with a history and an account on a connected Navidrome can turn on mixes on the same page: playlists Starr makes from what they listened to, out of tracks your library has, and renews by itself. Nobody gets any without turning them on.
+A member with a history and an account on a connected Navidrome can turn on mixes on the same page: playlists Starr makes from what they listened to, out of tracks your library has, each with its own cover, and renews by itself. Covers need Navidrome 0.61 or newer. Nobody gets any without turning them on.
 
 The playlists are private in the member's account. Other members don't see them; Navidrome's admins do. Once a member changes one, Starr leaves it alone for good. Starr uses the Navidrome login it already has; account writes need not be live for it, but while writes to that Navidrome are paused, no playlist is written either.
 

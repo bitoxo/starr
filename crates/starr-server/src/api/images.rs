@@ -242,7 +242,7 @@ fn accepts_webp(headers: &HeaderMap) -> bool {
         })
 }
 
-fn not_modified(headers: &HeaderMap, etag: &str) -> bool {
+pub(super) fn not_modified(headers: &HeaderMap, etag: &str) -> bool {
     headers
         .get_all(header::IF_NONE_MATCH)
         .iter()

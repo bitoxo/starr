@@ -527,3 +527,50 @@ async fn an_account_the_server_no_longer_lists_is_nobodys() {
     let owner = w.db.mix_target_owner(&target).await.unwrap();
     assert_eq!(owner.account, AccountOwner::Nobodys);
 }
+
+#[tokio::test]
+async fn what_is_known_of_a_cover_lasts_as_long_as_the_playlist() {
+    for removed in [false, true] {
+        let w = mixes().await;
+        w.build("on_repeat", 2).await;
+        let mut target = w.claim(2).await.unwrap();
+        assert_eq!(target.cover, TargetCover::default());
+        target.cover = TargetCover {
+            set: Some("picture".into()),
+            failures: 3,
+            not_before: Some(at(90)),
+        };
+        assert!(w.db.save_mix_target(&target).await.unwrap());
+        let held = w.claim(30).await.unwrap();
+        assert_eq!(held.cover, target.cover);
+
+        if removed {
+            w.db.mix_playlist_removed(&held, at(31)).await.unwrap();
+            let next = w.claim(31).await.unwrap();
+            assert_eq!(next.cover, TargetCover::default());
+        } else {
+            w.db.end_mix_target(&held, TargetState::LetGo)
+                .await
+                .unwrap();
+            let (left,): (i64,) = sqlx::query_as(
+                "SELECT count(*) FROM mix_target WHERE cover IS NOT NULL
+                     OR cover_failures > 0 OR cover_after IS NOT NULL",
+            )
+            .fetch_one(w.db.pool())
+            .await
+            .unwrap();
+            assert_eq!(left, 0);
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_edition_keeps_all_bits_of_its_seed() {
+    let w = mixes().await;
+    w.written("on_repeat", "p").await;
+    let view = w.db.mix_views(w.mia).await.unwrap().remove(0);
+    let edition = view.edition.unwrap();
+    assert_eq!(edition.seed, u64::MAX - 4);
+    let same = w.db.mix_edition(edition.id).await.unwrap();
+    assert_eq!(same, Some(edition));
+}

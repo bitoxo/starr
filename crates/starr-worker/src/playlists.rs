@@ -9,24 +9,36 @@
 //! - tracks the server no longer has.
 //!
 //! What may be either waits until Starr has read the server's tracks anew.
+//!
+//! Its cover (`crate::mix_covers`) is an extra: it is set last, once the
+//! playlist is recorded as written, and no trouble with it is the
+//! playlist's. Which picture was set is remembered, so that a check sends it
+//! again only if it is another one by now. A cover the member uploads
+//! cannot be seen in what the server says of a playlist; it stays until the
+//! picture changes.
+//!
 //! Logs and reports count playlists and name none.
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write as _;
 
 use chrono::{DateTime, TimeDelta, Utc};
+use sha2::{Digest, Sha256};
 use starr_core::adapters::AdapterError;
 use starr_core::auth::SubjectKind;
 use starr_core::jobs::{Expectation, ItemOutcome, JobKind, Report, ReportItem, Trigger};
 use starr_core::language::Language;
 use starr_core::members::Category;
-use starr_core::playlists::{Playlist, PlaylistRef, PlaylistText, Playlists};
+use starr_core::playlists::{CoverOutcome, Playlist, PlaylistRef, PlaylistText, Playlists};
 use starr_db::jobs::NewJob;
-use starr_db::mixes::{AccountOwner, Content, MixTarget, PlaylistTrack, TargetState};
+use starr_db::mixes::{
+    AccountOwner, Content, MixTarget, PlaylistTrack, StoredEdition, TargetCover, TargetState,
+};
 use starr_db::{Database, DbError};
 
 use crate::services::{Failure, Openers, instance_client};
-use crate::{JobContext, JobError, adapters, mixes};
+use crate::{JobContext, JobError, adapters, mix_covers, mixes};
 
 /// When to try again after trouble, or while writes are paused.
 const RETRY_AFTER: TimeDelta = TimeDelta::minutes(30);
@@ -38,6 +50,14 @@ const CHECK_EVERY: TimeDelta = TimeDelta::days(1);
 /// When to look again at the playlists of a member who cannot have mixes at
 /// the moment.
 const ON_HOLD: TimeDelta = TimeDelta::hours(6);
+
+/// When to try a cover again on a server too old to take one: it may have
+/// been updated.
+const COVERS_AGAIN: TimeDelta = TimeDelta::days(7);
+
+/// Counters of the report. A cover that failed is no failed playlist.
+const COVERS_SET: &str = "covers_set";
+const COVERS_FAILED: &str = "covers_failed";
 
 /// Writes to this service are paused.
 const CODE_PAUSED: &str = "paused";
@@ -120,10 +140,22 @@ pub(crate) enum WriteError {
     TakenOver,
 }
 
+/// What became of the covers on one service.
+#[derive(Default)]
+pub(crate) struct Covers {
+    set: u64,
+    failed: u64,
+    /// The server had trouble with one: no more of them in this run. The
+    /// playlists go on: their own requests tell whether it takes nothing at
+    /// all, and then they wait. A full disk or a proxy may stop uploads only.
+    stopped: bool,
+}
+
 /// One service's part of a run.
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Outcome {
     done: BTreeMap<Done, u64>,
+    covers: Covers,
     failed: u64,
     /// It takes nothing at the moment; by its error code.
     down: Option<(&'static str, String)>,
@@ -163,31 +195,27 @@ pub(crate) async fn write(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
         }
         let outcome = outcomes.entry(id).or_default();
         let failure = match servers.get(&id) {
-            Some(Ok(server)) => match write_one(db, server, &mut target, now).await {
-                Ok(done) => {
-                    *outcome.done.entry(done).or_default() += 1;
-                    continue;
-                }
-                Err(WriteError::Db(err)) => return Err(err.into()),
-                Err(WriteError::TakenOver) => continue,
-                Err(WriteError::Server(err)) => {
-                    let of_the_server = matches!(
-                        err,
-                        AdapterError::Transient(_)
-                            | AdapterError::Throttled { .. }
-                            | AdapterError::CredentialsInvalid
-                            | AdapterError::VersionUnsupported { .. }
-                    );
-                    let code = err.code();
-                    tracing::warn!(service = id, code, "writing a playlist failed");
-                    if !of_the_server {
-                        outcome.failed += 1;
-                        wait(db, &mut target, code, now + RETRY_AFTER).await?;
+            Some(Ok(server)) => {
+                match write_one(db, server, &mut target, &mut outcome.covers, now).await {
+                    Ok(done) => {
+                        *outcome.done.entry(done).or_default() += 1;
                         continue;
                     }
-                    Failure::from(err)
+                    Err(WriteError::Db(err)) => return Err(err.into()),
+                    Err(WriteError::TakenOver) => continue,
+                    Err(WriteError::Server(err)) => {
+                        let of_the_server = is_of_the_server(&err);
+                        let code = err.code();
+                        tracing::warn!(service = id, code, "writing a playlist failed");
+                        if !of_the_server {
+                            outcome.failed += 1;
+                            wait(db, &mut target, code, now + RETRY_AFTER).await?;
+                            continue;
+                        }
+                        Failure::from(err)
+                    }
                 }
-            },
+            }
             Some(Err(failure)) => Failure::starr(failure.code, failure.detail.clone()),
             None => continue,
         };
@@ -206,10 +234,22 @@ pub(crate) async fn write(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
     report(db, outcomes).await
 }
 
+/// Trouble with the server, not with one playlist.
+const fn is_of_the_server(err: &AdapterError) -> bool {
+    matches!(
+        err,
+        AdapterError::Transient(_)
+            | AdapterError::Throttled { .. }
+            | AdapterError::CredentialsInvalid
+            | AdapterError::VersionUnsupported { .. }
+    )
+}
+
 async fn report(db: &Database, outcomes: BTreeMap<i64, Outcome>) -> Result<Report, JobError> {
     let (mut ok, mut failed, mut waiting) = (0, 0, 0);
     let mut items = Vec::new();
     let mut counters: BTreeMap<Done, u64> = BTreeMap::new();
+    let (mut covers_set, mut covers_failed) = (0, 0);
     for (id, outcome) in outcomes {
         let mut detail = Vec::new();
         for done in Done::ALL {
@@ -224,6 +264,18 @@ async fn report(db: &Database, outcomes: BTreeMap<i64, Outcome>) -> Result<Repor
                 ok += count;
             }
         }
+        let Covers {
+            set,
+            failed: not_set,
+            ..
+        } = outcome.covers;
+        for (name, count) in [(COVERS_SET, set), (COVERS_FAILED, not_set)] {
+            if count > 0 {
+                detail.push(format!("{name} {count}"));
+            }
+        }
+        covers_set += set;
+        covers_failed += not_set;
         failed += outcome.failed;
         let code = outcome.down.map(|(code, why)| {
             detail.insert(0, why);
@@ -259,6 +311,11 @@ async fn report(db: &Database, outcomes: BTreeMap<i64, Outcome>) -> Result<Repor
     for (done, count) in counters {
         report = report.with_counter(done.counter(), count);
     }
+    for (name, count) in [(COVERS_SET, covers_set), (COVERS_FAILED, covers_failed)] {
+        if count > 0 {
+            report = report.with_counter(name, count);
+        }
+    }
     for item in items {
         report = report.with_item(item);
     }
@@ -291,6 +348,7 @@ pub(crate) async fn write_one(
     db: &Database,
     server: &impl Playlists,
     target: &mut MixTarget,
+    covers: &mut Covers,
     now: DateTime<Utc>,
 ) -> Result<Done, WriteError> {
     let owner = db.mix_target_owner(target).await?;
@@ -326,7 +384,7 @@ pub(crate) async fn write_one(
             db.end_mix_target(target, TargetState::Deleted).await?;
             return Ok(Done::Deleted);
         }
-        return create(db, server, target, edition_id, &wish, now).await;
+        return create(db, server, target, &wish, covers, now).await;
     };
     match judge(db, target, &playlist, now).await? {
         Verdict::Ours => {}
@@ -336,11 +394,13 @@ pub(crate) async fn write_one(
         }
         Verdict::Unsure => return Ok(wait(db, target, CODE_UNCLEAR, now + CHECK_EVERY).await?),
     }
-    update(db, server, target, edition_id, &wish, &playlist, now).await
+    update(db, server, target, &wish, &playlist, covers, now).await
 }
 
-/// What is to be in the playlist.
+/// What the playlist is to be.
 struct Wish {
+    edition: StoredEdition,
+    language: Language,
     text: PlaylistText,
     /// `track.id`s.
     tracks: Vec<i64>,
@@ -369,6 +429,8 @@ async fn wish(db: &Database, target: &MixTarget, edition_id: i64) -> Result<Opti
         .map(|track| (track.id, track.remote_id))
         .unzip();
     Ok((!remote.is_empty()).then(|| Wish {
+        edition,
+        language,
         text: PlaylistText {
             name: about.title(language),
             description: about.description(language).to_owned(),
@@ -536,8 +598,8 @@ async fn create(
     db: &Database,
     server: &impl Playlists,
     target: &mut MixTarget,
-    edition_id: i64,
     wish: &Wish,
+    covers: &mut Covers,
     now: DateTime<Utc>,
 ) -> Result<Done, WriteError> {
     // The member's own ones are not to be taken for Starr's later.
@@ -557,7 +619,7 @@ async fn create(
         .await?;
     target.playlist_id = Some(made.playlist.remote_id.clone());
     target.written = Some(read(db, target, &made.playlist).await?);
-    finish(db, target, edition_id, now).await?;
+    finish(db, server, target, wish, covers, now).await?;
     Ok(Done::Created)
 }
 
@@ -565,16 +627,16 @@ async fn update(
     db: &Database,
     server: &impl Playlists,
     target: &mut MixTarget,
-    edition_id: i64,
     wish: &Wish,
     playlist: &Playlist,
+    covers: &mut Covers,
     now: DateTime<Utc>,
 ) -> Result<Done, WriteError> {
-    let is_new = target.pending.is_some() || target.written_edition_id != Some(edition_id);
+    let is_new = target.pending.is_some() || target.written_edition_id != Some(wish.edition.id);
     let retitle = playlist.text.name != wish.text.name;
     target.written = Some(read(db, target, playlist).await?);
     if !is_new && !retitle {
-        finish(db, target, edition_id, now).await?;
+        finish(db, server, target, wish, covers, now).await?;
         return Ok(Done::Unchanged);
     }
     target.pending = Some(Content {
@@ -596,7 +658,7 @@ async fn update(
         let described = server.describe_playlist(at, &wish.text).await?;
         target.written = Some(read(db, target, &described).await?);
     }
-    finish(db, target, edition_id, now).await?;
+    finish(db, server, target, wish, covers, now).await?;
     Ok(Done::Updated)
 }
 
@@ -614,19 +676,121 @@ async fn read(db: &Database, target: &MixTarget, playlist: &Playlist) -> Result<
     })
 }
 
-/// The playlist is as it should be.
+/// The playlist is as it should be; only its cover may be missing.
 async fn finish(
     db: &Database,
+    server: &impl Playlists,
     target: &mut MixTarget,
-    edition_id: i64,
+    wish: &Wish,
+    covers: &mut Covers,
     now: DateTime<Utc>,
-) -> Result<(), DbError> {
-    target.written_edition_id = Some(edition_id);
+) -> Result<(), WriteError> {
+    target.written_edition_id = Some(wish.edition.id);
     target.pending = None;
     target.trouble = None;
-    db.finish_mix_target(target, Some(now + CHECK_EVERY))
-        .await?;
+    set_cover(db, server, target, wish, covers, now).await?;
+    let mut next = now + CHECK_EVERY;
+    if let Some(cover) = target.cover.not_before {
+        next = next.min(cover);
+    }
+    db.finish_mix_target(target, Some(next)).await?;
     Ok(())
+}
+
+/// Give the playlist its cover, unless it has it or an attempt is put off.
+/// The only errors are Starr's own.
+async fn set_cover(
+    db: &Database,
+    server: &impl Playlists,
+    target: &mut MixTarget,
+    wish: &Wish,
+    covers: &mut Covers,
+    now: DateTime<Utc>,
+) -> Result<(), WriteError> {
+    if target.cover.not_before.is_some_and(|at| at > now) {
+        return Ok(());
+    }
+    target.cover.not_before = None;
+    let Some(remote_id) = target.playlist_id.clone() else {
+        return Ok(());
+    };
+    let image = match mix_covers::of_edition(&wish.edition, wish.language).await {
+        Ok(Some(image)) => image,
+        Ok(None) => return Ok(()),
+        Err(err) => {
+            tracing::warn!(error = %err, "a cover could not be drawn");
+            put_off(target, covers, now);
+            return Ok(());
+        }
+    };
+    let picture = fingerprint(&remote_id, &image);
+    if target.cover.set.as_ref() == Some(&picture) {
+        target.cover.failures = 0;
+        return Ok(());
+    }
+    if covers.stopped {
+        // Not its failure: it is due before the one that failed again and
+        // again, which would otherwise keep all others waiting.
+        target.cover.not_before = Some(now + RETRY_AFTER);
+        return Ok(());
+    }
+    // An interruption from here on costs the cover at most. Which one is
+    // there is unknown until the server has answered.
+    target.cover.set = None;
+    save(db, target).await?;
+    let at = PlaylistRef {
+        remote_id: &remote_id,
+        owner_id: &target.owner_id,
+    };
+    match server.set_cover(at, &image).await {
+        Ok(CoverOutcome::Set) => {
+            covers.set += 1;
+            target.cover = TargetCover {
+                set: Some(picture),
+                ..TargetCover::default()
+            };
+        }
+        Ok(CoverOutcome::Unsupported) => {
+            target.cover = TargetCover {
+                not_before: Some(now + COVERS_AGAIN),
+                ..TargetCover::default()
+            };
+        }
+        Err(err) => {
+            tracing::warn!(
+                service = target.service_id,
+                code = err.code(),
+                "setting a cover failed"
+            );
+            put_off(target, covers, now);
+            covers.stopped |= is_of_the_server(&err);
+        }
+    }
+    Ok(())
+}
+
+/// The cover failed: try again later, and later still the more often it did.
+fn put_off(target: &mut MixTarget, covers: &mut Covers, now: DateTime<Utc>) {
+    covers.failed += 1;
+    let cover = &mut target.cover;
+    let wait = RETRY_AFTER * 2_i32.pow(cover.failures.min(6));
+    cover.failures = cover.failures.saturating_add(1);
+    cover.not_before = Some(now + wait.min(CHECK_EVERY));
+}
+
+/// Tells a picture on a playlist from every other, also from the same one on
+/// a playlist that took its place.
+fn fingerprint(remote_id: &str, image: &[u8]) -> String {
+    let mut hash = Sha256::new();
+    hash.update(remote_id.as_bytes());
+    hash.update([0]);
+    hash.update(image);
+    hash.finalize()
+        .iter()
+        .fold(String::with_capacity(64), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
 }
 
 /// Nobody wants the playlist any more: delete it, unless the member made it

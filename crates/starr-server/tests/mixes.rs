@@ -445,3 +445,71 @@ async fn on_without_an_account_says_so() {
         (&json!(true), &json!("noAccount"))
     );
 }
+
+fn header<'a>(res: &'a TestResponse, name: &str) -> &'a str {
+    res.headers.get(name).unwrap().to_str().unwrap()
+}
+
+fn cover(family: &str) -> Req {
+    get(&format!("{MIXES}/{family}/cover"))
+}
+
+#[tokio::test]
+async fn the_cover_is_the_members_alone_and_changes_with_the_mix() {
+    let w = world().await;
+    w.turn_on(VIENNA).await;
+    let missing = w.send(&w.mia, cover("yourDay")).await;
+    assert_eq!(
+        (missing.status, missing.code()),
+        (StatusCode::NOT_FOUND, "mixes.cover_not_found")
+    );
+    let before = w.mixes(&w.mia).await;
+    assert_eq!(mix(&before, "yourDay")["coverVersion"], Value::Null);
+
+    let target = w.written("your_day", "Friday evening").await;
+    let version = |mixes: &Value| mix(mixes, "yourDay")["coverVersion"].clone();
+    let english = version(&w.mixes(&w.mia).await);
+    assert!(english.is_string());
+    let first = w.send(&w.mia, cover("yourDay")).await;
+    assert_eq!(first.status, StatusCode::OK);
+    assert_eq!(header(&first, "content-type"), "image/png");
+    assert_eq!(header(&first, "cache-control"), "private, no-cache");
+    let etag = header(&first, "etag").to_owned();
+    let again = cover("yourDay").header("if-none-match", &etag);
+    let again = w.send(&w.mia, again).await;
+    assert_eq!(again.status, StatusCode::NOT_MODIFIED);
+    assert_eq!(header(&again, "cache-control"), "private, no-cache");
+
+    for family in ["onRepeat", "backThen"] {
+        let res = w.send(&w.mia, cover(family)).await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND);
+    }
+    assert_eq!(
+        w.send(&w.noah, cover("yourDay")).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        cover("yourDay").cookie(&w.admin).send(&w.app).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let nobody = cover("yourDay").send(&w.app).await;
+    assert_eq!(nobody.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(header(&nobody, "cache-control"), "no-store");
+
+    // "FRI" becomes "FR".
+    let german = json!({ "language": "de" });
+    let german = Req::new(Method::PATCH, "/api/v1/me", Some(german));
+    assert_eq!(w.send(&w.mia, german).await.status, StatusCode::OK);
+    assert_ne!(version(&w.mixes(&w.mia).await), english);
+    let renamed = w.send(&w.mia, cover("yourDay")).await;
+    assert_ne!(header(&renamed, "etag"), etag);
+
+    // Once it is the member's, Starr's cover is not on it any more.
+    let db = &w.app.state.db;
+    db.end_mix_target(&target, TargetState::LetGo)
+        .await
+        .unwrap();
+    assert_eq!(version(&w.mixes(&w.mia).await), Value::Null);
+    let gone = w.send(&w.mia, cover("yourDay")).await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+}

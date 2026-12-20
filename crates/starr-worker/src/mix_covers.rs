@@ -4,14 +4,17 @@
 //! title says better.
 //!
 //! [`draw`] is plain computing (no IO, no system fonts) and takes a few
-//! milliseconds in a release build: callers in async code put it on a
-//! blocking thread.
+//! milliseconds in a release build: async code calls [`of_edition`], which
+//! puts it on a blocking thread.
 
 use chrono::Weekday;
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::{self, Font, FontData, FontKey, FontResolver, Options, Resolvers, Tree};
 use starr_core::language::Language;
+use starr_db::mixes::StoredEdition;
 use starr_mix::{About, PartOfDay, Period};
+
+use crate::mixes;
 
 /// Covers are square, with sides of so many pixels.
 pub const SIDE: u32 = 1000;
@@ -32,6 +35,24 @@ pub enum MixCoverError {
     Size,
     #[error("the cover could not be written as PNG: {0}")]
     Png(String),
+    #[error("drawing stopped unexpectedly")]
+    Stopped,
+}
+
+/// The cover of a stored mix, on the music server and on the member's page
+/// alike. `None` if this release cannot read what the mix is about.
+pub async fn of_edition(
+    edition: &StoredEdition,
+    language: Language,
+) -> Result<Option<Vec<u8>>, MixCoverError> {
+    let Some(about) = mixes::about(edition) else {
+        return Ok(None);
+    };
+    let seed = edition.seed;
+    tokio::task::spawn_blocking(move || draw(&about, language, seed))
+        .await
+        .map_err(|_| MixCoverError::Stopped)?
+        .map(Some)
 }
 
 /// The cover of a mix, as a PNG of [`SIDE`] pixels. The same input always
