@@ -1,8 +1,9 @@
 //! The tracks of the household's music servers, and which of them a heard
 //! song is (`tracks.sync`).
 //!
-//! Only that job writes here, one run at a time, so what it read stays true
-//! until it writes. It writes in short transactions, each of which leaves a
+//! Only that job writes tracks, one run at a time, so what it read stays true
+//! until it writes. Building mixes matches songs heard for the first time as
+//! well. Both write in short transactions, each of which leaves a
 //! usable state behind. Errors and logs never carry a track or a song.
 
 use std::collections::HashMap;
@@ -46,6 +47,8 @@ pub struct TrackWrite<'a> {
 pub struct TrackListing {
     /// When its tracks were last read to the end.
     pub listed_at: Option<DateTime<Utc>>,
+    /// When the last listing without a gap began.
+    pub completed_at: Option<DateTime<Utc>>,
     /// Every song was matched against the tracks as they are, by the rules
     /// of this build; only songs heard since are left.
     pub matched: bool,
@@ -237,37 +240,54 @@ impl Database {
     /// How far `tracks.sync` is with a service; nothing yet for an unknown
     /// one.
     pub async fn track_listing(&self, service_id: i64) -> Result<TrackListing, DbError> {
-        let row: Option<(Option<String>, i64)> = sqlx::query_as(
-            "SELECT listed_at, matched_rules FROM track_listing WHERE service_instance_id = ?",
+        let row: Option<(Option<String>, Option<String>, i64)> = sqlx::query_as(
+            "SELECT listed_at, completed_at, matched_rules FROM track_listing WHERE service_instance_id = ?",
         )
         .bind(service_id)
         .fetch_optional(&self.pool)
         .await?;
-        let Some((listed_at, rules)) = row else {
+        let Some((listed_at, completed_at, rules)) = row else {
             return Ok(TrackListing::default());
         };
         Ok(TrackListing {
             listed_at: listed_at.as_deref().map(parse_ts).transpose()?,
+            completed_at: completed_at.as_deref().map(parse_ts).transpose()?,
             matched: rules == i64::from(matching::RULES),
         })
     }
 
-    /// The service's tracks were read to the end at `now`. False if it was
-    /// deleted.
+    /// The service's tracks were read to the end, from `now` on; `complete`:
+    /// without a gap. Playlists that wait for that are looked at again. False
+    /// if the service was deleted.
     pub async fn finish_track_listing(
         &self,
         service_id: i64,
         now: DateTime<Utc>,
+        complete: bool,
     ) -> Result<bool, DbError> {
+        let mut tx = self.begin_write().await?;
         let written = sqlx::query(
-            "INSERT INTO track_listing (service_instance_id, listed_at)
-             SELECT id, ? FROM service_instance WHERE id = ?
-             ON CONFLICT (service_instance_id) DO UPDATE SET listed_at = excluded.listed_at",
+            "INSERT INTO track_listing (service_instance_id, listed_at, completed_at)
+             SELECT id, ?1, iif(?3, ?1, NULL) FROM service_instance WHERE id = ?2
+             ON CONFLICT (service_instance_id) DO UPDATE SET listed_at = excluded.listed_at,
+                 completed_at = coalesce(excluded.completed_at, completed_at)",
         )
         .bind(ts(now))
         .bind(service_id)
-        .execute(&self.pool)
+        .bind(complete)
+        .execute(&mut *tx)
         .await?;
+        if complete {
+            sqlx::query(
+                "UPDATE mix_target SET check_after = ?1
+                 WHERE service_instance_id = ?2 AND differs_since < ?1 AND check_after > ?1",
+            )
+            .bind(ts(now))
+            .bind(service_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
         Ok(written.rows_affected() == 1)
     }
 

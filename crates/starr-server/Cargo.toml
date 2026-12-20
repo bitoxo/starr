@@ -39,6 +39,7 @@ starr-adapter-stashdb = { path = "../adapters/stashdb" }
 starr-adapter-tmdb = { path = "../adapters/tmdb" }
 starr-core = { path = "../starr-core" }
 starr-db = { path = "../starr-db" }
+starr-mix = { path = "../starr-mix" }
 starr-secrets = { path = "../starr-secrets" }
 starr-worker = { path = "../starr-worker" }
 uuid = "1"

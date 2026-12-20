@@ -7,6 +7,7 @@ mod common;
 use chrono::Weekday;
 use common::{DAY, HOUR, World, at, built, edition, played, song, tracks};
 use starr_core::language::Language;
+use starr_core::listening::TimeZone;
 use starr_mix::{
     About, Edition, Editions, Family, Kept, MAX_TRACKS, MIN_TRACKS, Mix, Outcome, PartOfDay,
     Period, Pick, Reason, Withdrawn,
@@ -762,4 +763,94 @@ fn debug_output_names_nothing() {
         !shown.contains("Secret") && !shown.contains("777"),
         "{shown}"
     );
+}
+
+#[test]
+fn a_mix_is_renewed_when_the_engine_calls_it_due() {
+    let zone = TimeZone::parse("Europe/Vienna").unwrap();
+    for (family, built, renewed) in [
+        // Friday evening, until the night begins.
+        (
+            Family::YourDay,
+            "2026-12-18T16:00:00Z",
+            "2026-12-18T21:00:00Z",
+        ),
+        // The night belongs to one day, across midnight.
+        (
+            Family::YourDay,
+            "2026-12-18T21:00:00Z",
+            "2026-12-19T04:00:00Z",
+        ),
+        // The clocks go forward at 01:00 UTC, so 5 o'clock comes earlier.
+        (
+            Family::YourDay,
+            "2026-03-28T21:30:00Z",
+            "2026-03-29T03:00:00Z",
+        ),
+        // And back: the night has an hour more.
+        (
+            Family::YourDay,
+            "2026-10-24T20:07:00Z",
+            "2026-10-25T04:00:00Z",
+        ),
+        (
+            Family::OnRepeat,
+            "2026-12-18T16:00:00Z",
+            "2026-12-20T23:00:00Z",
+        ),
+        (
+            Family::BackThen,
+            "2026-10-18T22:00:00Z",
+            "2026-10-25T23:00:00Z",
+        ),
+    ] {
+        assert_eq!(family.renewed_at(&zone, at(built)), at(renewed), "{built}");
+    }
+    let kathmandu = TimeZone::parse("Asia/Kathmandu").unwrap();
+    assert_eq!(
+        Family::YourDay.renewed_at(&kathmandu, at("2026-12-18T00:00:00Z")),
+        at("2026-12-18T06:15:00Z")
+    );
+}
+
+#[test]
+fn what_a_mix_says_of_itself_is_stored_as_it_always_was() {
+    for (about, stored) in [
+        (
+            About::OnRepeat { since: 5, plays: 7 },
+            r#"{"on_repeat":{"since":5,"plays":7}}"#,
+        ),
+        (
+            About::BackThen {
+                period: Period::Month {
+                    year: 2024,
+                    month: 10,
+                },
+                plays: 7,
+            },
+            r#"{"back_then":{"period":{"month":{"year":2024,"month":10}},"plays":7}}"#,
+        ),
+        (
+            About::YourDay {
+                weekday: Weekday::Fri,
+                part: PartOfDay::Evening,
+                plays: 7,
+            },
+            r#"{"your_day":{"weekday":"Fri","part":"evening","plays":7}}"#,
+        ),
+    ] {
+        assert_eq!(serde_json::to_string(&about).unwrap(), stored);
+        assert_eq!(serde_json::from_str::<About>(stored).unwrap(), about);
+    }
+    let reason = r#"{"played_in":{"period":{"year":2019},"plays":3}}"#;
+    assert_eq!(
+        serde_json::from_str::<Reason>(reason).unwrap(),
+        Reason::PlayedIn {
+            period: Period::Year(2019),
+            plays: 3
+        }
+    );
+    for family in Family::ALL {
+        assert_eq!(Family::parse(family.as_str()), Some(family));
+    }
 }

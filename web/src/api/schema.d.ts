@@ -1481,6 +1481,60 @@ export interface paths {
     patch: operations['update_profile']
     trace?: never
   }
+  '/api/v1/me/mixes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The logged-in member's mixes: whether Starr can keep any for them, what
+     *     they turned on, and how each one stands.
+     */
+    get: operations['get_my_mixes']
+    /**
+     * Turn mixes on: Starr builds them regularly and keeps them as private
+     *     playlists in the member's account on the music server. While they are on,
+     *     this only notes the time zone.
+     */
+    put: operations['turn_mixes_on']
+    post?: never
+    /**
+     * Turn mixes off. Starr removes its playlists, except those the member
+     *     changed: right away, or as soon as the music server can be written to.
+     *     Turning them off again changes nothing.
+     */
+    delete: operations['turn_mixes_off']
+    options?: never
+    head?: never
+    /**
+     * Note the time zone of the member's browser, so that days and weeks stay
+     *     theirs. Changes nothing while mixes are off.
+     */
+    patch: operations['set_mix_time_zone']
+    trace?: never
+  }
+  '/api/v1/me/mixes/{family}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Turn one kind of mix on or off. Turned on, it also starts anew after the
+     *     member changed or deleted its playlist.
+     */
+    put: operations['set_mix']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me/notification-preferences': {
     parameters: {
       query?: never
@@ -1543,8 +1597,9 @@ export interface paths {
     /**
      * Delete all of the logged-in member's plays for good. An import ends
      *     wherever it stands, and an upload waiting for confirmation is deleted
-     *     too, as is the note that the member waits for Spotify. Receiving stays on
-     *     or off as it is.
+     *     too, as is the note that the member waits for Spotify. Mixes end, and
+     *     Starr removes its playlists from the music server. Receiving stays on or
+     *     off as it is.
      */
     delete: operations['delete_my_plays']
     options?: never
@@ -5110,6 +5165,35 @@ export interface components {
      */
     MinimumAvailability: 'announced' | 'inCinemas' | 'released'
     /**
+     * @description Whether Starr can keep mixes for the member.
+     * @enum {string}
+     */
+    MixAvailability: 'available' | 'noMusic' | 'noServer' | 'noAccount'
+    /**
+     * @description A kind of mix.
+     * @enum {string}
+     */
+    MixFamily: 'onRepeat' | 'backThen' | 'yourDay'
+    MixFigure: {
+      found: number
+      needed: number
+    }
+    /** @description What is missing for a mix. Either the first two or the last two are set. */
+    MixShortage: {
+      artists?: components['schemas']['MixFigure'] | null
+      plays?: components['schemas']['MixFigure'] | null
+      tracks?: components['schemas']['MixFigure'] | null
+    }
+    /**
+     * @description How a mix stands.
+     * @enum {string}
+     */
+    MixState: 'off' | 'waiting' | 'inApp' | 'tooLittle' | 'letGo' | 'deleted' | 'removing'
+    MixTimeZone: {
+      /** @description IANA name of the browser's time zone, e.g. `Europe/Vienna`. */
+      timeZone: string
+    }
+    /**
      * @description Whether `MusicBrainz` knows a Deezer album or artist.
      * @enum {string}
      */
@@ -5235,6 +5319,48 @@ export interface components {
        */
       songs: number
       title: string
+    }
+    /** @description One of the member's mixes. */
+    MyMix: {
+      /**
+       * Format: date-time
+       * @description When the mix in the app was put together.
+       */
+      builtAt?: string | null
+      /**
+       * @description The music server could not be reached or is not to be written to at
+       *     the moment; Starr tries again by itself.
+       */
+      delayed: boolean
+      /** @description The member's choice; it counts while mixes are on. */
+      enabled: boolean
+      family: components['schemas']['MixFamily']
+      shortage?: components['schemas']['MixShortage'] | null
+      state: components['schemas']['MixState']
+      /**
+       * @description The title in the member's language; it says what the mix is about. Of
+       *     a playlist the member changed or deleted, the one Starr gave it.
+       */
+      title?: string | null
+      /**
+       * Format: int32
+       * @description Tracks of the playlist.
+       */
+      tracks?: number | null
+    }
+    /** @description The member's mixes. */
+    MyMixes: {
+      availability: components['schemas']['MixAvailability']
+      /** @description All kinds, in the order to show them. */
+      mixes: components['schemas']['MyMix'][]
+      on: boolean
+      /**
+       * Format: date-time
+       * @description Since when they are on.
+       */
+      since?: string | null
+      /** @description The IANA time zone their days and weeks follow. */
+      timeZone?: string | null
     }
     /** @description The member's import, if there is one. */
     MyPlayImport: {
@@ -6811,6 +6937,9 @@ export interface components {
     SetMemberQuota: {
       mode: components['schemas']['QuotaMode']
       quota?: components['schemas']['Quota'] | null
+    }
+    SetMix: {
+      enabled: boolean
     }
     SetPasswordRequest: {
       /** Format: password */
@@ -11902,6 +12031,242 @@ export interface operations {
       }
       /** @description `validation.display_name_invalid`, `validation.language`, unknown fields */
       422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_my_mixes: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyMixes']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  turn_mixes_on: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MixTimeZone']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyMixes']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `mixes.unavailable`: see `availability` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `validation.time_zone` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  turn_mixes_off: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyMixes']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  set_mix_time_zone: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MixTimeZone']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyMixes']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `validation.time_zone` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  set_mix: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Which mix */
+        family: components['schemas']['MixFamily']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetMix']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyMixes']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `mixes.off`: turn mixes on first */
+      409: {
         headers: {
           [name: string]: unknown
         }

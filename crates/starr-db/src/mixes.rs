@@ -1,0 +1,1274 @@
+//! Members' mixes: what they chose, what was built for them, and what Starr
+//! keeps of it in their accounts on music servers.
+//!
+//! Three sides write here, each its own columns, so that none undoes what
+//! another did: the member (and whoever deletes them) decides whether there
+//! is to be a mix; `mixes.build` stores editions; `playlists.write` alone
+//! records what is on the server, and only while it holds the target
+//! ([`Database::claim_mix_target`]).
+//!
+//! A [`MixTarget`] is all that knows a playlist, so it goes only when the
+//! playlist is gone or not Starr's any more. Errors and logs never carry a
+//! title, a track or a member.
+
+use std::collections::HashMap;
+
+use chrono::{DateTime, TimeDelta, Utc};
+use sqlx::SqliteConnection;
+use starr_core::plays::Song;
+
+use crate::plays::SOURCE_SPOTIFY;
+use crate::{Database, DbError, parse_ts, ts};
+
+/// How long a run may hold a target. One that was interrupted blocks it for
+/// that long at most.
+const HELD_FOR: TimeDelta = TimeDelta::minutes(10);
+
+/// How long editions are kept that are neither in use nor needed to choose
+/// the next one.
+const EDITION_RETENTION: TimeDelta = TimeDelta::days(8);
+
+/// A member's choice to have mixes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MixSetting {
+    /// IANA name.
+    pub time_zone: String,
+    pub since: DateTime<Utc>,
+}
+
+/// What [`Database::turn_mixes_on`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TurnedOn {
+    Now,
+    /// They were on; the time zone is another one.
+    OtherTimeZone,
+    Unchanged,
+}
+
+/// A mix as stored.
+#[derive(Clone, PartialEq, Eq)]
+pub struct StoredEdition {
+    pub id: i64,
+    pub built_at: DateTime<Utc>,
+    /// JSON.
+    pub about: String,
+    /// JSON.
+    pub tracks: String,
+}
+
+/// A mix to store.
+#[derive(Clone, Copy)]
+pub struct NewEdition<'a> {
+    pub seed: i64,
+    pub engine_version: u32,
+    /// JSON.
+    pub about: &'a str,
+    /// JSON.
+    pub tracks: &'a str,
+    /// The next mixes of this family are chosen by what all earlier ones
+    /// were about: none of them is deleted.
+    pub keep_earlier: bool,
+}
+
+/// What became of a mix that was due.
+#[derive(Clone, Copy)]
+pub enum Built<'a> {
+    Edition(NewEdition<'a>),
+    /// There is to be none, because of this (JSON).
+    Withdrawn(&'a str),
+}
+
+/// An account of a member a mix goes to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MixAccount {
+    pub service_id: i64,
+    pub owner_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetState {
+    Kept,
+    /// The member changed the playlist; it is theirs.
+    LetGo,
+    /// The member deleted the playlist.
+    Deleted,
+}
+
+impl TargetState {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Kept => "kept",
+            Self::LetGo => "let_go",
+            Self::Deleted => "deleted",
+        }
+    }
+
+    /// One a newer release added is nothing to write to.
+    fn parse(state: &str) -> Self {
+        match state {
+            "kept" => Self::Kept,
+            "deleted" => Self::Deleted,
+            _ => Self::LetGo,
+        }
+    }
+}
+
+/// What is (or was to be) in a playlist.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Content {
+    pub name: String,
+    /// `track.id`s, in order.
+    pub tracks: Vec<i64>,
+}
+
+/// One mix in one account, with the playlist there.
+#[derive(Clone, PartialEq, Eq)]
+pub struct MixTarget {
+    pub id: i64,
+    /// `None` once the member is deleted.
+    pub member_id: Option<i64>,
+    pub family: String,
+    pub service_id: i64,
+    pub owner_id: String,
+    /// What is to be there; `None`: no playlist.
+    pub edition_id: Option<i64>,
+    pub released: bool,
+
+    // Written by `playlists.write` alone.
+    pub playlist_id: Option<String>,
+    pub written_edition_id: Option<i64>,
+    pub written: Option<Content>,
+    pub pending: Option<Content>,
+    pub namesakes: Vec<String>,
+    pub differs_since: Option<DateTime<Utc>>,
+    pub trouble: Option<String>,
+
+    check_after: Option<String>,
+    /// Proves that this run holds it.
+    busy_until: String,
+}
+
+/// A mix in an account, as the member sees it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct MixView {
+    pub family: String,
+    pub service_id: i64,
+    pub owner_id: String,
+    pub state: TargetState,
+    /// It is on the server, as far as Starr knows.
+    pub in_app: bool,
+    /// There is to be a playlist.
+    pub wanted: bool,
+    /// The edition in the app, or else the one on its way there.
+    pub edition: Option<StoredEdition>,
+    /// So many tracks, as far as Starr knows.
+    pub written_tracks: Option<u32>,
+    /// The title it last had there.
+    pub written_name: Option<String>,
+    /// JSON.
+    pub shortage: Option<String>,
+    /// Error code of the last attempt; `None` if it went well.
+    pub trouble: Option<String>,
+}
+
+/// `Debug` without titles and tracks: what a member listens to stays out of
+/// logs.
+macro_rules! nameless_debug {
+    ($($type:ident),+) => {$(
+        impl std::fmt::Debug for $type {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(concat!(stringify!($type), "(..)"))
+            }
+        }
+    )+};
+}
+nameless_debug!(StoredEdition, Content, MixTarget, MixView);
+
+/// Whose a target is, for deciding whether Starr may write there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TargetOwner {
+    /// Neither suspended nor being deleted.
+    pub active: bool,
+    /// The member is gone for good.
+    pub ended: bool,
+    pub account: AccountOwner,
+}
+
+/// Whose account it is that a target's playlist is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountOwner {
+    /// The target's member.
+    Theirs,
+    /// Another member.
+    SomebodyElses,
+    /// No member that Starr knows of, or an account the server no longer
+    /// lists.
+    Nobodys,
+}
+
+/// A track as a playlist refers to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistTrack {
+    pub id: i64,
+    pub remote_id: String,
+    /// The last listing had it.
+    pub present: bool,
+}
+
+/// One play of a track for the engine.
+#[derive(Clone, Copy)]
+pub struct TrackPlay {
+    /// Unix seconds.
+    pub at: i64,
+    pub track: i64,
+    /// Only from a streaming history.
+    pub streamed_ms: Option<u32>,
+}
+nameless_debug!(TrackPlay);
+
+impl std::fmt::Debug for NewEdition<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("NewEdition(..)")
+    }
+}
+
+impl std::fmt::Debug for Built<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Edition(_) => "Edition(..)",
+            Self::Withdrawn(_) => "Withdrawn(..)",
+        })
+    }
+}
+
+macro_rules! target_columns {
+    () => {
+        "id, member_id, family, service_instance_id, owner_id, edition_id,
+         released_at IS NOT NULL AS released, playlist_id, written_edition_id, written_name,
+         written, pending_name, pending, namesakes, differs_since, trouble, check_after,
+         busy_until"
+    };
+}
+
+/// The target looked at longest ago that is due, on none of some services.
+const CLAIM: &str = concat!(
+    "UPDATE mix_target SET busy_until = ?2 WHERE id = (
+         SELECT id FROM mix_target
+         WHERE check_after <= ?1 AND (busy_until IS NULL OR busy_until <= ?1)
+             AND service_instance_id NOT IN (SELECT value FROM json_each(?3))
+         ORDER BY check_after, id LIMIT 1)
+     RETURNING ",
+    target_columns!()
+);
+
+/// What was decided about the target meanwhile wins over the next time. The
+/// edition may have been deleted since the target was claimed.
+const SAVE: &str = "UPDATE mix_target SET playlist_id = ?3,
+         written_edition_id = (SELECT id FROM mix_edition WHERE id = ?4),
+         written_name = ?5, written = ?6, pending_name = ?7, pending = ?8, namesakes = ?9,
+         differs_since = ?10, trouble = ?11,
+         busy_until = iif(?12, NULL, busy_until),
+         check_after = iif(?12 AND check_after IS ?13, ?14, check_after)
+     WHERE id = ?1 AND busy_until = ?2";
+
+/// A member's plays of tracks a service has, in no order.
+const TRACK_PLAYS: &str = "SELECT p.played_at, m.track_id,
+         iif(p.source = ?3, coalesce(p.ms_heard, 0), NULL)
+     FROM play p CROSS JOIN song_track m
+         ON m.service_instance_id = ?2 AND m.song_id = p.song_id
+     WHERE p.member_id = ?1 AND m.track_id IS NOT NULL";
+
+#[derive(sqlx::FromRow)]
+struct TargetRow {
+    id: i64,
+    member_id: Option<i64>,
+    family: String,
+    service_instance_id: i64,
+    owner_id: String,
+    edition_id: Option<i64>,
+    released: bool,
+    playlist_id: Option<String>,
+    written_edition_id: Option<i64>,
+    written_name: Option<String>,
+    written: Option<String>,
+    pending_name: Option<String>,
+    pending: Option<String>,
+    namesakes: Option<String>,
+    differs_since: Option<String>,
+    trouble: Option<String>,
+    check_after: Option<String>,
+    busy_until: String,
+}
+
+impl TryFrom<TargetRow> for MixTarget {
+    type Error = DbError;
+
+    fn try_from(row: TargetRow) -> Result<Self, DbError> {
+        let content = |name: Option<String>, tracks: Option<String>| match (name, tracks) {
+            (Some(name), Some(tracks)) => Ok::<_, DbError>(Some(Content {
+                name,
+                tracks: serde_json::from_str(&tracks)?,
+            })),
+            _ => Ok(None),
+        };
+        Ok(Self {
+            id: row.id,
+            member_id: row.member_id,
+            family: row.family,
+            service_id: row.service_instance_id,
+            owner_id: row.owner_id,
+            edition_id: row.edition_id,
+            released: row.released,
+            playlist_id: row.playlist_id,
+            written_edition_id: row.written_edition_id,
+            written: content(row.written_name, row.written)?,
+            pending: content(row.pending_name, row.pending)?,
+            namesakes: match row.namesakes {
+                Some(ids) => serde_json::from_str(&ids)?,
+                None => Vec::new(),
+            },
+            differs_since: row.differs_since.as_deref().map(parse_ts).transpose()?,
+            trouble: row.trouble,
+            check_after: row.check_after,
+            busy_until: row.busy_until,
+        })
+    }
+}
+
+/// Targets of the member that Starr no longer keeps: those whose playlist is
+/// the member's are forgotten, as are those without one; the playlists of
+/// the others are to be removed. `family`: only this one.
+async fn let_targets_end(
+    conn: &mut SqliteConnection,
+    member_id: i64,
+    family: Option<&str>,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    // One a run is at may be getting its playlist right now.
+    sqlx::query(
+        "DELETE FROM mix_target WHERE member_id = ?1 AND (?2 IS NULL OR family = ?2)
+             AND (state <> 'kept'
+                  OR (playlist_id IS NULL AND pending IS NULL AND busy_until IS NULL))",
+    )
+    .bind(member_id)
+    .bind(family)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE mix_target SET edition_id = NULL, shortage = NULL, check_after = ?3
+         WHERE member_id = ?1 AND (?2 IS NULL OR family = ?2)",
+    )
+    .bind(member_id)
+    .bind(family)
+    .bind(ts(now))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Start afresh where the member changed or deleted a playlist.
+async fn forget_ended(
+    conn: &mut SqliteConnection,
+    member_id: i64,
+    family: Option<&str>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM mix_target
+         WHERE member_id = ?1 AND (?2 IS NULL OR family = ?2) AND state <> 'kept'",
+    )
+    .bind(member_id)
+    .bind(family)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+async fn turn_off(
+    conn: &mut SqliteConnection,
+    member_id: i64,
+    now: DateTime<Utc>,
+) -> Result<bool, DbError> {
+    let was_on = sqlx::query("DELETE FROM mix_setting WHERE member_id = ?")
+        .bind(member_id)
+        .execute(&mut *conn)
+        .await?
+        .rows_affected()
+        == 1;
+    let_targets_end(conn, member_id, None, now).await?;
+    Ok(was_on)
+}
+
+/// An admin gave the member another account on a service, or none: hands off
+/// the playlists in the `left` one. Those in the account that `came` (back)
+/// are the member's again.
+pub(crate) async fn account_changed(
+    conn: &mut SqliteConnection,
+    member_id: i64,
+    service_id: i64,
+    left: Option<&str>,
+    came: Option<&str>,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE mix_target SET released_at = iif(owner_id = ?3, ?5, NULL),
+             check_after = iif(owner_id = ?3, NULL, ?5)
+         WHERE member_id = ?1 AND service_instance_id = ?2 AND owner_id IN (?3, ?4)
+             AND state = 'kept'",
+    )
+    .bind(member_id)
+    .bind(service_id)
+    .bind(left)
+    .bind(came)
+    .bind(ts(now))
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("UPDATE mix_setting SET build_after = ? WHERE member_id = ?")
+        .bind(ts(now))
+        .bind(member_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+impl Database {
+    /// Turn mixes on for a member, with those of `families` they had last,
+    /// or all if that is none; or note the time zone if they are on.
+    pub async fn turn_mixes_on(
+        &self,
+        member_id: i64,
+        time_zone: &str,
+        families: &[&str],
+        now: DateTime<Utc>,
+    ) -> Result<TurnedOn, DbError> {
+        let mut tx = self.begin_write().await?;
+        let before: Option<(String,)> =
+            sqlx::query_as("SELECT time_zone FROM mix_setting WHERE member_id = ?")
+                .bind(member_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let done = match before {
+            Some((zone,)) if zone == time_zone => return Ok(TurnedOn::Unchanged),
+            Some(_) => TurnedOn::OtherTimeZone,
+            None => TurnedOn::Now,
+        };
+        sqlx::query(
+            "INSERT INTO mix_setting (member_id, time_zone, since, build_after)
+             VALUES (?1, ?2, ?3, ?3)
+             ON CONFLICT (member_id) DO UPDATE SET
+                 time_zone = excluded.time_zone, build_after = excluded.build_after",
+        )
+        .bind(member_id)
+        .bind(time_zone)
+        .bind(ts(now))
+        .execute(&mut *tx)
+        .await?;
+        if done == TurnedOn::Now {
+            for family in families {
+                sqlx::query(
+                    "INSERT INTO mix (member_id, family, enabled) VALUES (?, ?, 1)
+                     ON CONFLICT (member_id, family) DO NOTHING",
+                )
+                .bind(member_id)
+                .bind(family)
+                .execute(&mut *tx)
+                .await?;
+            }
+            sqlx::query(
+                "UPDATE mix SET enabled = 1 WHERE member_id = ?1 AND NOT EXISTS
+                     (SELECT 1 FROM mix WHERE member_id = ?1 AND enabled = 1)",
+            )
+            .bind(member_id)
+            .execute(&mut *tx)
+            .await?;
+            forget_ended(&mut tx, member_id, None).await?;
+        }
+        tx.commit().await?;
+        Ok(done)
+    }
+
+    /// Note another time zone, if the member has mixes on. False if they are
+    /// off or the zone is the same.
+    pub async fn set_mix_time_zone(
+        &self,
+        member_id: i64,
+        time_zone: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        let changed = sqlx::query(
+            "UPDATE mix_setting SET time_zone = ?2, build_after = ?3
+             WHERE member_id = ?1 AND time_zone <> ?2",
+        )
+        .bind(member_id)
+        .bind(time_zone)
+        .bind(ts(now))
+        .execute(&self.pool)
+        .await?;
+        Ok(changed.rows_affected() == 1)
+    }
+
+    /// Turn a member's mixes off; their playlists are removed by
+    /// `playlists.write`. False if they were off.
+    pub async fn turn_mixes_off(
+        &self,
+        member_id: i64,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        let mut tx = self.begin_write().await?;
+        let was_on = turn_off(&mut tx, member_id, now).await?;
+        tx.commit().await?;
+        Ok(was_on)
+    }
+
+    /// Turn one family on or off. On also starts it again where the member
+    /// changed or deleted the playlist. False while mixes are off.
+    pub async fn set_mix_family(
+        &self,
+        member_id: i64,
+        family: &str,
+        enabled: bool,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        let mut tx = self.begin_write().await?;
+        let on = sqlx::query("UPDATE mix_setting SET build_after = ? WHERE member_id = ?")
+            .bind(ts(now))
+            .bind(member_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+            == 1;
+        if !on {
+            tx.rollback().await?;
+            return Ok(false);
+        }
+        sqlx::query(
+            "INSERT INTO mix (member_id, family, enabled) VALUES (?, ?, ?)
+             ON CONFLICT (member_id, family) DO UPDATE SET enabled = excluded.enabled",
+        )
+        .bind(member_id)
+        .bind(family)
+        .bind(enabled)
+        .execute(&mut *tx)
+        .await?;
+        if enabled {
+            forget_ended(&mut tx, member_id, Some(family)).await?;
+        } else {
+            let_targets_end(&mut tx, member_id, Some(family), now).await?;
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// The member's plays are deleted: so is all that was made of them. The
+    /// playlists are removed by `playlists.write`. False if mixes were off.
+    pub async fn delete_mixes(&self, member_id: i64, now: DateTime<Utc>) -> Result<bool, DbError> {
+        let mut tx = self.begin_write().await?;
+        let was_on = turn_off(&mut tx, member_id, now).await?;
+        sqlx::query("DELETE FROM mix WHERE member_id = ?")
+            .bind(member_id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(was_on)
+    }
+
+    /// [`Self::delete_mixes`] for every tombstoned member (an older release
+    /// leaves them behind).
+    pub(crate) async fn delete_tombstoned_mixes(&self, now: DateTime<Utc>) -> Result<(), DbError> {
+        let members: Vec<(i64,)> = sqlx::query_as(
+            "SELECT member_id FROM member_deletion d WHERE tombstoned_at IS NOT NULL
+                 AND (EXISTS (SELECT 1 FROM mix WHERE mix.member_id = d.member_id)
+                      OR EXISTS (SELECT 1 FROM mix_setting s WHERE s.member_id = d.member_id))",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        for (member_id,) in members {
+            self.delete_mixes(member_id, now).await?;
+        }
+        // Of members who are gone altogether: nothing of Starr's is there.
+        sqlx::query(
+            "DELETE FROM mix_target WHERE member_id IS NULL
+                 AND (state <> 'kept' OR released_at IS NOT NULL
+                      OR (playlist_id IS NULL AND pending IS NULL AND busy_until IS NULL))",
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// `None` while the member has mixes off.
+    pub async fn mix_setting(&self, member_id: i64) -> Result<Option<MixSetting>, DbError> {
+        let row: Option<(String, String)> =
+            sqlx::query_as("SELECT time_zone, since FROM mix_setting WHERE member_id = ?")
+                .bind(member_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        row.map(|(time_zone, since)| {
+            Ok(MixSetting {
+                time_zone,
+                since: parse_ts(&since)?,
+            })
+        })
+        .transpose()
+    }
+
+    /// The families the member has turned on, whether or not mixes are.
+    pub async fn mix_families(&self, member_id: i64) -> Result<Vec<String>, DbError> {
+        let rows: Vec<(String,)> =
+            sqlx::query_as("SELECT family FROM mix WHERE member_id = ? AND enabled = 1")
+                .bind(member_id)
+                .fetch_all(&self.pool)
+                .await?;
+        Ok(rows.into_iter().map(|(family,)| family).collect())
+    }
+
+    /// The member's mixes in all accounts they have or had.
+    pub async fn mix_views(&self, member_id: i64) -> Result<Vec<MixView>, DbError> {
+        #[derive(sqlx::FromRow)]
+        struct Row {
+            family: String,
+            service_instance_id: i64,
+            owner_id: String,
+            state: String,
+            in_app: bool,
+            wanted: bool,
+            written_tracks: Option<u32>,
+            written_name: Option<String>,
+            shortage: Option<String>,
+            trouble: Option<String>,
+            id: Option<i64>,
+            built_at: Option<String>,
+            about: Option<String>,
+            tracks: Option<String>,
+        }
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT t.family, t.service_instance_id, t.owner_id, t.state,
+                 t.playlist_id IS NOT NULL AND t.written IS NOT NULL AS in_app,
+                 t.edition_id IS NOT NULL AS wanted,
+                 json_array_length(t.written) AS written_tracks, t.written_name, t.shortage,
+                 t.trouble,
+                 e.id, e.built_at, e.about, e.tracks
+             FROM mix_target t
+             LEFT JOIN mix_edition e ON e.id = coalesce(t.written_edition_id, t.edition_id)
+             WHERE t.member_id = ? AND t.released_at IS NULL
+             ORDER BY t.service_instance_id, t.id",
+        )
+        .bind(member_id)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| {
+                let edition = match (row.id, row.built_at, row.about, row.tracks) {
+                    (Some(id), Some(built_at), Some(about), Some(tracks)) => Some(StoredEdition {
+                        id,
+                        built_at: parse_ts(&built_at)?,
+                        about,
+                        tracks,
+                    }),
+                    _ => None,
+                };
+                Ok(MixView {
+                    family: row.family,
+                    service_id: row.service_instance_id,
+                    owner_id: row.owner_id,
+                    state: TargetState::parse(&row.state),
+                    in_app: row.in_app,
+                    wanted: row.wanted,
+                    edition,
+                    written_tracks: row.written_tracks,
+                    written_name: row.written_name,
+                    shortage: row.shortage,
+                    trouble: row.trouble,
+                })
+            })
+            .collect()
+    }
+
+    /// The accounts the member has on music servers, as far as Starr last
+    /// saw them.
+    pub async fn mix_accounts(&self, member_id: i64) -> Result<Vec<MixAccount>, DbError> {
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT a.service_instance_id, a.remote_id FROM service_account a
+             LEFT JOIN remote_account r ON r.service_instance_id = a.service_instance_id
+                 AND r.remote_id = a.remote_id
+             WHERE a.member_id = ? AND a.remote_id IS NOT NULL AND r.gone_since IS NULL
+             ORDER BY a.service_instance_id",
+        )
+        .bind(member_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(service_id, owner_id)| MixAccount {
+                service_id,
+                owner_id,
+            })
+            .collect())
+    }
+
+    // What `mixes.build` needs.
+
+    /// Whether it is time to look for mixes to build.
+    pub async fn has_due_mixes(&self, now: DateTime<Utc>) -> Result<bool, DbError> {
+        let (found,): (bool,) =
+            sqlx::query_as("SELECT EXISTS (SELECT 1 FROM mix_setting WHERE build_after <= ?)")
+                .bind(ts(now))
+                .fetch_one(&self.pool)
+                .await?;
+        Ok(found)
+    }
+
+    /// The members it is time for.
+    pub async fn members_with_due_mixes(&self, now: DateTime<Utc>) -> Result<Vec<i64>, DbError> {
+        let rows: Vec<(i64,)> = sqlx::query_as(
+            "SELECT member_id FROM mix_setting WHERE build_after <= ? ORDER BY build_after",
+        )
+        .bind(ts(now))
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(|(id,)| id).collect())
+    }
+
+    /// Look at this member's mixes again at `next`, unless something
+    /// happened since `seen` that asks for it earlier.
+    pub async fn build_mixes_after(
+        &self,
+        member_id: i64,
+        seen: DateTime<Utc>,
+        next: DateTime<Utc>,
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "UPDATE mix_setting SET build_after = ?3 WHERE member_id = ?1 AND
+                 (build_after <= ?2 OR build_after > ?3)",
+        )
+        .bind(member_id)
+        .bind(ts(seen))
+        .bind(ts(next))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Songs were matched on a service: members who had heard too little of
+    /// what it has may have enough now.
+    pub async fn rebuild_short_mixes(
+        &self,
+        service_id: i64,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "UPDATE mix_setting SET build_after = ?1 WHERE build_after > ?1 AND member_id IN
+                 (SELECT member_id FROM mix_target
+                  WHERE service_instance_id = ?2 AND state = 'kept' AND edition_id IS NULL)",
+        )
+        .bind(ts(now))
+        .bind(service_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// The editions of a mix for one service, and which of them `account`
+    /// has or gets. `None` if the mix is off, or if the member changed or
+    /// deleted its playlist in this account.
+    pub async fn mix_editions(
+        &self,
+        member_id: i64,
+        family: &str,
+        account: &MixAccount,
+    ) -> Result<Option<(Vec<StoredEdition>, Option<i64>)>, DbError> {
+        let row: Option<(i64, Option<i64>, Option<String>)> = sqlx::query_as(
+            "SELECT m.id, t.edition_id, t.state FROM mix m
+             JOIN mix_setting s ON s.member_id = m.member_id
+             LEFT JOIN mix_target t ON t.member_id = m.member_id AND t.family = m.family
+                 AND t.service_instance_id = ? AND t.owner_id = ?
+             WHERE m.member_id = ? AND m.family = ? AND m.enabled = 1",
+        )
+        .bind(account.service_id)
+        .bind(&account.owner_id)
+        .bind(member_id)
+        .bind(family)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some((mix, current, state)) = row else {
+            return Ok(None);
+        };
+        if state.is_some_and(|state| TargetState::parse(&state) != TargetState::Kept) {
+            return Ok(None);
+        }
+        let rows: Vec<(i64, String, String, String)> = sqlx::query_as(
+            "SELECT id, built_at, about, tracks FROM mix_edition
+             WHERE mix_id = ? AND service_instance_id = ? ORDER BY id",
+        )
+        .bind(mix)
+        .bind(account.service_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let editions = rows
+            .into_iter()
+            .map(|(id, built_at, about, tracks)| {
+                Ok::<_, DbError>(StoredEdition {
+                    id,
+                    built_at: parse_ts(&built_at)?,
+                    about,
+                    tracks,
+                })
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Some((editions, current)))
+    }
+
+    /// All tracks a service has, each with its row.
+    pub async fn mix_tracks(&self, service_id: i64) -> Result<Vec<(i64, Song)>, DbError> {
+        const PAGE: u32 = 5_000;
+        let mut songs = Vec::new();
+        let mut after = 0;
+        loop {
+            let tracks = self.present_tracks(service_id, after, PAGE).await?;
+            let Some(last) = tracks.last() else {
+                return Ok(songs);
+            };
+            after = last.id;
+            songs.extend(tracks.into_iter().map(|row| (row.id, row.track.song)));
+        }
+    }
+
+    /// The member's plays of tracks a service has.
+    pub async fn track_plays(
+        &self,
+        member_id: i64,
+        service_id: i64,
+    ) -> Result<Vec<TrackPlay>, DbError> {
+        let rows: Vec<(i64, i64, Option<i64>)> = sqlx::query_as(TRACK_PLAYS)
+            .bind(member_id)
+            .bind(service_id)
+            .bind(SOURCE_SPOTIFY)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(at, track, streamed_ms)| TrackPlay {
+                at,
+                track,
+                streamed_ms: streamed_ms.map(|ms| u32::try_from(ms).unwrap_or(u32::MAX)),
+            })
+            .collect())
+    }
+
+    /// Store what became of a mix. False, and nothing stored, if the member
+    /// turned it off meanwhile, or changed or deleted the playlist.
+    pub async fn store_mix(
+        &self,
+        member_id: i64,
+        family: &str,
+        account: &MixAccount,
+        built: Built<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        let mut tx = self.begin_write().await?;
+        let mix: Option<(i64,)> = sqlx::query_as(
+            "SELECT m.id FROM mix m JOIN mix_setting s ON s.member_id = m.member_id
+             WHERE m.member_id = ? AND m.family = ? AND m.enabled = 1",
+        )
+        .bind(member_id)
+        .bind(family)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((mix,)) = mix else {
+            return Ok(false);
+        };
+        sqlx::query(
+            "INSERT INTO mix_target (member_id, family, service_instance_id, owner_id)
+             SELECT ?, ?, id, ? FROM service_instance WHERE id = ?
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(member_id)
+        .bind(family)
+        .bind(&account.owner_id)
+        .bind(account.service_id)
+        .execute(&mut *tx)
+        .await?;
+        let target: Option<(i64, String)> = sqlx::query_as(
+            "SELECT id, state FROM mix_target WHERE member_id = ? AND family = ?
+                 AND service_instance_id = ? AND owner_id = ?",
+        )
+        .bind(member_id)
+        .bind(family)
+        .bind(account.service_id)
+        .bind(&account.owner_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((target, state)) = target else {
+            return Ok(false);
+        };
+        if TargetState::parse(&state) != TargetState::Kept {
+            return Ok(false);
+        }
+        match built {
+            Built::Withdrawn(shortage) => {
+                sqlx::query(
+                    "UPDATE mix_target SET edition_id = NULL, shortage = ?2,
+                         check_after = iif(playlist_id IS NULL AND pending IS NULL
+                             AND busy_until IS NULL, NULL, ?3)
+                     WHERE id = ?1",
+                )
+                .bind(target)
+                .bind(shortage)
+                .bind(ts(now))
+                .execute(&mut *tx)
+                .await?;
+            }
+            Built::Edition(edition) => {
+                let (id,): (i64,) = sqlx::query_as(
+                    "INSERT INTO mix_edition (mix_id, service_instance_id, built_at, seed,
+                         engine_version, about, tracks)
+                     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                )
+                .bind(mix)
+                .bind(account.service_id)
+                .bind(ts(now))
+                .bind(edition.seed)
+                .bind(edition.engine_version)
+                .bind(edition.about)
+                .bind(edition.tracks)
+                .fetch_one(&mut *tx)
+                .await?;
+                sqlx::query(
+                    "UPDATE mix_target SET edition_id = ?, shortage = NULL, check_after = ?
+                     WHERE id = ?",
+                )
+                .bind(id)
+                .bind(ts(now))
+                .bind(target)
+                .execute(&mut *tx)
+                .await?;
+                if !edition.keep_earlier {
+                    sqlx::query(
+                        "DELETE FROM mix_edition AS e WHERE mix_id = ? AND built_at < ?
+                             AND NOT EXISTS (SELECT 1 FROM mix_target t WHERE t.edition_id = e.id)
+                             AND NOT EXISTS
+                                 (SELECT 1 FROM mix_target t WHERE t.written_edition_id = e.id)",
+                    )
+                    .bind(mix)
+                    .bind(ts(now - EDITION_RETENTION))
+                    .execute(&mut *tx)
+                    .await?;
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    // What `playlists.write` needs.
+
+    /// Whether a playlist is to be written, checked or removed.
+    pub async fn has_due_playlists(&self, now: DateTime<Utc>) -> Result<bool, DbError> {
+        let (found,): (bool,) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM mix_target WHERE check_after <= ?1
+                 AND (busy_until IS NULL OR busy_until <= ?1))",
+        )
+        .bind(ts(now))
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(found)
+    }
+
+    /// Take the next target that is due, on none of the services `except`.
+    /// Until it is finished, or for ten minutes, nobody else gets it.
+    pub async fn claim_mix_target(
+        &self,
+        except: &[i64],
+        now: DateTime<Utc>,
+    ) -> Result<Option<MixTarget>, DbError> {
+        let row: Option<TargetRow> = sqlx::query_as(CLAIM)
+            .bind(ts(now))
+            .bind(ts(now + HELD_FOR))
+            .bind(serde_json::to_string(except)?)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.map(TryInto::try_into).transpose()
+    }
+
+    async fn store_target(
+        &self,
+        target: &MixTarget,
+        finished: bool,
+        next: Option<DateTime<Utc>>,
+    ) -> Result<bool, DbError> {
+        let json = |content: Option<&Content>| {
+            let tracks = content.map(|content| &content.tracks);
+            tracks.map(serde_json::to_string).transpose()
+        };
+        let (written, pending) = (target.written.as_ref(), target.pending.as_ref());
+        let namesakes = (!target.namesakes.is_empty())
+            .then(|| serde_json::to_string(&target.namesakes))
+            .transpose()?;
+        let saved = sqlx::query(SAVE)
+            .bind(target.id)
+            .bind(&target.busy_until)
+            .bind(&target.playlist_id)
+            .bind(target.written_edition_id)
+            .bind(written.map(|content| &content.name))
+            .bind(json(written)?)
+            .bind(pending.map(|content| &content.name))
+            .bind(json(pending)?)
+            .bind(namesakes)
+            .bind(target.differs_since.map(ts))
+            .bind(&target.trouble)
+            .bind(finished)
+            .bind(&target.check_after)
+            .bind(next.map(ts))
+            .execute(&self.pool)
+            .await?;
+        Ok(saved.rows_affected() == 1)
+    }
+
+    /// Record how the playlist stands, and go on. False if this run does not
+    /// hold the target any more; it must not write to the server then.
+    pub async fn save_mix_target(&self, target: &MixTarget) -> Result<bool, DbError> {
+        self.store_target(target, false, None).await
+    }
+
+    /// Record how the playlist stands and look again at `next`, or at once
+    /// if something was decided about it meanwhile.
+    pub async fn finish_mix_target(
+        &self,
+        target: &MixTarget,
+        next: Option<DateTime<Utc>>,
+    ) -> Result<bool, DbError> {
+        self.store_target(target, true, next).await
+    }
+
+    /// The playlist is the member's now, or they deleted it: Starr never
+    /// touches it again. The mix is off then, unless Starr keeps it in
+    /// another account.
+    pub async fn end_mix_target(
+        &self,
+        target: &MixTarget,
+        state: TargetState,
+    ) -> Result<bool, DbError> {
+        let mut tx = self.begin_write().await?;
+        let ended: Option<(bool,)> = sqlx::query_as(
+            "UPDATE mix_target SET state = ?3, edition_id = NULL, shortage = NULL,
+                 playlist_id = NULL, written_edition_id = NULL,
+                 written_name = coalesce(written_name, pending_name), written = NULL,
+                 pending_name = NULL, pending = NULL, namesakes = NULL, differs_since = NULL,
+                 trouble = NULL, check_after = NULL, busy_until = NULL
+             WHERE id = ?1 AND busy_until = ?2
+             RETURNING EXISTS (SELECT 1 FROM mix m JOIN mix_setting s ON s.member_id = m.member_id
+                 WHERE m.member_id = mix_target.member_id AND m.family = mix_target.family
+                     AND m.enabled = 1)",
+        )
+        .bind(target.id)
+        .bind(&target.busy_until)
+        .bind(state.as_str())
+        .fetch_optional(&mut *tx)
+        .await?;
+        match ended {
+            None => return Ok(false),
+            // Turned off anyway: nothing to tell.
+            Some((false,)) => {
+                sqlx::query("DELETE FROM mix_target WHERE id = ?")
+                    .bind(target.id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            Some((true,)) => {
+                sqlx::query(
+                    "UPDATE mix SET enabled = 0 WHERE member_id = ?1 AND family = ?2
+                         AND NOT EXISTS (SELECT 1 FROM mix_target t
+                             WHERE t.member_id = ?1 AND t.family = ?2 AND t.state = 'kept'
+                                 AND t.released_at IS NULL)",
+                )
+                .bind(target.member_id)
+                .bind(&target.family)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// There is no playlist of Starr's any more. The target goes, unless the
+    /// mix is still on.
+    pub async fn mix_playlist_removed(
+        &self,
+        target: &MixTarget,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        let mut tx = self.begin_write().await?;
+        let removed = sqlx::query(
+            "UPDATE mix_target SET playlist_id = NULL, written_edition_id = NULL,
+                 written_name = NULL, written = NULL, pending_name = NULL, pending = NULL,
+                 namesakes = NULL, differs_since = NULL, trouble = NULL, busy_until = NULL,
+                 check_after = iif(edition_id IS NULL, NULL, ?3)
+             WHERE id = ?1 AND busy_until = ?2",
+        )
+        .bind(target.id)
+        .bind(&target.busy_until)
+        .bind(ts(now))
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+            == 1;
+        if removed {
+            sqlx::query(
+                "DELETE FROM mix_target WHERE id = ? AND edition_id IS NULL AND NOT EXISTS
+                     (SELECT 1 FROM mix m JOIN mix_setting s ON s.member_id = m.member_id
+                      WHERE m.member_id = mix_target.member_id
+                          AND m.family = mix_target.family AND m.enabled = 1)",
+            )
+            .bind(target.id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(removed)
+    }
+
+    /// A service does not take anything at the moment: its targets that are
+    /// due wait until `next`.
+    pub async fn postpone_playlists(
+        &self,
+        service_id: i64,
+        code: &str,
+        now: DateTime<Utc>,
+        next: DateTime<Utc>,
+    ) -> Result<u64, DbError> {
+        let postponed = sqlx::query(
+            "UPDATE mix_target SET trouble = ?2, check_after = ?4
+             WHERE service_instance_id = ?1 AND check_after <= ?3
+                 AND (busy_until IS NULL OR busy_until <= ?3)",
+        )
+        .bind(service_id)
+        .bind(code)
+        .bind(ts(now))
+        .bind(ts(next))
+        .execute(&self.pool)
+        .await?;
+        Ok(postponed.rows_affected())
+    }
+
+    /// Whose the target's account is.
+    pub async fn mix_target_owner(&self, target: &MixTarget) -> Result<TargetOwner, DbError> {
+        let status: Option<(String, bool)> = match target.member_id {
+            Some(id) => {
+                sqlx::query_as(
+                    "SELECT status, EXISTS (SELECT 1 FROM member_deletion d
+                         WHERE d.member_id = member.id AND d.tombstoned_at IS NOT NULL)
+                     FROM member WHERE id = ?",
+                )
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?
+            }
+            None => None,
+        };
+        // An account the server did not list the last time may be gone, and
+        // its playlists with it.
+        let (listed,): (bool,) = sqlx::query_as(
+            "SELECT NOT EXISTS (SELECT 1 FROM remote_account
+                 WHERE service_instance_id = ? AND remote_id = ?
+                     AND (missing_runs > 0 OR gone_since IS NOT NULL))",
+        )
+        .bind(target.service_id)
+        .bind(&target.owner_id)
+        .fetch_one(&self.pool)
+        .await?;
+        let owner = self
+            .account_owner(target.service_id, &target.owner_id)
+            .await?;
+        Ok(TargetOwner {
+            active: status
+                .as_ref()
+                .is_some_and(|(status, _)| status == "active"),
+            ended: status.is_none_or(|(_, tombstoned)| tombstoned),
+            account: match owner {
+                None => AccountOwner::Nobodys,
+                owner if owner == target.member_id && listed => AccountOwner::Theirs,
+                owner if owner == target.member_id => AccountOwner::Nobodys,
+                Some(_) => AccountOwner::SomebodyElses,
+            },
+        })
+    }
+
+    /// An edition; `None` if it was deleted meanwhile.
+    pub async fn mix_edition(&self, id: i64) -> Result<Option<StoredEdition>, DbError> {
+        let row: Option<(i64, String, String, String)> =
+            sqlx::query_as("SELECT id, built_at, about, tracks FROM mix_edition WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        row.map(|(id, built_at, about, tracks)| {
+            Ok(StoredEdition {
+                id,
+                built_at: parse_ts(&built_at)?,
+                about,
+                tracks,
+            })
+        })
+        .transpose()
+    }
+
+    /// The tracks with these row ids.
+    pub async fn playlist_tracks(
+        &self,
+        ids: &[i64],
+    ) -> Result<HashMap<i64, PlaylistTrack>, DbError> {
+        let rows: Vec<(i64, String, bool)> = sqlx::query_as(
+            "SELECT id, remote_id, missing_since IS NULL AND gone_since IS NULL FROM track
+             WHERE id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(serde_json::to_string(ids)?)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, remote_id, present)| {
+                let track = PlaylistTrack {
+                    id,
+                    remote_id,
+                    present,
+                };
+                (id, track)
+            })
+            .collect())
+    }
+
+    /// The rows of the tracks with these IDs of the server.
+    pub async fn track_rows(
+        &self,
+        service_id: i64,
+        remote_ids: &[String],
+    ) -> Result<HashMap<String, i64>, DbError> {
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT remote_id, id FROM track WHERE service_instance_id = ?
+                 AND remote_id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(service_id)
+        .bind(serde_json::to_string(remote_ids)?)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// The services with a playlist that differs in a way only a newer
+    /// complete list of their tracks can explain.
+    pub async fn playlists_wait_for_tracks(&self) -> Result<Vec<i64>, DbError> {
+        let rows: Vec<(i64,)> = sqlx::query_as(
+            "SELECT DISTINCT t.service_instance_id FROM mix_target t
+             LEFT JOIN track_listing l ON l.service_instance_id = t.service_instance_id
+             WHERE t.differs_since >= coalesce(l.completed_at, '') AND t.released_at IS NULL
+             ORDER BY 1",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(|(id,)| id).collect())
+    }
+}
+
+#[cfg(test)]
+#[path = "mixes_tests.rs"]
+#[allow(clippy::unwrap_used)]
+mod tests;

@@ -113,7 +113,7 @@ async fn a_change_of_the_tracks_asks_for_matching_again() {
     store(&db, nd, &[track("a", "One")]).await;
     assert!(!matched().await);
     db.finish_matching(nd).await.unwrap();
-    assert!(db.finish_track_listing(nd, t0()).await.unwrap());
+    assert!(db.finish_track_listing(nd, t0(), true).await.unwrap());
     let listing = db.track_listing(nd).await.unwrap();
     assert_eq!((listing.listed_at, listing.matched), (Some(t0()), true));
 
@@ -203,7 +203,7 @@ async fn deleting_a_service_takes_its_tracks_and_matches_and_no_others() {
         track: &one,
     };
     assert!(!db.store_tracks(nd, &[write]).await.unwrap());
-    assert!(!db.finish_track_listing(nd, t0()).await.unwrap());
+    assert!(!db.finish_track_listing(nd, t0(), true).await.unwrap());
     let after = db.match_songs(nd, Songs::All, 0, 9, |_| None).await;
     assert_eq!(after.unwrap(), None);
 }

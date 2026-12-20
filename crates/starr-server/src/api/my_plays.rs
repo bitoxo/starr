@@ -18,6 +18,7 @@ use utoipa::ToSchema;
 
 use super::common;
 use super::error::{ApiError, ErrorBody};
+use super::my_mixes;
 use super::my_play_import::{delete_upload, discard_upload_in_progress};
 use crate::AppState;
 use crate::auth::MemberSession;
@@ -235,8 +236,9 @@ pub async fn revoke_play_token(
 
 /// Delete all of the logged-in member's plays for good. An import ends
 /// wherever it stands, and an upload waiting for confirmation is deleted
-/// too, as is the note that the member waits for Spotify. Receiving stays on
-/// or off as it is.
+/// too, as is the note that the member waits for Spotify. Mixes end, and
+/// Starr removes its playlists from the music server. Receiving stays on or
+/// off as it is.
 #[utoipa::path(delete, path = "/api/v1/me/plays", tag = "me",
     responses(
         (status = 204, description = "No play is stored any more"),
@@ -257,6 +259,9 @@ pub async fn delete_my_plays(
         discard_upload_in_progress(&state, member);
         delete_upload(&state, state.db.end_play_import(member).await?);
         state.db.clear_spotify_request(member).await?;
+        if my_mixes::end(&state, member).await? {
+            common::audit_session(&state, &session, "mixes.off", None, None).await?;
+        }
         if state.db.play_totals(member).await?.plays > 0 {
             common::audit_session(&state, &session, "plays.deleted", None, None).await?;
             state.db.delete_plays(member).await?;

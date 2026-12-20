@@ -1,6 +1,7 @@
 //! A member's plays, arranged for mixes.
 
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, TimeDelta, Timelike, Weekday};
+use serde::{Deserialize, Serialize};
 use starr_core::listening::TimeZone;
 use starr_core::plays::MIN_HEARD_MS;
 
@@ -33,7 +34,8 @@ impl std::fmt::Debug for Play {
 }
 
 /// A quarter of a member's day, though not a quarter of 24 hours.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PartOfDay {
     /// From 5 to 12.
     Morning,
@@ -62,7 +64,7 @@ impl PartOfDay {
 /// A member's plays of tracks in the [`Library`], by their own calendar.
 pub struct History<'a> {
     pub(crate) library: &'a Library,
-    zone: &'a TimeZone,
+    pub(crate) zone: &'a TimeZone,
     /// The earliest first.
     plays: Vec<Heard>,
 }
@@ -139,9 +141,14 @@ impl<'a> History<'a> {
 
     /// The member's clock at a time.
     pub(crate) fn local(&self, at: i64) -> NaiveDateTime {
-        let span = self.zone.spans(at, at).first().copied();
-        at_offset(at, span.map_or(0, |span| span.offset_seconds))
+        local(self.zone, at)
     }
+}
+
+/// The clock of a time zone at a time.
+pub(crate) fn local(zone: &TimeZone, at: i64) -> NaiveDateTime {
+    let span = zone.spans(at, at).first().copied();
+    at_offset(at, span.map_or(0, |span| span.offset_seconds))
 }
 
 fn at_offset(at: i64, offset_seconds: i32) -> NaiveDateTime {

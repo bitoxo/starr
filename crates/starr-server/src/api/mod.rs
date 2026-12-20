@@ -27,6 +27,7 @@ mod me;
 mod members;
 mod music;
 mod my_listening;
+mod my_mixes;
 mod my_play_export;
 mod my_play_import;
 pub(crate) use my_play_import::PlayImports;
@@ -190,12 +191,19 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(private_routes())
 }
 
-/// The member's own music plays (`me`).
+/// The member's own music plays and the mixes made of them (`me`).
 fn my_plays_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(my_plays::get_my_plays, my_plays::delete_my_plays))
         .routes(routes!(my_listening::get_listening_summary))
         .routes(routes!(my_listening::get_top_plays))
+        .routes(routes!(
+            my_mixes::get_my_mixes,
+            my_mixes::turn_mixes_on,
+            my_mixes::set_mix_time_zone,
+            my_mixes::turn_mixes_off
+        ))
+        .routes(routes!(my_mixes::set_mix))
         .routes(routes!(
             my_play_import::get_play_import,
             my_play_import::upload_play_import,

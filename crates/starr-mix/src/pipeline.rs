@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::candidates::{Candidate, offers};
-use crate::history::{DayPart, History, MIN_ARTISTS, MIN_PLAYS, week};
+use crate::history::{DayPart, History, MIN_ARTISTS, MIN_PLAYS};
 use crate::library::Library;
 use crate::order::{Placed, arrange};
 use crate::recipe::{Family, MAX_TRACKS, MIN_TRACKS, Recipe, Renewal};
@@ -144,7 +144,7 @@ pub fn build(
     }
     let recipe = family.recipe();
     let current = editions.current;
-    if current.is_some_and(|current| !is_due(recipe.renewal, history, current.built_at, now)) {
+    if current.is_some_and(|current| !recipe.renewal.is_due(history.zone, current.built_at, now)) {
         return Outcome::Leave(Kept::Current);
     }
 
@@ -211,14 +211,6 @@ fn too_little_heard(history: &History<'_>, now: i64) -> Option<Withdrawn> {
     let (plays, artists) = (plays.len(), artists.len());
     (plays < MIN_PLAYS || artists < MIN_ARTISTS)
         .then_some(Withdrawn::TooLittleHeard { plays, artists })
-}
-
-fn is_due(renewal: Renewal, history: &History<'_>, built_at: i64, now: i64) -> bool {
-    let (then, now) = (history.local(built_at), history.local(now));
-    match renewal {
-        Renewal::Weekly => week(then.date()) != week(now.date()),
-        Renewal::PartOfDay => DayPart::of(then) != DayPart::of(now),
-    }
 }
 
 fn is_within(seconds: i64, edition: &Edition, now: i64) -> bool {

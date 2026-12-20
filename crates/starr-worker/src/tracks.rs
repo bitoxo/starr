@@ -40,9 +40,10 @@ const TRACK_PAGE: u32 = 1_000;
 const SONG_BATCH: u32 = 500;
 
 /// Whether a music server with a track list is watched and somebody
-/// listened to something.
+/// listened to something, or a playlist waits for a list of the tracks.
 pub(crate) async fn has_work(db: &Database) -> Result<bool, DbError> {
-    Ok(db.has_songs().await? && !services(db).await?.is_empty())
+    Ok(!db.playlists_wait_for_tracks().await?.is_empty()
+        || (db.has_songs().await? && !services(db).await?.is_empty()))
 }
 
 /// The music servers the music category watches in, as far as they list
@@ -92,8 +93,15 @@ pub(crate) async fn sync(
     let mut counters: BTreeMap<String, u64> = BTreeMap::new();
     let (mut plays, mut plays_found) = (0, 0);
     let mut items = Vec::new();
-    for id in services(&ctx.db).await? {
-        let Some(synced) = sync_one(ctx, openers, id, now).await? else {
+    let waiting = ctx.db.playlists_wait_for_tracks().await?;
+    let mut ids = services(&ctx.db).await?;
+    // Also where music is no longer watched: a playlist may still be there.
+    ids.extend(&waiting);
+    ids.sort_unstable();
+    ids.dedup();
+    for id in ids {
+        let needed = waiting.contains(&id);
+        let Some(synced) = sync_one(ctx, openers, id, needed, now).await? else {
             skipped += 1;
             continue;
         };
@@ -179,10 +187,12 @@ const fn name(method: Method) -> &'static str {
 }
 
 /// `None` if the service was deleted.
+/// `needed`: list the tracks even if that was done lately.
 async fn sync_one(
     ctx: &JobContext,
     openers: Openers<'_>,
     id: i64,
+    needed: bool,
     now: DateTime<Utc>,
 ) -> Result<Option<Synced>, JobError> {
     let db = &ctx.db;
@@ -190,7 +200,8 @@ async fn sync_one(
         return Ok(None);
     };
     let last = db.track_listing(id).await?.listed_at;
-    let listing = if last.is_some_and(|at| now - at < LIST_EVERY) {
+    let recent = last.is_some_and(|at| now - at < LIST_EVERY);
+    let listing = if recent && !needed {
         None
     } else {
         let opened = instance_client(openers, &conn).and_then(|(_, client)| {
@@ -209,7 +220,9 @@ async fn sync_one(
             Err(failure) => Err(failure),
         })
     };
-    match_songs(db, id, &ctx.cancel).await?;
+    if match_songs(db, id, &ctx.cancel).await? {
+        db.rebuild_short_mixes(id, now).await?;
+    }
     Ok(Some(Synced {
         target: format!("{} ({})", conn.name, conn.adapter_type),
         listing,
@@ -310,7 +323,8 @@ pub(crate) async fn list(
     // A first listing is repeated until it is whole: matched against a part
     // of the tracks, most songs would only seem to be missing.
     if counts.complete || !first {
-        db.finish_track_listing(service, now).await?;
+        db.finish_track_listing(service, now, counts.complete)
+            .await?;
     }
     tracing::info!(
         service,
@@ -405,12 +419,13 @@ async fn write(db: &Database, service: i64, tracks: &[TrackWrite<'_>]) -> Result
 
 /// Match the songs never looked at on this service, or all of them once its
 /// tracks or the rules changed. A run that stops half way leaves the earlier
-/// matches of the rest, and the next one starts over.
+/// matches of the rest, and the next one starts over. False if there was
+/// nothing to match.
 pub(crate) async fn match_songs(
     db: &Database,
     service: i64,
     cancel: &CancellationToken,
-) -> Result<(), JobError> {
+) -> Result<bool, JobError> {
     let state = db.track_listing(service).await?;
     let which = if state.matched {
         Songs::New
@@ -419,10 +434,30 @@ pub(crate) async fn match_songs(
     };
     // Before the first whole listing, most songs would only seem to be
     // missing.
-    if state.listed_at.is_none()
-        || (which == Songs::New && !db.has_unmatched_songs(service).await?)
-    {
-        return Ok(());
+    if state.listed_at.is_none() {
+        return Ok(false);
+    }
+    match_which(db, service, which, cancel).await
+}
+
+/// Match only the songs never looked at; for a service whose songs were
+/// matched before. Safe while `tracks.sync` runs.
+pub(crate) async fn match_new_songs(
+    db: &Database,
+    service: i64,
+    cancel: &CancellationToken,
+) -> Result<bool, JobError> {
+    match_which(db, service, Songs::New, cancel).await
+}
+
+async fn match_which(
+    db: &Database,
+    service: i64,
+    which: Songs,
+    cancel: &CancellationToken,
+) -> Result<bool, JobError> {
+    if which == Songs::New && !db.has_unmatched_songs(service).await? {
+        return Ok(false);
     }
     let mut index = TrackIndex::default();
     let mut after = 0;
@@ -452,5 +487,5 @@ pub(crate) async fn match_songs(
     if which == Songs::All {
         db.finish_matching(service).await?;
     }
-    Ok(())
+    Ok(true)
 }

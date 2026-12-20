@@ -10,6 +10,7 @@ use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use starr_core::auth::SubjectKind;
+use starr_core::jobs::Trigger;
 use utoipa::ToSchema;
 
 use super::common::{self, CategoryDto, EntitlementDto, RequestModeDto, SessionDto, to_dtos};
@@ -207,6 +208,11 @@ pub async fn update_profile(
             .await?
     {
         return Err(ApiError::Unauthenticated);
+    }
+    if language.is_some() && state.db.mix_setting(session.subject.id).await?.is_some() {
+        // The playlists of their mixes are named in it.
+        starr_worker::playlists::enqueue(&state.db, Trigger::Manual).await?;
+        state.wake.notify_one();
     }
     common::audit_session(&state, &session, "member.profile_updated", None, None).await?;
     Ok(Json(profile(&state, &session).await?))

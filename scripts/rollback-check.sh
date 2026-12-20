@@ -17,6 +17,7 @@
 #    database after the current build stopped, that source's library and
 #    folder, a waiting import of the member's past plays from the Navidrome,
 #    two tracks of the Navidrome, one matched to the play,
+#    the member's mixes turned on, one of them built and its playlist noted,
 #    a request to Spotify with its reminder (a notification kind and an email
 #    choice older releases do not know),
 #    adult scene requests (one waiting, one approved with its
@@ -442,6 +443,27 @@ cur.execute(
     " WHERE t.remote_id = 'placeholder-1'",
 )
 assert cur.rowcount >= 1, "no song was matched"
+# The member's mixes: turned on, one built and kept as a playlist.
+(navidrome,) = cur.execute(
+    "SELECT id FROM service_instance WHERE adapter_type = 'navidrome'"
+).fetchone()
+cur.execute(
+    "INSERT INTO mix_setting (member_id, time_zone, since, build_after)"
+    " VALUES (?, 'Europe/Vienna', ?, ?)",
+    (member_id, at, at),
+)
+cur.execute("INSERT INTO mix (member_id, family, enabled) VALUES (?, 'on_repeat', 1)", (member_id,))
+cur.execute(
+    "INSERT INTO mix_edition (mix_id, service_instance_id, built_at, seed, engine_version,"
+    " about, tracks) VALUES (?, ?, ?, 1, 1, '{\"on_repeat\":{\"since\":0,\"plays\":9}}', '[]')",
+    (cur.lastrowid, navidrome, at),
+)
+cur.execute(
+    "INSERT INTO mix_target (member_id, family, service_instance_id, owner_id, edition_id,"
+    " playlist_id, written_edition_id, written_name, written, check_after)"
+    " VALUES (?, 'on_repeat', ?, 'account-a', ?, 'playlist-a', ?, 'On repeat', '[1]', ?)",
+    (member_id, navidrome, cur.lastrowid, cur.lastrowid, at),
+)
 # The member waits for Spotify and was reminded: a notification kind and an
 # email choice older releases do not know, beside ones they do. The reminder's
 # email is still to be sent.

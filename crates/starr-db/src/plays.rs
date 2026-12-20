@@ -466,10 +466,11 @@ impl Database {
         Ok(deleted)
     }
 
-    /// Delete plays, tokens, imports and requests to Spotify of every
+    /// Delete plays, tokens, imports, requests to Spotify and mixes of every
     /// tombstoned member (an older release leaves them behind), and all songs
     /// without a play.
     pub async fn delete_tombstoned_plays(&self) -> Result<(), DbError> {
+        self.delete_tombstoned_mixes(Utc::now()).await?;
         for sql in [
             "DELETE FROM play_token WHERE member_id IN
                  (SELECT member_id FROM member_deletion WHERE tombstoned_at IS NOT NULL)",

@@ -170,16 +170,19 @@ impl PlaylistsState {
                     "isAdmin": *id == ADMIN_ID }),
             ),
             ("GET", ["song"]) => {
+                // Without IDs, the whole list on one page.
                 let songs: Vec<Value> = self
                     .songs
                     .iter()
-                    .filter(|s| asked.contains(s))
+                    .filter(|s| asked.is_empty() || asked.contains(s))
                     .map(|s| {
-                        json!({ "id": s, "missing": self.missing.contains(s),
+                        json!({ "id": s, "title": s, "artist": "Artist", "path": format!("{s}.flac"),
+                            "missing": self.missing.contains(s),
                             "libraryId": if self.elsewhere.contains(s) { 2 } else { 1 } })
                     })
                     .collect();
                 found(&json!(songs))
+                    .insert_header("x-total-count", songs.len().to_string().as_str())
             }
             ("GET", ["playlist"]) => {
                 let all: Vec<Value> = self

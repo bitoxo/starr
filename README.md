@@ -217,7 +217,7 @@ Then use `image: starr:0.12.0`. Expect a few minutes and several GB of build cac
 | Whisparr | private category requests | 3.1.0.2088 (v3) |
 | Jellyfin | availability, "Open in", accounts | 10.11 |
 | Emby | availability, "Open in", accounts | 4.10 |
-| Navidrome | availability, "Open in", accounts; [receiving a member's new plays](#live-plays), importing their past ones (from 0.64) | 0.58 |
+| Navidrome | availability, "Open in", accounts; [receiving a member's new plays](#live-plays), importing their past ones (from 0.64), keeping their [mixes](#mixes) as playlists | 0.58 |
 | Audiobookshelf | podcast requests, podcast and audiobook libraries, accounts | 2.26 |
 | TMDB, MusicBrainz, StashDB, Apple Podcasts directory | catalogs | |
 | Deezer (public API, no account) | optional second music catalog on top of MusicBrainz, which music always needs (you set which catalog comes first; Deezer can also be the only catalog while MusicBrainz stays connected under Services): artists, albums and covers shown live, never stored; a "Charts" lane on Discover; a result MusicBrainz knows (by its Deezer link or barcode) opens as the MusicBrainz page and can be requested; private, non-commercial use under [Deezer's terms](https://developers.deezer.com/termsofuse) | |
@@ -240,6 +240,15 @@ Members with music have a page "Your listening": their hours by year, what they 
 Restart Navidrome; it must be able to reach that address. Then each member who wants it turns on "New plays" in Starr and enters the token shown there in their personal settings in Navidrome, under ListenBrainz. Starr can't see Navidrome's setting; "Connected" on the member's page means the token was used.
 
 The address applies to the whole Navidrome: while it points at Starr, nobody's plays go to listenbrainz.org. Navidrome doesn't send songs without an artist tag. Past plays don't need this setup: members import them on the same page with their Navidrome login (from Navidrome 0.64). They can also download their whole history there as a JSON file, or delete it.
+
+</details>
+
+<details>
+<summary><a id="mixes"></a><b>Mixes in Navidrome</b></summary>
+
+A member with a history and an account on a connected Navidrome can turn on mixes on the same page: playlists Starr makes from what they listened to, out of tracks your library has, and renews by itself. Nobody gets any without turning them on.
+
+The playlists are private in the member's account. Other members don't see them; Navidrome's admins do. Once a member changes one, Starr leaves it alone for good. Starr uses the Navidrome login it already has; account writes need not be live for it, but while writes to that Navidrome are paused, no playlist is written either.
 
 </details>
 
