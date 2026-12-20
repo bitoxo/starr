@@ -127,6 +127,19 @@ export function useAddRole(category: CategoryName) {
   )
 }
 
+/** Members watch or listen to `category` in a media server; Starr then reads its libraries. */
+export function useAddConsumer() {
+  return useCategoryMutation(
+    ({ category, serviceId }: { category: CategoryName; serviceId: number }) =>
+      unwrap(
+        api.POST('/api/v1/categories/{category}/roles', {
+          params: { path: { category } },
+          body: { kind: 'consume', serviceId },
+        }),
+      ),
+  )
+}
+
 /**
  * Remove a role. Removing a source with consequences answers `ConfirmRequired` with the `effects`;
  * send it again with `confirm` once the admin agreed.

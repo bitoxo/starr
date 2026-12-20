@@ -14,14 +14,15 @@ const UNMAPPED = ['libraries', 'unmapped'] as const
 const serviceKey = (serviceId: number) => ['services', serviceId, 'libraries'] as const
 
 /** A media server's libraries as last listed by the account scan. */
-export function useServiceLibraries(serviceId: number, poll = false) {
+export function useServiceLibraries(serviceId: number | null, poll = false) {
   return useQuery({
-    queryKey: serviceKey(serviceId),
+    queryKey: serviceKey(serviceId ?? 0),
+    enabled: serviceId !== null,
     refetchInterval: poll ? 1_000 : false,
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/services/{id}/libraries', {
-          params: { path: { id: serviceId } },
+          params: { path: { id: serviceId ?? 0 } },
         }),
       ),
   })

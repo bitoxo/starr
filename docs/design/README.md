@@ -146,7 +146,7 @@ Covers keep their category formats. These shapes never take a category color.
 
 ### Wizard
 
-`Wizard` (`web/src/components/Wizard.tsx`) guides through a task with an order, where a step needs explaining or happens somewhere else: an import, later connecting a service. A form with a few independent fields stays an ordinary dialog or page.
+`Wizard` (`web/src/components/Wizard.tsx`) guides through a task with an order, where a step needs explaining or happens somewhere else: an import, or adding a service (`AddServiceWizard`; editing one stays a form). A form with a few independent fields stays an ordinary dialog or page.
 
 - **Two to five steps**, each with a one-word label that is always visible, also at 320 px. Bars and labels on top; finished steps have a tick (skipped ones don't), the current one is bold and `aria-current="step"`. The list only shows where one is, it is not a tab list.
 - **One thing per step:** a heading that says what to do, at most a few short sentences, then the buttons. An outcome (found, refused, failed) is a step's content under its own heading, not a toast.

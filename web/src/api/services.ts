@@ -52,6 +52,8 @@ export function useCreateService() {
       const data = await unwrap(api.POST('/api/v1/services', { body }))
       return data
     },
+    // The variables hold the key or password: gone with the form, not five minutes later.
+    gcTime: 0,
     onSuccess: () => client.invalidateQueries({ queryKey: SERVICES }),
   })
 }
@@ -82,7 +84,11 @@ export function useDeleteService() {
         }),
       )
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: SERVICES }),
+    onSuccess: (_, id) => {
+      // The next service may get the same id: nothing read of this one may show up there.
+      client.removeQueries({ queryKey: [...SERVICES, id], type: 'inactive' })
+      return client.invalidateQueries({ queryKey: SERVICES })
+    },
   })
 }
 
@@ -98,10 +104,7 @@ export function useDiscardCandidate() {
       )
       return data
     },
-    onSuccess: (service) => {
-      client.setQueryData([...SERVICES, service.id], service)
-      return client.invalidateQueries({ queryKey: SERVICES })
-    },
+    onSuccess: () => client.invalidateQueries({ queryKey: SERVICES }),
   })
 }
 

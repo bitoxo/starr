@@ -187,6 +187,15 @@ export function formatOrList(items: string[]): string {
   ).format(items)
 }
 
+/** Things that all apply as one phrase: "Movies, Series and Music". */
+export function formatAndList(items: string[]): string {
+  return cached(
+    'list',
+    { type: 'conjunction' },
+    (lang) => new Intl.ListFormat(lang, { type: 'conjunction' }),
+  ).format(items)
+}
+
 /** A count or decimal: "12,345.5". */
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
   return numberFormat(options).format(value)
