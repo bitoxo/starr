@@ -8,7 +8,9 @@ use std::collections::{HashMap, HashSet};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use starr_core::adapters::Capability;
+use starr_core::categories::RoleKind;
 use starr_core::jobs::Trigger;
+use starr_core::members::Category;
 use starr_core::provisioning::WritesMode;
 use starr_db::services::ServiceInstance;
 use starr_worker::adapters;
@@ -82,6 +84,19 @@ pub struct PlaylistWrites {
     pub waiting: u32,
 }
 
+/// The podcasts Audiobookshelf adds and stops for members' requests, like a
+/// source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PodcastWrites {
+    /// None is added or stopped; approved ones wait as held (counted in
+    /// `waiting`).
+    /// While `state` is `planOnly` they are paused and resumed on their own
+    /// (`PUT /api/v1/services/{id}/writes-paused`), else with the account
+    /// writes.
+    pub paused: bool,
+}
+
 /// The writes of one service, in one shape for every kind.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -93,8 +108,10 @@ pub struct ServiceWrites {
     pub waiting: Option<WritesWaiting>,
     /// Absent unless somebody has mixes there or they are paused.
     pub playlists: Option<PlaylistWrites>,
-    /// Since when the writes, or only the playlists, are paused; absent
-    /// unless one of them is.
+    /// Media servers that are a podcast source too (Audiobookshelf).
+    pub podcasts: Option<PodcastWrites>,
+    /// Since when the writes, or only the playlists or podcasts, are
+    /// paused; absent unless one of them is.
     pub paused_at: Option<DateTime<Utc>>,
     /// The admin who paused them; absent like `pausedAt`, and when Starr
     /// paused them itself (`automatic`).
@@ -118,10 +135,21 @@ pub(crate) struct WritesFacts<'a> {
     pub plan_held: bool,
     /// Media servers: failed account writes.
     pub failed: u32,
-    /// Adapters that keep playlists.
-    pub keeps_playlists: bool,
+    /// What Starr writes there besides accounts.
+    pub besides: Besides,
     /// Playlists to write or remove there; `None` if nobody has mixes.
     pub playlists: Option<u32>,
+}
+
+/// What Starr writes to a media server besides its accounts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Besides {
+    #[default]
+    Nothing,
+    /// The playlists of members' mixes (adapters that keep playlists).
+    Playlists,
+    /// Podcasts: Audiobookshelf as the podcasts' source, or paused as one.
+    Podcasts,
 }
 
 /// The admin who paused, unless Starr did it itself (then `automatic`).
@@ -132,7 +160,8 @@ pub(crate) fn paused_by_admin(by: Option<&str>) -> (Option<String>, bool) {
 
 /// What Starr writes to services of `adapter_type`. Audiobookshelf is a
 /// podcast source as well, but its account writes (plan, live, failures)
-/// are what its writes state shows; a pause holds both.
+/// are what its writes state shows; a pause holds both, and while they were
+/// never live it holds only the podcasts (`podcasts`).
 pub(crate) fn kind_of(adapter_type: &str) -> WritesKind {
     if adapters::has_accounts(adapter_type) {
         WritesKind::Accounts
@@ -192,13 +221,16 @@ pub(crate) fn derive(facts: &WritesFacts<'_>) -> ServiceWrites {
             )
         }
     };
-    let pausable = facts.playlists.is_some() || (facts.keeps_playlists && paused);
+    let pausable = facts.playlists.is_some() || (facts.besides == Besides::Playlists && paused);
     let playlists = pausable.then(|| PlaylistWrites {
         paused,
         waiting: facts.playlists.filter(|_| paused).unwrap_or(0),
     });
-    let is_paused =
-        state == Some(WritesState::Paused) || playlists.is_some_and(|playlists| playlists.paused);
+    let podcasts = (kind == WritesKind::Accounts && facts.besides == Besides::Podcasts)
+        .then_some(PodcastWrites { paused });
+    let is_paused = state == Some(WritesState::Paused)
+        || playlists.is_some_and(|playlists| playlists.paused)
+        || podcasts.is_some_and(|podcasts| podcasts.paused);
     let (paused_by, automatic) = if is_paused {
         paused_by_admin(facts.paused_by)
     } else {
@@ -209,6 +241,7 @@ pub(crate) fn derive(facts: &WritesFacts<'_>) -> ServiceWrites {
         state,
         waiting,
         playlists,
+        podcasts,
         paused_at: facts.paused_at.filter(|_| is_paused),
         paused_by,
         automatic,
@@ -282,18 +315,40 @@ pub(crate) async fn writes_of(
             facts.failed = accounts.failed.get(&s.id).copied().unwrap_or(0);
             // A media server that is a source too (Audiobookshelf's
             // podcasts): what its pause holds.
-            if s.writes_paused_at.is_some() && is_source(&s.adapter_type) {
-                let held = state.db.held_at(s.id, 0).await?;
-                facts.held = held.total.saturating_add(held.stops);
+            if sends_podcasts(state, s).await? {
+                facts.besides = Besides::Podcasts;
+                if s.writes_paused_at.is_some() {
+                    let held = state.db.held_at(s.id, 0).await?;
+                    facts.held = held.total.saturating_add(held.stops);
+                }
             }
         }
         WritesKind::Source | WritesKind::None => {}
     }
     if adapters::has_playlists(&s.adapter_type) {
-        facts.keeps_playlists = true;
+        facts.besides = Besides::Playlists;
         facts.playlists = state.db.playlists_to_write(s.id).await?;
     }
     Ok(derive(&facts))
+}
+
+/// Whether Starr adds podcasts to media server `s` (Audiobookshelf as the
+/// podcasts' source), or holds them there: what its pause while account
+/// writes were never live is about.
+pub(crate) async fn sends_podcasts(
+    state: &AppState,
+    s: &ServiceInstance,
+) -> Result<bool, ApiError> {
+    if !is_source(&s.adapter_type) {
+        return Ok(false);
+    }
+    if s.writes_paused_at.is_some() {
+        return Ok(true);
+    }
+    let roles = state.db.list_roles(Some(Category::Podcasts)).await?;
+    Ok(roles
+        .iter()
+        .any(|r| r.kind == RoleKind::Source && r.service_instance_id == s.id))
 }
 
 /// Writes to a service go out again: have the playlists that waited written
@@ -337,6 +392,7 @@ mod tests {
                 state: None,
                 waiting: None,
                 playlists: None,
+                podcasts: None,
                 paused_at: None,
                 paused_by: None,
                 automatic: false,
@@ -461,16 +517,30 @@ mod tests {
                 reason: WaitingReason::Held
             })
         );
-        // Still plan-only for accounts: the podcasts wait all the same.
+        assert_eq!(held.podcasts, None, "not a podcast source");
+        // Still plan-only for accounts: the podcasts are paused on their
+        // own, and wait all the same.
         let plan_only = derive(&WritesFacts {
             paused_at: Some(at()),
+            paused_by: Some("root"),
             held: 1,
+            besides: Besides::Podcasts,
             ..facts(WritesKind::Accounts)
         });
+        assert_eq!(plan_only.state, Some(WritesState::PlanOnly));
+        assert_eq!(plan_only.podcasts, Some(PodcastWrites { paused: true }));
         assert_eq!(
             plan_only.waiting.map(|w| w.reason),
             Some(WaitingReason::Held)
         );
+        assert_eq!(plan_only.paused_at, Some(at()));
+        assert_eq!(plan_only.paused_by.as_deref(), Some("root"));
+        let going_out = derive(&WritesFacts {
+            besides: Besides::Podcasts,
+            ..facts(WritesKind::Accounts)
+        });
+        assert_eq!(going_out.podcasts, Some(PodcastWrites { paused: false }));
+        assert_eq!(going_out.paused_at, None);
         // A held plan or failed write comes first; every item counts.
         let all = derive(&WritesFacts {
             accounts_live: true,
@@ -506,7 +576,7 @@ mod tests {
                         accounts_live,
                         paused_at: paused.then(at),
                         paused_by: paused.then_some("root"),
-                        keeps_playlists: true,
+                        besides: Besides::Playlists,
                         playlists: open,
                         ..facts(WritesKind::Accounts)
                     });

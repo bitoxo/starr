@@ -672,6 +672,7 @@ async fn paused_writes_hold_approved_requests_until_resumed() {
             "state": null,
             "waiting": null,
             "playlists": null,
+            "podcasts": null,
             "pausedAt": null,
             "pausedBy": null,
             "automatic": false,

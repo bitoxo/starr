@@ -496,7 +496,8 @@ async fn accounts(state: &AppState, items: &mut Vec<AttentionItem>) -> Result<()
     Ok(())
 }
 
-/// Services whose writes are paused: sources (with what they hold back),
+/// Services whose writes are paused: sources (with what they hold back,
+/// Audiobookshelf's podcasts too while its account writes were never live),
 /// media servers' account writes (with whether the reason is gone), and the
 /// playlists of music servers without those, if members have mixes there.
 /// Account writes to a server no category watches in are left out: without
@@ -552,7 +553,10 @@ async fn paused_writes(
             playlists: playlists.unwrap_or(0),
             adapter_type: service.adapter_type,
         };
-        if super::writes::kind_of(&writes.adapter_type) != WritesKind::Source {
+        // Audiobookshelf while its account writes were never live: only its
+        // podcasts are paused, like a source's.
+        let podcasts_only = !accounts_live && super::writes::is_source(&writes.adapter_type);
+        if super::writes::kind_of(&writes.adapter_type) != WritesKind::Source && !podcasts_only {
             writes.held = writes.held.filter(|_| any_held);
             if accounts_live && account_instances.contains(&service.id) {
                 writes.kind = PausedWritesKind::Accounts;

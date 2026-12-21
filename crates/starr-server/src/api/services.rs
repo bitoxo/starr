@@ -149,7 +149,8 @@ pub struct ServiceWithCheck {
     job_id: Option<i64>,
 }
 
-/// Pause or resume writes to a source, or the playlists of a music server.
+/// Pause or resume writes to a source, the playlists of a music server or
+/// the podcasts of Audiobookshelf.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SetWritesPaused {
@@ -1053,11 +1054,14 @@ pub async fn check_service(
 /// already on its way to the source when the pause lands still completes.
 /// Resuming queues `requests.submit`, which sends the held acquisitions out.
 ///
-/// A music server Starr keeps the playlists of members' mixes on
-/// (Navidrome) takes this too while its account writes were never live:
-/// meanwhile no playlist is written or removed, and resuming queues
-/// `playlists.write`. Its account writes stay plan only either way. Once
-/// they are live, their own pause holds both.
+/// A media server that Starr also writes to otherwise takes this too while
+/// its account writes were never live: the music server Starr keeps the
+/// playlists of members' mixes on (Navidrome), where meanwhile no playlist
+/// is written or removed and resuming queues `playlists.write`, and the
+/// podcast source Audiobookshelf, whose podcasts wait as held like a
+/// source's and go out with `requests.submit` on resuming. Its account
+/// writes stay plan only either way. Once they are live, their own pause
+/// holds everything.
 ///
 /// Only a change is audit-logged; repeating the current state is a no-op.
 #[utoipa::path(put, path = "/api/v1/services/{id}/writes-paused", tag = "services",
@@ -1080,7 +1084,10 @@ pub async fn set_writes_paused(
 ) -> Result<Json<Service>, ApiError> {
     let current = load(&state, id).await?;
     let is_source = super::writes::kind_of(&current.adapter_type) == WritesKind::Source;
-    if !is_source && !adapters::has_playlists(&current.adapter_type) {
+    // A source, or Audiobookshelf as the podcasts' source.
+    let sends = is_source || super::writes::sends_podcasts(&state, &current).await?;
+    let keeps_playlists = adapters::has_playlists(&current.adapter_type);
+    if !sends && !keeps_playlists {
         return Err(ApiError::Validation("sources.not_a_source"));
     }
     let paused_by = body.paused.then_some(admin.0.subject.username.as_str());
@@ -1108,9 +1115,10 @@ pub async fn set_writes_paused(
             )
         };
         audit(&state, &admin, action, &updated.name, &details).await?;
-        if !body.paused && is_source {
+        if !body.paused && sends {
             super::requests::enqueue_submit(&state).await?;
-        } else if !body.paused {
+        }
+        if !body.paused && keeps_playlists {
             super::writes::write_waiting_playlists(&state).await?;
         }
     }

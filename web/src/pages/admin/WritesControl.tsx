@@ -34,9 +34,9 @@ type WritesService = Pick<Service, 'id' | 'name' | 'writes'>
  * (n), who paused them, and the way to change them. Sources are paused and resumed with the switch
  * (resuming names what goes out first); account writes are only ever confirmed with the plan in
  * view, so the control leads to the plan instead. Where they were never live, the playlists of mixes
- * are paused on their own, on a line of their own. `row` fits a table cell or a role row; `full`
- * heads a panel. Pages that bring their own action (the Inbox, the account plan) pass
- * `action={false}`.
+ * and Audiobookshelf's podcasts are paused on their own, on a line of their own. `row` fits a
+ * table cell or a role row; `full` heads a panel. Pages that bring their own action (the Inbox, the
+ * account plan) pass `action={false}`.
  */
 export function WritesControl({
   service,
@@ -112,6 +112,15 @@ export function WritesControl({
           </StatusChip>
         </div>
       )}
+      {writes.podcasts && writes.state === 'planOnly' && (
+        <div className="flex flex-wrap items-center gap-2">
+          {action && <PodcastsSwitch service={service} />}
+          <span className="text-sm text-text-2">{t('writes.podcasts.title')}</span>
+          <StatusChip tone={WRITES_TONE[writes.podcasts.paused ? 'paused' : 'live']}>
+            {t(`writes.state.${writes.podcasts.paused ? 'paused' : 'live'}`)}
+          </StatusChip>
+        </div>
+      )}
       {writes.playlists != null && writes.playlists.waiting > 0 && (
         <span className="text-xs text-text-2">
           {t('writes.playlists.waiting', { count: writes.playlists.waiting })}
@@ -161,11 +170,23 @@ function PlaylistsSwitch({ service }: { service: WritesService }) {
   )
 }
 
+/** The toasts of pausing and resuming Audiobookshelf's podcasts on their own. */
+const PODCAST_TOASTS = {
+  paused: 'writes.podcasts.pausedToast',
+  resumed: 'writes.podcasts.resumedToast',
+} as const
+
+/** What pausing and resuming say, as translation keys. */
+type PauseToasts = {
+  paused: 'writes.pausedToast' | 'writes.podcasts.pausedToast'
+  resumed: 'writes.resumedToast' | 'writes.podcasts.resumedToast'
+}
+
 /**
- * Writes to a source on or paused. While paused, approved requests wait as held; resuming sends
- * them out, after naming them.
+ * Pauses or resumes writes that send approved requests out: a source's, or Audiobookshelf's podcasts
+ * while its account writes were never live. Resuming names what goes out first: render `dialog`.
  */
-function SourceSwitch({ service }: { service: WritesService }) {
+function useSourcePause(service: Pick<Service, 'id' | 'name'>, toasts: PauseToasts) {
   const { t } = useTranslation('admin')
   const errorMessage = useApiErrorMessage()
   const setPaused = useSetWritesPaused()
@@ -173,39 +194,37 @@ function SourceSwitch({ service }: { service: WritesService }) {
   const [checking, setChecking] = useState(false)
   // Held titles waiting for the admin's confirmation before resuming.
   const [confirm, setConfirm] = useState<HeldAcquisitions | null>(null)
-  const paused = service.writes.state === 'paused'
 
   const apply = async (on: boolean) => {
     try {
       await setPaused.mutateAsync({ id: service.id, paused: !on })
       setConfirm(null)
-      toast(t(on ? 'writes.resumedToast' : 'writes.pausedToast', { name: service.name }))
+      toast(t(on ? toasts.resumed : toasts.paused, { name: service.name }))
     } catch (err) {
       toast.error(errorMessage(err))
     }
   }
 
-  return (
-    <>
-      <Switch
-        checked={!paused}
-        disabled={setPaused.isPending || checking}
-        aria-label={t('writes.label', { name: service.name })}
-        onCheckedChange={async (on) => {
-          if (!on) return apply(false)
-          // Only ask when resuming sends something out.
-          setChecking(true)
-          try {
-            const held = await fetchHeld(service.id)
-            if (held.total > 0 || held.stopTotal > 0) setConfirm(held)
-            else await apply(true)
-          } catch (err) {
-            toast.error(errorMessage(err))
-          } finally {
-            setChecking(false)
-          }
-        }}
-      />
+  const set = async (on: boolean) => {
+    if (!on) return apply(false)
+    // Only ask when resuming sends something out.
+    setChecking(true)
+    try {
+      const held = await fetchHeld(service.id)
+      if (held.total > 0 || held.stopTotal > 0) setConfirm(held)
+      else await apply(true)
+    } catch (err) {
+      toast.error(errorMessage(err))
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  return {
+    pending: setPaused.isPending || checking,
+    /** On (resume, after naming what goes out) or off (pause). */
+    set,
+    dialog: (
       <ResumeWritesDialog
         name={service.name}
         held={confirm}
@@ -213,6 +232,51 @@ function SourceSwitch({ service }: { service: WritesService }) {
         onConfirm={() => apply(true)}
         onCancel={() => setConfirm(null)}
       />
+    ),
+  }
+}
+
+/**
+ * Writes to a source on or paused. While paused, approved requests wait as held; resuming sends
+ * them out, after naming them.
+ */
+function SourceSwitch({ service }: { service: WritesService }) {
+  const { t } = useTranslation('admin')
+  const pause = useSourcePause(service, {
+    paused: 'writes.pausedToast',
+    resumed: 'writes.resumedToast',
+  })
+  return (
+    <>
+      <Switch
+        checked={service.writes.state !== 'paused'}
+        disabled={pause.pending}
+        aria-label={t('writes.label', { name: service.name })}
+        onCheckedChange={pause.set}
+      />
+      {pause.dialog}
+    </>
+  )
+}
+
+/** Pauses or resumes Audiobookshelf's podcasts while its account writes were never live. */
+export function usePausePodcasts(service: Pick<Service, 'id' | 'name'>) {
+  return useSourcePause(service, PODCAST_TOASTS)
+}
+
+/** Audiobookshelf's podcasts on or paused while its account writes were never live. */
+function PodcastsSwitch({ service }: { service: WritesService }) {
+  const { t } = useTranslation('admin')
+  const pause = usePausePodcasts(service)
+  return (
+    <>
+      <Switch
+        checked={!service.writes.podcasts?.paused}
+        disabled={pause.pending}
+        aria-label={t('writes.podcasts.label', { name: service.name })}
+        onCheckedChange={pause.set}
+      />
+      {pause.dialog}
     </>
   )
 }

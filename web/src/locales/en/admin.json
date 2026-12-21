@@ -1491,6 +1491,8 @@
         "planOnly": "Nothing is written to {{name}}. Go live once the plan below is what you want.",
         "planOnlyPlaylists": "No account is changed in {{name}}; only the playlists of mixes are written there. Go live once the plan below is what you want.",
         "planOnlyPlaylistsPaused": "Nothing is written to {{name}}, and no playlist is deleted there either. To go live, resume the playlists first.",
+        "planOnlyPodcasts": "No account is changed in {{name}}; only the podcasts members request are added there. Go live once the plan below is what you want.",
+        "planOnlyPodcastsPaused": "Nothing is written to {{name}}: no account is changed and approved podcasts wait. To go live, resume the podcasts first.",
         "paused": "Paused: plans keep updating, nothing is written to {{name}} until you resume.",
         "incomplete": "The last scan of {{name}} was incomplete: nothing is written until a scan is complete.",
         "noRecentRun": "Waits for you: no complete live run in the last hour. Starr does not undo changes made in {{name}} meanwhile without asking.",
@@ -1779,6 +1781,14 @@
       "resume": "Resume playlists",
       "pausedToast": "Playlists of mixes on {{name}} paused. None is written or deleted until you resume.",
       "resumedToast": "Playlists of mixes on {{name}} resumed. What waited is written shortly."
+    },
+    "podcasts": {
+      "title": "Podcasts",
+      "label": "Podcasts on {{name}}",
+      "pause": "Pause podcasts",
+      "resume": "Resume podcasts",
+      "pausedToast": "Podcasts on {{name}} paused. Approved podcasts wait until you resume.",
+      "resumedToast": "Podcasts on {{name}} resumed. Held podcasts go out now."
     },
     "pausedBy": "Paused by {{name}} {{when}}",
     "pausedAuto": "Paused automatically {{when}}: an admin without two-step verification was added or turned it off",

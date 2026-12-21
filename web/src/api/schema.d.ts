@@ -3067,11 +3067,14 @@ export interface paths {
      *     the acquisitions wait as held. Reading (sync, lists) goes on. A write
      *     already on its way to the source when the pause lands still completes.
      *     Resuming queues `requests.submit`, which sends the held acquisitions out.
-     * @description A music server Starr keeps the playlists of members' mixes on
-     *     (Navidrome) takes this too while its account writes were never live:
-     *     meanwhile no playlist is written or removed, and resuming queues
-     *     `playlists.write`. Its account writes stay plan only either way. Once
-     *     they are live, their own pause holds both.
+     * @description A media server that Starr also writes to otherwise takes this too while
+     *     its account writes were never live: the music server Starr keeps the
+     *     playlists of members' mixes on (Navidrome), where meanwhile no playlist
+     *     is written or removed and resuming queues `playlists.write`, and the
+     *     podcast source Audiobookshelf, whose podcasts wait as held like a
+     *     source's and go out with `requests.submit` on resuming. Its account
+     *     writes stay plan only either way. Once they are live, their own pause
+     *     holds everything.
      *
      *     Only a change is audit-logged; repeating the current state is a no-op.
      */
@@ -6158,6 +6161,20 @@ export interface components {
       storeUrl?: string | null
       title: string
     }
+    /**
+     * @description The podcasts Audiobookshelf adds and stops for members' requests, like a
+     *     source.
+     */
+    PodcastWrites: {
+      /**
+       * @description None is added or stopped; approved ones wait as held (counted in
+       *     `waiting`).
+       *     While `state` is `planOnly` they are paused and resumed on their own
+       *     (`PUT /api/v1/services/{id}/writes-paused`), else with the account
+       *     writes.
+       */
+      paused: boolean
+    }
     /** @description An existing account an invitation names. */
     PresetAccountDto: {
       /** @description The service's account ID. */
@@ -6932,8 +6949,8 @@ export interface components {
       kind: components['schemas']['WritesKind']
       /**
        * Format: date-time
-       * @description Since when the writes, or only the playlists, are paused; absent
-       *     unless one of them is.
+       * @description Since when the writes, or only the playlists or podcasts, are
+       *     paused; absent unless one of them is.
        */
       pausedAt?: string | null
       /**
@@ -6942,6 +6959,7 @@ export interface components {
        */
       pausedBy?: string | null
       playlists?: components['schemas']['PlaylistWrites'] | null
+      podcasts?: components['schemas']['PodcastWrites'] | null
       state?: components['schemas']['WritesState'] | null
       waiting?: components['schemas']['WritesWaiting'] | null
     }
@@ -7010,7 +7028,10 @@ export interface components {
       /** Format: int64 */
       serviceId: number
     }
-    /** @description Pause or resume writes to a source, or the playlists of a music server. */
+    /**
+     * @description Pause or resume writes to a source, the playlists of a music server or
+     *     the podcasts of Audiobookshelf.
+     */
     SetWritesPaused: {
       paused: boolean
     }
@@ -16509,7 +16530,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `accounts.plan_changed` (the plan is not the one confirmed; look again), `accounts.totp_required` (an active admin has no TOTP; see `adminsWithoutTotp`), `accounts.playlists_paused` (going live would end the pause of the playlists there; resume them first) */
+      /** @description `accounts.plan_changed` (the plan is not the one confirmed; look again), `accounts.totp_required` (an active admin has no TOTP; see `adminsWithoutTotp`), `accounts.playlists_paused` (going live would end the pause of the playlists there; resume them first), `accounts.podcasts_paused` (the same for Audiobookshelf's podcasts) */
       409: {
         headers: {
           [name: string]: unknown
