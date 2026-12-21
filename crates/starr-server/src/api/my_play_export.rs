@@ -9,9 +9,14 @@
 //! JSON reader takes it for a complete history either. HTTP/1.0, which some
 //! proxies speak to Starr, knows no broken-off response: there only the
 //! missing brackets tell.
+//!
+//! A member has one export at a time: reading a whole history is the
+//! heaviest thing a member can ask of the database.
 
+use std::collections::HashSet;
 use std::io;
 use std::pin::Pin;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, ready};
 
 use axum::body::{Body, Bytes};
@@ -35,6 +40,9 @@ const PAGE: u32 = 1_000;
 
 /// Bytes handed to the connection at a time.
 const CHUNK: usize = 64 * 1024;
+
+/// When to try again while an export runs, in seconds.
+const RETRY_AFTER: u32 = 60;
 
 const START: &str = "{\"listen_type\":\"import\",\"payload\":[";
 const END: &str = "\n]}\n";
@@ -171,12 +179,54 @@ async fn write(db: &Database, member_id: i64, parts: &mpsc::Sender<Part>) -> Res
     send(Part::End).await
 }
 
+/// The members whose export is being sent (one web process).
+#[derive(Debug, Default)]
+pub(crate) struct RunningExports(Mutex<HashSet<i64>>);
+
+impl RunningExports {
+    /// Start `member`'s export, unless one runs already.
+    fn start(self: &Arc<Self>, member: i64) -> Result<Running, ApiError> {
+        let mut running = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if !running.insert(member) {
+            return Err(ApiError::RateLimited {
+                code: "plays.export_running",
+                retry_after: RETRY_AFTER,
+            });
+        }
+        Ok(Running {
+            exports: Arc::clone(self),
+            member,
+        })
+    }
+}
+
+/// One member's export, until the file it is sent in is gone: complete,
+/// broken off, or given up by the client. A download the browser paused
+/// still runs.
+struct Running {
+    exports: Arc<RunningExports>,
+    member: i64,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let mut running = self
+            .exports
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        running.remove(&self.member);
+    }
+}
+
 /// The parts as one stream of bytes. It ends well only after [`Part::End`]:
 /// a writer that stops before, for whatever reason, is an error.
 struct Export {
     parts: mpsc::Receiver<Part>,
     current: Bytes,
     complete: bool,
+    /// Frees the member's slot once the file is gone.
+    _running: Running,
 }
 
 impl AsyncRead for Export {
@@ -206,10 +256,13 @@ impl AsyncRead for Export {
 /// it was skipped, where known. The file is sent while it is read; if that
 /// fails half way, the connection breaks off and the JSON is incomplete
 /// (behind a proxy that speaks HTTP/1.0 to Starr only the latter shows).
+/// A member has one export at a time; another one starts once the file
+/// before is complete or its download was given up.
 #[utoipa::path(get, path = "/api/v1/me/plays/export", tag = "me",
     responses(
         (status = 200, description = "The file, as an attachment", body = serde_json::Value,
             content_type = "application/json"),
+        (status = 429, description = "`plays.export_running` (an export of this member's plays is still being sent; `Retry-After` in seconds)", body = ErrorBody),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
     ))]
@@ -218,6 +271,7 @@ pub async fn export_my_plays(
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
     let member = session.subject.id;
+    let running = state.play_exports.start(member)?;
     let (sender, parts) = mpsc::channel(1);
     let db = state.db.clone();
     tokio::spawn(async move {
@@ -230,6 +284,7 @@ pub async fn export_my_plays(
         parts,
         current: Bytes::new(),
         complete: false,
+        _running: running,
     };
     let name = state.clock.now().format("starr-plays-%Y-%m-%d.json");
     Ok((

@@ -189,6 +189,42 @@ async fn each_member_gets_their_own_plays_and_nobody_else_any() {
 }
 
 #[tokio::test]
+async fn a_member_has_one_export_at_a_time() {
+    let (app, mia, noah) = world().await;
+    history(&app, &mia, 6_000).await;
+    let mut first = start(&app, &mia).await;
+    assert_eq!(first.status(), StatusCode::OK);
+    let mut file = first
+        .body_mut()
+        .frame()
+        .await
+        .unwrap()
+        .unwrap()
+        .into_data()
+        .unwrap()
+        .to_vec();
+    let res = get(EXPORT).cookie(&mia.cookie).send(&app).await;
+    assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS, "{}", res.raw);
+    assert_eq!(res.code(), "plays.export_running");
+    assert_eq!(res.headers[header::RETRY_AFTER], "60");
+    // Somebody else's goes on meanwhile.
+    let res = get(EXPORT).cookie(&noah.cookie).send(&app).await;
+    assert_eq!(res.status, StatusCode::OK);
+
+    // Once the file is complete, the next one can start.
+    file.extend(first.into_body().collect().await.unwrap().to_bytes());
+    let file: Value = serde_json::from_slice(&file).unwrap();
+    assert_eq!(file["payload"].as_array().unwrap().len(), 6_000);
+    let second = start(&app, &mia).await;
+    assert_eq!(second.status(), StatusCode::OK);
+    // So it can once the client gave up on the one before.
+    drop(second);
+    let res = get(EXPORT).cookie(&mia.cookie).send(&app).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body["payload"].as_array().unwrap().len(), 6_000);
+}
+
+#[tokio::test]
 async fn an_export_while_plays_come_in_is_complete() {
     let (app, mia, _) = world().await;
     history(&app, &mia, 6_000).await;
@@ -240,6 +276,9 @@ async fn an_export_overtaken_by_deleting_the_history_breaks_off() {
     )
     .await;
     assert!(body.collect().await.is_err());
+    // The export that broke off is over.
+    let res = get(EXPORT).cookie(&mia.cookie).send(&app).await;
+    assert_eq!(res.status, StatusCode::OK);
 }
 
 /// Everything a client gets over a real connection before it is closed.
