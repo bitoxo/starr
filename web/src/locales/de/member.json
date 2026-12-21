@@ -1185,7 +1185,7 @@
         },
         "loginLocked": {
           "heading": "{{name}} nimmt gerade keine Anmeldungen an",
-          "text": "Es waren zu viele in kurzer Zeit. Über dein Passwort sagt das nichts. Versuch es in ein paar Minuten noch einmal."
+          "text": "Es kamen zu viele Anmeldungen in kurzer Zeit. Über dein Passwort sagt das nichts. Warte ein paar Minuten und versuch es dann noch einmal."
         },
         "unreachable": {
           "heading": "{{name}} antwortet nicht",
