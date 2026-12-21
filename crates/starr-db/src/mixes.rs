@@ -32,6 +32,16 @@ const EDITION_RETENTION: TimeDelta = TimeDelta::days(8);
 /// service are paused.
 pub const PAUSED: &str = "paused";
 
+/// [`MixTarget::trouble`] of a playlist whose account the server did not
+/// list the last time. It may be gone, or back under a new ID after an
+/// update of the server: only an admin can tell.
+pub const ACCOUNT_UNLISTED: &str = "account_unlisted";
+
+/// [`MixTarget::trouble`] of a playlist that is not where Starr left it,
+/// while it is unknown whether its account still has the ID Starr knows.
+/// The next listing of the accounts decides.
+pub const ACCOUNT_UNCLEAR: &str = "account_unclear";
+
 /// A member's choice to have mixes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MixSetting {
@@ -234,9 +244,10 @@ pub enum AccountOwner {
     Theirs,
     /// Another member.
     SomebodyElses,
-    /// No member that Starr knows of, or an account the server no longer
-    /// lists.
+    /// No member that Starr knows of.
     Nobodys,
+    /// The target's member's, but the server did not list it the last time.
+    Unlisted,
 }
 
 /// A track as a playlist refers to it.
@@ -458,6 +469,11 @@ async fn turn_off(
 /// An admin gave the member another account on a service, or none: hands off
 /// the playlists in the `left` one. Those in the account that `came` (back)
 /// are the member's again.
+///
+/// If the server no longer lists the one that left, it may be the account
+/// that came, under a new ID after an update of the server. Its playlists
+/// then go along and are looked for there by their names: found, they go on;
+/// not found, they are made anew. None is taken for deleted by the member.
 pub(crate) async fn account_changed(
     conn: &mut SqliteConnection,
     member_id: i64,
@@ -466,6 +482,26 @@ pub(crate) async fn account_changed(
     came: Option<&str>,
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
+    if let (Some(left), Some(came)) = (left, came)
+        && !crate::remote_accounts::is_listed(conn, service_id, left).await?
+    {
+        // Where the account that came has a target of the same mix already,
+        // that one stays and this one is released below. A run at one of
+        // them finds it taken over and writes nothing more.
+        sqlx::query(
+            "UPDATE OR IGNORE mix_target SET owner_id = ?4, playlist_id = NULL,
+                 differs_since = NULL, trouble = NULL, check_after = ?5, busy_until = NULL
+             WHERE member_id = ?1 AND service_instance_id = ?2 AND owner_id = ?3
+                 AND state = 'kept' AND released_at IS NULL",
+        )
+        .bind(member_id)
+        .bind(service_id)
+        .bind(left)
+        .bind(came)
+        .bind(ts(now))
+        .execute(&mut *conn)
+        .await?;
+    }
     sqlx::query(
         "UPDATE mix_target SET released_at = iif(owner_id = ?3, ?5, NULL),
              check_after = iif(owner_id = ?3, NULL, ?5)
@@ -1239,16 +1275,8 @@ impl Database {
             None => None,
         };
         // An account the server did not list the last time may be gone, and
-        // its playlists with it.
-        let (listed,): (bool,) = sqlx::query_as(
-            "SELECT NOT EXISTS (SELECT 1 FROM remote_account
-                 WHERE service_instance_id = ? AND remote_id = ?
-                     AND (missing_runs > 0 OR gone_since IS NOT NULL))",
-        )
-        .bind(target.service_id)
-        .bind(&target.owner_id)
-        .fetch_one(&self.pool)
-        .await?;
+        // its playlists with it, or have another ID now.
+        let listed = self.is_listed(target.service_id, &target.owner_id).await?;
         let owner = self
             .account_owner(target.service_id, &target.owner_id)
             .await?;
@@ -1260,10 +1288,49 @@ impl Database {
             account: match owner {
                 None => AccountOwner::Nobodys,
                 owner if owner == target.member_id && listed => AccountOwner::Theirs,
-                owner if owner == target.member_id => AccountOwner::Nobodys,
+                owner if owner == target.member_id => AccountOwner::Unlisted,
                 Some(_) => AccountOwner::SomebodyElses,
             },
         })
+    }
+
+    /// Whether the server listed the target's account under its ID in a
+    /// listing that began after `since`; `None` if it did not list it the
+    /// last time.
+    pub async fn owner_listed_since(
+        &self,
+        target: &MixTarget,
+        since: DateTime<Utc>,
+    ) -> Result<Option<bool>, DbError> {
+        let row: Option<(String,)> = sqlx::query_as(
+            "SELECT last_seen FROM remote_account WHERE service_instance_id = ? AND remote_id = ?
+                 AND missing_runs = 0 AND gone_since IS NULL",
+        )
+        .bind(target.service_id)
+        .bind(&target.owner_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|(seen,)| Ok(parse_ts(&seen)? > since)).transpose()
+    }
+
+    /// The accounts of a service were listed (the listing began at `at`):
+    /// what waited for that is due. How many.
+    pub async fn accounts_listed(
+        &self,
+        service_id: i64,
+        at: DateTime<Utc>,
+    ) -> Result<u64, DbError> {
+        let due = sqlx::query(
+            "UPDATE mix_target SET check_after = ?2
+             WHERE service_instance_id = ?1 AND trouble IN (?3, ?4) AND check_after > ?2",
+        )
+        .bind(service_id)
+        .bind(ts(at))
+        .bind(ACCOUNT_UNLISTED)
+        .bind(ACCOUNT_UNCLEAR)
+        .execute(&self.pool)
+        .await?;
+        Ok(due.rows_affected())
     }
 
     /// An edition; `None` if it was deleted meanwhile.
@@ -1326,8 +1393,10 @@ impl Database {
             "SELECT DISTINCT t.service_instance_id FROM mix_target t
              LEFT JOIN track_listing l ON l.service_instance_id = t.service_instance_id
              WHERE t.differs_since >= coalesce(l.completed_at, '') AND t.released_at IS NULL
+                 AND t.trouble IS NOT ?
              ORDER BY 1",
         )
+        .bind(ACCOUNT_UNCLEAR)
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.into_iter().map(|(id,)| id).collect())

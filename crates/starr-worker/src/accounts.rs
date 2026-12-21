@@ -17,13 +17,35 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use starr_core::accounts::{self, Accounts, KnownAccount, LibraryGrant, Presence, RemoteAccount};
 use starr_core::adapters::{AdapterError, Listing};
-use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem, Trigger};
+use starr_core::jobs::{Expectation, ItemOutcome, JobKind, Report, ReportItem, Trigger};
 use starr_core::library::{Library, MediaLibrary};
-use starr_db::Database;
+use starr_db::jobs::NewJob;
 use starr_db::remote_accounts::{AccountScan, MissingAccount, ObservedAccount, RemoteAccountRow};
+use starr_db::{Database, DbError};
 
 use crate::services::{Failure, Openers, instance_client};
 use crate::{JobContext, JobError, adapters};
+
+/// Queue `accounts.scan` of one instance (deduplicated with any pending one).
+pub(crate) async fn enqueue(db: &Database, instance_id: i64) -> Result<(), DbError> {
+    let now = Utc::now();
+    let kind = JobKind::AccountsScan;
+    let key = kind.unique_key();
+    let payload = serde_json::json!({ "instanceId": instance_id }).to_string();
+    db.enqueue_job(
+        &NewJob {
+            kind: kind.name(),
+            payload: &payload,
+            unique_key: Some(&key),
+            trigger: Trigger::Schedule,
+            run_after: now,
+            max_attempts: kind.spec().max_attempts,
+        },
+        now,
+    )
+    .await?;
+    Ok(())
+}
 
 /// What one instance listed.
 struct Read {
@@ -274,6 +296,11 @@ async fn scan_one(
             target,
             reason: "removed while the scan ran",
         });
+    }
+    // Playlists that waited for this listing: only a complete one says
+    // where an account is not.
+    if scan.complete && db.accounts_listed(id, now).await? > 0 {
+        crate::playlists::enqueue(db, Trigger::Schedule).await?;
     }
     tracing::info!(
         service = id,

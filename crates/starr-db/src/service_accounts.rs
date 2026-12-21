@@ -337,7 +337,8 @@ impl Database {
     /// transaction. A link is checked against the inventory: the account
     /// exists, is not privileged, ignored or gone, and no other member owns
     /// it. Leaving an adopted account releases it (nothing is written to
-    /// the service); an account Starr created cannot be left yet.
+    /// the service); an account Starr created cannot be left yet, unless
+    /// the server no longer lists it.
     pub async fn decide_service_account(
         &self,
         member_id: i64,
@@ -363,7 +364,17 @@ impl Database {
                 tx.rollback().await?;
                 return Ok(DecideOutcome::Unchanged(prev.clone()));
             }
-            if prev.origin == Some(Origin::Provisioned) {
+            // Once the server no longer lists it, as after an update that
+            // gave out new IDs, the admin decides anew.
+            // An account just created may not be listed yet: only a listing
+            // without it counts.
+            let missed = match prev.remote_id.as_deref() {
+                Some(remote_id) => {
+                    crate::remote_accounts::is_missed(&mut tx, instance_id, remote_id).await?
+                }
+                None => false,
+            };
+            if prev.origin == Some(Origin::Provisioned) && !missed {
                 tx.rollback().await?;
                 return Ok(DecideOutcome::ProvisionedAccount);
             }
@@ -811,7 +822,7 @@ impl Database {
 mod tests {
     use super::*;
     use crate::members::NewMember;
-    use crate::remote_accounts::{AccountScan, ObservedAccount};
+    use crate::remote_accounts::{AccountScan, MissingAccount, ObservedAccount};
     use crate::services::{NewServiceInstance, StoredCredential};
     use crate::test_support::t0;
 
@@ -962,6 +973,7 @@ mod tests {
         let db = Database::open_in_memory().await.unwrap();
         let jf = instance(&db, "Jellyfin").await;
         let alex = member(&db, "alex").await;
+        scanned(&db, jf, vec![observed("r1", "alex")]).await;
         sqlx::query(
             "INSERT INTO service_account (member_id, service_instance_id, decision, origin,
                  remote_id, password, decided_at)
@@ -978,6 +990,72 @@ mod tests {
                 .unwrap(),
             DecideOutcome::ProvisionedAccount
         );
+    }
+
+    /// After an update the server lists the account Starr created under
+    /// another ID: an admin can link that one, as it may be anybody's.
+    #[tokio::test]
+    async fn an_account_starr_created_can_be_relinked_once_the_server_no_longer_lists_it() {
+        let db = Database::open_in_memory().await.unwrap();
+        let jf = instance(&db, "Navidrome").await;
+        let alex = member(&db, "alex").await;
+        scanned(&db, jf, vec![observed("r1", "alex")]).await;
+        sqlx::query(
+            "INSERT INTO service_account (member_id, service_instance_id, decision, origin,
+                 remote_id, password, decided_at)
+             VALUES (?, ?, 'create', 'provisioned', 'r1', 'starr', '2026-11-01T00:00:00.000Z')",
+        )
+        .bind(alex)
+        .bind(jf)
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let link = DecisionChange::Link { remote_id: "r2" };
+        let scan = |missing_runs| AccountScan {
+            complete: true,
+            service_user: None,
+            observed: vec![observed("r2", "alex")],
+            missing: vec![MissingAccount {
+                remote_id: "r1".to_owned(),
+                missing_runs,
+                gone: missing_runs > 1,
+            }],
+        };
+        // Not listed yet, as right after Starr created it: it stays.
+        sqlx::query("DELETE FROM remote_account WHERE remote_id = 'r1'")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(
+            db.decide_service_account(alex, jf, link, "root", t0())
+                .await
+                .unwrap(),
+            DecideOutcome::ProvisionedAccount
+        );
+        // Listed: it is Starr's, and stays the member's.
+        scanned(
+            &db,
+            jf,
+            vec![observed("r1", "alex"), observed("r2", "alex")],
+        )
+        .await;
+        assert_eq!(
+            db.decide_service_account(alex, jf, link, "root", t0())
+                .await
+                .unwrap(),
+            DecideOutcome::ProvisionedAccount
+        );
+        db.store_account_scan(jf, &scan(1), t0()).await.unwrap();
+        let DecideOutcome::Changed { row, .. } = db
+            .decide_service_account(alex, jf, link, "root", t0())
+            .await
+            .unwrap()
+        else {
+            panic!("not relinked");
+        };
+        assert_eq!(row.remote_id.as_deref(), Some("r2"));
+        // Nothing proves that Starr created this one.
+        assert_eq!(row.origin, Some(Origin::Adopted));
     }
 
     #[tokio::test]

@@ -3,6 +3,7 @@
 //! `starr_core::accounts::presence`; this module stores and loads rows.
 
 use chrono::{DateTime, TimeDelta, Utc};
+use sqlx::SqliteConnection;
 
 use crate::{Database, DbError, ts};
 
@@ -131,10 +132,53 @@ impl TryFrom<Row> for RemoteAccountRow {
     }
 }
 
+/// Whether the last listing of an instance's accounts had this one.
+pub(crate) async fn is_listed(
+    conn: &mut SqliteConnection,
+    instance_id: i64,
+    remote_id: &str,
+) -> Result<bool, DbError> {
+    let (listed,): (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM remote_account
+             WHERE service_instance_id = ? AND remote_id = ?
+                 AND missing_runs = 0 AND gone_since IS NULL)",
+    )
+    .bind(instance_id)
+    .bind(remote_id)
+    .fetch_one(conn)
+    .await?;
+    Ok(listed)
+}
+
+/// Whether a complete listing of an instance's accounts went without this
+/// one.
+pub(crate) async fn is_missed(
+    conn: &mut SqliteConnection,
+    instance_id: i64,
+    remote_id: &str,
+) -> Result<bool, DbError> {
+    let (missed,): (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM remote_account
+             WHERE service_instance_id = ? AND remote_id = ?
+                 AND (missing_runs > 0 OR gone_since IS NOT NULL))",
+    )
+    .bind(instance_id)
+    .bind(remote_id)
+    .fetch_one(conn)
+    .await?;
+    Ok(missed)
+}
+
 const COLUMNS: &str = "remote_id, username, enabled, privileged, locked_by_service, libraries,
      first_seen, last_seen, missing_runs, gone_since, ignored_at, ignored_by, locked_by_starr";
 
 impl Database {
+    /// Whether the last listing of an instance's accounts had this one.
+    pub async fn is_listed(&self, instance_id: i64, remote_id: &str) -> Result<bool, DbError> {
+        let mut conn = self.pool().acquire().await?;
+        is_listed(&mut conn, instance_id, remote_id).await
+    }
+
     /// Every stored account of one instance, by name (case-insensitive).
     pub async fn remote_accounts(
         &self,

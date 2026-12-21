@@ -594,16 +594,21 @@ async fn nothing_stays_of_a_deleted_member_who_had_no_playlist() {
 }
 
 #[tokio::test]
-async fn an_account_the_server_no_longer_lists_is_nobodys() {
-    let w = mixes().await;
-    w.written("on_repeat", "p").await;
-    sqlx::query("UPDATE remote_account SET missing_runs = 1 WHERE remote_id = 'r-1'")
-        .execute(w.db.pool())
-        .await
-        .unwrap();
-    let target = w.claim(60 * 24).await.unwrap();
-    let owner = w.db.mix_target_owner(&target).await.unwrap();
-    assert_eq!(owner.account, AccountOwner::Nobodys);
+async fn an_account_the_server_no_longer_lists_is_unlisted() {
+    // Missing once, gone, or no longer known at all.
+    for change in [
+        "UPDATE remote_account SET missing_runs = 1 WHERE remote_id = 'r-1'",
+        "UPDATE remote_account SET missing_runs = 2, gone_since = '2026-11-01T00:00:00.000Z'
+             WHERE remote_id = 'r-1'",
+        "DELETE FROM remote_account WHERE remote_id = 'r-1'",
+    ] {
+        let w = mixes().await;
+        w.written("on_repeat", "p").await;
+        sqlx::query(change).execute(w.db.pool()).await.unwrap();
+        let target = w.claim(60 * 24).await.unwrap();
+        let owner = w.db.mix_target_owner(&target).await.unwrap();
+        assert_eq!(owner.account, AccountOwner::Unlisted, "{change}");
+    }
 }
 
 #[tokio::test]
