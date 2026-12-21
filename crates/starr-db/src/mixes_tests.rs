@@ -2,7 +2,7 @@ use starr_core::auth::SubjectKind;
 
 use super::*;
 use crate::plays::tests::world;
-use crate::remote_accounts::{AccountScan, ObservedAccount};
+use crate::remote_accounts::{AccountScan, MissingAccount, ObservedAccount};
 use crate::service_accounts::{DecideOutcome, DecisionChange};
 use crate::test_support::t0;
 use crate::tracks::tests::service;
@@ -656,4 +656,162 @@ async fn an_edition_keeps_all_bits_of_its_seed() {
     assert_eq!(edition.seed, u64::MAX - 4);
     let same = w.db.mix_edition(edition.id).await.unwrap();
     assert_eq!(same, Some(edition));
+}
+
+/// One listing of `nd`'s accounts at `minute` with these, complete or not.
+async fn listing(w: &World, observed: &[&str], missing: &[&str], complete: bool, minute: i64) {
+    let scan = AccountScan {
+        complete,
+        service_user: None,
+        observed: observed
+            .iter()
+            .map(|&id| ObservedAccount {
+                remote_id: id.into(),
+                username: id.into(),
+                enabled: true,
+                privileged: false,
+                locked_by_service: false,
+                libraries: None,
+            })
+            .collect(),
+        missing: missing
+            .iter()
+            .map(|&id| MissingAccount {
+                remote_id: id.into(),
+                missing_runs: 1,
+                gone: false,
+            })
+            .collect(),
+    };
+    assert!(
+        w.db.store_account_scan(w.nd, &scan, at(minute))
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn an_owner_counts_as_listed_only_by_a_listing_after_the_question() {
+    let w = mixes().await;
+    w.build("on_repeat", 2).await;
+    let target = w.claim(2).await.unwrap();
+    let listed_since = async |minute| w.db.owner_listed_since(&target, at(minute)).await.unwrap();
+
+    // The listing at t0 had r-1: it answers questions before t0, not at or
+    // after it.
+    assert_eq!(listed_since(-1).await, Some(true));
+    assert_eq!(listed_since(0).await, Some(false));
+    assert_eq!(listed_since(10).await, Some(false));
+
+    // A later complete listing with it answers a question before it.
+    listing(&w, &["r-1", "r-2"], &[], true, 20).await;
+    assert_eq!(listed_since(10).await, Some(true));
+    assert_eq!(listed_since(20).await, Some(false));
+
+    // An incomplete listing that has it shows it there under its ID too.
+    listing(&w, &["r-1"], &[], false, 30).await;
+    assert_eq!(listed_since(25).await, Some(true));
+    // One without it says nothing about it: still unclear, not gone.
+    listing(&w, &["r-2"], &[], false, 40).await;
+    assert_eq!(listed_since(35).await, Some(false));
+    assert!(w.db.is_listed(w.nd, "r-1").await.unwrap());
+
+    // A complete listing without it: not listed the last time, whenever
+    // asked.
+    listing(&w, &["r-2"], &["r-1"], true, 50).await;
+    for minute in [-1, 45, 60] {
+        assert_eq!(listed_since(minute).await, None, "{minute}");
+    }
+    // Back again, under the same ID.
+    listing(&w, &["r-1", "r-2"], &[], true, 70).await;
+    assert_eq!(listed_since(60).await, Some(true));
+}
+
+#[tokio::test]
+async fn an_owner_gone_or_never_known_is_not_listed() {
+    for change in [
+        "UPDATE remote_account SET missing_runs = 2, gone_since = '2026-11-01T00:00:00.000Z'
+             WHERE remote_id = 'r-1'",
+        "DELETE FROM remote_account WHERE remote_id = 'r-1'",
+    ] {
+        let w = mixes().await;
+        w.build("on_repeat", 2).await;
+        let target = w.claim(2).await.unwrap();
+        sqlx::query(change).execute(w.db.pool()).await.unwrap();
+        let listed = w.db.owner_listed_since(&target, at(-60)).await.unwrap();
+        assert_eq!(listed, None, "{change}");
+    }
+    // An account of the same ID on another service is not the owner's.
+    let w = mixes().await;
+    w.build("on_repeat", 2).await;
+    let mut target = w.claim(2).await.unwrap();
+    target.service_id = service(&w.db, "nd-2").await;
+    let listed = w.db.owner_listed_since(&target, at(-60)).await.unwrap();
+    assert_eq!(listed, None);
+}
+
+#[tokio::test]
+async fn a_listing_makes_due_only_what_waited_for_the_accounts() {
+    let w = mixes().await;
+    for family in FAMILIES {
+        w.build(family, 2).await;
+    }
+    let other = service(&w.db, "nd-2").await;
+    // A target's trouble, when it is to be checked (minutes; `None`: not
+    // at all, as once released) and its service.
+    let set = async |family: &str, trouble: Option<&str>, minute: Option<i64>, service: i64| {
+        sqlx::query(
+            "UPDATE mix_target SET trouble = ?, check_after = ?, service_instance_id = ?,
+                 busy_until = NULL
+             WHERE family = ?",
+        )
+        .bind(trouble)
+        .bind(minute.map(|m| ts(at(m))))
+        .bind(service)
+        .bind(family)
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    };
+    let due_at = async |family: &str| {
+        let (check_after,): (Option<String>,) =
+            sqlx::query_as("SELECT check_after FROM mix_target WHERE family = ?")
+                .bind(family)
+                .fetch_one(w.db.pool())
+                .await
+                .unwrap();
+        check_after.map(|c| parse_ts(&c).unwrap())
+    };
+
+    // Both questions about the accounts are answered by a listing.
+    set("on_repeat", Some(ACCOUNT_UNLISTED), Some(600), w.nd).await;
+    set("your_day", Some(ACCOUNT_UNCLEAR), Some(600), w.nd).await;
+    assert_eq!(w.db.accounts_listed(w.nd, at(60)).await.unwrap(), 2);
+    for family in FAMILIES {
+        assert_eq!(due_at(family).await, Some(at(60)), "{family}");
+    }
+    // Nothing left to make due: what is due already stays as it is.
+    assert_eq!(w.db.accounts_listed(w.nd, at(90)).await.unwrap(), 0);
+    assert_eq!(due_at("on_repeat").await, Some(at(60)));
+
+    // Other troubles, none, and other services wait on.
+    for (trouble, minute, service) in [
+        (Some(PAUSED), Some(600), w.nd),
+        (Some("unreachable"), Some(600), w.nd),
+        (None, Some(600), w.nd),
+        // Released: never to be checked again.
+        (Some(ACCOUNT_UNLISTED), None, w.nd),
+        (Some(ACCOUNT_UNLISTED), Some(600), other),
+    ] {
+        set("on_repeat", trouble, minute, service).await;
+        assert_eq!(
+            w.db.accounts_listed(w.nd, at(60)).await.unwrap(),
+            0,
+            "{trouble:?} on {service}"
+        );
+        assert_eq!(due_at("on_repeat").await, minute.map(at));
+    }
+    // That one waited only for a listing of its own service.
+    assert_eq!(w.db.accounts_listed(other, at(60)).await.unwrap(), 1);
+    assert_eq!(due_at("on_repeat").await, Some(at(60)));
 }
