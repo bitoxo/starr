@@ -1185,7 +1185,7 @@
         },
         "loginLocked": {
           "heading": "{{name}} takes no sign-ins right now",
-          "text": "There were too many in a short time. That says nothing about your password. Try again in a few minutes."
+          "text": "Too many sign-ins came in a short time. That says nothing about your password. Wait a few minutes, then try again."
         },
         "unreachable": {
           "heading": "{{name}} isn't answering",

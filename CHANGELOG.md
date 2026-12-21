@@ -2,6 +2,11 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## Unreleased
+
+### Fixed
+- Small polish on "Your listening" and notifications: long song, album and artist names under "Most played" wrap instead of being cut off; "Mark all read" (de: „Alle als gelesen markieren“) no longer runs out of the notification panel on narrow screens; a service that asks Starr to wait because of too many requests is named as such, and when Navidrome takes no sign-ins for a while during an import of plays, the member reads why and when to try again. No API change, no database migration.
+
 ## 0.13.0 — 2026-12-21 · Your listening, and mixes made from it
 
 Members with music get **Your listening**: a page that keeps their own listening history, live from Navidrome over the ListenBrainz protocol, from a Spotify "Extended streaming history" or from what Navidrome already recorded, and shows what it adds up to over the years. From it they can switch on **mixes**, private playlists in their own Navidrome account that Starr renews by itself ("On repeat", "Back then", "Your day"), each with its own cover. Everything is off until a member turns it on, and admins can't open other people's plays. Mixes don't need account writes to be live, and admins can pause their playlists per Navidrome. Also new: invitations that bring artists to follow, songs in search, "Select all" on artist pages, a welcome for new members and a guided "Add service". After updating, a new background job reads Navidrome's track list twice a day while somebody has plays stored. Eleven additive database migrations.

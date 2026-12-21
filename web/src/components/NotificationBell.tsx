@@ -179,7 +179,7 @@ function AdminBellList({ onNavigate }: { onNavigate: () => void }) {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-3">
         <h2 className="type-display text-lg font-bold text-text">{t('notifications.title')}</h2>
         <Button variant="ghost" size="sm" {...markAllProps(unread, markRead)}>
           <CheckCheckIcon aria-hidden />
@@ -435,7 +435,8 @@ function markAllProps(unread: number, markRead: ReturnType<typeof useMarkRead>) 
   const off = unread === 0 || markRead.isPending
   return {
     'aria-disabled': off || undefined,
-    className: 'aria-disabled:cursor-default aria-disabled:opacity-50',
+    // Right-aligned even where a narrow header wraps it below the heading.
+    className: 'ml-auto aria-disabled:cursor-default aria-disabled:opacity-50',
     onClick: () => {
       if (!off) markRead.mutate(undefined)
     },
@@ -476,7 +477,7 @@ function MemberBellList({ onNavigate }: { onNavigate: () => void }) {
 
   return (
     <div ref={list} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-3">
         <h2 ref={heading} className="type-display text-lg font-bold text-text outline-none">
           {t('notifications.title')}
         </h2>
