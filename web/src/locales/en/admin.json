@@ -208,7 +208,7 @@
     "errors": {
       "credentials_invalid": "The service rejected the API key.",
       "transient": "Starr could not reach the service. Check the URL and that it is running.",
-      "throttled": "The service asked Starr to slow down. The next check will try again.",
+      "throttled": "The service got too many requests and asked Starr to wait.",
       "not_found": "Nothing answered at this URL. Check the URL base.",
       "rejected": "The service refused the request.",
       "version_unsupported": "This version is older than Starr supports. Starr stays read-only.",
@@ -336,7 +336,7 @@
         "nextCatalog": "Next, add {{name}} as a catalog of {{categories}}, so members can find titles with it.",
         "setUp": "Set up {{category}}",
         "putOff": "{{name}} is saved, but not checked yet",
-        "putOffReason": "The service asked Starr to slow down.",
+        "putOffReason": "The service got too many requests and asked Starr to wait.",
         "putOffText": "Wait about half a minute, then check again. Until then Starr can't say whether the details are right. If you close this window, check {{name}} again under Services.",
         "checkAgain": "Check again"
       },
@@ -1036,7 +1036,7 @@
       "failedLine": "{{username}} in {{service}}",
       "code": {
         "transient": "The server did not answer; Starr tries again with the next run.",
-        "throttled": "The server asked Starr to slow down; Starr tries again later.",
+        "throttled": "The server got too many requests and asked Starr to wait; Starr tries again with the next run.",
         "credentials_invalid": "The server refused Starr's API key. Check it under Services.",
         "rejected": "The server refused the change.",
         "not_found": "The account no longer exists in the server.",

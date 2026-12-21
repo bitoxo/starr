@@ -208,7 +208,7 @@
     "errors": {
       "credentials_invalid": "Der Dienst hat den API-Schlüssel abgelehnt.",
       "transient": "Starr konnte den Dienst nicht erreichen. Prüfe die URL und ob er läuft.",
-      "throttled": "Der Dienst hat Starr gebeten, langsamer zu machen. Die nächste Prüfung versucht es noch einmal.",
+      "throttled": "Der Dienst hat zu viele Anfragen bekommen und Starr gebeten zu warten.",
       "not_found": "Unter dieser URL hat nichts geantwortet. Prüfe die URL-Basis.",
       "rejected": "Der Dienst hat die Anfrage verweigert.",
       "version_unsupported": "Diese Version ist älter, als Starr unterstützt. Starr greift nur lesend zu.",
@@ -336,7 +336,7 @@
         "nextCatalog": "Füge {{name}} als Nächstes als Katalog für {{categories}} hinzu, damit Mitglieder darüber Titel finden.",
         "setUp": "{{category}} einrichten",
         "putOff": "{{name}} ist gespeichert, aber noch nicht geprüft",
-        "putOffReason": "Der Dienst hat Starr gebeten, langsamer zu machen.",
+        "putOffReason": "Der Dienst hat zu viele Anfragen bekommen und Starr gebeten zu warten.",
         "putOffText": "Warte etwa eine halbe Minute und prüfe dann noch einmal. Bis dahin ist offen, ob die Angaben stimmen. Wenn du das Fenster schließt, prüfe {{name}} später unter Dienste.",
         "checkAgain": "Noch einmal prüfen"
       },
@@ -1036,7 +1036,7 @@
       "failedLine": "{{username}} in {{service}}",
       "code": {
         "transient": "Der Server hat nicht geantwortet; Starr versucht es beim nächsten Lauf noch einmal.",
-        "throttled": "Der Server hat Starr gebeten, langsamer zu machen; Starr versucht es später noch einmal.",
+        "throttled": "Der Server hat zu viele Anfragen bekommen und Starr gebeten zu warten; Starr versucht es beim nächsten Lauf noch einmal.",
         "credentials_invalid": "Der Server hat den API-Schlüssel von Starr verweigert. Prüfe ihn unter Dienste.",
         "rejected": "Der Server hat die Änderung verweigert.",
         "not_found": "Das Konto gibt es auf dem Server nicht mehr.",

@@ -33,7 +33,7 @@ export function MostPlayed({
         <h2 id="listening-top" className="type-display text-2xl font-bold text-text">
           {t('listening.figures.top.title')}
         </h2>
-        <p className="line-clamp-3 text-base text-pretty break-words text-text-2">
+        <p className="text-base text-pretty break-words text-text-2">
           {first.artist === undefined
             ? t('listening.figures.top.leadsArtist', { ...leads, artist: first.name })
             : t('listening.figures.top.leadsTitle', {
@@ -69,18 +69,12 @@ export function MostPlayed({
         {shown.entries.map((entry, index) => (
           <li key={index} className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-4">
-              <p
-                title={entry.artist === undefined ? entry.name : `${entry.name}, ${entry.artist}`}
-                className="flex min-w-0 flex-wrap gap-x-1.5 text-base text-text-2"
-              >
-                <span className="line-clamp-2 font-semibold break-words text-text">
-                  {entry.name}
-                </span>{' '}
-                {entry.artist !== undefined && (
-                  <span className="max-w-full truncate">{entry.artist}</span>
-                )}
+              {/* Long names wrap instead of being cut off. */}
+              <p className="flex min-w-0 flex-wrap gap-x-1.5 text-base break-words text-text-2">
+                <span className="max-w-full font-semibold text-text">{entry.name}</span>{' '}
+                {entry.artist !== undefined && <span className="max-w-full">{entry.artist}</span>}
               </p>
-              <p className="type-data text-base text-text">
+              <p className="type-data shrink-0 text-base text-text">
                 <span aria-hidden>{formatNumber(entry.plays)}</span>
                 <span className="sr-only">{playsText(entry.plays)}</span>
               </p>
