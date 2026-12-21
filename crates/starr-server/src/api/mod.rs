@@ -29,6 +29,7 @@ mod music;
 mod my_listening;
 mod my_mixes;
 mod my_play_export;
+pub(crate) use my_play_export::RunningExports;
 mod my_play_import;
 pub(crate) use my_play_import::PlayImports;
 mod my_play_servers;
