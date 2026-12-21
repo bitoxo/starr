@@ -19,7 +19,7 @@
 #    two tracks of the Navidrome, one matched to the play,
 #    the member's mixes turned on, one of them built and its playlist noted,
 #    a request to Spotify with its reminder (a notification kind and an email
-#    choice older releases do not know),
+#    choice releases before 0.13.0 do not know),
 #    adult scene requests (one waiting, one approved with its
 #    acquisition) and a podcast keyed by its iTunes id and feed hash with the
 #    member's available request for it (neutral placeholders only).
@@ -28,8 +28,9 @@
 #    /api/v1/auth/me, the category list with the music source and the
 #    adult source (and the podcasts source among the categories), members, invitations and the member's profile keeping
 #    what the previous release knows while podcasts are on and granted and
-#    audiobooks preset, and the request lists with the adult scene requests
-#    and the podcast request present.
+#    audiobooks preset, the request lists with the adult scene requests
+#    and the podcast request present, and the member's notifications and
+#    email choices keeping `request_available` beside the Spotify reminder.
 #    Non-fatal: a few list endpoints, printed as a summary.
 #
 # Environment:
@@ -465,8 +466,8 @@ cur.execute(
     (member_id, navidrome, cur.lastrowid, cur.lastrowid, at),
 )
 # The member waits for Spotify and was reminded: a notification kind and an
-# email choice older releases do not know, beside ones they do. The reminder's
-# email is still to be sent.
+# email choice releases before 0.13.0 do not know, beside ones every release
+# knows. The reminder's email is still to be sent.
 cur.execute(
     "INSERT INTO spotify_request (member_id, requested_at, reminded_for) VALUES (?, ?, ?)",
     (member_id, at, at),
@@ -553,9 +554,9 @@ adult_source=$(jq -r '.[] | select(.category == "adult") | .source.adapterType' 
 [ "$adult_source" = whisparr ] || fail "GET /categories: adult source missing: $(head -c 500 "$work/body")"
 echo "ok   GET /categories (adult source whisparr)"
 
-# Lists with a category the previous release does not know (podcasts on and
+# Lists with categories an older release may not know (podcasts on and
 # granted to the member, audiobooks preset in the invitation): the previous
-# release leaves those entries out and must keep everything it knows.
+# release must keep everything it knows, whatever it does with the others.
 status=$(req GET /members "$work/admin-old.jar")
 expect 200 "$status" "admin GET /members with podcast entitlements"
 movies=$(jq -r --arg u "$member_user" \
@@ -575,8 +576,8 @@ mode=$(jq -r '.entitlements[] | select(.category == "movies") | .requestMode' "$
 echo "ok   GET /me (movies auto, podcasts granted)"
 
 # The request lists with adult scene requests and a podcast request present:
-# the previous release leaves them out (it has no media kind for scenes or
-# podcasts) and must not fail the whole list.
+# an older release without a media kind for scenes or podcasts leaves them
+# out; either way the whole list must not fail.
 for who_path in admin:/admin/requests admin:/admin/approvals admin:/admin/acquisitions \
   member:/requests; do
   who=${who_path%%:*} path=${who_path#*:}
@@ -585,17 +586,24 @@ for who_path in admin:/admin/requests admin:/admin/approvals admin:/admin/acquis
   echo "ok   GET $path ($who, adult scene and podcast requests present)"
 done
 
-# A notification kind and an email choice the previous release does not know:
-# it leaves them out and shows the others.
+# Notifications and email choices with a kind beside `request_available`: the
+# previous release must answer and keep the kind it knows, whether or not it
+# knows the other one. These checks compare against the previous release:
+# revisit them at each release, and assert only what every release since the
+# seeded data was introduced keeps, never the absence of something newer. A
+# new notification kind belongs in the seed above, so the release after it is
+# checked against a previous release that does not know it.
 status=$(req GET /notifications "$work/member-old.jar")
 expect 200 "$status" "member GET /notifications with a reminder about Spotify"
-kinds=$(jq -c '[.items[].kind]' "$work/body")
-[ "$kinds" = '["request_available"]' ] || fail "GET /notifications: unexpected kinds $kinds"
+kinds=$(jq -c '[.items[]?.kind]' "$work/body" 2>/dev/null || echo '?')
+jq -e 'any(.items[]?; .kind == "request_available")' "$work/body" >/dev/null 2>&1 ||
+  fail "GET /notifications: request_available missing from kinds $kinds"
 status=$(req GET /me/notification-preferences "$work/member-old.jar")
-expect 200 "$status" "member GET /me/notification-preferences with an unknown kind"
-email=$(jq -c '.email' "$work/body")
-[ "$email" = '["request_available"]' ] || fail "GET /me/notification-preferences: unexpected email $email"
-echo "ok   GET /notifications and /me/notification-preferences (a reminder about Spotify present)"
+expect 200 "$status" "member GET /me/notification-preferences with a reminder about Spotify"
+email=$(jq -c '.email' "$work/body" 2>/dev/null || echo '?')
+jq -e 'any(.email[]?; . == "request_available")' "$work/body" >/dev/null 2>&1 ||
+  fail "GET /me/notification-preferences: request_available missing from email $email"
+echo "ok   GET /notifications and /me/notification-preferences (kinds $kinds, email $email)"
 
 # --- 4. non-fatal checks ----------------------------------------------------
 
