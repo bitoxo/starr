@@ -112,6 +112,8 @@ pub struct AppState {
     pub(crate) play_limits: Arc<listenbrainz::PlayLimits>,
     /// How often members had Starr log in to their music server lately.
     pub(crate) play_login_limits: Arc<api::PlayLoginLimits>,
+    /// Members whose export of plays is being sent: one at a time each.
+    pub(crate) play_exports: Arc<api::RunningExports>,
     /// Receives members' uploads of past plays; `None` answers
     /// `503 plays.import_unavailable`.
     pub(crate) play_imports: Option<Arc<api::PlayImports>>,
@@ -141,6 +143,7 @@ impl AppState {
             chart_kinds: Arc::default(),
             play_limits: Arc::default(),
             play_login_limits: Arc::default(),
+            play_exports: Arc::default(),
             play_imports: None,
         }
     }

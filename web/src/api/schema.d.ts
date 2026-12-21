@@ -1644,6 +1644,8 @@ export interface paths {
      *     it was skipped, where known. The file is sent while it is read; if that
      *     fails half way, the connection breaks off and the JSON is incomplete
      *     (behind a proxy that speaks HTTP/1.0 to Starr only the latter shows).
+     *     A member has one export at a time; another one starts once the file
+     *     before is complete or its download was given up.
      */
     get: operations['export_my_plays']
     put?: never
@@ -12655,6 +12657,15 @@ export interface operations {
       }
       /** @description `auth.forbidden` (admin session) */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.export_running` (an export of this member's plays is still being sent; `Retry-After` in seconds) */
+      429: {
         headers: {
           [name: string]: unknown
         }
