@@ -140,3 +140,11 @@ jobs:
         run: |
           changed=$(git diff --name-only --diff-filter=MDR origin/${{ github.base_ref }}...HEAD -- crates/starr-db/migrations/ || true)
           if [ -n "$changed" ]; then echo "Modified existing migrations:"; echo "$changed"; exit 1; fi
+
+  # Changelog fragments (changelog.d/README.md) have a valid name and format.
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/changelog.py check
+      - run: scripts/changelog_test.py
