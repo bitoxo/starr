@@ -310,13 +310,15 @@ impl JobKind {
                 backoff: Duration::from_mins(1),
                 schedule: Some(Duration::from_mins(5)),
             },
-            // One small transaction; a retry only happens for Starr-side
-            // trouble.
+            // Within a minute of a week after the request: a run waits one
+            // interval after the last, which may have reminded someone else.
+            // Enqueued only while a reminder is due. One small transaction;
+            // a retry only happens for Starr-side trouble.
             Self::ListeningRemind => JobSpec {
                 timeout: Duration::from_mins(1),
                 max_attempts: 3,
                 backoff: Duration::from_mins(1),
-                schedule: Some(Duration::from_hours(1)),
+                schedule: Some(Duration::from_mins(1)),
             },
             // Hourly for the songs heard since; the tracks themselves are
             // listed twice a day, which takes a large library minutes.
