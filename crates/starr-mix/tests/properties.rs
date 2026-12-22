@@ -119,12 +119,44 @@ impl Case {
             assert!(gap >= self.possible_gap(mix), "{gap} apart");
         }
 
+        // In "Already here, never heard" every song is unheard: there,
+        // artists the member never played are the unfamiliar ones.
         let unfamiliar = |reason| {
-            matches!(
-                reason,
-                Reason::ArtistPlayedAt { .. } | Reason::ArtistPlayed { .. }
-            )
+            if family == Family::NeverHeard {
+                matches!(
+                    reason,
+                    Reason::GuestPlayed { .. } | Reason::GenrePlayed { .. }
+                )
+            } else {
+                matches!(
+                    reason,
+                    Reason::ArtistPlayedAt { .. } | Reason::ArtistPlayed { .. }
+                )
+            }
         };
+        if family == Family::NeverHeard {
+            let song = |track: i64| {
+                let (_, song) = self
+                    .world
+                    .tracks
+                    .iter()
+                    .find(|(id, _)| *id == track)
+                    .unwrap();
+                (song.artist.to_lowercase(), song.title.to_lowercase())
+            };
+            let heard: HashSet<(String, String)> = self
+                .world
+                .plays
+                .iter()
+                .filter(|play| play.at <= now)
+                .map(|play| song(play.track))
+                .collect();
+            assert!(
+                tracks(mix)
+                    .into_iter()
+                    .all(|track| !heard.contains(&song(track)))
+            );
+        }
         let others = mix.tracks.iter().filter(|pick| unfamiliar(pick.reason));
         assert!(others.count() * 2 <= length);
         assert!(!unfamiliar(mix.tracks[0].reason) && !unfamiliar(mix.tracks[length - 1].reason));
@@ -221,6 +253,25 @@ impl Case {
                     assert_eq!(own.count(), 0);
                     (plays, by_artist.count())
                 }
+                Reason::GuestPlayed { plays } => {
+                    // One of its guests was played so often.
+                    assert_eq!(own.count(), 0);
+                    let guests = &self.artists[&pick.track][1..];
+                    let of = |guest: i64| {
+                        self.world
+                            .plays
+                            .iter()
+                            .filter(|play| {
+                                play.at <= now && self.artists[&play.track].contains(&guest)
+                            })
+                            .count()
+                    };
+                    let counts: Vec<usize> = guests.iter().map(|g| of(*g)).collect();
+                    assert!(counts.contains(&(plays as usize)), "{counts:?}");
+                    (plays, plays as usize)
+                }
+                // These worlds have no genres.
+                Reason::GenrePlayed { .. } => panic!("{:?}", pick.reason),
             };
             assert_eq!(told as usize, counted, "{:?}", pick.reason);
         }
@@ -238,6 +289,7 @@ fn every_mix_keeps_to_the_rules() {
             (Family::OnRepeat, 7 * DAY),
             (Family::BackThen, 7 * DAY),
             (Family::YourDay, 6 * HOUR),
+            (Family::NeverHeard, 7 * DAY),
         ] {
             let mut editions: Vec<Edition> = Vec::new();
             for n in 0..8_u32 {
@@ -261,8 +313,13 @@ fn every_mix_keeps_to_the_rules() {
         }
     }
     // The rules were put to the test.
-    for family in [Family::OnRepeat, Family::BackThen, Family::YourDay] {
-        assert!(built[&family] > 120, "{built:?}");
+    for family in [
+        Family::OnRepeat,
+        Family::BackThen,
+        Family::YourDay,
+        Family::NeverHeard,
+    ] {
+        assert!(built.get(&family).copied().unwrap_or(0) > 120, "{built:?}");
     }
 }
 

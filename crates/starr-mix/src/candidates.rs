@@ -5,13 +5,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use chrono::{NaiveDate, TimeDelta};
 
-use crate::corners;
 use crate::history::{DayPart, Heard, History};
 use crate::library::Library;
 use crate::pipeline::{Edition, Editions};
 use crate::recipe::{MAX_TRACKS, Source};
 use crate::seed::scramble;
 use crate::title::{About, Period, Reason};
+use crate::{corners, never_heard};
 
 /// On repeat looks at the latest plays, first at so few ...
 ///
@@ -55,7 +55,8 @@ pub(crate) struct Candidate {
     pub(crate) song: u32,
     /// More than 0. Comparable only among those of the same `familiar`.
     pub(crate) score: f64,
-    /// The member played the song itself for what the mix is about.
+    /// The member played the song itself for what the mix is about; for
+    /// "Already here, never heard", they know its leading artist.
     pub(crate) familiar: bool,
     /// Familiar, but not among the songs the member plays most: for the
     /// families with quotas ([`crate::recipe::Recipe::quotas`]).
@@ -83,6 +84,7 @@ pub(crate) fn offers(
         Source::PastPeriods => past_periods(history.library, plays, local.date(), editions.all()),
         Source::TimeOfDay => vec![time_of_day(history.library, plays, now, DayPart::of(local))],
         Source::Corner(slot) => corners::offer(history, slot, editions, now),
+        Source::NeverHeard => never_heard::offer(history, now),
     }
 }
 

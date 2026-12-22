@@ -1,7 +1,8 @@
 //! The covers of mixes: one short word on one calm colour, like a departure
 //! board; for "Your mixes" record spines in the mix's own colours above the
-//! number of the mix. Music apps show covers small, with the mix's title
-//! beside them, so a cover has to be told from its neighbours at 48 px and
+//! number of the mix; for "Already here, never heard" a record coming out
+//! below the word, the whole cover being its sleeve. Music apps show covers
+//! small, with the mix's title beside them, so a cover has to be told from its neighbours at 48 px and
 //! says nothing the title says better.
 //!
 //! [`draw`] is plain computing (no IO, no system fonts) and takes a few
@@ -107,6 +108,9 @@ fn svg(about: &About, language: Language, seed: u64) -> Result<String, MixCoverE
             .collect();
         return Ok(shelf(&spines, ground, &word, seed));
     }
+    if let About::NeverHeard { .. } = about {
+        return Ok(sleeve(ground, &word, seed));
+    }
     let ink = ground.ink();
     let size = type_size(&word);
     let middle = SIDE / 2;
@@ -177,6 +181,52 @@ fn shelf(spines: &[Colour], ground: Colour, word: &str, seed: u64) -> String {
     )
 }
 
+/// Where the record comes out of the bottom of the sleeve. The sleeve is the
+/// whole cover, so it needs no edge of its own: a line would blur at 48 px.
+const RECORD_TOP: u32 = 640;
+
+/// The word above a record that comes out of its sleeve, a little further
+/// or less with every edition. The record is nearly as dark as the ink, its
+/// label in Starr's own light.
+fn sleeve(ground: Colour, word: &str, seed: u64) -> String {
+    let size = type_size(word);
+    let middle = SIDE / 2;
+    // The word in the middle of the calm part above the record.
+    let baseline = u32::midpoint(RECORD_TOP, size * CAPITALS / 1000);
+    let out = u32::try_from(spread(seed, 0) % 60).unwrap_or(0);
+    let radius = 460;
+    let centre = RECORD_TOP - out + radius;
+    let ink = ground.ink().hex();
+    let paper = PAPER.hex();
+    let mut grooves = String::new();
+    for r in [400, 340, 280] {
+        // Writing to a `String` cannot fail.
+        let _ = writeln!(
+            grooves,
+            r#"<circle cx="{middle}" cy="{centre}" r="{r}" fill="none" stroke="{paper}" stroke-opacity="0.12" stroke-width="4"/>"#
+        );
+    }
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{SIDE}" height="{SIDE}">
+<rect width="{SIDE}" height="{SIDE}" fill="{ground}"/>
+<text x="{middle}" y="{baseline}" text-anchor="middle" font-size="{size}" fill="{ink}">{word}</text>
+<circle cx="{middle}" cy="{centre}" r="{radius}" fill="{record}"/>
+{grooves}<circle cx="{middle}" cy="{centre}" r="170" fill="{label}"/>
+</svg>"#,
+        ground = ground.hex(),
+        record = RECORD.hex(),
+        label = LABEL.hex(),
+    )
+}
+
+/// The record, and its label: Starr's polaris.
+const RECORD: Colour = Colour(0x24, 0x1F, 0x1A);
+const LABEL: Colour = Colour(0xF3, 0xC4, 0x6B);
+
+/// The sleeve of "Already here, never heard": fresh mint, a colour no
+/// other cover has.
+const SLEEVE: Colour = Colour(0x6C, 0xEA, 0xC0);
+
 /// A number that depends on both, evenly spread: one round of `SplitMix64`.
 fn spread(seed: u64, value: u64) -> u64 {
     let mut z = seed
@@ -210,6 +260,11 @@ fn word(about: &About, language: Language) -> Result<String, MixCoverError> {
         About::YourDay { weekday, .. } => day(*weekday, language).to_owned(),
         // Its number: it stays with the corner, as its colours do.
         About::YourMix { slot, .. } => slot.to_string(),
+        About::NeverHeard { .. } => match language {
+            Language::English => "NEW",
+            Language::German => "NEU",
+        }
+        .to_owned(),
     })
 }
 
@@ -295,6 +350,7 @@ fn ground(about: &About) -> Result<Colour, MixCoverError> {
             PartOfDay::Night => Colour(0x25, 0x40, 0x7A),
         }),
         About::YourMix { slot, .. } => Ok(palette(*slot)[BAND]),
+        About::NeverHeard { .. } => Ok(SLEEVE),
     }
 }
 

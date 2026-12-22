@@ -152,7 +152,7 @@ impl World {
     }
 }
 
-/// The kinds of mix that have one each.
+/// Kinds of mix that have one each, those of the first mixes.
 const ONE_EACH: [Family; 3] = [Family::OnRepeat, Family::BackThen, Family::YourDay];
 
 async fn memory() -> Database {
@@ -292,6 +292,31 @@ async fn a_corner_let_go_stays_gone() {
     for family in rest {
         assert_eq!(w.editions(family).await, 0, "{family:?}");
     }
+}
+
+/// A member who played every song there is gets no "Already here, never
+/// heard", and reads why.
+#[tokio::test]
+async fn never_heard_says_when_every_song_was_heard() {
+    let w = heard(memory().await, 40).await;
+    w.on_with(FRIDAY, &[Family::NeverHeard]).await;
+    w.build_at(FRIDAY).await;
+    let views = w.db.mix_views(w.mia).await.unwrap();
+    let view = views
+        .iter()
+        .find(|view| view.family == "never_heard")
+        .unwrap();
+    let why: mixes::Shortage = serde_json::from_str(view.shortage.as_ref().unwrap()).unwrap();
+    assert!(
+        matches!(
+            why,
+            mixes::Shortage::Tracks {
+                found: 0,
+                needed: 20
+            }
+        ),
+        "{why:?}"
+    );
 }
 
 #[tokio::test]

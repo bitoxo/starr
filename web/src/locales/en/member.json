@@ -1330,6 +1330,10 @@
           "letGo": "You changed “{{title}}”, so it's yours and Starr leaves it alone.",
           "deleted": "You deleted “{{title}}”, so Starr doesn't make it any more.",
           "again": "Make a new one"
+        },
+        "neverHeard": {
+          "name": "Already here, never heard",
+          "text": "Songs in your library you have never played, by artists you like and others close to them. Another selection every Monday."
         }
       },
       "state": {

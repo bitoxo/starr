@@ -60,6 +60,8 @@ pub enum MixFamily {
     /// Up to five, one for each corner of their taste, new every day. Each
     /// has its own `slot`; they are turned on and off together.
     YourMixes,
+    /// Songs in the library they never played, another selection every week.
+    NeverHeard,
 }
 
 impl From<Family> for MixFamily {
@@ -69,6 +71,7 @@ impl From<Family> for MixFamily {
             Family::BackThen => Self::BackThen,
             Family::YourDay => Self::YourDay,
             Family::YourMix(_) => Self::YourMixes,
+            Family::NeverHeard => Self::NeverHeard,
         }
     }
 }
@@ -87,7 +90,7 @@ impl MixFamily {
 fn slot_of(family: Family) -> Option<u8> {
     match family {
         Family::YourMix(slot) => Some(slot.number()),
-        Family::OnRepeat | Family::BackThen | Family::YourDay => None,
+        Family::OnRepeat | Family::BackThen | Family::YourDay | Family::NeverHeard => None,
     }
 }
 

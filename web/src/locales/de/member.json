@@ -1330,6 +1330,10 @@
           "letGo": "Du hast „{{title}}“ geändert. Die Playlist gehört jetzt dir, und Starr lässt sie in Ruhe.",
           "deleted": "Du hast „{{title}}“ gelöscht, deshalb macht Starr ihn nicht mehr.",
           "again": "Neu machen lassen"
+        },
+        "neverHeard": {
+          "name": "Schon da, nie gehört",
+          "text": "Songs aus deiner Bibliothek, die du noch nie gehört hast, von Künstlern, die du magst, und anderen, die ihnen nahe sind. Jeden Montag eine neue Auswahl."
         }
       },
       "state": {

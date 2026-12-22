@@ -19,6 +19,8 @@ pub struct Library {
     names: Vec<(Written, String)>,
     /// How many genres the songs have between them.
     genres: usize,
+    /// How many albums.
+    albums: usize,
 }
 
 /// Where an artist's written name comes from, the best last.
@@ -41,6 +43,9 @@ pub(crate) struct OwnedSong {
     pub(crate) fits: bool,
     /// Its genres by number, as any copy is tagged; often none.
     pub(crate) genres: Vec<u32>,
+    /// The album of its first copy by number, with its leading artist: a
+    /// sampler of many artists is one album for each. `None` without one.
+    pub(crate) album: Option<u32>,
 }
 
 /// Names no track: what a household owns stays out of logs.
@@ -65,6 +70,7 @@ impl Library {
             HashMap::with_capacity(tracks.len());
         let mut numbers: HashMap<String, u32> = HashMap::new();
         let mut names: Vec<(Written, String)> = Vec::new();
+        let mut albums: HashMap<String, u32> = HashMap::new();
         for (track, song) in tracks {
             let identity = SongIdentity::of(song);
             let fits = song
@@ -83,11 +89,22 @@ impl Library {
             by_track.insert(track, index);
             if index == next {
                 same_name.push((index, identity.clone()));
+                let album = song
+                    .album
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|a| !a.is_empty());
+                let album = album.zip(identity.artists.first()).map(|(album, leading)| {
+                    let next = number(albums.len());
+                    let key = format!("{leading}\n{}", album.to_lowercase());
+                    *albums.entry(key).or_insert(next)
+                });
                 songs.push(OwnedSong {
                     track,
                     artists: Vec::new(),
                     fits,
                     genres: Vec::new(),
+                    album,
                 });
             }
             let owned = &mut songs[index as usize];
@@ -126,6 +143,7 @@ impl Library {
             by_track,
             names,
             genres: 0,
+            albums: albums.len(),
         }
     }
 
@@ -181,6 +199,10 @@ impl Library {
 
     pub(crate) fn genre_count(&self) -> usize {
         self.genres
+    }
+
+    pub(crate) fn album_count(&self) -> usize {
+        self.albums
     }
 
     /// An artist's name as the household's tracks write it.

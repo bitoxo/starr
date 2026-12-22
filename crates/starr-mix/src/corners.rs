@@ -65,6 +65,21 @@ const HALF_LIFE_SECONDS: f64 = 365.0 * 86_400.0;
 /// others are loved; the rest the member played are neglected.
 const LOVED_ABOVE: f64 = 0.7;
 
+/// The weight from which one of `weights` is among the loved ones: those
+/// above [`LOVED_ABOVE`] of the others. Infinite if there are none.
+pub(crate) fn loved_from(mut weights: Vec<f64>) -> f64 {
+    weights.sort_by(f64::total_cmp);
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )] // a share of a count
+    weights
+        .get((weights.len() as f64 * LOVED_ABOVE) as usize)
+        .copied()
+        .unwrap_or(f64::INFINITY)
+}
+
 /// A corner is named after so many of its artists ...
 const NAMED: usize = 2;
 
@@ -80,8 +95,9 @@ pub(crate) struct Taste {
     corners: Vec<Corner>,
     /// The corner of each artist, by number.
     corner_of: Vec<Option<usize>>,
-    songs: Vec<Tally>,
-    artists: Vec<Tally>,
+    pub(crate) songs: Vec<Tally>,
+    /// Every credited artist's, guests too.
+    pub(crate) artists: Vec<Tally>,
     /// The weight from which on a song is loved.
     loved_from: f64,
 }
@@ -95,10 +111,10 @@ struct Corner {
 }
 
 #[derive(Clone, Copy, Default)]
-struct Tally {
-    plays: u32,
+pub(crate) struct Tally {
+    pub(crate) plays: u32,
     /// Plays, the older the less.
-    weight: f64,
+    pub(crate) weight: f64,
     /// The latest play, Unix seconds.
     last: i64,
 }
@@ -359,21 +375,13 @@ fn taste(library: &Library, plays: &[Heard], now: i64) -> Taste {
         }
     }
 
-    let mut often: Vec<f64> = songs
-        .iter()
-        .filter(|tally| tally.plays >= 2)
-        .map(|tally| tally.weight)
-        .collect();
-    often.sort_by(f64::total_cmp);
-    #[allow(
-        clippy::cast_precision_loss,
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss
-    )] // a share of a count
-    let loved_from = often
-        .get((often.len() as f64 * LOVED_ABOVE) as usize)
-        .copied()
-        .unwrap_or(f64::INFINITY);
+    let loved_from = loved_from(
+        songs
+            .iter()
+            .filter(|tally| tally.plays >= 2)
+            .map(|tally| tally.weight)
+            .collect(),
+    );
     Taste {
         corners,
         corner_of,

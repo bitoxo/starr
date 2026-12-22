@@ -277,4 +277,28 @@ describe('Mixes', () => {
       expect(screen.getAllByText(/putting the first one together/)).toHaveLength(4),
     )
   })
+
+  it('shows "Already here, never heard" as a mix of its own, with its cover and switch', async () => {
+    const never = mix('neverHeard', {
+      state: 'inApp',
+      title: 'Already here, never heard',
+      tracks: 30,
+      builtAt: '2026-12-21T00:10:00Z',
+      coverVersion: '7-en',
+    })
+    state = { ...mixes(), mixes: [...mixes().mixes, never] }
+    await show()
+    const own = row('Already here, never heard')
+    expect(own.textContent).toContain('never played')
+    expect(own.querySelector('img')?.getAttribute('src')).toBe(
+      '/api/v1/me/mixes/neverHeard/cover?v=7-en',
+    )
+    fireEvent.click(screen.getByRole('switch', { name: 'Already here, never heard' }))
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/me/mixes/{family}', {
+        params: { path: { family: 'neverHeard' } },
+        body: { enabled: false },
+      }),
+    )
+  })
 })

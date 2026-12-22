@@ -822,6 +822,7 @@ mod tests {
         assert_eq!(
             families,
             [
+                "never_heard",
                 "on_repeat",
                 "your_mix_1",
                 "your_mix_2",
@@ -830,6 +831,44 @@ mod tests {
                 "your_mix_5"
             ]
         );
+        assert_eq!(db.mix_families(6).await.unwrap(), ["on_repeat"]);
+        assert_eq!(db.members_with_due_mixes(Utc::now()).await.unwrap(), [5]);
+    }
+
+    /// Members with mixes on get "Already here, never heard" as well, built
+    /// at once; members with mixes off get it when they turn mixes on again.
+    #[tokio::test]
+    async fn members_with_mixes_on_get_never_heard() {
+        const NEVER_HEARD: i64 = 20_261_222_220_635;
+        let dir = TempDir::new();
+        let before = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version < NEVER_HEARD)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &before)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO member (id, username, email, display_name, created_at)
+             VALUES (5, 'mia', 'mia@example.org', 'Mia', 't'),
+                    (6, 'noa', 'noa@example.org', 'Noa', 't');
+             INSERT INTO mix_setting (member_id, time_zone, since, build_after)
+             VALUES (5, 'UTC', '2026-12-20T10:00:00.000Z', '2099-01-01T00:00:00.000Z');
+             INSERT INTO mix (member_id, family, enabled)
+             VALUES (5, 'on_repeat', 1), (6, 'on_repeat', 1);",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        db.pool().close().await;
+
+        let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
+        let mut families = db.mix_families(5).await.unwrap();
+        families.sort();
+        assert_eq!(families, ["never_heard", "on_repeat"]);
         assert_eq!(db.mix_families(6).await.unwrap(), ["on_repeat"]);
         assert_eq!(db.members_with_due_mixes(Utc::now()).await.unwrap(), [5]);
     }
