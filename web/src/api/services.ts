@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { aboutService } from './categories'
 import { api } from './client'
 import { unwrap } from './errors'
 import type { components } from './schema'
@@ -23,10 +24,20 @@ function checkingChange(service: Service): boolean {
 
 /** All service instances. Polls while an instance waits for its first check or a change waits for its check. */
 export function useServices() {
+  const client = useQueryClient()
   return useQuery({
     queryKey: SERVICES,
     queryFn: async () => {
+      const before = client.getQueryData<Service[]>(SERVICES)
       const data = await unwrap(api.GET('/api/v1/services'))
+      // A new address or key counts once its check passed: what was read through the old one is
+      // outdated now, not when the change was saved.
+      for (const service of data) {
+        const waited = before?.find((b) => b.id === service.id)?.candidate
+        if (waited && waited.error == null && service.candidate == null) {
+          void client.invalidateQueries(aboutService(service.id))
+        }
+      }
       return data
     },
     refetchInterval: (query) =>
@@ -70,6 +81,10 @@ export function useUpdateService() {
       )
       return data
     },
+    // The variables may hold a new key or password: gone with the form, as when adding a service.
+    gcTime: 0,
+    // A new address or key is checked first: `useServices` marks what was read through the old one
+    // outdated once the check passed.
     onSuccess: () => client.invalidateQueries({ queryKey: SERVICES }),
   })
 }
@@ -87,6 +102,7 @@ export function useDeleteService() {
     onSuccess: (_, id) => {
       // The next service may get the same id: nothing read of this one may show up there.
       client.removeQueries({ queryKey: [...SERVICES, id], type: 'inactive' })
+      client.removeQueries({ ...aboutService(id), type: 'inactive' })
       return client.invalidateQueries({ queryKey: SERVICES })
     },
   })
