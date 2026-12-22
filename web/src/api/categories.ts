@@ -1,4 +1,10 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  type Query,
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 
 import { api } from './client'
 import { queryClient } from './queryClient'
@@ -20,6 +26,26 @@ export type SourceSwitchPreview = components['schemas']['SourceSwitchPreview']
 export type Quota = components['schemas']['Quota']
 
 const CATEGORIES = ['categories'] as const
+
+/**
+ * What the category settings read about one service, keyed `[name, serviceId, …]` outside
+ * `['services', id]`: every admin change refreshes that, and these ask a catalog. They go with
+ * their service instead (`useUpdateService`, `useDeleteService`).
+ */
+const ABOUT_SERVICE: readonly unknown[] = [
+  'catalog-reference',
+  'catalog-providers',
+  'catalog-preview',
+  'source-lists',
+]
+
+/** Filters for the queries the category settings hold about service `id`. */
+export function aboutService(id: number) {
+  return {
+    predicate: (query: Query) =>
+      ABOUT_SERVICE.includes(query.queryKey[0]) && query.queryKey[1] === id,
+  }
+}
 
 /** The kind a category's catalog lists (music: albums), or null without a catalog. */
 export function mediaKindOf(category: CategoryName): MediaKind | null {
