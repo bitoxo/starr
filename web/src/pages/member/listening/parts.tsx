@@ -1,8 +1,13 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link, useLocation } from 'react-router'
 
+import { useDiscoverCategories } from '@/api/discover'
 import type { PlayImport } from '@/api/plays'
 import { formatNumber, formatPercent } from '@/lib/format'
+import { titleRefParam } from '@/lib/seasons'
+import { cn } from '@/lib/utils'
+import { useTitleSheet } from '@/lib/useTitleSheet'
 
 /** "68,400 plays". */
 export function usePlaysText() {
@@ -103,4 +108,45 @@ export function useResultFigures() {
       { name: t('listening.result.notStored'), value: result.notStored },
       { name: t('listening.result.unreadable'), value: result.unreadable },
     ].filter((figure) => figure.value > 0)
+}
+
+/**
+ * An artist's name, linked to the artist's page where their MusicBrainz ID is known and music can
+ * be browsed; plain text otherwise. Nothing is read about the artist before the click.
+ */
+export function ArtistName({
+  name,
+  mbid,
+  className,
+}: {
+  name: string
+  mbid?: string | null
+  className?: string
+}) {
+  const location = useLocation()
+  const { open } = useTitleSheet()
+  const browsable = useDiscoverCategories().data?.some(
+    (c) => c.category === 'music' && c.discoverReady,
+  )
+  if (!mbid || !browsable) return <span className={className}>{name}</span>
+  const ref = { kind: 'artist', id: mbid } as const
+  // A real address (new tab, copy link); a plain click opens the overlay in place.
+  const params = new URLSearchParams(location.search)
+  params.set('title', titleRefParam(ref))
+  const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return
+    }
+    event.preventDefault()
+    open(ref)
+  }
+  return (
+    <Link
+      to={{ pathname: location.pathname, search: `?${params.toString()}` }}
+      onClick={onClick}
+      className={cn('underline-offset-4 hover:underline', className)}
+    >
+      {name}
+    </Link>
+  )
 }

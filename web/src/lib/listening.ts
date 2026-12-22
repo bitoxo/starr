@@ -54,6 +54,8 @@ export interface Ranked {
   name: string
   /** Absent for an artist. */
   artist?: string
+  /** The MusicBrainz ID of the artist (of whose song or album it is), where known. */
+  artistMbid?: string | null
   plays: number
 }
 
@@ -62,12 +64,13 @@ export function rankings(top: TopPlays): { kind: Kind; entries: Ranked[] }[] {
   const title = (entry: TopPlays['songs'][number]): Ranked => ({
     name: entry.title,
     artist: entry.artist,
+    artistMbid: entry.artistMbid,
     plays: entry.plays,
   })
   const all: Record<Kind, Ranked[]> = {
     songs: top.songs.map(title),
     albums: top.albums.map(title),
-    artists: top.artists,
+    artists: top.artists.map(({ name, mbid, plays }) => ({ name, artistMbid: mbid, plays })),
   }
   return KINDS.map((kind) => ({ kind, entries: all[kind] })).filter(
     ({ entries }) => entries.length >= MIN_RANKED && (entries[0]?.plays ?? 0) > 1,
@@ -91,6 +94,8 @@ export function step(amount: number, max: number): 0 | 1 | 2 | 3 | 4 {
 /** An artist of the chart over the years. */
 export interface ArtistLine {
   name: string
+  /** Where known. */
+  mbid?: string | null
   /** Time heard in each year. */
   ms: number[]
   /** The most in one year, and which year that was: the earlier one of two equals. */
@@ -117,9 +122,9 @@ export function artistsOverTime(summary: ListeningSummary): ArtistsOverTime | nu
   const years = summary.years.map(({ year }) => year)
   const most = Math.max(...summary.artistYears.flatMap((artist) => artist.msHeard))
   const rows = summary.artistYears
-    .map(({ name, msHeard }) => {
+    .map(({ name, mbid, msHeard }) => {
       const best = Math.max(...msHeard)
-      return { name, ms: msHeard, most: best, bestYear: years[msHeard.indexOf(best)] ?? 0 }
+      return { name, mbid, ms: msHeard, most: best, bestYear: years[msHeard.indexOf(best)] ?? 0 }
     })
     .filter((row) => step(row.most, most) > 0)
     .sort((a, b) => a.bestYear - b.bestYear || b.most - a.most)

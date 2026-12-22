@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { ListeningSummary } from '@/api/plays'
 import { formatMonth } from '@/lib/format'
 
-import { usePlaysText } from './parts'
+import { ArtistName, usePlaysText } from './parts'
 
 /** Songs played often, but not in the last two years. */
 export function Forgotten({ songs }: { songs: ListeningSummary['forgotten'] }) {
@@ -33,7 +33,7 @@ export function Forgotten({ songs }: { songs: ListeningSummary['forgotten'] }) {
             className="flex min-w-0 flex-col border-t border-line py-4 text-base text-text-2"
           >
             <span className="font-semibold break-words text-text">{song.title}</span>
-            <span className="break-words">{song.artist}</span>
+            <ArtistName name={song.artist} mbid={song.artistMbid} className="break-words" />
             <span className="type-data pt-1 text-sm">
               {t('listening.figures.forgotten.last', {
                 plays: playsText(song.plays),

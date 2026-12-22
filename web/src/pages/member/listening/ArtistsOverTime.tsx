@@ -4,6 +4,7 @@ import type { ArtistsOverTime as Artists } from '@/lib/listening'
 import { cn } from '@/lib/utils'
 
 import { HeatMap } from './HeatMap'
+import { ArtistName } from './parts'
 import { useListened } from './useListened'
 
 /** The artists heard longest, year by year. Always all years, whichever one is picked. */
@@ -47,8 +48,12 @@ export function ArtistsOverTime({ artists: { years, rows, first, last } }: { art
           rows={rows.map((artist) => ({
             key: artist.name,
             head: (
-              <span title={artist.name} className="block truncate pr-2 text-text sm:text-base">
-                {artist.name}
+              // Two lines at most, as high as a cell; the whole name on hover.
+              <span
+                title={artist.name}
+                className="line-clamp-2 pr-2 leading-4 break-words text-text sm:text-base sm:leading-[1.0625rem]"
+              >
+                <ArtistName name={artist.name} mbid={artist.mbid} />
               </span>
             ),
             ms: artist.ms,

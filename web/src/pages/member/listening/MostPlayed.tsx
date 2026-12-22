@@ -5,7 +5,7 @@ import { formatNumber } from '@/lib/format'
 import type { Kind, Ranked } from '@/lib/listening'
 import { cn } from '@/lib/utils'
 
-import { usePlaysText } from './parts'
+import { ArtistName, usePlaysText } from './parts'
 
 /** The songs, albums or artists played most in the period. */
 export function MostPlayed({
@@ -71,8 +71,22 @@ export function MostPlayed({
             <div className="flex items-baseline justify-between gap-4">
               {/* Long names wrap instead of being cut off. */}
               <p className="flex min-w-0 flex-wrap gap-x-1.5 text-base break-words text-text-2">
-                <span className="max-w-full font-semibold text-text">{entry.name}</span>{' '}
-                {entry.artist !== undefined && <span className="max-w-full">{entry.artist}</span>}
+                {entry.artist === undefined ? (
+                  <ArtistName
+                    name={entry.name}
+                    mbid={entry.artistMbid}
+                    className="max-w-full font-semibold text-text"
+                  />
+                ) : (
+                  <>
+                    <span className="max-w-full font-semibold text-text">{entry.name}</span>{' '}
+                    <ArtistName
+                      name={entry.artist}
+                      mbid={entry.artistMbid}
+                      className="max-w-full"
+                    />
+                  </>
+                )}
               </p>
               <p className="type-data shrink-0 text-base text-text">
                 <span aria-hidden>{formatNumber(entry.plays)}</span>
