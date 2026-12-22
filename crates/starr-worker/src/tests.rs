@@ -193,6 +193,77 @@ async fn housekeeping_is_scheduled_once_per_interval_across_workers() {
     assert!(claim_any(&db).await.is_none());
 }
 
+/// A reminder that comes due shortly after another member's waits a minute
+/// at most, not until an hour after that reminder went out.
+#[tokio::test]
+async fn a_spotify_reminder_due_after_another_one_is_not_held_back() {
+    use starr_core::members::{Category, Entitlement, RequestMode};
+    use starr_core::notifications::NotificationKind;
+    use starr_db::members::NewMember;
+    use starr_db::notifications::Stream;
+
+    let db = Database::open_in_memory().await.unwrap();
+    let now = Utc::now();
+    db.set_category_enabled(Category::Music, true, now)
+        .await
+        .unwrap();
+    let music = Entitlement {
+        category: Category::Music,
+        enabled: true,
+        request_mode: RequestMode::Approval,
+    };
+    let member = db
+        .create_member(
+            &NewMember {
+                username: "mia",
+                email: "mia@example.org",
+                display_name: "mia",
+                password_hash: None,
+            },
+            &[music],
+            now,
+        )
+        .await
+        .unwrap();
+    db.set_spotify_request(
+        member,
+        now - chrono::TimeDelta::days(7) - chrono::TimeDelta::seconds(1),
+    )
+    .await
+    .unwrap();
+    // Two minutes ago a run reminded somebody else.
+    db.enqueue_job(
+        &NewJob {
+            kind: JobKind::ListeningRemind.name(),
+            payload: "{}",
+            unique_key: None,
+            trigger: Trigger::Schedule,
+            run_after: now,
+            max_attempts: 1,
+        },
+        now,
+    )
+    .await
+    .unwrap();
+    let earlier = claim_any(&db).await.unwrap();
+    db.start_run(&earlier, now - chrono::TimeDelta::minutes(2))
+        .await
+        .unwrap();
+
+    let shutdown = CancellationToken::new();
+    let w = worker(&db, system_jobs(), fast());
+    for _ in 0..10 {
+        w.tick(&shutdown).await.unwrap();
+    }
+
+    let mut sent = db
+        .list_notifications(Stream::Member(member), None, 50)
+        .await
+        .unwrap();
+    sent.retain(|n| n.kind == NotificationKind::SpotifyReminder);
+    assert_eq!(sent.len(), 1);
+}
+
 #[tokio::test]
 async fn housekeeping_tombstones_members_whose_grace_period_ended() {
     use starr_db::members::{MemberFilter, NewMember};
