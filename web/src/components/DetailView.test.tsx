@@ -1198,6 +1198,26 @@ describe('DetailView: music', () => {
     expect(within(dialog).getByRole('button', { name: 'Show all' })).toBeTruthy()
   })
 
+  it('counts only the releases the discography shows by default, also after "Show all"', async () => {
+    // "Show all" brings a live album outside the release types: it does not count.
+    serve({})
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(within(dialog).getByText('2 releases')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show all' }))
+    expect(await within(dialog).findByRole('button', { name: /^Live/ })).toBeTruthy()
+    expect(within(dialog).getByText('2 releases')).toBeTruthy()
+  })
+
+  it('counts no release a page sent but does not show, as where Deezer stands in', async () => {
+    // The whole discography in one go, with nothing more to show: the live album stays hidden.
+    serve({ artist: { ...ARTIST, showAll: false } })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(within(dialog).queryByRole('button', { name: /^Live/ })).toBeNull()
+    expect(within(dialog).getByText('2 releases')).toBeTruthy()
+  })
+
   it('keeps the default view when "Show all" fails, with a way to try again', async () => {
     serve({ artistAll: 'catalog.unavailable' })
     host(`/?title=artist-${RADIOHEAD}`)
@@ -1223,6 +1243,7 @@ describe('DetailView: music', () => {
     host(`/?title=artist-${RADIOHEAD}`)
     const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
     expect(within(dialog).getByRole('button', { name: /Creep/ })).toBeTruthy()
+    expect(within(dialog).getByText('1 release')).toBeTruthy()
     // Nothing more to show or hide.
     expect(within(dialog).queryByRole('button', { name: /Show all|Show fewer/ })).toBeNull()
   })

@@ -4,6 +4,7 @@ import type { DiscographyAlbum, TitleCard } from '@/api/discover'
 
 import {
   activeYears,
+  defaultReleaseCount,
   discographyGroups,
   groupOf,
   labelTypeKey,
@@ -60,6 +61,21 @@ describe('music helpers', () => {
     ]
     expect(discographyGroups(albums, false).map(([g]) => g)).toEqual(['album', 'ep'])
     expect(discographyGroups(albums, true).map(([g]) => g)).toEqual(['album', 'ep', 'secondary'])
+  })
+
+  it('counts what the discography shows by default, or everything when none of it is', () => {
+    const live = album({ id: 'live', secondaryTypes: ['live'], inDefaultView: false })
+    expect(
+      defaultReleaseCount([album({ id: 'lp' }), album({ id: 'ep', releaseType: 'ep' }), live]),
+    ).toBe(2)
+    // An artist without any of the release types: the page shows every release by default.
+    expect(
+      defaultReleaseCount([
+        live,
+        album({ id: 'single', releaseType: 'single', inDefaultView: false }),
+      ]),
+    ).toBe(2)
+    expect(defaultReleaseCount([])).toBe(0)
   })
 
   it('orders by listens on request, unknown last in the given order, within each group', () => {
