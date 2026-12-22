@@ -64,7 +64,9 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=${{ env.PUSH }}
           cache-from: type=gha,scope=${{ env.SLUG }}
-          cache-to: type=gha,scope=${{ env.SLUG }},mode=max
+          # A release writes no cache: only its own tag could read it, and
+          # its layers (over 2 GB) push the CI caches out of the 10 GB limit.
+          cache-to: ${{ env.PUSH != 'true' && format('type=gha,scope={0},mode=max', env.SLUG) || '' }}
       - if: env.PUSH == 'true'
         name: Export digest
         run: |
