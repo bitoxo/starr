@@ -19,8 +19,20 @@ pub enum Period {
     },
 }
 
+/// The artists a mix is named after, as the household's tracks write them.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Names(pub Vec<String>);
+
+/// Names no artist: what a member listens to stays out of logs.
+impl std::fmt::Debug for Names {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Names({})", self.0.len())
+    }
+}
+
 /// Why a mix exists.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum About {
     /// What was played again and again since a time (Unix seconds), out of so
@@ -33,6 +45,14 @@ pub enum About {
     YourDay {
         weekday: Weekday,
         part: PartOfDay,
+        plays: u32,
+    },
+    /// A corner of the member's taste: artists they play together, named
+    /// after those they play most, with so many plays of them. The slot is
+    /// that of [`crate::Family::YourMix`], from 1.
+    YourMix {
+        slot: u8,
+        artists: Names,
         plays: u32,
     },
 }
@@ -51,22 +71,26 @@ pub enum Reason {
     /// Not (or only once) played in that part of the day itself, but its
     /// leading artist was, so often.
     ArtistPlayedAt { part: PartOfDay, plays: u32 },
+    /// Played so often, the last time then (Unix seconds).
+    PlayedLast { plays: u32, last: i64 },
+    /// Never played, but its leading artist was, so often.
+    ArtistPlayed { plays: u32 },
 }
 
 impl About {
     /// The mix's title.
     #[must_use]
     pub fn title(&self, language: Language) -> String {
-        match (*self, language) {
+        match (self, language) {
             (Self::OnRepeat { .. }, Language::English) => "On repeat".into(),
             (Self::OnRepeat { .. }, Language::German) => "In Dauerschleife".into(),
-            (Self::BackThen { period, .. }, Language::English) => match period {
+            (Self::BackThen { period, .. }, Language::English) => match *period {
                 Period::Year(year) => format!("Your {year}"),
                 Period::Month { year, month } => {
                     format!("Your {} {year}", name_of(&MONTHS_EN, month))
                 }
             },
-            (Self::BackThen { period, .. }, Language::German) => match period {
+            (Self::BackThen { period, .. }, Language::German) => match *period {
                 Period::Year(year) => format!("Dein {year}"),
                 Period::Month { year, month } => {
                     format!("Dein {} {year}", name_of(&MONTHS_DE, month))
@@ -79,7 +103,7 @@ impl About {
                     PartOfDay::Evening => "evening",
                     PartOfDay::Night => "night",
                 };
-                format!("Your {} {part}", weekday_en(weekday))
+                format!("Your {} {part}", weekday_en(*weekday))
             }
             (Self::YourDay { weekday, part, .. }, Language::German) => {
                 let (your, part) = match part {
@@ -88,8 +112,9 @@ impl About {
                     PartOfDay::Evening => ("Dein", "abend"),
                     PartOfDay::Night => ("Deine", "nacht"),
                 };
-                format!("{your} {}{part}", weekday_de(weekday))
+                format!("{your} {}{part}", weekday_de(*weekday))
             }
+            (Self::YourMix { artists, .. }, _) => corner_title(&artists.0, language),
         }
     }
 
@@ -122,7 +147,33 @@ impl About {
                 "Was du um diese Tageszeit gern hörst, viermal am Tag neu von Starr. \
                  Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
             }
+            (Self::YourMix { .. }, Language::English) => {
+                "One corner of your taste: songs you love, some you haven't heard in a while \
+                 and a few you don't know yet, renewed by Starr every day. \
+                 Change it, and it's yours: Starr then leaves it alone."
+            }
+            (Self::YourMix { .. }, Language::German) => {
+                "Eine Ecke deines Geschmacks: Songs, die du liebst, einige, die du länger nicht \
+                 gehört hast, und ein paar, die du noch nicht kennst, jeden Tag neu von Starr. \
+                 Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
+            }
         }
+    }
+}
+
+/// "A, B and more": the corner's leading artists, and that there are others.
+fn corner_title(artists: &[String], language: Language) -> String {
+    let more = match language {
+        Language::English => "and more",
+        Language::German => "und mehr",
+    };
+    match artists {
+        [] => match language {
+            Language::English => "Your mix".to_owned(),
+            Language::German => "Dein Mix".to_owned(),
+        },
+        [one] => format!("{one} {more}"),
+        [first, second, ..] => format!("{first}, {second} {more}"),
     }
 }
 

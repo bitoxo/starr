@@ -1,11 +1,14 @@
 //! The covers of mixes: one short word on one calm colour, like a departure
-//! board. Music apps show covers small, with the mix's title beside them, so
-//! a cover has to be told from its neighbours at 48 px and says nothing the
-//! title says better.
+//! board; for "Your mixes" record spines in the mix's own colours above the
+//! number of the mix. Music apps show covers small, with the mix's title
+//! beside them, so a cover has to be told from its neighbours at 48 px and
+//! says nothing the title says better.
 //!
 //! [`draw`] is plain computing (no IO, no system fonts) and takes a few
 //! milliseconds in a release build: async code calls [`of_edition`], which
 //! puts it on a blocking thread.
+
+use std::fmt::Write as _;
 
 use chrono::Weekday;
 use resvg::tiny_skia::{Pixmap, Transform};
@@ -96,6 +99,14 @@ impl FontResolver for OneFont {
 fn svg(about: &About, language: Language, seed: u64) -> Result<String, MixCoverError> {
     let word = word(about, language)?;
     let ground = ground(about)?.shade(seed);
+    if let About::YourMix { slot, .. } = about {
+        let spines = palette(*slot).iter().enumerate();
+        let spines: Vec<Colour> = spines
+            .filter(|(n, _)| *n != BAND)
+            .map(|(_, colour)| *colour)
+            .collect();
+        return Ok(shelf(&spines, ground, &word, seed));
+    }
     let ink = ground.ink();
     let size = type_size(&word);
     let middle = SIDE / 2;
@@ -115,6 +126,67 @@ fn svg(about: &About, language: Language, seed: u64) -> Result<String, MixCoverE
     ))
 }
 
+/// Where the shelf of spines ends and the calm band with the number begins.
+const SHELF: u32 = 560;
+
+/// The type of the number under the shelf: its capitals fill the band but
+/// for the margin.
+const SHELF_TYPE: u32 = 430;
+
+/// Record spines side by side, of the mix's colours, and its number on a
+/// band of `ground` below them. `seed` sets their widths and which one stands
+/// out, so every edition looks a little different and the colours stay.
+fn shelf(spines: &[Colour], ground: Colour, word: &str, seed: u64) -> String {
+    let widths: Vec<u64> = (0..)
+        .zip(spines)
+        .map(|(n, _)| 600 + spread(seed, n) % 900)
+        .collect();
+    let total: u64 = widths.iter().sum();
+    let up = usize::try_from(spread(seed, u64::MAX) % 3).unwrap_or(0) + spines.len() / 2;
+    let paper = ground.hex();
+    let mut left = 0;
+    let mut body = String::new();
+    for (n, (colour, width)) in spines.iter().zip(&widths).enumerate() {
+        let width = width * u64::from(SIDE) / total;
+        let top = if n == up { 40 } else { 130 };
+        // Writing to a `String` cannot fail.
+        let _ = write!(
+            body,
+            r#"<rect x="{left}" y="{top}" width="{w}" height="{h}" fill="{colour}"/>
+<rect x="{lx}" y="{label}" width="{lw}" height="12" fill="{paper}" fill-opacity="0.75"/>
+"#,
+            colour = colour.hex(),
+            w = width.saturating_sub(6),
+            h = u64::from(SHELF) - top,
+            lx = left + width / 4,
+            label = top + 60,
+            lw = width / 2,
+        );
+        left += width;
+    }
+    let middle = SIDE / 2;
+    // The capitals in the middle of the band.
+    let baseline = SHELF + u32::midpoint(SIDE - SHELF, SHELF_TYPE * CAPITALS / 1000);
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{SIDE}" height="{SIDE}">
+<rect width="{SIDE}" height="{SIDE}" fill="{ground}"/>
+{body}<text x="{middle}" y="{baseline}" text-anchor="middle" font-size="{SHELF_TYPE}" fill="{ink}">{word}</text>
+</svg>"#,
+        ground = ground.hex(),
+        ink = ground.ink().hex(),
+    )
+}
+
+/// A number that depends on both, evenly spread: one round of `SplitMix64`.
+fn spread(seed: u64, value: u64) -> u64 {
+    let mut z = seed
+        .wrapping_add(value.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        .wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
 /// The largest type in which every word of that length keeps the margin of 64
 /// on both sides. One size per length, so that covers of a kind look alike.
 fn type_size(word: &str) -> u32 {
@@ -129,13 +201,15 @@ fn type_size(word: &str) -> u32 {
 /// What the cover says. Days and months are cut short: in full, "SEPTEMBER"
 /// would be a third as high.
 fn word(about: &About, language: Language) -> Result<String, MixCoverError> {
-    Ok(match *about {
+    Ok(match about {
         About::OnRepeat { .. } => "LOOP".to_owned(),
-        About::BackThen { period, .. } => match period {
+        About::BackThen { period, .. } => match *period {
             Period::Year(year) => year.to_string(),
             Period::Month { month, .. } => of_month(month, months(language))?.to_owned(),
         },
-        About::YourDay { weekday, .. } => day(weekday, language).to_owned(),
+        About::YourDay { weekday, .. } => day(*weekday, language).to_owned(),
+        // Its number: it stays with the corner, as its colours do.
+        About::YourMix { slot, .. } => slot.to_string(),
     })
 }
 
@@ -205,10 +279,10 @@ const MONTHS: [Colour; 12] = [
 /// The cover's colour. A part of the day has no word of its own, the light
 /// tells it: early sun, blue sky, sunset, night.
 fn ground(about: &About) -> Result<Colour, MixCoverError> {
-    match *about {
+    match about {
         About::OnRepeat { .. } => Ok(ON_REPEAT),
         About::BackThen { period, .. } => of_month(
-            match period {
+            match *period {
                 Period::Year(year) => year.rem_euclid(12).unsigned_abs() + 1,
                 Period::Month { month, .. } => month,
             },
@@ -220,7 +294,67 @@ fn ground(about: &About) -> Result<Colour, MixCoverError> {
             PartOfDay::Evening => Colour(0xA6, 0x3D, 0x2F),
             PartOfDay::Night => Colour(0x25, 0x40, 0x7A),
         }),
+        About::YourMix { slot, .. } => Ok(palette(*slot)[BAND]),
     }
+}
+
+/// Which colour of a palette the band under the spines is.
+const BAND: usize = 2;
+
+/// The colours of each of "Your mixes", by slot from 1: the band's, then
+/// those of the spines. Neither the ink nor the paper is among them.
+const PALETTES: [[Colour; 7]; 5] = [
+    [
+        Colour(0x2F, 0x4B, 0x6E),
+        Colour(0xC9, 0x55, 0x3D),
+        Colour(0xE3, 0xA2, 0x3B),
+        Colour(0x23, 0x32, 0x3A),
+        Colour(0x7F, 0xA0, 0x8C),
+        Colour(0xD9, 0xC4, 0xA0),
+        Colour(0x8C, 0x2F, 0x39),
+    ],
+    [
+        Colour(0x1D, 0x2B, 0x53),
+        Colour(0x3A, 0x5B, 0xC7),
+        Colour(0x7B, 0xC4, 0xE8),
+        Colour(0x14, 0x21, 0x3D),
+        Colour(0xE0, 0x55, 0x9A),
+        Colour(0x5B, 0x3F, 0xA0),
+        Colour(0x22, 0xA6, 0x99),
+    ],
+    [
+        Colour(0x25, 0x4D, 0x3F),
+        Colour(0x44, 0x75, 0x31),
+        Colour(0x6F, 0xBF, 0x5F),
+        Colour(0xD9, 0xC4, 0xA0),
+        Colour(0x3C, 0x6E, 0x71),
+        Colour(0x80, 0x63, 0x18),
+        Colour(0xF2, 0xDD, 0x44),
+    ],
+    [
+        Colour(0x8C, 0x2F, 0x39),
+        Colour(0xF5, 0x70, 0x5A),
+        Colour(0xF4, 0xB8, 0xC4),
+        Colour(0x79, 0x36, 0x5C),
+        Colour(0xE0, 0x7A, 0x5F),
+        Colour(0x23, 0x32, 0x3A),
+        Colour(0xD9, 0xC4, 0xA0),
+    ],
+    [
+        Colour(0x5B, 0x3F, 0xA0),
+        Colour(0x2E, 0x2A, 0x4F),
+        Colour(0xB3, 0x8C, 0xE8),
+        Colour(0x86, 0x98, 0x9E),
+        Colour(0x7D, 0x6B, 0x7D),
+        Colour(0xE3, 0xA2, 0x3B),
+        Colour(0x1F, 0x29, 0x37),
+    ],
+];
+
+/// The palette of a slot; one the engine does not give gets the last.
+fn palette(slot: u8) -> &'static [Colour; 7] {
+    let index = usize::from(slot.clamp(1, 5)) - 1;
+    &PALETTES[index]
 }
 
 impl Colour {

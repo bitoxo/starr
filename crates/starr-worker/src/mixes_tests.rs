@@ -12,7 +12,7 @@ use starr_db::Database;
 use starr_db::mixes::MixAccount;
 use starr_db::plays::Play;
 use starr_db::tracks::Songs;
-use starr_mix::Family;
+use starr_mix::{Family, Slot};
 use tokio_util::sync::CancellationToken;
 
 use crate::playlists_tests::{World, song, track, world};
@@ -128,10 +128,14 @@ impl World {
         self.db.has_due_mixes(at(now)).await.unwrap()
     }
 
-    /// Mixes were turned on at that time.
+    /// Mixes were turned on at that time, with one mix of each kind.
     async fn on_since(&self, now: &str) {
+        self.on_with(now, &ONE_EACH).await;
+    }
+
+    async fn on_with(&self, now: &str, families: &[Family]) {
         self.db.turn_mixes_off(self.mia, at(now)).await.unwrap();
-        let families = Family::ALL.map(Family::as_str);
+        let families: Vec<&str> = families.iter().map(|family| family.as_str()).collect();
         self.db
             .turn_mixes_on(self.mia, "Europe/Vienna", &families, at(now))
             .await
@@ -147,6 +151,9 @@ impl World {
         n
     }
 }
+
+/// The kinds of mix that have one each.
+const ONE_EACH: [Family; 3] = [Family::OnRepeat, Family::BackThen, Family::YourDay];
 
 async fn memory() -> Database {
     Database::open_in_memory().await.unwrap()
@@ -210,7 +217,7 @@ async fn another_time_zone_counts_at_once() {
     let w = heard(memory().await, 40).await;
     w.on_since(FRIDAY).await;
     w.build_at(FRIDAY).await;
-    let families = Family::ALL.map(Family::as_str);
+    let families = ONE_EACH.map(Family::as_str);
     // It is Saturday, 02:40 in Tokyo.
     w.db.turn_mixes_on(w.mia, "Asia/Tokyo", &families, at("2026-12-18T17:40:00Z"))
         .await
@@ -221,6 +228,70 @@ async fn another_time_zone_counts_at_once() {
     // Five o'clock in Tokyo.
     assert!(!w.due("2026-12-18T19:59:00Z").await);
     assert!(w.due("2026-12-18T20:00:00Z").await);
+}
+
+/// Each corner of the member's taste is a playlist of its own, named after
+/// its artists and renewed every morning; slots without a corner have none.
+#[tokio::test]
+async fn your_mixes_are_a_playlist_for_each_corner() {
+    let w = heard(memory().await, 40).await;
+    w.on_with(FRIDAY, &Family::ALL).await;
+    w.build_at(FRIDAY).await;
+    let slots = Slot::ALL.map(Family::YourMix);
+    let mut corners = 0;
+    for family in slots {
+        corners += w.editions(family).await;
+    }
+    // Everything was heard in the same evenings: one corner.
+    assert_eq!(corners, 1);
+    let views = w.db.mix_views(w.mia).await.unwrap();
+    let without: Vec<&str> = views
+        .iter()
+        .filter(|view| view.family.starts_with("your_mix_") && view.shortage.is_some())
+        .map(|view| view.family.as_str())
+        .collect();
+    assert_eq!(
+        without,
+        ["your_mix_2", "your_mix_3", "your_mix_4", "your_mix_5"]
+    );
+    let first = views
+        .iter()
+        .find(|view| view.family == "your_mix_1")
+        .unwrap();
+    let about = mixes::about(first.edition.as_ref().unwrap()).unwrap();
+    let title = about.title(starr_core::language::Language::English);
+    assert!(
+        title.starts_with("Artist ") && title.ends_with(" and more"),
+        "{title}"
+    );
+
+    // Not again that evening; the next morning at five, Vienna time.
+    let evening = w.build_at("2026-12-18T21:01:00Z").await;
+    assert_eq!(w.editions(slots[0]).await, 1, "{evening:?}");
+    w.build_at("2026-12-19T04:00:00Z").await;
+    assert_eq!(w.editions(slots[0]).await, 2);
+}
+
+/// A corner goes to a slot that is on; once the member let its playlist go,
+/// it does not come back as another of "Your mixes".
+#[tokio::test]
+async fn a_corner_let_go_stays_gone() {
+    let w = heard(memory().await, 40).await;
+    // The first one is off.
+    let [_, second, rest @ ..] = Slot::ALL.map(Family::YourMix);
+    let on: Vec<Family> = ONE_EACH.into_iter().chain([second]).chain(rest).collect();
+    w.on_with(FRIDAY, &on).await;
+    w.build_at(FRIDAY).await;
+    assert_eq!(w.editions(second).await, 1);
+    sqlx::query("UPDATE mix SET enabled = 0 WHERE family = ?")
+        .bind(second.as_str())
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    w.build_at("2026-12-19T04:00:00Z").await;
+    for family in rest {
+        assert_eq!(w.editions(family).await, 0, "{family:?}");
+    }
 }
 
 #[tokio::test]

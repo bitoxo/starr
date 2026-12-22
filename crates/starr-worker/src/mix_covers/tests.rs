@@ -51,6 +51,18 @@ const fn your_day(weekday: Weekday, part: PartOfDay) -> About {
     }
 }
 
+fn your_mix(slot: u8) -> About {
+    About::YourMix {
+        slot,
+        artists: starr_mix::Names(vec!["Artist 1".to_owned(), "Artist 2".to_owned()]),
+        plays: 300,
+    }
+}
+
+fn your_mixes() -> impl Iterator<Item = About> {
+    (1..=5).map(your_mix)
+}
+
 fn back_then() -> impl Iterator<Item = About> {
     (1..=12)
         .map(|m| month(2024, m))
@@ -64,6 +76,7 @@ fn every_mix() -> Vec<About> {
     std::iter::once(ON_REPEAT_MIX)
         .chain(back_then())
         .chain(days)
+        .chain(your_mixes())
         .collect()
 }
 
@@ -286,9 +299,9 @@ fn every_word_is_large_and_keeps_the_margin() {
             assert!(bottom - top >= 250, "{word}: {top} to {bottom}");
         }
     }
-    // 7 weekdays in each language, 101 years, "LOOP", and 12 months of which
-    // MAR, MAY, OCT and DEC differ in German.
-    assert_eq!(seen.len(), 14 + 101 + 1 + 16);
+    // 7 weekdays in each language, 101 years, "LOOP", 12 months of which
+    // MAR, MAY, OCT and DEC differ in German, and the numbers of "Your mixes".
+    assert_eq!(seen.len(), 14 + 101 + 1 + 16 + 5);
 }
 
 #[test]
@@ -409,4 +422,67 @@ fn the_same_mix_and_seed_give_the_same_cover() {
     assert_ne!(cover(8), cover(9));
     assert_eq!(cover(7), cover(10));
     assert!(draw(&about, Language::German, u64::MAX).is_ok());
+}
+
+#[test]
+fn your_mixes_have_record_spines_over_their_number() {
+    const { assert!(SHELF_TYPE >= MIN_TYPE) };
+    for slot in 1..=5 {
+        let about = your_mix(slot);
+        let svg = svg(&about, Language::English, 3).unwrap();
+        assert!(
+            svg.contains(&format!(r#"font-size="{SHELF_TYPE}""#))
+                && svg.contains(&format!(">{slot}</text>")),
+            "{svg}"
+        );
+        assert_eq!(svg.matches("<rect").count(), 1 + 2 * 6);
+        let image = image(&about, Language::English, 3);
+        let ground = ground(&about).unwrap().shade(3);
+        // A calm band under the spines, and nothing but it beside the number.
+        for at in 0..SIDE {
+            assert_eq!(pixel(&image, at, SHELF + 20), ground);
+            assert_eq!(pixel(&image, at, SIDE - 20), ground);
+            assert_eq!(pixel(&image, at, 10), ground);
+        }
+        for x in [SIDE / 10, SIDE / 2, SIDE * 9 / 10] {
+            assert_ne!(pixel(&image, x, SHELF - 10), ground, "slot {slot}");
+        }
+        let (_, top, _, _) = word_box(&image, ground.ink());
+        assert!(top > SHELF + 20, "{top}");
+        assert!(draw(&about, Language::German, 3).unwrap().len() < 100_000);
+    }
+}
+
+#[test]
+fn a_new_edition_of_your_mix_moves_its_spines_and_keeps_its_colours() {
+    let about = your_mix(2);
+    let one = svg(&about, Language::English, 4).unwrap();
+    let other = svg(&about, Language::English, 5).unwrap();
+    assert_ne!(one, other);
+    for (n, colour) in palette(2).iter().enumerate().filter(|(n, _)| *n != BAND) {
+        assert!(
+            one.contains(&colour.hex()) && other.contains(&colour.hex()),
+            "{n}"
+        );
+    }
+    // A slot the engine does not give still has a cover.
+    assert!(draw(&your_mix(9), Language::English, 0).is_ok());
+}
+
+#[test]
+fn your_mixes_can_be_told_apart_by_colour() {
+    for one in 1..=5 {
+        for other in one + 1..=5 {
+            let (a, b) = (
+                ground(&your_mix(one)).unwrap(),
+                ground(&your_mix(other)).unwrap(),
+            );
+            for seed_a in SEEDS {
+                for seed_b in SEEDS {
+                    let distance = distance(a.shade(seed_a), b.shade(seed_b));
+                    assert!(distance >= 0.1, "{one}, {other}: {distance:.3}");
+                }
+            }
+        }
+    }
 }

@@ -405,7 +405,7 @@ async fn whatever_the_member_changes_makes_the_playlist_theirs() {
 
             // Turned on again it starts with a playlist of its own.
             let on =
-                w.db.set_mix_family(w.mia, "on_repeat", true, Utc::now())
+                w.db.set_mix_family(w.mia, &["on_repeat"], true, Utc::now())
                     .await;
             assert!(on.unwrap());
             w.build(&["d", "e"]).await;
@@ -542,7 +542,7 @@ async fn a_deleted_playlist_stays_deleted_until_the_mix_is_turned_on_again() {
     w.write_later().await;
     assert_eq!(w.there(), []);
 
-    w.db.set_mix_family(w.mia, "on_repeat", true, Utc::now())
+    w.db.set_mix_family(w.mia, &["on_repeat"], true, Utc::now())
         .await
         .unwrap();
     w.build(&["d", "e"]).await;
