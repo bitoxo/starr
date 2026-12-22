@@ -6,12 +6,13 @@
 #   just ci                 # all jobs
 #   just ci rust web        # only the named jobs
 #
-# Jobs: rust, web, audit, migrations, rollback.
+# Jobs: rust, web, audit, migrations, changelog, rollback.
 #   rust        fmt check, clippy (-D warnings, --locked), tests (--locked)
 #   web         API types up to date, format, lint, typecheck, tests, build
 #   audit       `just audit`: cargo-deny, cargo-audit, pnpm audit --prod
 #   migrations  committed migrations unchanged against the merge base with
 #               origin/main (CI's migrations-immutable)
+#   changelog   names and format of the fragments in changelog.d/
 #   rollback    rollback compatibility check (scripts/rollback-check.sh); needs a
 #               running docker daemon and `docker login ghcr.io`. Without a
 #               daemon it is reported as SKIPPED and does not fail the run,
@@ -36,7 +37,7 @@ summary="$out/summary.txt"
 : >"$summary"
 
 jobs=("$@")
-[ ${#jobs[@]} -eq 0 ] && jobs=(rust web audit migrations rollback)
+[ ${#jobs[@]} -eq 0 ] && jobs=(rust web audit migrations changelog rollback)
 
 status=0
 record() { # job result seconds
@@ -96,6 +97,10 @@ job_migrations() {
   echo "no committed migration changed since $base"
 }
 
+job_changelog() {
+  scripts/changelog.py check && scripts/changelog_test.py
+}
+
 job_rollback() {
   if ! docker info >/dev/null 2>&1; then
     echo "docker daemon not running: rollback check not executed"
@@ -114,8 +119,9 @@ for job in "${jobs[@]}"; do
     web) run_job web job_web ;;
     audit) run_job audit job_audit ;;
     migrations) run_job migrations job_migrations ;;
+    changelog) run_job changelog job_changelog ;;
     rollback) run_job rollback job_rollback ;;
-    *) echo "unknown job: $job (rust, web, audit, migrations, rollback)"; exit 2 ;;
+    *) echo "unknown job: $job (rust, web, audit, migrations, changelog, rollback)"; exit 2 ;;
   esac
 done
 

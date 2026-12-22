@@ -7,7 +7,16 @@ default:
     @just --list
 
 # Everything CI checks. Run before every commit/PR.
-check: fmt-check lint test web-check
+check: changelog-check fmt-check lint test web-check
+
+# Move the fragments of changelog.d/ into "## Unreleased" of CHANGELOG.md.
+changelog:
+    scripts/changelog.py collect
+
+# Names and format of the changelog fragments, and the script's own tests.
+changelog-check:
+    scripts/changelog.py check
+    scripts/changelog_test.py
 
 # Local CI: the jobs of .github/workflows/ci.yml on this machine (GitHub
 # Actions minutes are used up). `just ci` runs all, `just ci rust web` some.
