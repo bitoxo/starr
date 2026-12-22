@@ -272,6 +272,7 @@ fn every_mix_keeps_to_the_rules() {
 fn your_mixes_keep_to_the_rules_and_to_their_corners() {
     let mut built = 0;
     let mut corners = 0;
+    let mut fallbacks = 0;
     for seed in 0..60 {
         let case = case(seed);
         let library = case.world.library();
@@ -311,7 +312,13 @@ fn your_mixes_keep_to_the_rules_and_to_their_corners() {
                         if let Some(previous) = previous {
                             let again =
                                 tracks(&mix).iter().filter(|t| previous.contains(t)).count();
-                            assert!(again * 3 <= mix.tracks.len(), "{seed}: {again}");
+                            // Or a corner too small for that: as short as a
+                            // mix may be, and not the same songs again.
+                            let songs: HashSet<i64> = tracks(&mix).into_iter().collect();
+                            let before: HashSet<i64> = previous.iter().copied().collect();
+                            let small = mix.tracks.len() == MIN_TRACKS && songs != before;
+                            fallbacks += usize::from(again * 3 > mix.tracks.len());
+                            assert!(again * 3 <= mix.tracks.len() || small, "{seed}: {again}");
                         }
                         for track in tracks(&mix) {
                             assert!(today.insert(track), "{seed}: a track in two corners");
@@ -336,6 +343,9 @@ fn your_mixes_keep_to_the_rules_and_to_their_corners() {
     // most; several are for `your_mixes.rs`.
     assert!(built > 200, "{built}");
     assert!(corners > 40, "{corners}");
+    // Small corners came along too. That they repeat as little as they can
+    // is for `your_mixes.rs`; here only that they change.
+    assert!(fallbacks > 0, "{fallbacks} of {built}");
 }
 
 #[test]

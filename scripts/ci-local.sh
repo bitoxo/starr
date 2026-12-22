@@ -102,8 +102,10 @@ job_rollback() {
     [ "${CI_REQUIRE_ROLLBACK:-0}" = 1 ] && return 1
     return 77
   fi
-  [ -x target/debug/starr ] || cargo build -p starr-server --locked || return 1
-  STARR_BIN="$repo/target/debug/starr" scripts/rollback-check.sh
+  # It builds the current binary itself, into Cargo's target directory
+  # (CARGO_TARGET_DIR included), and never takes an older build lying there,
+  # nor a STARR_BIN left in the calling shell.
+  STARR_BIN= scripts/rollback-check.sh
 }
 
 for job in "${jobs[@]}"; do

@@ -47,6 +47,7 @@ impl Slot {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Recipe {
     pub(crate) source: Source,
     /// Loved, neglected and new songs in fixed shares
@@ -61,6 +62,7 @@ pub(crate) struct Recipe {
 }
 
 /// Where a family's candidates come from.
+#[derive(Clone, Copy)]
 pub(crate) enum Source {
     LatestPlays,
     PastPeriods,
