@@ -443,7 +443,7 @@
   "title": {
     "loadError": "Dieser Titel konnte nicht geladen werden.",
     "loading": "Titel wird geladen …",
-    "rating": "TMDB-Bewertung",
+    "rating": "Bewertung",
     "votes_one": "{{count}} Stimme",
     "votes_other": "{{count}} Stimmen",
     "trailer": "Trailer",
@@ -607,8 +607,8 @@
         "hint": "Starr hat sie in deinem Namen angefragt, weil du der Serie folgst."
       },
       "music": {
-        "label": "Neues Album eines Künstlers oder Labels, dem du folgst",
-        "hint": "Starr hat es in deinem Namen angefragt, weil du dem Künstler oder Label folgst."
+        "label": "Neue Veröffentlichung eines Künstlers oder Labels, dem du folgst",
+        "hint": "Starr hat sie in deinem Namen angefragt, weil du dem Künstler oder Label folgst."
       },
       "other": {
         "label": "Neuer Titel, dem du folgst",
@@ -1306,7 +1306,7 @@
       }
     },
     "mixes": {
-      "title": "Deine Mixe",
+      "title": "Mixe",
       "text": "Starr macht Playlists aus dem, was du gehört hast, und legt sie in deine Musik-App. Sie erneuern sich von selbst.",
       "switch": "Mixe in meiner Musik-App",
       "privacy": "Die Playlists sind privat: Andere Mitglieder sehen sie nicht. Admins des Musikservers können sie dort sehen, mit Titel und Tracks.",
@@ -1322,6 +1322,14 @@
         "yourDay": {
           "name": "Dein Tag",
           "text": "Was du um diese Zeit gern hörst: morgens, nachmittags, abends und nachts."
+        },
+        "yourMixes": {
+          "name": "Deine Mixe",
+          "text": "Die Ecken deines Geschmacks, bis zu fünf: Songs, die du liebst, einige, die du länger nicht gehört hast, und ein paar, die du noch nicht kennst. Jeden Tag neu.",
+          "tooLittle": "Starr sieht noch keine Ecke deines Geschmacks mit genug Tracks. Es sucht weiter.",
+          "letGo": "Du hast „{{title}}“ geändert. Die Playlist gehört jetzt dir, und Starr lässt sie in Ruhe.",
+          "deleted": "Du hast „{{title}}“ gelöscht, deshalb macht Starr ihn nicht mehr.",
+          "again": "Neu machen lassen"
         }
       },
       "state": {

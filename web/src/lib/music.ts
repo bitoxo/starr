@@ -35,6 +35,15 @@ export function discographyGroups(
 }
 
 /**
+ * How many releases the discography shows by default: those of the category's release types, or all
+ * of them for an artist with none (the server then sends the whole discography).
+ */
+export function defaultReleaseCount(albums: DiscographyAlbum[]): number {
+  const inView = albums.filter((a) => a.inDefaultView).length
+  return inView > 0 ? inView : albums.length
+}
+
+/**
  * "Select all" of one discography group: adds all of `ids` (its albums that can be chosen), or takes
  * them out once all are chosen. What is chosen in other groups stays.
  */

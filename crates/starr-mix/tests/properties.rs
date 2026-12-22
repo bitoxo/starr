@@ -10,7 +10,8 @@ use chrono::{DateTime, Datelike, Timelike};
 use common::{DAY, Dice, HOUR, World, at, edition, in_turn, song, tracks};
 use starr_core::listening::TimeZone;
 use starr_mix::{
-    About, Edition, Family, MAX_TRACKS, MIN_TRACKS, Mix, Outcome, PartOfDay, Period, Reason, build,
+    About, Edition, Editions, Family, MAX_TRACKS, MIN_TRACKS, Mix, Outcome, PartOfDay, Period,
+    Reason, Slot, build,
 };
 
 const NOW: &str = "2026-12-18T09:00:00Z";
@@ -66,6 +67,7 @@ fn case(seed: u64) -> Case {
             zone: TimeZone::parse(zone).unwrap(),
             tracks: owned,
             plays,
+            genres: Vec::new(),
         },
         artists,
         shared,
@@ -117,15 +119,21 @@ impl Case {
             assert!(gap >= self.possible_gap(mix), "{gap} apart");
         }
 
-        let unfamiliar = |reason| matches!(reason, Reason::ArtistPlayedAt { .. });
+        let unfamiliar = |reason| {
+            matches!(
+                reason,
+                Reason::ArtistPlayedAt { .. } | Reason::ArtistPlayed { .. }
+            )
+        };
         let others = mix.tracks.iter().filter(|pick| unfamiliar(pick.reason));
         assert!(others.count() * 2 <= length);
         assert!(!unfamiliar(mix.tracks[0].reason) && !unfamiliar(mix.tracks[length - 1].reason));
 
-        if let About::YourDay { part, .. } = mix.about {
+        if let About::YourDay { part, .. } = &mix.about {
+            let part = *part;
             let same_part = |about| matches!(about, About::YourDay { part: p, .. } if p == part);
             let previous = editions.last();
-            let yesterday = editions.iter().rev().find(|e| same_part(e.about));
+            let yesterday = editions.iter().rev().find(|e| same_part(e.about.clone()));
             let repeated = |before: &Edition| {
                 let of_yesterday = now - before.built_at <= DAY;
                 let repeated = before.tracks.iter().filter(|t| different.contains(t));
@@ -174,8 +182,8 @@ impl Case {
 
     /// Every figure can be counted again in the plays.
     fn check_reasons(&self, mix: &Mix, now: i64) {
-        let by_part = match mix.about {
-            About::YourDay { part, .. } => self.plays_by_part(part, now),
+        let by_part = match &mix.about {
+            About::YourDay { part, .. } => self.plays_by_part(*part, now),
             _ => HashMap::new(),
         };
         for pick in &mix.tracks {
@@ -199,6 +207,19 @@ impl Case {
                         .iter()
                         .filter(|(track, _)| leading(track) == leading(&pick.track));
                     (plays, of_artist.map(|(_, plays)| plays).sum())
+                }
+                Reason::PlayedLast { plays, last } => {
+                    let own: Vec<i64> = own.map(|play| play.at).collect();
+                    assert_eq!(own.iter().max(), Some(&last));
+                    (plays, own.len())
+                }
+                Reason::ArtistPlayed { plays } => {
+                    let leading = self.artists[&pick.track][0];
+                    let by_artist = self.world.plays.iter().filter(|play| {
+                        play.at <= now && self.artists[&play.track].contains(&leading)
+                    });
+                    assert_eq!(own.count(), 0);
+                    (plays, by_artist.count())
                 }
             };
             assert_eq!(told as usize, counted, "{:?}", pick.reason);
@@ -240,9 +261,81 @@ fn every_mix_keeps_to_the_rules() {
         }
     }
     // The rules were put to the test.
-    for family in Family::ALL {
+    for family in [Family::OnRepeat, Family::BackThen, Family::YourDay] {
         assert!(built[&family] > 120, "{built:?}");
     }
+}
+
+/// All of "Your mixes" together, day after day: the rules of every mix, no
+/// song in two of them, and at most a third of yesterday's again.
+#[test]
+fn your_mixes_keep_to_the_rules_and_to_their_corners() {
+    let mut built = 0;
+    let mut corners = 0;
+    for seed in 0..60 {
+        let case = case(seed);
+        let library = case.world.library();
+        let history = case.world.history(&library);
+        let mut current: HashMap<Slot, Edition> = HashMap::new();
+        for day in 0..6_u32 {
+            let now = at(NOW) + i64::from(day) * DAY;
+            let beside: Vec<Edition> = current.values().cloned().collect();
+            let mut today: HashSet<i64> = HashSet::new();
+            let mut next = current.clone();
+            for slot in Slot::ALL {
+                let family = Family::YourMix(slot);
+                let editions = Editions {
+                    current: current.get(&slot),
+                    earlier: &[],
+                    beside: &beside,
+                    closed: &[],
+                };
+                match build(&history, family, editions, now, seed + u64::from(day)) {
+                    Outcome::Build(mix) => {
+                        let previous = current.get(&slot).map(|e| e.tracks.clone());
+                        case.check(
+                            family,
+                            &mix,
+                            previous
+                                .as_slice()
+                                .iter()
+                                .map(|tracks| Edition {
+                                    built_at: now - DAY,
+                                    about: mix.about.clone(),
+                                    tracks: tracks.clone(),
+                                })
+                                .collect::<Vec<_>>()
+                                .as_slice(),
+                            now,
+                        );
+                        if let Some(previous) = previous {
+                            let again =
+                                tracks(&mix).iter().filter(|t| previous.contains(t)).count();
+                            assert!(again * 3 <= mix.tracks.len(), "{seed}: {again}");
+                        }
+                        for track in tracks(&mix) {
+                            assert!(today.insert(track), "{seed}: a track in two corners");
+                        }
+                        assert!(
+                            matches!(mix.about, About::YourMix { slot: s, .. } if s == slot.number())
+                        );
+                        next.insert(slot, edition(&mix, now));
+                        built += 1;
+                        corners += usize::from(day == 0);
+                    }
+                    Outcome::Leave(_) => assert!(current.contains_key(&slot)),
+                    Outcome::Withdraw(_) => {
+                        next.remove(&slot);
+                    }
+                }
+            }
+            current = next;
+        }
+    }
+    // The rules were put to the test. Plays at random make one corner at
+    // most; several are for `your_mixes.rs`.
+    assert!(built > 200, "{built}");
+    assert!(corners > 40, "{corners}");
 }
 
 #[test]

@@ -429,6 +429,36 @@ describe('DetailView: movie', () => {
     expect(document.title).toContain('Inception')
   })
 
+  it('names the rating plainly and shows TMDB and TVDB IDs to admins only', async () => {
+    const ids = { tmdb: 1399, imdb: 'tt0944947', tvdb: 121361 }
+    serve({
+      title: series({ details: { originalLanguage: 'en', companies: [], externalIds: ids } }),
+    })
+    host('/?title=series-1399')
+    let dialog = await screen.findByRole('dialog', { name: 'Game of Thrones' })
+    expect(within(dialog).getByText('Rating')).toBeTruthy()
+    expect(within(dialog).queryByText(/TMDB rating/)).toBeNull()
+    fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Details' }))
+    let details = within(dialog).getByRole('tabpanel', { name: 'Details' })
+    expect(within(details).getByText('IMDb tt0944947')).toBeTruthy()
+    expect(within(details).queryByText(/TMDB|TVDB/)).toBeNull()
+    cleanup()
+
+    host('/?title=series-1399', ADMIN_IN_MEMBER_VIEW)
+    dialog = await screen.findByRole('dialog', { name: 'Game of Thrones' })
+    fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Details' }))
+    details = within(dialog).getByRole('tabpanel', { name: 'Details' })
+    expect(within(details).getByText('TMDB 1399')).toBeTruthy()
+    expect(within(details).getByText('TVDB 121361')).toBeTruthy()
+    cleanup()
+
+    host('/?title=series-1399', { kind: 'admin', username: 'ada', displayName: 'Ada' })
+    dialog = await screen.findByRole('dialog', { name: 'Game of Thrones' })
+    fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Details' }))
+    details = within(dialog).getByRole('tabpanel', { name: 'Details' })
+    expect(within(details).getByText('TMDB 1399')).toBeTruthy()
+  })
+
   it('requests the movie with the one gold button', async () => {
     serve({ title: movie() })
     api.POST.mockResolvedValueOnce(
@@ -1168,6 +1198,26 @@ describe('DetailView: music', () => {
     expect(within(dialog).getByRole('button', { name: 'Show all' })).toBeTruthy()
   })
 
+  it('counts only the releases the discography shows by default, also after "Show all"', async () => {
+    // "Show all" brings a live album outside the release types: it does not count.
+    serve({})
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(within(dialog).getByText('2 releases')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show all' }))
+    expect(await within(dialog).findByRole('button', { name: /^Live/ })).toBeTruthy()
+    expect(within(dialog).getByText('2 releases')).toBeTruthy()
+  })
+
+  it('counts no release a page sent but does not show, as where Deezer stands in', async () => {
+    // The whole discography in one go, with nothing more to show: the live album stays hidden.
+    serve({ artist: { ...ARTIST, showAll: false } })
+    host(`/?title=artist-${RADIOHEAD}`)
+    const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+    expect(within(dialog).queryByRole('button', { name: /^Live/ })).toBeNull()
+    expect(within(dialog).getByText('2 releases')).toBeTruthy()
+  })
+
   it('keeps the default view when "Show all" fails, with a way to try again', async () => {
     serve({ artistAll: 'catalog.unavailable' })
     host(`/?title=artist-${RADIOHEAD}`)
@@ -1193,6 +1243,7 @@ describe('DetailView: music', () => {
     host(`/?title=artist-${RADIOHEAD}`)
     const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
     expect(within(dialog).getByRole('button', { name: /Creep/ })).toBeTruthy()
+    expect(within(dialog).getByText('1 release')).toBeTruthy()
     // Nothing more to show or hide.
     expect(within(dialog).queryByRole('button', { name: /Show all|Show fewer/ })).toBeNull()
   })

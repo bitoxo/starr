@@ -69,13 +69,13 @@ describe('Members', () => {
     expect(within(dialog).queryByRole('note')).toBeNull()
   })
 
-  it('asks before giving a new member NSFW', async () => {
+  it('asks before giving a new member Private', async () => {
     renderWithProviders(<MembersPage />, { path: '/admin/people/members' })
     fireEvent.click(await screen.findByRole('button', { name: 'Add member' }))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('switch', { name: 'NSFW enabled' }))
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Private enabled' }))
     const confirm = await screen.findByRole('alertdialog', {
-      name: 'Switch NSFW on for this member?',
+      name: 'Switch Private on for this member?',
     })
     expect(confirm.textContent).toMatch(/only for adults who want it/)
   })

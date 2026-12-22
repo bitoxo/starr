@@ -113,7 +113,7 @@
     "movies": "Movies",
     "series": "Series",
     "music": "Music",
-    "adult": "NSFW",
+    "adult": "Private",
     "podcasts": "Podcasts",
     "audiobooks": "Audiobooks"
   },
@@ -416,7 +416,7 @@
       "acquisition_failed": "Download failed",
       "import_blocked": "Downloaded, but the import is blocked",
       "follow_requested": "New season requested for you",
-      "follow_requested_music": "New album requested for you",
+      "follow_requested_music": "New release requested for you",
       "follow_requested_adult": "New scene requested for you",
       "follow_capped": "More new scenes than your weekly limit — request the rest yourself",
       "follow_capped_music": "More new albums than your weekly limit — request the rest yourself",

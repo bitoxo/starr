@@ -259,6 +259,17 @@ pub struct PlaylistTrack {
     pub present: bool,
 }
 
+/// A track for the engine.
+#[derive(Clone)]
+pub struct MixTrack {
+    /// Its row.
+    pub id: i64,
+    pub song: Song,
+    /// As the server tags it; often none.
+    pub genres: Vec<String>,
+}
+nameless_debug!(MixTrack);
+
 /// One play of a track for the engine.
 #[derive(Clone, Copy)]
 pub struct TrackPlay {
@@ -612,12 +623,14 @@ impl Database {
         Ok(was_on)
     }
 
-    /// Turn one family on or off. On also starts it again where the member
-    /// changed or deleted the playlist. False while mixes are off.
+    /// Turn a kind of mix on or off: all of `families`, which are one kind
+    /// for the member ("Your mixes" are several). On also starts them again
+    /// where the member changed or deleted the playlist. False while mixes
+    /// are off.
     pub async fn set_mix_family(
         &self,
         member_id: i64,
-        family: &str,
+        families: &[&str],
         enabled: bool,
         now: DateTime<Utc>,
     ) -> Result<bool, DbError> {
@@ -633,19 +646,21 @@ impl Database {
             tx.rollback().await?;
             return Ok(false);
         }
-        sqlx::query(
-            "INSERT INTO mix (member_id, family, enabled) VALUES (?, ?, ?)
-             ON CONFLICT (member_id, family) DO UPDATE SET enabled = excluded.enabled",
-        )
-        .bind(member_id)
-        .bind(family)
-        .bind(enabled)
-        .execute(&mut *tx)
-        .await?;
-        if enabled {
-            forget_ended(&mut tx, member_id, Some(family)).await?;
-        } else {
-            let_targets_end(&mut tx, member_id, Some(family), now).await?;
+        for family in families {
+            sqlx::query(
+                "INSERT INTO mix (member_id, family, enabled) VALUES (?, ?, ?)
+                 ON CONFLICT (member_id, family) DO UPDATE SET enabled = excluded.enabled",
+            )
+            .bind(member_id)
+            .bind(family)
+            .bind(enabled)
+            .execute(&mut *tx)
+            .await?;
+            if enabled {
+                forget_ended(&mut tx, member_id, Some(family)).await?;
+            } else {
+                let_targets_end(&mut tx, member_id, Some(family), now).await?;
+            }
         }
         tx.commit().await?;
         Ok(true)
@@ -858,6 +873,28 @@ impl Database {
         Ok(())
     }
 
+    /// The latest edition of a member's mix for one service, whether the mix
+    /// is on or not.
+    pub async fn last_mix_edition(
+        &self,
+        member_id: i64,
+        family: &str,
+        service_id: i64,
+    ) -> Result<Option<StoredEdition>, DbError> {
+        let row: Option<EditionRow> = sqlx::query_as(
+            "SELECT e.id, e.built_at, e.seed, e.about, e.tracks FROM mix_edition e
+             JOIN mix m ON m.id = e.mix_id
+             WHERE m.member_id = ? AND m.family = ? AND e.service_instance_id = ?
+             ORDER BY e.id DESC LIMIT 1",
+        )
+        .bind(member_id)
+        .bind(family)
+        .bind(service_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(StoredEdition::from_row).transpose()
+    }
+
     /// The editions of a mix for one service, and which of them `account`
     /// has or gets. `None` if the mix is off, or if the member changed or
     /// deleted its playlist in this account.
@@ -901,8 +938,8 @@ impl Database {
         Ok(Some((editions, current)))
     }
 
-    /// All tracks a service has, each with its row.
-    pub async fn mix_tracks(&self, service_id: i64) -> Result<Vec<(i64, Song)>, DbError> {
+    /// All tracks a service has.
+    pub async fn mix_tracks(&self, service_id: i64) -> Result<Vec<MixTrack>, DbError> {
         const PAGE: u32 = 5_000;
         let mut songs = Vec::new();
         let mut after = 0;
@@ -912,7 +949,11 @@ impl Database {
                 return Ok(songs);
             };
             after = last.id;
-            songs.extend(tracks.into_iter().map(|row| (row.id, row.track.song)));
+            songs.extend(tracks.into_iter().map(|row| MixTrack {
+                id: row.id,
+                song: row.track.song,
+                genres: row.track.genres,
+            }));
         }
     }
 

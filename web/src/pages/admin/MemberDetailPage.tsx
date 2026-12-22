@@ -203,7 +203,7 @@ const adultOn = (list: Entitlement[]) => list.some((e) => e.category === 'adult'
 
 /**
  * Entitlements: Save only with changes, a warning before leaving with unsaved ones, a toast after
- * saving. Switching NSFW on asks first, in the words of the operator statement; the hint then says
+ * saving. Switching Private on asks first, in the words of the operator statement; the hint then says
  * since when it is on.
  */
 function EntitlementsSection({ member, disabled }: { member: MemberDetail; disabled: boolean }) {

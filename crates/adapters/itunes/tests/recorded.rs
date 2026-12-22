@@ -373,6 +373,17 @@ async fn top_podcasts_are_the_chart_of_the_country_paged_from_one_answer() {
         facts.store_url.as_deref(),
         Some("https://podcasts.apple.com/us/podcast/the-daily/id1200361736")
     );
+    // Apple's charts spell the rating "Explict": those podcasts are explicit.
+    let explicit = |id: &str| {
+        first
+            .items
+            .iter()
+            .find(|e| e.item.id == id)
+            .and_then(|e| e.podcast.as_ref())
+            .map(|f| f.explicit)
+    };
+    assert_eq!(explicit("1521578868"), Some(true));
+    assert_eq!(explicit("1200361736"), Some(false));
     let second = w.itunes.list(&top(&us, 2)).await.unwrap();
     assert_eq!(second.items.len(), 7);
     assert_eq!(second.next, None);
