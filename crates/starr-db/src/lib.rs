@@ -183,7 +183,10 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
+use sqlx::sqlite::{
+    SqliteConnectOptions, SqliteJournalMode, SqliteOwnedBuf, SqlitePoolOptions, SqliteSynchronous,
+};
+use tokio::sync::OnceCell;
 
 /// How many pre-migration backups are kept in the backup directory.
 const BACKUPS_TO_KEEP: usize = 5;
@@ -332,14 +335,20 @@ impl Database {
     }
 
     /// In-memory database for tests. Uses a single connection so all queries
-    /// see the same database.
+    /// see the same database. The migrations run once per process; every
+    /// database starts as a copy of the migrated one.
     pub async fn open_in_memory() -> Result<Self, DbError> {
-        let options = SqliteConnectOptions::from_str("sqlite::memory:")?.foreign_keys(true);
-        let pool = SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect_with(options)
+        static MIGRATED: OnceCell<SqliteOwnedBuf> = OnceCell::const_new();
+        let migrated = MIGRATED
+            .get_or_try_init(|| async {
+                let pool = memory_pool().await?;
+                migrator().run(&pool).await?;
+                Ok::<_, DbError>(pool.acquire().await?.serialize(None).await?)
+            })
             .await?;
-        migrator().run(&pool).await?;
+        let copy = SqliteOwnedBuf::try_from(migrated.as_ref())?;
+        let pool = memory_pool().await?;
+        pool.acquire().await?.deserialize(None, copy, false).await?;
         Ok(Self { pool })
     }
 
@@ -412,6 +421,15 @@ impl Database {
     ) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, DbError> {
         Ok(self.pool.begin_with("BEGIN IMMEDIATE").await?)
     }
+}
+
+/// One connection to an empty in-memory database.
+async fn memory_pool() -> Result<SqlitePool, DbError> {
+    let options = SqliteConnectOptions::from_str("sqlite::memory:")?.foreign_keys(true);
+    Ok(SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await?)
 }
 
 /// Take the exclusive lock that serialises migrations between processes

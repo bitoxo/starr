@@ -447,6 +447,14 @@ impl CatalogAccess {
         self
     }
 
+    /// Read `ListenBrainz` lists through `client` instead (tests in which
+    /// its budget of a second per read is not what is tested).
+    #[must_use]
+    pub fn with_listenbrainz_client(mut self, client: ServiceClient) -> Self {
+        self.listenbrainz = Mutex::new(Some(client));
+        self
+    }
+
     /// Read Apple's podcast charts from `base` instead (tests and
     /// development fakes).
     #[must_use]

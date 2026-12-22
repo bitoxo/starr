@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use starr_adapter_kit::ServiceClient;
 use starr_secrets::CatalogTokenKey;
 use starr_server::app;
 use starr_worker::catalog::CatalogAccess;
@@ -309,9 +310,14 @@ pub async fn music_at_wall_clock(relevance: Option<Value>) -> Music {
 async fn music_in(mut env: Env, relevance: Option<Value>) -> Music {
     let mb = fake_musicbrainz().await;
     let lb = fake_listenbrainz().await;
-    // This process reads lists from the ListenBrainz fake.
-    let access = CatalogAccess::new(CatalogTokenKey::generate())
-        .with_listenbrainz_base(&url::Url::parse(&lb.uri()).unwrap());
+    // This process reads lists from the ListenBrainz fake, at the budget of a
+    // MusicBrainz mirror: a list refresh reads fifteen, one per second at the
+    // public budget (which `starr-worker` tests).
+    let base = url::Url::parse(&lb.uri()).unwrap();
+    let options = starr_adapter_musicbrainz::service_options(&base, 100);
+    let access = CatalogAccess::new(CatalogTokenKey::generate()).with_listenbrainz_client(
+        ServiceClient::public_with("listenbrainz", options, base).unwrap(),
+    );
     let access = Arc::new(access);
     env.app.state = env.app.state.clone().with_catalog(Arc::clone(&access));
     // The worker reads the catalog too (`follows.check`), as in one process.
