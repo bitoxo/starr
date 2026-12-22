@@ -108,7 +108,7 @@ fn ready(category: &str) -> (&'static str, &'static str) {
 /// Headline of a followed new unit and the followed thing in the dative.
 fn followed(category: &str) -> (&'static str, &'static str) {
     match category {
-        "music" => ("Neues Album angefragt", "dem Künstler"),
+        "music" => ("Neue Veröffentlichung angefragt", "dem Künstler"),
         "podcasts" => ("Neue Folge angefragt", "dem Podcast"),
         _ => ("Neue Staffel angefragt", "der Serie"),
     }

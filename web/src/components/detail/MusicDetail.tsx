@@ -55,6 +55,7 @@ import { focusElement } from '@/lib/returnFocus'
 import { coverLift } from '@/lib/motion'
 import {
   activeYears,
+  defaultReleaseCount,
   type DiscographyOrder,
   discographyGroups,
   labelTypeKey,
@@ -560,11 +561,12 @@ function ArtistView({
       >
         <CategoryLine category="music" extra={t('journey.artist', { ns: 'common' })} />
         <DetailTitle note={artist.disambiguation}>{artist.name}</DetailTitle>
-        {/* Stored data holds only the recent albums: no count that reads as the whole discography. */}
+        {/* Stored data holds only the recent albums: no count that reads as the whole discography.
+            The count is what the discography shows by default; "Show all" does not change it. */}
         {!stored && (
           <Facts>
             <span className="type-data text-text">
-              {t('detail.releases', { count: artist.albums.length })}
+              {t('detail.releases', { count: defaultReleaseCount(defaultView.albums) })}
             </span>
           </Facts>
         )}

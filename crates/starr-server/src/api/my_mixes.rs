@@ -1,5 +1,6 @@
 //! A member's own mixes: `/api/v1/me/mixes` (turn on and off, how they
-//! stand), `/me/mixes/{family}` (one kind) and its `/cover`. The worker builds them
+//! stand), `/me/mixes/{family}` (one kind) and the `/cover` of one of its
+//! mixes. The worker builds them
 //! (`mixes.build`) and keeps them as playlists in the member's account on
 //! the music server (`playlists.write`).
 //!
@@ -8,7 +9,7 @@
 //! off, never what is in them.
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine as _;
@@ -56,6 +57,9 @@ pub enum MixFamily {
     BackThen,
     /// What they play at this time of the day.
     YourDay,
+    /// Up to five, one for each corner of their taste, new every day. Each
+    /// has its own `slot`; they are turned on and off together.
+    YourMixes,
 }
 
 impl From<Family> for MixFamily {
@@ -64,17 +68,26 @@ impl From<Family> for MixFamily {
             Family::OnRepeat => Self::OnRepeat,
             Family::BackThen => Self::BackThen,
             Family::YourDay => Self::YourDay,
+            Family::YourMix(_) => Self::YourMixes,
         }
     }
 }
 
-impl From<MixFamily> for Family {
-    fn from(family: MixFamily) -> Self {
-        match family {
-            MixFamily::OnRepeat => Self::OnRepeat,
-            MixFamily::BackThen => Self::BackThen,
-            MixFamily::YourDay => Self::YourDay,
-        }
+impl MixFamily {
+    /// Its mixes as the engine and the database know them.
+    fn families(self) -> Vec<Family> {
+        Family::ALL
+            .into_iter()
+            .filter(|family| Self::from(*family) == self)
+            .collect()
+    }
+}
+
+/// The slot of a family's mix: `None` of a kind that has one.
+fn slot_of(family: Family) -> Option<u8> {
+    match family {
+        Family::YourMix(slot) => Some(slot.number()),
+        Family::OnRepeat | Family::BackThen | Family::YourDay => None,
     }
 }
 
@@ -138,6 +151,10 @@ impl From<Shortage> for MixShortage {
 #[serde(rename_all = "camelCase")]
 pub struct MyMix {
     family: MixFamily,
+    /// Which of the kind's mixes, from 1, for a kind that has several (Your
+    /// mixes); `null` for the others. A mix keeps its slot, and so its
+    /// playlist, from day to day.
+    slot: Option<u8>,
     /// The member's choice; it counts while mixes are on.
     enabled: bool,
     state: MixState,
@@ -150,7 +167,7 @@ pub struct MyMix {
     tracks: Option<u32>,
     shortage: Option<MixShortage>,
     /// Of a mix in the app: another value stands for another cover, see
-    /// `GET /api/v1/me/mixes/{family}/cover`.
+    /// `GET /api/v1/me/mixes/{family}/cover` (with `slot` where there is one).
     cover_version: Option<String>,
     /// The music server could not be reached or is not to be written to at
     /// the moment; Starr tries again by itself.
@@ -174,7 +191,8 @@ pub struct MyMixes {
     since: Option<DateTime<Utc>>,
     /// The IANA time zone their days and weeks follow.
     time_zone: Option<String>,
-    /// All kinds, in the order to show them.
+    /// All kinds, in the order to show them; a kind with several mixes once
+    /// for each slot, in order.
     mixes: Vec<MyMix>,
 }
 
@@ -189,6 +207,11 @@ pub struct MixTimeZone {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SetMix {
     enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CoverQuery {
+    slot: Option<u8>,
 }
 
 async fn availability(state: &AppState, member: i64) -> Result<MixAvailability, DbError> {
@@ -238,6 +261,7 @@ impl Stored {
         best.unwrap_or_else(|| {
             let mix = MyMix {
                 family: family.into(),
+                slot: slot_of(family),
                 enabled,
                 state: if on { MixState::Waiting } else { MixState::Off },
                 title: None,
@@ -308,6 +332,7 @@ fn my_mix(family: Family, enabled: bool, on: bool, view: &MixView, language: Lan
     };
     MyMix {
         family: family.into(),
+        slot: slot_of(family),
         enabled,
         state,
         title,
@@ -345,7 +370,8 @@ pub async fn get_my_mixes(
 /// server takes covers.
 #[utoipa::path(get, path = "/api/v1/me/mixes/{family}/cover", tag = "me",
     params(
-        ("family" = MixFamily, Path, description = "Which mix"),
+        ("family" = MixFamily, Path, description = "Which kind of mix"),
+        ("slot" = Option<u8>, Query, description = "Which of the kind's mixes, for a kind that has several (`yourMixes`); without it, the first"),
         ("v" = Option<String>, Query, description = "`coverVersion` of the mix. It changes nothing in the answer; with it, a page loads a new cover at once"),
     ),
     responses(
@@ -359,10 +385,21 @@ pub async fn get_mix_cover(
     MemberSession(session): MemberSession,
     State(state): State<AppState>,
     Path(family): Path<MixFamily>,
+    Query(query): Query<CoverQuery>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
+    let families = family.families();
+    let family = match query.slot {
+        None => families.first().copied(),
+        Some(slot) => families
+            .into_iter()
+            .find(|family| slot_of(*family) == Some(slot)),
+    };
+    let Some(family) = family else {
+        return Err(ApiError::NotFound("mixes.cover_not_found"));
+    };
     let stored = Stored::of(&state, session.subject.id).await?;
-    let (mix, view) = stored.mix(family.into());
+    let (mix, view) = stored.mix(family);
     let edition = view.and_then(|view| view.edition.as_ref());
     let Some(edition) = edition.filter(|_| mix.cover_version.is_some()) else {
         return Err(ApiError::NotFound("mixes.cover_not_found"));
@@ -488,8 +525,8 @@ pub async fn turn_mixes_off(
     Ok(Json(my_mixes(&state, member).await?))
 }
 
-/// Turn one kind of mix on or off. Turned on, it also starts anew after the
-/// member changed or deleted its playlist.
+/// Turn one kind of mix on or off, all of its mixes. Turned on, it also
+/// starts anew where the member changed or deleted a playlist.
 #[utoipa::path(put, path = "/api/v1/me/mixes/{family}", tag = "me",
     params(("family" = MixFamily, Path, description = "Which mix")),
     request_body = SetMix,
@@ -506,12 +543,14 @@ pub async fn set_mix(
     Json(body): Json<SetMix>,
 ) -> Result<Json<MyMixes>, ApiError> {
     let member = session.subject.id;
-    let family = Family::from(family);
+    let families: Vec<&str> = family.families().into_iter().map(Family::as_str).collect();
     let enabled = state.db.mix_families(member).await?;
-    let changes = enabled.iter().any(|name| name == family.as_str()) != body.enabled;
+    let changes = families
+        .iter()
+        .any(|family| enabled.iter().any(|name| name == family) != body.enabled);
     if !state
         .db
-        .set_mix_family(member, family.as_str(), body.enabled, state.clock.now())
+        .set_mix_family(member, &families, body.enabled, state.clock.now())
         .await?
     {
         return Err(ApiError::Conflict("mixes.off"));

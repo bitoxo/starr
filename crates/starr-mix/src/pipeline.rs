@@ -3,10 +3,11 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::candidates::{Candidate, offers};
+use crate::corners::SHARES;
 use crate::history::{DayPart, History, MIN_ARTISTS, MIN_PLAYS};
 use crate::library::Library;
 use crate::order::{Placed, arrange};
-use crate::recipe::{Family, MAX_TRACKS, MIN_TRACKS, Recipe, Renewal};
+use crate::recipe::{Family, MAX_TRACKS, MIN_TRACKS, Recipe, Renewal, Slot};
 use crate::seed::{fraction, scramble};
 use crate::title::{About, Reason};
 
@@ -21,8 +22,9 @@ const YESTERDAY_SECONDS: i64 = 36 * 3600;
 
 /// A mix made several times a day stays for so long if too few tracks fit.
 /// Whoever listens only in the evening and knows few songs gets a new one
-/// every other day, and the playlist is not to come and go in between.
-const KEPT_SECONDS: i64 = 3 * 24 * 3600;
+/// every other day, and the playlist is not to come and go in between. A
+/// corner of "Your mixes" missing for a day or two keeps its playlist too.
+pub(crate) const KEPT_SECONDS: i64 = 3 * 24 * 3600;
 
 /// Chance chooses among so many of the best: enough for a full mix beside two
 /// earlier ones of which it may repeat only a third, and few enough that it
@@ -52,10 +54,18 @@ pub struct Editions<'a> {
     /// "Back then" all of them to go through every period before one comes
     /// again.
     pub earlier: &'a [Edition],
+    /// The current editions of the family's other mixes, in any order:
+    /// "Your mixes" share the member's corners out between them. The mix's
+    /// own may be among them.
+    pub beside: &'a [Edition],
+    /// The family's slots the member let go. Each keeps the corner its last
+    /// edition among `beside` holds: that corner comes back in no other
+    /// slot, and the slot takes no other corner.
+    pub closed: &'a [Slot],
 }
 
 impl<'a> Editions<'a> {
-    fn all(self) -> impl Iterator<Item = &'a Edition> {
+    pub(crate) fn all(self) -> impl Iterator<Item = &'a Edition> {
         self.earlier.iter().chain(self.current)
     }
 }
@@ -154,8 +164,15 @@ pub fn build(
             firm: 0,
         },
         Renewal::PartOfDay => avoided(history, editions, now),
+        Renewal::Daily => Avoided {
+            editions: current
+                .map(|current| songs(history, current))
+                .into_iter()
+                .collect(),
+            firm: usize::from(current.is_some()),
+        },
     };
-    let same_period = |about: About| match (about, current.map(|current| current.about)) {
+    let same_period = |about: &About| match (about, current.map(|current| &current.about)) {
         (About::BackThen { period, .. }, Some(About::BackThen { period: last, .. })) => {
             period == last
         }
@@ -163,14 +180,14 @@ pub fn build(
     };
     let mut found = 0;
     let mut nothing_new = false;
-    for offer in offers(&recipe.source, history, editions.all(), now) {
-        let mut ranked = rank(offer.candidates, recipe.drawn, library, seed);
+    for offer in offers(recipe.source, history, editions, now) {
+        let mut ranked = rank(offer.candidates, &recipe, library, seed);
         let unlimited = choose(&ranked, &recipe, library, &[]);
         if let Err(enough_for) = unlimited {
             found = found.max(enough_for);
             continue;
         }
-        if same_period(offer.about) {
+        if same_period(&offer.about) {
             nothing_new = true;
             continue;
         }
@@ -181,9 +198,16 @@ pub fn build(
             // What is new comes first then.
             ranked.sort_by_key(|c| yielding.iter().any(|songs| songs.contains(&c.song)));
         }
-        if let Ok(chosen) = choose(&ranked, &recipe, library, limited) {
+        let chosen = match choose(&ranked, &recipe, library, limited) {
+            Ok(chosen) => Some(chosen),
+            Err(_) if recipe.renewal == Renewal::Daily => {
+                fewest_again(&mut ranked, &recipe, library, &avoided)
+            }
+            Err(_) => None,
+        };
+        if let Some(chosen) = chosen {
             return Outcome::Build(Mix {
-                about: offer.about,
+                about: offer.about.clone(),
                 tracks: in_order(&chosen, library),
             });
         }
@@ -194,7 +218,7 @@ pub fn build(
     let recent = current.is_some_and(|current| is_within(KEPT_SECONDS, current, now));
     if nothing_new {
         Outcome::Leave(Kept::NothingNew)
-    } else if recipe.renewal == Renewal::PartOfDay && recent {
+    } else if matches!(recipe.renewal, Renewal::PartOfDay | Renewal::Daily) && recent {
         Outcome::Leave(Kept::TooFewTracks { found, needed })
     } else {
         Outcome::Withdraw(Withdrawn::TooFewTracks { found, needed })
@@ -231,12 +255,7 @@ struct Avoided {
 fn avoided(history: &History<'_>, editions: Editions<'_>, now: i64) -> Avoided {
     let part = |at| DayPart::of(history.local(at)).part;
     let recent = |edition: &&Edition| is_within(YESTERDAY_SECONDS, edition, now);
-    let songs = |edition: &Edition| -> HashSet<u32> {
-        let tracks = edition.tracks.iter();
-        tracks
-            .filter_map(|track| history.library.song_of(*track))
-            .collect()
-    };
+    let songs = |edition: &Edition| songs(history, edition);
     let current = editions.current.filter(recent).map(songs);
     let same_part = editions
         .all()
@@ -250,25 +269,83 @@ fn avoided(history: &History<'_>, editions: Editions<'_>, now: i64) -> Avoided {
     }
 }
 
-/// From the first to take to the last: familiar songs before others, then by
-/// score, equals by chance.
+/// A mix renewed every day whose candidates are too few for a third at most
+/// to come again: as short as a mix may be, with few songs of the current
+/// edition, as the per-artist limit allows: songs the member knows first,
+/// then unknown ones up to their usual share, then the rest. The first may
+/// only be shorter than the current edition, so that the next can change.
+/// `None` if it would be the current edition again.
+fn fewest_again<'a>(
+    ranked: &'a mut [Candidate],
+    recipe: &Recipe,
+    library: &Library,
+    avoided: &Avoided,
+) -> Option<Vec<&'a Candidate>> {
+    let again = |c: &Candidate| avoided.editions.iter().any(|songs| songs.contains(&c.song));
+    let mut unknown_left = quotas(MIN_TRACKS)[2];
+    let order: HashMap<u32, u8> = ranked
+        .iter()
+        .map(|c| {
+            let place = match (again(c), c.familiar) {
+                (false, true) => 0,
+                (false, false) if unknown_left > 0 => {
+                    unknown_left -= 1;
+                    0
+                }
+                (true, true) => 1,
+                (false, false) => 2,
+                (true, false) => 3,
+            };
+            (c.song, place)
+        })
+        .collect();
+    ranked.sort_by_key(|c| order.get(&c.song).copied().unwrap_or(u8::MAX));
+    let recipe = Recipe {
+        quotas: false,
+        ..*recipe
+    };
+    let chosen = choose_of(MIN_TRACKS, ranked, &recipe, library, &[]);
+    let songs: HashSet<u32> = chosen.iter().map(|c| c.song).collect();
+    let same = avoided.editions.contains(&songs);
+    (chosen.len() == MIN_TRACKS && !same).then_some(chosen)
+}
+
+/// The songs of an edition that are in the library.
+fn songs(history: &History<'_>, edition: &Edition) -> HashSet<u32> {
+    let tracks = edition.tracks.iter();
+    tracks
+        .filter_map(|track| history.library.song_of(*track))
+        .collect()
+}
+
+/// Which share of [`SHARES`] a candidate is in: loved, neglected, new.
+const fn kind(candidate: &Candidate) -> usize {
+    match (candidate.familiar, candidate.neglected) {
+        (true, false) => 0,
+        (true, true) => 1,
+        (false, _) => 2,
+    }
+}
+
+/// From the first to take to the last: familiar songs before others (with
+/// quotas, each kind in its share), then by score, equals by chance.
 fn rank(
     mut candidates: Vec<Candidate>,
-    drawn: bool,
+    recipe: &Recipe,
     library: &Library,
     seed: u64,
 ) -> Vec<Candidate> {
     let chance =
         |candidate: &Candidate| scramble(seed, library.song(candidate.song).track.cast_unsigned());
     candidates.sort_by(|a, b| {
-        b.familiar
-            .cmp(&a.familiar)
+        kind(a)
+            .cmp(&kind(b))
             .then(b.score.total_cmp(&a.score))
             .then_with(|| chance(a).cmp(&chance(b)))
             .then(a.song.cmp(&b.song))
     });
-    if drawn {
-        for kind in candidates.chunk_by_mut(|a, b| a.familiar == b.familiar) {
+    if recipe.drawn {
+        for kind in candidates.chunk_by_mut(|a, b| self::kind(a) == self::kind(b)) {
             let best = kind.len().min(DRAWN_FROM);
             // A draw without putting back, in which twice the score is twice
             // the chance to be next.
@@ -278,6 +355,22 @@ fn rank(
             let key = |candidate: &Candidate| -luck(candidate).ln() / candidate.score;
             kind[..best].sort_by(|a, b| key(a).total_cmp(&key(b)).then(a.song.cmp(&b.song)));
         }
+    }
+    if recipe.quotas {
+        // Each kind as evenly through the ranking as its share asks: the
+        // n-th of a kind comes at (n + 1/2) / share.
+        let mut so_far = [0_u32; 3];
+        let mut placed: Vec<(f64, Candidate)> = candidates
+            .into_iter()
+            .map(|candidate| {
+                let kind = kind(&candidate);
+                let place = (f64::from(so_far[kind]) + 0.5) / SHARES[kind];
+                so_far[kind] += 1;
+                (place, candidate)
+            })
+            .collect();
+        placed.sort_by(|a, b| a.0.total_cmp(&b.0).then(kind(&a.1).cmp(&kind(&b.1))));
+        candidates = placed.into_iter().map(|(_, candidate)| candidate).collect();
     }
     candidates
 }
@@ -312,39 +405,80 @@ fn choose_of<'a>(
     library: &Library,
     earlier: &[HashSet<u32>],
 ) -> Vec<&'a Candidate> {
-    let mut chosen = Vec::with_capacity(length);
+    let mut taken = vec![false; ranked.len()];
+    let mut count = 0;
     let mut of_artist: HashMap<u32, usize> = HashMap::new();
     let mut unfamiliar_left = length / ONE_UNFAMILIAR_IN;
     let mut repeats_left = vec![length / ONE_REPEATED_IN; earlier.len()];
-    for candidate in ranked {
-        if chosen.len() == length {
+    // With quotas, each kind first up to its share; where a kind has too
+    // few, familiar songs fill up, and only then others.
+    let mut kinds_left = recipe.quotas.then(|| quotas(length));
+    let mut familiar_only = recipe.quotas;
+    loop {
+        for (n, candidate) in ranked.iter().enumerate() {
+            if count == length {
+                break;
+            }
+            let artists = &library.song(candidate.song).artists;
+            let taken_of = |artist| of_artist.get(artist).copied().unwrap_or(0);
+            let full = |most| artists.iter().any(|artist| taken_of(artist) >= most);
+            let repeats = |songs: &HashSet<u32>| songs.contains(&candidate.song);
+            if taken[n]
+                || kinds_left.is_some_and(|left| left[kind(candidate)] == 0)
+                || (familiar_only && kinds_left.is_none() && !candidate.familiar)
+                || recipe.per_artist.is_some_and(full)
+                || (!candidate.familiar && unfamiliar_left == 0)
+                || earlier
+                    .iter()
+                    .zip(&repeats_left)
+                    .any(|(e, left)| *left == 0 && repeats(e))
+            {
+                continue;
+            }
+            for artist in artists {
+                *of_artist.entry(*artist).or_default() += 1;
+            }
+            if !candidate.familiar {
+                unfamiliar_left -= 1;
+            }
+            for (edition, left) in earlier.iter().zip(&mut repeats_left) {
+                *left -= usize::from(repeats(edition));
+            }
+            if let Some(left) = &mut kinds_left {
+                left[kind(candidate)] -= 1;
+            }
+            taken[n] = true;
+            count += 1;
+        }
+        if count == length {
             break;
         }
-        let artists = &library.song(candidate.song).artists;
-        let taken = |artist| of_artist.get(artist).copied().unwrap_or(0);
-        let full = |most| artists.iter().any(|artist| taken(artist) >= most);
-        let repeats = |songs: &HashSet<u32>| songs.contains(&candidate.song);
-        if recipe.per_artist.is_some_and(full)
-            || (!candidate.familiar && unfamiliar_left == 0)
-            || earlier
-                .iter()
-                .zip(&repeats_left)
-                .any(|(e, left)| *left == 0 && repeats(e))
-        {
-            continue;
+        if kinds_left.take().is_none() {
+            if !familiar_only {
+                break;
+            }
+            familiar_only = false;
         }
-        for artist in artists {
-            *of_artist.entry(*artist).or_default() += 1;
-        }
-        if !candidate.familiar {
-            unfamiliar_left -= 1;
-        }
-        for (edition, left) in earlier.iter().zip(&mut repeats_left) {
-            *left -= usize::from(repeats(edition));
-        }
-        chosen.push(candidate);
     }
-    chosen
+    // In the order of the ranking, which the order of play starts from.
+    ranked
+        .iter()
+        .zip(taken)
+        .filter_map(|(candidate, taken)| taken.then_some(candidate))
+        .collect()
+}
+
+/// How many of each kind a mix of `length` holds: loved, neglected, new.
+fn quotas(length: usize) -> [usize; 3] {
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )] // shares of at most 40
+    let share = |kind: usize| (length as f64 * SHARES[kind]).round() as usize;
+    let loved = share(0);
+    let neglected = share(1).min(length - loved);
+    [loved, neglected, length - loved - neglected]
 }
 
 fn in_order(chosen: &[&Candidate], library: &Library) -> Vec<Pick> {
@@ -360,4 +494,17 @@ fn in_order(chosen: &[&Candidate], library: &Library) -> Vec<Pick> {
         reason: chosen[i].reason,
     };
     arrange(&placed).into_iter().map(pick).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quotas;
+
+    #[test]
+    fn quotas_are_shares_of_the_length() {
+        assert_eq!(quotas(40), [24, 10, 6]);
+        assert_eq!(quotas(30), [18, 8, 4]);
+        assert_eq!(quotas(20), [12, 5, 3]);
+        assert_eq!(quotas(1), [1, 0, 0]);
+    }
 }

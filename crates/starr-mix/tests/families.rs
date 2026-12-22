@@ -186,8 +186,8 @@ fn back_then_takes_months_by_the_members_calendar() {
     for artist in 0..40 {
         world.play(artist * 5 + 1, 6, at("2024-09-30T12:00:00Z") + artist, 60);
     }
-    let period = |mix: &Mix| match mix.about {
-        About::BackThen { period, .. } => period,
+    let period = |mix: &Mix| match &mix.about {
+        About::BackThen { period, .. } => *period,
         about => panic!("{about:?}"),
     };
     let october = Period::Month {
@@ -575,6 +575,8 @@ fn a_mix_returns_as_soon_as_what_it_lacked_is_there_again() {
         let withdrawn = Editions {
             current: None,
             earlier: &first,
+            beside: &[],
+            closed: &[],
         };
         let library = world.library();
         let history = world.history(&library);

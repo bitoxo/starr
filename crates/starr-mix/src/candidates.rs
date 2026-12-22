@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, HashMap};
 
 use chrono::{NaiveDate, TimeDelta};
 
+use crate::corners;
 use crate::history::{DayPart, Heard, History};
 use crate::library::Library;
-use crate::pipeline::Edition;
+use crate::pipeline::{Edition, Editions};
 use crate::recipe::{MAX_TRACKS, Source};
 use crate::seed::scramble;
 use crate::title::{About, Period, Reason};
@@ -56,6 +57,9 @@ pub(crate) struct Candidate {
     pub(crate) score: f64,
     /// The member played the song itself for what the mix is about.
     pub(crate) familiar: bool,
+    /// Familiar, but not among the songs the member plays most: for the
+    /// families with quotas ([`crate::recipe::Recipe::quotas`]).
+    pub(crate) neglected: bool,
     pub(crate) reason: Reason,
 }
 
@@ -65,20 +69,20 @@ pub(crate) struct Offer {
     pub(crate) candidates: Vec<Candidate>,
 }
 
-/// A family's offers at `now`, the preferred first. `shown` are its earlier
-/// editions.
-pub(crate) fn offers<'e>(
-    source: &Source,
+/// A family's offers at `now`, the preferred first.
+pub(crate) fn offers(
+    source: Source,
     history: &History<'_>,
-    shown: impl Iterator<Item = &'e Edition>,
+    editions: Editions<'_>,
     now: i64,
 ) -> Vec<Offer> {
     let plays = history.until(now);
     let local = history.local(now);
     match source {
         Source::LatestPlays => latest(history.library, plays, now).into_iter().collect(),
-        Source::PastPeriods => past_periods(history.library, plays, local.date(), shown),
+        Source::PastPeriods => past_periods(history.library, plays, local.date(), editions.all()),
         Source::TimeOfDay => vec![time_of_day(history.library, plays, now, DayPart::of(local))],
+        Source::Corner(slot) => corners::offer(history, slot, editions, now),
     }
 }
 
@@ -94,6 +98,7 @@ fn latest(library: &Library, plays: &[Heard], now: i64) -> Option<Offer> {
                 song,
                 score: f64::from(plays),
                 familiar: true,
+                neglected: false,
                 reason: Reason::PlayedSince { since, plays },
             })
             .collect();
@@ -119,7 +124,8 @@ fn past_periods<'e>(
 ) -> Vec<Offer> {
     let mut last_shown: HashMap<Period, i64> = HashMap::new();
     for edition in shown {
-        if let About::BackThen { period, .. } = edition.about {
+        if let About::BackThen { period, .. } = &edition.about {
+            let period = *period;
             let last = last_shown.entry(period).or_insert(edition.built_at);
             *last = edition.built_at.max(*last);
         }
@@ -154,6 +160,7 @@ fn past_periods<'e>(
                     song,
                     score: f64::from(plays),
                     familiar: true,
+                    neglected: false,
                     reason: Reason::PlayedIn { period, plays },
                 })
                 .collect(),
@@ -226,6 +233,7 @@ fn time_of_day(library: &Library, plays: &[Heard], now: i64, at: DayPart) -> Off
                 song: index,
                 score: score(own),
                 familiar: true,
+                neglected: false,
                 reason: Reason::PlayedAt {
                     part,
                     plays: own.plays,
@@ -237,6 +245,7 @@ fn time_of_day(library: &Library, plays: &[Heard], now: i64, at: DayPart) -> Off
             song: index,
             score: score(artist),
             familiar: false,
+            neglected: false,
             reason: Reason::ArtistPlayedAt {
                 part,
                 plays: artist.plays,

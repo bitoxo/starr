@@ -16,6 +16,7 @@ import {
 } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
 import { DetailLoad, MorphTarget } from '@/components/detail/states'
+import { useAdminBehind } from '@/auth/session'
 import { useDetailAmbient, useDetailDocumentTitle } from '@/lib/detailStage'
 import {
   CategoryLine,
@@ -493,6 +494,10 @@ function Details({
   const isSeries = details.kind === 'series'
   const status = details.seriesStatus
   const ids = details.details.externalIds
+  // TMDB and TVDB IDs help admins match a title in a source; members read only IMDb's.
+  const admin = useAdminBehind()
+  const tmdb = admin ? ids.tmdb : null
+  const tvdb = admin ? ids.tvdb : null
   const next = details.nextEpisode
   const names = (list: { name: string }[]) =>
     list.length > 0 ? list.map((c) => c.name).join(', ') : null
@@ -545,11 +550,11 @@ function Details({
         [t('detail.facts.studios'), details.details.companies.join(', ')],
         [
           t('detail.facts.ids'),
-          (ids.tmdb != null || ids.imdb || ids.tvdb != null) && (
+          (tmdb != null || ids.imdb || tvdb != null) && (
             <span key="v" className="type-data flex flex-wrap gap-x-4 text-sm">
-              {ids.tmdb != null && <span>TMDB {ids.tmdb}</span>}
+              {tmdb != null && <span>TMDB {tmdb}</span>}
               {ids.imdb && <span>IMDb {ids.imdb}</span>}
-              {ids.tvdb != null && <span>TVDB {ids.tvdb}</span>}
+              {tvdb != null && <span>TVDB {tvdb}</span>}
             </span>
           ),
         ],

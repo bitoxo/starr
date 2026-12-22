@@ -443,7 +443,7 @@
   "title": {
     "loadError": "This title couldn't load.",
     "loading": "Loading title…",
-    "rating": "TMDB rating",
+    "rating": "Rating",
     "votes_one": "{{count}} vote",
     "votes_other": "{{count}} votes",
     "trailer": "Trailer",
@@ -575,7 +575,7 @@
     "emailFor": "Email for: {{kind}}",
     "kinds": {
       "account_activate": "Account needs your password",
-      "follow_requested": "New season or album you follow",
+      "follow_requested": "New season or release you follow",
       "follow_capped": "More new scenes than your weekly limit",
       "follow_capped_music": "More new albums than your weekly limit",
       "follow_capped_both": "More new albums or scenes than your weekly limit",
@@ -607,7 +607,7 @@
         "hint": "Starr asked for it in your name because you follow the series."
       },
       "music": {
-        "label": "New album you follow",
+        "label": "New release you follow",
         "hint": "Starr asked for it in your name because you follow the artist or label."
       },
       "other": {
@@ -1306,7 +1306,7 @@
       }
     },
     "mixes": {
-      "title": "Your mixes",
+      "title": "Mixes",
       "text": "Starr makes playlists from what you've listened to and keeps them in your music app. They renew themselves.",
       "switch": "Mixes in my music app",
       "privacy": "The playlists are private: other members don't see them. Admins of the music server can see them there, with their titles and tracks.",
@@ -1322,6 +1322,14 @@
         "yourDay": {
           "name": "Your day",
           "text": "What you like to hear right now: in the morning, afternoon, evening and at night."
+        },
+        "yourMixes": {
+          "name": "Your mixes",
+          "text": "The corners of your taste, up to five: songs you love, some you haven't heard in a while and a few you don't know yet. New every day.",
+          "tooLittle": "Starr doesn't see a corner of your taste with enough tracks yet. It keeps looking.",
+          "letGo": "You changed “{{title}}”, so it's yours and Starr leaves it alone.",
+          "deleted": "You deleted “{{title}}”, so Starr doesn't make it any more.",
+          "again": "Make a new one"
         }
       },
       "state": {

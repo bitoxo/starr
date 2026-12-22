@@ -131,7 +131,7 @@ function KindRow({
 }) {
   const { t } = useTranslation('member')
   const id = useId()
-  // "New season or album you follow" and the weekly cap name only what the member can follow.
+  // "New season or release you follow" and the weekly cap name only what the member can follow.
   const context = kind === 'follow_capped' && capScope !== 'private' ? capScope : undefined
   const label =
     kind === 'follow_requested' && scope !== 'both'

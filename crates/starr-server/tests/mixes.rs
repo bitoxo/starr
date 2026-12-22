@@ -205,8 +205,10 @@ async fn off_by_default_and_turned_on_with_the_browsers_time_zone() {
         (&before["on"], &before["since"]),
         (&json!(false), &Value::Null)
     );
-    assert_eq!(before["mixes"].as_array().unwrap().len(), 3);
+    // Three kinds of one mix each, and five of "Your mixes".
+    assert_eq!(before["mixes"].as_array().unwrap().len(), 8);
     assert_eq!(mix(&before, "yourDay")["state"], "off");
+    assert_eq!(mix(&before, "yourDay")["slot"], Value::Null);
 
     let res = w.turn_on(VIENNA).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
@@ -443,6 +445,99 @@ async fn on_without_an_account_says_so() {
     assert_eq!(
         (&seen["on"], &seen["availability"]),
         (&json!(true), &json!("noAccount"))
+    );
+}
+
+/// The mixes of "Your mixes", by slot.
+fn your_mixes(mixes: &Value) -> Vec<&Value> {
+    let mixes = mixes["mixes"].as_array().unwrap();
+    mixes
+        .iter()
+        .filter(|mix| mix["family"] == "yourMixes")
+        .collect()
+}
+
+const CORNER: Built<'static> = Built::Edition(NewEdition {
+    seed: 1,
+    engine_version: 1,
+    about: r#"{"your_mix":{"slot":2,"artists":["Artist A","Artist B"],"plays":300}}"#,
+    tracks: "[]",
+    keep_earlier: false,
+});
+
+#[tokio::test]
+async fn your_mixes_are_one_kind_with_a_mix_for_each_corner() {
+    let w = world().await;
+    let on = w.turn_on(VIENNA).await.body;
+    let slots: Vec<&Value> = your_mixes(&on).iter().map(|mix| &mix["slot"]).collect();
+    assert_eq!(
+        slots,
+        [&json!(1), &json!(2), &json!(3), &json!(4), &json!(5)]
+    );
+    assert!(your_mixes(&on).iter().all(|mix| mix["state"] == "waiting"));
+
+    // The second corner is in the app.
+    w.store("your_mix_2", CORNER).await;
+    let mut target = w
+        .app
+        .state
+        .db
+        .claim_mix_target(&[], t0())
+        .await
+        .unwrap()
+        .unwrap();
+    target.playlist_id = Some("p".into());
+    target.written_edition_id = target.edition_id;
+    target.written = Some(starr_db::mixes::Content {
+        name: "Artist A, Artist B and more".into(),
+        tracks: vec![1, 2, 3],
+    });
+    assert!(w.app.state.db.save_mix_target(&target).await.unwrap());
+    let seen = w.mixes(&w.mia).await;
+    let second = your_mixes(&seen)[1];
+    assert_eq!(
+        (&second["state"], &second["title"]),
+        (&json!("inApp"), &json!("Artist A, Artist B and more"))
+    );
+    let cover = |slot: &str| get(&format!("{MIXES}/yourMixes/cover?slot={slot}&v=1"));
+    let res = w.send(&w.mia, cover("2")).await;
+    assert_eq!(
+        (res.status, header(&res, "content-type")),
+        (StatusCode::OK, "image/png")
+    );
+    for other in ["1", "6"] {
+        let res = w.send(&w.mia, cover(other)).await;
+        assert_eq!(
+            (res.status, res.code()),
+            (StatusCode::NOT_FOUND, "mixes.cover_not_found")
+        );
+    }
+
+    // Switched off and on together, with one line in the log each time.
+    let off = w.set("yourMixes", false).await;
+    assert_eq!(off.status, StatusCode::OK, "{}", off.raw);
+    let states: Vec<&Value> = your_mixes(&off.body)
+        .iter()
+        .map(|mix| &mix["state"])
+        .collect();
+    let off_ = json!("off");
+    let removing = json!("removing");
+    assert_eq!(states, [&off_, &removing, &off_, &off_, &off_]);
+    assert!(
+        your_mixes(&off.body)
+            .iter()
+            .all(|mix| mix["enabled"] == false)
+    );
+    assert_eq!(mix(&off.body, "yourDay")["enabled"], true);
+    let on = w.set("yourMixes", true).await;
+    assert!(
+        your_mixes(&on.body)
+            .iter()
+            .all(|mix| mix["enabled"] == true)
+    );
+    assert_eq!(
+        w.audited().await,
+        ["mixes.on", "mixes.changed", "mixes.changed"]
     );
 }
 
