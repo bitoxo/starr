@@ -672,6 +672,136 @@ async fn members_request_a_podcast_once_audiobookshelf_is_the_source() {
     assert_eq!(held["writes"]["held"]["total"], 1, "{held}");
 }
 
+/// Audiobookshelf as `p`'s podcast source, with Mia's approved podcast that
+/// is still to be added there.
+async fn approved_podcast(p: &Podcasts) -> i64 {
+    let db = &p.env.app.state.db;
+    let abs = audiobookshelf(db).await;
+    podcast_source(db, abs).await;
+    let res = p.mia(request_podcast()).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let res = p
+        .admin(post(
+            "/api/v1/admin/approvals/approve",
+            json!({ "requests": [{ "id": res.body["request"]["id"], "memberId": p.mia.id }] }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    abs
+}
+
+#[tokio::test]
+async fn podcasts_pause_while_account_writes_were_never_live() {
+    let mut p = podcasts(Some(json!({}))).await;
+    let db = p.env.app.state.db.clone();
+    let abs = approved_podcast(&p).await;
+    let pause = |paused: bool| {
+        put(
+            &format!("/api/v1/services/{abs}/writes-paused"),
+            json!({ "paused": paused }),
+        )
+    };
+    let submits = async || {
+        let sql = "SELECT count(*) FROM job WHERE kind = 'requests.submit'";
+        let (n,): (i64,) = sqlx::query_as(sql).fetch_one(db.pool()).await.unwrap();
+        n
+    };
+
+    // Account writes are plan only, podcasts go out: they can be held.
+    let res = p.admin(pause(true)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let writes = &res.body["writes"];
+    assert_eq!(writes["state"], "planOnly", "{writes}");
+    assert_eq!(writes["podcasts"], json!({ "paused": true }), "{writes}");
+    assert_eq!(writes["waiting"], json!({ "count": 1, "reason": "held" }));
+    assert!(writes["pausedAt"].is_string(), "{writes}");
+    let account_writes = db.account_writes(abs).await.unwrap().unwrap();
+    assert_eq!(
+        account_writes.mode(),
+        starr_core::provisioning::WritesMode::PlanOnly
+    );
+    // The Inbox lists the held podcast like a source's.
+    let attention = p.admin(get("/api/v1/admin/attention")).await;
+    let held = attention.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["kind"] == "held")
+        .unwrap_or_else(|| panic!("{}", attention.raw))
+        .clone();
+    assert_eq!(held["writes"]["kind"], "source", "{held}");
+    assert_eq!(held["writes"]["held"]["total"], 1, "{held}");
+
+    // Going live would end the pause unnoticed: resume them first.
+    p.env.enable_totp().await;
+    p.env.elevate().await;
+    db.store_account_plan(&starr_db::service_accounts::StoredPlan {
+        service_instance_id: abs,
+        computed_at: p.env.app.state.clock.now(),
+        complete: true,
+        fingerprint: "fp".to_owned(),
+        plan: r#"{"complete":true,"entries":[]}"#.to_owned(),
+        counts: "{}".to_owned(),
+    })
+    .await
+    .unwrap();
+    let res = p
+        .admin(post(
+            &format!("/api/v1/services/{abs}/account-plan/confirm"),
+            json!({ "fingerprint": "fp" }),
+        ))
+        .await;
+    assert_eq!(
+        (res.status, res.code()),
+        (StatusCode::CONFLICT, "accounts.podcasts_paused"),
+        "{}",
+        res.raw
+    );
+
+    // Resuming sends it out.
+    sqlx::query("DELETE FROM job WHERE kind = 'requests.submit'")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let res = p.admin(pause(false)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["writes"]["podcasts"], json!({ "paused": false }));
+    assert_eq!(res.body["writes"]["pausedAt"], Value::Null);
+    assert_eq!(submits().await, 1);
+
+    // Once account writes went live, their own pause holds both.
+    sqlx::query(
+        "UPDATE service_instance SET accounts_live_since = '2026-12-01T00:00:00.000Z' WHERE id = ?",
+    )
+    .bind(abs)
+    .execute(db.pool())
+    .await
+    .unwrap();
+    let res = p.admin(pause(true)).await;
+    assert_eq!(
+        (res.status, res.code()),
+        (StatusCode::CONFLICT, "accounts.already_live")
+    );
+}
+
+#[tokio::test]
+async fn an_audiobookshelf_that_is_not_the_podcast_source_has_no_podcasts_to_pause() {
+    let p = podcasts(Some(json!({}))).await;
+    let abs = audiobookshelf(&p.env.app.state.db).await;
+    let res = p.admin(get(&format!("/api/v1/services/{abs}"))).await;
+    assert_eq!(res.body["writes"]["podcasts"], Value::Null, "{}", res.raw);
+    let res = p
+        .admin(put(
+            &format!("/api/v1/services/{abs}/writes-paused"),
+            json!({ "paused": true }),
+        ))
+        .await;
+    assert_eq!(
+        (res.status, res.code()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "sources.not_a_source")
+    );
+}
+
 #[tokio::test]
 async fn a_podcast_in_the_library_is_not_requested_again() {
     let p = podcasts(Some(json!({}))).await;

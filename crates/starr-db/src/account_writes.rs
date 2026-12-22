@@ -49,7 +49,7 @@ pub enum ConfirmRefusal {
     PlanIncomplete,
     /// The plan is older than an hour: scan again first.
     PlanStale,
-    /// An admin holds the playlists written there
+    /// An admin holds the playlists, or the podcasts, written there
     /// ([`Database::pause_playlists`]). Going live would end that pause, so
     /// they are to be resumed first.
     PlaylistsPaused,
@@ -79,7 +79,7 @@ pub enum PauseOutcome {
     NotLive,
 }
 
-/// What pausing or resuming playlists did.
+/// What pausing or resuming playlists (or podcasts) did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaylistsPause {
     Changed,
@@ -291,8 +291,9 @@ impl Database {
         }))
     }
 
-    /// Pause (`paused_by`: the admin's username) or resume (`None`) the
-    /// playlists of a service whose account writes were never live; those
+    /// Pause (`paused_by`: the admin's username) or resume (`None`) what
+    /// Starr writes to a service whose account writes were never live, the
+    /// playlists of mixes or Audiobookshelf's podcasts; the account writes
     /// stay plan only either way. `None` if the instance does not exist.
     pub async fn pause_playlists(
         &self,

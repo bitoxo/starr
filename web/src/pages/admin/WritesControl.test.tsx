@@ -149,6 +149,72 @@ describe('WritesControl', () => {
     expect(screen.queryByRole('switch')).toBeNull()
   })
 
+  const shelf = (writes: Partial<ServiceWrites>) =>
+    service(6, 'Shelf', { kind: 'accounts', state: 'planOnly', ...writes })
+
+  it('pauses the podcasts of Audiobookshelf while its account writes are plan only', async () => {
+    const on = shelf({ podcasts: { paused: false } })
+    api.PUT.mockResolvedValue(ok(on))
+    renderWithProviders(<WritesControl service={on} />)
+    expect(screen.getByText('Plan only')).toBeTruthy()
+    expect(screen.getByText('Podcasts')).toBeTruthy()
+    const toggle = screen.getByRole('switch', { name: 'Podcasts on Shelf' })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/services/{id}/writes-paused', {
+        params: { path: { id: 6 } },
+        body: { paused: true },
+      }),
+    )
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(expect.stringMatching(/wait until you resume/)),
+    )
+  })
+
+  it('resumes paused podcasts after naming what goes out', async () => {
+    const paused = shelf({
+      podcasts: { paused: true },
+      waiting: { count: 1, reason: 'held' },
+      pausedAt: '2026-12-06T09:00:00Z',
+      pausedBy: 'root',
+    })
+    api.GET.mockResolvedValue(
+      ok({
+        total: 1,
+        preview: [{ title: 'Sample Show', year: null, season: null, album: null }],
+        stopTotal: 0,
+        stops: [],
+      }),
+    )
+    api.PUT.mockResolvedValue(ok(paused))
+    renderWithProviders(<WritesControl service={paused} />)
+    expect(screen.getByText(/Paused by root/)).toBeTruthy()
+    const toggle = screen.getByRole('switch', { name: 'Podcasts on Shelf' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(toggle)
+    expect(await screen.findByText('Sample Show')).toBeTruthy()
+    expect(api.PUT).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /Resume/ }))
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/services/{id}/writes-paused', {
+        params: { path: { id: 6 } },
+        body: { paused: false },
+      }),
+    )
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Held podcasts go out now/)),
+    )
+  })
+
+  it('has no podcasts line once account writes went live', () => {
+    renderWithProviders(
+      <WritesControl service={shelf({ state: 'live', podcasts: { paused: false } })} />,
+    )
+    expect(screen.queryByText('Podcasts')).toBeNull()
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
   it('names an automatic pause without an admin', () => {
     renderWithProviders(
       <WritesControl

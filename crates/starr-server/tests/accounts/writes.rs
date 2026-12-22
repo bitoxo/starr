@@ -105,6 +105,7 @@ async fn going_live_pausing_and_resuming_confirm_exactly_the_plan_shown() {
             "state": "planOnly",
             "waiting": null,
             "playlists": null,
+            "podcasts": null,
             "pausedAt": null,
             "pausedBy": null,
             "automatic": false,

@@ -1491,6 +1491,8 @@
         "planOnly": "Nichts wird in {{name}} geschrieben. Geh live, sobald der Plan unten so ist, wie du ihn willst.",
         "planOnlyPlaylists": "Kein Konto wird in {{name}} geändert; nur die Playlists der Mixe werden dort geschrieben. Geh live, sobald der Plan unten so ist, wie du ihn willst.",
         "planOnlyPlaylistsPaused": "Nichts wird in {{name}} geschrieben, und auch keine Playlist wird dort gelöscht. Um live zu gehen, setze zuerst die Playlists fort.",
+        "planOnlyPodcasts": "In {{name}} wird kein Konto geändert; nur die Podcasts, die Mitglieder anfragen, werden dort hinzugefügt. Geh live, sobald der Plan unten stimmt.",
+        "planOnlyPodcastsPaused": "Nichts wird in {{name}} geschrieben: kein Konto wird geändert, und freigegebene Podcasts warten. Um live zu gehen, setze zuerst die Podcasts fort.",
         "paused": "Pausiert: Pläne werden weiter aktualisiert, in {{name}} wird nichts geschrieben, bis du fortsetzt.",
         "incomplete": "Das letzte Einlesen von {{name}} war unvollständig: Nichts wird geschrieben, bis ein Einlesen vollständig ist.",
         "noRecentRun": "Wartet auf dich: kein vollständiger Live-Lauf in der letzten Stunde. Starr macht Änderungen, die inzwischen in {{name}} gemacht wurden, nicht ungefragt rückgängig.",
@@ -1779,6 +1781,14 @@
       "resume": "Playlists fortsetzen",
       "pausedToast": "Playlists der Mixe bei {{name}} pausiert. Bis du fortsetzt, wird keine geschrieben oder gelöscht.",
       "resumedToast": "Playlists der Mixe bei {{name}} fortgesetzt. Was gewartet hat, wird in Kürze geschrieben."
+    },
+    "podcasts": {
+      "title": "Podcasts",
+      "label": "Podcasts bei {{name}}",
+      "pause": "Podcasts pausieren",
+      "resume": "Podcasts fortsetzen",
+      "pausedToast": "Podcasts bei {{name}} pausiert. Freigegebene Podcasts warten, bis du fortsetzt.",
+      "resumedToast": "Podcasts bei {{name}} fortgesetzt. Zurückgehaltene Podcasts gehen jetzt raus."
     },
     "pausedBy": "Pausiert von {{name}} {{when}}",
     "pausedAuto": "Automatisch pausiert {{when}}: Ein Admin ohne Zwei-Faktor-Authentifizierung kam hinzu oder hat sie ausgeschaltet",
