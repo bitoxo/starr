@@ -13,8 +13,8 @@ export type MyMix = components['schemas']['MyMix']
 export type MixFamily = components['schemas']['MixFamily']
 
 /** The cover of a mix in the app, the same one its playlist gets. A new version is a new picture. */
-export const mixCover = (family: MixFamily, version: string) =>
-  `/api/v1/me/mixes/${family}/cover?v=${encodeURIComponent(version)}`
+export const mixCover = (family: MixFamily, version: string, slot?: number | null) =>
+  `/api/v1/me/mixes/${family}/cover?v=${encodeURIComponent(version)}${slot ? `&slot=${slot}` : ''}`
 
 /** How often to look: while a playlist comes or goes, and otherwise. */
 const MOVING_MS = 5_000

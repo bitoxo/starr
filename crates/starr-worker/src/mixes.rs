@@ -19,7 +19,7 @@ use starr_db::mixes::{Built, MixAccount, NewEdition, StoredEdition};
 use starr_db::{Database, DbError};
 use starr_mix::{
     About, ENGINE_VERSION, Edition, Editions, Family, History, Library, Outcome, Play, Reason,
-    Withdrawn, build,
+    Slot, Withdrawn, build,
 };
 
 use crate::{JobContext, JobError, adapters, playlists, tracks};
@@ -208,6 +208,20 @@ async fn build_for(ctx: &JobContext, member: i64, now: DateTime<Utc>) -> Result<
     Ok(counts)
 }
 
+/// A stored edition as the engine reads it; `None`, with a warning, if a
+/// newer release that knows more made it: as if it were not there.
+fn readable(edition: &StoredEdition) -> Option<Edition> {
+    let (Some(about), Some(tracks)) = (about(edition), track_ids(edition)) else {
+        tracing::warn!("a stored mix cannot be read and is left out");
+        return None;
+    };
+    Some(Edition {
+        built_at: edition.built_at.timestamp(),
+        about,
+        tracks,
+    })
+}
+
 /// A mix that is due, with what was made earlier.
 struct Due {
     family: Family,
@@ -227,10 +241,22 @@ async fn build_in(
     let at = now.timestamp();
     let mut next = i64::MAX;
     let mut due = Vec::new();
+    // "Your mixes" share the member's corners out by what each one holds;
+    // a slot the member let go keeps the corner of its last edition.
+    let mut corners: Vec<Edition> = Vec::new();
+    let mut closed: Vec<Slot> = Vec::new();
     for family in Family::ALL {
         let Some(mix) = due_mix(db, member, family, account).await? else {
+            if let Family::YourMix(slot) = family {
+                closed.push(slot);
+                let last = db.last_mix_edition(member, family.as_str(), account.service_id);
+                corners.extend(last.await?.as_ref().and_then(readable));
+            }
             continue;
         };
+        if let (Family::YourMix(_), Some(current)) = (family, &mix.current) {
+            corners.push(current.clone());
+        }
         let current = mix.current.as_ref().map(|current| current.built_at);
         match current.map(|built_at| family.renewed_at(zone, built_at)) {
             Some(renewed) if renewed > at => next = next.min(renewed),
@@ -245,13 +271,17 @@ async fn build_in(
         return Ok(next);
     }
 
-    let songs = db.mix_tracks(account.service_id).await?;
+    let tracks = db.mix_tracks(account.service_id).await?;
     let plays = db.track_plays(member, account.service_id).await?;
     let zone = zone.clone();
     // Seconds of work for a large library: off the threads that serve.
     let outcomes = tokio::task::spawn_blocking(move || {
-        let library = Library::new(songs.iter().map(|(id, song)| (*id, song)));
-        drop(songs);
+        let library = Library::new(tracks.iter().map(|track| (track.id, &track.song))).with_genres(
+            tracks
+                .iter()
+                .map(|track| (track.id, track.genres.as_slice())),
+        );
+        drop(tracks);
         let plays = plays.into_iter().map(|play| Play {
             at: play.at,
             track: play.track,
@@ -264,6 +294,12 @@ async fn build_in(
                 let editions = Editions {
                     current: mix.current.as_ref(),
                     earlier: &mix.earlier,
+                    beside: if matches!(mix.family, Family::YourMix(_)) {
+                        &corners
+                    } else {
+                        &[]
+                    },
+                    closed: &closed,
                 };
                 let outcome = build(&history, mix.family, editions, at, seed);
                 (mix.family, seed, outcome)
@@ -354,20 +390,9 @@ async fn due_mix(
     };
     let mut editions: HashMap<i64, Edition> = HashMap::with_capacity(stored.len());
     for edition in stored {
-        let (Some(about), Some(tracks)) = (about(&edition), track_ids(&edition)) else {
-            // By a newer release that knows more: as if it were not there.
-            tracing::warn!("a stored mix cannot be read and is left out");
-            continue;
-        };
-        let built_at = edition.built_at.timestamp();
-        editions.insert(
-            edition.id,
-            Edition {
-                built_at,
-                about,
-                tracks,
-            },
-        );
+        if let Some(readable) = readable(&edition) {
+            editions.insert(edition.id, readable);
+        }
     }
     let current = current.and_then(|id| editions.remove(&id));
     let mut earlier: Vec<Edition> = editions.into_values().collect();
