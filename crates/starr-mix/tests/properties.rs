@@ -76,8 +76,8 @@ fn case(seed: u64) -> Case {
 
 impl Case {
     /// How many places apart the closest two tracks of an artist are, and
-    /// the most tracks of one.
-    fn artists(&self, mix: &Mix) -> (usize, usize) {
+    /// the most tracks of one but `lead`.
+    fn artists(&self, mix: &Mix, lead: Option<i64>) -> (usize, usize) {
         let mut places: HashMap<i64, Vec<usize>> = HashMap::new();
         for (place, track) in tracks(mix).iter().enumerate() {
             for artist in &self.artists[track] {
@@ -87,7 +87,12 @@ impl Case {
         let gaps = places
             .values()
             .flat_map(|p| p.windows(2).map(|w| w[1] - w[0]));
-        let most = places.values().map(Vec::len).max().unwrap();
+        let most = places
+            .iter()
+            .filter(|(artist, _)| Some(**artist) != lead)
+            .map(|(_, places)| places.len())
+            .max()
+            .unwrap_or(0);
         (gaps.min().unwrap_or(usize::MAX), most)
     }
 
@@ -111,7 +116,20 @@ impl Case {
         let different: HashSet<i64> = tracks(mix).into_iter().collect();
         assert_eq!(different.len(), length);
 
-        let (gap, most) = self.artists(mix);
+        // "Around an artist" holds a fifth of tracks by its artist.
+        let lead = match &mix.about {
+            About::AroundArtist { artist, .. } => {
+                let lead: i64 = artist.0.strip_prefix("Artist ").unwrap().parse().unwrap();
+                let theirs = tracks(mix)
+                    .iter()
+                    .filter(|track| self.artists[*track].contains(&lead))
+                    .count();
+                assert!(theirs * 5 <= length, "{theirs} of {length}");
+                Some(lead)
+            }
+            _ => None,
+        };
+        let (gap, most) = self.artists(mix, lead);
         if family != Family::OnRepeat {
             assert!(most <= 3, "{most} of one artist");
             assert!(gap >= 4, "{gap} apart");
@@ -122,7 +140,12 @@ impl Case {
         // In "Already here, never heard" every song is unheard: there,
         // artists the member never played are the unfamiliar ones.
         let unfamiliar = |reason| {
-            if family == Family::NeverHeard {
+            if family == Family::AroundArtist {
+                matches!(
+                    reason,
+                    Reason::ArtistPlayed { .. } | Reason::Beside { plays: 0, .. }
+                )
+            } else if family == Family::NeverHeard {
                 matches!(
                     reason,
                     Reason::GuestPlayed { .. } | Reason::GenrePlayed { .. }
@@ -270,6 +293,10 @@ impl Case {
                     assert!(counts.contains(&(plays as usize)), "{counts:?}");
                     (plays, plays as usize)
                 }
+                Reason::Beside { sessions, plays } => {
+                    assert!(sessions >= 2, "{sessions}");
+                    (plays, own.count())
+                }
                 // These worlds have no genres.
                 Reason::GenrePlayed { .. } => panic!("{:?}", pick.reason),
             };
@@ -290,6 +317,7 @@ fn every_mix_keeps_to_the_rules() {
             (Family::BackThen, 7 * DAY),
             (Family::YourDay, 6 * HOUR),
             (Family::NeverHeard, 7 * DAY),
+            (Family::AroundArtist, 7 * DAY),
         ] {
             let mut editions: Vec<Edition> = Vec::new();
             for n in 0..8_u32 {
@@ -318,6 +346,7 @@ fn every_mix_keeps_to_the_rules() {
         Family::BackThen,
         Family::YourDay,
         Family::NeverHeard,
+        Family::AroundArtist,
     ] {
         assert!(built.get(&family).copied().unwrap_or(0) > 120, "{built:?}");
     }

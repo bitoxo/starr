@@ -359,7 +359,7 @@ async fn store(
                 engine_version: ENGINE_VERSION,
                 about: &serde_json::to_string(&mix.about)?,
                 tracks: &serde_json::to_string(&picks)?,
-                keep_earlier: family == Family::BackThen,
+                keep_earlier: family.keeps_earlier(),
             };
             counts.built += 1;
             db.store_mix(

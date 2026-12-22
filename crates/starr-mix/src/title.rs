@@ -31,6 +31,18 @@ impl std::fmt::Debug for Names {
     }
 }
 
+/// The artist a mix is around, as the household's tracks write them.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Name(pub String);
+
+/// Names no artist, like [`Names`].
+impl std::fmt::Debug for Name {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Name")
+    }
+}
+
 /// Why a mix exists.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -58,6 +70,13 @@ pub enum About {
     /// Songs in the library the member never played, of so many there are,
     /// for one with so many plays.
     NeverHeard { songs: u32, plays: u32 },
+    /// An artist the member plays a lot, with so many plays, and so many
+    /// artists they play beside them.
+    AroundArtist {
+        artist: Name,
+        plays: u32,
+        beside: u32,
+    },
 }
 
 /// Why a track is in a mix.
@@ -84,6 +103,9 @@ pub enum Reason {
     /// Never played, by an artist hardly played yet (at most once), in a
     /// genre that was, so often.
     GenrePlayed { plays: u32 },
+    /// Played so often (or never), by an artist the member played beside the
+    /// one the mix is around in so many listening sessions.
+    Beside { sessions: u32, plays: u32 },
 }
 
 impl About {
@@ -126,6 +148,12 @@ impl About {
             (Self::YourMix { artists, .. }, _) => corner_title(&artists.0, language),
             (Self::NeverHeard { .. }, Language::English) => "Already here, never heard".into(),
             (Self::NeverHeard { .. }, Language::German) => "Schon da, nie gehört".into(),
+            (Self::AroundArtist { artist, .. }, Language::English) => {
+                format!("Around {}", artist.0)
+            }
+            (Self::AroundArtist { artist, .. }, Language::German) => {
+                format!("Rund um {}", artist.0)
+            }
         }
     }
 
@@ -176,6 +204,16 @@ impl About {
             (Self::NeverHeard { .. }, Language::German) => {
                 "Songs aus deiner Bibliothek, die du noch nie gehört hast, von Künstlern, die du \
                  magst, und anderen, die ihnen nahe sind, jeden Montag neu von Starr. \
+                 Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
+            }
+            (Self::AroundArtist { .. }, Language::English) => {
+                "An artist you play a lot and the artists you play beside them, \
+                 another artist every Monday, picked by Starr. \
+                 Change it, and it's yours: Starr then leaves it alone."
+            }
+            (Self::AroundArtist { .. }, Language::German) => {
+                "Ein Künstler, den du oft hörst, und die Künstler, die du mit ihm hörst, \
+                 jeden Montag ein anderer, ausgesucht von Starr. \
                  Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
             }
         }

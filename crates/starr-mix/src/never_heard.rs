@@ -134,7 +134,11 @@ pub(crate) fn offer(history: &History<'_>, now: i64) -> Vec<Offer> {
         songs: u32::try_from(songs).unwrap_or(u32::MAX),
         plays,
     };
-    vec![Offer { about, candidates }]
+    vec![Offer {
+        about,
+        candidates,
+        lead: None,
+    }]
 }
 
 #[cfg(test)]

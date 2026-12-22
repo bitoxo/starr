@@ -99,7 +99,7 @@ pub(crate) struct Taste {
     /// Every credited artist's, guests too.
     pub(crate) artists: Vec<Tally>,
     /// The weight from which on a song is loved.
-    loved_from: f64,
+    pub(crate) loved_from: f64,
 }
 
 #[derive(Clone)]
@@ -116,7 +116,7 @@ pub(crate) struct Tally {
     /// Plays, the older the less.
     pub(crate) weight: f64,
     /// The latest play, Unix seconds.
-    last: i64,
+    pub(crate) last: i64,
 }
 
 /// The offer of the corner that belongs to `slot`; none if no corner does.
@@ -181,19 +181,39 @@ pub(crate) fn offer(
         artists: names(library, &taste, corner, earlier),
         plays: corner.plays,
     };
-    vec![Offer { about, candidates }]
+    vec![Offer {
+        about,
+        candidates,
+        lead: None,
+    }]
+}
+
+impl Taste {
+    /// The artists "Your mixes" would be named after now.
+    pub(crate) fn named(&self) -> impl Iterator<Item = u32> + '_ {
+        self.corners
+            .iter()
+            .flat_map(|corner| self.leading(corner).take(NAMED))
+    }
+
+    /// The corner's artists played nearly as much as its first.
+    fn leading<'a>(&'a self, corner: &'a Corner) -> impl Iterator<Item = u32> + 'a {
+        let weight = |artist: &u32| self.artists[*artist as usize].weight;
+        let first = corner.artists.first().map_or(0.0, weight);
+        corner
+            .artists
+            .iter()
+            .copied()
+            .filter(move |artist| weight(artist) >= first * STILL_LEADS)
+    }
 }
 
 /// The corner's leading artists; those of the edition before while they
 /// still lead.
 fn names(library: &Library, taste: &Taste, corner: &Corner, earlier: Option<&Names>) -> Names {
-    let weight = |artist: &u32| taste.artists[*artist as usize].weight;
-    let first = corner.artists.first().map_or(0.0, weight);
-    let leading: Vec<&str> = corner
-        .artists
-        .iter()
-        .filter(|artist| weight(artist) >= first * STILL_LEADS)
-        .map(|artist| library.artist_name(*artist))
+    let leading: Vec<&str> = taste
+        .leading(corner)
+        .map(|artist| library.artist_name(artist))
         .collect();
     if let Some(earlier) = earlier
         && !earlier.0.is_empty()
@@ -300,7 +320,7 @@ impl History<'_> {
     }
 }
 
-fn decay(now: i64, at: i64) -> f64 {
+pub(crate) fn decay(now: i64, at: i64) -> f64 {
     // Whole seconds of a lifetime fit an f64.
     #[allow(clippy::cast_precision_loss)]
     let age = now.saturating_sub(at).max(0) as f64;
@@ -391,6 +411,51 @@ fn taste(library: &Library, plays: &[Heard], now: i64) -> Taste {
     }
 }
 
+/// A listening session: plays without a pause longer than
+/// [`SESSION_GAP_SECONDS`].
+pub(crate) struct Session {
+    /// The last play's time, Unix seconds.
+    pub(crate) ended: i64,
+    /// The leading artists of its songs, each once, the lowest first.
+    pub(crate) artists: Vec<u32>,
+}
+
+impl Session {
+    /// Whether it says which artists belong together: more than one, and not
+    /// a whole library on shuffle.
+    pub(crate) fn tells(&self) -> bool {
+        (2..=CROWDED_SESSION).contains(&self.artists.len())
+    }
+}
+
+/// The member's listening sessions, the earliest first.
+pub(crate) fn sessions(library: &Library, plays: &[Heard]) -> Vec<Session> {
+    let mut sessions = Vec::new();
+    let mut artists: Vec<u32> = Vec::new();
+    let mut close = |artists: &mut Vec<u32>, ended: i64| {
+        artists.sort_unstable();
+        artists.dedup();
+        sessions.push(Session {
+            ended,
+            artists: std::mem::take(artists),
+        });
+    };
+    let mut last: Option<i64> = None;
+    for play in plays {
+        if let Some(last) = last
+            && play.at - last > SESSION_GAP_SECONDS
+        {
+            close(&mut artists, last);
+        }
+        artists.extend(library.song(play.song).artists.first());
+        last = Some(play.at);
+    }
+    if let Some(last) = last {
+        close(&mut artists, last);
+    }
+    sessions
+}
+
 /// A point with few of its coordinates set, by dimension, the lowest first.
 type Point = Vec<(usize, f64)>;
 
@@ -406,35 +471,23 @@ fn points(
 ) -> Vec<Point> {
     // Each pair once, the smaller place first.
     let mut pairs: HashMap<(usize, usize), f64> = HashMap::new();
-    let mut session: Vec<usize> = Vec::new();
-    let mut close = |session: &mut Vec<usize>, ended: i64| {
-        session.sort_unstable();
-        session.dedup();
-        let k = session.len();
+    for session in sessions(library, plays) {
+        let mut placed: Vec<usize> = session
+            .artists
+            .iter()
+            .filter_map(|artist| place[*artist as usize])
+            .collect();
+        placed.sort_unstable();
+        let k = placed.len();
         if (2..=CROWDED_SESSION).contains(&k) {
             #[allow(clippy::cast_precision_loss)] // at most 120
-            let weight = decay(now, ended) / (k - 1) as f64;
-            for (n, a) in session.iter().enumerate() {
-                for b in &session[n + 1..] {
+            let weight = decay(now, session.ended) / (k - 1) as f64;
+            for (n, a) in placed.iter().enumerate() {
+                for b in &placed[n + 1..] {
                     *pairs.entry((*a, *b)).or_default() += weight;
                 }
             }
         }
-        session.clear();
-    };
-    let mut last: Option<i64> = None;
-    for play in plays {
-        if let Some(last) = last
-            && play.at - last > SESSION_GAP_SECONDS
-        {
-            close(&mut session, last);
-        }
-        let leading = library.song(play.song).artists.first();
-        session.extend(leading.and_then(|artist| place[*artist as usize]));
-        last = Some(play.at);
-    }
-    if let Some(last) = last {
-        close(&mut session, last);
     }
     let mut beside: Vec<Vec<(usize, f64)>> = vec![Vec::new(); members.len()];
     for ((a, b), weight) in pairs {

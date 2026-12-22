@@ -301,4 +301,29 @@ describe('Mixes', () => {
       }),
     )
   })
+
+  it('shows "Around an artist" with the artist in its title, its cover and its switch', async () => {
+    const around = mix('aroundArtist', {
+      state: 'inApp',
+      title: 'Around Placeholder Orchestra',
+      tracks: 40,
+      builtAt: '2026-12-21T00:10:00Z',
+      coverVersion: '9-en',
+    })
+    state = { ...mixes(), mixes: [...mixes().mixes, around] }
+    await show()
+    const own = row('Around an artist')
+    expect(own.textContent).toContain('Around Placeholder Orchestra')
+    expect(own.textContent).toContain('beside them')
+    expect(own.querySelector('img')?.getAttribute('src')).toBe(
+      '/api/v1/me/mixes/aroundArtist/cover?v=9-en',
+    )
+    fireEvent.click(screen.getByRole('switch', { name: 'Around an artist' }))
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/me/mixes/{family}', {
+        params: { path: { family: 'aroundArtist' } },
+        body: { enabled: false },
+      }),
+    )
+  })
 })

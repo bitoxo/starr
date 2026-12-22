@@ -11,7 +11,7 @@ use crate::pipeline::{Edition, Editions};
 use crate::recipe::{MAX_TRACKS, Source};
 use crate::seed::scramble;
 use crate::title::{About, Period, Reason};
-use crate::{corners, never_heard};
+use crate::{around, corners, never_heard};
 
 /// On repeat looks at the latest plays, first at so few ...
 ///
@@ -68,6 +68,9 @@ pub(crate) struct Candidate {
 pub(crate) struct Offer {
     pub(crate) about: About,
     pub(crate) candidates: Vec<Candidate>,
+    /// The artist the mix is around: [`crate::recipe::Recipe::per_artist`]
+    /// does not hold for them, a share of the mix does.
+    pub(crate) lead: Option<u32>,
 }
 
 /// A family's offers at `now`, the preferred first.
@@ -85,6 +88,7 @@ pub(crate) fn offers(
         Source::TimeOfDay => vec![time_of_day(history.library, plays, now, DayPart::of(local))],
         Source::Corner(slot) => corners::offer(history, slot, editions, now),
         Source::NeverHeard => never_heard::offer(history, now),
+        Source::AroundArtist => around::offers(history, editions, now),
     }
 }
 
@@ -109,7 +113,11 @@ fn latest(library: &Library, plays: &[Heard], now: i64) -> Option<Offer> {
                 since: window.first()?.at,
                 plays: number(window.len()),
             };
-            return Some(Offer { about, candidates });
+            return Some(Offer {
+                about,
+                candidates,
+                lead: None,
+            });
         }
         size *= 2;
     }
@@ -166,6 +174,7 @@ fn past_periods<'e>(
                     reason: Reason::PlayedIn { period, plays },
                 })
                 .collect(),
+            lead: None,
         })
         .collect()
 }
@@ -255,6 +264,7 @@ fn time_of_day(library: &Library, plays: &[Heard], now: i64, at: DayPart) -> Off
         })
     });
     Offer {
+        lead: None,
         candidates: candidates.collect(),
         about: About::YourDay {
             weekday: at.weekday(),
