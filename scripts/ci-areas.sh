@@ -19,6 +19,8 @@ area() { # path -> none, rust, web or all
   case "$1" in
     # Generated from config.rs; a Rust test compares it.
     docs/configuration.md) echo rust ;;
+    # Prettier checks the Markdown beside the web sources too.
+    web/src/*.md) echo web ;;
     *.md | docs/images/*) echo none ;;
     # The API types check (in the rust job) reads the generated types and
     # uses the generator pinned in package.json and the lock file; a Rust
@@ -62,12 +64,13 @@ self_test() {
     esac
     [ "$got" = "$want" ] || { echo "$paths: $got, expected $want"; failed=1; }
   done <<'CASES'
-none README.md changelog.d/x.fixed.md docs/images/a/b.png web/src/locales/de/GLOSSARY.md
+none README.md changelog.d/x.fixed.md docs/images/a/b.png
 rust docs/configuration.md
 rust crates/starr-db/migrations/1_x.sql README.md
 rust Cargo.lock
 web web/src/pages/Home.tsx CHANGELOG.md
 web web/src/locales/de/member.json
+web web/src/locales/de/GLOSSARY.md
 all web/src/pages/Home.tsx crates/starr-core/src/lib.rs
 all web/src/api/schema.d.ts
 all web/src/locales/index.ts

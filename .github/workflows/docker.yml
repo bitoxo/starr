@@ -64,9 +64,10 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=${{ env.PUSH }}
           cache-from: type=gha,scope=${{ env.SLUG }}
-          # A release writes no cache: only its own tag could read it, and
-          # its layers (over 2 GB) push the CI caches out of the 10 GB limit.
-          cache-to: ${{ env.PUSH != 'true' && format('type=gha,scope={0},mode=max', env.SLUG) || '' }}
+          # Only a manual run writes the cache (over 2 GB): on main every ref
+          # can read it, while a release's or a pull request's is of use to
+          # nobody else and pushes the CI caches out of the 10 GB limit.
+          cache-to: ${{ github.event_name == 'workflow_dispatch' && format('type=gha,scope={0},mode=max', env.SLUG) || '' }}
       - if: env.PUSH == 'true'
         name: Export digest
         run: |

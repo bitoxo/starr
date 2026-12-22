@@ -3,9 +3,9 @@ name: CI
 # Pull requests: the job `changes` decides which jobs a change needs
 # (scripts/ci-areas.sh). Pushes to main run all jobs, except when only text
 # changed: such a push must not start (and cancel) anything. A later pattern
-# overrides an earlier one; docs/configuration.md is compared by a test. Any
-# other Markdown a test or build reads must be re-included here and in
-# scripts/ci-areas.sh.
+# overrides an earlier one: a test compares docs/configuration.md, and
+# Prettier checks the Markdown in web/src. Any other Markdown a check reads
+# must be re-included here and in scripts/ci-areas.sh.
 on:
   push:
     branches: [main]
@@ -14,6 +14,7 @@ on:
       - '!**.md'
       - '!docs/images/**'
       - 'docs/configuration.md'
+      - 'web/src/**.md'
   pull_request:
 
 concurrency:
@@ -38,16 +39,23 @@ jobs:
         with:
           fetch-depth: 2
       - run: scripts/ci-areas.sh --test
-      # Names the code without its text: a later push that only touches text
-      # finds the note `verified` left for the same code and runs nothing.
+      # Names the code without its text: a push that only touches text finds
+      # the note `verified` left for the same code and runs nothing. That
+      # takes a finished green run; a push into a running one starts over.
+      # Not for forks (they could write the note themselves) nor for a
+      # re-run, which is meant to check again.
       - id: tree
-        run: echo "code=$(scripts/ci-areas.sh --code)" >> "$GITHUB_OUTPUT"
+        run: |
+          code=$(scripts/ci-areas.sh --code)
+          echo "code=$code" >> "$GITHUB_OUTPUT"
       - id: verified
-        if: github.event_name == 'pull_request'
+        if: >-
+          github.event_name == 'pull_request' && github.run_attempt == 1
+          && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/cache/restore@v4
         with:
           path: verified
-          key: verified-${{ steps.tree.outputs.code }}
+          key: verified-${{ github.base_ref }}-${{ steps.tree.outputs.code }}
           lookup-only: true
       - id: areas
         env:
@@ -86,7 +94,7 @@ jobs:
       # the repository's 10 GB.
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'ci/faster-checks' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
@@ -115,8 +123,6 @@ jobs:
           path: target/debug/starr
           if-no-files-found: error
           retention-days: 1
-      - name: Disk
-        run: df -h / && du -sh target
 
   # Rollback compatibility: the previous release image must still serve login
   # on a database migrated by this build. Runs whenever the Rust job ran.
@@ -177,7 +183,7 @@ jobs:
       - uses: actions/cache/save@v4
         with:
           path: verified
-          key: verified-${{ needs.changes.outputs.code }}
+          key: verified-${{ github.base_ref }}-${{ needs.changes.outputs.code }}
 
   # Advisories and licences (`just audit`); accepted advisories are listed
   # with reasons in deny.toml and .cargo/audit.toml. Not needed for text only.
