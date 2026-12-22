@@ -1,7 +1,8 @@
 //! The covers of mixes: one short word on one calm colour, like a departure
 //! board; for "Your mixes" record spines in the mix's own colours above the
 //! number of the mix; for "Already here, never heard" a record coming out
-//! below the word, the whole cover being its sleeve. Music apps show covers
+//! below the word, the whole cover being its sleeve; for "Around an artist"
+//! a one-ink print of the artist's name. Music apps show covers
 //! small, with the mix's title beside them, so a cover has to be told from its neighbours at 48 px and
 //! says nothing the title says better.
 //!
@@ -13,7 +14,7 @@ use std::fmt::Write as _;
 
 use chrono::Weekday;
 use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg::{self, Font, FontData, FontKey, FontResolver, Options, Resolvers, Tree};
+use resvg::usvg::{self, Font, FontData, FontKey, FontResolver, Node, Options, Resolvers, Tree};
 use starr_core::language::Language;
 use starr_db::mixes::StoredEdition;
 use starr_mix::{About, PartOfDay, Period};
@@ -23,8 +24,9 @@ use crate::mixes;
 /// Covers are square, with sides of so many pixels.
 pub const SIDE: u32 = 1000;
 
-/// Bricolage Grotesque in the one cut covers use, with capitals and digits
-/// only; `make.sh` beside it makes the file.
+/// Bricolage Grotesque in the one cut covers use, with capitals, digits and
+/// what artists' names need in Western European languages; `make.sh` beside
+/// it makes the file.
 const FONT: &[u8] = include_bytes!("../assets/bricolage-grotesque/covers.ttf");
 /// The height of its capitals, in thousandths of the type size.
 const CAPITALS: u32 = 660;
@@ -41,6 +43,8 @@ pub enum MixCoverError {
     Png(String),
     #[error("drawing stopped unexpectedly")]
     Stopped,
+    #[error("not even the fixed word fits on the cover")]
+    NoLettering,
 }
 
 /// The cover of a stored mix, on the music server and on the member's page
@@ -98,8 +102,12 @@ impl FontResolver for OneFont {
 }
 
 fn svg(about: &About, language: Language, seed: u64) -> Result<String, MixCoverError> {
-    let word = word(about, language)?;
     let ground = ground(about)?.shade(seed);
+    if let About::AroundArtist { artist, .. } = about {
+        return Ok(print(ground, &lettering(&artist.0, language)?, seed));
+    }
+    // Fixed words and numbers; escaped all the same.
+    let word = escaped(&word(about, language)?);
     if let About::YourMix { slot, .. } = about {
         let spines = palette(*slot).iter().enumerate();
         let spines: Vec<Colour> = spines
@@ -227,6 +235,234 @@ const LABEL: Colour = Colour(0xF3, 0xC4, 0x6B);
 /// other cover has.
 const SLEEVE: Colour = Colour(0x6C, 0xEA, 0xC0);
 
+/// The ink of "Around an artist": ultramarine, as a print shop has it, and
+/// no other cover's colour.
+const PRINT: Colour = Colour(0x28, 0x40, 0xE8);
+
+/// The space the lettering keeps from the sides.
+const MARGIN: u32 = 64;
+
+/// The type is never smaller than this ...
+const MIN_TYPE: u32 = 150;
+
+/// ... and at most this large on one line, as the four letters of other
+/// covers ...
+const ONE_LINE: u32 = 430;
+
+/// ... or on each of two, so that accents on the upper one keep the margin.
+const TWO_LINES: u32 = 260;
+
+/// From one line's baseline to the next, in thousandths of the type size.
+const LINE_HEIGHT: u32 = 900;
+
+/// Where the print fades into the paper below the lettering.
+const HALFTONE_TOP: u32 = 660;
+
+/// A name as it is printed, in capitals: on one line or two, the same size.
+#[derive(Clone, PartialEq, Eq)]
+struct Lettering {
+    lines: Vec<String>,
+    size: u32,
+}
+
+/// Names no artist: what a member listens to stays out of logs.
+impl std::fmt::Debug for Lettering {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Lettering({} lines, {})", self.lines.len(), self.size)
+    }
+}
+
+/// How the cover of "Around an artist" writes the artist's name: in
+/// capitals, never smaller than [`MIN_TYPE`], on one line or two between
+/// words, whichever is larger; else with a hyphen in one long word; else as
+/// the initials of its words. A name with characters the typeface lacks, as
+/// in other scripts, gets a fixed word. Accents written apart from their
+/// letters are joined to them in the layout, where the typeface has the
+/// letter with its accent.
+fn lettering(name: &str, language: Language) -> Result<Lettering, MixCoverError> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = name.to_uppercase();
+    let words: Vec<&str> = name.split(' ').collect();
+    let one = largest(std::slice::from_ref(&name), ONE_LINE)?;
+    let between: Vec<[String; 2]> = (1..words.len())
+        .map(|at| [words[..at].join(" "), words[at..].join(" ")])
+        .collect();
+    let two = largest_of(&between)?;
+    match (one, two) {
+        (Some(one), Some(two)) if two.size > one.size => return Ok(two),
+        (Some(one), _) => return Ok(one),
+        (None, Some(two)) => return Ok(two),
+        (None, None) => {}
+    }
+    if let [word] = words.as_slice() {
+        let chars: Vec<char> = word.chars().collect();
+        let hyphenated: Vec<[String; 2]> = (3..chars.len().saturating_sub(2))
+            .map(|at| {
+                let first: String = chars[..at].iter().collect();
+                [format!("{first}-"), chars[at..].iter().collect()]
+            })
+            .collect();
+        if let Some(two) = largest_of(&hyphenated)? {
+            return Ok(two);
+        }
+    }
+    if words.len() > 1 {
+        let initials: String = words
+            .iter()
+            .filter_map(|word| word.chars().find(|c| c.is_alphanumeric()))
+            .collect();
+        if let Some(initials) = largest(&[initials], ONE_LINE)? {
+            return Ok(initials);
+        }
+    }
+    let fixed = match language {
+        Language::English => "ARTIST",
+        Language::German => "KÜNSTLER",
+    };
+    largest(&[fixed.to_owned()], ONE_LINE)?.ok_or(MixCoverError::NoLettering)
+}
+
+/// Of ways to write a name on two lines, the one with the largest type.
+fn largest_of(ways: &[[String; 2]]) -> Result<Option<Lettering>, MixCoverError> {
+    let mut best: Option<Lettering> = None;
+    for lines in ways {
+        if let Some(two) = largest(lines, TWO_LINES)?
+            && best.as_ref().is_none_or(|best| two.size > best.size)
+        {
+            best = Some(two);
+        }
+    }
+    Ok(best)
+}
+
+/// `lines` in the largest type up to `most` in which each keeps the margin;
+/// `None` if that is smaller than [`MIN_TYPE`] or the typeface lacks a
+/// character.
+fn largest(lines: &[String], most: u32) -> Result<Option<Lettering>, MixCoverError> {
+    let mut size = most;
+    for line in lines {
+        match fitting(line)? {
+            Some(fits) => size = size.min(fits),
+            None => return Ok(None),
+        }
+    }
+    Ok((size >= MIN_TYPE).then(|| Lettering {
+        lines: lines.to_vec(),
+        size,
+    }))
+}
+
+/// The largest type size in which `line` keeps the margin on both sides;
+/// `None` if it is empty or the typeface lacks one of its characters.
+fn fitting(line: &str) -> Result<Option<u32>, MixCoverError> {
+    // The width grows with the size: measured once, at this one.
+    const PROBE: u32 = 100;
+    // What XML cannot hold, as control characters in a tag, the typeface
+    // lacks too.
+    let unwritable = |c: char| c.is_control() || matches!(c, '\u{FFFE}' | '\u{FFFF}');
+    if line.is_empty() || line.chars().any(unwritable) {
+        return Ok(None);
+    }
+    let tree = layout(&format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{SIDE}" height="{SIDE}">
+<text x="0" y="{SIDE}" font-size="{PROBE}">{}</text>
+</svg>"#,
+        escaped(line)
+    ))?;
+    let text = tree.root().children().iter().find_map(|node| match node {
+        Node::Text(text) => Some(text),
+        _ => None,
+    });
+    let Some(text) = text else {
+        return Ok(None);
+    };
+    let mut glyphs = text
+        .layouted()
+        .iter()
+        .flat_map(|span| &span.positioned_glyphs);
+    // Glyph 0 is the box for a missing character.
+    if glyphs.any(|glyph| glyph.id.0 == 0) {
+        return Ok(None);
+    }
+    let Some(outline) = text.flattened().bounding_box() else {
+        return Ok(None);
+    };
+    let width = f64::from(outline.width());
+    // A few pixels to spare for the edges of the letters.
+    let room = f64::from(SIDE - 2 * MARGIN - 4) * f64::from(PROBE);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // at most SIDE
+    let size = (room / width).floor().min(f64::from(SIDE)) as u32;
+    Ok(Some(size))
+}
+
+/// Text as it can stand in an SVG document.
+fn escaped(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&apos;"),
+            c => escaped.push(c),
+        }
+    }
+    escaped
+}
+
+/// The distance between the dots of the halftone.
+const DOT_STEP: u32 = 36;
+
+/// The artist's name cut out of the ink, in the calm part above the print's
+/// halftone, whose dots of paper grow towards the bottom edge. `seed`
+/// shifts the screen, so every edition looks a little different.
+fn print(ground: Colour, lettering: &Lettering, seed: u64) -> String {
+    let paper = ground.ink().hex();
+    let size = lettering.size;
+    let middle = SIDE / 2;
+    let capitals = size * CAPITALS / 1000;
+    let advance = size * LINE_HEIGHT / 1000;
+    let count = u32::try_from(lettering.lines.len()).unwrap_or(1);
+    // The lines in the middle of the calm part.
+    let block = capitals + advance * count.saturating_sub(1);
+    let first = HALFTONE_TOP.saturating_sub(block) / 2 + capitals;
+    let mut lines = String::new();
+    for (n, line) in (0..).zip(&lettering.lines) {
+        // Writing to a `String` cannot fail.
+        let _ = writeln!(
+            lines,
+            r#"<text x="{middle}" y="{y}" text-anchor="middle" font-size="{size}" fill="{paper}">{line}</text>"#,
+            y = first + advance * n,
+            line = escaped(line),
+        );
+    }
+    let shift = u32::try_from(spread(seed, 0) % u64::from(DOT_STEP)).unwrap_or(0);
+    let depth = f64::from(SIDE - HALFTONE_TOP);
+    let mut dots = String::new();
+    let rows = (SIDE - HALFTONE_TOP) / DOT_STEP + 1;
+    for row in 0..rows {
+        let y = HALFTONE_TOP + DOT_STEP / 2 + row * DOT_STEP;
+        let down = f64::from(y - HALFTONE_TOP) / depth;
+        let radius = 2.0 + 24.0 * down.powf(1.5);
+        let offset = if row % 2 == 0 { 0 } else { DOT_STEP / 2 };
+        let mut x = shift + offset;
+        while x < SIDE + DOT_STEP {
+            let _ = writeln!(
+                dots,
+                r#"<circle cx="{x}" cy="{y}" r="{radius:.1}" fill="{paper}"/>"#
+            );
+            x += DOT_STEP;
+        }
+    }
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{SIDE}" height="{SIDE}">
+<rect width="{SIDE}" height="{SIDE}" fill="{ground}"/>
+{lines}{dots}</svg>"#,
+        ground = ground.hex(),
+    )
+}
+
 /// A number that depends on both, evenly spread: one round of `SplitMix64`.
 fn spread(seed: u64, value: u64) -> u64 {
     let mut z = seed
@@ -265,6 +501,7 @@ fn word(about: &About, language: Language) -> Result<String, MixCoverError> {
             Language::German => "NEU",
         }
         .to_owned(),
+        About::AroundArtist { artist, .. } => lettering(&artist.0, language)?.lines.join(" "),
     })
 }
 
@@ -351,6 +588,7 @@ fn ground(about: &About) -> Result<Colour, MixCoverError> {
         }),
         About::YourMix { slot, .. } => Ok(palette(*slot)[BAND]),
         About::NeverHeard { .. } => Ok(SLEEVE),
+        About::AroundArtist { .. } => Ok(PRINT),
     }
 }
 

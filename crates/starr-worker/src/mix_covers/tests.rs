@@ -2,11 +2,6 @@ use resvg::usvg::Node;
 
 use super::*;
 
-/// The margin no word may reach into.
-const MARGIN: u32 = 64;
-/// The smallest type a cover may use.
-const MIN_TYPE: u32 = 150;
-
 const WEEKDAYS: [Weekday; 7] = [
     Weekday::Mon,
     Weekday::Tue,
@@ -84,6 +79,13 @@ fn every_mix() -> Vec<About> {
         .chain(your_mixes())
         .chain([NEVER_HEARD])
         .collect()
+}
+
+/// Every mix's cover, "Around an artist" too, whose word is a name.
+fn every_cover() -> Vec<About> {
+    let mut covers = every_mix();
+    covers.push(around("Nova"));
+    covers
 }
 
 fn image(about: &About, language: Language, seed: u64) -> Pixmap {
@@ -314,7 +316,7 @@ fn every_word_is_large_and_keeps_the_margin() {
 #[test]
 fn the_typeface_has_every_character() {
     for language in Language::ALL {
-        for about in every_mix() {
+        for about in every_cover() {
             let word = word(&about, language).unwrap();
             let tree = layout(&svg(&about, language, 0).unwrap()).unwrap();
             let glyphs: Vec<_> = tree
@@ -358,7 +360,7 @@ fn the_image_is_square_calm_and_small() {
 
 #[test]
 fn every_word_stands_out_from_its_ground() {
-    for about in every_mix() {
+    for about in every_cover() {
         for seed in SEEDS {
             let ground = ground(&about).unwrap();
             let shade = ground.shade(seed);
@@ -384,7 +386,7 @@ fn a_member_can_tell_their_mixes_apart_by_colour() {
         }
     };
     let days = PARTS.map(|part| your_day(Weekday::Fri, part));
-    for other in every_mix().iter().filter(|about| **about != NEVER_HEARD) {
+    for other in every_cover().iter().filter(|about| **about != NEVER_HEARD) {
         apart(&NEVER_HEARD, other, 0.1);
     }
     for (n, day) in days.iter().enumerate() {
@@ -412,7 +414,7 @@ fn a_member_can_tell_their_mixes_apart_by_colour() {
 
 #[test]
 fn covers_stand_out_from_dark_and_light_apps() {
-    for about in every_mix() {
+    for about in every_cover() {
         for seed in SEEDS {
             let shade = ground(&about).unwrap().shade(seed);
             for app in [Colour(0x0B, 0x0F, 0x15), Colour(0xFF, 0xFF, 0xFF)] {
@@ -519,4 +521,220 @@ fn never_heard_is_a_record_coming_out_of_its_sleeve_under_its_word() {
     }
     let svg = |seed| svg(&NEVER_HEARD, Language::English, seed).unwrap();
     assert_ne!(svg(0), svg(1));
+}
+
+fn around(name: &str) -> About {
+    About::AroundArtist {
+        artist: starr_mix::Name(name.to_owned()),
+        plays: 120,
+        beside: 9,
+    }
+}
+
+/// Invented names: short, of two words, long, of one long word, with
+/// accents, and in other scripts.
+const NAMES: [&str; 11] = [
+    "Nova",
+    "Placeholder Orchestra",
+    "The Placeholder Orchestra",
+    "Ensemble of Very Many Invented Placeholder Words Indeed",
+    "Placeholderband",
+    "Émile Ångström",
+    "Straßenband",
+    "Salt & Pepper",
+    "Supercalifragilisticexpialidociousband",
+    "東京プレースホルダー",
+    "Ωμέγα Πλασέμπο",
+];
+
+#[test]
+fn an_artists_name_is_printed_large_on_one_line_or_two() {
+    let of = |name| lettering(name, Language::English).unwrap();
+    let lines = |name| of(name).lines;
+    assert_eq!(
+        of("Nova"),
+        Lettering {
+            lines: vec!["NOVA".into()],
+            size: ONE_LINE
+        }
+    );
+    assert_eq!(lines("Placeholder Orchestra"), ["PLACEHOLDER", "ORCHESTRA"]);
+    // Too long for two lines: the initials.
+    assert_eq!(lines("The Placeholder Orchestra"), ["TPO"]);
+    assert_eq!(
+        lines("Ensemble of Very Many Invented Placeholder Words Indeed"),
+        ["EOVMIPWI"]
+    );
+    // One long word: broken with a hyphen.
+    let band = lines("Placeholderband");
+    assert_eq!(band.len(), 2);
+    assert!(band[0].ends_with('-'), "{band:?}");
+    assert_eq!(band.concat().replace('-', ""), "PLACEHOLDERBAND");
+    assert_eq!(lines("Émile  Ångström").join(" "), "ÉMILE ÅNGSTRÖM");
+    // Two lines between words where they are larger than one.
+    assert_eq!(lines("Salt & Pepper").join(" "), "SALT & PEPPER");
+    assert_eq!(lines("Salt & Pepper").len(), 2);
+    // A word that fits on one line is not broken.
+    assert_eq!(lines("Straßenband"), ["STRASSENBAND"]);
+    // Too long even on two lines, and other scripts: a fixed word.
+    for name in [
+        "Supercalifragilisticexpialidociousband",
+        "東京プレースホルダー",
+        "Ωμέγα Πλασέμπο",
+    ] {
+        assert_eq!(lines(name), ["ARTIST"], "{name}");
+        assert_eq!(
+            lettering(name, Language::German).unwrap().lines,
+            ["KÜNSTLER"]
+        );
+    }
+    for name in NAMES {
+        let size = of(name).size;
+        assert!((MIN_TYPE..=ONE_LINE).contains(&size), "{name}: {size}");
+    }
+}
+
+/// The box around the lettering: all paper-coloured pixels above the
+/// halftone.
+fn lettering_box(image: &Pixmap, paper: Colour) -> (u32, u32, u32, u32) {
+    let mut found = (SIDE, SIDE, 0, 0);
+    for y in 0..HALFTONE_TOP {
+        for x in 0..SIDE {
+            if pixel(image, x, y) == paper {
+                found = (
+                    found.0.min(x),
+                    found.1.min(y),
+                    found.2.max(x),
+                    found.3.max(y),
+                );
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn every_name_keeps_the_margin_above_the_halftone() {
+    for language in Language::ALL {
+        for name in NAMES {
+            let about = around(name);
+            let png = draw(&about, language, 0).unwrap();
+            assert!(png.len() < 100_000, "{name}: {} bytes", png.len());
+            let image = Pixmap::decode_png(&png).unwrap();
+            let (left, top, right, bottom) = lettering_box(&image, PAPER);
+            assert!(
+                left >= MARGIN && right < SIDE - MARGIN,
+                "{name}: {left} to {right}"
+            );
+            assert!(
+                top >= MARGIN && bottom < HALFTONE_TOP - 20,
+                "{name}: {top} to {bottom}"
+            );
+            assert!(
+                left.abs_diff(SIDE - right) <= 40,
+                "{name}: {left} to {right}"
+            );
+            // Capitals as high as the smallest type makes them.
+            assert!(
+                bottom - top >= MIN_TYPE * CAPITALS / 1000 - 2,
+                "{name}: {top} to {bottom}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_typeface_has_what_names_in_western_european_languages_need() {
+    for c in "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞŒ0123456789&'’!?.,-+/:()".chars()
+    {
+        assert!(fitting(&c.to_string()).unwrap().is_some(), "{c}");
+    }
+    assert_eq!(fitting("Ł").unwrap(), None);
+    assert_eq!(fitting("東").unwrap(), None);
+    assert_eq!(fitting("").unwrap(), None);
+    // Accents written apart from their letters (as macOS tags often have
+    // them) come out as the letter that has them.
+    assert_eq!(fitting("E\u{301}").unwrap(), fitting("\u{c9}").unwrap());
+    let apart = lettering("E\u{301}mile Nova", Language::English).unwrap();
+    assert_eq!(apart.lines.join(" "), "E\u{301}MILE NOVA");
+}
+
+#[test]
+fn a_name_cannot_break_the_picture() {
+    for name in [
+        "<b>Band</b>",
+        "Band \"Quoted\" & 'Co'",
+        "]]><svg>",
+        "Band\u{1}",
+    ] {
+        let svg = svg(&around(name), Language::English, 0).unwrap();
+        let tree = layout(&svg).unwrap();
+        // One text for each line, and nothing else but shapes.
+        let texts = tree
+            .root()
+            .children()
+            .iter()
+            .filter(|node| matches!(node, Node::Text(_)))
+            .count();
+        let lines = lettering(name, Language::English).unwrap().lines;
+        assert_eq!(texts, lines.len(), "{name}");
+        for line in &lines {
+            assert!(
+                svg.contains(&format!(">{}</text>", escaped(line))),
+                "{name}"
+            );
+        }
+    }
+    // A control character cannot be written: the fixed word instead.
+    assert_eq!(
+        lettering("Band\u{1}", Language::English).unwrap().lines,
+        ["ARTIST"]
+    );
+    assert_eq!(escaped("<&\"'>"), "&lt;&amp;&quot;&apos;&gt;");
+}
+
+#[test]
+fn the_print_is_ultramarine_fading_into_paper_at_the_bottom() {
+    for seed in SEEDS {
+        let ground = PRINT.shade(seed);
+        let image = image(&around("Nova"), Language::English, seed);
+        let paper_in = |y: u32| (0..SIDE).filter(|x| pixel(&image, *x, y) == PAPER).count();
+        // Calm ink at the top, more and more paper towards the bottom.
+        for x in 0..SIDE {
+            assert_eq!(pixel(&image, x, 30), ground);
+        }
+        assert!(
+            paper_in(HALFTONE_TOP + 18) < 200,
+            "{}",
+            paper_in(HALFTONE_TOP + 18)
+        );
+        assert!(paper_in(SIDE - 10) > 600, "{}", paper_in(SIDE - 10));
+        // Shades of the ink keep the name readable and stand out of apps.
+        assert!(contrast(ground, PAPER) >= 4.5);
+        for app in [Colour(0x0B, 0x0F, 0x15), Colour(0xFF, 0xFF, 0xFF)] {
+            assert!(distance(ground, app) >= 0.15);
+        }
+    }
+    // Every edition shifts the screen.
+    let svg = |seed| svg(&around("Nova"), Language::English, seed).unwrap();
+    assert_ne!(svg(0), svg(1));
+}
+
+#[test]
+fn around_an_artist_has_a_colour_of_its_own() {
+    let ink = |seed| PRINT.shade(seed);
+    for other in every_cover()
+        .iter()
+        .filter(|about| ground(about).unwrap() != PRINT)
+    {
+        let other = ground(other).unwrap();
+        for a in SEEDS {
+            for b in SEEDS {
+                let distance = distance(ink(a), other.shade(b));
+                assert!(distance >= 0.1, "{other:?}: {distance:.3}");
+            }
+        }
+    }
+    // Blue, not purple: more green than red.
+    const { assert!(PRINT.1 > PRINT.0 && PRINT.2 > PRINT.1) };
 }

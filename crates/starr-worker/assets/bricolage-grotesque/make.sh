@@ -12,8 +12,10 @@ font=${1:-../../../../web/node_modules/@fontsource-variable/bricolage-grotesque/
 
 fonttools varLib.instancer "$font" opsz=96 wdth=80 wght=800 --output "$tmp/static.ttf"
 # The name table stays whole: it carries the copyright.
+# Capitals and digits for every cover; for artists' names also the other
+# capitals of Western European languages, the space and common punctuation.
 pyftsubset "$tmp/static.ttf" \
-    --text='ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789' \
+    --text="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞŒ !\"#\$%&'’()*+,-./:;?@–—" \
     --layout-features='kern' --no-hinting --name-IDs='*' \
     --output-file=covers.ttf
 

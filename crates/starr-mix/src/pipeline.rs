@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::around::CENTRE_IN;
 use crate::candidates::{Candidate, offers};
 use crate::corners::SHARES;
 use crate::history::{DayPart, History, MIN_ARTISTS, MIN_PLAYS};
@@ -181,8 +182,9 @@ pub fn build(
     let mut found = 0;
     let mut nothing_new = false;
     for offer in offers(recipe.source, history, editions, now) {
+        let lead = offer.lead;
         let mut ranked = rank(offer.candidates, &recipe, library, seed);
-        let unlimited = choose(&ranked, &recipe, library, &[]);
+        let unlimited = choose(&ranked, &recipe, library, lead, &[]);
         if let Err(enough_for) = unlimited {
             found = found.max(enough_for);
             continue;
@@ -192,15 +194,15 @@ pub fn build(
             continue;
         }
         let mut limited = avoided.editions.as_slice();
-        if choose(&ranked, &recipe, library, limited).is_err() {
+        if choose(&ranked, &recipe, library, lead, limited).is_err() {
             let (firm, yielding) = limited.split_at(avoided.firm);
             limited = firm;
             // What is new comes first then.
             ranked.sort_by_key(|c| yielding.iter().any(|songs| songs.contains(&c.song)));
         }
-        let chosen = match choose(&ranked, &recipe, library, limited) {
+        let chosen = match choose(&ranked, &recipe, library, lead, limited) {
             Ok(chosen) => Some(chosen),
-            Err(_) if recipe.fresh => fewest_again(&mut ranked, &recipe, library, &avoided),
+            Err(_) if recipe.fresh => fewest_again(&mut ranked, &recipe, library, lead, &avoided),
             Err(_) => None,
         };
         if let Some(chosen) = chosen {
@@ -277,6 +279,7 @@ fn fewest_again<'a>(
     ranked: &'a mut [Candidate],
     recipe: &Recipe,
     library: &Library,
+    lead: Option<u32>,
     avoided: &Avoided,
 ) -> Option<Vec<&'a Candidate>> {
     let again = |c: &Candidate| avoided.editions.iter().any(|songs| songs.contains(&c.song));
@@ -302,7 +305,7 @@ fn fewest_again<'a>(
         quotas: false,
         ..*recipe
     };
-    let chosen = choose_of(MIN_TRACKS, ranked, &recipe, library, &[]);
+    let chosen = choose_of(MIN_TRACKS, ranked, &recipe, library, lead, &[]);
     let songs: HashSet<u32> = chosen.iter().map(|c| c.song).collect();
     let same = avoided.editions.contains(&songs);
     (chosen.len() == MIN_TRACKS && !same).then_some(chosen)
@@ -379,13 +382,14 @@ fn choose<'a>(
     ranked: &'a [Candidate],
     recipe: &Recipe,
     library: &Library,
+    lead: Option<u32>,
     earlier: &[HashSet<u32>],
 ) -> Result<Vec<&'a Candidate>, usize> {
     // Some quotas are shares of the length. So if it cannot be reached, they
     // shrink with it.
     let mut length = MAX_TRACKS;
     loop {
-        let chosen = choose_of(length, ranked, recipe, library, earlier);
+        let chosen = choose_of(length, ranked, recipe, library, lead, earlier);
         if chosen.len() < MIN_TRACKS {
             return Err(chosen.len());
         }
@@ -396,11 +400,14 @@ fn choose<'a>(
     }
 }
 
+/// `lead` is the artist the mix is around: of them, a share of `length`
+/// rather than [`Recipe::per_artist`].
 fn choose_of<'a>(
     length: usize,
     ranked: &'a [Candidate],
     recipe: &Recipe,
     library: &Library,
+    lead: Option<u32>,
     earlier: &[HashSet<u32>],
 ) -> Vec<&'a Candidate> {
     let mut taken = vec![false; ranked.len()];
@@ -419,7 +426,16 @@ fn choose_of<'a>(
             }
             let artists = &library.song(candidate.song).artists;
             let taken_of = |artist| of_artist.get(artist).copied().unwrap_or(0);
-            let full = |most| artists.iter().any(|artist| taken_of(artist) >= most);
+            let full = |most| {
+                artists.iter().any(|artist| {
+                    let most = if lead == Some(*artist) {
+                        length / CENTRE_IN
+                    } else {
+                        most
+                    };
+                    taken_of(artist) >= most
+                })
+            };
             let repeats = |songs: &HashSet<u32>| songs.contains(&candidate.song);
             if taken[n]
                 || kinds_left.is_some_and(|left| left[kind(candidate)] == 0)

@@ -26,6 +26,9 @@ pub enum Family {
     YourMix(Slot),
     /// Songs in the library they never played, another selection every week.
     NeverHeard,
+    /// An artist they play a lot and those they play beside them, another
+    /// artist every week.
+    AroundArtist,
 }
 
 /// Which of the member's "Your mixes" it is: a corner of their taste keeps
@@ -76,6 +79,8 @@ pub(crate) enum Source {
     Corner(Slot),
     /// Songs never played.
     NeverHeard,
+    /// One artist the member plays a lot, and those played beside them.
+    AroundArtist,
 }
 
 /// When a family's next edition is due.
@@ -114,7 +119,7 @@ const QUARTERS: i64 = 8 * 24 * 4;
 const PER_ARTIST: usize = 3;
 
 impl Family {
-    pub const ALL: [Self; 4 + CORNERS as usize] = [
+    pub const ALL: [Self; 5 + CORNERS as usize] = [
         Self::OnRepeat,
         Self::BackThen,
         Self::YourDay,
@@ -124,6 +129,7 @@ impl Family {
         Self::YourMix(Slot(4)),
         Self::YourMix(Slot(5)),
         Self::NeverHeard,
+        Self::AroundArtist,
     ];
 
     /// Its name where it is stored; never change one.
@@ -139,12 +145,21 @@ impl Family {
             Self::YourMix(Slot(4)) => "your_mix_4",
             Self::YourMix(_) => "your_mix_5",
             Self::NeverHeard => "never_heard",
+            Self::AroundArtist => "around_artist",
         }
     }
 
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|family| family.as_str() == name)
+    }
+
+    /// Whether its editions are to be kept after a week: those that go round
+    /// what they are about ("Back then" round periods, "Around an artist"
+    /// round artists) choose the next by when each was last shown.
+    #[must_use]
+    pub const fn keeps_earlier(self) -> bool {
+        matches!(self, Self::BackThen | Self::AroundArtist)
     }
 
     /// When an edition built at `built_at` is due for renewal by the clock of
@@ -203,6 +218,17 @@ impl Family {
                 per_artist: Some(PER_ARTIST),
                 drawn: true,
                 fresh: true,
+            },
+            // The limit per artist holds for all but the artist the mix is
+            // around ([`crate::around::CENTRE_IN`]). Another artist each
+            // week: the tracks change with them.
+            Self::AroundArtist => Recipe {
+                source: Source::AroundArtist,
+                quotas: true,
+                renewal: Renewal::Weekly,
+                per_artist: Some(PER_ARTIST),
+                drawn: true,
+                fresh: false,
             },
         }
     }

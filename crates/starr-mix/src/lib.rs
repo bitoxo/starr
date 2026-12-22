@@ -11,6 +11,7 @@
 //! seed give the same mix. No `Debug` output names a song, an artist or a
 //! track.
 
+mod around;
 mod candidates;
 mod corners;
 mod history;
@@ -26,7 +27,7 @@ pub use history::{History, MIN_ARTISTS, MIN_PLAYS, PartOfDay, Play};
 pub use library::Library;
 pub use pipeline::{Edition, Editions, Kept, Mix, Outcome, Pick, Withdrawn, build};
 pub use recipe::{Family, MAX_TRACKS, MIN_TRACKS, Slot};
-pub use title::{About, Names, Period, Reason};
+pub use title::{About, Name, Names, Period, Reason};
 
 /// Raised with every change that gives another mix for the same input.
 pub const ENGINE_VERSION: u32 = 1;

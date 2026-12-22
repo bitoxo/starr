@@ -319,6 +319,101 @@ async fn never_heard_says_when_every_song_was_heard() {
     );
 }
 
+/// Thirty artists with eight tracks each, all heard in the same evening
+/// sessions on the last eight Fridays and Sundays.
+async fn heard_together(db: Database) -> World {
+    let w = world(db).await;
+    let names: Vec<(String, String)> = (0..30)
+        .flat_map(|artist| {
+            (0..8).map(move |n| (format!("Artist {artist}"), format!("T{artist}-{n}")))
+        })
+        .collect();
+    let tracks: Vec<_> = names
+        .iter()
+        .map(|(artist, title)| track(title, song(artist, title)))
+        .collect();
+    w.store(&tracks).await;
+    w.fake.state().songs = names.iter().map(|(_, title)| title.clone()).collect();
+    w.db.set_play_token(w.mia, &TOKEN, Utc::now())
+        .await
+        .unwrap();
+    let mut plays = Vec::new();
+    for week in 1..=8 {
+        for day in [0, 2] {
+            let evening = at(FRIDAY) - TimeDelta::days(week * 7) + TimeDelta::days(day);
+            for (n, (artist, title)) in (0_i64..).zip(&names) {
+                if (n + week) % 2 == 0 {
+                    plays.push(Play {
+                        played_at: evening + TimeDelta::minutes(n),
+                        song: song(artist, title),
+                    });
+                }
+            }
+        }
+    }
+    for batch in plays.chunks(500) {
+        w.db.record_plays(&TOKEN, batch).await.unwrap();
+    }
+    w.match_all().await;
+    w
+}
+
+/// Week after week another artist, though editions of other families are
+/// gone after a week: none comes again before the others had their turn.
+#[tokio::test]
+async fn around_artist_goes_round_the_artists_week_after_week() {
+    let w = heard_together(memory().await).await;
+    w.on_with(FRIDAY, &[Family::AroundArtist]).await;
+    let mut seen = Vec::new();
+    for week in 0..5 {
+        let now = (at(FRIDAY) + TimeDelta::days(7 * week)).to_rfc3339();
+        w.build_at(&now).await;
+        let views = w.db.mix_views(w.mia).await.unwrap();
+        let view = views
+            .iter()
+            .find(|view| view.family == "around_artist")
+            .unwrap();
+        let about = mixes::about(view.edition.as_ref().unwrap()).unwrap();
+        let starr_mix::About::AroundArtist { artist, .. } = about else {
+            panic!("{about:?}");
+        };
+        seen.push(artist.0);
+    }
+    let different: std::collections::HashSet<&String> = seen.iter().collect();
+    assert_eq!(
+        different.len(),
+        seen.len(),
+        "{} of {}",
+        different.len(),
+        seen.len()
+    );
+}
+
+/// A member none of whose artists has enough songs in the library gets no
+/// "Around an artist", and reads why.
+#[tokio::test]
+async fn around_artist_says_when_no_artist_can_lead_it() {
+    let w = heard(memory().await, 40).await;
+    w.on_with(FRIDAY, &[Family::AroundArtist]).await;
+    w.build_at(FRIDAY).await;
+    let views = w.db.mix_views(w.mia).await.unwrap();
+    let view = views
+        .iter()
+        .find(|view| view.family == "around_artist")
+        .unwrap();
+    let why: mixes::Shortage = serde_json::from_str(view.shortage.as_ref().unwrap()).unwrap();
+    assert!(
+        matches!(
+            why,
+            mixes::Shortage::Tracks {
+                found: 0,
+                needed: 20
+            }
+        ),
+        "{why:?}"
+    );
+}
+
 #[tokio::test]
 async fn too_little_heard_says_what_is_missing_and_more_is_tried_soon() {
     let w = heard(memory().await, 5).await;

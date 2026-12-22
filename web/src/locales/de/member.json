@@ -1334,6 +1334,10 @@
         "neverHeard": {
           "name": "Schon da, nie gehört",
           "text": "Songs aus deiner Bibliothek, die du noch nie gehört hast, von Künstlern, die du magst, und anderen, die ihnen nahe sind. Jeden Montag eine neue Auswahl."
+        },
+        "aroundArtist": {
+          "name": "Rund um einen Künstler",
+          "text": "Ein Künstler, den du oft hörst, und die Künstler, die du mit ihm hörst. Jeden Montag ein anderer."
         }
       },
       "state": {

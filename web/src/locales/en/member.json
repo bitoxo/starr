@@ -1334,6 +1334,10 @@
         "neverHeard": {
           "name": "Already here, never heard",
           "text": "Songs in your library you have never played, by artists you like and others close to them. Another selection every Monday."
+        },
+        "aroundArtist": {
+          "name": "Around an artist",
+          "text": "An artist you play a lot and the artists you play beside them. Another artist every Monday."
         }
       },
       "state": {

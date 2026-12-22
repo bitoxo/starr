@@ -205,8 +205,8 @@ async fn off_by_default_and_turned_on_with_the_browsers_time_zone() {
         (&before["on"], &before["since"]),
         (&json!(false), &Value::Null)
     );
-    // Four kinds of one mix each, and five of "Your mixes".
-    assert_eq!(before["mixes"].as_array().unwrap().len(), 9);
+    // Five kinds of one mix each, and five of "Your mixes".
+    assert_eq!(before["mixes"].as_array().unwrap().len(), 10);
     assert_eq!(mix(&before, "yourDay")["state"], "off");
     assert_eq!(mix(&before, "yourDay")["slot"], Value::Null);
 
@@ -630,6 +630,23 @@ async fn never_heard_has_its_own_switch_and_cover() {
     let res = w.send(&w.mia, cover("neverHeard")).await;
     assert_eq!(res.status, StatusCode::OK);
     assert_eq!(header(&res, "content-type"), "image/png");
+}
+
+#[tokio::test]
+async fn around_artist_has_its_own_switch_and_cover() {
+    let w = world().await;
+    w.turn_on(VIENNA).await;
+    assert_eq!(
+        mix(&w.mixes(&w.mia).await, "aroundArtist")["state"],
+        "waiting"
+    );
+    let res = w.set("aroundArtist", false).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let mixes = w.mixes(&w.mia).await;
+    assert_eq!(mix(&mixes, "aroundArtist")["state"], "off");
+    assert_eq!(mix(&mixes, "aroundArtist")["slot"], Value::Null);
+    assert_ne!(mix(&mixes, "neverHeard")["state"], "off");
+    assert_eq!(w.set("aroundArtist", true).await.status, StatusCode::OK);
 }
 
 async fn admin_sees(w: &World) -> (Value, Vec<Value>) {
