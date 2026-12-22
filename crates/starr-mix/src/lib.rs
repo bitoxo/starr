@@ -12,6 +12,7 @@
 //! track.
 
 mod candidates;
+mod corners;
 mod history;
 mod library;
 mod order;
@@ -23,8 +24,8 @@ mod title;
 pub use history::{History, MIN_ARTISTS, MIN_PLAYS, PartOfDay, Play};
 pub use library::Library;
 pub use pipeline::{Edition, Editions, Kept, Mix, Outcome, Pick, Withdrawn, build};
-pub use recipe::{Family, MAX_TRACKS, MIN_TRACKS};
-pub use title::{About, Period, Reason};
+pub use recipe::{Family, MAX_TRACKS, MIN_TRACKS, Slot};
+pub use title::{About, Names, Period, Reason};
 
 /// Raised with every change that gives another mix for the same input.
 pub const ENGINE_VERSION: u32 = 1;

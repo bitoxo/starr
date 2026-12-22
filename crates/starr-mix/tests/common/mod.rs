@@ -44,6 +44,8 @@ pub struct World {
     pub zone: TimeZone,
     pub tracks: Vec<(i64, Song)>,
     pub plays: Vec<Play>,
+    /// The genres of tagged tracks.
+    pub genres: Vec<(i64, Vec<String>)>,
 }
 
 impl World {
@@ -57,6 +59,7 @@ impl World {
             zone: TimeZone::parse(zone).unwrap(),
             tracks: tracks.collect(),
             plays: Vec::new(),
+            genres: Vec::new(),
         }
     }
 
@@ -72,7 +75,11 @@ impl World {
     }
 
     pub fn library(&self) -> Library {
-        Library::new(self.tracks.iter().map(|(id, song)| (*id, song)))
+        Library::new(self.tracks.iter().map(|(id, song)| (*id, song))).with_genres(
+            self.genres
+                .iter()
+                .map(|(id, genres)| (*id, genres.as_slice())),
+        )
     }
 
     pub fn history<'a>(&'a self, library: &'a Library) -> History<'a> {
@@ -89,6 +96,8 @@ pub fn in_turn(editions: &[Edition]) -> Editions<'_> {
     Editions {
         current,
         earlier: earlier.unwrap_or_default(),
+        beside: &[],
+        closed: &[],
     }
 }
 
@@ -103,7 +112,7 @@ pub fn built(outcome: Outcome) -> Mix {
 pub fn edition(mix: &Mix, built_at: i64) -> Edition {
     Edition {
         built_at,
-        about: mix.about,
+        about: mix.about.clone(),
         tracks: tracks(mix),
     }
 }

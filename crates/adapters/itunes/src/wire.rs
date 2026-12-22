@@ -246,7 +246,11 @@ impl ChartEntryWire {
                 genres,
                 episode_count: None,
                 store_url: self.url.as_deref().and_then(store_url),
-                explicit: self.content_advisory_rating.as_deref() == Some("Explicit"),
+                // Apple's charts spell it "Explict" (sic); take both.
+                explicit: matches!(
+                    self.content_advisory_rating.as_deref(),
+                    Some("Explicit" | "Explict")
+                ),
                 feed_hash: None,
             }),
             label: None,
@@ -322,6 +326,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(found.results.len(), 1);
+    }
+
+    #[test]
+    fn a_chart_place_is_explicit_in_either_spelling() {
+        let explicit = |rating: &str| {
+            let wire: ChartEntryWire = serde_json::from_str(&format!(
+                r#"{{"id": "1", "name": "A", "contentAdvisoryRating": "{rating}"}}"#
+            ))
+            .unwrap();
+            wire.into_entry().unwrap().podcast.unwrap().explicit
+        };
+        // Apple's charts send "Explict" (sic).
+        assert!(explicit("Explict"));
+        assert!(explicit("Explicit"));
+        assert!(!explicit("Clean"));
+        assert!(!explicit(""));
     }
 
     #[test]

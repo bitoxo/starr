@@ -420,6 +420,14 @@ pub(crate) fn leading_artist(credit: &str) -> Option<String> {
     Credit::of(credit, &[]).names.into_iter().next()
 }
 
+/// Whether `written` names that one artist and nobody else, `artist` as
+/// [`SongIdentity::artists`] compares names: "The Band" names "band", "A & B"
+/// names neither.
+#[must_use]
+pub fn names_only(written: &str, artist: &str) -> bool {
+    matches!(artists(written).as_slice(), [one] if one == artist)
+}
+
 /// The single artists of a credit such as "A, B & C feat. D".
 fn artists(credit: &str) -> Vec<String> {
     let credit = reading(credit);

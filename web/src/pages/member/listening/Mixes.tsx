@@ -16,6 +16,7 @@ import {
 } from '@/api/mixes'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { StatusChip, type StatusTone } from '@/components/StatusChip'
+import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { formatLongDate, formatNumber } from '@/lib/format'
 
@@ -41,6 +42,7 @@ function MixesSection({ mixes }: { mixes: MyMixes }) {
   const removing = mixes.mixes.filter(({ state }) => state === 'removing')
   // Too little heard is the same for every mix, so it is said once.
   const heard = mixes.mixes.find(({ shortage }) => shortage?.plays)?.shortage
+  const available = mixes.availability === 'available'
 
   return (
     <section aria-labelledby="mixes" className="flex flex-col gap-6">
@@ -92,14 +94,13 @@ function MixesSection({ mixes }: { mixes: MyMixes }) {
             aria-label={t('listening.mixes.title')}
             className="divide-y divide-line border-t border-line"
           >
-            {mixes.mixes.map((mix) => (
-              <Mix
-                key={mix.family}
-                mix={mix}
-                available={mixes.availability === 'available'}
-                onError={failed}
-              />
-            ))}
+            {byFamily(mixes.mixes).map((kind) =>
+              kind.length === 1 && kind[0].slot == null ? (
+                <Mix key={kind[0].family} mix={kind[0]} available={available} onError={failed} />
+              ) : (
+                <MixKind key={kind[0].family} mixes={kind} available={available} onError={failed} />
+              ),
+            )}
           </ul>
         )}
       </div>
@@ -117,6 +118,13 @@ function MixesSection({ mixes }: { mixes: MyMixes }) {
       />
     </section>
   )
+}
+
+/** The mixes of each kind, in the order the answer has them: one, or several with a slot each. */
+function byFamily(mixes: MyMix[]): MyMix[][] {
+  const kinds = new Map<MyMix['family'], MyMix[]>()
+  for (const mix of mixes) kinds.set(mix.family, [...(kinds.get(mix.family) ?? []), mix])
+  return [...kinds.values()]
 }
 
 const CHIP: Record<Exclude<MyMix['state'], 'off'>, StatusTone> = {
@@ -172,6 +180,105 @@ function Mix({
         disabled={set.isPending}
         onCheckedChange={(enabled) => set.mutate({ family: mix.family, enabled }, { onError })}
       />
+    </li>
+  )
+}
+
+/** States of a kind's mix that have a playlist to speak of, now or until a moment ago. */
+const LISTED: MyMix['state'][] = ['inApp', 'removing', 'letGo', 'deleted']
+
+/**
+ * A kind with several mixes ("Your mixes"): one switch for all of them, and each playlist on its
+ * own line. Slots without a corner are not listed; that there are none yet is said once.
+ */
+function MixKind({
+  mixes,
+  available,
+  onError,
+}: {
+  mixes: MyMix[]
+  available: boolean
+  onError: (error: unknown) => void
+}) {
+  const { t } = useTranslation('member')
+  const set = useSetMix()
+  const { family } = mixes[0]
+  const id = `mix-${family}`
+  const enabled = mixes.some((mix) => mix.enabled)
+  const listed = mixes.filter(({ state }) => LISTED.includes(state))
+  const waiting = available && mixes.some(({ state }) => state === 'waiting')
+  const lines: string[] = []
+  if (listed.length === 0 && waiting && !mixes.some(({ delayed }) => delayed)) {
+    lines.push(t('listening.mixes.waiting'))
+  }
+  if (listed.length === 0 && !waiting && mixes.some(({ state }) => state === 'tooLittle')) {
+    lines.push(t('listening.mixes.family.yourMixes.tooLittle'))
+  }
+  if (mixes.some(({ delayed }) => delayed)) lines.push(t('listening.mixes.delayed'))
+  return (
+    <li className="flex flex-col gap-4 p-5">
+      <div className="flex items-start gap-4 sm:gap-5">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <label htmlFor={id} className="text-lg font-semibold text-text">
+            {t(`listening.mixes.family.${family}.name`)}
+          </label>
+          <p id={`${id}-text`} className="max-w-prose text-base text-text-2">
+            {t(`listening.mixes.family.${family}.text`)}
+          </p>
+          {lines.length > 0 && (
+            <p role="status" className="max-w-prose text-base text-text">
+              {lines.join(' ')}
+            </p>
+          )}
+        </div>
+        <Switch
+          id={id}
+          aria-describedby={`${id}-text`}
+          className="mt-1"
+          checked={enabled}
+          disabled={set.isPending}
+          onCheckedChange={(on) => set.mutate({ family, enabled: on }, { onError })}
+        />
+      </div>
+      {listed.length > 0 && (
+        <ul aria-label={t(`listening.mixes.family.${family}.name`)} className="flex flex-col gap-4">
+          {listed.map((mix) => (
+            <li key={mix.slot} className="flex items-start gap-4 sm:gap-5">
+              {mix.state === 'inApp' && mix.coverVersion ? (
+                <Cover
+                  key={mix.coverVersion}
+                  src={mixCover(mix.family, mix.coverVersion, mix.slot)}
+                />
+              ) : (
+                mix.state === 'inApp' && <Cover />
+              )}
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                {mix.state !== 'inApp' && mix.state !== 'off' && (
+                  <StatusChip tone={mix.delayed ? 'warn' : CHIP[mix.state]}>
+                    {t(`listening.mixes.state.${mix.state}`)}
+                  </StatusChip>
+                )}
+                {(mix.state === 'letGo' || mix.state === 'deleted') && mix.title ? (
+                  <>
+                    <p className="max-w-prose text-base text-text">
+                      {t(`listening.mixes.family.yourMixes.${mix.state}`, { title: mix.title })}
+                    </p>
+                    <Button
+                      className="self-start"
+                      disabled={set.isPending}
+                      onClick={() => set.mutate({ family, enabled: true }, { onError })}
+                    >
+                      {t('listening.mixes.family.yourMixes.again')}
+                    </Button>
+                  </>
+                ) : (
+                  <MixDetail mix={{ ...mix, delayed: false }} />
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
   )
 }

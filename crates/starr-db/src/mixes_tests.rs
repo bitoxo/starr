@@ -127,14 +127,14 @@ async fn turning_mixes_on_again_brings_back_the_same_ones() {
     assert_eq!(families, FAMILIES);
     assert!(db.has_due_mixes(t0()).await.unwrap());
 
-    let off = db.set_mix_family(w.mia, "your_day", false, at(1)).await;
+    let off = db.set_mix_family(w.mia, &["your_day"], false, at(1)).await;
     assert!(off.unwrap());
     assert!(db.turn_mixes_off(w.mia, at(2)).await.unwrap());
     assert!(!db.turn_mixes_off(w.mia, at(2)).await.unwrap());
     assert_eq!(db.mix_setting(w.mia).await.unwrap(), None);
     assert!(!db.has_due_mixes(at(9)).await.unwrap());
     // Single ones cannot be switched while mixes are off.
-    let alone = db.set_mix_family(w.mia, "your_day", true, at(2)).await;
+    let alone = db.set_mix_family(w.mia, &["your_day"], true, at(2)).await;
     assert!(!alone.unwrap());
 
     db.turn_mixes_on(w.mia, "UTC", &FAMILIES, at(3))
@@ -143,7 +143,7 @@ async fn turning_mixes_on_again_brings_back_the_same_ones() {
     assert_eq!(db.mix_families(w.mia).await.unwrap(), ["on_repeat"]);
 
     // Somebody who turned off the last one gets all of them.
-    let last = db.set_mix_family(w.mia, "on_repeat", false, at(4)).await;
+    let last = db.set_mix_family(w.mia, &["on_repeat"], false, at(4)).await;
     assert!(last.unwrap());
     db.turn_mixes_off(w.mia, at(5)).await.unwrap();
     db.turn_mixes_on(w.mia, "UTC", &FAMILIES, at(6))
@@ -171,7 +171,7 @@ async fn another_time_zone_asks_for_a_look_and_the_same_one_does_not() {
 async fn what_happened_during_a_build_is_not_put_off() {
     let w = mixes().await;
     // The build began at minute 5 and the member changed something at 6.
-    w.db.set_mix_family(w.mia, "on_repeat", true, at(6))
+    w.db.set_mix_family(w.mia, &["on_repeat"], true, at(6))
         .await
         .unwrap();
     w.db.build_mixes_after(w.mia, at(5), at(300)).await.unwrap();
@@ -252,7 +252,9 @@ async fn a_family_the_member_took_over_is_off_until_they_turn_it_on_again() {
         assert_eq!((view.state, view.in_app), (state, false));
         assert_eq!(view.written_name.as_deref(), Some("Title"));
 
-        let on = w.db.set_mix_family(w.mia, "on_repeat", true, at(7)).await;
+        let on =
+            w.db.set_mix_family(w.mia, &["on_repeat"], true, at(7))
+                .await;
         assert!(on.unwrap());
         w.build("on_repeat", 8).await;
         let fresh = w.claim(8).await.unwrap();
