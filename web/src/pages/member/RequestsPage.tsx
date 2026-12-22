@@ -23,7 +23,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { flushSync } from 'react-dom'
-import { Link, type To, useLocation, useSearchParams } from 'react-router'
+import { Link, type To, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
@@ -74,9 +74,8 @@ import {
 } from '@/lib/requestFilters'
 import { useFocusNextOnRemoval } from '@/lib/returnFocus'
 import { requestState, type StateKey, stateLabel, type StateView, unitsState } from '@/lib/states'
-import { titleRefParam } from '@/lib/seasons'
 import { useUrlState } from '@/lib/urlState'
-import { useTitleSheet } from '@/lib/useTitleSheet'
+import { useTitleLink } from '@/lib/useTitleSheet'
 import { cn } from '@/lib/utils'
 
 /** `?request=<id>`: the request a notification points to (a number, never a title). */
@@ -191,33 +190,22 @@ function CancelDialog({ request, onClose }: { request: MyRequest | null; onClose
 }
 
 /**
- * Where a request row leads: the title's detail overlay over this page, or a scene's page. The
- * link has a real `href` (new tab, copy link); a plain click opens the overlay through
- * `useTitleSheet`, so closing it goes back instead of leaving a second entry.
+ * Where a request row leads: the title's detail overlay over this page (see `useTitleLink`), or a
+ * scene's page.
  */
 function useDetailsTarget(
   request: Pick<MyRequest, 'kind' | 'titleId'>,
 ): { to: To; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void } | null {
-  const location = useLocation()
-  const { open } = useTitleSheet()
   const { kind, titleId } = request
+  // Opening a detail pushes `?title=` and keeps the filters.
+  const link = useTitleLink(
+    titleId == null || kind === 'scene' ? null : { kind, id: titleId },
+    // The highlight was for arriving from a notification, not for every later link.
+    (params) => params.delete('request'),
+  )
   if (titleId == null) return null
   if (kind === 'scene') return { to: `/private/scenes/${encodeURIComponent(titleId)}` }
-  // Opening a detail pushes `?title=` and keeps the filters.
-  const params = new URLSearchParams(location.search)
-  params.set('title', titleRefParam({ kind, id: titleId }))
-  // The highlight was for arriving from a notification, not for every later link.
-  params.delete('request')
-  return {
-    to: { pathname: location.pathname, search: `?${params.toString()}` },
-    onClick: (event) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-        return
-      }
-      event.preventDefault()
-      open({ kind, id: titleId })
-    },
-  }
+  return link
 }
 
 /** "New on label Nordlicht Records", linked to the label's page when its ID is known. */

@@ -1,13 +1,12 @@
-import type { MouseEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation } from 'react-router'
+import { Link } from 'react-router'
 
 import { useDiscoverCategories } from '@/api/discover'
 import type { PlayImport } from '@/api/plays'
 import { formatNumber, formatPercent } from '@/lib/format'
-import { titleRefParam } from '@/lib/seasons'
 import { cn } from '@/lib/utils'
-import { useTitleSheet } from '@/lib/useTitleSheet'
+import { useTitleLink } from '@/lib/useTitleSheet'
 
 /** "68,400 plays". */
 export function usePlaysText() {
@@ -123,28 +122,20 @@ export function ArtistName({
   mbid?: string | null
   className?: string
 }) {
-  const location = useLocation()
-  const { open } = useTitleSheet()
   const browsable = useDiscoverCategories().data?.some(
     (c) => c.category === 'music' && c.discoverReady,
   )
-  if (!mbid || !browsable) return <span className={className}>{name}</span>
-  const ref = { kind: 'artist', id: mbid } as const
-  // A real address (new tab, copy link); a plain click opens the overlay in place.
-  const params = new URLSearchParams(location.search)
-  params.set('title', titleRefParam(ref))
-  const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      return
-    }
-    event.preventDefault()
-    open(ref)
-  }
+  const link = useTitleLink(mbid && browsable ? { kind: 'artist', id: mbid } : null)
+  if (!link) return <span className={className}>{name}</span>
   return (
     <Link
-      to={{ pathname: location.pathname, search: `?${params.toString()}` }}
-      onClick={onClick}
-      className={cn('underline-offset-4 hover:underline', className)}
+      to={link.to}
+      onClick={link.onClick}
+      // Underlined for touch too; the hit area reaches past the line, as for inline title links.
+      className={cn(
+        'relative rounded-control underline decoration-text-3 underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:decoration-text',
+        className,
+      )}
     >
       {name}
     </Link>

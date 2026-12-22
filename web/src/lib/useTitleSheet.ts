@@ -1,4 +1,5 @@
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import type { MouseEvent } from 'react'
+import { type To, useLocation, useNavigate, useSearchParams } from 'react-router'
 
 import type { TitleRef } from '@/api/discover'
 import { prefersReducedMotion } from '@/lib/motion'
@@ -85,6 +86,34 @@ export function useTitleSheet() {
     )
   }
   return { ref, raw, open, replace, close }
+}
+
+/**
+ * A link that opens `ref` in the overlay over the current page. It has a real address (new tab,
+ * copy link); a plain click opens it through `useTitleSheet`, so closing goes back instead of
+ * leaving a second entry. `adjust` changes the other parameters of that address. `null` without a
+ * ref.
+ */
+export function useTitleLink(
+  ref: TitleRef | null,
+  adjust?: (params: URLSearchParams) => void,
+): { to: To; onClick: (event: MouseEvent<HTMLAnchorElement>) => void } | null {
+  const location = useLocation()
+  const { open } = useTitleSheet()
+  if (!ref) return null
+  const params = new URLSearchParams(location.search)
+  params.set('title', titleRefParam({ kind: ref.kind, id: ref.id }))
+  adjust?.(params)
+  return {
+    to: { pathname: location.pathname, search: `?${params.toString()}` },
+    onClick: (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return
+      }
+      event.preventDefault()
+      open(ref)
+    },
+  }
 }
 
 const DEPTH = 'detailDepth'

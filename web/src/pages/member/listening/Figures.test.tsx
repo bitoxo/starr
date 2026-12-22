@@ -268,23 +268,32 @@ describe('the figures of Your listening', () => {
     expect(within(ranking).queryByRole('link', { name: 'Guest' })).toBeNull()
     expect(within(ranking).getByText('Guest')).toBeTruthy()
 
-    const artists = await region('From The Placeholders to Guest')
-    const link = within(artists).getByRole('link', { name: 'Sample Trio' })
-    expect(within(artists).getAllByRole('link')).toHaveLength(1)
-    expect(link.getAttribute('href')).toBe(`/?title=artist-${TRIO}`)
     const forgotten = await region('Forgotten favourites')
+    const link = within(forgotten).getByRole('link', { name: 'Sample Trio' })
     expect(within(forgotten).getAllByRole('link')).toHaveLength(1)
+    expect(link.getAttribute('href')).toBe(`/?title=artist-${TRIO}`)
     expect(asked('/api/v1/artists/{id}')).toEqual([])
 
     fireEvent.click(link)
     expect(where()).toBe(`/?title=artist-${TRIO}`)
   })
 
+  it('keep the chart of artists one tab stop, without links in it', async () => {
+    await show()
+    const artists = await region('From The Placeholders to Guest')
+    const grid = within(artists).getByRole('grid', { name: 'Time by artist and year' })
+    expect(within(grid).queryAllByRole('link')).toEqual([])
+    const stops = grid.querySelectorAll('a[href], button, [tabindex="0"]')
+    expect(stops).toHaveLength(1)
+  })
+
   it('name artists without links while music cannot be browsed', async () => {
     state.discover = [{ category: 'music', enabled: true, discoverReady: false }]
     await show()
-    const artists = await region('From The Placeholders to Guest')
-    expect(within(artists).queryAllByRole('link')).toEqual([])
+    const ranking = await region('Most played')
+    expect(within(ranking).queryAllByRole('link')).toEqual([])
+    const forgotten = await region('Forgotten favourites')
+    expect(within(forgotten).queryAllByRole('link')).toEqual([])
   })
 
   it('show when, with the value of an hour on focus, hover and tap', async () => {

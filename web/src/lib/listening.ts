@@ -94,8 +94,6 @@ export function step(amount: number, max: number): 0 | 1 | 2 | 3 | 4 {
 /** An artist of the chart over the years. */
 export interface ArtistLine {
   name: string
-  /** Where known. */
-  mbid?: string | null
   /** Time heard in each year. */
   ms: number[]
   /** The most in one year, and which year that was: the earlier one of two equals. */
@@ -122,9 +120,9 @@ export function artistsOverTime(summary: ListeningSummary): ArtistsOverTime | nu
   const years = summary.years.map(({ year }) => year)
   const most = Math.max(...summary.artistYears.flatMap((artist) => artist.msHeard))
   const rows = summary.artistYears
-    .map(({ name, mbid, msHeard }) => {
+    .map(({ name, msHeard }) => {
       const best = Math.max(...msHeard)
-      return { name, mbid, ms: msHeard, most: best, bestYear: years[msHeard.indexOf(best)] ?? 0 }
+      return { name, ms: msHeard, most: best, bestYear: years[msHeard.indexOf(best)] ?? 0 }
     })
     .filter((row) => step(row.most, most) > 0)
     .sort((a, b) => a.bestYear - b.bestYear || b.most - a.most)

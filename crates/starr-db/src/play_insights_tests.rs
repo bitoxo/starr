@@ -342,6 +342,18 @@ async fn an_artist_has_an_id_only_where_name_and_id_belong_together() {
         ("Gamma", "", format!(r#"["{a}","{b}"]"#)),
         // Lists of different length cannot be paired.
         ("Delta", r#"["Delta"]"#, format!(r#"["{a}","{b}"]"#)),
+        // The first artist's ID is missing: none, not the guest's.
+        (
+            "Epsilon",
+            r#"["Epsilon","Guest"]"#,
+            format!(r#"[null,"{b}"]"#),
+        ),
+        // The first single name is unusable: the credit stands for the artist, with the first ID.
+        (
+            "Zeta & Guest",
+            r#"[null,"Guest"]"#,
+            format!(r#"["{a}","{b}"]"#),
+        ),
     ];
     for (place, (artist, names, mbids)) in songs.iter().enumerate() {
         let id = song(
@@ -372,7 +384,9 @@ async fn an_artist_has_an_id_only_where_name_and_id_belong_together() {
             ("Alpha", Some(a)),
             ("Beta", Some(b)),
             ("Gamma", None),
-            ("Delta", None)
+            ("Delta", None),
+            ("Epsilon", None),
+            ("Zeta & Guest", Some(a))
         ]
     );
     assert_eq!(period.songs[0].artist_mbid.as_deref(), Some(a));
