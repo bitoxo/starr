@@ -1,8 +1,12 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 
+import { useDiscoverCategories } from '@/api/discover'
 import type { PlayImport } from '@/api/plays'
 import { formatNumber, formatPercent } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { useTitleLink } from '@/lib/useTitleSheet'
 
 /** "68,400 plays". */
 export function usePlaysText() {
@@ -103,4 +107,37 @@ export function useResultFigures() {
       { name: t('listening.result.notStored'), value: result.notStored },
       { name: t('listening.result.unreadable'), value: result.unreadable },
     ].filter((figure) => figure.value > 0)
+}
+
+/**
+ * An artist's name, linked to the artist's page where their MusicBrainz ID is known and music can
+ * be browsed; plain text otherwise. Nothing is read about the artist before the click.
+ */
+export function ArtistName({
+  name,
+  mbid,
+  className,
+}: {
+  name: string
+  mbid?: string | null
+  className?: string
+}) {
+  const browsable = useDiscoverCategories().data?.some(
+    (c) => c.category === 'music' && c.discoverReady,
+  )
+  const link = useTitleLink(mbid && browsable ? { kind: 'artist', id: mbid } : null)
+  if (!link) return <span className={className}>{name}</span>
+  return (
+    <Link
+      to={link.to}
+      onClick={link.onClick}
+      // Underlined for touch too; the hit area reaches past the line, as for inline title links.
+      className={cn(
+        'relative rounded-control underline decoration-text-3 underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:decoration-text',
+        className,
+      )}
+    >
+      {name}
+    </Link>
+  )
 }

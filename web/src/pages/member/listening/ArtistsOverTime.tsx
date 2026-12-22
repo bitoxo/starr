@@ -47,7 +47,12 @@ export function ArtistsOverTime({ artists: { years, rows, first, last } }: { art
           rows={rows.map((artist) => ({
             key: artist.name,
             head: (
-              <span title={artist.name} className="block truncate pr-2 text-text sm:text-base">
+              // Two lines at most, as high as a cell; the whole name on hover. No link: the grid is
+              // one tab stop that moves with the arrow keys.
+              <span
+                title={artist.name}
+                className="line-clamp-2 pr-2 leading-4 break-words text-text sm:text-base sm:leading-[1.0625rem]"
+              >
                 {artist.name}
               </span>
             ),

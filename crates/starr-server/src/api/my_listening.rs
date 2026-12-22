@@ -72,6 +72,9 @@ pub struct MyListeningYear {
 #[serde(rename_all = "camelCase")]
 pub struct MyArtistYears {
     name: String,
+    /// Its `MusicBrainz` ID, where the plays name it and no other;
+    /// `null` otherwise.
+    mbid: Option<String>,
     /// Milliseconds heard in each of `years`, in the same order.
     ms_heard: Vec<u64>,
 }
@@ -82,6 +85,9 @@ pub struct MyArtistYears {
 pub struct MyForgottenSong {
     title: String,
     artist: String,
+    /// The artist's `MusicBrainz` ID, where the plays name it and no other;
+    /// `null` otherwise.
+    artist_mbid: Option<String>,
     plays: u64,
     last_played_at: DateTime<Utc>,
 }
@@ -160,6 +166,9 @@ pub struct MyListeningSummary {
 pub struct MyTopTitle {
     title: String,
     artist: String,
+    /// The artist's `MusicBrainz` ID, where the plays name it and no other;
+    /// `null` otherwise.
+    artist_mbid: Option<String>,
     plays: u64,
 }
 
@@ -167,6 +176,9 @@ pub struct MyTopTitle {
 #[serde(rename_all = "camelCase")]
 pub struct MyTopArtist {
     name: String,
+    /// Its `MusicBrainz` ID, where the plays name it and no other;
+    /// `null` otherwise.
+    mbid: Option<String>,
     plays: u64,
 }
 
@@ -213,6 +225,7 @@ fn title(favourite: Favourite) -> MyTopTitle {
     MyTopTitle {
         title: favourite.name,
         artist: favourite.artist,
+        artist_mbid: favourite.artist_mbid,
         plays: favourite.heard.plays,
     }
 }
@@ -289,6 +302,7 @@ pub async fn get_listening_summary(
             .into_iter()
             .map(|artist| MyArtistYears {
                 name: artist.name,
+                mbid: artist.mbid,
                 ms_heard: artist.milliseconds,
             })
             .collect(),
@@ -300,6 +314,7 @@ pub async fn get_listening_summary(
                     last_played_at: DateTime::from_timestamp(song.last_played_at, 0)?,
                     title: song.name,
                     artist: song.artist,
+                    artist_mbid: song.artist_mbid,
                     plays: song.heard.plays,
                 })
             })
@@ -368,6 +383,7 @@ pub async fn get_top_plays(
             .into_iter()
             .map(|artist| MyTopArtist {
                 name: artist.name,
+                mbid: artist.artist_mbid,
                 plays: artist.heard.plays,
             })
             .collect(),

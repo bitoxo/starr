@@ -54,6 +54,8 @@ export interface Ranked {
   name: string
   /** Absent for an artist. */
   artist?: string
+  /** The MusicBrainz ID of the artist (of whose song or album it is), where known. */
+  artistMbid?: string | null
   plays: number
 }
 
@@ -62,12 +64,13 @@ export function rankings(top: TopPlays): { kind: Kind; entries: Ranked[] }[] {
   const title = (entry: TopPlays['songs'][number]): Ranked => ({
     name: entry.title,
     artist: entry.artist,
+    artistMbid: entry.artistMbid,
     plays: entry.plays,
   })
   const all: Record<Kind, Ranked[]> = {
     songs: top.songs.map(title),
     albums: top.albums.map(title),
-    artists: top.artists,
+    artists: top.artists.map(({ name, mbid, plays }) => ({ name, artistMbid: mbid, plays })),
   }
   return KINDS.map((kind) => ({ kind, entries: all[kind] })).filter(
     ({ entries }) => entries.length >= MIN_RANKED && (entries[0]?.plays ?? 0) > 1,

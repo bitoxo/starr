@@ -23,6 +23,7 @@ struct Song<'a> {
     album: Option<&'a str>,
     duration_ms: Option<i64>,
     artist_names: Option<&'a str>,
+    artist_mbids: Option<&'a str>,
 }
 
 const SONG: Song<'_> = Song {
@@ -31,18 +32,20 @@ const SONG: Song<'_> = Song {
     album: None,
     duration_ms: None,
     artist_names: None,
+    artist_mbids: None,
 };
 
 async fn song(db: &Database, song: Song<'_>) -> i64 {
     let (id,): (i64,) = sqlx::query_as(
-        "INSERT INTO song (artist, title, album, duration_ms, artist_names)
-         VALUES (?, ?, ?, ?, ?) RETURNING id",
+        "INSERT INTO song (artist, title, album, duration_ms, artist_names, artist_mbids)
+         VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(song.artist)
     .bind(song.title)
     .bind(song.album)
     .bind(song.duration_ms)
     .bind(song.artist_names)
+    .bind(song.artist_mbids)
     .fetch_one(db.pool())
     .await
     .unwrap();
@@ -268,6 +271,7 @@ async fn the_same_song_from_several_sources_is_one_and_members_stay_apart() {
             album: Some("Lorem"),
             duration_ms: Some(200_000),
             artist_names: Some(r#"["The Placeholders","Sample Trio"]"#),
+            artist_mbids: None,
         },
     )
     .await;
@@ -321,6 +325,78 @@ async fn the_same_song_from_several_sources_is_one_and_members_stay_apart() {
     );
     let of_2021 = db.listening_period(mia, &utc, Some(2021), 5).await.unwrap();
     assert_eq!(of_2021.songs[0].heard.plays, 1);
+}
+
+#[tokio::test]
+async fn an_artist_has_an_id_only_where_name_and_id_belong_together() {
+    let db = Database::open_in_memory().await.unwrap();
+    let mia = member(&db, "mia").await;
+    let a = "00000000-0000-4000-8000-00000000000a";
+    let b = "00000000-0000-4000-8000-00000000000b";
+    let songs = [
+        // Names and IDs pair up: the first ID is the first artist's.
+        ("Alpha", r#"["Alpha","Guest"]"#, format!(r#"["{a}","{b}"]"#)),
+        // No single names, one ID: it is the artist's.
+        ("Beta", "", format!(r#"["{b}"]"#)),
+        // No single names, two IDs: whose is which is not known.
+        ("Gamma", "", format!(r#"["{a}","{b}"]"#)),
+        // Lists of different length cannot be paired.
+        ("Delta", r#"["Delta"]"#, format!(r#"["{a}","{b}"]"#)),
+        // The first artist's ID is missing: none, not the guest's.
+        (
+            "Epsilon",
+            r#"["Epsilon","Guest"]"#,
+            format!(r#"[null,"{b}"]"#),
+        ),
+        // The first single name is unusable: the credit stands for the artist, with the first ID.
+        (
+            "Zeta & Guest",
+            r#"[null,"Guest"]"#,
+            format!(r#"["{a}","{b}"]"#),
+        ),
+    ];
+    for (place, (artist, names, mbids)) in songs.iter().enumerate() {
+        let id = song(
+            &db,
+            Song {
+                artist,
+                title: "Song",
+                artist_names: Some(*names).filter(|names| !names.is_empty()),
+                artist_mbids: Some(mbids),
+                ..SONG
+            },
+        )
+        .await;
+        for day in 0..(9 - place) {
+            minute(&db, mia, &format!("2021-01-0{}T10:00:00Z", day + 1), id).await;
+        }
+    }
+    let utc = zone("UTC");
+    let period = db.listening_period(mia, &utc, None, 9).await.unwrap();
+    let ids: Vec<_> = period
+        .artists
+        .iter()
+        .map(|artist| (&*artist.name, artist.artist_mbid.as_deref()))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            ("Alpha", Some(a)),
+            ("Beta", Some(b)),
+            ("Gamma", None),
+            ("Delta", None),
+            ("Epsilon", None),
+            ("Zeta & Guest", Some(a))
+        ]
+    );
+    assert_eq!(period.songs[0].artist_mbid.as_deref(), Some(a));
+    let summary = summary(&db, mia, &utc).await;
+    let ids: Vec<_> = summary
+        .artist_years
+        .iter()
+        .map(|artist| (&*artist.name, artist.mbid.as_deref()))
+        .collect();
+    assert_eq!(ids[..2], [("Alpha", Some(a)), ("Beta", Some(b))]);
 }
 
 #[tokio::test]

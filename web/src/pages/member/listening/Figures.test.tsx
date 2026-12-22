@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELET
 vi.mock('@/api/client', () => ({ api }))
 
 const HOUR = 3_600_000
+const TRIO = '00000000-0000-4000-8000-000000000001'
 const PLAYS = {
   receiving: false,
   plays: 900,
@@ -49,12 +50,18 @@ const SUMMARY = {
     { year: 2022, plays: 80, msHeard: 8 * HOUR },
   ],
   artistYears: [
-    { name: 'Sample Trio', msHeard: [12 * HOUR, 0, 20 * HOUR, 2 * HOUR] },
+    { name: 'Sample Trio', mbid: TRIO, msHeard: [12 * HOUR, 0, 20 * HOUR, 2 * HOUR] },
     { name: 'The Placeholders', msHeard: [15 * HOUR, 0, 9 * HOUR, 0] },
     { name: 'Guest', msHeard: [0, 0, HOUR, 4 * HOUR] },
   ],
   forgotten: [
-    { title: 'Old One', artist: 'Sample Trio', plays: 41, lastPlayedAt: '2020-03-15T12:00:00Z' },
+    {
+      title: 'Old One',
+      artist: 'Sample Trio',
+      artistMbid: TRIO,
+      plays: 41,
+      lastPlayedAt: '2020-03-15T12:00:00Z',
+    },
     { title: 'Old Two', artist: 'Guest', plays: 30, lastPlayedAt: '2019-12-15T12:00:00Z' },
     { title: 'Old Three', artist: 'Guest', plays: 20, lastPlayedAt: '2019-12-15T12:00:00Z' },
   ],
@@ -62,7 +69,12 @@ const SUMMARY = {
   missingAlbums: [missing('Lorem Ipsum', 1204), missing('Dolor', 40)],
 }
 const titles = (prefix: string, ...plays: number[]) =>
-  plays.map((n, i) => ({ title: `${prefix} ${i + 1}`, artist: 'Sample Trio', plays: n }))
+  plays.map((n, i) => ({
+    title: `${prefix} ${i + 1}`,
+    artist: 'Sample Trio',
+    artistMbid: i === 0 ? TRIO : null,
+    plays: n,
+  }))
 
 function top(prefix = 'Song') {
   const week = Array.from({ length: 7 }, () => Array<number>(24).fill(0))
@@ -74,7 +86,7 @@ function top(prefix = 'Song') {
     songs: titles(prefix, 96, 40, 12),
     albums: titles('Album', 120, 30, 10),
     artists: [
-      { name: 'Sample Trio', plays: 500 },
+      { name: 'Sample Trio', mbid: TRIO, plays: 500 },
       { name: 'The Placeholders', plays: 300 },
       { name: 'Guest', plays: 80 },
     ],
@@ -243,6 +255,45 @@ describe('the figures of Your listening', () => {
     expect(ranking.textContent).toContain('All years: Sample Trio leads with 500 plays.')
     fireEvent.click(within(ranking).getByRole('button', { name: 'Albums' }))
     expect(within(ranking).getByText('Album 1')).toBeTruthy()
+  })
+
+  it('link an artist to their page where the ID is known, and only open it on a click', async () => {
+    await show()
+    const ranking = await region('Most played')
+    const links = () => within(ranking).queryAllByRole('link', { name: 'Sample Trio' })
+    // Only the first song's artist is known by ID.
+    expect(links()).toHaveLength(1)
+    fireEvent.click(within(ranking).getByRole('button', { name: 'Artists' }))
+    expect(links()).toHaveLength(1)
+    expect(within(ranking).queryByRole('link', { name: 'Guest' })).toBeNull()
+    expect(within(ranking).getByText('Guest')).toBeTruthy()
+
+    const forgotten = await region('Forgotten favourites')
+    const link = within(forgotten).getByRole('link', { name: 'Sample Trio' })
+    expect(within(forgotten).getAllByRole('link')).toHaveLength(1)
+    expect(link.getAttribute('href')).toBe(`/?title=artist-${TRIO}`)
+    expect(asked('/api/v1/artists/{id}')).toEqual([])
+
+    fireEvent.click(link)
+    expect(where()).toBe(`/?title=artist-${TRIO}`)
+  })
+
+  it('keep the chart of artists one tab stop, without links in it', async () => {
+    await show()
+    const artists = await region('From The Placeholders to Guest')
+    const grid = within(artists).getByRole('grid', { name: 'Time by artist and year' })
+    expect(within(grid).queryAllByRole('link')).toEqual([])
+    const stops = grid.querySelectorAll('a[href], button, [tabindex="0"]')
+    expect(stops).toHaveLength(1)
+  })
+
+  it('name artists without links while music cannot be browsed', async () => {
+    state.discover = [{ category: 'music', enabled: true, discoverReady: false }]
+    await show()
+    const ranking = await region('Most played')
+    expect(within(ranking).queryAllByRole('link')).toEqual([])
+    const forgotten = await region('Forgotten favourites')
+    expect(within(forgotten).queryAllByRole('link')).toEqual([])
   })
 
   it('show when, with the value of an hour on focus, hover and tap', async () => {

@@ -5232,6 +5232,11 @@ export interface components {
     MusicBrainzMatchDto: 'found' | 'notFound' | 'unknown'
     /** @description An artist's time by year. */
     MyArtistYears: {
+      /**
+       * @description Its `MusicBrainz` ID, where the plays name it and no other;
+       *     `null` otherwise.
+       */
+      mbid?: string | null
       /** @description Milliseconds heard in each of `years`, in the same order. */
       msHeard: number[]
       name: string
@@ -5261,6 +5266,11 @@ export interface components {
     /** @description A song that was played often, but not lately. */
     MyForgottenSong: {
       artist: string
+      /**
+       * @description The artist's `MusicBrainz` ID, where the plays name it and no other;
+       *     `null` otherwise.
+       */
+      artistMbid?: string | null
       /** Format: date-time */
       lastPlayedAt: string
       /** Format: int64 */
@@ -5639,6 +5649,11 @@ export interface components {
       services: components['schemas']['MyService'][]
     }
     MyTopArtist: {
+      /**
+       * @description Its `MusicBrainz` ID, where the plays name it and no other;
+       *     `null` otherwise.
+       */
+      mbid?: string | null
       name: string
       /** Format: int64 */
       plays: number
@@ -5665,6 +5680,11 @@ export interface components {
     /** @description A song or an album with how often it was played. */
     MyTopTitle: {
       artist: string
+      /**
+       * @description The artist's `MusicBrainz` ID, where the plays name it and no other;
+       *     `null` otherwise.
+       */
+      artistMbid?: string | null
       /** Format: int64 */
       plays: number
       title: string

@@ -149,6 +149,9 @@ pub struct Favourite {
     pub name: String,
     /// Whose song or album it is; empty for an artist.
     pub artist: String,
+    /// The `MusicBrainz` ID of the artist (or of whose song or album it is),
+    /// where its songs name one and no other.
+    pub artist_mbid: Option<String>,
     pub heard: Heard,
     /// Unix seconds.
     pub last_played_at: i64,
@@ -166,6 +169,8 @@ impl std::fmt::Debug for Favourite {
 pub struct DescribedSong<'a> {
     /// The artist, without guests where the source lists artists singly.
     pub artist: &'a str,
+    /// The `MusicBrainz` ID of that artist, where the source sent it.
+    pub artist_mbid: Option<&'a str>,
     pub title: &'a str,
     pub album: Option<&'a str>,
     pub heard: Heard,
@@ -264,10 +269,37 @@ impl Tally {
 struct Group {
     name: String,
     artist: String,
+    artist_mbid: ArtistId,
     /// Plays of the description whose spelling is shown.
     spelling_plays: u64,
     heard: Heard,
     last_played_at: i64,
+}
+
+/// The `MusicBrainz` ID the songs of a group give their artist.
+enum ArtistId {
+    Unknown,
+    One(String),
+    /// Songs name different artists: no ID rather than a wrong one.
+    Several,
+}
+
+impl ArtistId {
+    fn add(&mut self, mbid: Option<&str>) {
+        let Some(mbid) = mbid else { return };
+        match self {
+            Self::Unknown => *self = Self::One(mbid.to_owned()),
+            Self::One(known) if known != mbid => *self = Self::Several,
+            Self::One(_) | Self::Several => {}
+        }
+    }
+
+    fn known(&self) -> Option<String> {
+        match self {
+            Self::One(mbid) => Some(mbid.clone()),
+            Self::Unknown | Self::Several => None,
+        }
+    }
 }
 
 fn by_plays(heard: Heard) -> (u64, u64) {
@@ -291,11 +323,13 @@ impl Groups {
         let group = self.0.entry(key).or_insert_with(|| Group {
             name: name.to_owned(),
             artist: artist.to_owned(),
+            artist_mbid: ArtistId::Unknown,
             spelling_plays: heard.plays,
             heard: Heard::default(),
             last_played_at: song.last_played_at,
         });
         group.heard.add(heard);
+        group.artist_mbid.add(song.artist_mbid);
         group.last_played_at = group.last_played_at.max(song.last_played_at);
         // The most played spelling is shown; which one wins a tie must not
         // depend on the order.
@@ -333,6 +367,7 @@ impl Groups {
             .map(|group| Favourite {
                 name: group.name.clone(),
                 artist: group.artist.clone(),
+                artist_mbid: group.artist_mbid.known(),
                 heard: group.heard,
                 last_played_at: group.last_played_at,
             })
@@ -562,6 +597,7 @@ mod tests {
     ) -> DescribedSong<'a> {
         DescribedSong {
             artist,
+            artist_mbid: None,
             title,
             album,
             heard: Heard {
@@ -686,5 +722,48 @@ mod tests {
         );
         assert_eq!(tally.top_albums(9).len(), 2);
         assert_eq!(Tally::default().top_songs(3), []);
+    }
+
+    #[test]
+    fn an_artist_has_the_id_its_songs_name_and_none_where_they_disagree() {
+        let with = |mbid, song: DescribedSong<'static>| DescribedSong {
+            artist_mbid: Some(mbid),
+            ..song
+        };
+        let tally = tally(&[
+            song("The Placeholders", "One", Some("Lorem"), 3),
+            with("a1", song("the placeholders", "Two", Some("Lorem"), 2)),
+            with("a1", song("The Placeholders", "One", Some("Lorem"), 1)),
+            // Two artists of one name.
+            with("b1", song("Twins", "Left", None, 2)),
+            with("b2", song("Twins", "Right", None, 1)),
+            song("Nobody Knows", "Quiet", None, 1),
+        ]);
+        let ids = |favourites: Vec<Favourite>| -> Vec<(String, Option<String>)> {
+            favourites
+                .into_iter()
+                .map(|f| (f.name, f.artist_mbid))
+                .collect()
+        };
+        let id = |name: &str, mbid: Option<&str>| (name.to_owned(), mbid.map(str::to_owned));
+        assert_eq!(
+            ids(tally.top_artists(9)),
+            [
+                id("The Placeholders", Some("a1")),
+                id("Twins", None),
+                id("Nobody Knows", None)
+            ]
+        );
+        assert_eq!(
+            ids(tally.top_songs(9)),
+            [
+                id("One", Some("a1")),
+                id("Left", Some("b1")),
+                id("Two", Some("a1")),
+                id("Quiet", None),
+                id("Right", Some("b2"))
+            ]
+        );
+        assert_eq!(ids(tally.top_albums(9)), [id("Lorem", Some("a1"))]);
     }
 }

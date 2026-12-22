@@ -47,9 +47,23 @@ const HOURS_OF_WEEK: &str = "WITH span AS MATERIALIZED (
          AND played_at >= first AND played_at < until
      GROUP BY hour";
 
+/// The `MusicBrainz` ID of a song's first single artist, where it surely is
+/// that artist's: the first of IDs that pair with the names one by one, or
+/// the only one where no single names were sent.
+macro_rules! artist_mbid {
+    () => {
+        "CASE WHEN artist_names IS NULL THEN
+             CASE WHEN json_array_length(artist_mbids) = 1 THEN artist_mbids ->> 0 END
+         WHEN json_array_length(artist_names) = json_array_length(artist_mbids)
+             THEN artist_mbids ->> 0
+         END"
+    };
+}
+
 /// One row per stored song, whose last play it names. The first of the single artists stands for all:
 /// Spotify names only the main artist, a music server adds the guests.
-const SONGS: &str = "WITH span AS MATERIALIZED (
+const SONGS: &str = concat!(
+    "WITH span AS MATERIALIZED (
          SELECT value ->> 2 AS first, value ->> 3 AS until FROM json_each(?4)
      ), heard AS MATERIALIZED (
          SELECT song_id, COUNT(*) AS plays, coalesce(SUM(ms_heard), 0) AS ms,
@@ -60,8 +74,10 @@ const SONGS: &str = "WITH span AS MATERIALIZED (
          GROUP BY song_id
      )
      SELECT song_id, coalesce(artist_names ->> 0, artist), title, album, plays,
-         ms + untimed * coalesce(duration_ms, 0), last
-     FROM heard CROSS JOIN song ON song.id = song_id";
+         ms + untimed * coalesce(duration_ms, 0), last, ",
+    artist_mbid!(),
+    " FROM heard CROSS JOIN song ON song.id = song_id"
+);
 
 /// Milliseconds by year for the songs in ?5, each with the number of its
 /// artist. Goes through all plays once more, but groups only those of a few
@@ -97,12 +113,15 @@ const ALBUM_DAYS: &str = "WITH span AS MATERIALIZED (
      GROUP BY album";
 
 /// Every play of one day, in order.
-const DAY: &str = "SELECT played_at, coalesce(artist_names ->> 0, artist), title,
-         coalesce(ms_heard, duration_ms, 0)
-     FROM play JOIN song ON song.id = song_id
+const DAY: &str = concat!(
+    "SELECT played_at, coalesce(artist_names ->> 0, artist), title,
+         coalesce(ms_heard, duration_ms, 0), ",
+    artist_mbid!(),
+    " FROM play JOIN song ON song.id = song_id
      WHERE member_id = ?1 AND (source <> ?2 OR ms_heard >= ?3)
          AND played_at >= ?4 AND played_at < ?5
-     ORDER BY played_at, song_id";
+     ORDER BY played_at, song_id"
+);
 
 const FIRST_PLAY: &str = "SELECT played_at, artist, title FROM play JOIN song ON song.id = song_id
      WHERE member_id = ?1 AND (source <> ?2 OR ms_heard >= ?3)
@@ -150,6 +169,8 @@ pub struct SummaryScope<'a> {
 #[derive(Clone, PartialEq, Eq)]
 pub struct ArtistYears {
     pub name: String,
+    /// Its `MusicBrainz` ID where known (see [`Favourite::artist_mbid`]).
+    pub mbid: Option<String>,
     /// As many as [`ListeningSummary::years`], in the same order.
     pub milliseconds: Vec<u64>,
 }
@@ -254,6 +275,7 @@ impl Database {
                     .iter()
                     .map(|artist| ArtistYears {
                         name: artist.name.clone(),
+                        mbid: artist.artist_mbid.clone(),
                         milliseconds: vec![0; years.len()],
                     })
                     .collect(),
@@ -426,13 +448,23 @@ where
 }
 
 /// A row of [`SONGS`].
-pub(crate) type SongRow = (i64, String, String, Option<String>, i64, i64, i64);
+pub(crate) type SongRow = (
+    i64,
+    String,
+    String,
+    Option<String>,
+    i64,
+    i64,
+    i64,
+    Option<String>,
+);
 
 fn tally(songs: &[SongRow]) -> Tally {
     let mut tally = Tally::default();
-    for (_, artist, title, album, plays, milliseconds, last) in songs {
+    for (_, artist, title, album, plays, milliseconds, last, artist_mbid) in songs {
         tally.add(DescribedSong {
             artist,
+            artist_mbid: artist_mbid.as_deref(),
             title,
             album: album.as_deref(),
             heard: heard(*plays, *milliseconds),
@@ -471,7 +503,7 @@ async fn day_heard(
     member_id: i64,
     day: LocalDay,
 ) -> Result<Option<DayHeard>, DbError> {
-    let plays: Vec<(i64, String, String, i64)> = sqlx::query_as(DAY)
+    let plays: Vec<(i64, String, String, i64, Option<String>)> = sqlx::query_as(DAY)
         .bind(member_id)
         .bind(SOURCE_SPOTIFY)
         .bind(MIN_HEARD_MS)
@@ -481,11 +513,12 @@ async fn day_heard(
         .await?;
     let mut tally = Tally::default();
     let mut total = Heard::default();
-    for (at, artist, title, milliseconds) in &plays {
+    for (at, artist, title, milliseconds, artist_mbid) in &plays {
         let heard = heard(1, *milliseconds);
         total.add(heard);
         tally.add(DescribedSong {
             artist,
+            artist_mbid: artist_mbid.as_deref(),
             title,
             album: None,
             heard,

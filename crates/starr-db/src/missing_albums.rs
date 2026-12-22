@@ -126,7 +126,7 @@ impl Stock {
     pub(crate) fn missing(&self, songs: &[SongRow]) -> Vec<MissingAlbum> {
         let heard: Vec<HeardSong<'_>> = songs
             .iter()
-            .map(|(id, artist, title, album, plays, _, last)| HeardSong {
+            .map(|(id, artist, title, album, plays, _, last, _)| HeardSong {
                 id: *id,
                 artist,
                 title,

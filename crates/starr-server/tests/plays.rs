@@ -974,6 +974,8 @@ async fn without_a_public_url_the_address_is_only_a_path() {
 
 #[tokio::test]
 async fn a_member_sees_what_their_own_plays_add_up_to() {
+    // The first of the artists `navidrome` names, with the ID paired to it.
+    const ARTIST_MBID: &str = "00000000-0000-4000-8000-000000000001";
     let w = world().await;
     let ask = async |who: &Member, path: &str| {
         let res = get(path).cookie(&who.cookie).send(&w.app).await;
@@ -1003,7 +1005,8 @@ async fn a_member_sees_what_their_own_plays_add_up_to() {
             "firstPlay": { "playedAt": "2020-12-31T23:30:00Z", "title": "Blank Page",
                 "artist": "The Placeholders feat. Sample Trio" },
             "years": [{ "year": 2021, "plays": 1, "msHeard": 215_000 }],
-            "artistYears": [{ "name": "The Placeholders", "msHeard": [215_000] }],
+            "artistYears": [{ "name": "The Placeholders", "mbid": ARTIST_MBID,
+                "msHeard": [215_000] }],
             "forgotten": [], "onThisDay": [], "missingAlbums": [],
         })
     );
@@ -1012,15 +1015,17 @@ async fn a_member_sees_what_their_own_plays_add_up_to() {
     assert_eq!(top["week"][4][0], 215_000);
     assert_eq!(
         top["songs"],
-        json!([{ "title": "Blank Page", "artist": "The Placeholders", "plays": 1 }])
+        json!([{ "title": "Blank Page", "artist": "The Placeholders",
+            "artistMbid": ARTIST_MBID, "plays": 1 }])
     );
     assert_eq!(
         top["albums"],
-        json!([{ "title": "Lorem Ipsum", "artist": "The Placeholders", "plays": 1 }])
+        json!([{ "title": "Lorem Ipsum", "artist": "The Placeholders",
+            "artistMbid": ARTIST_MBID, "plays": 1 }])
     );
     assert_eq!(
         top["artists"],
-        json!([{ "name": "The Placeholders", "plays": 1 }])
+        json!([{ "name": "The Placeholders", "mbid": ARTIST_MBID, "plays": 1 }])
     );
     assert_eq!(ask(&w.mia, &format!("{TOP}&year=2020")).await, nothing);
     assert_eq!(ask(&w.noah, SUMMARY).await["plays"], 2);
@@ -1049,7 +1054,8 @@ async fn a_member_sees_what_they_forgot_and_what_played_on_this_day() {
         told["onThisDay"],
         json!([{ "year": 2020, "plays": 20, "msHeard": 20 * 215_000,
             "firstPlayedAt": "2020-11-01T12:00:00Z", "lastPlayedAt": "2020-11-01T13:35:00Z",
-            "top": { "title": "Blank Page", "artist": "The Placeholders", "plays": 20 } }])
+            "top": { "title": "Blank Page", "artist": "The Placeholders",
+                "artistMbid": "00000000-0000-4000-8000-000000000001", "plays": 20 } }])
     );
     // Nothing since: nobody knows what was played meanwhile.
     assert_eq!(told["forgotten"], json!([]));
@@ -1062,7 +1068,7 @@ async fn a_member_sees_what_they_forgot_and_what_played_on_this_day() {
     assert_eq!(
         ask(&w.mia).await["forgotten"],
         json!([{ "title": "Blank Page", "artist": "The Placeholders", "plays": 20,
-            "lastPlayedAt": "2020-11-01T13:35:00Z" }])
+            "artistMbid": "00000000-0000-4000-8000-000000000001", "lastPlayedAt": "2020-11-01T13:35:00Z" }])
     );
     w.submit(&noah, navidrome(noon)).await;
     let noahs = ask(&w.noah).await;
