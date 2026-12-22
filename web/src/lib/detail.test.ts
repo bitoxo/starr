@@ -10,6 +10,7 @@ import {
   providerGroups,
   retryUnlessNotFound,
   seriesEnded,
+  waitingForApproval,
   withdrawables,
 } from './detail'
 
@@ -122,6 +123,32 @@ function request(patch: Partial<MyRequest>): MyRequest {
   }
 }
 
+describe('waiting for approval', () => {
+  const withParts = (...states: MyRequest['items'][number]['state'][]) =>
+    request({ items: states.map((state) => ({ state, journey: { steps: [] } })) })
+
+  it('counts finished parts as no obstacle to withdrawing', () => {
+    expect(waitingForApproval(withParts('pending_approval'))).toBe(true)
+    for (const ended of ['rejected', 'cancelled', 'revoked', 'removed'] as const) {
+      expect(waitingForApproval(withParts(ended, 'pending_approval'))).toBe(true)
+    }
+  })
+
+  it('leaves anything approved or under way to cancelling', () => {
+    for (const going of [
+      'approved',
+      'submitted',
+      'in_progress',
+      'partially_available',
+      'available',
+      'failed',
+    ] as const) {
+      expect(waitingForApproval(withParts(going, 'pending_approval'))).toBe(false)
+    }
+    expect(waitingForApproval({ ...withParts('pending_approval'), canWithdraw: false })).toBe(false)
+  })
+})
+
 describe('withdrawables', () => {
   it('finds the member’s pending requests for a movie or series', () => {
     const requests = [
@@ -177,6 +204,42 @@ describe('withdrawables', () => {
     ])
     expect(withdrawables([music], { kind: 'album', id: 'other' })).toEqual([])
     expect(withdrawables([music], { kind: 'artist', id: 'radiohead' })).toHaveLength(1)
+  })
+
+  it('lets finished parts not stand in the way, and names only the waiting ones', () => {
+    const series = request({
+      kind: 'series',
+      titleId: '1399',
+      items: [
+        { season: 3, state: 'rejected', journey: { steps: [] } },
+        { season: 4, state: 'pending_approval', journey: { steps: [] } },
+        { season: 5, state: 'cancelled', journey: { steps: [] } },
+        { season: 6, state: 'revoked', journey: { steps: [] } },
+        { season: 7, state: 'removed', journey: { steps: [] } },
+      ],
+    })
+    expect(withdrawables([series], { kind: 'series', id: '1399' })).toEqual([
+      { id: 1, seasons: [4], albums: [] },
+    ])
+  })
+
+  it('finds an album only while it waits itself', () => {
+    const music = request({
+      kind: 'artist',
+      titleId: 'radiohead',
+      items: [
+        { album: { id: 'okc', title: 'OK Computer' }, state: 'rejected', journey: { steps: [] } },
+        {
+          album: { id: 'kida', title: 'Kid A' },
+          state: 'pending_approval',
+          journey: { steps: [] },
+        },
+      ],
+    })
+    expect(withdrawables([music], { kind: 'album', id: 'okc' })).toEqual([])
+    expect(withdrawables([music], { kind: 'album', id: 'kida' })).toEqual([
+      { id: 1, seasons: [], albums: ['Kid A'] },
+    ])
   })
 })
 

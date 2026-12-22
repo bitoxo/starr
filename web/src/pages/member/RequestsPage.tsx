@@ -60,6 +60,7 @@ import {
 } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { waitingForApproval } from '@/lib/detail'
 import { formatDate, formatDay, formatDayMonth, formatPercent } from '@/lib/format'
 import { albumTitles, useJourneyTitle } from '@/lib/journey'
 import { privateToast } from '@/lib/privateGate'
@@ -599,17 +600,12 @@ function UnitPills({ request }: { request: MyRequest }) {
   )
 }
 
-/** Waiting for approval only: withdraw. Approved and not downloading: cancel (the whole request). */
-function isWithdrawable(request: MyRequest): boolean {
-  return request.canWithdraw && request.items.every((i) => i.state === 'pending_approval')
-}
-
 /** A sentence for the member under the state: what happens next, in their words. */
 function rowNote(request: MyRequest, view: StateView, group: RequestGroup): string | null {
   const t = i18n.t
   // Names the action of the row's button, and only when there is one.
   if (group === 'waiting') {
-    if (isWithdrawable(request)) return t('member:requests.notes.canWithdraw')
+    if (waitingForApproval(request)) return t('member:requests.notes.canWithdraw')
     return request.canCancel ? t('member:requests.notes.canCancel') : null
   }
   if (view.key === 'stuckAtImport' || view.key === 'needsAttention') {
@@ -682,7 +678,8 @@ function RequestRow({
   const uniform = request.items.every((i) => i.state === request.state && i.progress == null)
   // Where it can be watched or listened to: the request's link, else a music album's.
   const openIn = request.openIn[0] ?? request.items.flatMap((i) => i.openIn ?? [])[0]
-  const withdrawable = isWithdrawable(request)
+  // Waiting for approval only: withdraw. Approved and not downloading: cancel (the whole request).
+  const withdrawable = waitingForApproval(request)
   const hasControls =
     (group === 'ready' && openIn !== undefined) ||
     withdrawable ||

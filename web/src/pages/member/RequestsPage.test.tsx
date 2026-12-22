@@ -618,6 +618,28 @@ describe('Requests page', () => {
     )
   })
 
+  it('offers to withdraw a request whose other parts are already finished', async () => {
+    serve([
+      request(9, 'Severance', {
+        kind: 'series',
+        category: 'series',
+        canWithdraw: true,
+        canCancel: true,
+        items: [
+          { season: 1, state: 'rejected' },
+          { season: 2, state: 'pending_approval' },
+        ],
+      }),
+    ])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /Severance/ })
+    const card = row('Severance')
+    expect(
+      within(card).getByRole('button', { name: 'Withdraw the pending part of Severance' }),
+    ).toBeTruthy()
+    expect(within(card).queryByRole('button', { name: /Cancel/ })).toBeNull()
+  })
+
   it('cancels an approved request only after confirming', async () => {
     serve([request(8, 'Verity', { state: 'submitted', canCancel: true })])
     api.POST.mockResolvedValueOnce(ok({ state: 'cancelled' }))
