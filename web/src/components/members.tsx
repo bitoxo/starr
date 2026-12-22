@@ -30,7 +30,7 @@ export function MemberStatusChip({ member }: { member: Pick<Member, 'status' | '
   return <StatusChip tone="ok">{t('memberStatus.active')}</StatusChip>
 }
 
-/** Enabled categories as dots with labels (adult shown as "NSFW"). */
+/** Enabled categories as dots with labels (adult shown as "Private"). */
 export function CategoryList({
   entitlements,
   empty,
@@ -74,7 +74,7 @@ export function EntitlementsEditor({
   onChange: (next: Entitlement[]) => void
   adultHint?: string
   disabled?: boolean
-  /** Named in the NSFW confirmation; absent for a member not created yet. */
+  /** Named in the Private confirmation; absent for a member not created yet. */
   memberName?: string
 }) {
   const { t } = useTranslation(['admin', 'common'])
@@ -85,7 +85,7 @@ export function EntitlementsEditor({
     const list = CATEGORIES.map((c) =>
       c === next.category ? next : (byCategory.get(c) ?? fallback(c)),
     )
-    // NSFW asks first, in the words of the operator statement.
+    // Private asks first, in the words of the operator statement.
     const adultBefore = byCategory.get('adult')?.enabled ?? false
     if (next.category === 'adult' && next.enabled && !adultBefore) setPendingAdult(list)
     else onChange(list)

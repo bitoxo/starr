@@ -271,7 +271,7 @@ describe('Adding a service: choose', () => {
       within(sources).getByRole('radio', { name: /Gets the movies members request/ }),
     ).toBeTruthy()
     // The private category's own types stand apart, under the name admins know.
-    const apart = screen.getByRole('group', { name: 'NSFW' })
+    const apart = screen.getByRole('group', { name: 'Private' })
     expect(within(apart).getAllByRole('radio')).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true)
   })
@@ -743,7 +743,7 @@ describe('Adding a service: libraries', () => {
     server.categories = [category('movies'), category('adult')]
     server.libraries = [{ id: 'x', name: 'Lorem', content: 'other' }]
     await toLibraries()
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'NSFW' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Private' }))
     press('Read libraries')
     await heading('Which library belongs where?')
     expect(value('Lorem')).toBe('')

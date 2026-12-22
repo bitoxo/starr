@@ -496,7 +496,7 @@
     "adultHint": "Standardmäßig aus. Nur Admins können es einschalten.",
     "adultSince": "Eingeschaltet seit {{date}}.",
     "adultConfirm": {
-      "title": "NSFW für {{name}} einschalten?",
+      "title": "Privat für {{name}} einschalten?",
       "text": "Laut deiner Betreibererklärung schaltest du es nur für Erwachsene ein, die es wollen. Bestätige, dass {{name}} erwachsen ist und diese Kategorie sehen will. Es gilt, sobald du speicherst.",
       "confirm": "Für dieses Mitglied einschalten",
       "thisMember": "dieses Mitglied"
@@ -708,7 +708,7 @@
       },
       "noCandidates": {
         "catalog": "Kein weiterer Katalog verbunden. Füge unter Dienste TMDB (Filme, Serien) oder MusicBrainz (Musik) hinzu.",
-        "source": "Keine passende Quelle verbunden. Füge unter Dienste Radarr (Filme), Sonarr (Serien), Lidarr (Musik) oder Whisparr v3 (NSFW) hinzu.",
+        "source": "Keine passende Quelle verbunden. Füge unter Dienste Radarr (Filme), Sonarr (Serien), Lidarr (Musik) oder Whisparr v3 (Privat) hinzu.",
         "consume": "Kein passender Medienserver verbunden. Füge unter Dienste einen hinzu, damit Mitglieder sehen, wo sie schauen oder hören.",
         "consumeOf": "Kein {{types}} verbunden. Füge unter Dienste einen hinzu, damit Mitglieder sehen, wo sie schauen oder hören.",
         "notServedYet": "Noch kann kein Dienst {{category}} bedienen. Du kannst die Kategorie schon einschalten und Mitgliedern freigeben; sie sehen erst etwas Neues, wenn ein Dienst sie bedient."
@@ -883,10 +883,10 @@
       "textAdult": "Der private Bereich schließt sofort für jedes Mitglied, und die Betreibererklärung wird gelöscht: Beim Wiedereinschalten wird sie neu abgefragt. Zwischengespeicherte private Daten werden gelöscht.",
       "confirm": "Ausschalten"
     },
-    "adultOptIn": "Mitglieder sehen NSFW-Inhalte erst, wenn du NSFW für jedes Mitglied einzeln einschaltest. Die Kategorie einzuschalten, schaltet NSFW noch für niemanden frei.",
+    "adultOptIn": "Mitglieder sehen private Inhalte erst, wenn du Privat für jedes Mitglied einzeln einschaltest. Die Kategorie einzuschalten, schaltet Privat noch für niemanden frei.",
     "statement": {
       "title": "Betreibererklärung",
-      "description": "NSFW lässt sich nur mit dieser Erklärung einschalten. Sie wird mit deinem Namen und der Uhrzeit gespeichert; beim Ausschalten von NSFW wird sie gelöscht und beim nächsten Mal neu abgefragt.",
+      "description": "Privat lässt sich nur mit dieser Erklärung einschalten. Sie wird mit deinem Namen und der Uhrzeit gespeichert; beim Ausschalten von Privat wird sie gelöscht und beim nächsten Mal neu abgefragt.",
       "legal": "Inhalte für Erwachsene sind dort legal, wo ich diesen Server betreibe.",
       "adults": "Ich schalte diese Inhalte nur für Erwachsene ein, die sie sehen wollen.",
       "responsible": "Ich bin für die Inhalte und die Quellen verantwortlich, die ich verbinde.",

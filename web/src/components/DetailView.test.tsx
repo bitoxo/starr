@@ -429,6 +429,36 @@ describe('DetailView: movie', () => {
     expect(document.title).toContain('Inception')
   })
 
+  it('names the rating plainly and shows TMDB and TVDB IDs to admins only', async () => {
+    const ids = { tmdb: 1399, imdb: 'tt0944947', tvdb: 121361 }
+    serve({
+      title: series({ details: { originalLanguage: 'en', companies: [], externalIds: ids } }),
+    })
+    host('/?title=series-1399')
+    let dialog = await screen.findByRole('dialog', { name: 'Game of Thrones' })
+    expect(within(dialog).getByText('Rating')).toBeTruthy()
+    expect(within(dialog).queryByText(/TMDB rating/)).toBeNull()
+    fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Details' }))
+    let details = within(dialog).getByRole('tabpanel', { name: 'Details' })
+    expect(within(details).getByText('IMDb tt0944947')).toBeTruthy()
+    expect(within(details).queryByText(/TMDB|TVDB/)).toBeNull()
+    cleanup()
+
+    host('/?title=series-1399', ADMIN_IN_MEMBER_VIEW)
+    dialog = await screen.findByRole('dialog', { name: 'Game of Thrones' })
+    fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Details' }))
+    details = within(dialog).getByRole('tabpanel', { name: 'Details' })
+    expect(within(details).getByText('TMDB 1399')).toBeTruthy()
+    expect(within(details).getByText('TVDB 121361')).toBeTruthy()
+    cleanup()
+
+    host('/?title=series-1399', { kind: 'admin', username: 'ada', displayName: 'Ada' })
+    dialog = await screen.findByRole('dialog', { name: 'Game of Thrones' })
+    fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Details' }))
+    details = within(dialog).getByRole('tabpanel', { name: 'Details' })
+    expect(within(details).getByText('TMDB 1399')).toBeTruthy()
+  })
+
   it('requests the movie with the one gold button', async () => {
     serve({ title: movie() })
     api.POST.mockResolvedValueOnce(

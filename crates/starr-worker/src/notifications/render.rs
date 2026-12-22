@@ -124,11 +124,11 @@ fn shown_reason(payload: &Payload) -> Option<String> {
 }
 
 /// Verb, followed unit and followed thing of a category: music and
-/// podcasts are listened to, music's follows are artists bringing albums
-/// (podcasts have no follows of Starr's own).
+/// podcasts are listened to, music's follows are artists bringing releases
+/// (an album, EP or single; podcasts have no follows of Starr's own).
 fn wording(category: &str) -> (&'static str, &'static str, &'static str) {
     match category {
-        "music" => ("listen to", "album", "artist"),
+        "music" => ("listen to", "release", "artist"),
         "podcasts" => ("listen to", "episode", "podcast"),
         _ => ("watch", "season", "series"),
     }
@@ -648,7 +648,7 @@ mod tests {
     }
 
     #[test]
-    fn a_followed_artist_brings_a_new_album() {
+    fn a_followed_artist_brings_a_new_release() {
         let mut p = payload("Radiohead – Next Album");
         p.year = Some(2027);
         p.category = "music".into();
@@ -658,12 +658,12 @@ mod tests {
             None,
             Language::English,
         );
-        assert_eq!(found.headline, "New album requested");
+        assert_eq!(found.headline, "New release requested");
         assert_eq!(
             found.body,
             "Starr requested Radiohead – Next Album (2027) for you, because you follow the artist."
         );
-        // A label follow's album names the label it is new on.
+        // A label follow's release names the label it is new on.
         p.label = Some("Nordlicht Records".into());
         let on_label = render(
             NotificationKind::FollowRequested,
@@ -671,7 +671,7 @@ mod tests {
             None,
             Language::English,
         );
-        assert_eq!(on_label.headline, "New album requested");
+        assert_eq!(on_label.headline, "New release requested");
         assert_eq!(
             on_label.body,
             "Starr requested Radiohead – Next Album (2027) for you, because it is new on the label \
@@ -1080,7 +1080,7 @@ mod tests {
         );
         assert_eq!(
             de(NotificationKind::FollowRequested, &music).headline,
-            "Neues Album angefragt"
+            "Neue Veröffentlichung angefragt"
         );
         assert!(
             de(NotificationKind::FollowRequested, &podcast)

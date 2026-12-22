@@ -496,7 +496,7 @@
     "adultHint": "Off by default. Only admins can switch it on.",
     "adultSince": "On since {{date}}.",
     "adultConfirm": {
-      "title": "Switch NSFW on for {{name}}?",
+      "title": "Switch Private on for {{name}}?",
       "text": "Your operator statement says you enable it only for adults who want it. Confirm that {{name}} is an adult and wants to see this category. It takes effect when you save.",
       "confirm": "Switch on for this member",
       "thisMember": "this member"
@@ -708,7 +708,7 @@
       },
       "noCandidates": {
         "catalog": "No further catalog connected. Add TMDB (movies, series) or MusicBrainz (music) under Services.",
-        "source": "No suitable source connected. Add Radarr (movies), Sonarr (series), Lidarr (music) or Whisparr v3 (NSFW) under Services.",
+        "source": "No suitable source connected. Add Radarr (movies), Sonarr (series), Lidarr (music) or Whisparr v3 (Private) under Services.",
         "consume": "No suitable media server connected. Add one under Services to show members where to watch or listen.",
         "consumeOf": "No {{types}} connected. Add one under Services to show members where to watch or listen.",
         "notServedYet": "No service can serve {{category}} yet. You can already switch it on and grant it to members; they see nothing new until a service serves it."
@@ -883,10 +883,10 @@
       "textAdult": "The private area closes for every member at once and the operator statement is cleared: switching on again asks for it. Cached private data is deleted.",
       "confirm": "Switch off"
     },
-    "adultOptIn": "Members see NSFW content only once you enable it for them one by one. Switching the category on enables it for nobody.",
+    "adultOptIn": "Members see private content only once you enable it for them one by one. Switching the category on enables it for nobody.",
     "statement": {
       "title": "Operator statement",
-      "description": "NSFW switches on only with this statement. It is stored with your name and the time; switching NSFW off clears it, so it is asked again next time.",
+      "description": "Private switches on only with this statement. It is stored with your name and the time; switching Private off clears it, so it is asked again next time.",
       "legal": "Adult content is legal where I operate this server.",
       "adults": "I will only enable it for adults who want it.",
       "responsible": "I am responsible for the content and the sources I connect.",

@@ -59,6 +59,7 @@ describe('AppShell', () => {
     const menu = await openAccountMenu()
     expect(within(menu).queryByText(/private category/i)).toBeNull()
     expect(document.body.textContent).not.toMatch(/NSFW|adult/i)
+    expect(document.body.textContent).not.toMatch(/\bPrivate\b/)
   })
 
   it('unlocks the private category for the session from the account menu', async () => {
