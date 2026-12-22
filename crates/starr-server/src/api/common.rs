@@ -31,7 +31,7 @@ pub enum CategoryDto {
     Movies,
     Series,
     Music,
-    /// Shown as "NSFW". Off by default; only admins can enable it.
+    /// Shown as "Private". Off by default; only admins can enable it.
     Adult,
     /// Off by default; consume roles only (no catalog or source yet).
     Podcasts,

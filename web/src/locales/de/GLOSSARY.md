@@ -40,7 +40,7 @@ change to this table in the same pull request.
 | member                                  | Mitglied                                   | member view: Mitgliederansicht                                                                                |
 | admin                                   | Admin                                      | der Admin, die Admins; „Administratorkonto“ only for an admin account on another server                       |
 | category                                | Kategorie                                  |                                                                                                               |
-| private category                        | private Kategorie                          | the area: der private Bereich; its name for members: Privat (admin texts still say NSFW)                      |
+| private category                        | private Kategorie                          | the area: der private Bereich; its name for members and admins: Privat                                        |
 | movies / series / music                 | Filme / Serien / Musik                     |                                                                                                               |
 | podcasts / audiobooks                   | Podcasts / Hörbücher                       |                                                                                                               |
 | season / episode                        | Staffel / Folge                            |                                                                                                               |
@@ -92,7 +92,7 @@ change to this table in the same pull request.
 | entitlements                            | Berechtigungen                             | what a member may request per category                                                                        |
 | request quota                           | Anfragekontingent, Kontingent              | „5 Anfragen in 7 Tagen“; unlimited: „unbegrenzt“                                                              |
 | grace period                            | Schonfrist                                 | before a deleted member is gone for good                                                                      |
-| operator statement                      | Betreibererklärung                         | the NSFW opt-in                                                                                               |
+| operator statement                      | Betreibererklärung                         | the opt-in to Privat                                                                                          |
 | root folder                             | Stammordner                                |                                                                                                               |
 | quality profile / metadata profile      | Qualitätsprofil / Metadatenprofil          |                                                                                                               |
 | monitoring (in a source)                | Überwachung                                | „Überwachung beenden“                                                                                         |

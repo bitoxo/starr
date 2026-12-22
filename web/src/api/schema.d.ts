@@ -5111,7 +5111,7 @@ export interface components {
     MemberDetail: components['schemas']['MemberDto'] & {
       /**
        * Format: date-time
-       * @description Since when the NSFW (`adult`) entitlement is on; absent while it is off.
+       * @description Since when the private-category (`adult`) entitlement is on; absent while it is off.
        */
       adultSince?: string | null
       /** @description The member's request quota per category with requests. */

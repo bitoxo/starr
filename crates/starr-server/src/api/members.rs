@@ -87,7 +87,7 @@ pub struct MemberDetail {
     #[serde(flatten)]
     member: MemberDto,
     sessions: Vec<SessionDto>,
-    /// Since when the NSFW (`adult`) entitlement is on; absent while it is off.
+    /// Since when the private-category (`adult`) entitlement is on; absent while it is off.
     adult_since: Option<DateTime<Utc>>,
     /// The member's request quota per category with requests.
     quotas: Vec<MemberQuotaDto>,

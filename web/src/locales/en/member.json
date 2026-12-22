@@ -443,7 +443,7 @@
   "title": {
     "loadError": "This title couldn't load.",
     "loading": "Loading title…",
-    "rating": "TMDB rating",
+    "rating": "Rating",
     "votes_one": "{{count}} vote",
     "votes_other": "{{count}} votes",
     "trailer": "Trailer",
@@ -575,7 +575,7 @@
     "emailFor": "Email for: {{kind}}",
     "kinds": {
       "account_activate": "Account needs your password",
-      "follow_requested": "New season or album you follow",
+      "follow_requested": "New season or release you follow",
       "follow_capped": "More new scenes than your weekly limit",
       "follow_capped_music": "More new albums than your weekly limit",
       "follow_capped_both": "More new albums or scenes than your weekly limit",
@@ -607,7 +607,7 @@
         "hint": "Starr asked for it in your name because you follow the series."
       },
       "music": {
-        "label": "New album you follow",
+        "label": "New release you follow",
         "hint": "Starr asked for it in your name because you follow the artist or label."
       },
       "other": {

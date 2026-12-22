@@ -60,21 +60,21 @@ function show(member: object) {
 describe('Member detail', () => {
   beforeEach(() => vi.resetAllMocks())
 
-  it('asks in operator-statement words before switching NSFW on', async () => {
+  it('asks in operator-statement words before switching Private on', async () => {
     show(BEN)
     const save = await screen.findByRole('button', { name: 'Save entitlements' })
     expect(save).toHaveProperty('disabled', true)
-    fireEvent.click(screen.getByRole('switch', { name: 'NSFW enabled' }))
-    const dialog = await screen.findByRole('alertdialog', { name: 'Switch NSFW on for Ben?' })
+    fireEvent.click(screen.getByRole('switch', { name: 'Private enabled' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Switch Private on for Ben?' })
     expect(dialog.textContent).toMatch(/only for adults who want it/)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-    expect(screen.getByRole('switch', { name: 'NSFW enabled' }).getAttribute('aria-checked')).toBe(
-      'false',
-    )
+    expect(
+      screen.getByRole('switch', { name: 'Private enabled' }).getAttribute('aria-checked'),
+    ).toBe('false')
     expect(save).toHaveProperty('disabled', true)
 
-    fireEvent.click(screen.getByRole('switch', { name: 'NSFW enabled' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Private enabled' }))
     fireEvent.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', {
         name: 'Switch on for this member',
@@ -96,7 +96,7 @@ describe('Member detail', () => {
     await waitFor(() => expect(save).toHaveProperty('disabled', false))
   })
 
-  it('says since when NSFW is on', async () => {
+  it('says since when Private is on', async () => {
     const on = ENTITLEMENTS.map((e) => (e.category === 'adult' ? { ...e, enabled: true } : e))
     show({ ...BEN, entitlements: on, adultSince: '2026-11-03T10:00:00Z' })
     expect(await screen.findByText('On since Nov 3, 2026.')).toBeTruthy()
