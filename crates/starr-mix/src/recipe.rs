@@ -2,6 +2,7 @@
 
 use starr_core::listening::TimeZone;
 
+use crate::corners::CORNERS;
 use crate::history::{DayPart, local, week};
 
 /// Tracks in a mix: two to three hours, longer than most listen in one go.
@@ -11,7 +12,8 @@ pub const MAX_TRACKS: usize = 40;
 /// like an accident.
 pub const MIN_TRACKS: usize = 20;
 
-/// A kind of mix.
+/// A kind of mix. One of a kind that has several ("Your mixes") is a
+/// family of its own here: each has its own playlist and editions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Family {
     /// What the member can't stop playing.
@@ -20,10 +22,36 @@ pub enum Family {
     BackThen,
     /// What fits the time of day, four times a day.
     YourDay,
+    /// One corner of their taste, new every day.
+    YourMix(Slot),
+}
+
+/// Which of the member's "Your mixes" it is: a corner of their taste keeps
+/// its slot from day to day, and so its playlist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Slot(u8);
+
+impl Slot {
+    /// From the first to the last, [`CORNERS`] of them.
+    pub const ALL: [Self; CORNERS as usize] = [Self(1), Self(2), Self(3), Self(4), Self(5)];
+
+    /// From 1 to [`CORNERS`].
+    #[must_use]
+    pub const fn number(self) -> u8 {
+        self.0
+    }
+
+    #[must_use]
+    pub fn of(number: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|slot| slot.0 == number)
+    }
 }
 
 pub(crate) struct Recipe {
     pub(crate) source: Source,
+    /// Loved, neglected and new songs in fixed shares
+    /// ([`crate::corners::SHARES`]); otherwise familiar ones first.
+    pub(crate) quotas: bool,
     pub(crate) renewal: Renewal,
     /// The most tracks of one artist, however many share the credit.
     pub(crate) per_artist: Option<usize>,
@@ -37,6 +65,8 @@ pub(crate) enum Source {
     LatestPlays,
     PastPeriods,
     TimeOfDay,
+    /// The corner of the member's taste that belongs to the slot.
+    Corner(Slot),
 }
 
 /// When a family's next edition is due.
@@ -47,6 +77,9 @@ pub(crate) enum Renewal {
     /// With the next part of the day. Such a mix may repeat only a part of
     /// its earlier editions.
     PartOfDay,
+    /// With the next day, which begins in the early morning. Such a mix may
+    /// repeat only a part of the edition before.
+    Daily,
 }
 
 impl Renewal {
@@ -56,6 +89,7 @@ impl Renewal {
         match self {
             Self::Weekly => week(then.date()) != week(now.date()),
             Self::PartOfDay => DayPart::of(then) != DayPart::of(now),
+            Self::Daily => DayPart::of(then).day() != DayPart::of(now).day(),
         }
     }
 }
@@ -71,7 +105,16 @@ const QUARTERS: i64 = 8 * 24 * 4;
 const PER_ARTIST: usize = 3;
 
 impl Family {
-    pub const ALL: [Self; 3] = [Self::OnRepeat, Self::BackThen, Self::YourDay];
+    pub const ALL: [Self; 3 + CORNERS as usize] = [
+        Self::OnRepeat,
+        Self::BackThen,
+        Self::YourDay,
+        Self::YourMix(Slot(1)),
+        Self::YourMix(Slot(2)),
+        Self::YourMix(Slot(3)),
+        Self::YourMix(Slot(4)),
+        Self::YourMix(Slot(5)),
+    ];
 
     /// Its name where it is stored; never change one.
     #[must_use]
@@ -80,6 +123,11 @@ impl Family {
             Self::OnRepeat => "on_repeat",
             Self::BackThen => "back_then",
             Self::YourDay => "your_day",
+            Self::YourMix(Slot(1)) => "your_mix_1",
+            Self::YourMix(Slot(2)) => "your_mix_2",
+            Self::YourMix(Slot(3)) => "your_mix_3",
+            Self::YourMix(Slot(4)) => "your_mix_4",
+            Self::YourMix(_) => "your_mix_5",
         }
     }
 
@@ -104,6 +152,7 @@ impl Family {
         match self {
             Self::OnRepeat => Recipe {
                 source: Source::LatestPlays,
+                quotas: false,
                 renewal: Renewal::Weekly,
                 // Who plays seven songs of one artist all week is to see it.
                 per_artist: None,
@@ -111,13 +160,22 @@ impl Family {
             },
             Self::BackThen => Recipe {
                 source: Source::PastPeriods,
+                quotas: false,
                 renewal: Renewal::Weekly,
                 per_artist: Some(PER_ARTIST),
                 drawn: false,
             },
             Self::YourDay => Recipe {
                 source: Source::TimeOfDay,
+                quotas: false,
                 renewal: Renewal::PartOfDay,
+                per_artist: Some(PER_ARTIST),
+                drawn: true,
+            },
+            Self::YourMix(slot) => Recipe {
+                source: Source::Corner(slot),
+                quotas: true,
+                renewal: Renewal::Daily,
                 per_artist: Some(PER_ARTIST),
                 drawn: true,
             },

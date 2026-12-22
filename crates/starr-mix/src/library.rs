@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use starr_core::matching::SongIdentity;
+use starr_core::matching::{SongIdentity, names_only};
 use starr_core::plays::{MIN_HEARD_MS, Song};
 
 /// Longer tracks are DJ sets, whole concerts and audio books: one of them
@@ -15,7 +15,21 @@ pub struct Library {
     songs: Vec<OwnedSong>,
     /// Every track's song, as an index into `songs`.
     by_track: HashMap<i64, u32>,
-    artists: usize,
+    /// Each artist's name as written, by number, and how sure it is.
+    names: Vec<(Written, String)>,
+    /// How many genres the songs have between them.
+    genres: usize,
+}
+
+/// Where an artist's written name comes from, the best last.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Written {
+    /// As names are compared, not as they are written.
+    Compared,
+    /// One of several the server listed.
+    Listed,
+    /// A track credited to them alone.
+    Alone,
 }
 
 pub(crate) struct OwnedSong {
@@ -25,6 +39,8 @@ pub(crate) struct OwnedSong {
     pub(crate) artists: Vec<u32>,
     /// Neither a jingle nor a DJ set. An unknown length is fine.
     pub(crate) fits: bool,
+    /// Its genres by number, as any copy is tagged; often none.
+    pub(crate) genres: Vec<u32>,
 }
 
 /// Names no track: what a household owns stays out of logs.
@@ -48,6 +64,7 @@ impl Library {
         let mut by_key: HashMap<String, Vec<(u32, SongIdentity)>> =
             HashMap::with_capacity(tracks.len());
         let mut numbers: HashMap<String, u32> = HashMap::new();
+        let mut names: Vec<(Written, String)> = Vec::new();
         for (track, song) in tracks {
             let identity = SongIdentity::of(song);
             let fits = song
@@ -70,6 +87,7 @@ impl Library {
                     track,
                     artists: Vec::new(),
                     fits,
+                    genres: Vec::new(),
                 });
             }
             let owned = &mut songs[index as usize];
@@ -80,17 +98,64 @@ impl Library {
             // Whoever is credited on any copy counts.
             for artist in identity.artists {
                 let next = number(numbers.len());
-                let artist = *numbers.entry(artist).or_insert(next);
-                if !owned.artists.contains(&artist) {
-                    owned.artists.push(artist);
+                // As written where the track names this artist and no other.
+                let written = if names_only(&song.artist, &artist) {
+                    Some((Written::Alone, song.artist.trim()))
+                } else {
+                    let listed = song.artist_names.iter().flatten();
+                    let mut listed = listed.filter(|name| names_only(name, &artist));
+                    listed.next().map(|name| (Written::Listed, name.trim()))
+                };
+                let number = *numbers.entry(artist.clone()).or_insert_with(|| {
+                    names.push((Written::Compared, artist));
+                    next
+                });
+                let known = &mut names[number as usize];
+                if let Some((how, name)) =
+                    written.filter(|(how, name)| *how > known.0 && !name.is_empty())
+                {
+                    *known = (how, name.to_owned());
+                }
+                if !owned.artists.contains(&number) {
+                    owned.artists.push(number);
                 }
             }
         }
         Self {
             songs,
             by_track,
-            artists: numbers.len(),
+            names,
+            genres: 0,
         }
+    }
+
+    /// The genres the tracks are tagged with, where any are: as `(track,
+    /// genres)`, in any order. Those of tracks it does not have are left out.
+    #[must_use]
+    pub fn with_genres<'a>(
+        mut self,
+        tagged: impl IntoIterator<Item = (i64, &'a [String])>,
+    ) -> Self {
+        let mut numbers: HashMap<String, u32> = HashMap::new();
+        for (track, genres) in tagged {
+            let Some(song) = self.song_of(track) else {
+                continue;
+            };
+            for genre in genres {
+                let genre = genre.trim().to_lowercase();
+                if genre.is_empty() {
+                    continue;
+                }
+                let next = number(numbers.len());
+                let genre = *numbers.entry(genre).or_insert(next);
+                let owned = &mut self.songs[song as usize];
+                if !owned.genres.contains(&genre) {
+                    owned.genres.push(genre);
+                }
+            }
+        }
+        self.genres = numbers.len();
+        self
     }
 
     pub(crate) fn song_of(&self, track: i64) -> Option<u32> {
@@ -111,11 +176,71 @@ impl Library {
     }
 
     pub(crate) fn artist_count(&self) -> usize {
-        self.artists
+        self.names.len()
+    }
+
+    pub(crate) fn genre_count(&self) -> usize {
+        self.genres
+    }
+
+    /// An artist's name as the household's tracks write it.
+    pub(crate) fn artist_name(&self, artist: u32) -> &str {
+        self.names
+            .get(artist as usize)
+            .map_or("", |(_, name)| name.as_str())
     }
 }
 
 /// Numbers are 32 bit wide to keep plays small; no household has more tracks.
 fn number(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use starr_core::plays::Song;
+
+    use super::Library;
+
+    fn song(artist: &str, title: &str, names: &[&str]) -> Song {
+        Song {
+            artist: artist.into(),
+            title: title.into(),
+            album: None,
+            track_number: None,
+            duration_ms: Some(200_000),
+            recording_mbid: None,
+            release_mbid: None,
+            release_group_mbid: None,
+            artist_names: names.iter().map(|name| Some((*name).to_owned())).collect(),
+            artist_mbids: Vec::new(),
+        }
+    }
+
+    fn named(library: &Library, track: i64) -> Vec<&str> {
+        let song = library.song_of(track).unwrap();
+        let artists = &library.song(song).artists;
+        artists.iter().map(|a| library.artist_name(*a)).collect()
+    }
+
+    /// A name comes from where the track writes that artist, never from the
+    /// place of another one or from a whole credit.
+    #[test]
+    fn an_artist_is_named_as_written_for_them_alone() {
+        let tracks = [
+            // Seen first: a sampler with a guest in the title.
+            song("Various Artists", "Song (feat. Bänd B)", &[]),
+            // Two artists in the first of the names listed.
+            song("Bänd A & Bänd B", "Other", &["Bänd A & Bänd B", "Bänd C"]),
+            song("Bänd A feat. Bänd C", "Third", &[]),
+            song("Bänd B", "Fourth", &[]),
+            song("Bänd C", "Fifth", &[]),
+            song("Bänd A", "Sixth", &[]),
+        ];
+        let library = Library::new((1..).zip(&tracks));
+        assert_eq!(named(&library, 2), ["Bänd A", "Bänd B", "Bänd C"]);
+        assert_eq!(named(&library, 1), ["Bänd B"]);
+    }
 }

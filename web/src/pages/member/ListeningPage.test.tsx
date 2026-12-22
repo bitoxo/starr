@@ -155,7 +155,7 @@ describe('Your listening', () => {
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
     state.mixes = { ...NO_MIXES, availability: 'available', on: true, timeZone }
     await show()
-    await screen.findByRole('heading', { name: 'Your mixes' })
+    await screen.findByRole('heading', { name: 'Mixes' })
     press('Delete everything')
     const ask = await screen.findByRole('alertdialog')
     expect(ask.textContent).toContain('Your mixes end too')

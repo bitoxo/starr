@@ -1524,8 +1524,8 @@ export interface paths {
     }
     get?: never
     /**
-     * Turn one kind of mix on or off. Turned on, it also starts anew after the
-     *     member changed or deleted its playlist.
+     * Turn one kind of mix on or off, all of its mixes. Turned on, it also
+     *     starts anew where the member changed or deleted a playlist.
      */
     put: operations['set_mix']
     post?: never
@@ -5205,7 +5205,7 @@ export interface components {
      * @description A kind of mix.
      * @enum {string}
      */
-    MixFamily: 'onRepeat' | 'backThen' | 'yourDay'
+    MixFamily: 'onRepeat' | 'backThen' | 'yourDay' | 'yourMixes'
     MixFigure: {
       found: number
       needed: number
@@ -5361,7 +5361,7 @@ export interface components {
       builtAt?: string | null
       /**
        * @description Of a mix in the app: another value stands for another cover, see
-       *     `GET /api/v1/me/mixes/{family}/cover`.
+       *     `GET /api/v1/me/mixes/{family}/cover` (with `slot` where there is one).
        */
       coverVersion?: string | null
       /**
@@ -5373,6 +5373,13 @@ export interface components {
       enabled: boolean
       family: components['schemas']['MixFamily']
       shortage?: components['schemas']['MixShortage'] | null
+      /**
+       * Format: int32
+       * @description Which of the kind's mixes, from 1, for a kind that has several (Your
+       *     mixes); `null` for the others. A mix keeps its slot, and so its
+       *     playlist, from day to day.
+       */
+      slot?: number | null
       state: components['schemas']['MixState']
       /**
        * @description The title in the member's language; it says what the mix is about. Of
@@ -5388,7 +5395,10 @@ export interface components {
     /** @description The member's mixes. */
     MyMixes: {
       availability: components['schemas']['MixAvailability']
-      /** @description All kinds, in the order to show them. */
+      /**
+       * @description All kinds, in the order to show them; a kind with several mixes once
+       *     for each slot, in order.
+       */
       mixes: components['schemas']['MyMix'][]
       on: boolean
       /**
@@ -12355,12 +12365,14 @@ export interface operations {
   get_mix_cover: {
     parameters: {
       query?: {
+        /** @description Which of the kind's mixes, for a kind that has several (`yourMixes`); without it, the first */
+        slot?: number
         /** @description `coverVersion` of the mix. It changes nothing in the answer; with it, a page loads a new cover at once */
         v?: string
       }
       header?: never
       path: {
-        /** @description Which mix */
+        /** @description Which kind of mix */
         family: components['schemas']['MixFamily']
       }
       cookie?: never
