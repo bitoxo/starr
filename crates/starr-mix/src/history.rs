@@ -1,10 +1,13 @@
 //! A member's plays, arranged for mixes.
 
+use std::cell::OnceCell;
+
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, TimeDelta, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
 use starr_core::listening::TimeZone;
 use starr_core::plays::MIN_HEARD_MS;
 
+use crate::corners::Taste;
 use crate::library::Library;
 
 /// With fewer plays of tracks the household has, a mix would be guesswork ...
@@ -67,6 +70,9 @@ pub struct History<'a> {
     pub(crate) zone: &'a TimeZone,
     /// The earliest first.
     plays: Vec<Heard>,
+    /// What the plays up to a time say about the member's taste, once it was
+    /// asked for.
+    pub(crate) taste: OnceCell<(i64, Taste)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -131,6 +137,7 @@ impl<'a> History<'a> {
             library,
             zone,
             plays,
+            taste: OnceCell::new(),
         }
     }
 
@@ -171,6 +178,11 @@ impl DayPart {
             day: day.unwrap_or(local).date(),
             part: PartOfDay::of(local.hour()),
         }
+    }
+
+    /// The listening day it belongs to.
+    pub(crate) const fn day(self) -> NaiveDate {
+        self.day
     }
 
     pub(crate) fn weekday(self) -> Weekday {
