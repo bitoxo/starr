@@ -69,6 +69,11 @@ fn back_then() -> impl Iterator<Item = About> {
         .chain((1999..=2099).map(year))
 }
 
+const NEVER_HEARD: About = About::NeverHeard {
+    songs: 4_000,
+    plays: 300,
+};
+
 fn every_mix() -> Vec<About> {
     let days = WEEKDAYS
         .into_iter()
@@ -77,6 +82,7 @@ fn every_mix() -> Vec<About> {
         .chain(back_then())
         .chain(days)
         .chain(your_mixes())
+        .chain([NEVER_HEARD])
         .collect()
 }
 
@@ -300,8 +306,9 @@ fn every_word_is_large_and_keeps_the_margin() {
         }
     }
     // 7 weekdays in each language, 101 years, "LOOP", 12 months of which
-    // MAR, MAY, OCT and DEC differ in German, and the numbers of "Your mixes".
-    assert_eq!(seen.len(), 14 + 101 + 1 + 16 + 5);
+    // MAR, MAY, OCT and DEC differ in German, the numbers of "Your mixes",
+    // and "NEW" and "NEU".
+    assert_eq!(seen.len(), 14 + 101 + 1 + 16 + 5 + 2);
 }
 
 #[test]
@@ -377,6 +384,9 @@ fn a_member_can_tell_their_mixes_apart_by_colour() {
         }
     };
     let days = PARTS.map(|part| your_day(Weekday::Fri, part));
+    for other in every_mix().iter().filter(|about| **about != NEVER_HEARD) {
+        apart(&NEVER_HEARD, other, 0.1);
+    }
     for (n, day) in days.iter().enumerate() {
         apart(day, &ON_REPEAT_MIX, 0.08);
         for other in &days[n + 1..] {
@@ -485,4 +495,28 @@ fn your_mixes_can_be_told_apart_by_colour() {
             }
         }
     }
+}
+
+#[test]
+fn never_heard_is_a_record_coming_out_of_its_sleeve_under_its_word() {
+    for (language, word) in [(Language::English, "NEW"), (Language::German, "NEU")] {
+        for seed in SEEDS {
+            let png = draw(&NEVER_HEARD, language, seed).unwrap();
+            assert!(png.len() < 100_000, "{} bytes", png.len());
+            let image = Pixmap::decode_png(&png).unwrap();
+            let ground = ground(&NEVER_HEARD).unwrap().shade(seed);
+            let (_, top, _, bottom) = word_box(&image, ground.ink());
+            // The word above the record, with calm ground around it.
+            assert!(bottom < RECORD_TOP - 60, "{word}: {top} to {bottom}");
+            for at in 0..SIDE {
+                assert_eq!(pixel(&image, at, 30), ground);
+                assert_eq!(pixel(&image, at, RECORD_TOP - 70), ground);
+            }
+            // The record's label in the middle at the bottom.
+            assert_eq!(pixel(&image, SIDE / 2, SIDE - 5), LABEL);
+            assert_eq!(pixel(&image, 30, SIDE - 5), ground);
+        }
+    }
+    let svg = |seed| svg(&NEVER_HEARD, Language::English, seed).unwrap();
+    assert_ne!(svg(0), svg(1));
 }

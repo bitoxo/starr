@@ -205,8 +205,8 @@ async fn off_by_default_and_turned_on_with_the_browsers_time_zone() {
         (&before["on"], &before["since"]),
         (&json!(false), &Value::Null)
     );
-    // Three kinds of one mix each, and five of "Your mixes".
-    assert_eq!(before["mixes"].as_array().unwrap().len(), 8);
+    // Four kinds of one mix each, and five of "Your mixes".
+    assert_eq!(before["mixes"].as_array().unwrap().len(), 9);
     assert_eq!(mix(&before, "yourDay")["state"], "off");
     assert_eq!(mix(&before, "yourDay")["slot"], Value::Null);
 
@@ -610,6 +610,28 @@ async fn the_cover_is_the_members_alone_and_changes_with_the_mix() {
 }
 
 /// What the admin pages say about the playlists there.
+#[tokio::test]
+async fn never_heard_has_its_own_switch_and_cover() {
+    let w = world().await;
+    w.turn_on(VIENNA).await;
+    assert_eq!(
+        mix(&w.mixes(&w.mia).await, "neverHeard")["state"],
+        "waiting"
+    );
+    let res = w.set("neverHeard", false).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let mixes = w.mixes(&w.mia).await;
+    assert_eq!(mix(&mixes, "neverHeard")["state"], "off");
+    assert_eq!(mix(&mixes, "neverHeard")["slot"], Value::Null);
+    assert_ne!(mix(&mixes, "yourDay")["state"], "off");
+    assert_eq!(w.set("neverHeard", true).await.status, StatusCode::OK);
+
+    w.written("never_heard", "Already here, never heard").await;
+    let res = w.send(&w.mia, cover("neverHeard")).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(header(&res, "content-type"), "image/png");
+}
+
 async fn admin_sees(w: &World) -> (Value, Vec<Value>) {
     let path = format!("/api/v1/services/{}", w.service);
     let service = get(&path).cookie(&w.admin).send(&w.app).await;

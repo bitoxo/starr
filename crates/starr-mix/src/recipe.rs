@@ -24,6 +24,8 @@ pub enum Family {
     YourDay,
     /// One corner of their taste, new every day.
     YourMix(Slot),
+    /// Songs in the library they never played, another selection every week.
+    NeverHeard,
 }
 
 /// Which of the member's "Your mixes" it is: a corner of their taste keeps
@@ -59,6 +61,9 @@ pub(crate) struct Recipe {
     /// Whether chance has a say in which of the best candidates come first;
     /// without it, only between equals.
     pub(crate) drawn: bool,
+    /// Whether an edition may repeat only a third of the one before
+    /// ([`Renewal::PartOfDay`] has rules of its own).
+    pub(crate) fresh: bool,
 }
 
 /// Where a family's candidates come from.
@@ -69,6 +74,8 @@ pub(crate) enum Source {
     TimeOfDay,
     /// The corner of the member's taste that belongs to the slot.
     Corner(Slot),
+    /// Songs never played.
+    NeverHeard,
 }
 
 /// When a family's next edition is due.
@@ -107,7 +114,7 @@ const QUARTERS: i64 = 8 * 24 * 4;
 const PER_ARTIST: usize = 3;
 
 impl Family {
-    pub const ALL: [Self; 3 + CORNERS as usize] = [
+    pub const ALL: [Self; 4 + CORNERS as usize] = [
         Self::OnRepeat,
         Self::BackThen,
         Self::YourDay,
@@ -116,6 +123,7 @@ impl Family {
         Self::YourMix(Slot(3)),
         Self::YourMix(Slot(4)),
         Self::YourMix(Slot(5)),
+        Self::NeverHeard,
     ];
 
     /// Its name where it is stored; never change one.
@@ -130,6 +138,7 @@ impl Family {
             Self::YourMix(Slot(3)) => "your_mix_3",
             Self::YourMix(Slot(4)) => "your_mix_4",
             Self::YourMix(_) => "your_mix_5",
+            Self::NeverHeard => "never_heard",
         }
     }
 
@@ -159,6 +168,7 @@ impl Family {
                 // Who plays seven songs of one artist all week is to see it.
                 per_artist: None,
                 drawn: false,
+                fresh: false,
             },
             Self::BackThen => Recipe {
                 source: Source::PastPeriods,
@@ -166,6 +176,7 @@ impl Family {
                 renewal: Renewal::Weekly,
                 per_artist: Some(PER_ARTIST),
                 drawn: false,
+                fresh: false,
             },
             Self::YourDay => Recipe {
                 source: Source::TimeOfDay,
@@ -173,6 +184,7 @@ impl Family {
                 renewal: Renewal::PartOfDay,
                 per_artist: Some(PER_ARTIST),
                 drawn: true,
+                fresh: false,
             },
             Self::YourMix(slot) => Recipe {
                 source: Source::Corner(slot),
@@ -180,6 +192,17 @@ impl Family {
                 renewal: Renewal::Daily,
                 per_artist: Some(PER_ARTIST),
                 drawn: true,
+                fresh: true,
+            },
+            // A week to listen: what the member did not take to comes again
+            // only in part, and what they played is no longer in it.
+            Self::NeverHeard => Recipe {
+                source: Source::NeverHeard,
+                quotas: true,
+                renewal: Renewal::Weekly,
+                per_artist: Some(PER_ARTIST),
+                drawn: true,
+                fresh: true,
             },
         }
     }

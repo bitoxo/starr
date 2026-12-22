@@ -5205,7 +5205,7 @@ export interface components {
      * @description A kind of mix.
      * @enum {string}
      */
-    MixFamily: 'onRepeat' | 'backThen' | 'yourDay' | 'yourMixes'
+    MixFamily: 'onRepeat' | 'backThen' | 'yourDay' | 'yourMixes' | 'neverHeard'
     MixFigure: {
       found: number
       needed: number

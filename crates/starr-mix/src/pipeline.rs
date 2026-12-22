@@ -159,17 +159,17 @@ pub fn build(
     }
 
     let avoided = match recipe.renewal {
-        Renewal::Weekly => Avoided {
-            editions: Vec::new(),
-            firm: 0,
-        },
         Renewal::PartOfDay => avoided(history, editions, now),
-        Renewal::Daily => Avoided {
+        _ if recipe.fresh => Avoided {
             editions: current
                 .map(|current| songs(history, current))
                 .into_iter()
                 .collect(),
             firm: usize::from(current.is_some()),
+        },
+        _ => Avoided {
+            editions: Vec::new(),
+            firm: 0,
         },
     };
     let same_period = |about: &About| match (about, current.map(|current| &current.about)) {
@@ -200,9 +200,7 @@ pub fn build(
         }
         let chosen = match choose(&ranked, &recipe, library, limited) {
             Ok(chosen) => Some(chosen),
-            Err(_) if recipe.renewal == Renewal::Daily => {
-                fewest_again(&mut ranked, &recipe, library, &avoided)
-            }
+            Err(_) if recipe.fresh => fewest_again(&mut ranked, &recipe, library, &avoided),
             Err(_) => None,
         };
         if let Some(chosen) = chosen {
@@ -269,9 +267,9 @@ fn avoided(history: &History<'_>, editions: Editions<'_>, now: i64) -> Avoided {
     }
 }
 
-/// A mix renewed every day whose candidates are too few for a third at most
-/// to come again: as short as a mix may be, with few songs of the current
-/// edition, as the per-artist limit allows: songs the member knows first,
+/// A mix that may repeat only a third of the one before, whose candidates
+/// are too few for that: as short as a mix may be, with few songs of the
+/// current edition, as the per-artist limit allows: songs the member knows first,
 /// then unknown ones up to their usual share, then the rest. The first may
 /// only be shorter than the current edition, so that the next can change.
 /// `None` if it would be the current edition again.

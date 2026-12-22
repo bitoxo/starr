@@ -15,6 +15,7 @@ mod candidates;
 mod corners;
 mod history;
 mod library;
+mod never_heard;
 mod order;
 mod pipeline;
 mod recipe;

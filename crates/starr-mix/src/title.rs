@@ -55,6 +55,9 @@ pub enum About {
         artists: Names,
         plays: u32,
     },
+    /// Songs in the library the member never played, of so many there are,
+    /// for one with so many plays.
+    NeverHeard { songs: u32, plays: u32 },
 }
 
 /// Why a track is in a mix.
@@ -75,6 +78,12 @@ pub enum Reason {
     PlayedLast { plays: u32, last: i64 },
     /// Never played, but its leading artist was, so often.
     ArtistPlayed { plays: u32 },
+    /// Never played, by an artist hardly played yet (at most once), with a
+    /// guest who was, so often.
+    GuestPlayed { plays: u32 },
+    /// Never played, by an artist hardly played yet (at most once), in a
+    /// genre that was, so often.
+    GenrePlayed { plays: u32 },
 }
 
 impl About {
@@ -115,6 +124,8 @@ impl About {
                 format!("{your} {}{part}", weekday_de(*weekday))
             }
             (Self::YourMix { artists, .. }, _) => corner_title(&artists.0, language),
+            (Self::NeverHeard { .. }, Language::English) => "Already here, never heard".into(),
+            (Self::NeverHeard { .. }, Language::German) => "Schon da, nie gehört".into(),
         }
     }
 
@@ -155,6 +166,16 @@ impl About {
             (Self::YourMix { .. }, Language::German) => {
                 "Eine Ecke deines Geschmacks: Songs, die du liebst, einige, die du länger nicht \
                  gehört hast, und ein paar, die du noch nicht kennst, jeden Tag neu von Starr. \
+                 Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
+            }
+            (Self::NeverHeard { .. }, Language::English) => {
+                "Songs already in your library that you have never played, by artists you like \
+                 and others close to them, renewed by Starr every Monday. \
+                 Change it, and it's yours: Starr then leaves it alone."
+            }
+            (Self::NeverHeard { .. }, Language::German) => {
+                "Songs aus deiner Bibliothek, die du noch nie gehört hast, von Künstlern, die du \
+                 magst, und anderen, die ihnen nahe sind, jeden Montag neu von Starr. \
                  Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
             }
         }

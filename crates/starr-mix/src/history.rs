@@ -70,6 +70,9 @@ pub struct History<'a> {
     pub(crate) zone: &'a TimeZone,
     /// The earliest first.
     plays: Vec<Heard>,
+    /// When each song was first played at all, hardly heard ones (skipped)
+    /// included, Unix seconds; `i64::MAX` if never.
+    first_touched: Vec<i64>,
     /// What the plays up to a time say about the member's taste, once it was
     /// asked for.
     pub(crate) taste: OnceCell<(i64, Taste)>,
@@ -105,10 +108,16 @@ impl<'a> History<'a> {
         zone: &'a TimeZone,
         plays: impl IntoIterator<Item = Play>,
     ) -> Self {
+        let mut first_touched = vec![i64::MAX; library.song_count()];
         let mut counted: Vec<(i64, u32)> = plays
             .into_iter()
-            .filter(|play| play.streamed_ms.is_none_or(|ms| ms >= MIN_HEARD_MS))
-            .filter_map(|play| Some((play.at, library.song_of(play.track)?)))
+            .filter_map(|play| {
+                let song = library.song_of(play.track)?;
+                let first = &mut first_touched[song as usize];
+                *first = (*first).min(play.at);
+                let heard = play.streamed_ms.is_none_or(|ms| ms >= MIN_HEARD_MS);
+                heard.then_some((play.at, song))
+            })
             .collect();
         counted.sort_unstable();
         // One play that two sources describe differently.
@@ -137,6 +146,7 @@ impl<'a> History<'a> {
             library,
             zone,
             plays,
+            first_touched,
             taste: OnceCell::new(),
         }
     }
@@ -144,6 +154,14 @@ impl<'a> History<'a> {
     /// The plays up to and including `now`.
     pub(crate) fn until(&self, now: i64) -> &[Heard] {
         &self.plays[..self.plays.partition_point(|play| play.at <= now)]
+    }
+
+    /// Whether the member played the song at all by `now`, even if they
+    /// skipped it at once.
+    pub(crate) fn touched(&self, song: u32, now: i64) -> bool {
+        self.first_touched
+            .get(song as usize)
+            .is_some_and(|first| *first <= now)
     }
 
     /// The member's clock at a time.
