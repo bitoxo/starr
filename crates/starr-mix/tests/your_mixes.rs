@@ -506,10 +506,12 @@ fn too_little_heard_gives_no_corner() {
     }
 }
 
+/// A corner too small for a third at most to come again still changes every
+/// day: shorter, with as few songs of the day before as it can.
 #[test]
-fn a_corner_too_small_to_change_enough_stays_as_it_is() {
-    // Ten artists with three tracks each: all thirty in today's mix, so
-    // tomorrow's could keep only ten of them.
+fn a_small_corner_still_changes_as_much_as_it_can() {
+    // Ten artists with three tracks each, two of them heard: all thirty in
+    // the first mix.
     let mut world = World::new("UTC", 3 * CIRCLE, 3);
     for day in 0..60 {
         let circle = day % 3;
@@ -521,15 +523,102 @@ fn a_corner_too_small_to_change_enough_stays_as_it_is() {
         }
     }
     let mut editions = HashMap::new();
+    let mut last = keep(
+        build_all(&world, &editions, at(NOW), 1),
+        &mut editions,
+        at(NOW),
+    );
+    assert_eq!(last.len(), 3);
+    assert!(last.values().all(|mix| mix.tracks.len() == 30));
+    let heard: HashSet<i64> = world.plays.iter().map(|play| play.track).collect();
+    for day in 1..=6 {
+        let now = at(NOW) + day * DAY;
+        let outcomes = build_all(&world, &editions, now, 1 + day.cast_unsigned());
+        let next = keep(outcomes, &mut editions, now);
+        assert_eq!(next.len(), 3, "day {day}");
+        for (slot, mix) in &next {
+            let before: HashSet<i64> = tracks(&last[slot]).into_iter().collect();
+            let again = tracks(mix).iter().filter(|t| before.contains(t)).count();
+            // All of the corner's songs not there the day before, of those
+            // never heard as many as usual, and the fewest of the rest.
+            let circle = (tracks(&last[slot])[0] - 1) / 3 / CIRCLE;
+            let corner = (circle * CIRCLE * 3 + 1..=(circle + 1) * CIRCLE * 3)
+                .filter(|track| !before.contains(track));
+            let (known, unknown): (Vec<i64>, Vec<i64>) = corner.partition(|t| heard.contains(t));
+            let fresh = known.len() + unknown.len().min(3);
+            assert_eq!(mix.tracks.len(), MIN_TRACKS, "day {day}");
+            assert_eq!(again, MIN_TRACKS - fresh.min(MIN_TRACKS), "day {day}");
+            assert_ne!(tracks(mix).into_iter().collect::<HashSet<_>>(), before);
+        }
+        last = next;
+    }
+}
+
+/// Ten artists with `known` tracks each that the member heard every other
+/// evening, and `unknown` more each they never heard.
+fn small_corners(known: i64, unknown: i64) -> World {
+    let each = known + unknown;
+    let mut world = World::new("UTC", 3 * CIRCLE, each);
+    for day in 0..60 {
+        let circle = day % 3;
+        let evening = at(NOW) - (60 - day) * DAY + 9 * HOUR;
+        for n in 0..20 {
+            let artist = circle * CIRCLE + (n + day) % CIRCLE;
+            let track = artist * each + 1 + (n / CIRCLE + day) % known;
+            world.plays.push(played(evening + n * 180, track));
+        }
+    }
+    world
+}
+
+/// When every mix a corner can have is the one there is, it stays.
+#[test]
+fn a_corner_with_no_other_mix_stays_as_it_is() {
+    let world = small_corners(2, 0);
+    let mut editions = HashMap::new();
     let first = keep(
         build_all(&world, &editions, at(NOW), 1),
         &mut editions,
         at(NOW),
     );
-    assert_eq!(first.len(), 3);
+    assert!(first.values().all(|mix| mix.tracks.len() == MIN_TRACKS));
     let next = build_all(&world, &editions, at(NOW) + DAY, 2);
-    for (_, outcome) in next.into_iter().take(3) {
+    for (_, outcome) in next.into_iter().take(first.len()) {
         assert_eq!(outcome, Outcome::Leave(Kept::NothingNew));
+    }
+}
+
+/// A small corner changes with songs the member knows before unknown ones:
+/// these keep to their usual share.
+#[test]
+fn a_small_corner_changes_with_few_unknown_songs() {
+    let world = small_corners(3, 1);
+    let mut editions = HashMap::new();
+    let mut last = keep(
+        build_all(&world, &editions, at(NOW), 1),
+        &mut editions,
+        at(NOW),
+    );
+    assert_eq!(last.len(), 3);
+    let library = world.library();
+    let heard: HashSet<i64> = world.plays.iter().map(|play| play.track).collect();
+    for day in 1..=4 {
+        let now = at(NOW) + day * DAY;
+        let history = world.history(&library);
+        let next = keep(
+            all_of(&history, &editions, &[], now, 9 + day.cast_unsigned()),
+            &mut editions,
+            now,
+        );
+        assert_eq!(next.len(), 3, "day {day}");
+        for (slot, mix) in &next {
+            let tracks = tracks(mix);
+            assert_ne!(tracks, common::tracks(&last[slot]));
+            let unknown = tracks.iter().filter(|t| !heard.contains(t)).count();
+            assert!(unknown <= 3, "day {day}: {unknown}");
+            assert!(heard.contains(&tracks[0]) && heard.contains(&tracks[tracks.len() - 1]));
+        }
+        last = next;
     }
 }
 

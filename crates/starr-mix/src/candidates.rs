@@ -71,7 +71,7 @@ pub(crate) struct Offer {
 
 /// A family's offers at `now`, the preferred first.
 pub(crate) fn offers(
-    source: &Source,
+    source: Source,
     history: &History<'_>,
     editions: Editions<'_>,
     now: i64,
@@ -82,7 +82,7 @@ pub(crate) fn offers(
         Source::LatestPlays => latest(history.library, plays, now).into_iter().collect(),
         Source::PastPeriods => past_periods(history.library, plays, local.date(), editions.all()),
         Source::TimeOfDay => vec![time_of_day(history.library, plays, now, DayPart::of(local))],
-        Source::Corner(slot) => corners::offer(history, *slot, editions, now),
+        Source::Corner(slot) => corners::offer(history, slot, editions, now),
     }
 }
 
