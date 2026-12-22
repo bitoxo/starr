@@ -180,7 +180,7 @@ pub fn build(
     };
     let mut found = 0;
     let mut nothing_new = false;
-    for offer in offers(&recipe.source, history, editions, now) {
+    for offer in offers(recipe.source, history, editions, now) {
         let mut ranked = rank(offer.candidates, &recipe, library, seed);
         let unlimited = choose(&ranked, &recipe, library, &[]);
         if let Err(enough_for) = unlimited {
@@ -198,7 +198,14 @@ pub fn build(
             // What is new comes first then.
             ranked.sort_by_key(|c| yielding.iter().any(|songs| songs.contains(&c.song)));
         }
-        if let Ok(chosen) = choose(&ranked, &recipe, library, limited) {
+        let chosen = match choose(&ranked, &recipe, library, limited) {
+            Ok(chosen) => Some(chosen),
+            Err(_) if recipe.renewal == Renewal::Daily => {
+                fewest_again(&mut ranked, &recipe, library, &avoided)
+            }
+            Err(_) => None,
+        };
+        if let Some(chosen) = chosen {
             return Outcome::Build(Mix {
                 about: offer.about.clone(),
                 tracks: in_order(&chosen, library),
@@ -260,6 +267,47 @@ fn avoided(history: &History<'_>, editions: Editions<'_>, now: i64) -> Avoided {
         firm: usize::from(current.is_some()),
         editions: current.into_iter().chain(same_part).collect(),
     }
+}
+
+/// A mix renewed every day whose candidates are too few for a third at most
+/// to come again: as short as a mix may be, with few songs of the current
+/// edition, as the per-artist limit allows: songs the member knows first,
+/// then unknown ones up to their usual share, then the rest. The first may
+/// only be shorter than the current edition, so that the next can change.
+/// `None` if it would be the current edition again.
+fn fewest_again<'a>(
+    ranked: &'a mut [Candidate],
+    recipe: &Recipe,
+    library: &Library,
+    avoided: &Avoided,
+) -> Option<Vec<&'a Candidate>> {
+    let again = |c: &Candidate| avoided.editions.iter().any(|songs| songs.contains(&c.song));
+    let mut unknown_left = quotas(MIN_TRACKS)[2];
+    let order: HashMap<u32, u8> = ranked
+        .iter()
+        .map(|c| {
+            let place = match (again(c), c.familiar) {
+                (false, true) => 0,
+                (false, false) if unknown_left > 0 => {
+                    unknown_left -= 1;
+                    0
+                }
+                (true, true) => 1,
+                (false, false) => 2,
+                (true, false) => 3,
+            };
+            (c.song, place)
+        })
+        .collect();
+    ranked.sort_by_key(|c| order.get(&c.song).copied().unwrap_or(u8::MAX));
+    let recipe = Recipe {
+        quotas: false,
+        ..*recipe
+    };
+    let chosen = choose_of(MIN_TRACKS, ranked, &recipe, library, &[]);
+    let songs: HashSet<u32> = chosen.iter().map(|c| c.song).collect();
+    let same = avoided.editions.contains(&songs);
+    (chosen.len() == MIN_TRACKS && !same).then_some(chosen)
 }
 
 /// The songs of an edition that are in the library.
