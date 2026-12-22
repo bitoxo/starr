@@ -35,7 +35,8 @@
 #
 # Environment:
 #   STARR_BIN       current binary (default: `cargo build -p starr-server`,
-#                   then target/debug/starr)
+#                   then the binary where Cargo put it, which follows
+#                   CARGO_TARGET_DIR)
 #   ROLLBACK_IMAGE  image to roll back to (default: ghcr.io/bitoxo/starr:<x.y.z>
 #                   of the newest v* tag before HEAD)
 #   ROLLBACK_PORT   host port for both runs (default 7989)
@@ -136,8 +137,13 @@ fi
 
 if [ -z "${STARR_BIN:-}" ]; then
   log "building the current binary"
-  (cd "$repo" && cargo build -q -p starr-server --locked)
-  STARR_BIN="$repo/target/debug/starr"
+  # Where Cargo put it, as Cargo says: CARGO_TARGET_DIR (also a relative one),
+  # its config or a build target decide, not this checkout's target/, which
+  # may hold an older build.
+  STARR_BIN=$(cd "$repo" &&
+    cargo build -q -p starr-server --locked --message-format=json-render-diagnostics |
+    jq -r 'select(.reason == "compiler-artifact" and .target.name == "starr"
+      and .executable != null) | .executable') || fail "building the current binary failed"
 fi
 [ -x "$STARR_BIN" ] || fail "no executable at STARR_BIN=$STARR_BIN"
 
