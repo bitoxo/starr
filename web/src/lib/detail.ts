@@ -77,27 +77,54 @@ export function discs(tracks: Track[]): { discs: Disc[]; totalSeconds: number | 
 /** A request of the member that can still be withdrawn, with what it asks for. */
 export type Withdrawable = { id: number; seasons: number[]; albums: string[] }
 
-/**
- * The member's requests for `target` that can be withdrawn: everything in them still waits for
- * approval, as on the Requests page. An album is requested through its artist.
- */
-/** The member may still withdraw it: nothing of it is approved yet. */
-export function waitingForApproval(request: MyRequest): boolean {
-  return request.canWithdraw && request.items.every((i) => i.state === 'pending_approval')
+type ItemState = MyRequest['items'][number]['state']
+
+/** Whether a part is over (as the server's ended states): withdrawing leaves it as it is. */
+const ENDED: Record<ItemState, boolean> = {
+  pending_approval: false,
+  approved: false,
+  submitted: false,
+  in_progress: false,
+  partially_available: false,
+  available: false,
+  failed: false,
+  rejected: true,
+  cancelled: true,
+  revoked: true,
+  removed: true,
 }
 
+/**
+ * The member may still withdraw it: nothing of it is approved yet. Parts that are already over
+ * (rejected, cancelled, revoked, removed) don't count; withdrawing takes back the waiting ones.
+ */
+export function waitingForApproval(request: MyRequest): boolean {
+  return (
+    request.canWithdraw &&
+    request.items.every((i) => i.state === 'pending_approval' || ENDED[i.state])
+  )
+}
+
+/**
+ * The member's requests for `target` that can be withdrawn, as on the Requests page, with the
+ * parts that still wait. An album is requested through its artist, and counts while it waits.
+ */
 export function withdrawables(requests: MyRequest[], target: TitleRef): Withdrawable[] {
   const matches = (r: MyRequest) =>
     target.kind === 'album'
-      ? r.kind === 'artist' && r.items.some((i) => i.album?.id === target.id)
+      ? r.kind === 'artist' &&
+        r.items.some((i) => i.album?.id === target.id && i.state === 'pending_approval')
       : r.kind === target.kind && r.titleId === target.id
   return requests
     .filter((r) => matches(r) && waitingForApproval(r))
-    .map((r) => ({
-      id: r.id,
-      seasons: r.items.flatMap((i) => (i.season != null ? [i.season] : [])),
-      albums: r.items.flatMap((i) => (i.album ? [i.album.title] : [])),
-    }))
+    .map((r) => {
+      const waiting = r.items.filter((i) => i.state === 'pending_approval')
+      return {
+        id: r.id,
+        seasons: waiting.flatMap((i) => (i.season != null ? [i.season] : [])),
+        albums: waiting.flatMap((i) => (i.album ? [i.album.title] : [])),
+      }
+    })
 }
 
 /** The catalog does not know the title (404): say so at once. */
