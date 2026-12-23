@@ -649,6 +649,38 @@ async fn what_is_known_of_a_cover_lasts_as_long_as_the_playlist() {
     }
 }
 
+/// While the server is down the old mix stays in the app; one that is in no
+/// playlist yet is the one on its way.
+#[tokio::test]
+async fn a_view_tells_the_mix_in_the_app_from_the_next_one() {
+    let w = mixes().await;
+    w.written("on_repeat", "p").await;
+    let view = || async { w.db.mix_views(w.mia).await.unwrap().remove(0) };
+    let first = view().await;
+    assert!(first.in_app && !first.newer);
+    w.build("on_repeat", 3).await;
+    let second = view().await;
+    assert!(second.in_app && second.newer);
+    assert_eq!(second.edition, first.edition);
+    // As after all plays were deleted, and mixes turned on again: what the
+    // playlist holds is not the next mix.
+    sqlx::query("UPDATE mix_target SET written_edition_id = NULL")
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    let forgotten = view().await;
+    assert!(forgotten.in_app && forgotten.newer);
+    assert_eq!(forgotten.edition, None);
+    // As after the account came back under another ID.
+    sqlx::query("UPDATE mix_target SET playlist_id = NULL")
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    let moved = view().await;
+    assert!(!moved.in_app && !moved.newer);
+    assert_ne!(moved.edition, first.edition);
+}
+
 #[tokio::test]
 async fn an_edition_keeps_all_bits_of_its_seed() {
     let w = mixes().await;

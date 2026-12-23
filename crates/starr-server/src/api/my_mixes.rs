@@ -1,12 +1,14 @@
 //! A member's own mixes: `/api/v1/me/mixes` (turn on and off, how they
-//! stand), `/me/mixes/{family}` (one kind) and the `/cover` of one of its
-//! mixes. The worker builds them
+//! stand), `/me/mixes/{family}` (one kind) and the `/cover` and `/tracks` of
+//! one of its mixes. The worker builds them
 //! (`mixes.build`) and keeps them as playlists in the member's account on
 //! the music server (`playlists.write`).
 //!
 //! Only for the member, like their plays ([`super::my_plays`]): an admin
 //! session is refused, and the audit log says that mixes were turned on or
 //! off, never what is in them.
+
+use std::collections::HashMap;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -20,9 +22,14 @@ use sha2::{Digest, Sha256};
 use starr_core::auth::SubjectKind;
 use starr_core::jobs::Trigger;
 use starr_core::language::Language;
+use starr_core::listening::TimeZone;
 use starr_db::DbError;
-use starr_db::mixes::{MixSetting, MixView, TargetState, TurnedOn};
-use starr_mix::{Family, MIN_ARTISTS, MIN_PLAYS};
+use starr_db::mixes::{MixSetting, MixView, StoredEdition, TargetState, TurnedOn};
+use starr_db::tracks::StoredTrack;
+use starr_mix::{
+    About, Family, MIN_ARTISTS, MIN_CENTRE_PLAYS, MIN_CENTRE_SONGS, MIN_PLAYS, MIN_TOGETHER,
+    NoLead, PartOfDay, Period, Reason,
+};
 use starr_worker::mixes::{self, Shortage};
 use starr_worker::{mix_covers, playlists};
 use utoipa::ToSchema;
@@ -121,7 +128,8 @@ pub enum MixState {
     Removing,
 }
 
-/// What is missing for a mix. Either the first two or the last two are set.
+/// What is missing for a mix: `plays` and `artists`, or `tracks`, or of
+/// "Around an artist" `noLead`.
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MixShortage {
@@ -130,6 +138,41 @@ pub struct MixShortage {
     artists: Option<MixFigure>,
     /// Tracks that fit this mix.
     tracks: Option<MixFigure>,
+    no_lead: Option<MixNoLead>,
+}
+
+/// Why no artist can lead "Around an artist".
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum MixNoLead {
+    /// No artist has as many songs in the library and as many plays by the
+    /// member.
+    TooSmall {
+        #[serde(rename = "songsNeeded")]
+        songs_needed: usize,
+        #[serde(rename = "playsNeeded")]
+        plays_needed: u32,
+    },
+    /// Some have, but none of them has another artist beside them in as many
+    /// listening sessions.
+    Alone {
+        #[serde(rename = "sessionsNeeded")]
+        sessions_needed: u32,
+    },
+}
+
+impl From<NoLead> for MixNoLead {
+    fn from(why: NoLead) -> Self {
+        match why {
+            NoLead::TooSmall => Self::TooSmall {
+                songs_needed: MIN_CENTRE_SONGS,
+                plays_needed: MIN_CENTRE_PLAYS,
+            },
+            NoLead::Alone => Self::Alone {
+                sessions_needed: MIN_TOGETHER,
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
@@ -142,19 +185,209 @@ pub struct MixFigure {
 impl From<Shortage> for MixShortage {
     fn from(shortage: Shortage) -> Self {
         let figure = |found, needed| Some(MixFigure { found, needed });
+        let nothing = Self {
+            plays: None,
+            artists: None,
+            tracks: None,
+            no_lead: None,
+        };
         match shortage {
             Shortage::Heard { plays, artists } => Self {
                 plays: figure(plays, MIN_PLAYS),
                 artists: figure(artists, MIN_ARTISTS),
-                tracks: None,
+                ..nothing
             },
-            Shortage::Tracks { found, needed } => Self {
-                plays: None,
-                artists: None,
+            Shortage::Tracks {
+                no_lead: Some(why), ..
+            } => Self {
+                no_lead: Some(why.into()),
+                ..nothing
+            },
+            Shortage::Tracks { found, needed, .. } => Self {
                 tracks: figure(found, needed),
+                ..nothing
             },
         }
     }
+}
+
+/// A quarter of the member's day.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum MixPartOfDay {
+    /// From 5 to 12.
+    Morning,
+    /// From 12 to 17.
+    Afternoon,
+    /// From 17 to 22.
+    Evening,
+    /// From 22 to 5.
+    Night,
+}
+
+impl From<PartOfDay> for MixPartOfDay {
+    fn from(part: PartOfDay) -> Self {
+        match part {
+            PartOfDay::Morning => Self::Morning,
+            PartOfDay::Afternoon => Self::Afternoon,
+            PartOfDay::Evening => Self::Evening,
+            PartOfDay::Night => Self::Night,
+        }
+    }
+}
+
+/// Year, and the month (from 1) unless it is the whole year.
+const fn year_and_month(period: Period) -> (i32, Option<u32>) {
+    match period {
+        Period::Year(year) => (year, None),
+        Period::Month { year, month } => (year, Some(month)),
+    }
+}
+
+/// Unix seconds as stored; a time out of range is none of ours.
+fn instant(seconds: i64) -> DateTime<Utc> {
+    DateTime::from_timestamp(seconds, 0).unwrap_or_default()
+}
+
+/// Why a mix exists, for the page to put into words.
+#[derive(Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum MixAbout {
+    /// What the member played again and again, of their latest plays: so
+    /// many, the first of them then.
+    OnRepeat { since: DateTime<Utc>, plays: u32 },
+    /// What they played in a year, or in a month (from 1) of it.
+    BackThen {
+        year: i32,
+        month: Option<u32>,
+        plays: u32,
+    },
+    /// What they play in this part of the day, out of so many plays in it.
+    YourDay { part: MixPartOfDay, plays: u32 },
+    /// Artists they play together, with so many plays.
+    YourMix { plays: u32 },
+    /// Out of so many songs in the library they never played.
+    NeverHeard { songs: u32 },
+    /// An artist they played so often, and so many artists beside them.
+    AroundArtist {
+        artist: String,
+        plays: u32,
+        beside: u32,
+    },
+}
+
+impl From<About> for MixAbout {
+    fn from(about: About) -> Self {
+        match about {
+            About::OnRepeat { since, plays } => Self::OnRepeat {
+                since: instant(since),
+                plays,
+            },
+            About::BackThen { period, plays } => {
+                let (year, month) = year_and_month(period);
+                Self::BackThen { year, month, plays }
+            }
+            About::YourDay { part, plays, .. } => Self::YourDay {
+                part: part.into(),
+                plays,
+            },
+            About::YourMix { plays, .. } => Self::YourMix { plays },
+            About::NeverHeard { songs, .. } => Self::NeverHeard { songs },
+            About::AroundArtist {
+                artist,
+                plays,
+                beside,
+            } => Self::AroundArtist {
+                artist: artist.0,
+                plays,
+                beside,
+            },
+        }
+    }
+}
+
+/// Why a track is in a mix, for the page to put into words.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum MixReason {
+    /// Played so often since then.
+    PlayedSince { since: DateTime<Utc>, plays: u32 },
+    /// Played so often in a year, or in a month (from 1) of it.
+    PlayedIn {
+        year: i32,
+        month: Option<u32>,
+        plays: u32,
+    },
+    /// Played so often in that part of the day.
+    PlayedAt { part: MixPartOfDay, plays: u32 },
+    /// Its leading artist was played so often in that part of the day, the
+    /// track itself once at most.
+    ArtistPlayedAt { part: MixPartOfDay, plays: u32 },
+    /// Played so often, the last time then.
+    PlayedLast { plays: u32, last: DateTime<Utc> },
+    /// Never played, but its leading artist was, so often.
+    ArtistPlayed { plays: u32 },
+    /// Never played, but a guest on it was, so often.
+    GuestPlayed { plays: u32 },
+    /// Never played, but its genre was, so often.
+    GenrePlayed { plays: u32 },
+    /// Played so often (or never), by an artist played beside the one the mix
+    /// is around in so many listening sessions.
+    Beside { sessions: u32, plays: u32 },
+}
+
+impl From<Reason> for MixReason {
+    fn from(reason: Reason) -> Self {
+        match reason {
+            Reason::PlayedSince { since, plays } => Self::PlayedSince {
+                since: instant(since),
+                plays,
+            },
+            Reason::PlayedIn { period, plays } => {
+                let (year, month) = year_and_month(period);
+                Self::PlayedIn { year, month, plays }
+            }
+            Reason::PlayedAt { part, plays } => Self::PlayedAt {
+                part: part.into(),
+                plays,
+            },
+            Reason::ArtistPlayedAt { part, plays } => Self::ArtistPlayedAt {
+                part: part.into(),
+                plays,
+            },
+            Reason::PlayedLast { plays, last } => Self::PlayedLast {
+                plays,
+                last: instant(last),
+            },
+            Reason::ArtistPlayed { plays } => Self::ArtistPlayed { plays },
+            Reason::GuestPlayed { plays } => Self::GuestPlayed { plays },
+            Reason::GenrePlayed { plays } => Self::GenrePlayed { plays },
+            Reason::Beside { sessions, plays } => Self::Beside { sessions, plays },
+        }
+    }
+}
+
+/// A track of a mix.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyMixTrack {
+    title: String,
+    artist: String,
+    duration_ms: Option<u32>,
+    /// False once the library no longer has it.
+    in_library: bool,
+    /// `null` if this release cannot read the stored one.
+    reason: Option<MixReason>,
+}
+
+/// The tracks of one of the member's mixes.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyMixTracks {
+    /// `builtAt` of the mix they are of.
+    built_at: DateTime<Utc>,
+    /// In the order of the mix.
+    tracks: Vec<MyMixTrack>,
 }
 
 /// One of the member's mixes.
@@ -169,19 +402,25 @@ pub struct MyMix {
     /// The member's choice; it counts while mixes are on.
     enabled: bool,
     state: MixState,
+    /// Why the mix exists: of one in the app, or put together and on its way
+    /// there.
+    about: Option<MixAbout>,
     /// The title in the member's language; it says what the mix is about. Of
     /// a playlist the member changed or deleted, the one Starr gave it.
     title: Option<String>,
-    /// When the mix in the app was put together.
+    /// When it was put together, of the same mixes as `about`.
     built_at: Option<DateTime<Utc>>,
-    /// Tracks of the playlist.
+    /// When the next one is due.
+    renewed_at: Option<DateTime<Utc>>,
+    /// Tracks of the playlist in the app.
     tracks: Option<u32>,
     shortage: Option<MixShortage>,
-    /// Of a mix in the app: another value stands for another cover, see
+    /// Of the same mixes as `about`: another value stands for another cover, see
     /// `GET /api/v1/me/mixes/{family}/cover` (with `slot` where there is one).
     cover_version: Option<String>,
     /// The music server could not be reached or is not to be written to at
-    /// the moment; Starr tries again by itself.
+    /// the moment; Starr tries again by itself. Of a mix in the app: a newer
+    /// one is ready and waits for that.
     delayed: bool,
 }
 
@@ -221,7 +460,7 @@ pub struct SetMix {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct CoverQuery {
+pub struct SlotQuery {
     slot: Option<u8>,
 }
 
@@ -260,14 +499,14 @@ impl Stored {
 
     /// How the mix stands and where; with accounts on several servers, in
     /// the one where it is furthest along.
-    fn mix(&self, family: Family) -> (MyMix, Option<&MixView>) {
+    fn mix(&self, family: Family) -> (MyMix, Option<&StoredEdition>) {
         let enabled = self.families.iter().any(|name| name == family.as_str());
         let on = self.setting.is_some() && enabled;
         let best = self
             .views
             .iter()
             .filter(|view| view.family == family.as_str())
-            .map(|view| (my_mix(family, enabled, on, view, self.language), Some(view)))
+            .map(|view| my_mix(family, enabled, on, view, self))
             .min_by_key(|(mix, _)| rank(mix.state));
         best.unwrap_or_else(|| {
             let mix = MyMix {
@@ -275,8 +514,10 @@ impl Stored {
                 slot: slot_of(family),
                 enabled,
                 state: if on { MixState::Waiting } else { MixState::Off },
+                about: None,
                 title: None,
                 built_at: None,
+                renewed_at: None,
                 tracks: None,
                 shortage: None,
                 cover_version: None,
@@ -311,7 +552,16 @@ const fn rank(state: MixState) -> u8 {
     }
 }
 
-fn my_mix(family: Family, enabled: bool, on: bool, view: &MixView, language: Language) -> MyMix {
+/// How a mix stands in one account, and the edition to show of it: the one in
+/// the app, or else the one on its way there.
+fn my_mix<'a>(
+    family: Family,
+    enabled: bool,
+    on: bool,
+    view: &'a MixView,
+    stored: &Stored,
+) -> (MyMix, Option<&'a StoredEdition>) {
+    let language = stored.language;
     let shortage: Option<Shortage> = view
         .shortage
         .as_deref()
@@ -331,7 +581,10 @@ fn my_mix(family: Family, enabled: bool, on: bool, view: &MixView, language: Lan
         TargetState::Kept => MixState::Waiting,
     };
     let in_app = state == MixState::InApp;
-    let edition = view.edition.as_ref().filter(|_| in_app);
+    let edition = view
+        .edition
+        .as_ref()
+        .filter(|_| in_app || state == MixState::Waiting);
     let about = edition.and_then(mixes::about);
     let title = match state {
         MixState::LetGo | MixState::Deleted | MixState::Removing => view.written_name.clone(),
@@ -339,15 +592,24 @@ fn my_mix(family: Family, enabled: bool, on: bool, view: &MixView, language: Lan
             .as_ref()
             .map(|about| about.title(language))
             .or_else(|| view.written_name.clone()),
-        MixState::Off | MixState::Waiting | MixState::TooLittle => None,
+        MixState::Waiting => about.as_ref().map(|about| about.title(language)),
+        MixState::Off | MixState::TooLittle => None,
     };
-    MyMix {
+    let zone = stored
+        .setting
+        .as_ref()
+        .and_then(|setting| TimeZone::parse(&setting.time_zone));
+    let renewed_at = edition.zip(zone).and_then(|(edition, zone)| {
+        DateTime::from_timestamp(family.renewed_at(&zone, edition.built_at.timestamp()), 0)
+    });
+    let mix = MyMix {
         family: family.into(),
         slot: slot_of(family),
         enabled,
         state,
         title,
         built_at: edition.map(|edition| edition.built_at),
+        renewed_at,
         tracks: view.written_tracks.filter(|_| in_app),
         shortage: shortage
             .filter(|_| state == MixState::TooLittle)
@@ -356,9 +618,11 @@ fn my_mix(family: Family, enabled: bool, on: bool, view: &MixView, language: Lan
             let built_at = edition.built_at.timestamp_millis();
             format!("{built_at}-{}", language.code())
         }),
+        about: about.map(Into::into),
         delayed: view.trouble.as_deref().is_some_and(playlists::is_held_up)
-            && matches!(state, MixState::Waiting | MixState::Removing),
-    }
+            && (matches!(state, MixState::Waiting | MixState::Removing) || (in_app && view.newer)),
+    };
+    (mix, edition)
 }
 
 /// The logged-in member's mixes: whether Starr can keep any for them, what
@@ -376,6 +640,67 @@ pub async fn get_my_mixes(
     Ok(Json(my_mixes(&state, session.subject.id).await?))
 }
 
+/// The mix of a kind a request is about: the one in `slot`, or the first.
+fn in_slot(kind: MixFamily, slot: Option<u8>) -> Option<Family> {
+    kind.families()
+        .into_iter()
+        .find(|family| slot.is_none() || slot_of(*family) == slot)
+}
+
+/// The tracks of one of the member's mixes, each with why it is in it: of the
+/// mix in their app, or put together and on its way there.
+#[utoipa::path(get, path = "/api/v1/me/mixes/{family}/tracks", tag = "me",
+    params(
+        ("family" = MixFamily, Path, description = "Which kind of mix"),
+        ("slot" = Option<u8>, Query, description = "Which of the kind's mixes, for a kind that has several (`yourMixes`); without it, the first"),
+    ),
+    responses(
+        (status = 200, body = MyMixTracks),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+        (status = 404, description = "`mixes.not_found`: there is no such mix at the moment", body = ErrorBody),
+    ))]
+pub async fn get_mix_tracks(
+    MemberSession(session): MemberSession,
+    State(state): State<AppState>,
+    Path(family): Path<MixFamily>,
+    Query(query): Query<SlotQuery>,
+) -> Result<Json<MyMixTracks>, ApiError> {
+    let not_found = ApiError::NotFound("mixes.not_found");
+    let Some(family) = in_slot(family, query.slot) else {
+        return Err(not_found);
+    };
+    let stored = Stored::of(&state, session.subject.id).await?;
+    let (_, edition) = stored.mix(family);
+    let Some((built_at, picks)) =
+        edition.and_then(|edition| Some((edition.built_at, mixes::picks(edition)?)))
+    else {
+        return Err(not_found);
+    };
+    let ids: Vec<i64> = picks.iter().map(|(id, _)| *id).collect();
+    let mut known: HashMap<i64, StoredTrack> = state
+        .db
+        .tracks_by_id(&ids)
+        .await?
+        .into_iter()
+        .map(|track| (track.id, track))
+        .collect();
+    let tracks = picks
+        .into_iter()
+        .filter_map(|(id, reason)| {
+            let StoredTrack { track, absence, .. } = known.remove(&id)?;
+            Some(MyMixTrack {
+                title: track.song.title,
+                artist: track.song.artist,
+                duration_ms: track.song.duration_ms,
+                in_library: absence.gone_since.is_none(),
+                reason: reason.map(Into::into),
+            })
+        })
+        .collect();
+    Ok(Json(MyMixTracks { built_at, tracks }))
+}
+
 /// The cover of one of the member's mixes, drawn on request in their
 /// language. The playlist in their app gets the same one, if the music
 /// server takes covers.
@@ -390,28 +715,20 @@ pub async fn get_my_mixes(
         (status = 304, description = "The browser's copy is current"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
-        (status = 404, description = "`mixes.cover_not_found`: the mix is not in the member's app", body = ErrorBody),
+        (status = 404, description = "`mixes.cover_not_found`: there is no such mix at the moment", body = ErrorBody),
     ))]
 pub async fn get_mix_cover(
     MemberSession(session): MemberSession,
     State(state): State<AppState>,
     Path(family): Path<MixFamily>,
-    Query(query): Query<CoverQuery>,
+    Query(query): Query<SlotQuery>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let families = family.families();
-    let family = match query.slot {
-        None => families.first().copied(),
-        Some(slot) => families
-            .into_iter()
-            .find(|family| slot_of(*family) == Some(slot)),
-    };
-    let Some(family) = family else {
+    let Some(family) = in_slot(family, query.slot) else {
         return Err(ApiError::NotFound("mixes.cover_not_found"));
     };
     let stored = Stored::of(&state, session.subject.id).await?;
-    let (mix, view) = stored.mix(family);
-    let edition = view.and_then(|view| view.edition.as_ref());
+    let (mix, edition) = stored.mix(family);
     let Some(edition) = edition.filter(|_| mix.cover_version.is_some()) else {
         return Err(ApiError::NotFound("mixes.cover_not_found"));
     };

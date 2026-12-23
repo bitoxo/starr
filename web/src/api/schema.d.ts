@@ -1556,6 +1556,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/me/mixes/{family}/tracks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The tracks of one of the member's mixes, each with why it is in it: of the
+     *     mix in their app, or put together and on its way there.
+     */
+    get: operations['get_mix_tracks']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me/notification-preferences': {
     parameters: {
       query?: never
@@ -5196,6 +5216,54 @@ export interface components {
      * @enum {string}
      */
     MinimumAvailability: 'announced' | 'inCinemas' | 'released'
+    /** @description Why a mix exists, for the page to put into words. */
+    MixAbout:
+      | {
+          /** @enum {string} */
+          kind: 'onRepeat'
+          /** Format: int32 */
+          plays: number
+          /** Format: date-time */
+          since: string
+        }
+      | {
+          /** @enum {string} */
+          kind: 'backThen'
+          /** Format: int32 */
+          month?: number | null
+          /** Format: int32 */
+          plays: number
+          /** Format: int32 */
+          year: number
+        }
+      | {
+          /** @enum {string} */
+          kind: 'yourDay'
+          part: components['schemas']['MixPartOfDay']
+          /** Format: int32 */
+          plays: number
+        }
+      | {
+          /** @enum {string} */
+          kind: 'yourMix'
+          /** Format: int32 */
+          plays: number
+        }
+      | {
+          /** @enum {string} */
+          kind: 'neverHeard'
+          /** Format: int32 */
+          songs: number
+        }
+      | {
+          artist: string
+          /** Format: int32 */
+          beside: number
+          /** @enum {string} */
+          kind: 'aroundArtist'
+          /** Format: int32 */
+          plays: number
+        }
     /**
      * @description Whether Starr can keep mixes for the member.
      * @enum {string}
@@ -5210,9 +5278,101 @@ export interface components {
       found: number
       needed: number
     }
-    /** @description What is missing for a mix. Either the first two or the last two are set. */
+    /** @description Why no artist can lead "Around an artist". */
+    MixNoLead:
+      | {
+          /** @enum {string} */
+          kind: 'tooSmall'
+          /** Format: int32 */
+          playsNeeded: number
+          songsNeeded: number
+        }
+      | {
+          /** @enum {string} */
+          kind: 'alone'
+          /** Format: int32 */
+          sessionsNeeded: number
+        }
+    /**
+     * @description A quarter of the member's day.
+     * @enum {string}
+     */
+    MixPartOfDay: 'morning' | 'afternoon' | 'evening' | 'night'
+    /** @description Why a track is in a mix, for the page to put into words. */
+    MixReason:
+      | {
+          /** @enum {string} */
+          kind: 'playedSince'
+          /** Format: int32 */
+          plays: number
+          /** Format: date-time */
+          since: string
+        }
+      | {
+          /** @enum {string} */
+          kind: 'playedIn'
+          /** Format: int32 */
+          month?: number | null
+          /** Format: int32 */
+          plays: number
+          /** Format: int32 */
+          year: number
+        }
+      | {
+          /** @enum {string} */
+          kind: 'playedAt'
+          part: components['schemas']['MixPartOfDay']
+          /** Format: int32 */
+          plays: number
+        }
+      | {
+          /** @enum {string} */
+          kind: 'artistPlayedAt'
+          part: components['schemas']['MixPartOfDay']
+          /** Format: int32 */
+          plays: number
+        }
+      | {
+          /** @enum {string} */
+          kind: 'playedLast'
+          /** Format: date-time */
+          last: string
+          /** Format: int32 */
+          plays: number
+        }
+      | {
+          /** @enum {string} */
+          kind: 'artistPlayed'
+          /** Format: int32 */
+          plays: number
+        }
+      | {
+          /** @enum {string} */
+          kind: 'guestPlayed'
+          /** Format: int32 */
+          plays: number
+        }
+      | {
+          /** @enum {string} */
+          kind: 'genrePlayed'
+          /** Format: int32 */
+          plays: number
+        }
+      | {
+          /** @enum {string} */
+          kind: 'beside'
+          /** Format: int32 */
+          plays: number
+          /** Format: int32 */
+          sessions: number
+        }
+    /**
+     * @description What is missing for a mix: `plays` and `artists`, or `tracks`, or of
+     *     "Around an artist" `noLead`.
+     */
     MixShortage: {
       artists?: components['schemas']['MixFigure'] | null
+      noLead?: components['schemas']['MixNoLead'] | null
       plays?: components['schemas']['MixFigure'] | null
       tracks?: components['schemas']['MixFigure'] | null
     }
@@ -5364,24 +5524,31 @@ export interface components {
     }
     /** @description One of the member's mixes. */
     MyMix: {
+      about?: components['schemas']['MixAbout'] | null
       /**
        * Format: date-time
-       * @description When the mix in the app was put together.
+       * @description When it was put together, of the same mixes as `about`.
        */
       builtAt?: string | null
       /**
-       * @description Of a mix in the app: another value stands for another cover, see
+       * @description Of the same mixes as `about`: another value stands for another cover, see
        *     `GET /api/v1/me/mixes/{family}/cover` (with `slot` where there is one).
        */
       coverVersion?: string | null
       /**
        * @description The music server could not be reached or is not to be written to at
-       *     the moment; Starr tries again by itself.
+       *     the moment; Starr tries again by itself. Of a mix in the app: a newer
+       *     one is ready and waits for that.
        */
       delayed: boolean
       /** @description The member's choice; it counts while mixes are on. */
       enabled: boolean
       family: components['schemas']['MixFamily']
+      /**
+       * Format: date-time
+       * @description When the next one is due.
+       */
+      renewedAt?: string | null
       shortage?: components['schemas']['MixShortage'] | null
       /**
        * Format: int32
@@ -5398,9 +5565,29 @@ export interface components {
       title?: string | null
       /**
        * Format: int32
-       * @description Tracks of the playlist.
+       * @description Tracks of the playlist in the app.
        */
       tracks?: number | null
+    }
+    /** @description A track of a mix. */
+    MyMixTrack: {
+      artist: string
+      /** Format: int32 */
+      durationMs?: number | null
+      /** @description False once the library no longer has it. */
+      inLibrary: boolean
+      reason?: components['schemas']['MixReason'] | null
+      title: string
+    }
+    /** @description The tracks of one of the member's mixes. */
+    MyMixTracks: {
+      /**
+       * Format: date-time
+       * @description `builtAt` of the mix they are of.
+       */
+      builtAt: string
+      /** @description In the order of the mix. */
+      tracks: components['schemas']['MyMixTrack'][]
     }
     /** @description The member's mixes. */
     MyMixes: {
@@ -12433,7 +12620,59 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `mixes.cover_not_found`: the mix is not in the member's app */
+      /** @description `mixes.cover_not_found`: there is no such mix at the moment */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_mix_tracks: {
+    parameters: {
+      query?: {
+        /** @description Which of the kind's mixes, for a kind that has several (`yourMixes`); without it, the first */
+        slot?: number
+      }
+      header?: never
+      path: {
+        /** @description Which kind of mix */
+        family: components['schemas']['MixFamily']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyMixTracks']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `mixes.not_found`: there is no such mix at the moment */
       404: {
         headers: {
           [name: string]: unknown

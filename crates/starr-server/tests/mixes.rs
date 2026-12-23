@@ -609,6 +609,158 @@ async fn the_cover_is_the_members_alone_and_changes_with_the_mix() {
     assert_eq!(gone.status, StatusCode::NOT_FOUND);
 }
 
+/// "Around an artist" with four tracks: known, gone from the library, never
+/// known here, and one whose reason only a newer release can read.
+const AROUND: Built<'static> = Built::Edition(NewEdition {
+    seed: 1,
+    engine_version: 1,
+    about: r#"{"around_artist":{"artist":"Artist A","plays":186,"beside":12}}"#,
+    tracks: r#"[{"track":2,"reason":{"beside":{"sessions":31,"plays":0}}},
+        {"track":1,"reason":{"played_last":{"plays":23,"last":1761998400}}},
+        {"track":99,"reason":{"artist_played":{"plays":2}}},
+        {"track":3,"reason":{"moon_phase":{"full":true}}}]"#,
+    keep_earlier: true,
+});
+
+fn tracks_of(kind: &str) -> Req {
+    get(&format!("{MIXES}/{kind}/tracks"))
+}
+
+impl World {
+    /// Three tracks on the music server, the first gone from it.
+    async fn with_tracks(&self) {
+        sqlx::query(
+            "INSERT INTO track (id, service_instance_id, remote_id, library_id, path, artist,
+                 title, duration_ms, compilation, gone_since)
+             VALUES (1, ?1, 'a', '1', 'a', 'Artist A', 'Song 1', 180000, 0,
+                     '2026-11-01T00:00:00.000Z'),
+                    (2, ?1, 'b', '1', 'b', 'Artist B', 'Song 2', 200000, 0, NULL),
+                    (3, ?1, 'c', '1', 'c', 'Artist C', 'Song 3', NULL, 0, NULL)",
+        )
+        .bind(self.service)
+        .execute(self.app.state.db.pool())
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn each_track_of_a_mix_says_why_it_is_there() {
+    let w = world().await;
+    w.with_tracks().await;
+    w.turn_on(VIENNA).await;
+    w.store("around_artist", AROUND).await;
+    let res = w.send(&w.mia, tracks_of("aroundArtist")).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(
+        res.body["tracks"],
+        json!([
+            { "title": "Song 2", "artist": "Artist B", "durationMs": 200_000, "inLibrary": true,
+              "reason": { "kind": "beside", "sessions": 31, "plays": 0 } },
+            { "title": "Song 1", "artist": "Artist A", "durationMs": 180_000, "inLibrary": false,
+              "reason": { "kind": "playedLast", "plays": 23, "last": "2025-11-01T12:00:00Z" } },
+            { "title": "Song 3", "artist": "Artist C", "durationMs": null, "inLibrary": true,
+              "reason": null },
+        ])
+    );
+}
+
+#[tokio::test]
+async fn the_tracks_of_a_mix_are_the_members_alone() {
+    let w = world().await;
+    w.with_tracks().await;
+    w.turn_on(VIENNA).await;
+    w.store("around_artist", AROUND).await;
+    let refused = |res: &TestResponse| (res.status, res.code().to_owned());
+    let none = (StatusCode::NOT_FOUND, "mixes.not_found".to_owned());
+    // Noah asks for his own, and has none.
+    let other = w.send(&w.noah, tracks_of("aroundArtist")).await;
+    assert_eq!(refused(&other), none);
+    assert!(!other.raw.contains("Song"));
+    let admin = tracks_of("aroundArtist").cookie(&w.admin).send(&w.app);
+    assert_eq!(admin.await.status, StatusCode::FORBIDDEN);
+    let nobody = tracks_of("aroundArtist").send(&w.app).await;
+    assert_eq!(nobody.status, StatusCode::UNAUTHORIZED);
+
+    // Nothing built, no such slot, turned off.
+    for path in [
+        "yourDay/tracks",
+        "aroundArtist/tracks?slot=1",
+        "yourMixes/tracks?slot=9",
+    ] {
+        let res = w.send(&w.mia, get(&format!("{MIXES}/{path}"))).await;
+        assert_eq!(refused(&res), none, "{path}");
+    }
+    w.set("aroundArtist", false).await;
+    let off = w.send(&w.mia, tracks_of("aroundArtist")).await;
+    assert_eq!(refused(&off), none);
+}
+
+/// Put together while the music server is down: there is something to show,
+/// but nobody says it is in the app.
+#[tokio::test]
+async fn a_mix_on_its_way_is_there_to_see_but_not_in_the_app() {
+    let w = world().await;
+    let db = &w.app.state.db;
+    w.turn_on(VIENNA).await;
+    w.store("around_artist", AROUND).await;
+    let mut target = db.claim_mix_target(&[], t0()).await.unwrap().unwrap();
+    target.trouble = Some("transient".into());
+    assert!(db.save_mix_target(&target).await.unwrap());
+    let seen = w.mixes(&w.mia).await;
+    let around = mix(&seen, "aroundArtist");
+    assert_eq!(
+        (&around["state"], &around["delayed"], &around["title"]),
+        (&json!("waiting"), &json!(true), &json!("Around Artist A"))
+    );
+    assert_eq!(
+        around["about"],
+        json!({ "kind": "aroundArtist", "artist": "Artist A", "plays": 186, "beside": 12 })
+    );
+    assert_eq!(around["tracks"], Value::Null);
+    // Sunday noon; the next one comes at the first moment of Monday in Vienna.
+    assert_eq!(around["renewedAt"], "2026-11-01T23:00:00Z");
+    assert!(around["coverVersion"].is_string());
+    let drawn = w.send(&w.mia, cover("aroundArtist")).await;
+    assert_eq!(drawn.status, StatusCode::OK);
+
+    // In the app, and later a newer one that cannot get there.
+    let target = w.written("your_day", "Friday evening").await;
+    assert_eq!(mix(&w.mixes(&w.mia).await, "yourDay")["delayed"], false);
+    w.store("your_day", EVENING).await;
+    assert_eq!(mix(&w.mixes(&w.mia).await, "yourDay")["delayed"], false);
+    let mut target = target;
+    target.trouble = Some("transient".into());
+    assert!(db.save_mix_target(&target).await.unwrap());
+    let seen = w.mixes(&w.mia).await;
+    let day = mix(&seen, "yourDay");
+    assert_eq!(
+        (&day["state"], &day["delayed"]),
+        (&json!("inApp"), &json!(true))
+    );
+}
+
+#[tokio::test]
+async fn around_an_artist_says_why_none_can_lead_it() {
+    let w = world().await;
+    w.turn_on(VIENNA).await;
+    for (why, no_lead) in [
+        (
+            "too_small",
+            json!({ "kind": "tooSmall", "songsNeeded": 8, "playsNeeded": 10 }),
+        ),
+        ("alone", json!({ "kind": "alone", "sessionsNeeded": 2 })),
+    ] {
+        let stored = format!(r#"{{"tracks":{{"found":0,"needed":20,"no_lead":"{why}"}}}}"#);
+        w.store("around_artist", Built::Withdrawn(&stored)).await;
+        let seen = w.mixes(&w.mia).await;
+        let around = mix(&seen, "aroundArtist");
+        assert_eq!(around["state"], "tooLittle");
+        assert_eq!(around["shortage"]["noLead"], no_lead);
+        assert_eq!(around["shortage"]["tracks"], Value::Null);
+    }
+}
+
 /// What the admin pages say about the playlists there.
 #[tokio::test]
 async fn never_heard_has_its_own_switch_and_cover() {

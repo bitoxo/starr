@@ -312,7 +312,8 @@ async fn never_heard_says_when_every_song_was_heard() {
             why,
             mixes::Shortage::Tracks {
                 found: 0,
-                needed: 20
+                needed: 20,
+                no_lead: None
             }
         ),
         "{why:?}"
@@ -407,10 +408,44 @@ async fn around_artist_says_when_no_artist_can_lead_it() {
             why,
             mixes::Shortage::Tracks {
                 found: 0,
-                needed: 20
+                needed: 20,
+                no_lead: Some(starr_mix::NoLead::TooSmall)
             }
         ),
         "{why:?}"
+    );
+}
+
+/// What an earlier release stored is read, and a later one's reason for a
+/// track is no obstacle.
+#[test]
+fn what_other_releases_stored_is_read() {
+    let old = r#"{"tracks":{"found":3,"needed":20}}"#;
+    let old = serde_json::from_str::<mixes::Shortage>(old).unwrap();
+    assert!(matches!(
+        old,
+        mixes::Shortage::Tracks {
+            found: 3,
+            no_lead: None,
+            ..
+        }
+    ));
+    let edition = starr_db::mixes::StoredEdition {
+        id: 1,
+        built_at: at(FRIDAY),
+        seed: 1,
+        about: "{}".into(),
+        tracks: r#"[{"track":7,"reason":{"artist_played":{"plays":2}}},
+            {"track":8,"reason":{"moon_phase":{}}},{"track":9}]"#
+            .into(),
+    };
+    assert_eq!(
+        mixes::picks(&edition).unwrap(),
+        [
+            (7, Some(starr_mix::Reason::ArtistPlayed { plays: 2 })),
+            (8, None),
+            (9, None)
+        ]
     );
 }
 
@@ -621,4 +656,18 @@ async fn mixes_speed() {
             start.elapsed() / 100,
         );
     }
+}
+
+#[test]
+fn a_cause_of_a_newer_release_is_no_obstacle() {
+    let read = |stored: &str| serde_json::from_str::<mixes::Shortage>(stored).unwrap();
+    let tracks = |no_lead| mixes::Shortage::Tracks {
+        found: 0,
+        needed: 20,
+        no_lead,
+    };
+    let newer = r#"{"tracks":{"found":0,"needed":20,"no_lead":"something_else"}}"#;
+    assert_eq!(read(newer), tracks(None));
+    let known = r#"{"tracks":{"found":0,"needed":20,"no_lead":"alone"}}"#;
+    assert_eq!(read(known), tracks(Some(starr_mix::NoLead::Alone)));
 }

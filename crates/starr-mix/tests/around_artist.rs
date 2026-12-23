@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use common::{DAY, HOUR, World, at, built, edition, tracks};
 use starr_core::language::Language;
-use starr_mix::{About, Edition, Family, Mix, Outcome, Reason, Slot, Withdrawn};
+use starr_mix::{About, Edition, Family, Mix, NoLead, Outcome, Reason, Slot, Withdrawn};
 
 const NOW: &str = "2026-12-18T09:00:00Z"; // a Friday
 
@@ -220,9 +220,34 @@ fn an_artist_always_played_alone_gives_no_mix() {
     }
     let outcome = world.build(Family::AroundArtist, &[], at(NOW), 1);
     assert!(
-        matches!(outcome, Outcome::Withdraw(Withdrawn::TooFewTracks { .. })),
+        matches!(outcome, Outcome::Withdraw(Withdrawn::NoLead(NoLead::Alone))),
         "{outcome:?}"
     );
+}
+
+/// Seven songs of each artist in the library, or nine plays: either is too
+/// little to lead a mix, however many they are played beside.
+#[test]
+fn artists_with_few_songs_or_few_plays_lead_no_mix() {
+    let mut few_songs = library();
+    few_songs.tracks.retain(|(id, _)| (id - 1) % EACH < 7);
+    let mut few_plays = library();
+    let mut plays_of: HashMap<i64, u32> = HashMap::new();
+    few_plays.plays.retain(|play| {
+        let plays = plays_of.entry(artist_of(play.track)).or_default();
+        *plays += 1;
+        *plays <= 9
+    });
+    for world in [few_songs, few_plays] {
+        let outcome = world.build(Family::AroundArtist, &[], at(NOW), 1);
+        assert!(
+            matches!(
+                outcome,
+                Outcome::Withdraw(Withdrawn::NoLead(NoLead::TooSmall))
+            ),
+            "{outcome:?}"
+        );
+    }
 }
 
 #[test]

@@ -369,7 +369,8 @@
     },
     "mixes": {
       "unavailable": "Starr kann gerade keine Mixe für dich anlegen. Frag deinen Admin.",
-      "off": "Deine Mixe sind aus. Schalte sie erst ein."
+      "off": "Deine Mixe sind aus. Schalte sie erst ein.",
+      "not_found": "Diesen Mix gibt es gerade nicht."
     }
   },
   "backToAdmin": {

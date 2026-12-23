@@ -20,6 +20,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde::{Deserialize, Serialize};
+
 use crate::candidates::{Candidate, Offer};
 use crate::corners::{Session, Taste, decay, sessions};
 use crate::history::History;
@@ -34,14 +36,14 @@ pub(crate) const CENTRE_IN: usize = 5;
 const POOL: usize = 20;
 
 /// An artist played less often is not one the member plays a lot.
-const MIN_CENTRE_PLAYS: u32 = 10;
+pub const MIN_CENTRE_PLAYS: u32 = 10;
 
 /// An artist with fewer songs in the library could not lead a mix.
-const MIN_CENTRE_SONGS: usize = 8;
+pub const MIN_CENTRE_SONGS: usize = 8;
 
 /// The mix holds the artists played beside the one it is around in so many
 /// sessions at least ...
-const MIN_TOGETHER: u32 = 2;
+pub const MIN_TOGETHER: u32 = 2;
 
 /// ... the closest of them, at most so many.
 const NEIGHBOURS: usize = 12;
@@ -50,17 +52,40 @@ const NEIGHBOURS: usize = 12;
 /// is around counts for so much of one with them.
 const GENRE_APART: f64 = 0.6;
 
-/// One offer for each artist the mix could be around, the preferred first.
-pub(crate) fn offers(history: &History<'_>, editions: Editions<'_>, now: i64) -> Vec<Offer> {
-    let library = history.library;
-    let taste = history.taste(now);
+/// Why no artist can lead the mix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoLead {
+    /// None has both [`MIN_CENTRE_PLAYS`] and [`MIN_CENTRE_SONGS`].
+    TooSmall,
+    /// Some have, but none of those the member plays most has another artist
+    /// beside them in [`MIN_TOGETHER`] sessions.
+    Alone,
+}
+
+/// Which it is when there are no [`offers`].
+pub(crate) fn no_lead(history: &History<'_>, now: i64) -> NoLead {
+    let songs_of = songs_of(history.library);
+    if pool(&history.taste(now), &songs_of).is_empty() {
+        NoLead::TooSmall
+    } else {
+        NoLead::Alone
+    }
+}
+
+/// The songs that fit a mix, by their leading artist.
+fn songs_of(library: &Library) -> Vec<Vec<u32>> {
     let mut songs_of: Vec<Vec<u32>> = vec![Vec::new(); library.artist_count()];
     for (index, song) in library.songs().filter(|(_, song)| song.fits) {
         if let Some(leading) = song.artists.first() {
             songs_of[*leading as usize].push(index);
         }
     }
+    songs_of
+}
 
+/// The artists the mix could be around, the most played first.
+fn pool(taste: &Taste, songs_of: &[Vec<u32>]) -> Vec<u32> {
     let mut pool: Vec<u32> = (0..)
         .zip(&taste.artists)
         .filter(|(artist, tally)| {
@@ -71,6 +96,15 @@ pub(crate) fn offers(history: &History<'_>, editions: Editions<'_>, now: i64) ->
     let weight = |artist: &u32| taste.artists[*artist as usize].weight;
     pool.sort_by(|a, b| weight(b).total_cmp(&weight(a)).then(a.cmp(b)));
     pool.truncate(POOL);
+    pool
+}
+
+/// One offer for each artist the mix could be around, the preferred first.
+pub(crate) fn offers(history: &History<'_>, editions: Editions<'_>, now: i64) -> Vec<Offer> {
+    let library = history.library;
+    let taste = history.taste(now);
+    let songs_of = songs_of(library);
+    let mut pool = pool(&taste, &songs_of);
 
     let mut last_shown: HashMap<&str, i64> = HashMap::new();
     for edition in editions.all() {

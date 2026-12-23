@@ -204,6 +204,8 @@ pub struct MixView {
     pub wanted: bool,
     /// The edition in the app, or else the one on its way there.
     pub edition: Option<StoredEdition>,
+    /// Another edition is to take the place of the one in the app.
+    pub newer: bool,
     /// So many tracks, as far as Starr knows.
     pub written_tracks: Option<u32>,
     /// The title it last had there.
@@ -739,6 +741,7 @@ impl Database {
             state: String,
             in_app: bool,
             wanted: bool,
+            newer: bool,
             written_tracks: Option<u32>,
             written_name: Option<String>,
             shortage: Option<String>,
@@ -753,11 +756,14 @@ impl Database {
             "SELECT t.family, t.service_instance_id, t.owner_id, t.state,
                  t.playlist_id IS NOT NULL AND t.written IS NOT NULL AS in_app,
                  t.edition_id IS NOT NULL AS wanted,
+                 t.playlist_id IS NOT NULL AND t.written IS NOT NULL AND t.edition_id IS NOT NULL
+                     AND t.edition_id IS NOT t.written_edition_id AS newer,
                  json_array_length(t.written) AS written_tracks, t.written_name, t.shortage,
                  t.trouble,
                  e.id, e.built_at, e.seed, e.about, e.tracks
              FROM mix_target t
-             LEFT JOIN mix_edition e ON e.id = coalesce(t.written_edition_id, t.edition_id)
+             LEFT JOIN mix_edition e ON e.id = iif(t.playlist_id IS NULL OR t.written IS NULL,
+                 coalesce(t.edition_id, t.written_edition_id), t.written_edition_id)
              WHERE t.member_id = ? AND t.released_at IS NULL
              ORDER BY t.service_instance_id, t.id",
         )
@@ -780,6 +786,7 @@ impl Database {
                     in_app: row.in_app,
                     wanted: row.wanted,
                     edition,
+                    newer: row.newer,
                     written_tracks: row.written_tracks,
                     written_name: row.written_name,
                     shortage: row.shortage,

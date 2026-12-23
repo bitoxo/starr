@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::around::CENTRE_IN;
+use crate::around::{CENTRE_IN, NoLead, no_lead};
 use crate::candidates::{Candidate, offers};
 use crate::corners::SHARES;
 use crate::history::{DayPart, History, MIN_ARTISTS, MIN_PLAYS};
@@ -103,6 +103,8 @@ pub enum Withdrawn {
     TooLittleHeard { plays: usize, artists: usize },
     /// Too few tracks fit.
     TooFewTracks { found: usize, needed: usize },
+    /// No artist can lead "Around an artist".
+    NoLead(NoLead),
 }
 
 /// A new edition.
@@ -181,7 +183,11 @@ pub fn build(
     };
     let mut found = 0;
     let mut nothing_new = false;
-    for offer in offers(recipe.source, history, editions, now) {
+    let offers = offers(recipe.source, history, editions, now);
+    if family == Family::AroundArtist && offers.is_empty() {
+        return Outcome::Withdraw(Withdrawn::NoLead(no_lead(history, now)));
+    }
+    for offer in offers {
         let lead = offer.lead;
         let mut ranked = rank(offer.candidates, &recipe, library, seed);
         let unlimited = choose(&ranked, &recipe, library, lead, &[]);

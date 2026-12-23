@@ -230,7 +230,7 @@ Newer versions are accepted too, including releases Starr has not been tested wi
 <details>
 <summary><a id="live-plays"></a><b>New plays from Navidrome</b></summary>
 
-Members with music have a page "Your listening": their hours by year, what they played most and when they listen, their artists over the years, forgotten favourites, what played on this day in earlier years, and albums they played often that the library doesn't have. Nobody else can open it in Starr. To let Navidrome send it what they play, point Navidrome's ListenBrainz support at Starr, in Navidrome's environment:
+Members with music have a page "For you" with their listening profile: their hours by year, what they played most and when they listen, their artists over the years, forgotten favourites, what played on this day in earlier years, and albums they played often that the library doesn't have. Nobody else can open it in Starr. To let Navidrome send it what they play, point Navidrome's ListenBrainz support at Starr, in Navidrome's environment:
 
 ```yaml
       - ND_LISTENBRAINZ_ENABLED=true
@@ -239,14 +239,14 @@ Members with music have a page "Your listening": their hours by year, what they 
 
 Restart Navidrome; it must be able to reach that address. Then each member who wants it turns on "New plays" in Starr and enters the token shown there in their personal settings in Navidrome, under ListenBrainz. Starr can't see Navidrome's setting; "Connected" on the member's page means the token was used.
 
-The address applies to the whole Navidrome: while it points at Starr, nobody's plays go to listenbrainz.org. Navidrome doesn't send songs without an artist tag. Past plays don't need this setup: members import them on the same page with their Navidrome login (from Navidrome 0.64). They can also download their whole history there as a JSON file, or delete it.
+The address applies to the whole Navidrome: while it points at Starr, nobody's plays go to listenbrainz.org. Navidrome doesn't send songs without an artist tag. Past plays don't need this setup: members import them on that page with their Navidrome login (from Navidrome 0.64). They can also download their whole history there as a JSON file, or delete it.
 
 </details>
 
 <details>
 <summary><a id="mixes"></a><b>Mixes in Navidrome</b></summary>
 
-A member with a history and an account on a connected Navidrome can turn on mixes on the same page: playlists Starr makes from what they listened to, out of tracks your library has, each with its own cover, and renews by itself. There are "On repeat", "Back then", "Your day", "Your mixes" (up to five, one for each corner of the member's taste: artists they play in the same sessions, and share genres where your tracks are tagged; new every day), "Already here, never heard" (songs in your library they have never played, by artists they play and others close to them; a new selection every Monday) and "Around an artist" (an artist they play a lot, with about every fifth track, and the artists they play beside them in the same sessions; another artist every Monday, each one's turn coming again only after the others'). Covers need Navidrome 0.61 or newer. Nobody gets any without turning them on.
+A member with a history and an account on a connected Navidrome can turn on mixes on the page "For you": playlists Starr makes from what they listened to, out of tracks your library has, each with its own cover, and renews by itself. There are "On repeat", "Back then", "Your day", "Your mixes" (up to five, one for each corner of the member's taste: artists they play in the same sessions, and share genres where your tracks are tagged; new every day), "Already here, never heard" (songs in your library they have never played, by artists they play and others close to them; a new selection every Monday) and "Around an artist" (an artist they play a lot, with about every fifth track, and the artists they play beside them in the same sessions; another artist every Monday, each one's turn coming again only after the others'). Covers need Navidrome 0.61 or newer. Nobody gets any without turning them on. "For you" shows each with its cover and why it exists, and on its own page why each of its tracks is in it. They are played in the music app, not in Starr.
 
 The playlists are private in the member's account. Other members don't see them; Navidrome's admins do. Once a member changes one, Starr leaves it alone for good. Starr uses the Navidrome login it already has; account writes need not be live for it. To hold the playlists, pause them under Services in the admin area (the switch is there once a member has mixes on that Navidrome); once account writes have been live there, pausing those holds the playlists too. Until you resume, none is written or deleted.
 

@@ -13,6 +13,8 @@ import {
   formatElapsed,
   formatHour,
   formatLanguage,
+  formatLongDayMonth,
+  formatLongMonth,
   formatRegion,
   formatMinutes,
   formatNumber,
@@ -25,6 +27,8 @@ import {
   formatTrackLength,
   formatUpcomingDay,
   formatWeekday,
+  formatWeekdayOf,
+  formatYearMonth,
 } from '@/lib/format'
 import { loadLanguage } from '@/lib/language'
 
@@ -218,5 +222,30 @@ describe('figures of listening', () => {
     expect([0, 3, 6].map((day) => formatDayOfWeek(day))).toEqual(['Monday', 'Thursday', 'Sunday'])
     expect(formatDayOfWeek(6, 'short')).toBe('Sun')
     expect([0.0234, 0.02, 0.354].map(formatShare)).toEqual(['2.3%', '2%', '35%'])
+  })
+})
+
+describe('dates inside a sentence', () => {
+  const now = new Date(2026, 11, 22, 12)
+
+  it('leave out the year when it is this one', () => {
+    expect(formatLongDayMonth(at(2026, 12, 19), now)).toBe('December 19')
+    expect(formatLongDayMonth(at(2025, 12, 19), now)).toBe('December 19, 2025')
+    expect(formatLongMonth(at(2026, 3, 1), now)).toBe('March')
+    expect(formatLongMonth(at(2024, 3, 1), now)).toBe('March 2024')
+    expect(formatWeekdayOf(at(2026, 12, 21))).toBe('Monday')
+  })
+
+  it('name a month of a year, or the year alone', () => {
+    expect(formatYearMonth(2023, 8)).toBe('August 2023')
+    expect(formatYearMonth(2023)).toBe('2023')
+    expect(formatYearMonth(2023, null)).toBe('2023')
+  })
+
+  it('are German in German', async () => {
+    await loadLanguage('de')
+    await i18n.changeLanguage('de')
+    expect(formatLongDayMonth(at(2026, 12, 19), now)).toBe('19. Dezember')
+    expect(formatYearMonth(2023, 8)).toBe('August 2023')
   })
 })
