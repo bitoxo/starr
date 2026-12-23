@@ -369,7 +369,8 @@
     },
     "mixes": {
       "unavailable": "Starr can't keep mixes for you right now. Ask your admin.",
-      "off": "Your mixes are off. Turn them on first."
+      "off": "Your mixes are off. Turn them on first.",
+      "not_found": "There is no such mix at the moment."
     }
   },
   "backToAdmin": {

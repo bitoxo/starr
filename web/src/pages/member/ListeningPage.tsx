@@ -20,7 +20,6 @@ import {
   usePlayImport,
   usePlayServers,
 } from '@/api/plays'
-import { PageHeader } from '@/components/AppShell'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
@@ -33,7 +32,6 @@ import { NotFound } from '@/pages/ErrorPage'
 
 import { ExportPlays } from './listening/ExportPlays'
 import { Figures } from './listening/Figures'
-import { Mixes } from './listening/Mixes'
 import { Opening } from './listening/Opening'
 import { ImportProgress, Progress, SourceCard, usePlaysText } from './listening/parts'
 import { Receiving } from './listening/Receiving'
@@ -45,8 +43,9 @@ const IMPORTING_MS = 10_000
 const LISTENING_MS = 60_000
 
 /**
- * "Your listening": what the member's own listening history tells, what is stored of it and how
- * plays get in. Only for members with music, or with a history from when they had it.
+ * "Your listening", the second tab of "For you": what the member's own listening history tells,
+ * what is stored of it and how plays get in. Only for members with music, or with a history from
+ * when they had it.
  */
 export default function ListeningPage() {
   const { t } = useTranslation('member')
@@ -74,12 +73,10 @@ export default function ListeningPage() {
       {shown && told && told.plays > 0 ? (
         <Opening summary={told} />
       ) : (
-        <PageHeader
-          variant="member"
-          title={t('listening.title')}
-          description={t('listening.description')}
-          className="mb-0"
-        />
+        <header className="flex flex-col gap-1.5">
+          <h2 className="type-display text-2xl font-bold text-text">{t('listening.title')}</h2>
+          <p className="text-base text-text-2">{t('listening.description')}</p>
+        </header>
       )}
       {failed ? (
         <QueryError
@@ -103,7 +100,6 @@ export default function ListeningPage() {
               onRetry={() => void summary.refetch()}
             />
           )}
-          <Mixes hasPlays={hasPlays} />
           <YourData
             plays={plays.data as MyPlays}
             playImport={playImport.data ?? null}

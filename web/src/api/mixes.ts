@@ -11,8 +11,11 @@ export const MIXES = ['me', 'mixes'] as const
 export type MyMixes = components['schemas']['MyMixes']
 export type MyMix = components['schemas']['MyMix']
 export type MixFamily = components['schemas']['MixFamily']
+export type MixAbout = components['schemas']['MixAbout']
+export type MixReason = components['schemas']['MixReason']
+export type MixTrack = components['schemas']['MyMixTrack']
 
-/** The cover of a mix in the app, the same one its playlist gets. A new version is a new picture. */
+/** The cover of a mix, the same one its playlist gets. A new version is a new picture. */
 export const mixCover = (family: MixFamily, version: string, slot?: number | null) =>
   `/api/v1/me/mixes/${family}/cover?v=${encodeURIComponent(version)}${slot ? `&slot=${slot}` : ''}`
 
@@ -28,12 +31,47 @@ const isMoving = (mixes: MyMixes | undefined) =>
       ((state === 'waiting' && mixes.availability === 'available') || state === 'removing'),
   )
 
-export function useMyMixes() {
+/** `follow`: keep looking, for a page that shows them. */
+export function useMyMixes({
+  enabled = true,
+  follow = true,
+}: { enabled?: boolean; follow?: boolean } = {}) {
   return useQuery({
     queryKey: MIXES,
     queryFn: () => unwrap(api.GET('/api/v1/me/mixes')),
-    refetchInterval: (query) => (isMoving(query.state.data) ? MOVING_MS : SETTLED_MS),
+    enabled,
+    refetchInterval: (query) => follow && (isMoving(query.state.data) ? MOVING_MS : SETTLED_MS),
   })
+}
+
+/**
+ * There is one to look at: in the app, or put together and on its way there. Of a playlist whose
+ * mix Starr no longer has, there is only its name.
+ */
+export const isThere = ({ state, builtAt }: MyMix) =>
+  (state === 'inApp' || state === 'waiting') && builtAt != null
+
+/** The tracks of a mix with their reasons. Another edition of it is another answer. */
+export function useMixTracks(mix: MyMix) {
+  const { family, slot, builtAt } = mix
+  const client = useQueryClient()
+  const query = useQuery({
+    queryKey: [...MIXES, 'tracks', family, slot, builtAt],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/me/mixes/{family}/tracks', {
+          params: { path: { family }, query: slot ? { slot } : {} },
+        }),
+      ),
+    enabled: isThere(mix),
+  })
+  // Renewed since the mixes were asked for: these tracks are of the next one, whose title and
+  // reasons go with them.
+  const other = query.data != null && query.data.builtAt !== builtAt
+  useEffect(() => {
+    if (other) void client.invalidateQueries({ queryKey: MIXES, exact: true })
+  }, [other, client])
+  return { ...query, tracks: other ? undefined : query.data?.tracks }
 }
 
 /** Whether the page speaks of mixes: where there can be some, or are some left. */
@@ -49,7 +87,7 @@ function useMixesMutation<T>(change: (input: T) => Promise<MyMixes>) {
     mutationFn: change,
     onSuccess: async (mixes) => {
       // An answer still on its way from before must not bring back the old.
-      await client.cancelQueries({ queryKey: MIXES })
+      await client.cancelQueries({ queryKey: MIXES, exact: true })
       client.setQueryData(MIXES, mixes)
     },
   })

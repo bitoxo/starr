@@ -131,16 +131,10 @@ function TabBar({ label, children }: { label: string; children: ReactNode }) {
 
 /**
  * The member tab bar below 1024 px: Discover (also on the category pages), Search, For you (only
- * with a listening page), Requests, Profile (with My services), and Private only while the session
+ * when there is something on it), Requests, Profile (with My services), and Private only while the session
  * has unlocked it — absent otherwise.
  */
-export function MemberTabBar({
-  listening,
-  privateOpen,
-}: {
-  listening: boolean
-  privateOpen: boolean
-}) {
+export function MemberTabBar({ forYou, privateOpen }: { forYou: boolean; privateOpen: boolean }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
   const tabs: Tab[] = [
@@ -151,13 +145,13 @@ export function MemberTabBar({
       active: pathname === '/' || pathname.startsWith('/discover/'),
     },
     { to: '/search', icon: SearchIcon, label: t('nav.search'), active: pathname === '/search' },
-    ...(listening
+    ...(forYou
       ? [
           {
             to: FOR_YOU.to,
             icon: FOR_YOU.icon,
             label: t('nav.forYou'),
-            active: pathname.startsWith('/for-you/'),
+            active: isActive(FOR_YOU, pathname),
           },
         ]
       : []),

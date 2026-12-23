@@ -18,8 +18,8 @@ use starr_db::jobs::NewJob;
 use starr_db::mixes::{Built, MixAccount, NewEdition, StoredEdition};
 use starr_db::{Database, DbError};
 use starr_mix::{
-    About, ENGINE_VERSION, Edition, Editions, Family, History, Library, Outcome, Play, Reason,
-    Slot, Withdrawn, build,
+    About, ENGINE_VERSION, Edition, Editions, Family, History, Library, MIN_TRACKS, NoLead,
+    Outcome, Play, Reason, Slot, Withdrawn, build,
 };
 
 use crate::{JobContext, JobError, adapters, playlists, tracks};
@@ -44,14 +44,40 @@ pub enum Shortage {
     /// The member has not heard enough of what the library has.
     Heard { plays: usize, artists: usize },
     /// Too few tracks fit this mix.
-    Tracks { found: usize, needed: usize },
+    Tracks {
+        found: usize,
+        needed: usize,
+        /// Of "Around an artist": no artist can lead it. Beside the figures,
+        /// so that a release without it still reads them.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "known"
+        )]
+        no_lead: Option<NoLead>,
+    },
+}
+
+/// `None` for a cause only a newer release knows: the figures still hold.
+fn known<'de, D: serde::Deserializer<'de>>(cause: D) -> Result<Option<NoLead>, D::Error> {
+    let cause = serde_json::Value::deserialize(cause)?;
+    Ok(serde_json::from_value(cause).ok())
 }
 
 impl From<Withdrawn> for Shortage {
     fn from(why: Withdrawn) -> Self {
         match why {
             Withdrawn::TooLittleHeard { plays, artists } => Self::Heard { plays, artists },
-            Withdrawn::TooFewTracks { found, needed } => Self::Tracks { found, needed },
+            Withdrawn::TooFewTracks { found, needed } => Self::Tracks {
+                found,
+                needed,
+                no_lead: None,
+            },
+            Withdrawn::NoLead(why) => Self::Tracks {
+                found: 0,
+                needed: MIN_TRACKS,
+                no_lead: Some(why),
+            },
         }
     }
 }
@@ -66,13 +92,23 @@ pub fn about(edition: &StoredEdition) -> Option<About> {
 /// read it.
 #[must_use]
 pub fn track_ids(edition: &StoredEdition) -> Option<Vec<i64>> {
-    // Only the IDs: a reason a newer release gave is no obstacle.
+    Some(picks(edition)?.into_iter().map(|(id, _)| id).collect())
+}
+
+/// The stored mix's `track.id`s, in order, each with why it is there: `None`
+/// for a reason only a newer release knows, which is no obstacle. `None` if
+/// this release cannot read the mix at all.
+#[must_use]
+pub fn picks(edition: &StoredEdition) -> Option<Vec<(i64, Option<Reason>)>> {
     #[derive(Deserialize)]
-    struct Id {
+    struct Read {
         track: i64,
+        #[serde(default)]
+        reason: serde_json::Value,
     }
-    let picks: Vec<Id> = serde_json::from_str(&edition.tracks).ok()?;
-    Some(picks.into_iter().map(|pick| pick.track).collect())
+    let picks: Vec<Read> = serde_json::from_str(&edition.tracks).ok()?;
+    let read = |pick: Read| (pick.track, serde_json::from_value(pick.reason).ok());
+    Some(picks.into_iter().map(read).collect())
 }
 
 /// Queue `mixes.build` for one member.

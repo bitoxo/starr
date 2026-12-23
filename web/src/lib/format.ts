@@ -124,6 +124,33 @@ export function formatMonth(iso: string): string {
   return dateFormat({ month: 'long', year: 'numeric' }).format(new Date(iso))
 }
 
+/** This year's stay without the year. */
+const yearUnlessThis = (date: Date, now: Date): Intl.DateTimeFormatOptions =>
+  date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }
+
+/** "December 19" (de: "19. Dezember") inside a sentence, in another year with the year. */
+export function formatLongDayMonth(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso)
+  return dateFormat({ month: 'long', day: 'numeric', ...yearUnlessThis(date, now) }).format(date)
+}
+
+/** "March" (de: "März") inside a sentence, in another year with the year. */
+export function formatLongMonth(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso)
+  return dateFormat({ month: 'long', ...yearUnlessThis(date, now) }).format(date)
+}
+
+/** A month (from 1) of a year, "August 2023", or the year alone: "2023". */
+export function formatYearMonth(year: number, month?: number | null): string {
+  const date = new Date(year, (month ?? 1) - 1, 1)
+  return dateFormat({ year: 'numeric', ...(month && { month: 'long' }) }).format(date)
+}
+
+/** The local weekday of an instant: "Thursday". */
+export function formatWeekdayOf(iso: string): string {
+  return dateFormat({ weekday: 'long' }).format(new Date(iso))
+}
+
 /** "21:14" or "9:14 PM", in the user's hour cycle. */
 export function formatTime(iso: string): string {
   return dateFormat({ hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }).format(

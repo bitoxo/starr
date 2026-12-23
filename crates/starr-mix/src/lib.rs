@@ -23,6 +23,7 @@ mod recipe;
 mod seed;
 mod title;
 
+pub use around::{MIN_CENTRE_PLAYS, MIN_CENTRE_SONGS, MIN_TOGETHER, NoLead};
 pub use history::{History, MIN_ARTISTS, MIN_PLAYS, PartOfDay, Play};
 pub use library::Library;
 pub use pipeline::{Edition, Editions, Kept, Mix, Outcome, Pick, Withdrawn, build};

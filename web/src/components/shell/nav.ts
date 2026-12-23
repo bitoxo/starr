@@ -69,19 +69,19 @@ export function isBrowseCategory(value: string): value is BrowseCategory {
 }
 
 export const FOR_YOU: NavEntry = {
-  to: '/for-you/listening',
+  to: '/for-you',
   icon: HeadphonesIcon,
   label: 'nav.forYou',
 }
 
 /**
  * The member navigation: Discover with the categories the member may browse, then Search, "For you"
- * (`listening`: the member has a listening page), Requests and My services. The private area only
+ * (`forYou`: there is something on it), Requests and My services. The private area only
  * while the session has unlocked it — otherwise it is not in the list at all (absent, not hidden).
  */
 export function memberNav(
   categories: BrowseCategory[],
-  { listening, privateOpen }: { listening: boolean; privateOpen: boolean },
+  { forYou, privateOpen }: { forYou: boolean; privateOpen: boolean },
 ): NavGroup[] {
   const groups: NavGroup[] = [
     {
@@ -101,7 +101,7 @@ export function memberNav(
       id: 'mine',
       items: [
         { to: '/search', icon: SearchIcon, label: 'nav.search' },
-        ...(listening ? [FOR_YOU] : []),
+        ...(forYou ? [FOR_YOU] : []),
         { to: '/requests', icon: InboxIcon, label: 'nav.requests' },
         { to: '/services', icon: ServerIcon, label: 'nav.myServices' },
       ],

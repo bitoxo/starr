@@ -299,10 +299,24 @@ describe('"For you"', () => {
     })
     renderWithProviders(<AppShell variant="member" />)
     const links = await screen.findAllByRole('link', { name: 'For you' })
-    expect(links.map((l) => l.getAttribute('href'))).toEqual([
-      '/for-you/listening',
-      '/for-you/listening',
-    ])
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/for-you', '/for-you'])
+  })
+
+  it.each([
+    ['available', true],
+    ['noAccount', false],
+  ])('without a history it is there for who can have mixes (%s)', async (availability, there) => {
+    serve(MEMBER, {
+      '/api/v1/discover': [{ category: 'music', enabled: false, lists: [] }],
+      '/api/v1/me/plays': { plays: 0, receiving: false },
+      '/api/v1/me/mixes': { availability, on: false, mixes: [] },
+    })
+    renderWithProviders(<AppShell variant="member" />)
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/me/mixes'))
+    if (there) expect(await screen.findAllByRole('link', { name: 'For you' })).toHaveLength(2)
+    // The answer has arrived and is drawn before looking for what must not be there.
+    await act(() => new Promise((done) => setTimeout(done, 50)))
+    if (!there) expect(screen.queryByRole('link', { name: 'For you' })).toBeNull()
   })
 })
 

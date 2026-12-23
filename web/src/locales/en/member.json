@@ -1304,72 +1304,203 @@
         "all": "{{plays}} that day",
         "song": "“{{title}}” by {{artist}}"
       }
+    }
+  },
+  "forYou": {
+    "title": "For you",
+    "tabs": {
+      "label": "Sections of For you",
+      "mixes": "Mixes",
+      "listening": "Your listening"
     },
-    "mixes": {
-      "title": "Mixes",
-      "text": "Starr makes playlists from what you've listened to and keeps them in your music app. They renew themselves.",
-      "switch": "Mixes in my music app",
-      "privacy": "The playlists are private: other members don't see them. Admins of the music server can see them there, with their titles and tracks.",
-      "family": {
-        "onRepeat": {
-          "name": "On repeat",
-          "text": "What you keep playing at the moment. New every Monday."
-        },
-        "backThen": {
-          "name": "Back then",
-          "text": "What you listened to in a month or year gone by. Another time every Monday."
-        },
-        "yourDay": {
-          "name": "Your day",
-          "text": "What you like to hear right now: in the morning, afternoon, evening and at night."
-        },
-        "yourMixes": {
-          "name": "Your mixes",
-          "text": "The corners of your taste, up to five: songs you love, some you haven't heard in a while and a few you don't know yet. New every day.",
-          "tooLittle": "Starr doesn't see a corner of your taste with enough tracks yet. It keeps looking.",
-          "letGo": "You changed “{{title}}”, so it's yours and Starr leaves it alone.",
-          "deleted": "You deleted “{{title}}”, so Starr doesn't make it any more.",
-          "again": "Make a new one"
-        },
-        "neverHeard": {
-          "name": "Already here, never heard",
-          "text": "Songs in your library you have never played, by artists you like and others close to them. Another selection every Monday."
-        },
-        "aroundArtist": {
-          "name": "Around an artist",
-          "text": "An artist you play a lot and the artists you play beside them. Another artist every Monday."
-        }
+    "loading": "Loading your mixes…",
+    "all": "All mixes",
+    "toListening": "Go to your listening",
+    "today": {
+      "title": "Today",
+      "text": "New every day"
+    },
+    "week": {
+      "title": "This week",
+      "text": "The next ones come on Monday"
+    },
+    "intro": {
+      "title": "Playlists from what you listen to",
+      "text": "Starr puts up to ten private playlists in your music app and renews them by itself. You can turn off each kind on its own.",
+      "button": "Turn on mixes"
+    },
+    "settings": {
+      "title": "Mixes in my music app",
+      "text": "Starr keeps them as private playlists and renews them. Change one, and it's yours.",
+      "kinds": "Kinds of mixes",
+      "privacy": "Other members don't see your mixes. Admins of the music server can see them there.",
+      "off": "Turn it off, and the playlist disappears from your music app.",
+      "offAll": "Turn them off, and all playlists of this kind disappear from your music app."
+    },
+    "family": {
+      "yourDay": {
+        "name": "Your day",
+        "text": "Fits the time of day, new four times a day"
       },
-      "state": {
-        "waiting": "On its way",
-        "inApp": "In your app",
-        "tooLittle": "Not enough yet",
-        "letGo": "Yours now",
-        "deleted": "Deleted by you",
-        "removing": "Being removed"
+      "yourMixes": {
+        "name": "Your mixes",
+        "text": "Up to five corners of your taste, new every day"
       },
+      "onRepeat": {
+        "name": "On repeat",
+        "text": "What you keep playing at the moment, every Monday"
+      },
+      "aroundArtist": {
+        "name": "Around an artist",
+        "text": "Another one you play a lot, every Monday"
+      },
+      "neverHeard": {
+        "name": "Already here, never heard",
+        "text": "New to you from your own library, every Monday"
+      },
+      "backThen": {
+        "name": "Back then",
+        "text": "A month or year of yours, every Monday"
+      }
+    },
+    "third": {
+      "early": "early {{month}}",
+      "middle": "mid-{{month}}",
+      "late": "late {{month}}"
+    },
+    "short": {
+      "yourDay": {
+        "morning": "What you like to hear in the morning.",
+        "afternoon": "What you like to hear in the afternoon.",
+        "evening": "What you like to hear in the evening.",
+        "night": "What you like to hear at night."
+      },
+      "until": "Until {{time}}.",
+      "yourMix_one": "{{number}} play.",
+      "yourMix_other": "{{number}} plays, often in the same sessions.",
+      "onRepeat": "What you haven't let go of since {{since}}.",
+      "aroundArtist_one": "{{plays}}, plus an artist you play beside them.",
+      "aroundArtist_other": "{{plays}}, plus {{number}} artists you play beside them.",
+      "neverHeard_one": "From {{number}} song still waiting for you here.",
+      "neverHeard_other": "From {{number}} songs still waiting for you here.",
+      "backThenMonth": "{{plays}} from that month.",
+      "backThenYear": "{{plays}} from that year."
+    },
+    "why": {
+      "yourDay": {
+        "morning": "What you like to hear in the morning, picked from {{plays}} at that time.",
+        "afternoon": "What you like to hear in the afternoon, picked from {{plays}} at that time.",
+        "evening": "What you like to hear in the evening, picked from {{plays}} at that time.",
+        "night": "What you like to hear at night, picked from {{plays}} at that time."
+      },
+      "yourMix": "Artists you often play in the same sessions, with {{plays}}. Added to that: some you haven't heard in a while, and a little that's new.",
+      "onRepeat": "What you haven't let go of since {{since}}, picked from your latest {{number}} plays.",
+      "aroundArtist_one": "You've played {{artist}} {{plays}} times, mostly together with one other artist. About every fifth track is by {{artist}}.",
+      "aroundArtist_other": "You've played {{artist}} {{plays}} times, mostly together with these {{number}} artists. About every fifth track is by {{artist}}.",
+      "neverHeard": "Picked from {{number}} songs still waiting for you here: by artists you like and others close to them.",
+      "backThenMonth": "What you listened to in {{when}}, picked from {{plays}}.",
+      "backThenYear": "What you listened to in {{when}}, picked from {{plays}}."
+    },
+    "meta": {
       "tracks_one": "{{number}} track",
       "tracks_other": "{{number}} tracks",
-      "built": "“{{title}}” with {{tracks}}, from {{when}}.",
-      "there": "“{{title}}” with {{tracks}}.",
-      "waiting": "Starr is putting the first one together. It appears in your music app by itself.",
-      "letGo": "You changed “{{title}}”, so it's yours and Starr leaves it alone. Turn this mix on again and you get a new one.",
-      "deleted": "You deleted “{{title}}”, so Starr doesn't make it any more. Turn this mix on again and you get a new one.",
-      "removing": "“{{title}}” will be gone from your music app soon.",
-      "unavailable": {
-        "noMusic": "You don't have music in Starr at the moment, so your mixes rest.",
-        "noServer": "No music server is connected that Starr can keep playlists on, so your mixes rest.",
-        "noAccount": "Starr knows no account of yours on the music server at the moment, so your mixes rest. An admin can link it again."
-      },
-      "removingAll": "Starr is removing its playlists from your music app.",
-      "delayed": "Your music server can't be reached or doesn't accept changes right now. Starr keeps trying.",
-      "tooLittleHeard": "For a mix, Starr needs {{playsNeeded}} plays by {{artistsNeeded}} artists of music you have here. So far there are {{plays}} plays and {{artists}} artists.",
-      "tooFewTracks": "Only {{found}} tracks fit so far; a mix needs {{needed}}. Starr keeps looking.",
-      "off": {
-        "title": "Turn off mixes?",
-        "text": "Starr removes its playlists from your music app. Playlists you changed are yours and stay.",
-        "confirm": "Turn off"
+      "withLength": "{{tracks}}, {{length}}",
+      "since": {
+        "today": "In your music app under Playlists since today.",
+        "yesterday": "In your music app under Playlists since yesterday.",
+        "weekday": "In your music app under Playlists since {{when}}.",
+        "date": "In your music app under Playlists since {{when}}."
       }
+    },
+    "next": {
+      "yourDay": "Until {{time}}, then the next one comes.",
+      "yourMixes": "A new one comes every morning.",
+      "onRepeat": "The next one comes next Monday.",
+      "aroundArtist": "Next Monday it's someone else's turn.",
+      "neverHeard": "A new selection comes next Monday.",
+      "backThen": "The next one comes next Monday."
+    },
+    "tracks": {
+      "title": "Why these tracks",
+      "loading": "Loading the tracks…",
+      "showAll": "Show all {{number}} tracks",
+      "gone": "No longer in the library"
+    },
+    "reason": {
+      "playedSince_one": "Played once, on {{when}}",
+      "playedSince_other": "Played {{number}} times since {{when}}",
+      "playedInMonth_one": "Played once in {{when}}",
+      "playedInMonth_other": "Played {{number}} times in {{when}}",
+      "playedInYear_one": "Played once in {{when}}",
+      "playedInYear_other": "Played {{number}} times in {{when}}",
+      "playedAt": {
+        "morning_one": "Played once in the morning",
+        "morning_other": "Played {{number}} times in the morning",
+        "afternoon_one": "Played once in the afternoon",
+        "afternoon_other": "Played {{number}} times in the afternoon",
+        "evening_one": "Played once in the evening",
+        "evening_other": "Played {{number}} times in the evening",
+        "night_one": "Played once at night",
+        "night_other": "Played {{number}} times at night"
+      },
+      "artistPlayedAt": {
+        "morning_one": "The artist played once in the morning",
+        "morning_other": "The artist played {{number}} times in the morning",
+        "afternoon_one": "The artist played once in the afternoon",
+        "afternoon_other": "The artist played {{number}} times in the afternoon",
+        "evening_one": "The artist played once in the evening",
+        "evening_other": "The artist played {{number}} times in the evening",
+        "night_one": "The artist played once at night",
+        "night_other": "The artist played {{number}} times at night"
+      },
+      "playedLastDay_one": "Played once, on {{when}}",
+      "playedLastDay_other": "Played {{number}} times, last on {{when}}",
+      "playedLastMonth_one": "Played once, in {{when}}",
+      "playedLastMonth_other": "Played {{number}} times, last in {{when}}",
+      "artistPlayed_one": "Never played, the artist once",
+      "artistPlayed_other": "Never played, the artist {{number}} times",
+      "guestPlayed_one": "Never played, the guest on it once",
+      "guestPlayed_other": "Never played, the guest on it {{number}} times",
+      "genrePlayed_one": "Never played, the genre once",
+      "genrePlayed_other": "Never played, the genre {{number}} times",
+      "besideNever": "Never played, {{sessions}}",
+      "beside_one": "Played once, {{sessions}}",
+      "beside_other": "Played {{number}} times, {{sessions}}",
+      "sessions_one": "{{number}} session with {{artist}}",
+      "sessions_other": "{{number}} sessions with {{artist}}"
+    },
+    "state": {
+      "waiting": "Starr is putting the first one together. It appears here and in your music app by itself.",
+      "waitingAll": "Starr is putting the first ones together. They appear here and in your music app by themselves.",
+      "ready": "The mix is ready and on its way to your music app.",
+      "readyDelayed": "Your music server can't be reached or doesn't accept changes right now. The new mix is ready and comes as soon as it works again.",
+      "newerDelayed": "Your music server can't be reached or doesn't accept changes right now. New mixes are ready and come as soon as it works again. Until then you see the previous ones here.",
+      "delayed": "Your music server can't be reached or doesn't accept changes right now. Starr keeps trying.",
+      "letGo": "You changed the playlist. It's yours now, and Starr leaves it alone.",
+      "deleted": "You deleted the playlist, so Starr doesn't make this mix any more.",
+      "again": "Make a new one",
+      "againLabel": "{{title}}: make a new one",
+      "removing": "The playlist will be gone from your music app soon.",
+      "removingAll": "Starr is removing its playlists from your music app.",
+      "off": "This mix is turned off."
+    },
+    "shortage": {
+      "heardTitle": "Not enough listening yet",
+      "heard": "For a mix, Starr needs {{playsNeeded}} plays by {{artistsNeeded}} artists of music you have here. So far there are {{plays}} plays and {{artists}} artists.",
+      "tracks": "Only {{found}} tracks fit so far; a mix needs {{needed}}. Starr keeps looking.",
+      "corners": "Starr doesn't see a corner of your taste with enough tracks yet. It keeps looking.",
+      "tooSmall": "There is no artist yet you've played often enough with enough songs here. It takes at least {{songs}} songs and {{plays}} plays.",
+      "alone": "For the artists you play most here, Starr knows no others yet that you regularly play beside them. It takes at least {{sessions}} sessions together."
+    },
+    "unavailable": {
+      "noMusic": "You don't have music in Starr at the moment, so your mixes rest.",
+      "noServer": "No music server is connected that Starr can keep playlists on, so your mixes rest.",
+      "noAccount": "Starr knows no account of yours on the music server at the moment, so your mixes rest. An admin can link it again."
+    },
+    "off": {
+      "title": "Turn off mixes?",
+      "text": "Starr removes its playlists from your music app. Playlists you changed are yours and stay.",
+      "confirm": "Turn off"
     }
   }
 }

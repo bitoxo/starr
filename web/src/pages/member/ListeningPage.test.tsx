@@ -93,8 +93,16 @@ beforeEach(() => {
   for (const call of [api.POST, api.PUT, api.DELETE]) call.mockReset().mockResolvedValue(ok(null))
 })
 
+/** Under the heading of "For you", as in the app. */
+const renderPage = () =>
+  renderWithProviders(
+    <>
+      <h1>For you</h1>
+      <ListeningPage />
+    </>,
+  )
 const show = async () => {
-  renderWithProviders(<ListeningPage />)
+  renderPage()
   await screen.findByRole('heading', { name: 'Your data' })
 }
 const card = (name: string) =>
@@ -124,7 +132,7 @@ describe('Your listening', () => {
 
   it('is not there without music and without a history', async () => {
     state.music = false
-    renderWithProviders(<ListeningPage />)
+    renderPage()
     await waitFor(() => expect(screen.queryByText('Loading your listening…')).toBeNull())
     expect(screen.queryByRole('heading', { name: 'Your data' })).toBeNull()
   })
@@ -134,7 +142,7 @@ describe('Your listening', () => {
       error: { code: 'unavailable' },
       response: new Response(null, { status: 503 }),
     })
-    renderWithProviders(<ListeningPage />)
+    renderPage()
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy()
   })
 
@@ -155,7 +163,7 @@ describe('Your listening', () => {
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
     state.mixes = { ...NO_MIXES, availability: 'available', on: true, timeZone }
     await show()
-    await screen.findByRole('heading', { name: 'Mixes' })
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/me/mixes'))
     press('Delete everything')
     const ask = await screen.findByRole('alertdialog')
     expect(ask.textContent).toContain('Your mixes end too')
@@ -473,7 +481,7 @@ describe('plays from a music server', () => {
   it('offers the history as a file, and nothing to take along without plays', async () => {
     state.plays = HISTORY
     state.import = anImport({ state: 'running', processed: 10 })
-    const { unmount } = renderWithProviders(<ListeningPage />)
+    const { unmount } = renderPage()
     const link = await screen.findByRole('link', { name: 'Download' })
     expect(link.getAttribute('href')).toBe('/api/v1/me/plays/export')
     expect(link.hasAttribute('download')).toBe(true)
@@ -483,7 +491,7 @@ describe('plays from a music server', () => {
 
     state.plays = PLAYS
     state.import = null
-    renderWithProviders(<ListeningPage />)
+    renderPage()
     await screen.findByText(/Nothing here yet/)
     expect(screen.queryByRole('link', { name: 'Download' })).toBeNull()
   })

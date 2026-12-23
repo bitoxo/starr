@@ -179,7 +179,7 @@ const asked = (path: string) => api.GET.mock.calls.filter(([called]) => called =
 describe('the figures of Your listening', () => {
   it('open with how much, of what and since when, and name the rule', async () => {
     await show()
-    const heading = await screen.findByRole('heading', { level: 1, name: '100 hours of music' })
+    const heading = await screen.findByRole('heading', { level: 2, name: '100 hours of music' })
     const opening = heading.closest('header') as HTMLElement
     expect(opening.textContent).toContain('310 songs by 1 artist, since April 11, 2019.')
     expect(opening.textContent).toContain("That's 4 days without a break.")
@@ -335,7 +335,7 @@ describe('the figures of Your listening', () => {
     }
     state.top = () => ok(NOTHING)
     await show()
-    expect(await screen.findByRole('heading', { level: 1, name: '7 min of music' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 2, name: '7 min of music' })).toBeTruthy()
     await waitFor(() => expect(screen.queryByText('Adding up your listening…')).toBeNull())
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))).toEqual([
       'your-data',
@@ -585,14 +585,14 @@ describe('the figures of Your listening', () => {
   it('ask for nothing without plays, or when none of them counts', async () => {
     state.plays = { ...PLAYS, plays: 0, firstPlayedAt: null, lastPlayedAt: null }
     const view = await show()
-    expect(screen.getByRole('heading', { level: 1, name: 'Your listening' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Your listening' })).toBeTruthy()
     expect(asked('/api/v1/me/plays/summary')).toHaveLength(0)
     view.unmount()
     state.plays = PLAYS
     state.summary = { ...SUMMARY, plays: 0, msHeard: 0, firstPlay: null, years: [] }
     await show()
     await waitFor(() => expect(asked('/api/v1/me/plays/summary')).toHaveLength(1))
-    expect(screen.getByRole('heading', { level: 1, name: 'Your listening' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Your listening' })).toBeTruthy()
   })
 
   it('are gone as soon as everything is deleted', async () => {
@@ -602,7 +602,7 @@ describe('the figures of Your listening', () => {
     const ask = await screen.findByRole('alertdialog')
     state.plays = { ...PLAYS, plays: 0, firstPlayedAt: null, lastPlayedAt: null }
     fireEvent.click(within(ask).getByRole('button', { name: 'Delete everything' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your listening' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Your listening' })).toBeTruthy()
     expect(screen.queryByText('Most played')).toBeNull()
   })
 
@@ -615,13 +615,13 @@ describe('the figures of Your listening', () => {
       const ask = await screen.findByRole('alertdialog')
       state.plays = { ...PLAYS, plays: 0, firstPlayedAt: null, lastPlayedAt: null }
       fireEvent.click(within(ask).getByRole('button', { name: 'Delete everything' }))
-      await screen.findByRole('heading', { level: 1, name: 'Your listening' })
+      await screen.findByRole('heading', { level: 2, name: 'Your listening' })
       state.plays = { ...PLAYS, plays: 1 }
       state.summary = new Promise(() => {})
       await act(() => vi.advanceTimersByTimeAsync(61_000))
       expect(await screen.findByText('Adding up your listening…')).toBeTruthy()
       expect(screen.queryByText(/Blank Page/)).toBeNull()
-      expect(screen.getByRole('heading', { level: 1, name: 'Your listening' })).toBeTruthy()
+      expect(screen.getByRole('heading', { level: 2, name: 'Your listening' })).toBeTruthy()
     } finally {
       vi.useRealTimers()
     }
