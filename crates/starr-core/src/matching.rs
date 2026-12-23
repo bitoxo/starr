@@ -420,47 +420,56 @@ pub(crate) fn leading_artist(credit: &str) -> Option<String> {
     Credit::of(credit, &[]).names.into_iter().next()
 }
 
-/// Whether `written` names that one artist and nobody else, `artist` as
-/// [`SongIdentity::artists`] compares names: "The Band" names "band", "A & B"
-/// names neither.
-#[must_use]
-pub fn names_only(written: &str, artist: &str) -> bool {
-    matches!(artists(written).as_slice(), [one] if one == artist)
-}
-
 /// The single artists of a credit such as "A, B & C feat. D".
 fn artists(credit: &str) -> Vec<String> {
+    credit_sides(credit).into_iter().flatten().collect()
+}
+
+/// The single artists of a credit, each once, as [`SongIdentity::artists`]
+/// compares names. Those before a "feat." and those after it are apart: "A &
+/// B feat. C" is `[[a, b], [c]]`. Whether "A & B" are two artists or one
+/// called that, the credit alone does not tell.
+#[must_use]
+pub fn credit_sides(credit: &str) -> Vec<Vec<String>> {
     let credit = reading(credit);
-    let mut names = Vec::new();
+    let mut sides: Vec<Vec<String>> = vec![Vec::new()];
     let mut name: Vec<&str> = Vec::new();
-    let mut end = |name: &mut Vec<&str>| {
+    let end = |name: &mut Vec<&str>, sides: &mut Vec<Vec<String>>| {
         let words = match name.as_slice() {
             ["the", rest @ ..] if !rest.is_empty() => rest,
             words => words,
         };
         let spelled = spelling(&words.join(" "));
-        if !spelled.is_empty() && !names.contains(&spelled) {
-            names.push(spelled);
+        if !spelled.is_empty()
+            && !sides.iter().flatten().any(|known| *known == spelled)
+            && let Some(side) = sides.last_mut()
+        {
+            side.push(spelled);
         }
         name.clear();
     };
     for word in credit.split(' ') {
-        let between = matches!(
-            word,
-            "&" | "+" | "/" | "•" | "·" | "×" | "x" | "and" | "vs" | "vs."
-        ) || is_feat(word)
-            || word == "ft";
+        let guests = is_feat(word) || word == "ft";
+        let between = guests
+            || matches!(
+                word,
+                "&" | "+" | "/" | "•" | "·" | "×" | "x" | "and" | "vs" | "vs."
+            );
         if between && !name.is_empty() {
-            end(&mut name);
+            end(&mut name, &mut sides);
+            if guests {
+                sides.push(Vec::new());
+            }
         } else if let Some(last) = word.strip_suffix([',', ';']) {
             name.push(last);
-            end(&mut name);
+            end(&mut name, &mut sides);
         } else {
             name.push(word);
         }
     }
-    end(&mut name);
-    names
+    end(&mut name, &mut sides);
+    sides.retain(|side| !side.is_empty());
+    sides
 }
 
 /// "ft" alone is not enough in the middle of a title: "6 ft under".
@@ -841,6 +850,10 @@ mod tests {
             ..heard("Lorem Ipsum Duo", "Page")
         };
         assert_eq!(SongIdentity::of(&listed).artists, ["lorem", "ipsum"]);
+        assert_eq!(
+            credit_sides("Lorem & The Ipsum feat. Dolor, Lorem"),
+            [vec!["lorem", "ipsum"], vec!["dolor"]]
+        );
 
         let long = |duration_ms| {
             SongIdentity::of(&Song {

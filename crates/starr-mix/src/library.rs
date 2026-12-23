@@ -2,8 +2,10 @@
 
 use std::collections::HashMap;
 
-use starr_core::matching::{SongIdentity, names_only};
+use starr_core::matching::SongIdentity;
 use starr_core::plays::{MIN_HEARD_MS, Song};
+
+use crate::artists::Artists;
 
 /// Longer tracks are DJ sets, whole concerts and audio books: one of them
 /// would be half a mix. Symphonic movements and long album tracks stay.
@@ -15,23 +17,12 @@ pub struct Library {
     songs: Vec<OwnedSong>,
     /// Every track's song, as an index into `songs`.
     by_track: HashMap<i64, u32>,
-    /// Each artist's name as written, by number, and how sure it is.
-    names: Vec<(Written, String)>,
+    /// Each artist's name as written, by number.
+    names: Vec<String>,
     /// How many genres the songs have between them.
     genres: usize,
     /// How many albums.
     albums: usize,
-}
-
-/// Where an artist's written name comes from, the best last.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Written {
-    /// As names are compared, not as they are written.
-    Compared,
-    /// One of several the server listed.
-    Listed,
-    /// A track credited to them alone.
-    Alone,
 }
 
 pub(crate) struct OwnedSong {
@@ -68,11 +59,11 @@ impl Library {
         // Each song's first copy.
         let mut by_key: HashMap<String, Vec<(u32, SongIdentity)>> =
             HashMap::with_capacity(tracks.len());
-        let mut numbers: HashMap<String, u32> = HashMap::new();
-        let mut names: Vec<(Written, String)> = Vec::new();
-        let mut albums: HashMap<String, u32> = HashMap::new();
+        let mut artists = Artists::of(tracks.iter().map(|(_, song)| *song));
+        let mut albums: HashMap<(u32, String), u32> = HashMap::new();
         for (track, song) in tracks {
             let identity = SongIdentity::of(song);
+            let credited = artists.credited(song, &identity);
             let fits = song
                 .duration_ms
                 .is_none_or(|ms| (MIN_HEARD_MS..=MAX_TRACK_MS).contains(&ms));
@@ -94,9 +85,9 @@ impl Library {
                     .as_deref()
                     .map(str::trim)
                     .filter(|a| !a.is_empty());
-                let album = album.zip(identity.artists.first()).map(|(album, leading)| {
+                let album = album.zip(credited.first()).map(|(album, leading)| {
                     let next = number(albums.len());
-                    let key = format!("{leading}\n{}", album.to_lowercase());
+                    let key = (*leading, album.to_lowercase());
                     *albums.entry(key).or_insert(next)
                 });
                 songs.push(OwnedSong {
@@ -113,35 +104,16 @@ impl Library {
                 (owned.track, owned.fits) = (track, true);
             }
             // Whoever is credited on any copy counts.
-            for artist in identity.artists {
-                let next = number(numbers.len());
-                // As written where the track names this artist and no other.
-                let written = if names_only(&song.artist, &artist) {
-                    Some((Written::Alone, song.artist.trim()))
-                } else {
-                    let listed = song.artist_names.iter().flatten();
-                    let mut listed = listed.filter(|name| names_only(name, &artist));
-                    listed.next().map(|name| (Written::Listed, name.trim()))
-                };
-                let number = *numbers.entry(artist.clone()).or_insert_with(|| {
-                    names.push((Written::Compared, artist));
-                    next
-                });
-                let known = &mut names[number as usize];
-                if let Some((how, name)) =
-                    written.filter(|(how, name)| *how > known.0 && !name.is_empty())
-                {
-                    *known = (how, name.to_owned());
-                }
-                if !owned.artists.contains(&number) {
-                    owned.artists.push(number);
+            for artist in credited {
+                if !owned.artists.contains(&artist) {
+                    owned.artists.push(artist);
                 }
             }
         }
         Self {
             songs,
             by_track,
-            names,
+            names: artists.into_names(),
             genres: 0,
             albums: albums.len(),
         }
@@ -207,9 +179,7 @@ impl Library {
 
     /// An artist's name as the household's tracks write it.
     pub(crate) fn artist_name(&self, artist: u32) -> &str {
-        self.names
-            .get(artist as usize)
-            .map_or("", |(_, name)| name.as_str())
+        self.names.get(artist as usize).map_or("", String::as_str)
     }
 }
 
@@ -264,5 +234,118 @@ mod tests {
         let library = Library::new((1..).zip(&tracks));
         assert_eq!(named(&library, 2), ["Bänd A", "Bänd B", "Bänd C"]);
         assert_eq!(named(&library, 1), ["Bänd B"]);
+    }
+
+    /// "Lorem & Ipsum" is one artist, also on the tracks that do not list
+    /// them, or list them in one string with a guest.
+    #[test]
+    fn a_duo_the_server_lists_as_one_artist_is_one() {
+        let tracks = [
+            song("Lorem & Ipsum feat. Dolor", "One", &[]),
+            song(
+                "Lorem & Ipsum featuring Dolor",
+                "Two",
+                &["Lorem & Ipsum featuring Dolor"],
+            ),
+            song("Dolor, Lorem & Ipsum", "Three", &["Dolor", "Lorem & Ipsum"]),
+            song("Sit", "Four (feat. Lorem & Ipsum)", &["Sit"]),
+            song("lorem and ipsum", "Five", &[]),
+            // Two on this track, says the server.
+            song("Lorem & Ipsum", "Six", &["Lorem", "Ipsum"]),
+        ];
+        let library = Library::new((1..).zip(&tracks[..5]));
+        assert_eq!(named(&library, 1), ["Lorem & Ipsum", "Dolor"]);
+        assert_eq!(named(&library, 2), ["Lorem & Ipsum", "Dolor"]);
+        assert_eq!(named(&library, 3), ["Dolor", "Lorem & Ipsum"]);
+        assert_eq!(named(&library, 4), ["Sit", "Lorem & Ipsum"]);
+        assert_eq!(named(&library, 5), ["Lorem & Ipsum"]);
+        assert_eq!(library.artist_count(), 3);
+
+        // And with so few tracks as one, on the others too.
+        let library = Library::new((1..).zip(&tracks));
+        assert_eq!(named(&library, 5), ["Lorem", "Ipsum"]);
+    }
+
+    /// Any joiner can be part of a name, and several.
+    #[test]
+    fn a_band_with_joiners_in_its_name_is_one() {
+        for name in [
+            "Lorem and the Ipsums",
+            "Lorem / Ipsum",
+            "Lorem, Ipsum & Dolor",
+            "Lorem, the Ipsum",
+        ] {
+            let tracks = [song(name, "One", &[name]), song(name, "Two", &[])];
+            let library = Library::new((1..).zip(&tracks));
+            assert_eq!(named(&library, 1), [name]);
+            assert_eq!(named(&library, 2), [name]);
+        }
+    }
+
+    /// Not every server tells single artists apart: a song or two in one
+    /// string with a guest are by the artist known on their own, or the duo.
+    #[test]
+    fn a_known_artist_with_a_guest_in_one_string_leads() {
+        let tracks = [
+            song("Lorem & Ipsum", "One", &["Lorem & Ipsum"]),
+            song("Lorem", "Two", &["Lorem"]),
+            song("Ipsum", "Three", &[]),
+            song("Dolor & Sit", "Four", &["Dolor & Sit"]),
+            song("Dolor & Sit & Lorem", "Five", &["Dolor & Sit & Lorem"]),
+        ];
+        let library = Library::new((1..).zip(&tracks));
+        assert_eq!(named(&library, 1), ["Lorem", "Ipsum"]);
+        assert_eq!(named(&library, 5), ["Dolor & Sit", "Lorem"]);
+    }
+
+    /// With tracks enough it is an act of its own, whoever of it also plays
+    /// alone. They are credited too, for the limit per artist.
+    #[test]
+    fn a_duo_with_many_tracks_is_one_beside_its_members() {
+        let title = |n: i64| format!("Song {n}");
+        let duo = "Lorem & The Ipsums";
+        let trio = "Lorem & The Ipsums & Dolor";
+        let mut tracks: Vec<Song> = (0..5).map(|n| song(duo, &title(n), &[duo])).collect();
+        tracks.extend((5..10).map(|n| song(trio, &title(n), &[trio])));
+        tracks.push(song("Lorem", "Alone", &["Lorem"]));
+        tracks.push(song(duo, "One by one", &["Lorem", "The Ipsums"]));
+        let library = Library::new((1..).zip(&tracks));
+        assert_eq!(named(&library, 1), [duo, "Lorem", "The Ipsums"]);
+        assert_eq!(named(&library, 6), [trio, duo, "Lorem", "The Ipsums"]);
+        assert_eq!(named(&library, 12), ["Lorem", "The Ipsums"]);
+        // One track fewer is not enough.
+        let library = Library::new((1..).zip(tracks[1..5].iter().chain(&tracks[10..])));
+        assert_eq!(named(&library, 1), ["Lorem", "The Ipsums"]);
+    }
+
+    /// Who comes second leads nothing, so one track is enough.
+    #[test]
+    fn a_duo_whose_second_is_known_alone_is_one() {
+        let tracks = [
+            song("Lorem & Ipsum", "One", &["Lorem & Ipsum"]),
+            song("Ipsum", "Two", &["Ipsum"]),
+            // Nobody, whatever is listed.
+            song("Various Artists", "Three", &["Lorem & Ipsum"]),
+        ];
+        let library = Library::new((1..).zip(&tracks));
+        assert_eq!(named(&library, 1), ["Lorem & Ipsum", "Ipsum"]);
+        assert_eq!(named(&library, 3), [] as [&str; 0]);
+    }
+
+    /// An album belongs to the whole duo, not to its first half.
+    #[test]
+    fn albums_of_the_same_name_stay_apart() {
+        let on = |artist: &str, title: &str| Song {
+            album: Some("Best".into()),
+            ..song(artist, title, &[artist])
+        };
+        let duo = ["One", "Two", "Three", "Four", "Five"].map(|title| on("Lorem & Ipsum", title));
+        let solo = [on("Lorem", "Six")];
+        let tracks = duo.iter().chain(&solo);
+        let library = Library::new((1..).zip(tracks));
+        let album = |track| library.song(library.song_of(track).unwrap()).album;
+        assert_eq!(library.album_count(), 2);
+        assert_eq!(album(1), album(5));
+        assert_ne!(album(1), album(6));
     }
 }

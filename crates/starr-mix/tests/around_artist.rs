@@ -260,3 +260,26 @@ fn too_little_heard_gives_no_mix() {
         "{outcome:?}"
     );
 }
+
+/// A duo is one artist by its whole name. An edition stored under half of it
+/// is of nobody known: the duo has its turn as if never shown.
+#[test]
+fn a_duo_is_named_in_full() {
+    let mut world = library();
+    for (track, song) in &mut world.tracks {
+        song.artist = format!("Bänd {0} & Sön {0}", artist_of(*track));
+        song.artist_names = vec![Some(song.artist.clone())];
+    }
+    let mix = mix_at(&world, &[], at(NOW));
+    let title = mix.about.title(Language::English);
+    assert!(title.contains(" & Sön "), "{title}");
+
+    let half = title.trim_start_matches("Around ").split(" & ").next();
+    let mut earlier = edition(&mix, at(NOW) - 7 * DAY);
+    let About::AroundArtist { artist, .. } = &mut earlier.about else {
+        panic!("{:?}", earlier.about);
+    };
+    artist.0 = half.unwrap().to_lowercase();
+    let next = mix_at(&world, &[earlier], at(NOW));
+    assert_eq!(next.about.title(Language::English), title);
+}
