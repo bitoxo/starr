@@ -12,6 +12,7 @@
 //! track.
 
 mod around;
+mod artists;
 mod candidates;
 mod corners;
 mod history;
@@ -31,4 +32,4 @@ pub use recipe::{Family, MAX_TRACKS, MIN_TRACKS, Slot};
 pub use title::{About, Name, Names, Period, Reason};
 
 /// Raised with every change that gives another mix for the same input.
-pub const ENGINE_VERSION: u32 = 1;
+pub const ENGINE_VERSION: u32 = 2;
