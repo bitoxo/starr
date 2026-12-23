@@ -50,12 +50,14 @@ describe('a mix', () => {
   it('says why it exists, how long it is and when it is renewed', async () => {
     open()
     expect(await screen.findByRole('heading', { level: 1, name: 'Around Nova' })).toBeTruthy()
-    expect(screen.getByText(/You've played Nova 186 times/).textContent).toContain(
-      'About every fifth track is by Nova.',
+    expect(screen.getByText(/You've played Nova 186 times/).textContent).toBe(
+      "You've played Nova 186 times. Added to that are 12 artists you played in the same sessions. About every fifth track is by Nova.",
     )
     const facts = await screen.findByText(/20 tracks, 1 h/)
-    expect(facts.textContent).toContain('In your music app under Playlists since today.')
-    expect(facts.textContent).toContain("Next Monday it's someone else's turn.")
+    expect(facts.textContent).toContain(
+      "Put together today. You'll find it in your music app under Playlists.",
+    )
+    expect(facts.textContent).toContain('The next one comes next Monday.')
     expect(screen.getByRole('link', { name: 'All mixes' }).getAttribute('href')).toBe('/for-you')
   })
 
@@ -102,7 +104,7 @@ describe('a mix', () => {
     open()
     expect(await screen.findByText('Song 1')).toBeTruthy()
     expect(screen.getByText(/The new mix is ready/)).toBeTruthy()
-    expect(screen.queryByText(/In your music app under Playlists/)).toBeNull()
+    expect(screen.queryByText(/in your music app under Playlists/)).toBeNull()
   })
 
   it('turns its kind off, and then says so without any tracks', async () => {
@@ -158,7 +160,7 @@ describe('a mix that is not simply in the app', () => {
     state = mixesOn([nova()], { availability: 'noAccount' })
     open()
     expect(await screen.findByText(/so your mixes rest/)).toBeTruthy()
-    expect(screen.queryByText(/Next Monday/)).toBeNull()
+    expect(screen.queryByText(/next Monday/)).toBeNull()
   })
 
   it('has only its name when Starr no longer has what is in the playlist', async () => {

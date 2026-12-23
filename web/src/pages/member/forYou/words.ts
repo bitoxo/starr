@@ -89,7 +89,7 @@ export function useMixWords() {
     }
   }
 
-  /** Since when it is in the app, and what comes after it. Nothing of one that isn't there. */
+  /** When it was put together, that it is in the app, and what comes after it. Nothing of one that isn't there. */
   const when = (mix: MyMix, available: boolean): string[] => {
     if (mix.state !== 'inApp' || !mix.builtAt) return []
     const days = daysAgo(mix.builtAt)

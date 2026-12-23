@@ -1395,8 +1395,8 @@
       },
       "yourMix": "Artists you often play in the same sessions, with {{plays}}. Added to that: some you haven't heard in a while, and a little that's new.",
       "onRepeat": "What you haven't let go of since {{since}}, picked from your latest {{number}} plays.",
-      "aroundArtist_one": "You've played {{artist}} {{plays}} times, mostly together with one other artist. About every fifth track is by {{artist}}.",
-      "aroundArtist_other": "You've played {{artist}} {{plays}} times, mostly together with these {{number}} artists. About every fifth track is by {{artist}}.",
+      "aroundArtist_one": "You've played {{artist}} {{plays}} times. Added to that is an artist you played in the same sessions. About every fifth track is by {{artist}}.",
+      "aroundArtist_other": "You've played {{artist}} {{plays}} times. Added to that are {{number}} artists you played in the same sessions. About every fifth track is by {{artist}}.",
       "neverHeard": "Picked from {{number}} songs still waiting for you here: by artists you like and others close to them.",
       "backThenMonth": "What you listened to in {{when}}, picked from {{plays}}.",
       "backThenYear": "What you listened to in {{when}}, picked from {{plays}}."
@@ -1406,17 +1406,17 @@
       "tracks_other": "{{number}} tracks",
       "withLength": "{{tracks}}, {{length}}",
       "since": {
-        "today": "In your music app under Playlists since today.",
-        "yesterday": "In your music app under Playlists since yesterday.",
-        "weekday": "In your music app under Playlists since {{when}}.",
-        "date": "In your music app under Playlists since {{when}}."
+        "today": "Put together today. You'll find it in your music app under Playlists.",
+        "yesterday": "Put together yesterday. You'll find it in your music app under Playlists.",
+        "weekday": "Put together on {{when}}. You'll find it in your music app under Playlists.",
+        "date": "Put together on {{when}}. You'll find it in your music app under Playlists."
       }
     },
     "next": {
       "yourDay": "Until {{time}}, then the next one comes.",
       "yourMixes": "A new one comes every morning.",
       "onRepeat": "The next one comes next Monday.",
-      "aroundArtist": "Next Monday it's someone else's turn.",
+      "aroundArtist": "The next one comes next Monday.",
       "neverHeard": "A new selection comes next Monday.",
       "backThen": "The next one comes next Monday."
     },
