@@ -210,7 +210,8 @@ const PROGRESS: StateKey[] = [
   'importing',
   'arriving',
 ]
-const ENDED: StateKey[] = ['declined', 'revoked', 'withdrawn', 'removed']
+/** Ended units, in the order of the server's state of a request. */
+const ENDED: StateKey[] = ['revoked', 'withdrawn', 'declined', 'removed']
 const READY: StateKey[] = ['available', 'partlyAvailable']
 
 function first(views: StateView[], order: StateKey[]): StateView | undefined {

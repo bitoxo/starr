@@ -190,14 +190,21 @@ export function useMixWords() {
         })
       : null
 
-  /** Where a mix stands that is not simply in the app. */
-  const state = (mix: MyMix): string | null => {
+  /**
+   * Where a mix stands that is not simply in the app. `told`: the page says already that the music
+   * server cannot be reached.
+   */
+  const state = (mix: MyMix, told = false): string | null => {
+    const delayed = mix.delayed && !told
     switch (mix.state) {
       case 'inApp':
         return null
       case 'waiting':
-        if (isThere(mix)) return t(mix.delayed ? 'forYou.state.readyDelayed' : 'forYou.state.ready')
-        if (mix.delayed) return t('forYou.state.delayed')
+        if (isThere(mix)) {
+          if (delayed) return t('forYou.state.readyDelayed')
+          return t(mix.delayed ? 'forYou.state.readyHeld' : 'forYou.state.ready')
+        }
+        if (delayed) return t('forYou.state.delayed')
         return t(
           mix.family === 'yourMixes' && !mix.slot
             ? 'forYou.state.waitingAll'
@@ -206,7 +213,7 @@ export function useMixWords() {
       case 'tooLittle':
         return heard(mix) ?? shortage(mix)
       case 'removing':
-        return mix.delayed
+        return delayed
           ? `${t('forYou.state.removing')} ${t('forYou.state.delayed')}`
           : t('forYou.state.removing')
       default:

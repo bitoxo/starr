@@ -109,6 +109,17 @@ describe('several units aggregate to one state', () => {
     expect(stateLabel(albums!)).toBe('2 of 3 albums')
   })
 
+  it('withdrawn wins over declined, revoked over both', () => {
+    const withdrawn = journey([{ step: 'cancelled', status: 'ended' }])
+    const revoked = journey([{ step: 'revoked', status: 'failed' }])
+    expect(unitsState([unit(declined, 1), unit(withdrawn, 2)])?.key).toBe('withdrawn')
+    expect(unitsState([unit(declined, 1), unit(declined, 2)])?.key).toBe('declined')
+    const removed = journey([{ step: 'removed', status: 'ended' }])
+    const three = [unit(removed, 1), unit(declined, 2), unit(withdrawn, 3)]
+    expect(unitsState(three)?.key).toBe('withdrawn')
+    expect(unitsState([unit(withdrawn, 1), unit(revoked, 2)])?.key).toBe('revoked')
+  })
+
   it('nothing is null', () => {
     expect(unitsState([])).toBeNull()
   })

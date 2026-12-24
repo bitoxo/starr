@@ -409,8 +409,9 @@ pub const fn item_state(decision: Decision, acquisition: Option<AcquisitionState
 
 /// The state of a request from the states of its items. Ended items
 /// (withdrawn, cancelled, rejected, revoked, removed) count only when all
-/// items ended; then the most telling ending wins: revoked, rejected,
-/// removed, cancelled. Of the rest: available when all are; failed as soon
+/// items ended; then the most telling ending wins: revoked, cancelled,
+/// rejected, removed (what the member ended themselves does not read as a
+/// rejection). Of the rest: available when all are; failed as soon
 /// as one failed (it needs an admin, and the admin filter for failed
 /// requests must find it); partially available as soon as anything is
 /// watchable; then waiting approvals and the least advanced progress.
@@ -420,6 +421,7 @@ pub fn request_state(items: &[RequestState]) -> RequestState {
     if live.is_empty() {
         return [
             RequestState::Revoked,
+            RequestState::Cancelled,
             RequestState::Rejected,
             RequestState::Removed,
         ]
@@ -1189,12 +1191,17 @@ mod tests {
     fn request_state_aggregates_items() {
         assert_eq!(request_state(&[]), S::Cancelled);
         assert_eq!(request_state(&[S::Cancelled, S::Cancelled]), S::Cancelled);
-        assert_eq!(request_state(&[S::Cancelled, S::Rejected]), S::Rejected);
-        // Endings: revoked over rejected over removed over cancelled.
+        assert_eq!(request_state(&[S::Rejected, S::Rejected]), S::Rejected);
+        // Endings: revoked over cancelled over rejected over removed.
+        assert_eq!(request_state(&[S::Rejected, S::Cancelled]), S::Cancelled);
         assert_eq!(request_state(&[S::Rejected, S::Revoked]), S::Revoked);
         assert_eq!(request_state(&[S::Cancelled, S::Revoked]), S::Revoked);
         assert_eq!(request_state(&[S::Removed, S::Rejected]), S::Rejected);
-        assert_eq!(request_state(&[S::Cancelled, S::Removed]), S::Removed);
+        assert_eq!(request_state(&[S::Removed, S::Cancelled]), S::Cancelled);
+        assert_eq!(
+            request_state(&[S::Removed, S::Rejected, S::Cancelled]),
+            S::Cancelled
+        );
         // An ended season does not hide a live one.
         assert_eq!(request_state(&[S::Revoked, S::InProgress]), S::InProgress);
         assert_eq!(request_state(&[S::Removed, S::Available]), S::Available);

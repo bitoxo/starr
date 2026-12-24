@@ -839,7 +839,7 @@ describe('DetailView: music', () => {
     host(`/?title=label-${PARLOPHONE}`)
     const dialog = await screen.findByRole('dialog', { name: 'Parlophone' })
     const toggle = await within(dialog).findByRole('switch', {
-      name: 'Follow new albums on this label',
+      name: 'Follow new releases on this label',
     })
     await waitFor(() => expect((toggle as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(toggle)

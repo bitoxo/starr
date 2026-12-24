@@ -63,8 +63,8 @@ describe('notification preferences', () => {
       ),
     )
     renderWithProviders(<NotificationPreferences />)
-    expect(await screen.findByText('More new albums than your weekly limit')).toBeTruthy()
-    expect(screen.getByText(/A followed label has more new albums/)).toBeTruthy()
+    expect(await screen.findByText('More new releases than your weekly limit')).toBeTruthy()
+    expect(screen.getByText(/A followed label has more new releases/)).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/scene|performer|studio/i)
   })
 
