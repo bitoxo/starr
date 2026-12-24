@@ -1515,6 +1515,55 @@ export interface paths {
     patch: operations['set_mix_time_zone']
     trace?: never
   }
+  '/api/v1/me/mixes/statements': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * What the member said about artists in their mixes and did not take back,
+     *     the latest first.
+     */
+    get: operations['list_mix_statements']
+    put?: never
+    /**
+     * Say something about an artist of a track in one of the member's mixes.
+     *     The history, the insights and the follows stay as they are.
+     * @description `notThisArtist` takes the artist's tracks from the current mixes at once,
+     *     in the background and without filling up; a mix with hardly anything left,
+     *     or around that artist, is made anew. `phase` counts from the next edition;
+     *     said again, it lasted until now.
+     */
+    post: operations['state_about_artist']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/mixes/statements/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Take a statement back. A mix that lost tracks to it, or was made anew,
+     *     is as it was before, in the background, unless its next edition has come
+     *     since. All else counts from the next edition.
+     */
+    delete: operations['take_back_mix_statement']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me/mixes/{family}': {
     parameters: {
       query?: never
@@ -5264,6 +5313,15 @@ export interface components {
           /** Format: int32 */
           plays: number
         }
+    /** @description An artist credited on a track of a mix. */
+    MixArtist: {
+      /**
+       * @description Stands for the artist, on every track and in every mix. Not an ID of
+       *     any catalog.
+       */
+      id: string
+      name: string
+    }
     /**
      * @description Whether Starr can keep mixes for the member.
      * @enum {string}
@@ -5381,6 +5439,11 @@ export interface components {
      * @enum {string}
      */
     MixState: 'off' | 'waiting' | 'inApp' | 'tooLittle' | 'letGo' | 'deleted' | 'removing'
+    /**
+     * @description What a member says about an artist.
+     * @enum {string}
+     */
+    MixStatementKind: 'notThisArtist' | 'phase'
     MixTimeZone: {
       /** @description IANA name of the browser's time zone, e.g. `Europe/Vienna`. */
       timeZone: string
@@ -5569,11 +5632,28 @@ export interface components {
        */
       tracks?: number | null
     }
+    /** @description Something the member said. */
+    MyMixStatement: {
+      artist: components['schemas']['MixArtist']
+      /** Format: int64 */
+      id: number
+      kind: components['schemas']['MixStatementKind']
+      /** Format: date-time */
+      statedAt: string
+    }
     /** @description A track of a mix. */
     MyMixTrack: {
+      /** @description The credit as the track has it. */
       artist: string
+      /**
+       * @description Everyone it credits, for `POST /api/v1/me/mixes/statements`; none if
+       *     it names nobody ("Various Artists") or the library lost it.
+       */
+      artists: components['schemas']['MixArtist'][]
       /** Format: int32 */
       durationMs?: number | null
+      /** Format: int64 */
+      id: number
       /** @description False once the library no longer has it. */
       inLibrary: boolean
       reason?: components['schemas']['MixReason'] | null
@@ -7428,6 +7508,19 @@ export interface components {
       /** Format: int64 */
       serviceId: number
       serviceName: string
+    }
+    StateAboutArtist: {
+      /**
+       * @description `id` of one of the track's `artists`; needed only if there are
+       *     several.
+       */
+      artist?: string | null
+      kind: components['schemas']['MixStatementKind']
+      /**
+       * Format: int64
+       * @description `id` of a track in one of the member's mixes.
+       */
+      track: number
     }
     StatusResponse: {
       app: string
@@ -12507,6 +12600,159 @@ export interface operations {
       }
       /** @description `validation.time_zone` */
       422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  list_mix_statements: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyMixStatement'][]
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  state_about_artist: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StateAboutArtist']
+      }
+    }
+    responses: {
+      /** @description Said before */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyMixStatement']
+        }
+      }
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyMixStatement']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `mixes.track_not_found`: no mix of the member has this track */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `mixes.artist_unclear`: `artist` is missing though the track has several, is none of them, or the track names nobody */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  take_back_mix_statement: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The statement's `id` */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Taken back */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `mixes.statement_not_found` */
+      404: {
         headers: {
           [name: string]: unknown
         }

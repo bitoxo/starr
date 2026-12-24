@@ -34,7 +34,7 @@ enum Written {
 
 /// An artist's name as names are compared, in the parts a credit is split
 /// into: more than one for "A & B".
-type Parts = Vec<String>;
+pub(crate) type Parts = Vec<String>;
 
 /// The artists of a library, by number.
 pub(crate) struct Artists {
@@ -42,6 +42,8 @@ pub(crate) struct Artists {
     known: HashMap<Parts, (Written, String)>,
     numbers: HashMap<Parts, u32>,
     names: Vec<String>,
+    /// What each is told apart by.
+    keys: Vec<Parts>,
 }
 
 impl Artists {
@@ -85,6 +87,7 @@ impl Artists {
             known,
             numbers: HashMap::new(),
             names: Vec::new(),
+            keys: Vec::new(),
         }
     }
 
@@ -123,6 +126,7 @@ impl Artists {
             let written = self.known.get(artist).map(|(_, name)| name.clone());
             self.names.push(written.unwrap_or_else(|| artist.concat()));
             self.numbers.insert(artist.to_vec(), number);
+            self.keys.push(artist.to_vec());
             number
         };
         if !credited.contains(&number) {
@@ -138,9 +142,10 @@ impl Artists {
         }
     }
 
-    /// Each artist's name by number, as the tracks write it.
-    pub(crate) fn into_names(self) -> Vec<String> {
-        self.names
+    /// Each artist's name by number, as the tracks write it, and what they
+    /// are told apart by.
+    pub(crate) fn into_names(self) -> (Vec<String>, Vec<Parts>) {
+        (self.names, self.keys)
     }
 }
 

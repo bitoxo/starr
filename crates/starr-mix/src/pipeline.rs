@@ -151,13 +151,42 @@ pub fn build(
     now: i64,
     seed: u64,
 ) -> Outcome {
+    make(history, family, editions, now, seed, false)
+}
+
+/// [`build`], though the current edition is not due yet: the member said
+/// something that leaves too little of it ([`crate::left_of`]). Its other
+/// rules hold: "Your mixes" keep their corner, and the time or the artist a
+/// mix was about does not come again.
+#[must_use]
+pub fn build_anew(
+    history: &History<'_>,
+    family: Family,
+    editions: Editions<'_>,
+    now: i64,
+    seed: u64,
+) -> Outcome {
+    make(history, family, editions, now, seed, true)
+}
+
+fn make(
+    history: &History<'_>,
+    family: Family,
+    editions: Editions<'_>,
+    now: i64,
+    seed: u64,
+    anew: bool,
+) -> Outcome {
     let library = history.library;
     if let Some(too_little) = too_little_heard(history, now) {
         return Outcome::Withdraw(too_little);
     }
     let recipe = family.recipe();
     let current = editions.current;
-    if current.is_some_and(|current| !recipe.renewal.is_due(history.zone, current.built_at, now)) {
+    if !anew
+        && current
+            .is_some_and(|current| !recipe.renewal.is_due(history.zone, current.built_at, now))
+    {
         return Outcome::Leave(Kept::Current);
     }
 

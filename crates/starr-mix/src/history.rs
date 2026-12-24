@@ -9,6 +9,7 @@ use starr_core::plays::MIN_HEARD_MS;
 
 use crate::corners::Taste;
 use crate::library::Library;
+use crate::statements::Phase;
 
 /// With fewer plays of tracks the household has, a mix would be guesswork ...
 pub const MIN_PLAYS: usize = 200;
@@ -73,6 +74,11 @@ pub struct History<'a> {
     /// When each song was first played at all, hardly heard ones (skipped)
     /// included, Unix seconds; `i64::MAX` if never.
     first_touched: Vec<i64>,
+    /// Songs with plays that no longer count, since the member said that
+    /// their artist was a phase.
+    set_aside: Vec<bool>,
+    /// Of those, the ones without a play that counts.
+    forgotten: Vec<bool>,
     /// What the plays up to a time say about the member's taste, once it was
     /// asked for.
     pub(crate) taste: OnceCell<(i64, Taste)>,
@@ -108,6 +114,28 @@ impl<'a> History<'a> {
         zone: &'a TimeZone,
         plays: impl IntoIterator<Item = Play>,
     ) -> Self {
+        Self::with_phases(library, zone, plays, &[])
+    }
+
+    /// [`Self::new`], but what was played of some artists up to a time
+    /// does not count. The songs remain known to the member: none of them is
+    /// one they never heard.
+    pub fn with_phases(
+        library: &'a Library,
+        zone: &'a TimeZone,
+        plays: impl IntoIterator<Item = Play>,
+        phases: &[Phase],
+    ) -> Self {
+        // Until when the plays of each song do not count.
+        let mut from_phase: Vec<Option<i64>> = vec![None; library.song_count()];
+        for phase in phases {
+            for (until, is_theirs) in from_phase.iter_mut().zip(library.by(&phase.artist)) {
+                if is_theirs {
+                    *until = (*until).max(Some(phase.until));
+                }
+            }
+        }
+        let mut set_aside = vec![false; library.song_count()];
         let mut first_touched = vec![i64::MAX; library.song_count()];
         let mut counted: Vec<(i64, u32)> = plays
             .into_iter()
@@ -116,9 +144,20 @@ impl<'a> History<'a> {
                 let first = &mut first_touched[song as usize];
                 *first = (*first).min(play.at);
                 let heard = play.streamed_ms.is_none_or(|ms| ms >= MIN_HEARD_MS);
-                heard.then_some((play.at, song))
+                if !heard || library.song(song).unwanted {
+                    return None;
+                }
+                if Some(play.at) <= from_phase[song as usize] {
+                    set_aside[song as usize] = true;
+                    return None;
+                }
+                Some((play.at, song))
             })
             .collect();
+        let mut forgotten = set_aside.clone();
+        for (_, song) in &counted {
+            forgotten[*song as usize] = false;
+        }
         counted.sort_unstable();
         // One play that two sources describe differently.
         counted.dedup();
@@ -147,6 +186,8 @@ impl<'a> History<'a> {
             zone,
             plays,
             first_touched,
+            set_aside,
+            forgotten,
             taste: OnceCell::new(),
         }
     }
@@ -162,6 +203,17 @@ impl<'a> History<'a> {
         self.first_touched
             .get(song as usize)
             .is_some_and(|first| *first <= now)
+    }
+
+    /// Whether some of the song's plays do not count, as those of a phase.
+    pub(crate) fn has_set_aside(&self, song: u32) -> bool {
+        self.set_aside[song as usize]
+    }
+
+    /// Whether the member played the song in a phase and not since: nothing
+    /// counts for it, but it is none they never played.
+    pub(crate) fn forgot(&self, song: u32) -> bool {
+        self.forgotten[song as usize]
     }
 
     /// The member's clock at a time.

@@ -67,10 +67,10 @@ pub(crate) fn offer(history: &History<'_>, now: i64) -> Vec<Offer> {
     let mut genre_weight = vec![0.0_f64; library.genre_count()];
     for (index, song) in library.songs() {
         let own = taste.songs[index as usize];
-        if own.plays == 0 {
-            continue;
-        }
-        if let Some(album) = song.album {
+        // An album from a phase is not new either.
+        if let Some(album) = song.album
+            && (own.plays > 0 || history.has_set_aside(index))
+        {
             heard_albums[album as usize] = true;
         }
         for genre in &song.genres {

@@ -18,6 +18,7 @@
 #    folder, a waiting import of the member's past plays from the Navidrome,
 #    two tracks of the Navidrome, one matched to the play,
 #    the member's mixes turned on, one of them built and its playlist noted,
+#    then shortened because of an artist they want in none,
 #    a request to Spotify with its reminder (a notification kind and an email
 #    choice releases before 0.13.0 do not know),
 #    adult scene requests (one waiting, one approved with its
@@ -465,11 +466,24 @@ cur.execute(
     " about, tracks) VALUES (?, ?, ?, 1, 1, '{\"on_repeat\":{\"since\":0,\"plays\":9}}', '[]')",
     (cur.lastrowid, navidrome, at),
 )
+whole = cur.lastrowid
+# An artist they want in no mix took a track from it; not written yet.
+cur.execute(
+    "INSERT INTO mix_statement (member_id, kind, artist, artist_name, stated_at)"
+    " VALUES (?, 'not_artist', '[\"artist a\"]', 'Artist A', ?)",
+    (member_id, at),
+)
+cur.execute(
+    "INSERT INTO mix_edition (mix_id, service_instance_id, built_at, seed, engine_version,"
+    " about, tracks, replaces, shortened) SELECT mix_id, service_instance_id, built_at, seed,"
+    " engine_version, about, tracks, id, 1 FROM mix_edition WHERE id = ?",
+    (whole,),
+)
 cur.execute(
     "INSERT INTO mix_target (member_id, family, service_instance_id, owner_id, edition_id,"
     " playlist_id, written_edition_id, written_name, written, check_after)"
     " VALUES (?, 'on_repeat', ?, 'account-a', ?, 'playlist-a', ?, 'On repeat', '[1]', ?)",
-    (member_id, navidrome, cur.lastrowid, cur.lastrowid, at),
+    (member_id, navidrome, cur.lastrowid, whole, at),
 )
 # The member waits for Spotify and was reminded: a notification kind and an
 # email choice releases before 0.13.0 do not know, beside ones every release

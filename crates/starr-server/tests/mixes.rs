@@ -652,14 +652,21 @@ async fn each_track_of_a_mix_says_why_it_is_there() {
     w.store("around_artist", AROUND).await;
     let res = w.send(&w.mia, tracks_of("aroundArtist")).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    // An edition of an earlier release: the artists are worked out.
+    let [b, c] = [0, 2].map(|n| res.body["tracks"][n]["artists"][0].clone());
+    assert_eq!(
+        (&b["name"], &c["name"]),
+        (&json!("Artist B"), &json!("Artist C"))
+    );
+    assert_ne!(b["id"], c["id"]);
     assert_eq!(
         res.body["tracks"],
         json!([
-            { "title": "Song 2", "artist": "Artist B", "durationMs": 200_000, "inLibrary": true,
+            { "id": 2, "title": "Song 2", "artist": "Artist B", "artists": [&b], "durationMs": 200_000, "inLibrary": true,
               "reason": { "kind": "beside", "sessions": 31, "plays": 0 } },
-            { "title": "Song 1", "artist": "Artist A", "durationMs": 180_000, "inLibrary": false,
+            { "id": 1, "title": "Song 1", "artist": "Artist A", "artists": [], "durationMs": 180_000, "inLibrary": false,
               "reason": { "kind": "playedLast", "plays": 23, "last": "2025-11-01T12:00:00Z" } },
-            { "title": "Song 3", "artist": "Artist C", "durationMs": null, "inLibrary": true,
+            { "id": 3, "title": "Song 3", "artist": "Artist C", "artists": [&c], "durationMs": null, "inLibrary": true,
               "reason": null },
         ])
     );
@@ -918,4 +925,156 @@ async fn once_account_writes_were_live_their_pause_is_the_only_one() {
         let expected = [(&json!("accounts"), &json!(1))];
         assert_eq!(shown, expected[..usize::from(paused)]);
     }
+}
+
+const STATEMENTS: &str = "/api/v1/me/mixes/statements";
+
+/// A mix of three tracks, by a duo with a guest, by the guest, by nobody.
+const BY_SEVERAL: Built<'static> = Built::Edition(NewEdition {
+    seed: 1,
+    engine_version: 2,
+    about: r#"{"on_repeat":{"since":0,"plays":9}}"#,
+    tracks: r#"[
+        {"track":1,"reason":{"artist_played":{"plays":2}},"artists":[
+            {"key":["lorem","ipsum"],"name":"Lorem & Ipsum"},{"key":["dolor"],"name":"Dolor"}]},
+        {"track":2,"reason":{"artist_played":{"plays":2}},"artists":[
+            {"key":["dolor"],"name":"Dolor"}]},
+        {"track":3,"reason":{"artist_played":{"plays":2}},"artists":[]}]"#,
+    keep_earlier: false,
+});
+
+impl World {
+    async fn say(&self, body: Value) -> TestResponse {
+        self.send(&self.mia, post(STATEMENTS, body)).await
+    }
+
+    async fn said(&self, who: &Member) -> Vec<Value> {
+        let res = self.send(who, get(STATEMENTS)).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.body.as_array().unwrap().clone()
+    }
+}
+
+#[tokio::test]
+async fn a_statement_names_an_artist_of_a_track_and_can_be_taken_back() {
+    let w = world().await;
+    w.with_tracks().await;
+    w.turn_on(VIENNA).await;
+    w.store("on_repeat", BY_SEVERAL).await;
+    sqlx::query("DELETE FROM job")
+        .execute(w.app.state.db.pool())
+        .await
+        .unwrap();
+    let tracks = w.send(&w.mia, tracks_of("onRepeat")).await.body["tracks"].clone();
+    let names = |n: usize| {
+        let artists = tracks[n]["artists"].as_array().unwrap().iter();
+        artists.map(|a| a["name"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(names(0), ["Lorem & Ipsum", "Dolor"]);
+    assert_eq!(names(2), [] as [&str; 0]);
+    let (duo, dolor) = (&tracks[0]["artists"][0], &tracks[0]["artists"][1]);
+    assert_eq!(&tracks[1]["artists"][0], dolor);
+
+    // A phase is no reason to look at the mixes now.
+    let phase = json!({ "kind": "phase", "track": 1, "artist": duo["id"] });
+    let res = w.say(phase.clone()).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    assert_eq!(
+        (&res.body["kind"], &res.body["artist"]),
+        (&json!("phase"), duo)
+    );
+    assert_eq!(res.body["statedAt"], "2026-11-01T12:00:00Z");
+    assert_eq!(w.queued("mixes.build").await, 0);
+    assert_eq!(w.say(phase).await.status, StatusCode::OK);
+
+    // The only artist need not be named.
+    let not = w.say(json!({ "kind": "notThisArtist", "track": 2 })).await;
+    assert_eq!(not.status, StatusCode::CREATED, "{}", not.raw);
+    assert_eq!(&not.body["artist"], dolor);
+    assert_eq!(w.queued("mixes.build").await, 1);
+    assert_eq!(w.said(&w.mia).await, [not.body.clone(), res.body]);
+
+    let back = |id: &Value| delete(&format!("{STATEMENTS}/{id}"));
+    let taken = w.send(&w.mia, back(&not.body["id"])).await;
+    assert_eq!(taken.status, StatusCode::NO_CONTENT);
+    assert_eq!(w.said(&w.mia).await.len(), 1);
+    let gone = w.send(&w.mia, back(&not.body["id"])).await;
+    assert_eq!(
+        (gone.status, gone.code()),
+        (StatusCode::NOT_FOUND, "mixes.statement_not_found")
+    );
+    // Nothing of it is in the log.
+    assert_eq!(w.audited().await, ["mixes.on"]);
+}
+
+#[tokio::test]
+async fn a_statement_needs_a_track_of_a_mix_and_one_artist_of_it() {
+    let w = world().await;
+    w.with_tracks().await;
+    w.turn_on(VIENNA).await;
+    w.store("on_repeat", BY_SEVERAL).await;
+    let unclear = (StatusCode::UNPROCESSABLE_ENTITY, "mixes.artist_unclear");
+    let no_track = (StatusCode::NOT_FOUND, "mixes.track_not_found");
+    for (track, artist, refused) in [
+        (1, Value::Null, unclear),
+        (1, json!("Dolor"), unclear),
+        (3, Value::Null, unclear),
+        (9, Value::Null, no_track),
+    ] {
+        let body = json!({ "kind": "notThisArtist", "track": track, "artist": artist });
+        let res = w.say(body).await;
+        assert_eq!((res.status, res.code()), refused, "{track}");
+    }
+    let named = json!({ "kind": "phase", "track": 2, "name": "Dolor" });
+    assert!(w.say(named).await.status.is_client_error());
+    let kind = json!({ "kind": "less", "track": 2 });
+    assert!(w.say(kind).await.status.is_client_error());
+    assert_eq!(w.said(&w.mia).await.len(), 0);
+}
+
+#[tokio::test]
+async fn statements_are_the_members_alone() {
+    let w = world().await;
+    w.with_tracks().await;
+    w.turn_on(VIENNA).await;
+    w.store("on_repeat", BY_SEVERAL).await;
+    let body = json!({ "kind": "notThisArtist", "track": 2 });
+    let not = w.say(body.clone()).await.body;
+    let one = format!("{STATEMENTS}/{}", not["id"]);
+    let requests = || {
+        [
+            get(STATEMENTS),
+            post(STATEMENTS, body.clone()),
+            delete(&one),
+        ]
+    };
+    for req in requests() {
+        let res = req.cookie(&w.admin).send(&w.app).await;
+        assert_eq!(
+            (res.status, res.code()),
+            (StatusCode::FORBIDDEN, "auth.forbidden")
+        );
+    }
+    for req in requests() {
+        let res = req.send(&w.app).await;
+        assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    }
+    // Noah neither sees nor ends it, nor can he use a track of Mia's mix.
+    let [seen, said, ended] = requests().map(|req| w.send(&w.noah, req));
+    assert_eq!(seen.await.body, json!([]));
+    assert_eq!(said.await.code(), "mixes.track_not_found");
+    assert_eq!(ended.await.code(), "mixes.statement_not_found");
+    assert_eq!(w.said(&w.mia).await, [not]);
+    for path in [
+        format!("/api/v1/members/{}", w.mia.id),
+        "/api/v1/audit".into(),
+        "/api/v1/runs".into(),
+    ] {
+        let res = get(&path).cookie(&w.admin).send(&w.app).await;
+        assert!(!res.raw.contains("Dolor"), "{path}");
+    }
+
+    // They stay without mixes, and are there when these come back.
+    assert_eq!(w.send(&w.mia, delete(MIXES)).await.status, StatusCode::OK);
+    assert_eq!(w.said(&w.mia).await.len(), 1);
 }
