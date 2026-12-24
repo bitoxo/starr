@@ -145,6 +145,7 @@ pub mod catalog_cache;
 pub mod categories;
 pub mod deezer;
 pub mod follows;
+pub mod heard_artists;
 pub mod inventory;
 pub mod invitations;
 pub mod jobs;

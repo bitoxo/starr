@@ -56,6 +56,7 @@ const JOB_KINDS = {
   'catalog.refresh-lists': 'catalogRefreshLists',
   'listening.import': 'listeningImport',
   'listening.remind': 'listeningRemind',
+  'artists.match': 'artistsMatch',
   'tracks.sync': 'tracksSync',
   'mixes.build': 'mixesBuild',
   'playlists.write': 'playlistsWrite',

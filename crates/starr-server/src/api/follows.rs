@@ -279,6 +279,17 @@ pub async fn create_follow(
     ))
 }
 
+/// Whether the member may follow artists now, as [`create_follow`] checks it:
+/// entitled to music, and music takes requests.
+pub(crate) async fn may_follow_artists(state: &AppState, member_id: i64) -> Result<(), ApiError> {
+    entitled(state, member_id, Category::Music).await?;
+    ready_source(state, Category::Music, MediaKind::Artist).await?;
+    if super::categories::lacks_musicbrainz(state).await? {
+        return Err(ApiError::Conflict("requests.category_not_ready"));
+    }
+    Ok(())
+}
+
 /// The artist or label `title` as Starr knows it, or stored now under
 /// `name` (else its MBID) for `follows.record` to read: no catalog read.
 async fn music_title(
@@ -444,8 +455,8 @@ pub(crate) async fn follow_starter_artists(
     let mut followed = 0;
     let mut record = false;
     for artist in artists {
-        match follow_starter_artist(state, member_id, artist).await {
-            Ok(wanted) => {
+        match follow_quietly(state, member_id, artist).await {
+            Ok((_, wanted)) => {
                 followed += 1;
                 record |= wanted;
             }
@@ -456,30 +467,70 @@ pub(crate) async fn follow_starter_artists(
             ),
         }
     }
+    enqueue_for_many(state, record, followed > 0).await;
+    followed
+}
+
+/// Follow the artists a member ticked among those they play most, like
+/// follows made by hand: same cutoff, no catalog read, read and checked in the
+/// background (each job enqueued once, for all). The audit log counts them:
+/// what a member listens to is not named there. From here on they are follows
+/// like any other: `follows.check` names them in its report, as it does those
+/// made by hand. Returns how many are new; at
+/// the first that cannot be stored it stops, keeping those before.
+pub(crate) async fn follow_heard_artists(
+    state: &AppState,
+    session: &Session,
+    artists: &[PresetArtist],
+) -> Result<usize, ApiError> {
+    let mut created = 0;
+    let mut record = false;
+    let mut stopped = Ok(());
+    for artist in artists {
+        match follow_quietly(state, session.subject.id, artist).await {
+            Ok((new, wanted)) => {
+                created += usize::from(new);
+                record |= wanted;
+            }
+            Err(err) => {
+                stopped = Err(err);
+                break;
+            }
+        }
+    }
+    enqueue_for_many(state, record, created > 0).await;
+    if created > 0 {
+        let detail = json!({ "artistsFollowed": created });
+        audit_session(state, session, "follow.create_heard", None, Some(detail)).await?;
+    }
+    stopped.map(|()| created)
+}
+
+/// Enqueue `follows.record` and `follows.check` after several follows, as
+/// far as they are needed. The follows are stored: trouble here only means
+/// that the hourly runs do it.
+async fn enqueue_for_many(state: &AppState, record: bool, check: bool) {
     if record && let Err(err) = enqueue_record(state).await {
         tracing::warn!(
             code = err.code(),
             "followed artists are recorded by the next hourly run"
         );
     }
-    if followed > 0
-        && let Err(err) = enqueue_check(state).await
-    {
+    if check && let Err(err) = enqueue_check(state).await {
         tracing::warn!(
             code = err.code(),
             "new follows are checked by the next hourly run"
         );
     }
-    followed
 }
 
-/// Store one follow of [`follow_starter_artists`]; whether `follows.record`
-/// has something to do for it.
-async fn follow_starter_artist(
+/// Store one follow without an audit entry: whether it is new, and whether
+/// `follows.record` has something to do for it.
+async fn follow_quietly(
     state: &AppState,
     member_id: i64,
     artist: &PresetArtist,
-) -> Result<bool, ApiError> {
+) -> Result<(bool, bool), ApiError> {
     let title_ref = title_ref_or_404(MediaKind::Artist, &artist.mbid)?;
     let title = music_title(state, &title_ref, artist.name.as_deref()).await?;
     let (_, created) = state
@@ -494,12 +545,13 @@ async fn follow_starter_artist(
         .await?;
     // The follow is stored: not knowing whether there is something to
     // record is no reason to call it failed (the job finds nothing to do).
-    Ok(to_record(state, &title, created)
+    let wanted = to_record(state, &title, created)
         .await
         .unwrap_or_else(|err| {
             tracing::warn!(code = err.code(), "recording a new follow to be safe");
             true
-        }))
+        });
+    Ok((created, wanted))
 }
 
 /// Follow artist `title`, recorded already, for the session's member

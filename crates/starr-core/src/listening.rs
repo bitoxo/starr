@@ -266,18 +266,18 @@ impl Tally {
     }
 }
 
-struct Group {
-    name: String,
+pub(crate) struct Group {
+    pub(crate) name: String,
     artist: String,
-    artist_mbid: ArtistId,
+    pub(crate) artist_mbid: ArtistId,
     /// Plays of the description whose spelling is shown.
     spelling_plays: u64,
-    heard: Heard,
-    last_played_at: i64,
+    pub(crate) heard: Heard,
+    pub(crate) last_played_at: i64,
 }
 
 /// The `MusicBrainz` ID the songs of a group give their artist.
-enum ArtistId {
+pub(crate) enum ArtistId {
     Unknown,
     One(String),
     /// Songs name different artists: no ID rather than a wrong one.
@@ -311,11 +311,11 @@ fn by_time(heard: Heard) -> (u64, u64) {
 }
 
 #[derive(Default)]
-struct Groups(HashMap<String, Group>);
+pub(crate) struct Groups(pub(crate) HashMap<String, Group>);
 
 impl Groups {
     /// `within`: the [`reading`] that tells equal names apart.
-    fn add(&mut self, within: &str, name: &str, artist: &str, song: &DescribedSong<'_>) {
+    pub(crate) fn add(&mut self, within: &str, name: &str, artist: &str, song: &DescribedSong<'_>) {
         let heard = song.heard;
         let mut key = reading(name);
         key.push('\n');

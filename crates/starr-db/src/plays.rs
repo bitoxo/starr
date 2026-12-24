@@ -13,7 +13,7 @@ use sqlx::SqliteConnection;
 use starr_core::notifications::NotificationKind;
 pub use starr_core::plays::Song;
 
-use crate::{Database, DbError, parse_ts, ts};
+use crate::{Database, DbError, heard_artists, parse_ts, ts};
 
 /// `play.source`: sent live by the music server.
 pub(crate) const SOURCE_RECEIVED: i64 = 1;
@@ -468,7 +468,7 @@ impl Database {
 
     /// Delete plays, tokens, imports, requests to Spotify and mixes of every
     /// tombstoned member (an older release leaves them behind), and all songs
-    /// without a play.
+    /// and matched artists without a play.
     pub async fn delete_tombstoned_plays(&self) -> Result<(), DbError> {
         self.delete_tombstoned_mixes(Utc::now()).await?;
         for sql in [
@@ -478,6 +478,11 @@ impl Database {
                  (SELECT member_id FROM member_deletion WHERE tombstoned_at IS NOT NULL)",
             "DELETE FROM spotify_request WHERE member_id IN
                  (SELECT member_id FROM member_deletion WHERE tombstoned_at IS NOT NULL)",
+            // Also where an older release deleted the plays.
+            "DELETE FROM artist_match_request
+             WHERE NOT EXISTS (SELECT 1 FROM play p WHERE p.member_id = artist_match_request.member_id)",
+            "DELETE FROM artist_match
+             WHERE NOT EXISTS (SELECT 1 FROM play p WHERE p.member_id = artist_match.member_id)",
         ] {
             sqlx::query(sql).execute(&self.pool).await?;
         }
@@ -494,7 +499,7 @@ impl Database {
     }
 
     /// Delete a member's plays, `batch` per transaction, with the count kept
-    /// in step.
+    /// in step, and what is known about their artists.
     async fn delete_plays_by(&self, member_id: i64, batch: u32) -> Result<u64, DbError> {
         let mut total = 0;
         loop {
@@ -514,6 +519,8 @@ impl Database {
                 .await?
                 .rows_affected();
             total += deleted;
+            // From the first batch on no more names go out.
+            heard_artists::forget(&mut tx, member_id).await?;
             sqlx::query("UPDATE member SET play_count = iif(?, 0, play_count - ?) WHERE id = ?")
                 .bind(last)
                 .bind(i64::try_from(deleted).unwrap_or(i64::MAX))

@@ -26,6 +26,7 @@ pub(crate) use login_art::LoginArtMemo;
 mod me;
 mod members;
 mod music;
+mod my_heard_artists;
 mod my_listening;
 mod my_mix_statements;
 mod my_mixes;
@@ -200,6 +201,10 @@ fn my_plays_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(my_plays::get_my_plays, my_plays::delete_my_plays))
         .routes(routes!(my_listening::get_listening_summary))
         .routes(routes!(my_listening::get_top_plays))
+        .routes(routes!(my_heard_artists::list_heard_artists))
+        .routes(routes!(my_heard_artists::match_heard_artists))
+        .routes(routes!(my_heard_artists::pick_heard_artist))
+        .routes(routes!(my_heard_artists::follow_heard_artists))
         .routes(routes!(
             my_mixes::get_my_mixes,
             my_mixes::turn_mixes_on,

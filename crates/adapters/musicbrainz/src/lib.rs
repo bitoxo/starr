@@ -17,6 +17,7 @@
 //! Facts used here and their evidence: `docs/concept/capabilities.md`,
 //! sections "`MusicBrainz` and `ListenBrainz`" and "Cover Art Archive".
 
+mod artist_names;
 pub mod covers;
 mod mapping;
 mod similar;

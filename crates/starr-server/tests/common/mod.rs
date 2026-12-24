@@ -2,6 +2,7 @@
 //! manual clock, and request builders that look like a browser on our origin.
 #![allow(clippy::unwrap_used, dead_code)]
 
+pub mod heard_artists;
 pub mod lidarr;
 pub mod media;
 pub mod music;
