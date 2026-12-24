@@ -2,6 +2,21 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## 0.15.0 — 2026-12-25 · Similar artists, and mixes that listen
+
+Artist pages now end with a row of **similar artists** to open or follow, and members can correct their mixes: **Not this artist** and **That was a phase** sit in a menu at every track of a mix, and "For you" lists what they said, to take back at any time. For admins: Starr contacts one more host, `labs.api.listenbrainz.org`, when someone opens an artist page; if you restrict outgoing connections, allow it, otherwise the row just stays away. The database migration only adds a table and a few columns, so going back to 0.14.0 works by switching the tag. The rest are fixes to mix covers and to wording.
+
+### Added
+- Members can tell their mixes about an artist, in a menu at each track of a mix: "Not this artist" takes the artist out of all their mixes at once, "That was a phase" stops counting what they have played of the artist so far, from the next mixes on. "For you" lists what they said, and each can be taken back. History, insights and follows stay as they are.
+- Artist pages end with a row of similar artists. Open one, or follow them right from the row. For this Starr asks one more host, `labs.api.listenbrainz.org`, for which it needs the artist's MusicBrainz ID only.
+
+### Fixed
+- Covers of the mix "Around an artist" write names with letters like Ł, Č, Ş or Ő out, instead of initials or the word "ARTIST".
+- The dots on these covers reach the left edge; a speck of the ground is no longer left in the corner.
+- The texts about following a label and its weekly limit speak of releases instead of albums: EPs, and singles where an admin turned them on, count too.
+- "For you" says once above the mixes that the music server cannot be reached, no longer in every row.
+- A request of which one part was rejected and the member withdrew or cancelled the rest now reads "Withdrawn", no longer "Declined", and no longer sends a notification about a rejection.
+
 ## 0.14.0 — 2026-12-23 · More mixes, and a page for them
 
 Mixes grow from three to six kinds and get a page of their own. **For you** shows a member every mix with its cover, why it exists and why each track is in it; "Your listening" is its second tab. New are **Your mixes** (up to five, one for each corner of a member's taste, new every day), **Around an artist** (new every Monday) and **Already here, never heard** (songs in your library they have never played, new every Monday). After updating, members who have mixes on get the new ones by themselves, so up to seven more private playlists appear in their Navidrome account; they can switch off each kind on "For you", and admins can still pause the playlists per Navidrome. Also new: admins can pause podcasts for Audiobookshelf before its account writes are live. The rest are fixes, mostly to wording, requests and catalog settings.

@@ -1,1 +1,0 @@
-- Artist pages end with a row of similar artists. Open one, or follow them right from the row. For this Starr asks one more host, `labs.api.listenbrainz.org`, for which it needs the artist's MusicBrainz ID only.
