@@ -15,9 +15,12 @@ import {
   useAlbum,
   useArtist,
   useCreateRequest,
+  useDiscoverCategories,
   useLabel,
+  useSimilarArtists,
 } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
+import { ArtistLane } from '@/components/ArtistLane'
 import type { UnitJourney } from '@/components/StatusJourney'
 import { useAdminBehind } from '@/auth/session'
 import { DetailLoad, MorphTarget } from '@/components/detail/states'
@@ -49,6 +52,7 @@ import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { discs } from '@/lib/detail'
+import { followBrings } from '@/lib/follows'
 import { formatDay, formatNumber, formatRegion, formatSeconds } from '@/lib/format'
 import { useJourneyTitle } from '@/lib/journey'
 import { focusElement } from '@/lib/returnFocus'
@@ -752,6 +756,7 @@ function ArtistView({
           ]}
         />
       </DetailBody>
+      <SimilarArtists id={artist.id} followable={artist.requestable} />
       <ConfirmDialog
         // A refetch may take the last chosen album away: nothing left to confirm.
         open={confirming && selected.size > 0}
@@ -768,6 +773,60 @@ function ArtistView({
         {quotaNote}
       </ConfirmDialog>
     </article>
+  )
+}
+
+/**
+ * "Similar artists" at the end of an artist's page, each to open or follow from the row. It is
+ * there only once it has artists: nothing stands below it, so it moves nothing when it comes, and
+ * no gap or error shows when there are none.
+ */
+function SimilarArtists({ id, followable }: { id: string; followable: boolean }) {
+  const { t } = useTranslation('member')
+  const { open } = useTitleSheet()
+  const headingId = useId()
+  const bringsId = useId()
+  const categories = useDiscoverCategories()
+  const types = categories.data?.find((c) => c.category === 'music')?.releaseTypes
+  // A new follow requests something at once: said here, once for all the row's buttons.
+  const brings = followable && types ? followBrings(types, t, true) : null
+  // Only artists known by MBID have any.
+  const similar = useSimilarArtists(id, { enabled: !isDeezerId(id) })
+  if (!similar.data?.length) return null
+  const title = t('music.similarArtists')
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-1 px-5 pb-12 sm:px-10">
+      <SectionHeading id={headingId}>{title}</SectionHeading>
+      {brings && (
+        <p id={bringsId} className="text-sm text-text-3">
+          {t('music.similarFollow', { brings })}
+        </p>
+      )}
+      <ArtistLane
+        label={title}
+        artists={similar.data.map((card) => ({
+          id: card.id,
+          titleId: card.id,
+          title: card.title,
+          poster: card.poster,
+          state: cardState(card),
+        }))}
+        onOpen={open}
+        action={
+          followable
+            ? (artist, tabIndex) => (
+                <FollowButton
+                  compact
+                  describedBy={brings ? bringsId : undefined}
+                  titleRef={{ kind: 'artist', id: artist.id }}
+                  name={artist.title}
+                  tabIndex={tabIndex}
+                />
+              )
+            : undefined
+        }
+      />
+    </section>
   )
 }
 

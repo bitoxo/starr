@@ -1,8 +1,9 @@
 //! `MusicBrainz` catalog adapter: [`Probe`] and [`Catalog`] over
 //! `MusicBrainz` `/ws/2` (search, details, discography) and
 //! `ListenBrainz` (the Trending, Fresh releases and Popular lanes, the
-//! listens on artist pages and the order of album search results), plus
-//! the Cover Art Archive client for Starr's image proxy ([`covers`]).
+//! listens and similar artists on artist pages and the order of album
+//! search results), plus the Cover Art Archive client for Starr's image
+//! proxy ([`covers`]).
 //!
 //! Both services want one request per second at most and a User-Agent with a
 //! contact; Starr sends [`starr_adapter_kit::USER_AGENT`] (the project URL,
@@ -18,10 +19,12 @@
 
 pub mod covers;
 mod mapping;
+mod similar;
 mod songs;
 mod wire;
 
 pub use mapping::{BARCODE_BATCH, URL_BATCH, UrlLinks};
+pub use similar::SIMILAR_ARTISTS;
 pub use songs::SONGS;
 
 use std::sync::Arc;
@@ -54,6 +57,16 @@ pub const API_BASE: &str = "https://musicbrainz.org";
 
 /// Base URL of the `ListenBrainz` API (fixed; not an operator setting).
 pub const LISTENBRAINZ_BASE: &str = "https://api.listenbrainz.org";
+
+/// Base URL of `ListenBrainz`'s experimental data sets (fixed; not an
+/// operator setting): the similar artists. Nobody promises that they stay
+/// or keep their form.
+pub const LISTENBRAINZ_LABS_BASE: &str = "https://labs.api.listenbrainz.org";
+
+/// How `ListenBrainz` works out similar artists: the name of the method is
+/// part of the request.
+const SIMILAR_ALGORITHM: &str =
+    "session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30";
 
 /// `/ws/2` is the only `MusicBrainz` API version.
 const API_VERSION: Version = Version::new(2, 0, 0, 0);
@@ -228,6 +241,23 @@ pub const LISTENS_CACHE: CachePolicy = CachePolicy {
     max_ttl: Duration::from_hours(24),
 };
 
+/// `ListenBrainz`'s similar artists of an artist (labs).
+const SIMILAR_PATH: &str = "similar-artists/json";
+
+/// `ListenBrainz`'s popularity lookup by artist (the order of the similar
+/// artists).
+const ARTIST_POPULARITY_PATH: &str = "1/popularity/artist";
+
+/// How long an artist's similar artists are kept: they are worked out over
+/// years of listening and hardly change.
+pub const SIMILAR_TTL: Duration = Duration::from_hours(30 * 24);
+/// How long "no similar artists" is kept: a new artist may get some soon.
+pub const NO_SIMILAR_TTL: Duration = Duration::from_hours(7 * 24);
+
+/// Longest the similar artists may take (two requests to two hosts, each
+/// 0.2 to 2.5 s when seen live, and a slot in either budget).
+pub const SIMILAR_WAIT: Duration = Duration::from_secs(8);
+
 /// `inc` of the album's release-group lookup.
 pub const ALBUM_INC: &str = "artist-credits+releases+genres";
 /// `inc` of the counted release's lookup: track count, tracklist, label.
@@ -347,6 +377,12 @@ pub fn listenbrainz_client(base: Url, percent: u32) -> Result<ServiceClient, Ada
     ServiceClient::public_with("listenbrainz", client_options(percent), base)
 }
 
+/// The client for `ListenBrainz`'s experimental data sets: another host,
+/// so a budget of its own.
+pub fn listenbrainz_labs_client(base: Url, percent: u32) -> Result<ServiceClient, AdapterError> {
+    ServiceClient::public_with("listenbrainz-labs", client_options(percent), base)
+}
+
 /// The image reference of a release group's cover (`catalog_item`
 /// convention: `<source>:<ref>`).
 #[must_use]
@@ -359,6 +395,7 @@ pub fn cover_ref(release_group: Uuid) -> String {
 pub struct MusicBrainz {
     client: ServiceClient,
     listenbrainz: Option<ServiceClient>,
+    listenbrainz_labs: Option<ServiceClient>,
     cache: Option<Arc<dyn ResponseCache>>,
     /// Fixed "today" for tests; the system date otherwise.
     today: Option<NaiveDate>,
@@ -373,6 +410,7 @@ impl MusicBrainz {
         Self {
             client,
             listenbrainz: None,
+            listenbrainz_labs: None,
             cache: None,
             today: None,
         }
@@ -382,6 +420,14 @@ impl MusicBrainz {
     #[must_use]
     pub fn with_listenbrainz(mut self, client: ServiceClient) -> Self {
         self.listenbrainz = Some(client);
+        self
+    }
+
+    /// Read similar artists from `ListenBrainz`'s experimental data sets
+    /// over `client`.
+    #[must_use]
+    pub fn with_listenbrainz_labs(mut self, client: ServiceClient) -> Self {
+        self.listenbrainz_labs = Some(client);
         self
     }
 
@@ -1192,6 +1238,127 @@ impl MusicBrainz {
                 .await;
         }
         Ok(listens_by_release_group(compact))
+    }
+
+    /// Up to [`SIMILAR_ARTISTS`] artists similar to artist `item`, the
+    /// closest first ([`similar::order`]), with name and disambiguation
+    /// only. Kept in that order for [`SIMILAR_TTL`] ([`NO_SIMILAR_TTL`]
+    /// when there are none); a failure is not kept.
+    pub async fn similar_artists(
+        &self,
+        item: &CatalogRef,
+    ) -> Result<Vec<CatalogEntry>, AdapterError> {
+        if item.kind != MediaKind::Artist {
+            return Err(AdapterError::NotFound(format!(
+                "not an artist: {}",
+                item.kind.as_str()
+            )));
+        }
+        let id = parse_mbid(item)?;
+        let query = [
+            ("artist_mbids", mbid_text(id)),
+            ("algorithm", SIMILAR_ALGORITHM.to_owned()),
+        ];
+        let labs = self
+            .listenbrainz_labs
+            .as_ref()
+            .ok_or_else(|| AdapterError::Unknown("no ListenBrainz labs client".to_owned()))?;
+        let cache = self.cache.as_deref();
+        if let Some(cache) = cache
+            && let Some(kept) = labs
+                .get_json_cache_only::<Vec<similar::Similar>>(SIMILAR_PATH, &query, cache)
+                .await
+        {
+            return Ok(kept.into_iter().map(similar::Similar::into_entry).collect());
+        }
+        let found = tokio::time::timeout(SIMILAR_WAIT, self.read_similar(labs, id, &query))
+            .await
+            .map_err(|_| AdapterError::Transient("similar artists came too late".to_owned()))??;
+        if let Some(cache) = cache {
+            let ttl = if found.is_empty() {
+                NO_SIMILAR_TTL
+            } else {
+                SIMILAR_TTL
+            };
+            let body =
+                serde_json::to_vec(&found).map_err(|e| AdapterError::Unknown(e.to_string()))?;
+            let key = starr_adapter_kit::cache_key(SIMILAR_PATH, &query);
+            cache.put(&key, &body, ttl).await;
+        }
+        Ok(found
+            .into_iter()
+            .map(similar::Similar::into_entry)
+            .collect())
+    }
+
+    /// The similar artists of artist `id` as `ListenBrainz` has them now,
+    /// in the finished order: one request for the artists, one for how
+    /// many people listen to them. Only artist MBIDs are sent. Fails, too,
+    /// where the answers no longer look as Starr knows them.
+    async fn read_similar(
+        &self,
+        labs: &ServiceClient,
+        id: Uuid,
+        query: &[(&str, String)],
+    ) -> Result<Vec<similar::Similar>, AdapterError> {
+        let listenbrainz = self.listenbrainz()?;
+        // Either host pausing fails the row: spare the other request.
+        if let Some(retry_after) = labs.throttled_for().or(listenbrainz.throttled_for()) {
+            return Err(AdapterError::Throttled {
+                retry_after: Some(retry_after),
+            });
+        }
+        let found: Vec<wire::SimilarArtistWire> =
+            match labs.get_json_cached(SIMILAR_PATH, query, None).await {
+                // An unknown artist has an empty list: this address is gone.
+                Err(AdapterError::NotFound(detail)) => {
+                    return Err(AdapterError::Unknown(format!("similar artists: {detail}")));
+                }
+                answer => answer?,
+            };
+        if !found.is_empty() && found.iter().all(|a| mbid(&a.artist_mbid).is_none()) {
+            return Err(AdapterError::Unknown(
+                "no similar artist has a valid MBID".to_owned(),
+            ));
+        }
+        let candidates = similar::candidates(id, found);
+        if candidates.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids: Vec<String> = candidates.iter().map(|a| mbid_text(a.id)).collect();
+        let popularity: Vec<wire::ArtistPopularityWire> = listenbrainz
+            .post_json(
+                ARTIST_POPULARITY_PATH,
+                &serde_json::json!({ "artist_mbids": ids }),
+            )
+            .await?;
+        let answered: std::collections::HashMap<Uuid, Option<u32>> = popularity
+            .into_iter()
+            .filter_map(|p| Some((mbid(&p.artist_mbid)?, p.total_user_count)))
+            .collect();
+        // An unknown artist is answered without a count. One missing means
+        // a cut answer, whose order would be wrong for a month.
+        if candidates.iter().any(|a| !answered.contains_key(&a.id)) {
+            return Err(AdapterError::Unknown(
+                "listener counts of some similar artists are missing".to_owned(),
+            ));
+        }
+        let listeners: std::collections::HashMap<Uuid, u32> = answered
+            .into_iter()
+            .filter_map(|(id, count)| Some((id, count?)))
+            .collect();
+        // Single artists may be unknown there; all of them means the answer
+        // changed, and the order would be the raw one for a month.
+        if listeners.values().all(|count| *count == 0) {
+            return Err(AdapterError::Unknown(
+                "no similar artist has a listener count".to_owned(),
+            ));
+        }
+        Ok(similar::order(candidates, &listeners)
+            .into_iter()
+            .take(SIMILAR_ARTISTS)
+            .map(similar::Similar::from)
+            .collect())
     }
 
     /// A genre lane as the last refresh cached it, without any request

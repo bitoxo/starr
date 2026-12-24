@@ -238,6 +238,29 @@ pub struct PopularityWire {
     pub total_listen_count: Option<u64>,
 }
 
+/// The fields Starr reads of `ListenBrainz`'s similar artists (labs,
+/// `GET /similar-artists/json`; seen live 2026-12-24 with `type`, `gender`
+/// and `reference_mbid` beside them). An answer without a required one has
+/// changed shape and fails loudly.
+#[derive(Debug, Deserialize)]
+pub struct SimilarArtistWire {
+    pub artist_mbid: String,
+    pub name: String,
+    #[serde(default)]
+    pub comment: Option<String>,
+    pub score: f64,
+}
+
+/// The fields Starr reads of `POST /1/popularity/artist` (`ListenBrainz`,
+/// seen live 2026-12-24): one object per artist asked for, counts `null`
+/// for an unknown one.
+#[derive(Debug, Deserialize)]
+pub struct ArtistPopularityWire {
+    pub artist_mbid: String,
+    #[serde(default)]
+    pub total_user_count: Option<u32>,
+}
+
 /// A release group (album): search result, browse result or lookup.
 #[derive(Debug, Deserialize)]
 pub struct ReleaseGroupWire {

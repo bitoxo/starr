@@ -535,9 +535,23 @@ export function TrailerLink({ url }: { url: string }) {
  * Following an artist, as in a streaming app: one tap and the button says "Following" at once
  * (the server stores the follow and reads the artist later), the same button unfollows, and only a
  * failure speaks up. What following brings ("New albums and EPs", from the admin's release types)
- * stands beside it, short, and is the button's description.
+ * stands beside it, short, and is the button's description. `compact`, on an artist's card, is the
+ * button alone, named after the artist; what following brings stands once at the row
+ * (`describedBy`).
  */
-export function FollowButton({ titleRef, name }: { titleRef: TitleRef; name: string }) {
+export function FollowButton({
+  titleRef,
+  name,
+  compact = false,
+  describedBy,
+  tabIndex,
+}: {
+  titleRef: TitleRef
+  name: string
+  compact?: boolean
+  describedBy?: string
+  tabIndex?: number
+}) {
   const { t } = useTranslation('member')
   const follows = useFollows()
   const follow = useFollow()
@@ -558,19 +572,28 @@ export function FollowButton({ titleRef, name }: { titleRef: TitleRef; name: str
     if (current) unfollow.mutate(current.id, { onError })
     else follow.mutate({ ref: titleRef, name }, { onError })
   }
+  const label = current ? t('follows.following') : t('follows.follow')
+  const button = (
+    <Button
+      size="sm"
+      className={cn(current && 'border-text-3')}
+      aria-label={compact ? `${label}: ${name}` : undefined}
+      aria-describedby={
+        compact ? (current ? undefined : describedBy) : brings ? `${id}-brings` : undefined
+      }
+      aria-busy={busy || undefined}
+      disabled={follows.isPending}
+      tabIndex={tabIndex}
+      onClick={toggle}
+    >
+      {current ? <CheckIcon aria-hidden /> : <PlusIcon aria-hidden />}
+      {label}
+    </Button>
+  )
+  if (compact) return button
   return (
     <div data-follow className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-2">
-      <Button
-        size="sm"
-        className={cn(current && 'border-text-3')}
-        aria-describedby={brings ? `${id}-brings` : undefined}
-        aria-busy={busy || undefined}
-        disabled={follows.isPending}
-        onClick={toggle}
-      >
-        {current ? <CheckIcon aria-hidden /> : <PlusIcon aria-hidden />}
-        {current ? t('follows.following') : t('follows.follow')}
-      </Button>
+      {button}
       {brings && (
         <span id={`${id}-brings`} className="text-sm text-text-3">
           {brings}

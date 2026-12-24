@@ -360,6 +360,8 @@
     "thisAlbum": "this album",
     "isAvailable": "This is ready to listen to.",
     "discography": "Discography",
+    "similarArtists": "Similar artists",
+    "similarFollow": "Follow: {{brings}}",
     "showAllReleases": "Show all",
     "loadingAll": "Loading the whole discography…",
     "allFailed": "The rest of the discography couldn’t be loaded.",

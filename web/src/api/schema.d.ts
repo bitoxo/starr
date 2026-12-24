@@ -574,6 +574,28 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/artists/{id}/similar': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Artists similar to an artist, each with their picture (as on their
+     *     page) and the member's status. The same for every member: the source is
+     *     asked by artist MBID only, and its answer kept for 30 days. Read apart
+     *     from the artist page, which does not wait for it.
+     */
+    get: operations['similar_artists']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/auth/elevate': {
     parameters: {
       query?: never
@@ -7361,6 +7383,11 @@ export interface components {
      * @enum {string}
      */
     SetupStepKind: 'services' | 'categories' | 'two_step' | 'members'
+    /** @description Artists similar to an artist. */
+    SimilarArtists: {
+      /** @description The closest first, at most twelve; empty when none are known. */
+      artists: components['schemas']['TitleCard'][]
+    }
     /**
      * @description Why a wanted unit was left out of a new request.
      * @enum {string}
@@ -9637,6 +9664,81 @@ export interface operations {
         }
       }
       /** @description `catalog.unavailable` (also while MusicBrainz asks Starr to slow down), unless Deezer stands in for an MBID mapped to it or Starr has stored the artist (200 with `fallback`) */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  similar_artists: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Artist MBID (lower case) */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SimilarArtists']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.unavailable` (not entitled to music, or switched off), `catalog.not_found` (no artist MBID) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.not_ready` (switched on, but Discover is not ready there), `requests.category_not_ready` (no MusicBrainz service) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `catalog.unavailable`: the similar artists cannot be read right now */
       503: {
         headers: {
           [name: string]: unknown

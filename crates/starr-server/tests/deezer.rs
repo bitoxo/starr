@@ -2800,6 +2800,24 @@ async fn without_deezer_a_mapped_artist_shows_the_newest_album() {
     assert_eq!(follows.body[0]["poster"], Value::Null);
 }
 
+/// Similar artists have the one artist picture, too; the row asks Deezer
+/// nothing.
+#[tokio::test]
+async fn similar_artists_have_deezers_picture_where_mapped() {
+    use starr_db::deezer::DeezerKind;
+    let (m, deezer, _) = both().await;
+    let close = "a0000000-0000-4000-8000-000000000002";
+    mapped(&m, DeezerKind::Artist, 399, close).await;
+    let res = m
+        .mia(get(&format!("/api/v1/artists/{RADIOHEAD}/similar")))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["artists"][0]["id"], close);
+    assert_eq!(res.body["artists"][0]["poster"], "deezer:artist-id:399");
+    assert_eq!(res.body["artists"][1]["poster"], Value::Null);
+    assert_eq!(paths(&deezer).await, Vec::<String>::new());
+}
+
 /// A picture named by the Deezer artist ID: the proxy reads the artist
 /// from Deezer (one request, the artist alone), remembers its picture's hash
 /// in memory for a day and forwards the picture, never storing it; an

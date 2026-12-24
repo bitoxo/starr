@@ -81,7 +81,8 @@ Starr sends no telemetry, has no update check and no analytics. Outbound connect
 | `image.tmdb.org` | Posters, backdrops and logos for Starr's image proxy |
 | `musicbrainz.org`, or your own mirror instead | Music catalog, about one request per second at most, as MusicBrainz asks (more to your own mirror, see [the mirror guide](docs/musicbrainz-mirror.md)) |
 | `coverartarchive.org`, `archive.org` and its storage hosts | Album covers |
-| `api.listenbrainz.org` | Music charts and genre ranking on Discover |
+| `api.listenbrainz.org` | Music charts and genre ranking on Discover, the order of album search results, play counts on artist pages and the order of similar artists; it gets MusicBrainz IDs only |
+| `labs.api.listenbrainz.org` | Similar artists, when someone opens an artist page; it gets the artist's MusicBrainz ID only, and Starr keeps the answer for 30 days |
 | Your stash-box (`stashdb.org` and its subdomains by default) | Only if you switch on the private category, with your own key |
 | Your SMTP server, webhook URLs, Discord | Only if you configure notifications |
 

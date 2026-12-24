@@ -476,7 +476,7 @@
       "musicbrainzGenres": "Genres of albums and artists, and the music genre lanes, are MusicBrainz supplementary data under",
       "musicbrainzShareAlike": "Starr only shows and caches these genres; it never exports them, and anything that passes them on carries the same licence.",
       "listenbrainz": "ListenBrainz",
-      "listenbrainzText": "Fresh releases, the order of the music genre lanes and the play counts on artist pages come from ListenBrainz listens, data under",
+      "listenbrainzText": "Fresh releases, the order of the music genre lanes, and the play counts and similar artists on artist pages come from ListenBrainz listens, data under",
       "apple": "Podcast directory data and artwork from Apple.",
       "deezer": "Deezer",
       "deezerText": "With a Deezer service, music search and album and artist pages can show artists, albums and their covers from Deezer's API; members aren't told which service a result comes from. Starr shows them live and stores none of them, under",

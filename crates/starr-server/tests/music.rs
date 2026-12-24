@@ -1175,6 +1175,105 @@ async fn a_label_page_is_unavailable_while_musicbrainz_is_busy() {
     assert_eq!(res.code(), "catalog.unavailable");
 }
 
+/// Similar artists are artist cards, the closest first, read apart from the
+/// artist page: `MusicBrainz` is asked nothing, neither for the row nor for
+/// a card, and the second read asks nobody.
+#[tokio::test]
+async fn similar_artists_are_cards_without_a_musicbrainz_request() {
+    let m = music(Some(json!({}))).await;
+    let (before, lb_before) = (
+        mb_requests(&m.mb).await.len(),
+        m.lb.received_requests().await.unwrap().len(),
+    );
+    for _ in 0..2 {
+        let res = m
+            .mia(get(&format!("/api/v1/artists/{RADIOHEAD}/similar")))
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        let artists = res.body["artists"].as_array().unwrap();
+        let names: Vec<&str> = artists
+            .iter()
+            .map(|a| a["title"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Close Neighbours",
+                "Middle Ground",
+                "Stadium Giants",
+                "[re:lorem]",
+                "Nobody Counted",
+                "Zero Listeners",
+            ]
+        );
+        assert_eq!(artists[0]["kind"], "artist");
+        assert_eq!(artists[0]["id"], "a0000000-0000-4000-8000-000000000002");
+        assert_eq!(artists[0]["status"], "new");
+        assert_eq!(artists[0]["poster"], Value::Null);
+    }
+    assert_eq!(mb_requests(&m.mb).await.len(), before);
+    let lb_after = m.lb.received_requests().await.unwrap().len();
+    assert_eq!(lb_after - lb_before, 2);
+}
+
+/// The source failing is the row's problem only: the artist page answers.
+#[tokio::test]
+async fn failing_similar_artists_leave_the_artist_page_alone() {
+    let m = music(Some(json!({}))).await;
+    Mock::given(path("/similar-artists/json"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("<html></html>"))
+        .with_priority(1)
+        .mount(&m.lb)
+        .await;
+    let page = format!("/api/v1/artists/{RADIOHEAD}");
+    let res = m.mia(get(&format!("{page}/similar"))).await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    assert_eq!(res.code(), "catalog.unavailable");
+    let res = m.mia(get(&page)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+}
+
+/// Similar artists follow the artist page's rules: music entitlement, a
+/// ready category, a member session and an artist MBID.
+#[tokio::test]
+async fn similar_artists_need_the_music_entitlement_and_a_ready_catalog() {
+    let m = music(None).await;
+    let url = format!("/api/v1/artists/{RADIOHEAD}/similar");
+    let res = m.mia(get(&url)).await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
+    assert_eq!(res.code(), "discover.not_ready");
+    let relevance = format!(
+        "/api/v1/categories/music/roles/{}/relevance",
+        m.catalog_role
+    );
+    let res = m.admin(put(&relevance, json!({}))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let noah = member(
+        &m.env,
+        "noah",
+        json!([{ "category": "movies", "enabled": true, "requestMode": "auto" }]),
+    )
+    .await;
+    let res = get(&url).cookie(&noah.cookie).send(&m.env.app).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.raw);
+    assert_eq!(res.code(), "discover.unavailable");
+    assert_eq!(m.admin(get(&url)).await.status, StatusCode::FORBIDDEN);
+    let res = get(&url).send(&m.env.app).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{}", res.raw);
+    for bad in ["deezer:399", "nope"] {
+        let res = m.mia(get(&format!("/api/v1/artists/{bad}/similar"))).await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND, "{bad}: {}", res.raw);
+        assert_eq!(res.code(), "catalog.not_found", "{bad}");
+    }
+    let asked = m.lb.received_requests().await.unwrap();
+    assert!(
+        asked
+            .iter()
+            .all(|r| r.url.path() != "/similar-artists/json"),
+        "nobody refused reaches the source"
+    );
+}
+
 /// Music switched on but never given a relevance: members still see music,
 /// as switched on but not ready. Switched off, it is gone as before.
 #[tokio::test]

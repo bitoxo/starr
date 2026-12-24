@@ -283,6 +283,25 @@ export function useArtist(
   })
 }
 
+/**
+ * Artists similar to an artist, the closest first. Extra to the artist's page: a failure is shown
+ * nowhere and not retried by itself. Read anew with the other titles after a request, which may
+ * change an artist's state.
+ */
+export function useSimilarArtists(id: string, { enabled }: { enabled: boolean }) {
+  return useQuery({
+    queryKey: [...TITLES, 'artist', id, 'similar'],
+    enabled,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/artists/{id}/similar', { params: { path: { id } } })).then(
+        (found) => found.artists,
+      ),
+  })
+}
+
 /** An album with its status and the member's journey. */
 export function useAlbum(id: string | null, { staleTime }: { staleTime?: number } = {}) {
   return useQuery({

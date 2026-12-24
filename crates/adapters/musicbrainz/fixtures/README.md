@@ -90,3 +90,10 @@ recording with its `artist-credit` and every release it is on (`status`,
 `artist-credit` that may be missing). Everything in it is made up: a song
 whose album recording comes fifth, behind a sampler, a remix, a live
 album and a cover, and two releases that are bootlegs only.
+
+Addition for similar artists (2026-12-24):
+`listenbrainz/similar_artists.json` is `GET /similar-artists/json` of
+`labs.api.listenbrainz.org` and `listenbrainz/popularity_artist.json` is
+`POST /1/popularity/artist` for the artists in it, both in the shape of live
+reads (2026-12-24, keyless). All artists, IDs, scores and counts are made
+up, except for the IDs of the artist asked for and of Various Artists.

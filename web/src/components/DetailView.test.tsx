@@ -11,6 +11,7 @@ import type {
   MyRequest,
   PodcastDetails,
   ReleaseType,
+  TitleCard,
   TitleDetails,
   TitleRef,
 } from '@/api/discover'
@@ -300,6 +301,8 @@ type Routes = {
   artist?: ArtistDetails
   /** "Show all" (`?all=true`); a string fails with that error code. */
   artistAll?: ArtistDetails | string
+  /** Similar artists; a string fails with that error code, a promise answers late. */
+  similar?: TitleCard[] | string | Promise<unknown>
   follows?: Follow[]
   mine?: MyRequest[]
   /** The music release types the admin offers (`/api/v1/discover`). */
@@ -314,6 +317,7 @@ function serve({
   label = LABEL,
   artist = ARTIST_DEFAULT,
   artistAll = ARTIST,
+  similar = [],
   follows = [],
   mine = [],
   releaseTypes = ['album', 'ep'],
@@ -353,6 +357,11 @@ function serve({
       case '/api/v1/artists/{id}':
         if (!init?.params?.query?.all) return Promise.resolve(ok(artist))
         return Promise.resolve(typeof artistAll === 'string' ? fail(artistAll, 503) : ok(artistAll))
+      case '/api/v1/artists/{id}/similar':
+        if (similar instanceof Promise) return similar
+        return Promise.resolve(
+          typeof similar === 'string' ? fail(similar, 503) : ok({ artists: similar }),
+        )
       case '/api/v1/titles/series/{id}/seasons/{number}':
         return Promise.resolve(
           ok({
@@ -942,6 +951,101 @@ describe('DetailView: music', () => {
       }),
     )
     expect(toast).not.toHaveBeenCalled()
+  })
+
+  describe('similar artists', () => {
+    const similarArtist = (
+      id: string,
+      title: string,
+      patch: Partial<TitleCard> = {},
+    ): TitleCard => ({
+      kind: 'artist',
+      id,
+      title,
+      status: 'new',
+      requestedByMe: false,
+      journeys: [],
+      genres: [],
+      ...patch,
+    })
+    const CLOSE = similarArtist('a0000000-0000-4000-8000-000000000002', 'Close Neighbours')
+    const MIDDLE = similarArtist('a0000000-0000-4000-8000-000000000003', 'Middle Ground', {
+      status: 'available',
+    })
+
+    it('are a row with status, open on a tap and are one tab stop with the follow button', async () => {
+      serve({ similar: [CLOSE, MIDDLE] })
+      host(`/?title=artist-${RADIOHEAD}`)
+      const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+      const row = await within(dialog).findByRole('list', { name: 'Similar artists' })
+      expect(within(dialog).getByRole('heading', { name: 'Similar artists' })).toBeTruthy()
+      const close = within(row).getByRole('button', { name: 'Close Neighbours' })
+      const middle = within(row).getByRole('button', { name: /Available.*Middle Ground/ })
+      expect(
+        within(row)
+          .getAllByRole('button')
+          .map((b) => b.tabIndex),
+      ).toEqual([0, 0, -1, -1])
+      close.focus()
+      fireEvent.keyDown(close, { key: 'ArrowRight' })
+      expect(document.activeElement).toBe(middle)
+      fireEvent.click(middle)
+      await waitFor(() => expect(location).toBe(`?title=artist-${MIDDLE.id}`))
+    })
+
+    it('move the tab stop along with a click on Follow', async () => {
+      serve({ similar: [CLOSE, MIDDLE] })
+      host(`/?title=artist-${RADIOHEAD}`)
+      const row = await screen.findByRole('list', { name: 'Similar artists' })
+      act(() => within(row).getByRole('button', { name: 'Follow: Middle Ground' }).focus())
+      expect(
+        within(row)
+          .getAllByRole('button')
+          .map((b) => b.tabIndex),
+      ).toEqual([-1, -1, 0, 0])
+    })
+
+    it('are followed from the row: the button flips at once', async () => {
+      serve({ similar: [CLOSE] })
+      api.POST.mockReturnValueOnce(new Promise(() => {}))
+      host(`/?title=artist-${RADIOHEAD}`)
+      const row = await screen.findByRole('list', { name: 'Similar artists' })
+      // The row says once what following brings; each button is described by it.
+      const follow = await within(row).findByRole('button', {
+        name: 'Follow: Close Neighbours',
+        description: 'Follow: New albums and EPs, including the last 30 days',
+      })
+      await waitFor(() => expect((follow as HTMLButtonElement).disabled).toBe(false))
+      fireEvent.click(follow)
+      expect(
+        await within(row).findByRole(
+          'button',
+          { name: 'Following: Close Neighbours' },
+          { timeout: 100 },
+        ),
+      ).toBeTruthy()
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/follows', {
+        body: { kind: 'artist', titleId: CLOSE.id, name: 'Close Neighbours' },
+      })
+    })
+
+    it.each([
+      ['there are none', []],
+      ['they cannot be read', 'catalog.unavailable'],
+      ['they are still being read', new Promise(() => {})],
+    ])('are absent while %s, and the page is as ever', async (_, similar) => {
+      serve({ similar })
+      host(`/?title=artist-${RADIOHEAD}`)
+      const dialog = await screen.findByRole('dialog', { name: 'Radiohead' })
+      expect(within(dialog).getByRole('heading', { name: 'Discography' })).toBeTruthy()
+      await waitFor(() =>
+        expect(api.GET.mock.calls.some(([p]) => p === '/api/v1/artists/{id}/similar')).toBe(true),
+      )
+      await act(async () => {})
+      expect(within(dialog).queryByText('Similar artists')).toBeNull()
+      expect(within(dialog).queryByRole('alert')).toBeNull()
+      expect(toast.error).not.toHaveBeenCalled()
+    })
   })
 
   it('unfollows with the stored follow right after the answer, before the list is read anew', async () => {

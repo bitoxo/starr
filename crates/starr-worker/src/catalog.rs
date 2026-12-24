@@ -283,6 +283,18 @@ impl AnyCatalog {
         }
     }
 
+    /// Artists similar to artist `item`, the closest first; only
+    /// `MusicBrainz` (through `ListenBrainz`) knows any.
+    pub async fn similar_artists(
+        &self,
+        item: &CatalogRef,
+    ) -> Result<Vec<CatalogEntry>, AdapterError> {
+        match self {
+            Self::MusicBrainz(c) => c.similar_artists(item).await,
+            Self::Tmdb(_) | Self::StashDb(_) | Self::Itunes(_) | Self::Deezer(_) => Ok(Vec::new()),
+        }
+    }
+
     /// Artist `item` alone, without a discography (`MusicBrainz`: one
     /// lookup, no search); other catalogs answer with their details.
     pub async fn artist_alone(
@@ -368,6 +380,8 @@ pub struct CatalogAccess {
     percent: u32,
     listenbrainz_base: String,
     listenbrainz: Mutex<Option<ServiceClient>>,
+    listenbrainz_labs_base: String,
+    listenbrainz_labs: Mutex<Option<ServiceClient>>,
     itunes_charts_base: String,
     itunes_charts: Mutex<Option<ServiceClient>>,
 }
@@ -399,6 +413,8 @@ impl CatalogAccess {
             percent: FULL_SHARE,
             listenbrainz_base: starr_adapter_musicbrainz::LISTENBRAINZ_BASE.to_owned(),
             listenbrainz: Mutex::new(None),
+            listenbrainz_labs_base: starr_adapter_musicbrainz::LISTENBRAINZ_LABS_BASE.to_owned(),
+            listenbrainz_labs: Mutex::new(None),
             itunes_charts_base: starr_adapter_itunes::CHARTS_BASE.to_owned(),
             itunes_charts: Mutex::new(None),
         }
@@ -439,18 +455,21 @@ impl CatalogAccess {
         self
     }
 
-    /// Read `ListenBrainz` lists from `base` instead (tests and
-    /// development fakes).
+    /// Read `ListenBrainz` from `base` instead, its experimental data sets
+    /// too (tests and development fakes).
     #[must_use]
     pub fn with_listenbrainz_base(mut self, base: &Url) -> Self {
         base.as_str().clone_into(&mut self.listenbrainz_base);
+        base.as_str().clone_into(&mut self.listenbrainz_labs_base);
         self
     }
 
-    /// Read `ListenBrainz` lists through `client` instead (tests in which
-    /// its budget of a second per read is not what is tested).
+    /// Read `ListenBrainz` through `client` instead, its experimental data
+    /// sets too (tests in which its budget of a second per read is not what
+    /// is tested).
     #[must_use]
     pub fn with_listenbrainz_client(mut self, client: ServiceClient) -> Self {
+        self.listenbrainz_labs = Mutex::new(Some(client.clone()));
         self.listenbrainz = Mutex::new(Some(client));
         self
     }
@@ -484,21 +503,23 @@ impl CatalogAccess {
 
     /// The process's `ListenBrainz` client, built once.
     fn listenbrainz(&self) -> Result<ServiceClient, Failure> {
-        let mut client = self
-            .listenbrainz
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some(client) = client.as_ref() {
-            return Ok(client.clone());
-        }
-        let base = Url::parse(&self.listenbrainz_base).map_err(|err| {
-            Failure::from(AdapterError::Unknown(format!(
-                "invalid ListenBrainz base URL: {err}"
-            )))
-        })?;
-        let built = starr_adapter_musicbrainz::listenbrainz_client(base, self.percent)?;
-        *client = Some(built.clone());
-        Ok(built)
+        built_once(
+            &self.listenbrainz,
+            &self.listenbrainz_base,
+            self.percent,
+            starr_adapter_musicbrainz::listenbrainz_client,
+        )
+    }
+
+    /// The process's client for `ListenBrainz`'s experimental data sets,
+    /// built once.
+    fn listenbrainz_labs(&self) -> Result<ServiceClient, Failure> {
+        built_once(
+            &self.listenbrainz_labs,
+            &self.listenbrainz_labs_base,
+            self.percent,
+            starr_adapter_musicbrainz::listenbrainz_labs_client,
+        )
     }
 
     /// The recipient catalog tokens are sealed for.
@@ -641,10 +662,33 @@ impl CatalogAccess {
             AnyCatalog::MusicBrainz(
                 MusicBrainz::new(client)
                     .with_listenbrainz(self.listenbrainz()?)
+                    .with_listenbrainz_labs(self.listenbrainz_labs()?)
                     .with_cache(cache),
             )
         })
     }
+}
+
+/// The client in `slot`, built by `build` for `base` and `percent` of the
+/// host's budget the first time.
+fn built_once(
+    slot: &Mutex<Option<ServiceClient>>,
+    base: &str,
+    percent: u32,
+    build: fn(Url, u32) -> Result<ServiceClient, AdapterError>,
+) -> Result<ServiceClient, Failure> {
+    let mut client = slot.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(client) = client.as_ref() {
+        return Ok(client.clone());
+    }
+    let base = Url::parse(base).map_err(|err| {
+        Failure::from(AdapterError::Unknown(format!(
+            "invalid ListenBrainz base URL: {err}"
+        )))
+    })?;
+    let new = build(base, percent)?;
+    *client = Some(new.clone());
+    Ok(new)
 }
 
 /// The storefront country the podcasts category set for directory
