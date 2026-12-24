@@ -58,7 +58,7 @@ export function UndoToast({
           onUndo()
           toast.dismiss(toastId)
         }}
-        className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-line px-3.5 text-sm font-medium text-text hover:border-text-3"
+        className="inline-flex h-9 shrink-0 max-lg:h-11 cursor-pointer items-center gap-1.5 rounded-full border border-line px-3.5 text-sm font-medium text-text hover:border-text-3"
       >
         <Undo2Icon aria-hidden className="size-4" />
         {undoLabel ?? t('actions.undo')}

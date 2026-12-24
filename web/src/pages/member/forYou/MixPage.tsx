@@ -1,5 +1,5 @@
 import { ChevronLeftIcon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigationType, useParams } from 'react-router'
 
@@ -13,19 +13,29 @@ import {
   useMyMixes,
   useTimeZoneForMixes,
 } from '@/api/mixes'
+import {
+  type MixArtist,
+  type MixStatementKind,
+  unwantedOf,
+  useMixStatements,
+} from '@/api/mixStatements'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
 import { formatMinutes, formatNumber } from '@/lib/format'
 import { mixPath } from '@/lib/mixes'
-import { focusElement } from '@/lib/returnFocus'
+import { firstHeading, focusElement } from '@/lib/returnFocus'
 import { NotFound } from '@/pages/ErrorPage'
 
 import { AgainButton, KindSwitch, MixCover } from './parts'
+import { TrackMenu, useTellMixes } from './statements'
 import { useMixWords } from './words'
 
 /** So many tracks before "Show all". */
 const FIRST = 8
+
+/** With fewer left than this, the server makes a mix anew (`MIN_LEFT` of the engine). */
+const MIN_LEFT = 5
 
 /** One mix: why it exists, and why each track is in it. */
 export default function MixPage() {
@@ -69,13 +79,14 @@ function Mix({ mix, mixes }: { mix: MyMix; mixes: MyMixes }) {
   const there = isThere(mix)
   const available = mixes.availability === 'available'
   const title = mix.title ?? t(`forYou.family.${mix.family}.name`)
-  const { tracks } = query
+  const { tracks, remaking, remade, tell } = useTracksToTell(mix, query.tracks)
   const rests = !available && (mix.state === 'inApp' || mix.state === 'waiting')
   const state = rests
     ? t(`forYou.unavailable.${mixes.availability as 'noMusic'}`)
     : mix.state === 'inApp' && mix.delayed
       ? t('forYou.state.newerDelayed')
       : words.state(mix)
+  const isRemaking = remaking && available && !mix.delayed
   const facts = [tracks && `${measure(tracks)}.`, ...words.when(mix, available)].filter(Boolean)
   const kind = mixes.mixes.filter(({ family }) => family === mix.family)
 
@@ -123,6 +134,11 @@ function Mix({ mix, mixes }: { mix: MyMix; mixes: MyMixes }) {
                 {state}
               </p>
             )}
+            {there && (isRemaking || remade) && (
+              <p role="status" className="max-w-prose text-base text-text">
+                {t(isRemaking ? 'forYou.tell.remaking' : 'forYou.tell.remade')}
+              </p>
+            )}
             {(mix.state === 'letGo' || mix.state === 'deleted') && (
               <div>
                 <AgainButton mix={mix} title={title} />
@@ -131,7 +147,7 @@ function Mix({ mix, mixes }: { mix: MyMix; mixes: MyMixes }) {
           </div>
         </header>
       </div>
-      {there && <Tracks mix={mix} query={query} />}
+      {there && <Tracks mix={mix} query={query} tracks={tracks} onTell={tell} />}
       {mixes.on && (
         <KindSwitch
           mixes={kind}
@@ -147,12 +163,79 @@ function Mix({ mix, mixes }: { mix: MyMix; mixes: MyMixes }) {
   )
 }
 
-function Tracks({ mix, query }: { mix: MyMix; query: ReturnType<typeof useMixTracks> }) {
+const menuOf = (track: number) =>
+  document.querySelector<HTMLElement>(`[data-track="${track}"] button`)
+
+type Tell = (kind: MixStatementKind, track: MixTrack, artist: MixArtist) => void
+
+/**
+ * The tracks without those of artists the member doesn't want, from the moment they say so: the
+ * server takes a while, longer if the music server doesn't answer. `remaking`: what is left is not
+ * this mix any more, another one takes its place; `remade`: it did.
+ */
+function useTracksToTell(mix: MyMix, all: MixTrack[] | undefined) {
+  const { data: said } = useMixStatements()
+  const tellMixes = useTellMixes()
+  const unwanted = useMemo(() => unwantedOf(said), [said])
+  const tracks = useMemo(() => {
+    const ids = new Set(unwanted.map(({ id }) => id))
+    return all?.filter(({ artists }) => !artists.some(({ id }) => ids.has(id)))
+  }, [all, unwanted])
+
+  // All the member saw here since they first said something: a track beyond it is of another mix.
+  const [seen, setSeen] = useState<ReadonlySet<number> | null>(null)
+  // Where the focus goes when the menu it came from is gone with its track.
+  const from = useRef<{ button: HTMLElement | null; near: number[] } | null>(null)
+  useEffect(() => {
+    if (!from.current || from.current.button?.isConnected) return
+    if (document.activeElement !== document.body) return
+    const button = from.current.near.map(menuOf).find((one) => one != null)
+    const next = button ?? document.getElementById('mix-tracks') ?? firstHeading()
+    from.current.button = next
+    if (next) focusElement(next, { quiet: true })
+  }, [tracks, mix.state])
+
+  const tell: Tell = (kind, track, artist) => {
+    if (kind === 'notThisArtist' && all && tracks) {
+      setSeen(new Set([...(seen ?? []), ...all.map(({ id }) => id)]))
+      const ids = tracks.map(({ id }) => id)
+      const at = ids.indexOf(track.id)
+      const near = [...ids.slice(at + 1), ...ids.slice(0, at).toReversed()]
+      from.current = { button: menuOf(track.id), near }
+    }
+    tellMixes(kind, track, artist)
+  }
+
+  // The artist it is around, also as one of a duo that leads it: all by them is gone.
+  const lead = mix.about?.kind === 'aroundArtist' ? mix.about.artist : null
+  const byLead = (list: MixTrack[] | undefined) => !!list?.some(({ artist }) => artist === lead)
+  const leadGone =
+    lead != null && (unwanted.some(({ name }) => name === lead) || (byLead(all) && !byLead(tracks)))
+  const left = tracks?.filter(({ inLibrary }) => inLibrary).length ?? 0
+  return {
+    tracks,
+    tell,
+    remaking: all?.length !== tracks?.length && (leadGone || left < MIN_LEFT),
+    remade: seen != null && !!all?.some(({ id }) => !seen.has(id)),
+  }
+}
+
+function Tracks({
+  mix,
+  query,
+  tracks,
+  onTell,
+}: {
+  mix: MyMix
+  query: ReturnType<typeof useMixTracks>
+  tracks: MixTrack[] | undefined
+  onTell: Tell
+}) {
   const { t } = useTranslation('member')
   const errorMessage = useApiErrorMessage()
   const [all, setAll] = useState(false)
   const list = useRef<HTMLOListElement>(null)
-  const { tracks, error } = query
+  const { error } = query
   // The button that had the focus is gone: on to the first track it brought.
   useEffect(() => {
     const next = all && list.current?.children[FIRST]
@@ -160,13 +243,13 @@ function Tracks({ mix, query }: { mix: MyMix; query: ReturnType<typeof useMixTra
   }, [all])
   return (
     <section aria-labelledby="mix-tracks" className="flex flex-col gap-4.5">
-      <h2 id="mix-tracks" className="type-display text-2xl font-bold text-text">
+      <h2 id="mix-tracks" className="type-display text-2xl font-bold text-text outline-none">
         {t('forYou.tracks.title')}
       </h2>
       {tracks ? (
         <ol ref={list} className="border-b border-line">
           {(all ? tracks : tracks.slice(0, FIRST)).map((track, n) => (
-            <Track key={n} n={n + 1} track={track} mix={mix} />
+            <Track key={track.id} n={n + 1} track={track} mix={mix} onTell={onTell} />
           ))}
         </ol>
       ) : error ? (
@@ -188,11 +271,24 @@ function Tracks({ mix, query }: { mix: MyMix; query: ReturnType<typeof useMixTra
   )
 }
 
-function Track({ n, track, mix }: { n: number; track: MixTrack; mix: MyMix }) {
+function Track({
+  n,
+  track,
+  mix,
+  onTell,
+}: {
+  n: number
+  track: MixTrack
+  mix: MyMix
+  onTell: Tell
+}) {
   const { t } = useTranslation('member')
   const words = useMixWords()
   return (
-    <li className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-x-4.5 border-t border-line py-3 md:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1fr)]">
+    <li
+      data-track={track.id}
+      className="grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] items-center gap-x-4.5 border-t border-line py-3 max-md:gap-x-3 md:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem]"
+    >
       <span aria-hidden className="type-data text-right text-base text-text-3 max-md:self-start">
         {formatNumber(n)}
       </span>
@@ -205,6 +301,11 @@ function Track({ n, track, mix }: { n: number; track: MixTrack; mix: MyMix }) {
           ? track.reason && words.reason(track.reason, mix.about)
           : t('forYou.tracks.gone')}
       </span>
+      <TrackMenu
+        track={track}
+        onTell={(kind, artist) => onTell(kind, track, artist)}
+        className="max-md:col-start-3 max-md:row-start-1 md:col-start-4"
+      />
     </li>
   )
 }
