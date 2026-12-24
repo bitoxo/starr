@@ -1,0 +1,11 @@
+[
+  {"artist_mbid": "a0000000-0000-4000-8000-000000000001", "name": "Stadium Giants", "comment": "", "type": "Group", "gender": null, "score": 9000, "reference_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711"},
+  {"artist_mbid": "A0000000-0000-4000-8000-000000000002", "name": "Close Neighbours", "comment": "invented duo", "type": "Group", "gender": null, "score": 4000, "reference_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711"},
+  {"artist_mbid": "a0000000-0000-4000-8000-000000000003", "name": "Middle Ground", "comment": "", "type": "Person", "gender": "Female", "score": 3000, "reference_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711"},
+  {"artist_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711", "name": "The Artist Itself", "comment": "", "type": "Group", "gender": null, "score": 2500, "reference_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711"},
+  {"artist_mbid": "89ad4ac3-39f7-470e-963a-56509c546377", "name": "Various Artists", "comment": "add compilations to this artist", "type": "Other", "gender": null, "score": 2400, "reference_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711"},
+  {"artist_mbid": "a0000000-0000-4000-8000-000000000006", "name": "[unknown]", "comment": "Special Purpose Artist", "type": "Other", "gender": null, "score": 2300, "reference_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711"},
+  {"artist_mbid": "a0000000-0000-4000-8000-000000000007", "name": "Nobody Counted", "comment": "", "type": null, "gender": null, "score": 2200, "reference_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711"},
+  {"artist_mbid": "a0000000-0000-4000-8000-000000000008", "name": "Zero Listeners", "comment": "", "type": null, "gender": null, "score": 2100, "reference_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711"},
+  {"artist_mbid": "a0000000-0000-4000-8000-000000000009", "name": "[re:lorem]", "comment": "", "type": "Group", "gender": null, "score": 200, "reference_mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711"}
+]

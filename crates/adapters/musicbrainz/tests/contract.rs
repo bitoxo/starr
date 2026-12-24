@@ -105,6 +105,9 @@ fn adapter(mb: &MockServer, lb: &MockServer) -> MusicBrainz {
             ServiceClient::public_with("listenbrainz", fast(), Url::parse(&lb.uri()).unwrap())
                 .unwrap(),
         )
+        .with_listenbrainz_labs(
+            ServiceClient::public_with("labs", fast(), Url::parse(&lb.uri()).unwrap()).unwrap(),
+        )
         .with_today(today())
 }
 
@@ -2700,4 +2703,197 @@ async fn a_single_word_asks_for_no_songs_and_failures_are_not_cached() {
     let err = a.songs("harbor lights").await.unwrap_err();
     assert!(matches!(err, AdapterError::Throttled { .. }), "{err:?}");
     assert!(cache.0.lock().unwrap().is_empty());
+}
+
+/// The path of the similar artists, as the cache keys them.
+const SIMILAR: &str = "similar-artists/json";
+
+/// Answer the similar artists of Radiohead and their popularity.
+async fn mount_similar(lb: &MockServer, similar: ResponseTemplate, popularity: ResponseTemplate) {
+    get("/similar-artists/json")
+        .and(query_param("artist_mbids", RADIOHEAD))
+        .respond_with(similar)
+        .mount(lb)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/1/popularity/artist"))
+        .and(header("user-agent", USER_AGENT))
+        .respond_with(popularity)
+        .mount(lb)
+        .await;
+}
+
+/// Lifetimes of the cached similar artists.
+fn similar_lifetimes(cache: &MemoryCache) -> Vec<Duration> {
+    let entries = cache.0.lock().unwrap();
+    entries
+        .iter()
+        .filter(|(key, _)| key.starts_with(SIMILAR))
+        .map(|(_, (_, ttl))| *ttl)
+        .collect()
+}
+
+/// Similar artists cost two requests that carry artist MBIDs only; the
+/// finished order is kept for 30 days. The artist itself and
+/// special-purpose artists are neither shown nor asked about.
+#[tokio::test]
+async fn similar_artists_are_ordered_by_closeness_and_kept_a_month() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    mount_similar(
+        &lb,
+        json("listenbrainz/similar_artists.json"),
+        json("listenbrainz/popularity_artist.json"),
+    )
+    .await;
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    for _ in 0..2 {
+        let found = a.similar_artists(&artist(RADIOHEAD)).await.unwrap();
+        assert_eq!(
+            titles(&found),
+            [
+                "Close Neighbours",
+                "Middle Ground",
+                "Stadium Giants",
+                "[re:lorem]",
+                "Nobody Counted",
+                "Zero Listeners",
+            ]
+        );
+        assert_eq!(
+            found[0].item,
+            artist("a0000000-0000-4000-8000-000000000002")
+        );
+        assert_eq!(found[0].overview, "invented duo");
+    }
+    let requests = lb.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 2, "the second read is cached");
+    let query: Vec<String> = requests[0]
+        .url
+        .query_pairs()
+        .map(|(name, _)| name.into_owned())
+        .collect();
+    assert_eq!(query, ["artist_mbids", "algorithm"]);
+    let body: serde_json::Value = serde_json::from_slice(&requests[1].body).unwrap();
+    let asked: Vec<String> = [1, 2, 3, 7, 8, 9]
+        .iter()
+        .map(|n| format!("a0000000-0000-4000-8000-00000000000{n}"))
+        .collect();
+    assert_eq!(body, serde_json::json!({ "artist_mbids": asked }));
+    assert_only_starr_identifies(&lb).await;
+    assert!(mb.received_requests().await.unwrap().is_empty());
+    assert_eq!(similar_lifetimes(&cache), [Duration::from_hours(30 * 24)]);
+}
+
+#[tokio::test]
+async fn at_most_twelve_similar_artists_are_kept() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    let id = |n: usize| format!("a0000000-0000-4000-8000-0000000000{n:02}");
+    let similar: Vec<_> = (10..40)
+        .map(|n| serde_json::json!({ "artist_mbid": id(n), "name": format!("A{n}"), "score": n }))
+        .collect();
+    let popularity: Vec<_> = (10..40)
+        .map(|n| serde_json::json!({ "artist_mbid": id(n), "total_user_count": 100 }))
+        .collect();
+    mount_similar(
+        &lb,
+        ResponseTemplate::new(200).set_body_json(similar),
+        ResponseTemplate::new(200).set_body_json(popularity),
+    )
+    .await;
+    let found = adapter(&mb, &lb)
+        .similar_artists(&artist(RADIOHEAD))
+        .await
+        .unwrap();
+    assert_eq!(found.len(), 12);
+    assert_eq!(found[0].title, "A39");
+}
+
+/// No similar artists is an answer, kept for a week; nothing is asked
+/// about nobody.
+#[tokio::test]
+async fn no_similar_artists_are_kept_a_week() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    mount_similar(
+        &lb,
+        ResponseTemplate::new(200).set_body_string("[]"),
+        ResponseTemplate::new(500),
+    )
+    .await;
+    let cache = Arc::new(MemoryCache::default());
+    let a = adapter(&mb, &lb).with_cache(cache.clone());
+    for _ in 0..2 {
+        assert_eq!(a.similar_artists(&artist(RADIOHEAD)).await.unwrap(), []);
+    }
+    assert_eq!(lb.received_requests().await.unwrap().len(), 1);
+    assert_eq!(similar_lifetimes(&cache), [Duration::from_hours(7 * 24)]);
+}
+
+/// An outage, a changed format or a popularity answer without any count or
+/// for only some of the artists fails and is not kept: the next page asks again.
+#[tokio::test]
+async fn failed_similar_artists_are_not_kept() {
+    let similar = || json("listenbrainz/similar_artists.json");
+    let text = |body: &str| ResponseTemplate::new(200).set_body_string(body);
+    for (answer, popularity) in [
+        (ResponseTemplate::new(500), text("[]")),
+        (ResponseTemplate::new(404), text("[]")),
+        (text("<html>moved</html>"), text("[]")),
+        (text(r#"{"data": []}"#), text("[]")),
+        (
+            text(r#"[{"mbid": "x", "name": "Y", "score": 1}]"#),
+            text("[]"),
+        ),
+        (
+            text(r#"[{"artist_mbid": "x", "name": "Y", "score": 1}]"#),
+            text("[]"),
+        ),
+        (similar(), ResponseTemplate::new(500)),
+        (similar(), text("[]")),
+        (similar(), text("{}")),
+        // Only some of the artists asked about: the others would be ranked
+        // as unknown.
+        (
+            similar(),
+            text(
+                r#"[{"artist_mbid": "a0000000-0000-4000-8000-000000000001", "total_user_count": 5}]"#,
+            ),
+        ),
+    ] {
+        let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+        mount_similar(&lb, answer, popularity).await;
+        let cache = Arc::new(MemoryCache::default());
+        let a = adapter(&mb, &lb).with_cache(cache.clone());
+        let failed = a.similar_artists(&artist(RADIOHEAD)).await;
+        assert!(
+            matches!(failed, Err(ref e) if !matches!(e, AdapterError::NotFound(_))),
+            "{failed:?}"
+        );
+        assert_eq!(similar_lifetimes(&cache), Vec::<Duration>::new());
+    }
+}
+
+/// Similar artists are asked for by a valid artist MBID only, and not at
+/// all while `ListenBrainz` pauses: the order would fail.
+#[tokio::test]
+async fn similar_artists_take_valid_artists_and_respect_a_pause() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    let labs = ServiceClient::public_with("labs", fast(), Url::parse(&lb.uri()).unwrap()).unwrap();
+    let listens =
+        ServiceClient::public_with("listenbrainz", fast(), Url::parse(&lb.uri()).unwrap()).unwrap();
+    let a = MusicBrainz::new(mb_client(&mb.uri(), fast()))
+        .with_listenbrainz(listens.clone())
+        .with_listenbrainz_labs(labs);
+    for bad in [album(OK_COMPUTER), artist("../artist")] {
+        assert!(matches!(
+            a.similar_artists(&bad).await,
+            Err(AdapterError::NotFound(_))
+        ));
+    }
+    listens.pause_for(Duration::from_secs(60));
+    assert!(matches!(
+        a.similar_artists(&artist(RADIOHEAD)).await,
+        Err(AdapterError::Throttled { .. })
+    ));
+    assert!(lb.received_requests().await.unwrap().is_empty());
 }

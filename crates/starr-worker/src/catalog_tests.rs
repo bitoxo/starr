@@ -203,6 +203,12 @@ async fn musicbrainz_checks_searches_and_lists_without_a_credential() {
         .expect(1)
         .mount(&lb)
         .await;
+    Mock::given(path("/similar-artists/json"))
+        .and(header("user-agent", agent))
+        .respond_with(ResponseTemplate::new(200).set_body_string("[]"))
+        .expect(1)
+        .mount(&lb)
+        .await;
     let access = CatalogAccess::new(CatalogTokenKey::generate())
         .with_listenbrainz_base(&url::Url::parse(&lb.uri()).unwrap());
     let jobs = SystemJobs::new(CredentialKey::ephemeral()).with_catalog(Arc::new(access));
@@ -247,6 +253,16 @@ async fn musicbrainz_checks_searches_and_lists_without_a_credential() {
         .await
         .unwrap();
     assert_eq!(lane.items.len(), 0);
+    // The other base moves the experimental data sets, too: no fake
+    // environment asks the real host.
+    let similar = catalog
+        .similar_artists(&starr_core::catalog::CatalogRef {
+            kind: MediaKind::Artist,
+            id: "a0000000-0000-4000-8000-000000000001".into(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(similar, []);
     for server in [&mb, &lb] {
         server.verify().await;
         for request in server.received_requests().await.unwrap() {

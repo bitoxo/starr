@@ -476,7 +476,7 @@
       "musicbrainzGenres": "Genres von Alben und Künstlern sowie die Musik-Genre-Listen sind ergänzende Daten von MusicBrainz unter",
       "musicbrainzShareAlike": "Starr zeigt und speichert diese Genres nur zwischen; es exportiert sie nie, und alles, was sie weitergibt, steht unter derselben Lizenz.",
       "listenbrainz": "ListenBrainz",
-      "listenbrainzText": "Neuerscheinungen, die Reihenfolge der Musik-Genre-Listen und die Wiedergabezahlen auf Künstlerseiten stammen aus Hördaten von ListenBrainz, Daten unter",
+      "listenbrainzText": "Neuerscheinungen, die Reihenfolge der Musik-Genre-Listen sowie die Wiedergabezahlen und ähnlichen Künstler auf Künstlerseiten stammen aus Hördaten von ListenBrainz, Daten unter",
       "apple": "Daten und Artwork des Podcast-Verzeichnisses von Apple.",
       "deezer": "Deezer",
       "deezerText": "Mit einem Deezer-Dienst zeigen die Musiksuche und Album- und Künstlerseiten Künstler und Alben samt Covern aus Deezers API; Mitglieder sehen nicht, von welchem Dienst ein Ergebnis kommt. Starr zeigt sie live und speichert nichts davon, gemäß",

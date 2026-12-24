@@ -249,6 +249,23 @@ pub async fn fake_listenbrainz() -> MockServer {
     )
     .mount(&server)
     .await;
+    // The artist page's similar artists and their listeners.
+    Mock::given(path("/similar-artists/json"))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(fixture("listenbrainz/similar_artists.json")),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(path("/1/popularity/artist"))
+        .and(header("user-agent", starr_adapter_kit::USER_AGENT))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(fixture("listenbrainz/popularity_artist.json")),
+        )
+        .mount(&server)
+        .await;
     // Genre lanes are ranked by listens.
     Mock::given(path("/1/popularity/release-group"))
         .and(header("user-agent", starr_adapter_kit::USER_AGENT))
