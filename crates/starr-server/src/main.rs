@@ -29,8 +29,11 @@ const SPLIT_DUE_CHECK: Duration = Duration::from_secs(1);
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // Developer tools that print generated artifacts and exit.
+    // Commands that need no configuration, database or key.
     match std::env::args().nth(1).as_deref() {
+        // Child process of the worker: a track on stdin, JSON on stdout.
+        Some("analyse-audio") => std::process::exit(starr_server::analyse_audio::run()),
+        // Developer tools that print generated artifacts and exit.
         // API schema for TS codegen (`just gen-api`).
         Some("openapi") => {
             println!("{}", starr_server::openapi_json());
