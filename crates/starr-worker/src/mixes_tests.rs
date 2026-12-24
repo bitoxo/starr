@@ -19,6 +19,9 @@ use crate::playlists_tests::{World, song, track, world};
 use crate::services_tests::TempDir;
 use crate::{JobContext, JobError, mixes};
 
+#[path = "mix_statements_tests.rs"]
+mod statements;
+
 const TOKEN: [u8; 32] = [3; 32];
 
 fn at(time: &str) -> DateTime<Utc> {
@@ -121,7 +124,7 @@ impl World {
             owner_id: "id-mia".into(),
         };
         let editions = self.db.mix_editions(self.mia, family.as_str(), &account);
-        editions.await.unwrap().unwrap().0.len()
+        editions.await.unwrap().unwrap().editions.len()
     }
 
     async fn due(&self, now: &str) -> bool {
@@ -438,6 +441,8 @@ fn what_other_releases_stored_is_read() {
         tracks: r#"[{"track":7,"reason":{"artist_played":{"plays":2}}},
             {"track":8,"reason":{"moon_phase":{}}},{"track":9}]"#
             .into(),
+        replaces: None,
+        shortened: false,
     };
     assert_eq!(
         mixes::picks(&edition).unwrap(),

@@ -5,6 +5,11 @@
 //! The scheduled run only looks whose mixes are due and queues one run for
 //! each of them, so trouble with one member is nobody else's. The queue holds
 //! the member's number; logs and reports name neither a member nor a title.
+//!
+//! What a member says about artists counts here (`starr_db::mix_statements`):
+//! for every mix that is built, and for the current ones at once ([`settle`]).
+
+mod settle;
 
 use std::collections::HashMap;
 
@@ -15,14 +20,16 @@ use starr_core::libraries::entitled;
 use starr_core::listening::TimeZone;
 use starr_core::members::{Category, MemberStatus};
 use starr_db::jobs::NewJob;
-use starr_db::mixes::{Built, MixAccount, NewEdition, StoredEdition};
+use starr_db::mix_statements::StatementKind;
+use starr_db::mixes::{Built, MixAccount, MixTrack, NewEdition, StoredEdition};
 use starr_db::{Database, DbError};
 use starr_mix::{
-    About, ENGINE_VERSION, Edition, Editions, Family, History, Library, MIN_TRACKS, NoLead,
-    Outcome, Play, Reason, Slot, Withdrawn, build,
+    About, Artist, ArtistKey, ENGINE_VERSION, Edition, Editions, Family, History, Library,
+    MIN_TRACKS, Mix, NoLead, Outcome, Phase, Play, Reason, Slot, Withdrawn, build,
 };
 
 use crate::{JobContext, JobError, adapters, playlists, tracks};
+use settle::settle;
 
 /// When to look again at a member who cannot have mixes at the moment.
 const LOOK_AGAIN: TimeDelta = TimeDelta::hours(6);
@@ -31,10 +38,12 @@ const LOOK_AGAIN: TimeDelta = TimeDelta::hours(6);
 const WAIT_FOR_TRACKS: TimeDelta = TimeDelta::minutes(15);
 
 /// A track of a stored mix.
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Serialize)]
 struct StoredPick {
     track: i64,
     reason: Reason,
+    /// Everyone credited on it, as the mix told artists apart.
+    artists: Vec<Artist>,
 }
 
 /// Why there is no mix, as stored.
@@ -109,6 +118,46 @@ pub fn picks(edition: &StoredEdition) -> Option<Vec<(i64, Option<Reason>)>> {
     let picks: Vec<Read> = serde_json::from_str(&edition.tracks).ok()?;
     let read = |pick: Read| (pick.track, serde_json::from_value(pick.reason).ok());
     Some(picks.into_iter().map(read).collect())
+}
+
+/// Whom the tracks of a stored mix are by, as the mixes of that service tell
+/// artists apart. An edition of an earlier release does not say so: it is
+/// worked out from the service's tracks, which takes a moment.
+pub async fn artists(
+    db: &Database,
+    service_id: i64,
+    edition: &StoredEdition,
+) -> Result<HashMap<i64, Vec<Artist>>, JobError> {
+    #[derive(Deserialize)]
+    struct Read {
+        track: i64,
+        artists: Option<Vec<Artist>>,
+    }
+    let picks: Vec<Read> = serde_json::from_str(&edition.tracks).unwrap_or_default();
+    if picks.iter().all(|pick| pick.artists.is_some()) {
+        let known = |pick: Read| (pick.track, pick.artists.unwrap_or_default());
+        return Ok(picks.into_iter().map(known).collect());
+    }
+    let tracks = db.mix_tracks(service_id).await?;
+    tokio::task::spawn_blocking(move || {
+        let library = library(&tracks);
+        let known = |pick: Read| (pick.track, library.credited(pick.track));
+        picks.into_iter().map(known).collect()
+    })
+    .await
+    .map_err(|_| stopped())
+}
+
+fn library(tracks: &[MixTrack]) -> Library {
+    Library::new(tracks.iter().map(|track| (track.id, &track.song))).with_genres(
+        tracks
+            .iter()
+            .map(|track| (track.id, track.genres.as_slice())),
+    )
+}
+
+fn stopped() -> JobError {
+    JobError::Failed("building mixes stopped unexpectedly".to_owned())
 }
 
 /// Queue `mixes.build` for one member.
@@ -207,40 +256,62 @@ pub(crate) async fn run(ctx: &JobContext, now: DateTime<Utc>) -> Result<Report, 
         .with_counter("mixes_withdrawn", counts.withdrawn))
 }
 
+/// So often a run starts over because the member said something meanwhile;
+/// after that the scheduled one goes on.
+const PASSES: u32 = 3;
+
 async fn build_for(ctx: &JobContext, member: i64, now: DateTime<Utc>) -> Result<Counts, JobError> {
     let db = &ctx.db;
     let mut counts = Counts::default();
-    let Some(setting) = db.mix_setting(member).await? else {
+    if db.mix_setting(member).await?.is_none() {
         return Ok(counts);
-    };
-    let Some(zone) = TimeZone::parse(&setting.time_zone) else {
-        return Err(JobError::Failed("a stored time zone is unknown".to_owned()));
-    };
+    }
     let accounts = if may_have_music(db, member).await? {
         accounts(db, member).await?
     } else {
         Vec::new()
     };
-    let mut next: Option<DateTime<Utc>> = None;
-    let mut earlier = |at| next = Some(next.map_or(at, |next| at.min(next)));
-    for account in &accounts {
+    let mut waiting = false;
+    let mut ready = Vec::new();
+    for account in accounts {
         if ctx.cancel.is_cancelled() {
             return Err(JobError::Cancelled);
         }
         // Until all songs were looked for, a mix would be made of the few
         // that were found.
         if !db.track_listing(account.service_id).await?.matched {
-            earlier(now + WAIT_FOR_TRACKS);
+            waiting = true;
             continue;
         }
         // Songs heard for the first time, as after an import.
         if tracks::match_new_songs(db, account.service_id, &ctx.cancel).await? {
             db.rebuild_short_mixes(account.service_id, now).await?;
         }
-        earlier(build_in(db, member, account, &zone, now, &mut counts).await?);
+        ready.push(account);
     }
-    let next = next.unwrap_or(now + LOOK_AGAIN);
-    db.build_mixes_after(member, now, next).await?;
+    for _ in 0..PASSES {
+        // Before anything the mixes are made of: what changes from here on
+        // asks for another look.
+        let Some(setting) = db.mix_setting(member).await? else {
+            break;
+        };
+        let Some(zone) = TimeZone::parse(&setting.time_zone) else {
+            return Err(JobError::Failed("a stored time zone is unknown".to_owned()));
+        };
+        let mut next = waiting.then(|| now + WAIT_FOR_TRACKS);
+        for account in &ready {
+            if ctx.cancel.is_cancelled() {
+                return Err(JobError::Cancelled);
+            }
+            let at = build_in(db, member, account, &zone, now, &mut counts).await?;
+            next = Some(next.map_or(at, |next| at.min(next)));
+        }
+        let next = next.unwrap_or(now + LOOK_AGAIN);
+        let seen = &setting.build_after;
+        if db.build_mixes_after(member, seen, next).await? {
+            break;
+        }
+    }
     Ok(counts)
 }
 
@@ -258,14 +329,209 @@ fn readable(edition: &StoredEdition) -> Option<Edition> {
     })
 }
 
-/// A mix that is due, with what was made earlier.
-struct Due {
-    family: Family,
-    current: Option<Edition>,
-    earlier: Vec<Edition>,
+/// A stored edition and what is in it.
+struct Version {
+    stored: StoredEdition,
+    edition: Edition,
 }
 
-/// Build what is due in one account, and say when something is due again.
+/// A mix that is on, with what was made earlier.
+pub(crate) struct Known {
+    family: Family,
+    /// It is time for the next edition.
+    due: bool,
+    /// The edition the member has or gets.
+    current: Option<i64>,
+    /// They have none, since what they said left nothing of `current`.
+    emptied: bool,
+    versions: Vec<Version>,
+}
+
+impl Known {
+    fn version(&self, id: i64) -> Option<&Version> {
+        self.versions.iter().find(|version| version.stored.id == id)
+    }
+
+    /// The edition as it was built, if this one was shortened since.
+    fn as_built<'a>(&'a self, version: &'a Version) -> &'a Version {
+        let whole = version.stored.replaces.filter(|_| version.stored.shortened);
+        whole.and_then(|id| self.version(id)).unwrap_or(version)
+    }
+
+    /// The current edition as it was built. What the next ones are compared
+    /// with is never a shortened one: a mix that lost some tracks keeps its
+    /// corner, and what it had yesterday was there yesterday.
+    fn current(&self) -> Option<&Version> {
+        Some(self.as_built(self.version(self.current?)?))
+    }
+
+    /// Whether an edition is this one, or was made in its place.
+    fn stems_from<'a>(&'a self, mut version: &'a Version, id: i64) -> bool {
+        while version.stored.id != id {
+            let before = version.stored.replaces.and_then(|id| self.version(id));
+            // Each replaced an earlier one, so this ends.
+            match before.filter(|before| before.stored.id < version.stored.id) {
+                Some(before) => version = before,
+                None => return false,
+            }
+        }
+        true
+    }
+
+    /// All others, as they were built, the oldest first. One made in the
+    /// current one's place and taken back does not count as shown.
+    pub(crate) fn earlier(&self) -> Vec<Edition> {
+        let current = self.current().map(|current| current.stored.id);
+        let mut earlier: Vec<Edition> = self
+            .versions
+            .iter()
+            .filter(|version| current.is_none_or(|current| !self.stems_from(version, current)))
+            .filter(|version| self.as_built(version).stored.id == version.stored.id)
+            .map(|version| version.edition.clone())
+            .collect();
+        earlier.sort_by_key(|edition| edition.built_at);
+        earlier
+    }
+}
+
+/// What the member says about artists.
+#[derive(Default)]
+struct Said {
+    unwanted: Vec<ArtistKey>,
+    phases: Vec<Phase>,
+}
+
+async fn said(db: &Database, member: i64) -> Result<Said, DbError> {
+    let mut said = Said::default();
+    for statement in db.mix_statements(member).await? {
+        // The error could quote the name.
+        let Ok(artist) = serde_json::from_str::<ArtistKey>(&statement.artist) else {
+            tracing::warn!("a statement about an artist cannot be read and is left out");
+            continue;
+        };
+        match statement.kind {
+            StatementKind::NotArtist => said.unwanted.push(artist),
+            StatementKind::Phase => said.phases.push(Phase {
+                artist,
+                until: statement.stated_at.timestamp(),
+            }),
+        }
+    }
+    Ok(said)
+}
+
+/// What is to be stored of a mix.
+enum Change {
+    Edition(NewMix),
+    /// In place of that edition, before its time.
+    Instead(i64, NewMix),
+    /// That edition without some of its tracks.
+    Shortened {
+        replaces: i64,
+        /// Both JSON.
+        about: String,
+        tracks: String,
+    },
+    /// That edition again.
+    Restored(i64),
+    Withdrawn(Shortage),
+    /// None, since what the member said left nothing of that edition.
+    Emptied(i64, Shortage),
+}
+
+struct NewMix {
+    seed: u64,
+    /// Both JSON.
+    about: String,
+    tracks: String,
+}
+
+impl NewMix {
+    fn of(mix: &Mix, seed: u64, library: &Library) -> Result<Self, serde_json::Error> {
+        let picks: Vec<StoredPick> = mix
+            .tracks
+            .iter()
+            .map(|pick| StoredPick {
+                track: pick.track,
+                reason: pick.reason,
+                artists: library.credited(pick.track),
+            })
+            .collect();
+        Ok(Self {
+            seed,
+            about: serde_json::to_string(&mix.about)?,
+            tracks: serde_json::to_string(&picks)?,
+        })
+    }
+
+    fn edition(&self, family: Family) -> NewEdition<'_> {
+        NewEdition {
+            // The same 64 bits: SQLite knows no unsigned ones.
+            seed: self.seed.cast_signed(),
+            engine_version: ENGINE_VERSION,
+            about: &self.about,
+            tracks: &self.tracks,
+            keep_earlier: family.keeps_earlier(),
+        }
+    }
+}
+
+fn new_seed() -> u64 {
+    uuid::Uuid::new_v4().as_u64_pair().0
+}
+
+/// What all mixes of a member in one account are built with.
+struct Workshop<'a> {
+    history: &'a History<'a>,
+    library: &'a Library,
+    zone: &'a TimeZone,
+    now: i64,
+    /// "Your mixes" share the member's corners out by what each one holds;
+    /// a slot the member let go keeps the corner of its last edition.
+    corners: &'a [Edition],
+    closed: &'a [Slot],
+}
+
+impl Workshop<'_> {
+    /// Run the engine with a mix's earlier editions.
+    fn with_editions<T>(&self, mix: &Known, build: impl FnOnce(Editions<'_>) -> T) -> T {
+        let earlier = mix.earlier();
+        build(Editions {
+            current: mix.current().map(|current| &current.edition),
+            earlier: &earlier,
+            beside: if matches!(mix.family, Family::YourMix(_)) {
+                self.corners
+            } else {
+                &[]
+            },
+            closed: self.closed,
+        })
+    }
+
+    /// The next edition if it is time for one, and what the member said
+    /// about artists applied to the one that stays. `None`: all stays as it
+    /// is.
+    fn change(&self, mix: &Known) -> Result<Option<Change>, serde_json::Error> {
+        if mix.due {
+            let seed = new_seed();
+            let outcome = self.with_editions(mix, |editions| {
+                build(self.history, mix.family, editions, self.now, seed)
+            });
+            match outcome {
+                Outcome::Build(built) => {
+                    let new = NewMix::of(&built, seed, self.library)?;
+                    return Ok(Some(Change::Edition(new)));
+                }
+                Outcome::Withdraw(why) => return Ok(Some(Change::Withdrawn(why.into()))),
+                Outcome::Leave(_) => {}
+            }
+        }
+        settle(self, mix)
+    }
+}
+
+/// Build what is due in one account, bring the rest in line with what the
+/// member said, and say when something is due again.
 async fn build_in(
     db: &Database,
     member: i64,
@@ -275,14 +541,13 @@ async fn build_in(
     counts: &mut Counts,
 ) -> Result<DateTime<Utc>, JobError> {
     let at = now.timestamp();
+    let said = said(db, member).await?;
     let mut next = i64::MAX;
-    let mut due = Vec::new();
-    // "Your mixes" share the member's corners out by what each one holds;
-    // a slot the member let go keeps the corner of its last edition.
+    let mut mixes = Vec::new();
     let mut corners: Vec<Edition> = Vec::new();
     let mut closed: Vec<Slot> = Vec::new();
     for family in Family::ALL {
-        let Some(mix) = due_mix(db, member, family, account).await? else {
+        let Some(mut mix) = known_mix(db, member, family, account).await? else {
             if let Family::YourMix(slot) = family {
                 closed.push(slot);
                 let last = db.last_mix_edition(member, family.as_str(), account.service_id);
@@ -290,20 +555,29 @@ async fn build_in(
             }
             continue;
         };
-        if let (Family::YourMix(_), Some(current)) = (family, &mix.current) {
+        let current = mix.current().map(|current| &current.edition);
+        if let (Family::YourMix(_), Some(current)) = (family, current) {
             corners.push(current.clone());
         }
-        let current = mix.current.as_ref().map(|current| current.built_at);
-        match current.map(|built_at| family.renewed_at(zone, built_at)) {
-            Some(renewed) if renewed > at => next = next.min(renewed),
-            _ => {
-                next = next.min(family.renewed_at(zone, at));
-                due.push(mix);
-            }
+        let renewed = current.map(|current| family.renewed_at(zone, current.built_at));
+        mix.due = renewed.is_none_or(|renewed| renewed <= at);
+        next = next.min(match renewed {
+            Some(renewed) if !mix.due => renewed,
+            _ => family.renewed_at(zone, at),
+        });
+        // One that is not due changes only by what the member said, or took
+        // back.
+        let current = mix.current.and_then(|id| mix.version(id));
+        if mix.due
+            || !said.unwanted.is_empty()
+            || mix.emptied
+            || current.is_some_and(|current| current.stored.replaces.is_some())
+        {
+            mixes.push(mix);
         }
     }
     let next = DateTime::from_timestamp(next, 0).unwrap_or(now + LOOK_AGAIN);
-    if due.is_empty() {
+    if mixes.is_empty() {
         return Ok(next);
     }
 
@@ -311,131 +585,115 @@ async fn build_in(
     let plays = db.track_plays(member, account.service_id).await?;
     let zone = zone.clone();
     // Seconds of work for a large library: off the threads that serve.
-    let outcomes = tokio::task::spawn_blocking(move || {
-        let library = Library::new(tracks.iter().map(|track| (track.id, &track.song))).with_genres(
-            tracks
-                .iter()
-                .map(|track| (track.id, track.genres.as_slice())),
-        );
+    let changes = tokio::task::spawn_blocking(move || {
+        let library = library(&tracks).without(&said.unwanted);
         drop(tracks);
         let plays = plays.into_iter().map(|play| Play {
             at: play.at,
             track: play.track,
             streamed_ms: play.streamed_ms,
         });
-        let history = History::new(&library, &zone, plays);
-        due.into_iter()
-            .map(|mix| {
-                let (seed, _) = uuid::Uuid::new_v4().as_u64_pair();
-                let editions = Editions {
-                    current: mix.current.as_ref(),
-                    earlier: &mix.earlier,
-                    beside: if matches!(mix.family, Family::YourMix(_)) {
-                        &corners
-                    } else {
-                        &[]
-                    },
-                    closed: &closed,
-                };
-                let outcome = build(&history, mix.family, editions, at, seed);
-                (mix.family, seed, outcome)
-            })
-            .collect::<Vec<_>>()
+        let history = History::with_phases(&library, &zone, plays, &said.phases);
+        let workshop = Workshop {
+            history: &history,
+            library: &library,
+            zone: &zone,
+            now: at,
+            corners: &corners,
+            closed: &closed,
+        };
+        mixes
+            .iter()
+            .map(|mix| Ok((mix.family, mix.due, workshop.change(mix)?)))
+            .collect::<Result<Vec<_>, serde_json::Error>>()
     })
     .await
-    .map_err(|_| JobError::Failed("building mixes stopped unexpectedly".to_owned()))?;
+    .map_err(|_| stopped())?
+    .map_err(DbError::from)?;
 
-    for (family, seed, outcome) in outcomes {
-        store(db, member, account, family, seed, outcome, now, counts).await?;
+    for (family, due, change) in changes {
+        match change {
+            Some(change) => store(db, member, account, family, &change, now, counts).await?,
+            None => counts.unchanged += u64::from(due),
+        }
     }
     Ok(next)
 }
 
 /// Keep what became of a mix.
-#[allow(clippy::too_many_arguments)] // what there is to say about one outcome
 async fn store(
     db: &Database,
     member: i64,
     account: &MixAccount,
     family: Family,
-    seed: u64,
-    outcome: Outcome,
+    change: &Change,
     now: DateTime<Utc>,
     counts: &mut Counts,
 ) -> Result<(), DbError> {
-    let stored = match outcome {
-        Outcome::Leave(_) => {
-            counts.unchanged += 1;
-            return Ok(());
+    let shortage;
+    let built = match change {
+        Change::Edition(mix) => Built::Edition(mix.edition(family)),
+        Change::Instead(replaces, mix) => Built::Instead {
+            replaces: *replaces,
+            edition: mix.edition(family),
+        },
+        Change::Shortened {
+            replaces,
+            about,
+            tracks,
+        } => Built::Shortened {
+            replaces: *replaces,
+            about,
+            tracks,
+        },
+        Change::Restored(id) => Built::Restored(*id),
+        Change::Withdrawn(why) => {
+            shortage = serde_json::to_string(why)?;
+            Built::Withdrawn(&shortage)
         }
-        Outcome::Withdraw(why) => {
-            let why = serde_json::to_string(&Shortage::from(why))?;
-            counts.withdrawn += 1;
-            db.store_mix(
-                member,
-                family.as_str(),
-                account,
-                Built::Withdrawn(&why),
-                now,
-            )
-            .await?
-        }
-        Outcome::Build(mix) => {
-            let picks: Vec<StoredPick> = mix
-                .tracks
-                .iter()
-                .map(|pick| StoredPick {
-                    track: pick.track,
-                    reason: pick.reason,
-                })
-                .collect();
-            let edition = NewEdition {
-                // The same 64 bits: SQLite knows no unsigned ones.
-                seed: seed.cast_signed(),
-                engine_version: ENGINE_VERSION,
-                about: &serde_json::to_string(&mix.about)?,
-                tracks: &serde_json::to_string(&picks)?,
-                keep_earlier: family.keeps_earlier(),
-            };
-            counts.built += 1;
-            db.store_mix(
-                member,
-                family.as_str(),
-                account,
-                Built::Edition(edition),
-                now,
-            )
-            .await?
+        Change::Emptied(edition, why) => {
+            shortage = serde_json::to_string(why)?;
+            Built::Emptied {
+                edition: *edition,
+                shortage: &shortage,
+            }
         }
     };
-    if !stored {
+    if matches!(change, Change::Withdrawn(_) | Change::Emptied(..)) {
+        counts.withdrawn += 1;
+    } else {
+        counts.built += 1;
+    }
+    let stored = db.store_mix(member, family.as_str(), account, built, now);
+    if !stored.await? {
         tracing::debug!("a mix was turned off while it was built");
     }
     Ok(())
 }
 
 /// The member's mix in this account; `None` while it is off.
-async fn due_mix(
+pub(crate) async fn known_mix(
     db: &Database,
     member: i64,
     family: Family,
     account: &MixAccount,
-) -> Result<Option<Due>, DbError> {
-    let Some((stored, current)) = db.mix_editions(member, family.as_str(), account).await? else {
+) -> Result<Option<Known>, DbError> {
+    let Some(stored) = db.mix_editions(member, family.as_str(), account).await? else {
         return Ok(None);
     };
-    let mut editions: HashMap<i64, Edition> = HashMap::with_capacity(stored.len());
-    for edition in stored {
-        if let Some(readable) = readable(&edition) {
-            editions.insert(edition.id, readable);
-        }
-    }
-    let current = current.and_then(|id| editions.remove(&id));
-    let mut earlier: Vec<Edition> = editions.into_values().collect();
-    earlier.sort_by_key(|edition| edition.built_at);
-    Ok(Some(Due {
+    let versions = stored
+        .editions
+        .into_iter()
+        .filter_map(|stored| {
+            let edition = readable(&stored)?;
+            Some(Version { stored, edition })
+        })
+        .collect();
+    Ok(Some(Known {
         family,
-        current,
-        earlier,
+        due: true,
+        current: stored.current.or(stored.emptied),
+        emptied: stored.emptied.is_some(),
+        versions,
     }))
 }

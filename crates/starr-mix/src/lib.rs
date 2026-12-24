@@ -22,14 +22,17 @@ mod order;
 mod pipeline;
 mod recipe;
 mod seed;
+mod statements;
 mod title;
 
 pub use around::{MIN_CENTRE_PLAYS, MIN_CENTRE_SONGS, MIN_TOGETHER, NoLead};
 pub use history::{History, MIN_ARTISTS, MIN_PLAYS, PartOfDay, Play};
 pub use library::Library;
-pub use pipeline::{Edition, Editions, Kept, Mix, Outcome, Pick, Withdrawn, build};
+pub use pipeline::{Edition, Editions, Kept, Mix, Outcome, Pick, Withdrawn, build, build_anew};
 pub use recipe::{Family, MAX_TRACKS, MIN_TRACKS, Slot};
+pub use statements::{Artist, ArtistKey, Left, MIN_LEFT, Phase, left_of};
 pub use title::{About, Name, Names, Period, Reason};
 
-/// Raised with every change that gives another mix for the same input.
+/// Raised with every change that gives another mix for the same input. What the
+/// member said about artists is input, like their plays.
 pub const ENGINE_VERSION: u32 = 2;

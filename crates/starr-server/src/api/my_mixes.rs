@@ -38,6 +38,7 @@ use super::common;
 use super::error::{ApiError, ErrorBody};
 use super::images::not_modified;
 use super::my_listening::time_zone;
+use super::my_mix_statements::{MixArtist, credited};
 use crate::AppState;
 use crate::auth::MemberSession;
 
@@ -371,8 +372,13 @@ impl From<Reason> for MixReason {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MyMixTrack {
+    id: i64,
     title: String,
+    /// The credit as the track has it.
     artist: String,
+    /// Everyone it credits, for `POST /api/v1/me/mixes/statements`; none if
+    /// it names nobody ("Various Artists") or the library lost it.
+    artists: Vec<MixArtist>,
     duration_ms: Option<u32>,
     /// False once the library no longer has it.
     in_library: bool,
@@ -495,6 +501,13 @@ impl Stored {
             views: db.mix_views(member).await?,
             language: Language::or_default(language.as_deref()),
         })
+    }
+
+    /// The music server an edition of the views is for.
+    fn service_of(&self, edition: &StoredEdition) -> Option<i64> {
+        let mut views = self.views.iter();
+        let shows = |view: &&MixView| view.edition.as_ref().is_some_and(|e| e.id == edition.id);
+        views.find(shows).map(|view| view.service_id)
     }
 
     /// How the mix stands and where; with accounts on several servers, in
@@ -672,11 +685,16 @@ pub async fn get_mix_tracks(
     };
     let stored = Stored::of(&state, session.subject.id).await?;
     let (_, edition) = stored.mix(family);
-    let Some((built_at, picks)) =
-        edition.and_then(|edition| Some((edition.built_at, mixes::picks(edition)?)))
+    let Some((edition, picks)) =
+        edition.and_then(|edition| Some((edition, mixes::picks(edition)?)))
     else {
         return Err(not_found);
     };
+    let Some(service_id) = stored.service_of(edition) else {
+        return Err(not_found);
+    };
+    let mut artists = credited(&state, service_id, edition).await?;
+    let built_at = edition.built_at;
     let ids: Vec<i64> = picks.iter().map(|(id, _)| *id).collect();
     let mut known: HashMap<i64, StoredTrack> = state
         .db
@@ -689,7 +707,10 @@ pub async fn get_mix_tracks(
         .into_iter()
         .filter_map(|(id, reason)| {
             let StoredTrack { track, absence, .. } = known.remove(&id)?;
+            let artists = artists.remove(&id).unwrap_or_default();
             Some(MyMixTrack {
+                id,
+                artists: artists.into_iter().map(|(artist, _)| artist).collect(),
                 title: track.song.title,
                 artist: track.song.artist,
                 duration_ms: track.song.duration_ms,

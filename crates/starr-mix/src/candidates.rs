@@ -82,14 +82,20 @@ pub(crate) fn offers(
 ) -> Vec<Offer> {
     let plays = history.until(now);
     let local = history.local(now);
-    match source {
+    let mut offers = match source {
         Source::LatestPlays => latest(history.library, plays, now).into_iter().collect(),
         Source::PastPeriods => past_periods(history.library, plays, local.date(), editions.all()),
         Source::TimeOfDay => vec![time_of_day(history.library, plays, now, DayPart::of(local))],
         Source::Corner(slot) => corners::offer(history, slot, editions, now),
         Source::NeverHeard => never_heard::offer(history, now),
         Source::AroundArtist => around::offers(history, editions, now),
+    };
+    // Neither played, as far as that counts, nor new to the member.
+    for offer in &mut offers {
+        let candidates = &mut offer.candidates;
+        candidates.retain(|candidate| candidate.familiar || !history.forgot(candidate.song));
     }
+    offers
 }
 
 fn latest(library: &Library, plays: &[Heard], now: i64) -> Option<Offer> {

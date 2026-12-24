@@ -207,7 +207,7 @@ impl World {
             .await;
     }
 
-    async fn build_about(&self, about: &str, remote_ids: &[&str], seed: i64) {
+    pub(crate) async fn build_about(&self, about: &str, remote_ids: &[&str], seed: i64) {
         let mut picks = Vec::new();
         for id in remote_ids {
             let reason = json!({ "played_since": { "since": 0, "plays": 4 } });
@@ -242,7 +242,7 @@ impl World {
 
     /// Once everything put off is due again and an interrupted run no longer
     /// holds anything.
-    async fn write_later(&self) -> Report {
+    pub(crate) async fn write_later(&self) -> Report {
         sqlx::query(
             "UPDATE mix_target SET busy_until = NULL, check_after =
                  iif(check_after IS NULL, NULL, '2026-01-01T00:00:00.000Z')",
@@ -264,7 +264,7 @@ impl World {
             .collect()
     }
 
-    fn fail(&self, method: &'static str, path: &'static str, applied: bool) {
+    pub(crate) fn fail(&self, method: &'static str, path: &'static str, applied: bool) {
         let fault = Fault {
             method,
             path,
@@ -308,7 +308,7 @@ impl World {
         self.write_later().await
     }
 
-    fn writes(&self) -> usize {
+    pub(crate) fn writes(&self) -> usize {
         self.fake.state().writes.len()
     }
 

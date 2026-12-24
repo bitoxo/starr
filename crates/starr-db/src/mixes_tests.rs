@@ -1,6 +1,7 @@
 use starr_core::auth::SubjectKind;
 
 use super::*;
+use crate::mix_statements::StatementKind;
 use crate::plays::tests::world;
 use crate::remote_accounts::{AccountScan, MissingAccount, ObservedAccount};
 use crate::service_accounts::{DecideOutcome, DecisionChange};
@@ -74,6 +75,14 @@ impl World {
             .store_mix(self.mia, family, &self.account, built, at(minute))
             .await
             .unwrap()
+    }
+
+    async fn look_again(&self, minute: i64) {
+        let setting = self.db.mix_setting(self.mia).await.unwrap().unwrap();
+        let put_off = self
+            .db
+            .build_mixes_after(self.mia, &setting.build_after, at(minute));
+        assert!(put_off.await.unwrap());
     }
 
     async fn build(&self, family: &str, minute: i64) {
@@ -155,7 +164,7 @@ async fn turning_mixes_on_again_brings_back_the_same_ones() {
 #[tokio::test]
 async fn another_time_zone_asks_for_a_look_and_the_same_one_does_not() {
     let w = mixes().await;
-    w.db.build_mixes_after(w.mia, at(1), at(60)).await.unwrap();
+    w.look_again(60).await;
     let same = w.db.turn_mixes_on(w.mia, "Europe/Vienna", &FAMILIES, at(5));
     assert_eq!(same.await.unwrap(), TurnedOn::Unchanged);
     assert!(!w.db.has_due_mixes(at(5)).await.unwrap());
@@ -171,10 +180,12 @@ async fn another_time_zone_asks_for_a_look_and_the_same_one_does_not() {
 async fn what_happened_during_a_build_is_not_put_off() {
     let w = mixes().await;
     // The build began at minute 5 and the member changed something at 6.
+    let seen = w.db.mix_setting(w.mia).await.unwrap().unwrap().build_after;
     w.db.set_mix_family(w.mia, &["on_repeat"], true, at(6))
         .await
         .unwrap();
-    w.db.build_mixes_after(w.mia, at(5), at(300)).await.unwrap();
+    let put_off = w.db.build_mixes_after(w.mia, &seen, at(300));
+    assert!(!put_off.await.unwrap());
     assert!(w.db.has_due_mixes(at(6)).await.unwrap());
 }
 
@@ -307,8 +318,15 @@ async fn a_tombstoned_member_has_no_mixes_and_their_playlist_is_to_be_removed() 
     w.db.delete_tombstoned_plays().await.unwrap();
     assert_eq!(w.count("mix_setting").await, 1);
 
+    for member in [w.mia, w.noah] {
+        w.db.state_about_artist(member, StatementKind::Phase, "[]", "A", at(4))
+            .await
+            .unwrap();
+    }
     w.db.tombstone_due_members(at(5)).await.unwrap();
     w.db.delete_tombstoned_plays().await.unwrap();
+    assert_eq!(w.count("mix_statement").await, 1);
+    assert_eq!(w.db.mix_statements(w.noah).await.unwrap().len(), 1);
     for table in ["mix", "mix_setting", "mix_edition"] {
         assert_eq!(w.count(table).await, 0, "{table}");
     }
@@ -367,7 +385,9 @@ async fn editions_go_after_a_while_except_those_in_use_and_those_still_needed() 
     w.build("on_repeat", days(1)).await;
     w.build("on_repeat", days(10)).await;
     w.build("on_repeat", days(11)).await;
-    let (editions, current) =
+    let MixEditions {
+        editions, current, ..
+    } =
         w.db.mix_editions(w.mia, "on_repeat", &w.account)
             .await
             .unwrap()
@@ -388,7 +408,7 @@ async fn editions_go_after_a_while_except_those_in_use_and_those_still_needed() 
         assert!(w.store("your_day", keep, days(day)).await);
     }
     let kept = w.db.mix_editions(w.mia, "your_day", &w.account).await;
-    assert_eq!(kept.unwrap().unwrap().0.len(), 3);
+    assert_eq!(kept.unwrap().unwrap().editions.len(), 3);
 }
 
 #[tokio::test]
@@ -407,7 +427,7 @@ async fn a_withdrawn_mix_tells_why_and_its_playlist_goes() {
     assert_eq!(w.db.mix_views(w.mia).await.unwrap().len(), 2);
 
     // New matches may be what was missing.
-    w.db.build_mixes_after(w.mia, at(4), at(400)).await.unwrap();
+    w.look_again(400).await;
     w.db.rebuild_short_mixes(w.nd, at(5)).await.unwrap();
     assert!(w.db.has_due_mixes(at(5)).await.unwrap());
 }
@@ -848,4 +868,141 @@ async fn a_listing_makes_due_only_what_waited_for_the_accounts() {
     // That one waited only for a listing of its own service.
     assert_eq!(w.db.accounts_listed(other, at(60)).await.unwrap(), 1);
     assert_eq!(due_at("on_repeat").await, Some(at(60)));
+}
+
+/// What replaces an edition before its time points to it, and restored it is
+/// the one to show again; what was made in its place goes, but for one in
+/// the app.
+#[tokio::test]
+async fn an_edition_can_be_shortened_replaced_and_restored() {
+    let w = mixes().await;
+    let editions = async || {
+        let found = w.db.mix_editions(w.mia, "on_repeat", &w.account).await;
+        let found = found.unwrap().unwrap();
+        (found.editions, found.current)
+    };
+    let new = |tracks| NewEdition {
+        seed: -7,
+        engine_version: 1,
+        about: r#"{"a":1}"#,
+        tracks,
+        keep_earlier: true,
+    };
+    assert!(w.store("on_repeat", Built::Edition(new("[1,2]")), 0).await);
+    let first = editions().await.1.unwrap();
+    let shortened = |tracks| Built::Shortened {
+        replaces: first,
+        about: r#"{"b":1}"#,
+        tracks,
+    };
+    assert!(w.store("on_repeat", shortened("[2]"), 5).await);
+    let (all, current) = editions().await;
+    let short = all.iter().find(|e| Some(e.id) == current).unwrap();
+    assert_eq!((short.replaces, short.shortened), (Some(first), true));
+    assert_eq!((short.built_at, short.seed), (all[0].built_at, all[0].seed));
+    assert_eq!(
+        (short.about.as_str(), short.tracks.as_str()),
+        (r#"{"b":1}"#, "[2]")
+    );
+    assert_eq!((all[0].replaces, all[0].shortened), (None, false));
+    // As it was built, not as it was left.
+    let last = w.db.last_mix_edition(w.mia, "on_repeat", w.nd).await;
+    assert_eq!(last.unwrap().unwrap().id, first);
+    // Its playlist is to be written.
+    assert!(w.claim(5).await.is_some());
+
+    // The shortened one is in the app by the time another takes its place.
+    sqlx::query("UPDATE mix_target SET written_edition_id = edition_id, busy_until = NULL")
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    let instead = Built::Instead {
+        replaces: first,
+        edition: new("[3]"),
+    };
+    assert!(w.store("on_repeat", instead, 6).await);
+    let (all, current) = editions().await;
+    let third = &all[2];
+    assert_eq!(current, Some(third.id));
+    assert_eq!((third.replaces, third.shortened), (Some(first), false));
+    assert_eq!(third.built_at, at(6));
+
+    assert!(w.store("on_repeat", Built::Restored(first), 7).await);
+    let (all, current) = editions().await;
+    assert_eq!(current, Some(first));
+    let ids: Vec<i64> = all.iter().map(|e| e.id).collect();
+    assert_eq!(ids, [first, short_id(&all)]);
+    assert!(w.claim(7).await.is_some());
+
+    // Neither one that is gone nor one of another mix.
+    assert!(!w.store("on_repeat", Built::Restored(999), 8).await);
+    assert!(!w.store("your_day", Built::Restored(first), 8).await);
+    assert!(!w.store("your_day", shortened("[2]"), 8).await);
+    assert_eq!(editions().await.1, Some(first));
+}
+
+fn short_id(editions: &[StoredEdition]) -> i64 {
+    editions.iter().find(|e| e.shortened).unwrap().id
+}
+
+/// A shortened edition outlives the one it was made of.
+#[tokio::test]
+async fn an_edition_goes_though_another_replaced_it() {
+    let w = mixes().await;
+    w.build("on_repeat", 0).await;
+    let MixEditions { editions: all, .. } =
+        w.db.mix_editions(w.mia, "on_repeat", &w.account)
+            .await
+            .unwrap()
+            .unwrap();
+    let shortened = Built::Shortened {
+        replaces: all[0].id,
+        about: "{}",
+        tracks: "[]",
+    };
+    assert!(w.store("on_repeat", shortened, 1).await);
+    w.claim(1).await.unwrap();
+    sqlx::query("UPDATE mix_target SET written_edition_id = edition_id, busy_until = NULL")
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    w.build("on_repeat", 10 * 24 * 60).await;
+    let MixEditions { editions: left, .. } =
+        w.db.mix_editions(w.mia, "on_repeat", &w.account)
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(left.len(), 2);
+    assert_eq!((left[0].replaces, left[0].shortened), (None, true));
+}
+
+/// Which edition a statement emptied is known until there is one again, the
+/// mix is withdrawn for another reason or is turned off.
+#[tokio::test]
+async fn the_edition_a_statement_emptied_is_remembered() {
+    let w = mixes().await;
+    let emptied = async || {
+        let found = w.db.mix_editions(w.mia, "on_repeat", &w.account).await;
+        let found = found.unwrap().unwrap();
+        (found.current, found.emptied)
+    };
+    w.build("on_repeat", 0).await;
+    let first = emptied().await.0.unwrap();
+    let empty = Built::Emptied {
+        edition: first,
+        shortage: "{}",
+    };
+    assert!(w.store("on_repeat", empty, 1).await);
+    assert_eq!(emptied().await, (None, Some(first)));
+    assert!(w.store("on_repeat", Built::Restored(first), 2).await);
+    assert_eq!(emptied().await, (Some(first), None));
+    assert!(w.store("on_repeat", empty, 3).await);
+    assert!(w.store("on_repeat", Built::Withdrawn("{}"), 4).await);
+    assert_eq!(emptied().await, (None, None));
+    assert!(w.store("on_repeat", empty, 5).await);
+    for on in [false, true] {
+        let set = w.db.set_mix_family(w.mia, &["on_repeat"], on, at(6));
+        assert!(set.await.unwrap());
+    }
+    assert_eq!(emptied().await, (None, None));
 }

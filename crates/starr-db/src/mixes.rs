@@ -48,6 +48,9 @@ pub struct MixSetting {
     /// IANA name.
     pub time_zone: String,
     pub since: DateTime<Utc>,
+    /// When their mixes are to be looked at next, as stored: what
+    /// [`Database::build_mixes_after`] compares with.
+    pub build_after: String,
 }
 
 /// What [`Database::turn_mixes_on`] did.
@@ -69,13 +72,19 @@ pub struct StoredEdition {
     pub about: String,
     /// JSON.
     pub tracks: String,
+    /// The edition it took the place of before its time, because of what
+    /// the member said about an artist ([`crate::mix_statements`]).
+    pub replaces: Option<i64>,
+    /// It is that edition without some of its tracks, not another mix.
+    pub shortened: bool,
 }
 
-/// `id, built_at, seed, about, tracks`.
-type EditionRow = (i64, String, i64, String, String);
+/// `id, built_at, seed, about, tracks, replaces, shortened`.
+type EditionRow = (i64, String, i64, String, String, Option<i64>, bool);
 
 impl StoredEdition {
-    fn from_row((id, built_at, seed, about, tracks): EditionRow) -> Result<Self, DbError> {
+    fn from_row(row: EditionRow) -> Result<Self, DbError> {
+        let (id, built_at, seed, about, tracks, replaces, shortened) = row;
         Ok(Self {
             id,
             built_at: parse_ts(&built_at)?,
@@ -83,6 +92,8 @@ impl StoredEdition {
             seed: seed.cast_unsigned(),
             about,
             tracks,
+            replaces,
+            shortened,
         })
     }
 }
@@ -105,8 +116,44 @@ pub struct NewEdition<'a> {
 #[derive(Clone, Copy)]
 pub enum Built<'a> {
     Edition(NewEdition<'a>),
+    /// Another mix before its time, in place of the edition `replaces`.
+    Instead {
+        replaces: i64,
+        edition: NewEdition<'a>,
+    },
+    /// The edition `replaces` without some of its tracks. All that tells
+    /// when it is renewed and how it looks stays.
+    Shortened {
+        replaces: i64,
+        /// JSON.
+        about: &'a str,
+        /// JSON.
+        tracks: &'a str,
+    },
+    /// This edition again. Those made of it or after it go, but for one that
+    /// is in the member's app.
+    Restored(i64),
     /// There is to be none, because of this (JSON).
     Withdrawn(&'a str),
+    /// As [`Self::Withdrawn`], before its time: what the member said about an
+    /// artist left nothing of this edition.
+    Emptied {
+        edition: i64,
+        /// JSON.
+        shortage: &'a str,
+    },
+}
+
+/// The editions of a mix for one service, and where one account stands.
+#[derive(Debug)]
+pub struct MixEditions {
+    /// The oldest first.
+    pub editions: Vec<StoredEdition>,
+    /// The one the account has or gets.
+    pub current: Option<i64>,
+    /// Without a current one: the one it had when what the member said about
+    /// an artist left nothing of it.
+    pub emptied: Option<i64>,
 }
 
 /// An account of a member a mix goes to.
@@ -293,7 +340,11 @@ impl std::fmt::Debug for Built<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::Edition(_) => "Edition(..)",
+            Self::Instead { .. } => "Instead(..)",
+            Self::Shortened { .. } => "Shortened(..)",
+            Self::Restored(_) => "Restored(..)",
             Self::Withdrawn(_) => "Withdrawn(..)",
+            Self::Emptied { .. } => "Emptied(..)",
         })
     }
 }
@@ -436,7 +487,8 @@ async fn let_targets_end(
     .execute(&mut *conn)
     .await?;
     sqlx::query(
-        "UPDATE mix_target SET edition_id = NULL, shortage = NULL, check_after = ?3
+        "UPDATE mix_target SET edition_id = NULL, withdrawn_edition_id = NULL, shortage = NULL,
+             check_after = ?3
          WHERE member_id = ?1 AND (?2 IS NULL OR family = ?2)",
     )
     .bind(member_id)
@@ -533,6 +585,141 @@ pub(crate) async fn account_changed(
         .bind(member_id)
         .execute(conn)
         .await?;
+    Ok(())
+}
+
+/// Add an edition of a mix; its row.
+async fn add_edition(
+    conn: &mut SqliteConnection,
+    mix: i64,
+    service_id: i64,
+    edition: NewEdition<'_>,
+    replaces: Option<i64>,
+    now: DateTime<Utc>,
+) -> Result<i64, DbError> {
+    let (id,): (i64,) = sqlx::query_as(
+        "INSERT INTO mix_edition (mix_id, service_instance_id, built_at, seed, engine_version,
+             about, tracks, replaces)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(mix)
+    .bind(service_id)
+    .bind(ts(now))
+    .bind(edition.seed)
+    .bind(edition.engine_version)
+    .bind(edition.about)
+    .bind(edition.tracks)
+    .bind(replaces)
+    .fetch_one(conn)
+    .await?;
+    Ok(id)
+}
+
+/// The edition is what is to be in the target's playlist.
+async fn show_edition(
+    conn: &mut SqliteConnection,
+    target: i64,
+    edition: i64,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE mix_target SET edition_id = ?, withdrawn_edition_id = NULL, shortage = NULL,
+             check_after = ?
+         WHERE id = ?",
+    )
+    .bind(edition)
+    .bind(ts(now))
+    .bind(target)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// There is to be no playlist, because of this (JSON), and which edition was
+/// emptied by what the member said, if it was that.
+async fn show_none(
+    conn: &mut SqliteConnection,
+    target: i64,
+    shortage: &str,
+    emptied: Option<i64>,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE mix_target SET edition_id = NULL, shortage = ?2, withdrawn_edition_id = ?3,
+             check_after = iif(playlist_id IS NULL AND pending IS NULL
+                 AND busy_until IS NULL, NULL, ?4)
+         WHERE id = ?1",
+    )
+    .bind(target)
+    .bind(shortage)
+    .bind(emptied)
+    .bind(ts(now))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Store an edition of the mix without some of its tracks; `None` if there is
+/// no such edition.
+async fn shorten_edition(
+    conn: &mut SqliteConnection,
+    mix: i64,
+    edition: i64,
+    about: &str,
+    tracks: &str,
+) -> Result<Option<i64>, DbError> {
+    let id: Option<(i64,)> = sqlx::query_as(
+        "INSERT INTO mix_edition (mix_id, service_instance_id, built_at, seed, engine_version,
+             about, tracks, replaces, shortened)
+         SELECT mix_id, service_instance_id, built_at, seed, engine_version, ?2, ?3, id, 1
+         FROM mix_edition WHERE id = ?1 AND mix_id = ?4 RETURNING id",
+    )
+    .bind(edition)
+    .bind(about)
+    .bind(tracks)
+    .bind(mix)
+    .fetch_optional(conn)
+    .await?;
+    Ok(id.map(|(id,)| id))
+}
+
+/// Delete what was made in an edition's place, all that came after it, but
+/// for those in use.
+async fn forget_replacements(
+    conn: &mut SqliteConnection,
+    mix: i64,
+    service_id: i64,
+    edition: i64,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM mix_edition AS e
+         WHERE mix_id = ? AND service_instance_id = ? AND id > ?
+             AND NOT EXISTS (SELECT 1 FROM mix_target t WHERE t.edition_id = e.id)
+             AND NOT EXISTS (SELECT 1 FROM mix_target t WHERE t.written_edition_id = e.id)",
+    )
+    .bind(mix)
+    .bind(service_id)
+    .bind(edition)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Delete a mix's editions built before a time, but for those in use.
+async fn forget_editions(
+    conn: &mut SqliteConnection,
+    mix: i64,
+    before: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM mix_edition AS e WHERE mix_id = ? AND built_at < ?
+             AND NOT EXISTS (SELECT 1 FROM mix_target t WHERE t.edition_id = e.id)
+             AND NOT EXISTS (SELECT 1 FROM mix_target t WHERE t.written_edition_id = e.id)",
+    )
+    .bind(mix)
+    .bind(ts(before))
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -694,6 +881,12 @@ impl Database {
         for (member_id,) in members {
             self.delete_mixes(member_id, now).await?;
         }
+        sqlx::query(
+            "DELETE FROM mix_statement WHERE member_id IN
+                 (SELECT member_id FROM member_deletion WHERE tombstoned_at IS NOT NULL)",
+        )
+        .execute(&self.pool)
+        .await?;
         // Of members who are gone altogether: nothing of Starr's is there.
         sqlx::query(
             "DELETE FROM mix_target WHERE member_id IS NULL
@@ -707,15 +900,17 @@ impl Database {
 
     /// `None` while the member has mixes off.
     pub async fn mix_setting(&self, member_id: i64) -> Result<Option<MixSetting>, DbError> {
-        let row: Option<(String, String)> =
-            sqlx::query_as("SELECT time_zone, since FROM mix_setting WHERE member_id = ?")
-                .bind(member_id)
-                .fetch_optional(&self.pool)
-                .await?;
-        row.map(|(time_zone, since)| {
+        let row: Option<(String, String, String)> = sqlx::query_as(
+            "SELECT time_zone, since, build_after FROM mix_setting WHERE member_id = ?",
+        )
+        .bind(member_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|(time_zone, since, build_after)| {
             Ok(MixSetting {
                 time_zone,
                 since: parse_ts(&since)?,
+                build_after,
             })
         })
         .transpose()
@@ -751,6 +946,8 @@ impl Database {
             seed: Option<i64>,
             about: Option<String>,
             tracks: Option<String>,
+            replaces: Option<i64>,
+            shortened: Option<bool>,
         }
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT t.family, t.service_instance_id, t.owner_id, t.state,
@@ -760,7 +957,7 @@ impl Database {
                      AND t.edition_id IS NOT t.written_edition_id AS newer,
                  json_array_length(t.written) AS written_tracks, t.written_name, t.shortage,
                  t.trouble,
-                 e.id, e.built_at, e.seed, e.about, e.tracks
+                 e.id, e.built_at, e.seed, e.about, e.tracks, e.replaces, e.shortened
              FROM mix_target t
              LEFT JOIN mix_edition e ON e.id = iif(t.playlist_id IS NULL OR t.written IS NULL,
                  coalesce(t.edition_id, t.written_edition_id), t.written_edition_id)
@@ -773,9 +970,11 @@ impl Database {
         rows.into_iter()
             .map(|row| {
                 let edition = match (row.id, row.built_at, row.seed, row.about, row.tracks) {
-                    (Some(id), Some(built_at), Some(seed), Some(about), Some(tracks)) => Some(
-                        StoredEdition::from_row((id, built_at, seed, about, tracks))?,
-                    ),
+                    (Some(id), Some(built_at), Some(seed), Some(about), Some(tracks)) => {
+                        let shortened = row.shortened.unwrap_or_default();
+                        let row = (id, built_at, seed, about, tracks, row.replaces, shortened);
+                        Some(StoredEdition::from_row(row)?)
+                    }
                     _ => None,
                 };
                 Ok(MixView {
@@ -841,24 +1040,24 @@ impl Database {
         Ok(rows.into_iter().map(|(id,)| id).collect())
     }
 
-    /// Look at this member's mixes again at `next`, unless something
-    /// happened since `seen` that asks for it earlier.
+    /// Look at this member's mixes again at `next`. False, and nothing
+    /// changed, if something asked for a look since `seen` was read
+    /// ([`MixSetting::build_after`]).
     pub async fn build_mixes_after(
         &self,
         member_id: i64,
-        seen: DateTime<Utc>,
+        seen: &str,
         next: DateTime<Utc>,
-    ) -> Result<(), DbError> {
-        sqlx::query(
-            "UPDATE mix_setting SET build_after = ?3 WHERE member_id = ?1 AND
-                 (build_after <= ?2 OR build_after > ?3)",
+    ) -> Result<bool, DbError> {
+        let put_off = sqlx::query(
+            "UPDATE mix_setting SET build_after = ? WHERE member_id = ? AND build_after = ?",
         )
-        .bind(member_id)
-        .bind(ts(seen))
         .bind(ts(next))
+        .bind(member_id)
+        .bind(seen)
         .execute(&self.pool)
         .await?;
-        Ok(())
+        Ok(put_off.rows_affected() > 0)
     }
 
     /// Songs were matched on a service: members who had heard too little of
@@ -880,8 +1079,8 @@ impl Database {
         Ok(())
     }
 
-    /// The latest edition of a member's mix for one service, whether the mix
-    /// is on or not.
+    /// The latest edition of a member's mix for one service as it was built,
+    /// whether the mix is on or not.
     pub async fn last_mix_edition(
         &self,
         member_id: i64,
@@ -889,9 +1088,10 @@ impl Database {
         service_id: i64,
     ) -> Result<Option<StoredEdition>, DbError> {
         let row: Option<EditionRow> = sqlx::query_as(
-            "SELECT e.id, e.built_at, e.seed, e.about, e.tracks FROM mix_edition e
-             JOIN mix m ON m.id = e.mix_id
+            "SELECT e.id, e.built_at, e.seed, e.about, e.tracks, e.replaces, e.shortened
+             FROM mix_edition e JOIN mix m ON m.id = e.mix_id
              WHERE m.member_id = ? AND m.family = ? AND e.service_instance_id = ?
+                 AND e.shortened = 0
              ORDER BY e.id DESC LIMIT 1",
         )
         .bind(member_id)
@@ -902,17 +1102,17 @@ impl Database {
         row.map(StoredEdition::from_row).transpose()
     }
 
-    /// The editions of a mix for one service, and which of them `account`
-    /// has or gets. `None` if the mix is off, or if the member changed or
+    /// The editions of a mix for `account` and its service. `None` if the mix is off, or if the member changed or
     /// deleted its playlist in this account.
     pub async fn mix_editions(
         &self,
         member_id: i64,
         family: &str,
         account: &MixAccount,
-    ) -> Result<Option<(Vec<StoredEdition>, Option<i64>)>, DbError> {
-        let row: Option<(i64, Option<i64>, Option<String>)> = sqlx::query_as(
-            "SELECT m.id, t.edition_id, t.state FROM mix m
+    ) -> Result<Option<MixEditions>, DbError> {
+        type Row = (i64, Option<i64>, Option<i64>, Option<String>);
+        let row: Option<Row> = sqlx::query_as(
+            "SELECT m.id, t.edition_id, t.withdrawn_edition_id, t.state FROM mix m
              JOIN mix_setting s ON s.member_id = m.member_id
              LEFT JOIN mix_target t ON t.member_id = m.member_id AND t.family = m.family
                  AND t.service_instance_id = ? AND t.owner_id = ?
@@ -924,14 +1124,14 @@ impl Database {
         .bind(family)
         .fetch_optional(&self.pool)
         .await?;
-        let Some((mix, current, state)) = row else {
+        let Some((mix, current, emptied, state)) = row else {
             return Ok(None);
         };
         if state.is_some_and(|state| TargetState::parse(&state) != TargetState::Kept) {
             return Ok(None);
         }
         let rows: Vec<EditionRow> = sqlx::query_as(
-            "SELECT id, built_at, seed, about, tracks FROM mix_edition
+            "SELECT id, built_at, seed, about, tracks, replaces, shortened FROM mix_edition
              WHERE mix_id = ? AND service_instance_id = ? ORDER BY id",
         )
         .bind(mix)
@@ -942,7 +1142,11 @@ impl Database {
             .into_iter()
             .map(StoredEdition::from_row)
             .collect::<Result<_, _>>()?;
-        Ok(Some((editions, current)))
+        Ok(Some(MixEditions {
+            editions,
+            current,
+            emptied: emptied.filter(|_| current.is_none()),
+        }))
     }
 
     /// All tracks a service has.
@@ -1036,55 +1240,42 @@ impl Database {
             return Ok(false);
         }
         match built {
-            Built::Withdrawn(shortage) => {
-                sqlx::query(
-                    "UPDATE mix_target SET edition_id = NULL, shortage = ?2,
-                         check_after = iif(playlist_id IS NULL AND pending IS NULL
-                             AND busy_until IS NULL, NULL, ?3)
-                     WHERE id = ?1",
-                )
-                .bind(target)
-                .bind(shortage)
-                .bind(ts(now))
-                .execute(&mut *tx)
-                .await?;
+            Built::Withdrawn(shortage) => show_none(&mut tx, target, shortage, None, now).await?,
+            Built::Emptied { edition, shortage } => {
+                show_none(&mut tx, target, shortage, Some(edition), now).await?;
             }
             Built::Edition(edition) => {
-                let (id,): (i64,) = sqlx::query_as(
-                    "INSERT INTO mix_edition (mix_id, service_instance_id, built_at, seed,
-                         engine_version, about, tracks)
-                     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
-                )
-                .bind(mix)
-                .bind(account.service_id)
-                .bind(ts(now))
-                .bind(edition.seed)
-                .bind(edition.engine_version)
-                .bind(edition.about)
-                .bind(edition.tracks)
-                .fetch_one(&mut *tx)
-                .await?;
-                sqlx::query(
-                    "UPDATE mix_target SET edition_id = ?, shortage = NULL, check_after = ?
-                     WHERE id = ?",
-                )
-                .bind(id)
-                .bind(ts(now))
-                .bind(target)
-                .execute(&mut *tx)
-                .await?;
+                let id = add_edition(&mut tx, mix, account.service_id, edition, None, now).await?;
+                show_edition(&mut tx, target, id, now).await?;
                 if !edition.keep_earlier {
-                    sqlx::query(
-                        "DELETE FROM mix_edition AS e WHERE mix_id = ? AND built_at < ?
-                             AND NOT EXISTS (SELECT 1 FROM mix_target t WHERE t.edition_id = e.id)
-                             AND NOT EXISTS
-                                 (SELECT 1 FROM mix_target t WHERE t.written_edition_id = e.id)",
-                    )
-                    .bind(mix)
-                    .bind(ts(now - EDITION_RETENTION))
-                    .execute(&mut *tx)
-                    .await?;
+                    forget_editions(&mut tx, mix, now - EDITION_RETENTION).await?;
                 }
+            }
+            Built::Instead { replaces, edition } => {
+                let (service, replaces) = (account.service_id, Some(replaces));
+                let id = add_edition(&mut tx, mix, service, edition, replaces, now).await?;
+                show_edition(&mut tx, target, id, now).await?;
+            }
+            Built::Shortened {
+                replaces,
+                about,
+                tracks,
+            } => {
+                let id = shorten_edition(&mut tx, mix, replaces, about, tracks).await?;
+                let Some(id) = id else { return Ok(false) };
+                show_edition(&mut tx, target, id, now).await?;
+            }
+            Built::Restored(id) => {
+                let known = sqlx::query("SELECT 1 FROM mix_edition WHERE id = ? AND mix_id = ?")
+                    .bind(id)
+                    .bind(mix)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+                if known.is_none() {
+                    return Ok(false);
+                }
+                show_edition(&mut tx, target, id, now).await?;
+                forget_replacements(&mut tx, mix, account.service_id, id).await?;
             }
         }
         tx.commit().await?;
@@ -1204,7 +1395,7 @@ impl Database {
     ) -> Result<bool, DbError> {
         let mut tx = self.begin_write().await?;
         let ended: Option<(bool,)> = sqlx::query_as(
-            "UPDATE mix_target SET state = ?3, edition_id = NULL, shortage = NULL,
+            "UPDATE mix_target SET state = ?3, edition_id = NULL, withdrawn_edition_id = NULL, shortage = NULL,
                  playlist_id = NULL, written_edition_id = NULL,
                  written_name = coalesce(written_name, pending_name), written = NULL,
                  pending_name = NULL, pending = NULL, namesakes = NULL, differs_since = NULL,
@@ -1384,7 +1575,8 @@ impl Database {
     /// An edition; `None` if it was deleted meanwhile.
     pub async fn mix_edition(&self, id: i64) -> Result<Option<StoredEdition>, DbError> {
         let row: Option<EditionRow> = sqlx::query_as(
-            "SELECT id, built_at, seed, about, tracks FROM mix_edition WHERE id = ?",
+            "SELECT id, built_at, seed, about, tracks, replaces, shortened
+             FROM mix_edition WHERE id = ?",
         )
         .bind(id)
         .fetch_optional(&self.pool)

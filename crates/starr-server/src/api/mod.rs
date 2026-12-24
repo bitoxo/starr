@@ -27,6 +27,7 @@ mod me;
 mod members;
 mod music;
 mod my_listening;
+mod my_mix_statements;
 mod my_mixes;
 mod my_play_export;
 pub(crate) use my_play_export::RunningExports;
@@ -205,6 +206,11 @@ fn my_plays_routes() -> OpenApiRouter<AppState> {
             my_mixes::turn_mixes_off
         ))
         .routes(routes!(my_mixes::set_mix))
+        .routes(routes!(
+            my_mix_statements::list_mix_statements,
+            my_mix_statements::state_about_artist
+        ))
+        .routes(routes!(my_mix_statements::take_back_mix_statement))
         .routes(routes!(my_mixes::get_mix_cover))
         .routes(routes!(my_mixes::get_mix_tracks))
         .routes(routes!(

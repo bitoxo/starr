@@ -2,10 +2,11 @@
 
 use std::collections::HashMap;
 
-use starr_core::matching::SongIdentity;
+use starr_core::matching::{SongIdentity, credit_sides};
 use starr_core::plays::{MIN_HEARD_MS, Song};
 
-use crate::artists::Artists;
+use crate::artists::{Artists, Parts};
+use crate::statements::{Artist, ArtistKey};
 
 /// Longer tracks are DJ sets, whole concerts and audio books: one of them
 /// would be half a mix. Symphonic movements and long album tracks stay.
@@ -19,6 +20,10 @@ pub struct Library {
     by_track: HashMap<i64, u32>,
     /// Each artist's name as written, by number.
     names: Vec<String>,
+    /// What each artist is told apart by, by number.
+    keys: Vec<Parts>,
+    /// Those the member wants in no mix.
+    unwanted: Vec<ArtistKey>,
     /// How many genres the songs have between them.
     genres: usize,
     /// How many albums.
@@ -30,8 +35,11 @@ pub(crate) struct OwnedSong {
     pub(crate) track: i64,
     /// Every credited artist by number, the leading one first.
     pub(crate) artists: Vec<u32>,
-    /// Neither a jingle nor a DJ set. An unknown length is fine.
+    /// It can be in a mix: neither a jingle nor a DJ set (an unknown length
+    /// is fine), nor by an artist the member wants in none.
     pub(crate) fits: bool,
+    /// By an artist the member wants in no mix.
+    pub(crate) unwanted: bool,
     /// Its genres by number, as any copy is tagged; often none.
     pub(crate) genres: Vec<u32>,
     /// The album of its first copy by number, with its leading artist: a
@@ -94,6 +102,7 @@ impl Library {
                     track,
                     artists: Vec::new(),
                     fits,
+                    unwanted: false,
                     genres: Vec::new(),
                     album,
                 });
@@ -110,10 +119,13 @@ impl Library {
                 }
             }
         }
+        let (names, keys) = artists.into_names();
         Self {
             songs,
             by_track,
-            names: artists.into_names(),
+            unwanted: Vec::new(),
+            names,
+            keys,
             genres: 0,
             albums: albums.len(),
         }
@@ -146,6 +158,67 @@ impl Library {
         }
         self.genres = numbers.len();
         self
+    }
+
+    /// Without the songs of these artists, whoever else is credited on them:
+    /// none is in a mix, and their plays say nothing about the member's
+    /// taste.
+    #[must_use]
+    pub fn without<'a>(mut self, artists: impl IntoIterator<Item = &'a ArtistKey>) -> Self {
+        for artist in artists {
+            for (song, is_theirs) in self.by(artist).into_iter().enumerate() {
+                let song = &mut self.songs[song];
+                song.unwanted |= is_theirs;
+                song.fits &= !is_theirs;
+            }
+            self.unwanted.push(artist.clone());
+        }
+        self
+    }
+
+    /// Of each artist by number, whether they are this one, or an act with
+    /// this one's name in its own.
+    fn known_as(&self, artist: &ArtistKey) -> Vec<bool> {
+        self.keys.iter().map(|key| is_within(artist, key)).collect()
+    }
+
+    /// Of each song by index, whether this artist is credited on it. An act
+    /// of several that no track lists as one any more is on the songs that
+    /// credit all of them.
+    pub(crate) fn by(&self, artist: &ArtistKey) -> Vec<bool> {
+        let known = self.known_as(artist);
+        if known.contains(&true) || artist.0.len() < 2 {
+            let is_theirs =
+                |song: &OwnedSong| song.artists.iter().any(|artist| known[*artist as usize]);
+            return self.songs.iter().map(is_theirs).collect();
+        }
+        let is_on = |song: &OwnedSong, name: &String| {
+            let mut artists = song.artists.iter();
+            artists.any(|artist| self.keys[*artist as usize].contains(name))
+        };
+        let by_all = |song| artist.0.iter().all(|name| is_on(song, name));
+        self.songs.iter().map(by_all).collect()
+    }
+
+    /// Whether the member wants an artist of this name in no mix. The name
+    /// can be from an earlier library that wrote it in another way.
+    pub(crate) fn is_unwanted(&self, name: &str) -> bool {
+        let key = credit_sides(name).concat();
+        self.unwanted.iter().any(|artist| is_within(artist, &key))
+    }
+
+    /// Everyone credited on a track, the leading one first; none if the
+    /// library does not have it, or its credit names nobody.
+    #[must_use]
+    pub fn credited(&self, track: i64) -> Vec<Artist> {
+        let song = self.song_of(track).map(|song| self.song(song));
+        let artists = song.into_iter().flat_map(|song| &song.artists);
+        artists
+            .map(|artist| Artist {
+                key: ArtistKey(self.keys[*artist as usize].clone()),
+                name: self.artist_name(*artist).to_owned(),
+            })
+            .collect()
     }
 
     pub(crate) fn song_of(&self, track: i64) -> Option<u32> {
@@ -184,6 +257,13 @@ impl Library {
 }
 
 /// Numbers are 32 bit wide to keep plays small; no household has more tracks.
+/// Whether the artist told apart by `key` is this one, or an act with this
+/// one's name in its own.
+fn is_within(artist: &ArtistKey, key: &[String]) -> bool {
+    let wanted = artist.0.as_slice();
+    !wanted.is_empty() && key.windows(wanted.len()).any(|part| part == wanted)
+}
+
 fn number(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
 }
