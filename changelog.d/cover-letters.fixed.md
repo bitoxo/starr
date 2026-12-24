@@ -1,0 +1,2 @@
+- Covers of the mix "Around an artist" write names with letters like Ł, Č, Ş or Ő out, instead of initials or the word "ARTIST".
+- The dots on these covers reach the left edge; a speck of the ground is no longer left in the corner.
