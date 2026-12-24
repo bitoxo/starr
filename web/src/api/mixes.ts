@@ -1,12 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
 import { api } from './client'
-import { unwrap } from './errors'
+import { errorCode, unwrap } from './errors'
 import { timeZone } from './plays'
 import type { components } from './schema'
 
 export const MIXES = ['me', 'mixes'] as const
+export const TRACKS = [...MIXES, 'tracks'] as const
 
 export type MyMixes = components['schemas']['MyMixes']
 export type MyMix = components['schemas']['MyMix']
@@ -22,6 +23,22 @@ export const mixCover = (family: MixFamily, version: string, slot?: number | nul
 /** How often to look: while a playlist comes or goes, and otherwise. */
 const MOVING_MS = 5_000
 const SETTLED_MS = 60_000
+/** After the member said something about an artist: how often, and for how long. */
+const CLOSE_MS = 3_000
+const CLOSELY_FOR_MS = 60_000
+const CLOSELY_UNTIL = [...MIXES, 'closelyUntil'] as const
+
+/**
+ * Look at the mixes now, and often for a minute: the server is changing them in the background and
+ * does not say when it is done. What takes longer comes at the usual pace.
+ */
+export function followClosely(client: QueryClient) {
+  client.setQueryData(CLOSELY_UNTIL, Date.now() + CLOSELY_FOR_MS)
+  void client.invalidateQueries({ queryKey: MIXES, exact: true })
+}
+
+const isClose = (client: QueryClient) =>
+  Date.now() < (client.getQueryData<number>(CLOSELY_UNTIL) ?? 0)
 
 /** Something is about to happen by itself: not while the music server is in trouble. */
 const isMoving = (mixes: MyMixes | undefined) =>
@@ -36,11 +53,13 @@ export function useMyMixes({
   enabled = true,
   follow = true,
 }: { enabled?: boolean; follow?: boolean } = {}) {
+  const client = useQueryClient()
   return useQuery({
     queryKey: MIXES,
     queryFn: () => unwrap(api.GET('/api/v1/me/mixes')),
     enabled,
-    refetchInterval: (query) => follow && (isMoving(query.state.data) ? MOVING_MS : SETTLED_MS),
+    refetchInterval: (query) =>
+      follow && (isClose(client) ? CLOSE_MS : isMoving(query.state.data) ? MOVING_MS : SETTLED_MS),
   })
 }
 
@@ -51,12 +70,15 @@ export function useMyMixes({
 export const isThere = ({ state, builtAt }: MyMix) =>
   (state === 'inApp' || state === 'waiting') && builtAt != null
 
-/** The tracks of a mix with their reasons. Another edition of it is another answer. */
+/**
+ * The tracks of a mix with their reasons. Another edition of it is another answer; one that only
+ * lost tracks, or got them back, is still the same one, but then the playlist has fewer or more.
+ */
 export function useMixTracks(mix: MyMix) {
-  const { family, slot, builtAt } = mix
+  const { family, slot, builtAt, state, tracks: written } = mix
   const client = useQueryClient()
   const query = useQuery({
-    queryKey: [...MIXES, 'tracks', family, slot, builtAt],
+    queryKey: [...TRACKS, family, slot, builtAt],
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/me/mixes/{family}/tracks', {
@@ -64,13 +86,22 @@ export function useMixTracks(mix: MyMix) {
         }),
       ),
     enabled: isThere(mix),
+    // Not in the app yet: nothing else tells that it changed.
+    refetchInterval: () => state === 'waiting' && isClose(client) && CLOSE_MS,
   })
+  const known = useRef(written)
+  useEffect(() => {
+    if (known.current === written) return
+    known.current = written
+    void client.invalidateQueries({ queryKey: TRACKS })
+  }, [written, client])
   // Renewed since the mixes were asked for: these tracks are of the next one, whose title and
   // reasons go with them.
   const other = query.data != null && query.data.builtAt !== builtAt
+  const gone = query.error != null && errorCode(query.error) === 'mixes.not_found'
   useEffect(() => {
-    if (other) void client.invalidateQueries({ queryKey: MIXES, exact: true })
-  }, [other, client])
+    if (other || gone) void client.invalidateQueries({ queryKey: MIXES, exact: true })
+  }, [other, gone, client])
   return { ...query, tracks: other ? undefined : query.data?.tracks }
 }
 

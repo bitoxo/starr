@@ -1493,7 +1493,8 @@
       "tracks": "Bisher passen nur {{found}} Tracks; ein Mix braucht {{needed}}. Starr sucht weiter.",
       "corners": "Starr sieht noch keine Ecke deines Geschmacks mit genug Tracks. Es sucht weiter.",
       "tooSmall": "Noch hast du keinen Künstler oft genug gehört, von dem es hier genug Songs gibt. Es braucht mindestens {{songs}} Songs und {{plays}} Wiedergaben.",
-      "alone": "Zu den Künstlern, die du hier am meisten hörst, kennt Starr noch keine, die du regelmäßig daneben hörst. Es braucht mindestens {{sessions}} gemeinsame Sessions."
+      "alone": "Zu den Künstlern, die du hier am meisten hörst, kennt Starr noch keine, die du regelmäßig daneben hörst. Es braucht mindestens {{sessions}} gemeinsame Sessions.",
+      "none": "Gerade passen keine Tracks; ein Mix braucht {{needed}}. Starr sucht weiter."
     },
     "unavailable": {
       "noMusic": "Du hast in Starr gerade keine Musik, deshalb ruhen deine Mixe.",
@@ -1504,6 +1505,34 @@
       "title": "Mixe ausschalten?",
       "text": "Starr entfernt seine Playlists aus deiner Musik-App. Playlists, die du geändert hast, gehören dir und bleiben.",
       "confirm": "Ausschalten"
+    },
+    "tell": {
+      "label": "Sag deinen Mixen etwas zu „{{title}}“",
+      "notThisArtist": {
+        "title": "Nicht dieser Künstler",
+        "text": "{{artist}} kommt in keinen deiner Mixe mehr, bis du es zurücknimmst.",
+        "which": "Wer kommt in keinen deiner Mixe mehr, bis du es zurücknimmst?",
+        "done": "{{artist}} ist raus aus deinen Mixen.",
+        "undone": "{{artist}} darf wieder in deine Mixe."
+      },
+      "phase": {
+        "title": "Das war eine Phase",
+        "text": "Was du bisher von {{artist}} gehört hast, zählt für deine nächsten Mixe nicht mehr.",
+        "which": "Wessen bisherige Wiedergaben zählen für deine nächsten Mixe nicht mehr?",
+        "done": "Gemerkt. Was du bisher von {{artist}} gehört hast, zählt ab deinen nächsten Mixen nicht mehr.",
+        "undone": "Was du von {{artist}} gehört hast, zählt wieder."
+      },
+      "stays": "Dein Verlauf, dein Hörprofil und wem du folgst: Das bleibt, wie es ist.",
+      "remaking": "Starr stellt diesen Mix neu zusammen. Er ändert sich hier von selbst.",
+      "remade": "Starr hat diesen Mix neu zusammengestellt."
+    },
+    "told": {
+      "title": "Was du deinen Mixen gesagt hast",
+      "text": "Das siehst nur du.",
+      "notThisArtist": "Nicht dieser Künstler: in keinem deiner Mixe seit dem {{when}}",
+      "phase": "Das war eine Phase: Was du bis zum {{when}} gehört hast, zählt nicht",
+      "takeBack": "Zurücknehmen",
+      "takeBackLabel": "Zurücknehmen: {{what}}, {{artist}}"
     }
   }
 }

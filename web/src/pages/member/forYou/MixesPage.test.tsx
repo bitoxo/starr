@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { expectFocusNotOnBody } from '@/test/focus'
 import { aMix, aroundNova, MIXES_OFF, mixesOn } from '@/test/mixes'
-import { ok } from '@/test/render'
+import { fail, ok } from '@/test/render'
 
 import ForYouLayout from './ForYouLayout'
 import MixesPage from './MixesPage'
@@ -15,12 +15,15 @@ vi.mock('@/api/client', () => ({ api }))
 
 let state: ReturnType<typeof mixesOn>
 let music: boolean
+let said: object[]
 let client: QueryClient
 beforeEach(() => {
   state = mixesOn()
   music = true
+  said = []
   api.GET.mockReset().mockImplementation((path: string) => {
     if (path === '/api/v1/me/mixes') return Promise.resolve(ok(state))
+    if (path === '/api/v1/me/mixes/statements') return Promise.resolve(ok(said))
     if (path === '/api/v1/me/plays') return Promise.resolve(ok({ plays: 0, receiving: false }))
     return Promise.resolve(ok([{ category: 'music', enabled: music }]))
   })
@@ -360,5 +363,110 @@ describe('the time zone', () => {
     open()
     await settings()
     expect(api.PATCH).not.toHaveBeenCalled()
+  })
+})
+
+describe('what the member told their mixes', () => {
+  const NAME = 'What you told your mixes'
+  beforeEach(() => {
+    said = [
+      {
+        id: 4,
+        kind: 'phase',
+        artist: { id: 'k', name: 'Kestrel' },
+        statedAt: '2026-12-20T12:00:00Z',
+      },
+      {
+        id: 3,
+        kind: 'notThisArtist',
+        artist: { id: 'n', name: 'Nova' },
+        statedAt: '2026-12-10T12:00:00Z',
+      },
+    ]
+    api.DELETE.mockImplementation((_: string, { params }) => {
+      said = said.filter((one) => (one as { id: number }).id !== params.path.id)
+      return Promise.resolve(ok(undefined, 204))
+    })
+  })
+
+  it('is not there while there is nothing', async () => {
+    said = []
+    open()
+    await settings()
+    expect(screen.queryByRole('region', { name: NAME })).toBeNull()
+  })
+
+  it('has a line for each, and takes them back one by one with the focus kept', async () => {
+    open()
+    const list = within(await screen.findByRole('region', { name: NAME }))
+    const lines = list.getAllByRole('listitem').map(({ textContent }) => textContent)
+    expect(lines[0]).toMatch(/^KestrelThat was a phase: what you played up to .*20.* doesn't count/)
+    expect(lines[1]).toMatch(/^NovaNot this artist: in none of your mixes since .*10/)
+    const first = list.getByRole('button', { name: 'Take back: That was a phase, Kestrel' })
+    first.focus()
+    fireEvent.click(first)
+    await waitFor(() => expect(list.getAllByRole('listitem')).toHaveLength(1))
+    const second = list.getByRole('button', { name: 'Take back: Not this artist, Nova' })
+    expect(document.activeElement).toBe(second)
+    fireEvent.click(second)
+    await waitFor(() => expect(screen.queryByRole('region', { name: NAME })).toBeNull())
+    expectFocusNotOnBody()
+    expect(api.DELETE).toHaveBeenCalledWith('/api/v1/me/mixes/statements/{id}', {
+      params: { path: { id: 3 } },
+    })
+  })
+
+  it('keeps the line when taking back did not work', async () => {
+    api.DELETE.mockImplementation(() => Promise.resolve(fail('internal', 500)))
+    open()
+    await screen.findByRole('region', { name: NAME })
+    // Only the page itself can bring it back.
+    const answer = api.GET.getMockImplementation() as (path: string) => unknown
+    api.GET.mockImplementation((path: string) =>
+      path === '/api/v1/me/mixes/statements' ? new Promise(() => undefined) : answer(path),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Take back: Not this artist, Nova' }))
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('region', { name: NAME })).getAllByRole('listitem'),
+      ).toHaveLength(2),
+    )
+  })
+
+  it('counts one as taken back that was so already', async () => {
+    api.DELETE.mockImplementation(() => {
+      said = said.slice(0, 1)
+      return Promise.resolve(fail('mixes.statement_not_found', 404))
+    })
+    open()
+    const button = await screen.findByRole('button', { name: 'Take back: Not this artist, Nova' })
+    fireEvent.click(button)
+    await waitFor(() => expect(button.isConnected).toBe(false))
+  })
+
+  it('leaves out one that is not confirmed yet', async () => {
+    said = [{ ...said[1], id: -1 }]
+    open()
+    await settings()
+    expect(screen.queryByRole('region', { name: NAME })).toBeNull()
+  })
+
+  it('says when they cannot be loaded', async () => {
+    const answer = api.GET.getMockImplementation() as (path: string) => unknown
+    api.GET.mockImplementation((path: string) =>
+      path === '/api/v1/me/mixes/statements'
+        ? Promise.resolve(fail('unavailable', 503))
+        : answer(path),
+    )
+    open()
+    const region = within(await screen.findByRole('region', { name: NAME }))
+    expect(region.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+
+  it('is there while mixes are off too', async () => {
+    state = MIXES_OFF
+    open()
+    expect(await screen.findByRole('region', { name: NAME })).toBeTruthy()
   })
 })

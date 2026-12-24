@@ -29,6 +29,7 @@ import { Switch } from '@/components/ui/switch'
 import { DAILY, mixPath, shownOf, WEEKLY } from '@/lib/mixes'
 
 import { AgainButton, focusHeading, KindSwitch, MixCover, useFailed } from './parts'
+import { Statements } from './statements'
 import { useMixWords } from './words'
 
 const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(9.375rem,1fr))] gap-x-5 gap-y-7'
@@ -53,7 +54,14 @@ export default function MixesPage() {
         <Navigate to="/for-you/listening" replace />
       )
     }
-    return data.on ? <Mixes mixes={data} /> : <Intro mixes={data} />
+    return data.on ? (
+      <Mixes mixes={data} />
+    ) : (
+      <>
+        <Intro mixes={data} />
+        <Statements />
+      </>
+    )
   }
   if (error) {
     return <QueryError message={errorMessage(error)} onRetry={() => void refetch()} />
@@ -180,6 +188,7 @@ function Mixes({ mixes }: { mixes: MyMixes }) {
       )}
       <Group id="today" mixes={shown(DAILY)} told={told} />
       <Group id="week" mixes={shown(WEEKLY)} told={told} />
+      <Statements />
       <Settings mixes={mixes} />
     </>
   )

@@ -174,6 +174,9 @@ export function useMixWords() {
     }
     if (family === 'yourMixes') return t('forYou.shortage.corners')
     if (!tracks) return null
+    if (tracks.found === 0) {
+      return t('forYou.shortage.none', { needed: formatNumber(tracks.needed) })
+    }
     return t('forYou.shortage.tracks', {
       found: formatNumber(tracks.found),
       needed: formatNumber(tracks.needed),

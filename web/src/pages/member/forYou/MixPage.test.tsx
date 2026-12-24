@@ -1,21 +1,32 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import i18n from 'i18next'
 import { Route, Routes } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { MixAbout, MixReason } from '@/api/mixes'
 import { loadLanguage } from '@/lib/language'
 import { expectFocusNotOnBody } from '@/test/focus'
 import { aMix, aroundNova, MIXES_OFF, mixesOn } from '@/test/mixes'
 import { fail, ok, renderWithProviders } from '@/test/render'
+import { Toaster } from '@/components/ui/sonner'
 
 import MixPage from './MixPage'
 import { useMixWords } from './words'
 
-const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() }))
+const api = vi.hoisted(() => ({
+  GET: vi.fn(),
+  PUT: vi.fn(),
+  PATCH: vi.fn(),
+  POST: vi.fn(),
+  DELETE: vi.fn(),
+}))
 vi.mock('@/api/client', () => ({ api }))
 
+const artist = (name: string) => ({ id: `id-${name}`, name })
 const track = (n: number, overrides: object = {}) => ({
+  id: n,
+  artists: [artist(`Artist ${n}`)],
   title: `Song ${n}`,
   artist: `Artist ${n}`,
   durationMs: 180_000,
@@ -24,25 +35,32 @@ const track = (n: number, overrides: object = {}) => ({
   ...overrides,
 })
 
+const STATEMENTS = '/api/v1/me/mixes/statements'
 const BUILT = new Date().toISOString()
 const nova = (overrides: object = {}) => aroundNova({ builtAt: BUILT, ...overrides })
 
 let state: ReturnType<typeof mixesOn>
 let tracks: object
+let said: object[]
+/** The server's answers for everything but the tracks. */
+const answer = (path: string) =>
+  path === '/api/v1/me/mixes' ? ok(state) : path === STATEMENTS ? ok(said) : tracks
 beforeEach(() => {
+  said = []
   state = mixesOn([nova()])
   tracks = ok({ builtAt: BUILT, tracks: Array.from({ length: 20 }, (_, n) => track(n + 1)) })
-  api.GET.mockReset().mockImplementation((path: string) =>
-    Promise.resolve(path === '/api/v1/me/mixes' ? ok(state) : tracks),
-  )
+  api.GET.mockReset().mockImplementation((path: string) => Promise.resolve(answer(path)))
   api.PUT.mockReset().mockImplementation(() => Promise.resolve(ok(state)))
 })
 
 const open = (path = 'aroundArtist') =>
   renderWithProviders(
-    <Routes>
-      <Route path="/for-you/mixes/:family/:slot?" element={<MixPage />} />
-    </Routes>,
+    <>
+      <Routes>
+        <Route path="/for-you/mixes/:family/:slot?" element={<MixPage />} />
+      </Routes>
+      <Toaster />
+    </>,
     { path: `/for-you/mixes/${path}` },
   )
 
@@ -176,7 +194,7 @@ describe('a mix that is not simply in the app', () => {
     tracks = ok({ builtAt: next, tracks: [track(1)] })
     let asked = 0
     api.GET.mockImplementation((path: string) => {
-      if (path !== '/api/v1/me/mixes') return Promise.resolve(tracks)
+      if (path !== '/api/v1/me/mixes') return Promise.resolve(answer(path))
       asked += 1
       const mix = asked === 1 ? nova() : nova({ builtAt: next, title: 'Around Kestrel' })
       return Promise.resolve(ok(mixesOn([mix])))
@@ -219,6 +237,280 @@ describe('a mix that is not simply in the app', () => {
     open()
     expect(await screen.findByText(/will be gone/)).toBeTruthy()
     expect(screen.queryByRole('switch')).toBeNull()
+  })
+})
+
+describe('telling the mixes about an artist', () => {
+  const NOVA = artist('Nova')
+  const KESTREL = artist('Kestrel')
+  /** Two by Nova, one of them with Kestrel, then six by others. */
+  const songs = () => [
+    track(1, { artist: 'Nova', artists: [NOVA] }),
+    track(2, { artist: 'Nova & Kestrel', artists: [NOVA, KESTREL] }),
+    ...[3, 4, 5, 6, 7, 8].map((n) => track(n)),
+  ]
+  const statement = (kind: string, about = NOVA, id = 7) => ({
+    id,
+    kind,
+    artist: about,
+    statedAt: BUILT,
+  })
+  const row = (n: number) => screen.queryByText(`Song ${n}`)?.closest('li') ?? null
+  const menuOf = (n: number) =>
+    screen.findByRole('button', { name: `Tell your mixes about “Song ${n}”` })
+  async function openMenu(n: number) {
+    const button = await menuOf(n)
+    button.focus()
+    fireEvent.keyDown(button, { key: 'Enter' })
+    return within(await screen.findByRole('menu'))
+  }
+  const item = (menu: ReturnType<typeof within>, name: RegExp) =>
+    menu.getByRole('menuitem', { name })
+  /** The server took it, and has changed nothing yet. */
+  /** The statements can be read once, so that only the page itself can put them right again. */
+  const readOnce = () => {
+    let read = false
+    api.GET.mockImplementation((path: string) => {
+      if (path !== STATEMENTS) return Promise.resolve(answer(path))
+      if (read) return new Promise(() => undefined)
+      read = true
+      return Promise.resolve(ok(said))
+    })
+  }
+  const accept = (kind: string, status = 201) =>
+    api.POST.mockReset().mockImplementation(() => {
+      said = [statement(kind)]
+      return Promise.resolve(ok(statement(kind), status))
+    })
+
+  beforeEach(() => {
+    toast.dismiss()
+    // Not around the artist it is about: that one is made anew.
+    state = mixesOn([
+      aMix('onRepeat', { ...nova(), family: 'onRepeat', title: 'On repeat', about: null }),
+    ])
+    tracks = ok({ builtAt: BUILT, tracks: songs() })
+    api.POST.mockReset()
+    api.DELETE.mockReset().mockImplementation(() => {
+      said = []
+      return Promise.resolve(ok(undefined, 204))
+    })
+  })
+  afterEach(() => void vi.useRealTimers())
+
+  it('offers both statements, what they do, and what stays as it is', async () => {
+    open('onRepeat')
+    const menu = await openMenu(1)
+    expect(menu.getAllByRole('menuitem').map(({ textContent }) => textContent)).toEqual([
+      'Not this artistNova stays out of all your mixes until you take it back.',
+      "That was a phaseYour next mixes won't count what you've played of Nova so far.",
+    ])
+    expect(screen.getAllByText(/Your history, your insights/)).toHaveLength(1)
+  })
+
+  it('asks which of several artists is meant', async () => {
+    accept('notThisArtist')
+    open('onRepeat')
+    const menu = await openMenu(2)
+    const not = within(menu.getByRole('group', { name: /^Not this artist/ }))
+    expect(not.getAllByRole('menuitem').map((one) => one.textContent)).toEqual(['Nova', 'Kestrel'])
+    const phase = within(menu.getByRole('group', { name: /^That was a phase/ }))
+    expect(phase.getAllByRole('menuitem')).toHaveLength(2)
+    fireEvent.click(not.getByRole('menuitem', { name: 'Kestrel' }))
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith(STATEMENTS, {
+        body: { kind: 'notThisArtist', track: 2, artist: KESTREL.id },
+      }),
+    )
+  })
+
+  it('has no menu for a track that names nobody', async () => {
+    tracks = ok({ builtAt: BUILT, tracks: [track(1, { artists: [] }), track(2)] })
+    open('onRepeat')
+    await menuOf(2)
+    expect(within(row(1) as HTMLElement).queryByRole('button')).toBeNull()
+  })
+
+  it('takes the tracks away at once, also those with others, and keeps the focus', async () => {
+    let done: (value: unknown) => void = () => undefined
+    api.POST.mockImplementation(() => new Promise((resolve) => (done = resolve)))
+    open('onRepeat')
+    fireEvent.click(item(await openMenu(1), /Not this artist/))
+    await waitFor(() => expect(row(1)).toBeNull())
+    expect(row(2)).toBeNull()
+    expect(screen.getByText(/^6 tracks/)).toBeTruthy()
+    await waitFor(async () => expect(document.activeElement).toBe(await menuOf(3)))
+    said = [statement('notThisArtist')]
+    done(ok(statement('notThisArtist'), 201))
+    expect(await screen.findByText('Nova is out of your mixes.')).toBeTruthy()
+    expect(row(1)).toBeNull()
+  })
+
+  it('brings them back and says why when it did not work', async () => {
+    readOnce()
+    api.POST.mockImplementation(() => Promise.resolve(fail('mixes.track_not_found', 404)))
+    open('onRepeat')
+    fireEvent.click(item(await openMenu(1), /Not this artist/))
+    expect(await screen.findByText(/no longer in any of your mixes/)).toBeTruthy()
+    await waitFor(() => expect(row(1)).toBeTruthy())
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+  })
+
+  it('takes it back with undo', async () => {
+    accept('notThisArtist')
+    open('onRepeat')
+    fireEvent.click(item(await openMenu(1), /Not this artist/))
+    const undo = await screen.findByRole('button', { name: 'Undo' })
+    undo.focus()
+    fireEvent.click(undo)
+    await waitFor(() => expect(row(1)).toBeTruthy())
+    expect(api.DELETE).toHaveBeenCalledWith('/api/v1/me/mixes/statements/{id}', {
+      params: { path: { id: 7 } },
+    })
+    expect(await screen.findByText('Nova may be in your mixes again.')).toBeTruthy()
+    expectFocusNotOnBody()
+  })
+
+  it('leaves the tracks out again when undo did not work', async () => {
+    readOnce()
+    accept('notThisArtist')
+    api.DELETE.mockImplementation(() => Promise.resolve(fail('internal', 500)))
+    open('onRepeat')
+    fireEvent.click(item(await openMenu(1), /Not this artist/))
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(await screen.findByText(/Something went wrong/)).toBeTruthy()
+    await waitFor(() => expect(row(1)).toBeNull())
+  })
+
+  it('says that a phase counts from the next mixes, and leaves the tracks', async () => {
+    accept('phase')
+    open('onRepeat')
+    fireEvent.click(item(await openMenu(1), /That was a phase/))
+    expect(await screen.findByText(/stops counting with your next mixes/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy()
+    expect(row(1)).toBeTruthy()
+  })
+
+  it('offers no undo for what was said before: that would take back the earlier one', async () => {
+    accept('phase', 200)
+    open('onRepeat')
+    fireEvent.click(item(await openMenu(1), /That was a phase/))
+    expect(await screen.findByText(/stops counting with your next mixes/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+  })
+
+  it('shows no track the member does not want, also when the server is still at it', async () => {
+    said = [statement('notThisArtist')]
+    open('onRepeat')
+    await screen.findByText('Song 3')
+    await waitFor(() => expect(row(1)).toBeNull())
+  })
+
+  it('says that a mix around the artist is made anew, follows by itself, and stops', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    accept('notThisArtist')
+    state = mixesOn([nova()])
+    open()
+    fireEvent.click(item(await openMenu(1), /Not this artist/))
+    expect(await screen.findByText(/is putting this mix together anew/)).toBeTruthy()
+    const next = new Date(Date.now() + 1000).toISOString()
+    state = mixesOn([
+      nova({
+        builtAt: next,
+        title: 'Around Kestrel',
+        about: { kind: 'aroundArtist', artist: 'Kestrel', plays: 90, beside: 8 },
+      }),
+    ])
+    tracks = ok({ builtAt: next, tracks: [21, 22, 23, 24, 25].map((n) => track(n)) })
+    await act(() => vi.advanceTimersByTimeAsync(3_500))
+    expect(await screen.findByText('Song 21')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Around Kestrel' })).toBeTruthy()
+    expect(screen.getByText('Starr has put this mix together anew.')).toBeTruthy()
+    expect(screen.queryByText(/is putting this mix together anew/)).toBeNull()
+    expectFocusNotOnBody()
+
+    // The others are done too: nothing is on its way any more.
+    state.mixes = state.mixes.map((mix) => ({ ...mix, state: 'inApp' }))
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    api.GET.mockClear()
+    await act(() => vi.advanceTimersByTimeAsync(50_000))
+    expect(api.GET.mock.calls.length).toBeLessThanOrEqual(2)
+  })
+
+  it('says that a mix around a duo is made anew when one of them is unwanted', async () => {
+    accept('notThisArtist')
+    state = mixesOn([
+      nova({ about: { kind: 'aroundArtist', artist: 'Nova & Kestrel', plays: 90, beside: 8 } }),
+    ])
+    open()
+    const menu = await openMenu(2)
+    fireEvent.click(menu.getAllByRole('menuitem', { name: 'Nova' })[0])
+    expect(await screen.findByText(/is putting this mix together anew/)).toBeTruthy()
+  })
+
+  it.each([
+    [false, 1],
+    [true, 0],
+  ])('says so too with fewer than five left, unless it is held up: %s', async (delayed, times) => {
+    accept('notThisArtist')
+    state.mixes = state.mixes.map((mix) => ({ ...mix, delayed }))
+    tracks = ok({ builtAt: BUILT, tracks: songs().slice(0, 6) })
+    open('onRepeat')
+    fireEvent.click(item(await openMenu(1), /Not this artist/))
+    await screen.findByText('Nova is out of your mixes.')
+    expect(screen.queryAllByText(/is putting this mix together anew/)).toHaveLength(times)
+  })
+
+  it('shows them again when the server has put them back', async () => {
+    said = [statement('notThisArtist')]
+    const all = tracks
+    tracks = ok({ builtAt: BUILT, tracks: songs().slice(2) })
+    const { client } = open('onRepeat')
+    await screen.findByText('Song 3')
+    // Taken back elsewhere: the same edition, whose playlist has more tracks again.
+    client.setQueryData(['me', 'mixes', 'statements'], [])
+    tracks = all
+    const mixes = state.mixes.map((mix) => ({ ...mix, tracks: mix.tracks && mix.tracks + 2 }))
+    state = { ...state, mixes }
+    await act(() => client.invalidateQueries({ queryKey: ['me', 'mixes'], exact: true }))
+    expect(await screen.findByText('Song 1')).toBeTruthy()
+  })
+
+  it('no longer says it was made anew once that is taken back', async () => {
+    accept('notThisArtist')
+    const before = mixesOn([nova()])
+    const old = tracks
+    state = before
+    open()
+    const menu = await openMenu(1)
+    const next = new Date(Date.now() + 1000).toISOString()
+    state = mixesOn([nova({ builtAt: next, title: 'Around Kestrel' })])
+    tracks = ok({ builtAt: next, tracks: [21, 22, 23, 24, 25].map((n) => track(n)) })
+    fireEvent.click(item(menu, /Not this artist/))
+    expect(await screen.findByText('Starr has put this mix together anew.')).toBeTruthy()
+    state = before
+    tracks = old
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(await screen.findByText('Song 1')).toBeTruthy()
+    expect(screen.queryByText('Starr has put this mix together anew.')).toBeNull()
+  })
+
+  it('says when nothing is left of the mix', async () => {
+    accept('notThisArtist')
+    tracks = ok({ builtAt: BUILT, tracks: songs().slice(0, 2) })
+    open('onRepeat')
+    const menu = await openMenu(1)
+    state = mixesOn([
+      aMix('onRepeat', {
+        state: 'tooLittle',
+        shortage: { plays: null, artists: null, tracks: { found: 0, needed: 20 }, noLead: null },
+      }),
+    ])
+    tracks = fail('mixes.not_found', 404)
+    fireEvent.click(item(menu, /Not this artist/))
+    expect(await screen.findByText(/No tracks fit at the moment/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    await waitFor(() => expectFocusNotOnBody())
   })
 })
 

@@ -1493,7 +1493,8 @@
       "tracks": "Only {{found}} tracks fit so far; a mix needs {{needed}}. Starr keeps looking.",
       "corners": "Starr doesn't see a corner of your taste with enough tracks yet. It keeps looking.",
       "tooSmall": "There is no artist yet you've played often enough with enough songs here. It takes at least {{songs}} songs and {{plays}} plays.",
-      "alone": "For the artists you play most here, Starr knows no others yet that you regularly play beside them. It takes at least {{sessions}} sessions together."
+      "alone": "For the artists you play most here, Starr knows no others yet that you regularly play beside them. It takes at least {{sessions}} sessions together.",
+      "none": "No tracks fit at the moment; a mix needs {{needed}}. Starr keeps looking."
     },
     "unavailable": {
       "noMusic": "You don't have music in Starr at the moment, so your mixes rest.",
@@ -1504,6 +1505,34 @@
       "title": "Turn off mixes?",
       "text": "Starr removes its playlists from your music app. Playlists you changed are yours and stay.",
       "confirm": "Turn off"
+    },
+    "tell": {
+      "label": "Tell your mixes about “{{title}}”",
+      "notThisArtist": {
+        "title": "Not this artist",
+        "text": "{{artist}} stays out of all your mixes until you take it back.",
+        "which": "Who stays out of all your mixes until you take it back?",
+        "done": "{{artist}} is out of your mixes.",
+        "undone": "{{artist}} may be in your mixes again."
+      },
+      "phase": {
+        "title": "That was a phase",
+        "text": "Your next mixes won't count what you've played of {{artist}} so far.",
+        "which": "Whose plays so far won't your next mixes count?",
+        "done": "Got it. What you've played of {{artist}} so far stops counting with your next mixes.",
+        "undone": "What you've played of {{artist}} counts again."
+      },
+      "stays": "Your history, your insights and who you follow stay as they are.",
+      "remaking": "Starr is putting this mix together anew. It changes here by itself.",
+      "remade": "Starr has put this mix together anew."
+    },
+    "told": {
+      "title": "What you told your mixes",
+      "text": "Only you can see this.",
+      "notThisArtist": "Not this artist: in none of your mixes since {{when}}",
+      "phase": "That was a phase: what you played up to {{when}} doesn't count",
+      "takeBack": "Take back",
+      "takeBackLabel": "Take back: {{what}}, {{artist}}"
     }
   }
 }

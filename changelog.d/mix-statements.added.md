@@ -1,0 +1,1 @@
+- Members can tell their mixes about an artist, in a menu at each track of a mix: "Not this artist" takes the artist out of all their mixes at once, "That was a phase" stops counting what they have played of the artist so far, from the next mixes on. "For you" lists what they said, and each can be taken back. History, insights and follows stay as they are.
