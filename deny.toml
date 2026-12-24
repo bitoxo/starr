@@ -14,7 +14,8 @@ ignore = [
 
 [licenses]
 # Permissive licences (and GPL-3.0-or-later for Starr's own crates). An
-# `A OR B` expression passes when one side is listed.
+# `A OR B` expression passes when one side is listed. MPL-2.0 is copyleft per
+# file and may be combined with the GPL; Symphonia (audio decoding) uses it.
 allow = [
     "0BSD",
     "Apache-2.0",
@@ -28,6 +29,7 @@ allow = [
     "ISC",
     "MIT",
     "MIT-0",
+    "MPL-2.0",
     "Unicode-3.0",
     "Unlicense",
     "Zlib",

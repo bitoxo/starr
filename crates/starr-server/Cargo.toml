@@ -37,6 +37,7 @@ starr-adapter-itunes = { path = "../adapters/itunes" }
 starr-adapter-musicbrainz = { path = "../adapters/musicbrainz" }
 starr-adapter-stashdb = { path = "../adapters/stashdb" }
 starr-adapter-tmdb = { path = "../adapters/tmdb" }
+starr-audio = { path = "../starr-audio" }
 starr-core = { path = "../starr-core" }
 starr-db = { path = "../starr-db" }
 starr-mix = { path = "../starr-mix" }

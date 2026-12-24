@@ -1,5 +1,6 @@
 //! Starr server: wires configuration, database and HTTP routes together.
 
+pub mod analyse_audio;
 pub mod auth;
 pub mod clock;
 pub mod config;
