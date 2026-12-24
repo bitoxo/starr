@@ -420,7 +420,7 @@
       "follow_requested_music": "New release requested for you",
       "follow_requested_adult": "New scene requested for you",
       "follow_capped": "More new scenes than your weekly limit — request the rest yourself",
-      "follow_capped_music": "More new albums than your weekly limit — request the rest yourself",
+      "follow_capped_music": "More new releases than your weekly limit — request the rest yourself",
       "account_activate": "Activate your account with your password",
       "spotify_reminder": "Has Spotify sent your file? Bring it in here",
       "account_privileged": "{{member}}'s account has admin rights there now; Starr keeps its hands off",

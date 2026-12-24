@@ -826,8 +826,8 @@ describe('Requests page', () => {
     expect(why.getAttribute('href')).toContain('title=label-4e0b1ab3-5c1d-4f2e-9a3b-6c7d8e9f0a1b')
     const following = await screen.findByRole('region', { name: 'Following' })
     expect(await within(following).findByRole('heading', { name: /Nordlicht/ })).toBeTruthy()
-    expect(within(following).getByText('Up to 10 new albums a week')).toBeTruthy()
-    expect(within(following).getByText(/^2 more new albums this week/)).toBeTruthy()
+    expect(within(following).getByText('Up to 10 new releases a week')).toBeTruthy()
+    expect(within(following).getByText(/^2 more new releases this week/)).toBeTruthy()
   })
 
   it('never shows or asks for private requests or follows, even unlocked', async () => {

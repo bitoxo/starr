@@ -594,6 +594,51 @@ async fn mixed_requests_withdraw_the_pending_part_only() {
 }
 
 #[tokio::test]
+async fn cancelling_what_a_rejection_left_reads_cancelled() {
+    let f = fixture().await;
+    // Mia's season 1 shares Noah's; season 2 waits and is rejected.
+    f.request_seasons(f.noah, RequestMode::Auto, &[1])
+        .await
+        .unwrap();
+    let mia = f
+        .request_seasons(f.mia, RequestMode::Approval, &[1, 2])
+        .await
+        .unwrap();
+    let target = DecisionTarget {
+        request_id: mia.request_id,
+        member_id: f.mia,
+    };
+    f.db.reject_requests(&[target], "Season 1 is enough", ADMIN, t0())
+        .await
+        .unwrap();
+    assert_eq!(f.state(mia.request_id).await, RequestState::Approved);
+
+    let cancelled =
+        f.db.cancel_request(f.mia, mia.request_id, MIA, t0())
+            .await
+            .unwrap();
+    assert!(
+        matches!(
+            cancelled,
+            CancelOutcome::Cancelled {
+                state: RequestState::Cancelled,
+                ..
+            }
+        ),
+        "{cancelled:?}"
+    );
+    // Cancelling does not notify Mia of a rejection.
+    let (told,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM notification WHERE member_id = ? AND kind = 'request_rejected'",
+    )
+    .bind(f.mia)
+    .fetch_one(f.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(told, 0);
+}
+
+#[tokio::test]
 async fn submission_failures_retry_then_fail_and_can_be_retried() {
     let f = fixture().await;
     let mia = f

@@ -153,14 +153,19 @@ function Mixes({ mixes }: { mixes: MyMixes }) {
       // Nothing is on its way to an account that isn't there.
       .filter((mix) => (mix.state !== 'waiting' || available) && !mix.shortage?.plays)
   const newer = mixes.mixes.some(({ state, delayed }) => state === 'inApp' && delayed)
+  // So is that the music server cannot be reached. Trouble with a single playlist stays in its row.
+  const held = shown([...DAILY, ...WEEKLY]).filter((mix) => mix.delayed)
+  const told = newer || held.length > 1
   return (
     <>
-      {(!available || newer || short) && (
+      {(!available || told || short) && (
         <div className="flex flex-col gap-4">
           {!available && (
             <Notice>{t(`forYou.unavailable.${mixes.availability as 'noMusic'}`)}</Notice>
           )}
-          {newer && <Notice>{t('forYou.state.newerDelayed')}</Notice>}
+          {told && (
+            <Notice>{t(newer ? 'forYou.state.newerDelayed' : 'forYou.state.delayed')}</Notice>
+          )}
           {short && (
             <Notice title={t('forYou.shortage.heardTitle')}>
               {words.heard(short)}
@@ -173,8 +178,8 @@ function Mixes({ mixes }: { mixes: MyMixes }) {
           )}
         </div>
       )}
-      <Group id="today" mixes={shown(DAILY)} />
-      <Group id="week" mixes={shown(WEEKLY)} />
+      <Group id="today" mixes={shown(DAILY)} told={told} />
+      <Group id="week" mixes={shown(WEEKLY)} told={told} />
       <Settings mixes={mixes} />
     </>
   )
@@ -192,8 +197,11 @@ function Notice({ title, children }: { title?: string; children: ReactNode }) {
   )
 }
 
-/** The mixes of one rhythm: those in the app as covers, the others below with where they stand. */
-function Group({ id, mixes }: { id: 'today' | 'week'; mixes: MyMix[] }) {
+/**
+ * The mixes of one rhythm: those in the app as covers, the others below with where they stand.
+ * `told`: the page says above them that the music server cannot be reached.
+ */
+function Group({ id, mixes, told }: { id: 'today' | 'week'; mixes: MyMix[]; told: boolean }) {
   const { t } = useTranslation('member')
   if (mixes.length === 0) return null
   const covers = mixes.filter(({ state }) => state === 'inApp')
@@ -216,7 +224,7 @@ function Group({ id, mixes }: { id: 'today' | 'week'; mixes: MyMix[] }) {
       {others.length > 0 && (
         <ul className="flex flex-col gap-3">
           {others.map((mix) => (
-            <Row key={mixPath(mix)} mix={mix} />
+            <Row key={mixPath(mix)} mix={mix} told={told} />
           ))}
         </ul>
       )}
@@ -256,7 +264,7 @@ function Tile({ mix }: { mix: MyMix }) {
   )
 }
 
-function Row({ mix }: { mix: MyMix }) {
+function Row({ mix, told }: { mix: MyMix; told: boolean }) {
   const { t } = useTranslation('member')
   const words = useMixWords()
   const title = mix.title ?? t(`forYou.family.${mix.family}.name`)
@@ -269,7 +277,7 @@ function Row({ mix }: { mix: MyMix }) {
           {isThere(mix) ? <MixLink mix={mix}>{title}</MixLink> : title}
         </h3>
         <p role="status" className="max-w-prose text-base text-text-2">
-          {words.state(mix)}
+          {words.state(mix, told)}
         </p>
       </div>
       {again && <AgainButton mix={mix} title={title} />}

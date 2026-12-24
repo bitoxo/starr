@@ -220,6 +220,39 @@ describe('mixes that are on', () => {
     expect(within(nova).getByRole('link').getAttribute('href')).toBe('/for-you/mixes/aroundArtist')
   })
 
+  it('says once that the music server cannot be reached, and of each mix the rest', async () => {
+    state = mixesOn([
+      aroundNova({ state: 'waiting', delayed: true, tracks: null }),
+      aMix('yourDay', { state: 'removing', enabled: false, title: 'Your Sunday', delayed: true }),
+      aMix('onRepeat', { delayed: true }),
+      aMix('neverHeard', { delayed: true }),
+      aMix('backThen', {
+        state: 'tooLittle',
+        shortage: { ...none, tracks: { found: 12, needed: 20 } },
+      }),
+    ])
+    open()
+    const once = await screen.findAllByText(/can't be reached/)
+    expect(once).toHaveLength(1)
+    const today = screen.getByRole('region', { name: 'Today' })
+    expect(once[0].compareDocumentPosition(today)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(row('Around Nova').textContent).toContain('comes as soon as it works again')
+    expect(row('Your Sunday').textContent).toContain('will be gone from your music app soon')
+    expect(row('On repeat').textContent).toContain('putting the first one together')
+    expect(row('Back then').textContent).toContain('Only 12 tracks fit so far')
+  })
+
+  it('says it once too when some are in the app and others are not', async () => {
+    state = mixesOn([
+      aroundNova({ delayed: true }),
+      aMix('onRepeat', { delayed: true }),
+      aMix('yourDay', { state: 'removing', enabled: false, delayed: true }),
+    ])
+    open()
+    expect(await screen.findAllByText(/can't be reached/)).toHaveLength(1)
+    expect(screen.getByText(/New mixes are ready/)).toBeTruthy()
+  })
+
   it('says once that newer ones wait for the music server', async () => {
     state = mixesOn([
       aroundNova({ delayed: true }),

@@ -1,0 +1,1 @@
+- A request of which one part was rejected and the member withdrew or cancelled the rest now reads "Withdrawn", no longer "Declined", and no longer sends a notification about a rejection.

@@ -1,0 +1,1 @@
+- The texts about following a label and its weekly limit speak of releases instead of albums: EPs, and singles where an admin turned them on, count too.
