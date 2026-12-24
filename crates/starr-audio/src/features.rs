@@ -18,7 +18,7 @@ use std::sync::Arc;
 use ebur128::EbuR128;
 use realfft::num_complex::Complex;
 use realfft::{ComplexToReal, FftError, RealFftPlanner, RealToComplex};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{Error, Measure, loudness_meter};
 
@@ -36,7 +36,7 @@ const SILENCE_LUFS: f64 = -70.0;
 
 /// Measured on the mono mix. All but `lufs` and `bpm` are means over the
 /// pieces of the track.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Features {
     /// Loudness of the mono mix, at least -70. Below the loudness of the
     /// track where left and right differ, and silent where they cancel out.

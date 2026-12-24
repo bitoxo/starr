@@ -248,7 +248,8 @@
       "libraries": "libraries",
       "play_history": "play history",
       "tracks": "music tracks",
-      "playlists": "playlists"
+      "playlists": "playlists",
+      "audio": "audio files"
     },
     "confirmAddress": {
       "lead": "{{name}} is the source of categories with settings picked from it. With the new URL:",

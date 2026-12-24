@@ -13,6 +13,7 @@
 //! - HTTP failures mapped to the [`AdapterError`] taxonomy,
 //! - optional response caching that honours `Cache-Control` within bounds
 //!   the adapter sets ([`ResponseCache`], [`CachePolicy`]),
+//! - bodies of any size as a stream ([`ServiceClient::stream_form`]),
 //! - per-key serialization of writes ([`ServiceClient::serialize`]),
 //! - one background refresh per key at a time ([`ServiceClient::refresh_once`]).
 
@@ -22,6 +23,7 @@ pub mod contract;
 pub mod mediabrowser;
 mod redact;
 pub mod servarr;
+mod stream;
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -44,6 +46,7 @@ use url::Url;
 
 pub use cache::{AgedBody, BoxFuture, CachePolicy, ResponseCache, cache_ttl};
 pub use redact::Redactor;
+pub use stream::Transfer;
 
 /// What a podcast feed is keyed by, in the catalog and in inventory alike:
 /// the SHA-256 (lower-case hex) of its normalised URL
@@ -1271,6 +1274,16 @@ impl ServiceClient {
             .session
             .as_ref()
             .is_some_and(|s| s.token().is_some())
+    }
+
+    /// [`AuthScheme::Session`]: the token without `Bearer `, for an
+    /// endpoint that takes it in the request body only. It belongs in no
+    /// address and no log line.
+    #[must_use]
+    pub fn session_token(&self) -> Option<SecretString> {
+        let token = self.inner.session.as_ref()?.token()?;
+        let token = token.to_str().ok()?;
+        Some(token.strip_prefix("Bearer ").unwrap_or(token).into())
     }
 
     /// [`AuthScheme::Session`]: use `token` (with or without `Bearer `)

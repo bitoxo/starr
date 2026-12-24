@@ -248,7 +248,8 @@
       "libraries": "Bibliotheken",
       "play_history": "Wiedergabeverlauf",
       "tracks": "Musik-Tracks",
-      "playlists": "Playlists"
+      "playlists": "Playlists",
+      "audio": "Audiodateien"
     },
     "confirmAddress": {
       "lead": "{{name}} ist die Quelle von Kategorien, deren Einstellungen aus diesem Dienst gewählt wurden. Mit der neuen URL:",

@@ -8,16 +8,7 @@
 
 use std::io::Write;
 
-use starr_audio::{Analysis, Error};
-
-/// Something failed that may work next time: reading stdin, writing stdout.
-const FAILED: i32 = 1;
-/// The input is no audio Starr can read. Trying again gives the same answer.
-/// (2 is what clap uses for wrong arguments.) A panic (101) or a signal while
-/// decoding is the file's fault as well.
-const UNREADABLE: i32 = 3;
-/// The file cannot be read from a pipe: give it as a redirected file.
-const NEEDS_SEEKING: i32 = 4;
+use starr_audio::{Analysis, Error, exit};
 
 /// Runs the command and returns the exit code.
 #[must_use]
@@ -37,9 +28,9 @@ pub fn run() -> i32 {
         Err(error) => {
             eprintln!("{error}");
             match error {
-                Error::Unreadable(_) => UNREADABLE,
-                Error::NeedsSeeking => NEEDS_SEEKING,
-                Error::Read(_) | Error::Measure(_) => FAILED,
+                Error::Unreadable(_) => exit::UNREADABLE,
+                Error::NeedsSeeking => exit::NEEDS_SEEKING,
+                Error::Read(_) | Error::Measure(_) => exit::FAILED,
             }
         }
     }

@@ -27,12 +27,19 @@ use tracing_subscriber::EnvFilter;
 /// Split mode: how often the worker looks for jobs the web process enqueued.
 const SPLIT_DUE_CHECK: Duration = Duration::from_secs(1);
 
+fn main() -> anyhow::Result<()> {
+    // Child process of the worker: a track on stdin, JSON on stdout. Before
+    // the runtime starts, whose threads would count against its memory limit.
+    if std::env::args().nth(1).as_deref() == Some("analyse-audio") {
+        std::process::exit(starr_server::analyse_audio::run());
+    }
+    serve()
+}
+
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn serve() -> anyhow::Result<()> {
     // Commands that need no configuration, database or key.
     match std::env::args().nth(1).as_deref() {
-        // Child process of the worker: a track on stdin, JSON on stdout.
-        Some("analyse-audio") => std::process::exit(starr_server::analyse_audio::run()),
         // Developer tools that print generated artifacts and exit.
         // API schema for TS codegen (`just gen-api`).
         Some("openapi") => {

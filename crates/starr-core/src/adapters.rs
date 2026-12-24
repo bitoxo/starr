@@ -30,10 +30,13 @@ pub enum Capability {
     /// Keeps private playlists in its accounts
     /// ([`Playlists`](crate::playlists::Playlists)).
     Playlists,
+    /// Hands out the original files of its music tracks
+    /// ([`AudioSource`](crate::audio::AudioSource)).
+    Audio,
 }
 
 impl Capability {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Metadata,
         Self::Requests,
         Self::Accounts,
@@ -41,6 +44,7 @@ impl Capability {
         Self::PlayHistory,
         Self::Tracks,
         Self::Playlists,
+        Self::Audio,
     ];
 
     /// Stable name used in the database and the API.
@@ -54,6 +58,7 @@ impl Capability {
             Self::PlayHistory => "play_history",
             Self::Tracks => "tracks",
             Self::Playlists => "playlists",
+            Self::Audio => "audio",
         }
     }
 

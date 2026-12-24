@@ -18,6 +18,8 @@
 mod account_writes;
 mod accounts;
 pub mod adapters;
+#[cfg(unix)]
+pub mod audio;
 pub mod catalog;
 pub mod covers;
 mod follows;
