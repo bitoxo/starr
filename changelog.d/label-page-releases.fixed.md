@@ -1,0 +1,1 @@
+- The page of a label speaks of releases instead of albums: EPs, and singles where an admin turned them on, are listed there too.

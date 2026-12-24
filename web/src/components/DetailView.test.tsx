@@ -252,7 +252,7 @@ const LABEL: LabelDetails = {
       artistId: RADIOHEAD,
       year: 2000,
       releaseDate: '2000-10-02',
-      releaseType: 'album',
+      releaseType: 'ep',
       cover: KID_A,
       status: 'available',
       requestedByMe: false,
@@ -801,7 +801,7 @@ describe('DetailView: music', () => {
     expect(within(dialog).queryByRole('button', { name: 'Parlophone' })).toBeNull()
   })
 
-  it('shows a label with its facts and recent albums, nothing to request', async () => {
+  it('shows a label with its facts and recent releases, nothing to request', async () => {
     serve({})
     host(`/?title=label-${PARLOPHONE}`)
     const dialog = await screen.findByRole('dialog', { name: 'Parlophone' })
@@ -813,8 +813,12 @@ describe('DetailView: music', () => {
     expect(within(dialog).getAllByText('Original production').length).toBeGreaterThan(0)
     expect(within(dialog).getAllByText('since 1896').length).toBeGreaterThan(0)
     expect(
-      within(dialog).getByText('Labels can’t be requested. Open an album to request it.'),
+      within(dialog).getByText('Labels can’t be requested. Open a release to request it.'),
     ).toBeTruthy()
+    // EPs count too, so nothing about the list speaks of albums only.
+    expect(within(dialog).getByRole('tab', { name: 'Releases' })).toBeTruthy()
+    expect(within(dialog).getByRole('heading', { name: 'Recent releases' })).toBeTruthy()
+    expect(within(dialog).getByText('2 recent releases')).toBeTruthy()
     expect(within(dialog).queryByRole('button', { name: /^Request/ })).toBeNull()
     expect(within(dialog).queryByRole('checkbox')).toBeNull()
     // Newest first as the server sends them, each with its artist; an album opens its view.
@@ -859,7 +863,7 @@ describe('DetailView: music', () => {
     )
   })
 
-  it('says how a followed label asks for its albums, and offers no switch without a source', async () => {
+  it('says how a followed label asks for its releases, and offers no switch without a source', async () => {
     serve({
       follows: [
         {
@@ -886,12 +890,12 @@ describe('DetailView: music', () => {
     expect(within(other).queryByRole('switch')).toBeNull()
   })
 
-  it('says so when a label has no albums of its own among its recent releases', async () => {
+  it('says so when a label has nothing of its own among its recent releases', async () => {
     serve({ label: { ...LABEL, albums: [] } })
     host(`/?title=label-${PARLOPHONE}`)
     const dialog = await screen.findByRole('dialog', { name: 'Parlophone' })
     expect(
-      within(dialog).getByText('No albums of its own among the label’s recent releases.'),
+      within(dialog).getByText('Nothing to list among the label’s newest releases.'),
     ).toBeTruthy()
   })
 

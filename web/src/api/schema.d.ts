@@ -1233,12 +1233,12 @@ export interface paths {
      * Follow a series, an artist or a label without requesting anything. A
      *     series: its seasons listed with an air date now are known; every later
      *     one is asked for in the member's name with their request mode once the
-     *     catalog lists it with an air date. An artist: every album of the
-     *     category's release types first released in the last 30 days or later
+     *     catalog lists it with an air date. An artist: every release of the
+     *     category's release types first out in the last 30 days or later
      *     is asked for the same way (what the member asked for before is not),
-     *     checked right after a new follow. A label: every album of its own (the
+     *     checked right after a new follow. A label: every release of its own (the
      *     category's release types, no compilations, live or remix records, no "Various Artists")
-     *     first released after today, under its first credited artist, at most
+     *     first out after today, under its first credited artist, at most
      *     the music category's weekly cap per follow. Following a title already
      *     followed returns that follow (200).
      * @description An artist or label follow is stored at once, without reading the
@@ -1246,7 +1246,7 @@ export interface paths {
      *     has not read yet is listed under `name` until `follows.record` reads
      *     and records it in the background (and retries while the catalog
      *     fails); for a new follow of an artist Starr knows, that job keeps its
-     *     recent albums. A series is read first (its seasons are its cutoff).
+     *     recent releases. A series is read first (its seasons are its cutoff).
      */
     post: operations['create_follow']
     delete?: never
@@ -1266,7 +1266,7 @@ export interface paths {
     put?: never
     post?: never
     /**
-     * Stop following (new seasons or albums are no longer asked for).
+     * Stop following (new seasons or releases are no longer asked for).
      *     Requests made so far stay.
      */
     delete: operations['delete_follow']
@@ -1410,10 +1410,10 @@ export interface paths {
       cookie?: never
     }
     /**
-     * A label and its recent albums: of its newest releases on
-     *     `MusicBrainz` (at most 200), the albums of the music category's release
-     *     types without secondary types and without "Various Artists" samplers,
-     *     newest first. Labels are never requested; each album opens its own view.
+     * A label and its recent releases: of its newest ones on `MusicBrainz`
+     *     (at most 200), those of the music category's release types without
+     *     secondary types and without "Various Artists" samplers, newest first.
+     *     Labels are never requested; each release opens its own view.
      */
     get: operations['label_details']
     put?: never
@@ -4187,7 +4187,7 @@ export interface components {
       secret?: string | null
     }
     CreateFollow: {
-      /** @description `series` (new seasons), `artist` or `label` (new albums). */
+      /** @description `series` (new seasons), `artist` or `label` (new releases). */
       kind: components['schemas']['MediaKind']
       /**
        * @description Artists and labels: the name the page shows. The follow is listed
@@ -4255,7 +4255,7 @@ export interface components {
       albums?: string[] | null
       /**
        * @description Series: also follow new seasons (`follows.check`). Music: also
-       *     follow the artist (new albums). Followed even when nothing is left
+       *     follow the artist (new releases). Followed even when nothing is left
        *     to request.
        */
       follow?: boolean
@@ -4631,9 +4631,9 @@ export interface components {
     Follow: {
       /**
        * Format: int32
-       * @description Labels: new albums the last check (within the past week) left
-       *     beyond the weekly cap ("N more new albums this week — request them
-       *     yourself"). Absent when none.
+       * @description Labels: new releases the last check (within the past week) left
+       *     beyond the weekly cap ("N more new releases this week — request
+       *     them yourself"). Absent when none.
        */
       cappedAlbums?: number | null
       category: components['schemas']['Category']
@@ -4650,7 +4650,7 @@ export interface components {
       kind: components['schemas']['MediaKind']
       /**
        * Format: date
-       * @description Artists and labels: albums first released after this day are asked
+       * @description Artists and labels: releases first out after this day are asked
        *     for, of the category's release types. A label: the day following
        *     started. An artist: the day before the 30 days that end on the day
        *     following started (an artist follow from an earlier release: that
@@ -4680,7 +4680,7 @@ export interface components {
       /**
        * Format: int32
        * @description Labels: the music category's weekly cap per follow ("up to N new
-       *     albums a week"). Absent for series and artists.
+       *     releases a week"). Absent for series and artists.
        */
       weeklyCap?: number | null
       /** Format: int32 */
@@ -4956,7 +4956,7 @@ export interface components {
      * @enum {string}
      */
     JourneyStepStatus: 'done' | 'current' | 'upcoming' | 'warning' | 'failed' | 'ended'
-    /** @description An album on a label's page. */
+    /** @description A release (album, EP or single) on a label's page. */
     LabelAlbum: {
       /** @description The artist credit as printed (e.g. `A & B`). */
       artist: string
@@ -4983,12 +4983,12 @@ export interface components {
       /** Format: int32 */
       year?: number | null
     }
-    /** @description A music label with its own recent albums. */
+    /** @description A music label with its own recent releases. */
     LabelDetails: {
       /**
-       * @description The albums of its newest releases (at most 200 releases read) that
-       *     count as its own: the category's release types, no secondary types,
-       *     not "Various Artists"; each once, newest first, undated last.
+       * @description Of its newest releases (at most 200 read) those that count as its
+       *     own: the category's release types, no secondary types, not "Various
+       *     Artists"; each once, newest first, undated last.
        */
       albums: components['schemas']['LabelAlbum'][]
       category: components['schemas']['Category']
@@ -5002,7 +5002,7 @@ export interface components {
       ended: boolean
       /**
        * @description The member can follow it: music takes requests (a source is set),
-       *     so its new albums can be requested.
+       *     so its new releases can be requested.
        */
       followable: boolean
       /**

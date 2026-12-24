@@ -1235,7 +1235,7 @@ async fn deezer_artist(
     })
 }
 
-/// An album on a label's page.
+/// A release (album, EP or single) on a label's page.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LabelAlbum {
@@ -1259,7 +1259,7 @@ pub struct LabelAlbum {
     requested_by_me: bool,
 }
 
-/// A music label with its own recent albums.
+/// A music label with its own recent releases.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LabelDetails {
@@ -1280,18 +1280,18 @@ pub struct LabelDetails {
     /// The label ended, also where no year is known.
     ended: bool,
     /// The member can follow it: music takes requests (a source is set),
-    /// so its new albums can be requested.
+    /// so its new releases can be requested.
     followable: bool,
-    /// The albums of its newest releases (at most 200 releases read) that
-    /// count as its own: the category's release types, no secondary types,
-    /// not "Various Artists"; each once, newest first, undated last.
+    /// Of its newest releases (at most 200 read) those that count as its
+    /// own: the category's release types, no secondary types, not "Various
+    /// Artists"; each once, newest first, undated last.
     albums: Vec<LabelAlbum>,
 }
 
-/// A label and its recent albums: of its newest releases on
-/// `MusicBrainz` (at most 200), the albums of the music category's release
-/// types without secondary types and without "Various Artists" samplers,
-/// newest first. Labels are never requested; each album opens its own view.
+/// A label and its recent releases: of its newest ones on `MusicBrainz`
+/// (at most 200), those of the music category's release types without
+/// secondary types and without "Various Artists" samplers, newest first.
+/// Labels are never requested; each release opens its own view.
 #[utoipa::path(get, path = "/api/v1/labels/{id}", tag = "discover",
     params(("id" = String, Path, description = "Label MBID (lower case), as in `TitleCard.id` or `AlbumDetails.labelId`")),
     responses(
