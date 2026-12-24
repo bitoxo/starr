@@ -25,8 +25,8 @@ use crate::mixes;
 pub const SIDE: u32 = 1000;
 
 /// Bricolage Grotesque in the one cut covers use, with capitals, digits and
-/// what artists' names need in Western European languages; `make.sh` beside
-/// it makes the file.
+/// what artists' names need in European languages in Latin script; `make.sh`
+/// beside it makes the file.
 const FONT: &[u8] = include_bytes!("../assets/bricolage-grotesque/covers.ttf");
 /// The height of its capitals, in thousandths of the type size.
 const CAPITALS: u32 = 660;
@@ -446,13 +446,15 @@ fn print(ground: Colour, lettering: &Lettering, seed: u64) -> String {
         let down = f64::from(y - HALFTONE_TOP) / depth;
         let radius = 2.0 + 24.0 * down.powf(1.5);
         let offset = if row % 2 == 0 { 0 } else { DOT_STEP / 2 };
-        let mut x = shift + offset;
-        while x < SIDE + DOT_STEP {
+        // From the dot left of the edge: the large ones reach over it.
+        let first = (shift + offset) % DOT_STEP;
+        for x in (i64::from(first) - i64::from(DOT_STEP)..i64::from(SIDE + DOT_STEP))
+            .step_by(DOT_STEP as usize)
+        {
             let _ = writeln!(
                 dots,
                 r#"<circle cx="{x}" cy="{y}" r="{radius:.1}" fill="{paper}"/>"#
             );
-            x += DOT_STEP;
         }
     }
     format!(

@@ -533,7 +533,7 @@ fn around(name: &str) -> About {
 
 /// Invented names: short, of two words, long, of one long word, with
 /// accents, and in other scripts.
-const NAMES: [&str; 11] = [
+const NAMES: [&str; 15] = [
     "Nova",
     "Placeholder Orchestra",
     "The Placeholder Orchestra",
@@ -541,6 +541,10 @@ const NAMES: [&str; 11] = [
     "Placeholderband",
     "Émile Ångström",
     "Straßenband",
+    "Łona Świt",
+    "Ķirsis Ģeņģeris",
+    "Žluťoučký Kůň",
+    "Ağaç",
     "Salt & Pepper",
     "Supercalifragilisticexpialidociousband",
     "東京プレースホルダー",
@@ -574,6 +578,9 @@ fn an_artists_name_is_printed_large_on_one_line_or_two() {
     // Two lines between words where they are larger than one.
     assert_eq!(lines("Salt & Pepper").join(" "), "SALT & PEPPER");
     assert_eq!(lines("Salt & Pepper").len(), 2);
+    // Letters of Central and Eastern Europe are printed as they are.
+    assert_eq!(lines("Łona Świt").join(" "), "ŁONA ŚWIT");
+    assert_eq!(lines("Žluťoučký Kůň").join(" "), "ŽLUŤOUČKÝ KŮŇ");
     // A word that fits on one line is not broken.
     assert_eq!(lines("Straßenband"), ["STRASSENBAND"]);
     // Too long even on two lines, and other scripts: a fixed word.
@@ -644,17 +651,19 @@ fn every_name_keeps_the_margin_above_the_halftone() {
 }
 
 #[test]
-fn the_typeface_has_what_names_in_western_european_languages_need() {
-    for c in "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞŒ0123456789&'’!?.,-+/:()".chars()
-    {
+fn the_typeface_has_what_names_in_european_languages_need() {
+    let western = "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞŒ0123456789&'’!?.,-+/:()";
+    // From Irish to Turkish: what the first line does not have.
+    let others = "ĀĂĄĆĊČĎĐĒĖĘĚĞĠĢĦĨĪĮİĲĶĹĻĽŁŃŅŇŊŌŐŔŖŘŚŞŠŤŨŪŬŮŰŲŴŶŸŹŻŽȘȚẀẂẄẞỲ";
+    for c in western.chars().chain(others.chars()) {
         assert!(fitting(&c.to_string()).unwrap().is_some(), "{c}");
     }
-    assert_eq!(fitting("Ł").unwrap(), None);
     assert_eq!(fitting("東").unwrap(), None);
     assert_eq!(fitting("").unwrap(), None);
     // Accents written apart from their letters (as macOS tags often have
     // them) come out as the letter that has them.
     assert_eq!(fitting("E\u{301}").unwrap(), fitting("\u{c9}").unwrap());
+    assert_eq!(fitting("S\u{30c}").unwrap(), fitting("\u{160}").unwrap());
     let apart = lettering("E\u{301}mile Nova", Language::English).unwrap();
     assert_eq!(apart.lines.join(" "), "E\u{301}MILE NOVA");
 }
@@ -709,6 +718,10 @@ fn the_print_is_ultramarine_fading_into_paper_at_the_bottom() {
             paper_in(HALFTONE_TOP + 18)
         );
         assert!(paper_in(SIDE - 10) > 600, "{}", paper_in(SIDE - 10));
+        // The last row leaves no speck of ink in the corners.
+        for x in (0..20).chain(SIDE - 20..SIDE) {
+            assert_eq!(pixel(&image, x, SIDE - 1), PAPER, "seed {seed}, {x}");
+        }
         // Shades of the ink keep the name readable and stand out of apps.
         assert!(contrast(ground, PAPER) >= 4.5);
         for app in [Colour(0x0B, 0x0F, 0x15), Colour(0xFF, 0xFF, 0xFF)] {
