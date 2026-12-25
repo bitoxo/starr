@@ -2,6 +2,22 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## 0.16.0 — 2026-12-25 · Follow your artists, and keep a mix
+
+Members can now **follow the artists they play most** in one go, and **keep an edition** of a mix they like as a playlist of its own. For admins: following many artists at once also requests what they released in the last 30 days, so set a request quota for music first if that could be too much for your storage. New, and off until you turn it on under Services, is the **sound analysis**: Starr listens to your music library at night, on your own server, as groundwork for better ordered mixes. It reads every track once from Navidrome, takes some 10 seconds of processor time per track (more on small machines), and adds about 4 MB per 1,000 tracks to `starr.db` and to each of its backups. The image grows by about 8 MB. The database migrations only add tables and columns, so going back to 0.15.0 works by switching the tag.
+
+### Added
+- **Follow your artists**: "Your listening" and the end of an import now lead to a list of the artists a member plays most. They tick some or take the top 25, the top 50 or all from five hours on, and follow them in one go. The button says beforehand how many that are, and that Starr also requests what they released in the last 30 days. Starr looks the names up in MusicBrainz only once the member opens the list; where a name fits several artists, the member picks one.
+- Members can keep an edition of a mix they like: "Keep this edition" on the page of a mix saves its tracks and cover as a second private playlist in their music app, named after the mix and its day. Starr never changes or removes it, also when mixes are turned off.
+- Starr can measure how the music in your library sounds: tempo, loudness, key and how a small neural network hears it, for every track, read once from your Navidrome during the hours you set (1 to 6 at night unless you change them), with no file changed. The network (MusiCNN, 3 MB) comes with Starr and runs on your server: nothing is downloaded and nothing leaves it. It is off until you turn it on under Services and will order the tracks of mixes later; for now, mixes stay as they are.
+
+### Changed
+- Runs of the jobs "New seasons of follows" and "Record followed artists and labels" no longer say which artists and labels members follow, nor who follows them: they only count. What failed or was skipped is listed by a number instead ("[music] follow #12", "artist #34"), with the kind of error; the server log may say more. Series are reported as before. Runs from before the update keep the names until they are deleted after 30 days.
+
+### Fixed
+- When a member follows many artists at once, the jobs that read and check them stop after half a minute and go on after the jobs that are waiting. Before, 200 new follows held up every other job for minutes and could run into the time limit.
+- The page of a label speaks of releases instead of albums: EPs, and singles where an admin turned them on, are listed there too.
+
 ## 0.15.0 — 2026-12-25 · Similar artists, and mixes that listen
 
 Artist pages now end with a row of **similar artists** to open or follow, and members can correct their mixes: **Not this artist** and **That was a phase** sit in a menu at every track of a mix, and "For you" lists what they said, to take back at any time. For admins: Starr contacts one more host, `labs.api.listenbrainz.org`, when someone opens an artist page; if you restrict outgoing connections, allow it, otherwise the row just stays away. The database migration only adds a table and a few columns, so going back to 0.14.0 works by switching the tag. The rest are fixes to mix covers and to wording.

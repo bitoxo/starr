@@ -1,1 +1,0 @@
-- When a member follows many artists at once, the jobs that read and check them stop after half a minute and go on after the jobs that are waiting. Before, 200 new follows held up every other job for minutes and could run into the time limit.
