@@ -18,6 +18,7 @@ const PLAYS = {
   spotifyUntil: null,
   spotifyRequestedAt: null,
   sources: [],
+  nothingArrives: false,
 }
 const HISTORY = {
   ...PLAYS,
@@ -222,6 +223,54 @@ describe('receiving new plays', () => {
     press('Turn off', ask)
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith('/api/v1/me/plays/token'))
     expect(await screen.findByRole('button', { name: 'Turn on' })).toBeTruthy()
+  })
+})
+
+describe('when nothing arrives', () => {
+  const note = /check in the app's settings that scrobbling is turned on/
+
+  const token = /check in your music server that your token is entered/
+  const silent = {
+    receiving: true,
+    nothingArrives: true,
+    createdAt: '2026-11-01T08:00:00Z',
+    lastUsedAt: '2026-12-02T08:00:00Z',
+  }
+
+  it('says since when, not counting imported plays', async () => {
+    state.plays = { ...HISTORY, ...silent, lastPlayedAt: '2026-12-20T08:00:00Z' }
+    await show()
+    expect(screen.getByText(note).textContent).toContain(
+      'Nothing has arrived from your music app since December 1, 2026.',
+    )
+    expect(screen.queryByText(token)).toBeNull()
+  })
+
+  it('counts from when receiving was turned on again, and names an unused token', async () => {
+    state.plays = {
+      ...HISTORY,
+      ...silent,
+      createdAt: '2026-12-16T08:00:00Z',
+      lastUsedAt: null,
+    }
+    await show()
+    expect(screen.getByText(note).textContent).toContain('since December 16, 2026.')
+    expect(screen.getByText(token)).toBeTruthy()
+  })
+
+  it('says so when there is no play at all', async () => {
+    state.plays = { ...PLAYS, ...silent }
+    await show()
+    expect(screen.getByText(note).textContent).toContain(
+      'There are no plays from your music app here yet.',
+    )
+    expect(screen.queryByText(token)).toBeNull()
+  })
+
+  it('keeps quiet otherwise', async () => {
+    state.plays = { ...HISTORY, receiving: true }
+    await show()
+    expect(screen.queryByText(note)).toBeNull()
   })
 })
 

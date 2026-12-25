@@ -89,6 +89,7 @@ export default function ListeningPage() {
         />
       ) : ready ? (
         <>
+          {plays.data?.nothingArrives && <NothingArrives plays={plays.data} />}
           {told && told.plays > 0 && <Figures plays={plays.data as MyPlays} summary={told} />}
           {hasPlays && !summary.data && !summary.isError && (
             <div aria-busy>
@@ -119,6 +120,25 @@ export default function ListeningPage() {
         </div>
       )}
     </div>
+  )
+}
+
+/** No play has come in for long: the likely cause, for those who did listen. */
+function NothingArrives({ plays }: { plays: MyPlays }) {
+  const { t } = useTranslation('member')
+  const last = plays.sources.find((from) => from.source === 'received')?.lastPlayedAt
+  // Starr can't tell what was played while receiving was off.
+  const since =
+    last && plays.createdAt && Date.parse(plays.createdAt) > Date.parse(last)
+      ? plays.createdAt
+      : last
+  return (
+    <p className="max-w-prose rounded-card border border-line bg-night-1 p-5 text-base text-pretty text-text-2">
+      {since
+        ? t('listening.nothingArrives.since', { date: formatLongDate(since) })
+        : t('listening.nothingArrives.yet')}
+      {!plays.lastUsedAt && ` ${t('listening.nothingArrives.token')}`}
+    </p>
   )
 }
 

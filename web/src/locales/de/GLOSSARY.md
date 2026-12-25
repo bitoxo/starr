@@ -115,6 +115,7 @@ change to this table in the same pull request.
 | edition (of a mix); keep it             | Ausgabe; behalten                          | the mix as it was put together once; kept, it is a playlist of its own                                        |
 | take back (what one told the mixes)     | zurücknehmen                               | not „zurückziehen“, which is for requests                                                                     |
 | music app                               | Musik-App                                  | where members listen to the music server                                                                      |
+| scrobbling                              | Scrobbling                                 | a music app reporting what is played; kept in English, as the apps’ settings call it                          |
 | download (a file to keep)               | herunterladen                              | the button: „Herunterladen“; „Download“ stays the one a source does                                           |
 | stop (an import)                        | beenden                                    | „Import beenden“; not „abbrechen“, which would stand beside the dialog’s own „Abbrechen“                      |
 | sound analysis                          | Klanganalyse                               | of the library’s tracks; „messen“, „Messwerte“ for its figures                                                |
