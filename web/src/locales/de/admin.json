@@ -366,6 +366,49 @@
       }
     }
   },
+  "soundAnalysis": {
+    "title": "Klanganalyse",
+    "purpose": "Misst Tempo, Lautheit, Tonart und Klang aller Tracks deiner Bibliothek. Starr wird damit die Tracks der Mixe ordnen; vorerst bleiben die Mixe, wie sie sind.",
+    "how": "Starr liest jeden Track einmal vom Musikserver, behält nur Messwerte und ändert keine Datei.",
+    "onToast": "Klanganalyse eingeschaltet.",
+    "offToast": "Klanganalyse ausgeschaltet. Was gemessen ist, bleibt.",
+    "hoursToast": "Zeiten gespeichert.",
+    "state": {
+      "off": "Aus",
+      "noServer": "Kein Musikserver",
+      "noTracks": "Startet",
+      "running": "Läuft",
+      "waiting": "Wartet",
+      "stuck": "Hängt",
+      "done": "Aktuell"
+    },
+    "now": {
+      "noServer": "Für Musik ist kein Musikserver ausgewählt, der seine Dateien herausgibt. Wähl ihn unter Kategorien, Musik.",
+      "noTracks": "Starr liest zuerst die Liste der Tracks. Bleibt das stundenlang so, prüf oben den Musikserver.",
+      "running": "Läuft bis {{until}}.",
+      "waiting": "Nächster Lauf: {{from}}.",
+      "soon": "Startet in ein paar Minuten.",
+      "retry": "Starr versucht es bis {{until}} alle 15\u00a0Minuten erneut.",
+      "done": "Neue und geänderte Tracks werden von selbst gemessen."
+    },
+    "problem": {
+      "server": "Der Musikserver antwortet nicht oder gibt seine Dateien nicht heraus.",
+      "login": "Der Musikserver lehnt Starrs Anmeldung ab. Gib sie oben beim Dienst neu ein.",
+      "disk": "In Starrs Datenverzeichnis ist zu wenig Platz oder es lässt sich nicht beschreiben.",
+      "analysis": "Starrs eigene Analyse startet nicht oder scheitert an jedem Track. Hilft ein Neustart von Starr nicht, melde es auf GitHub."
+    },
+    "measured_one": "{{measured}} von {{total}} Track gemessen",
+    "measured_other": "{{measured}} von {{total}} Tracks gemessen",
+    "unreadable_one": "{{number}} Track lässt sich nicht messen. Er bleibt außen vor, bis sich seine Datei ändert.",
+    "unreadable_other": "{{number}} Tracks lassen sich nicht messen. Sie bleiben außen vor, bis sich ihre Dateien ändern.",
+    "tooLong_one": "{{number}} Track ist zu lang für diese Zeiten. Ein längerer Zeitraum schließt ihn ein.",
+    "tooLong_other": "{{number}} Tracks sind zu lang für diese Zeiten. Ein längerer Zeitraum schließt sie ein.",
+    "from": "Von",
+    "to": "Bis",
+    "saveHours": "Zeiten speichern",
+    "zone": "Zeitzone: {{zone}}",
+    "sameHours": "Beginn und Ende dürfen nicht gleich sein."
+  },
   "runs": {
     "title": "Läufe",
     "description": "Hintergrund-Jobs mit Fortschritt und Berichten.",

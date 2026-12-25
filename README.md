@@ -253,6 +253,15 @@ The playlists are private in the member's account. Other members don't see them;
 </details>
 
 <details>
+<summary><a id="sound-analysis"></a><b>Sound analysis</b></summary>
+
+Starr can measure how the tracks of your music library sound: tempo, loudness, key and figures on the sound. It will use this to order the tracks of [mixes](#mixes); for now, mixes stay as they are. It is off until you turn it on in the admin area under Services, below the list, once a Navidrome is connected and chosen for music under Categories.
+
+Starr then reads every track from Navidrome, normally once and one after the other, and measures it on your server; nothing leaves it. It keeps only figures and changes no file. It works during the hours you set (1 to 6 at night in the time zone of the browser you turn it on with, unless you change them), at low priority, and goes on the next night until all tracks are measured, which can take several nights for a large library. Tracks that are added or change later follow by themselves. The page shows how far it is and how many tracks can't be measured.
+
+</details>
+
+<details>
 <summary><a id="coming-from-seerr"></a><b>Coming from Seerr</b></summary>
 
 Seerr (formerly Overseerr and Jellyseerr) is mature and does things Starr doesn't. You can run both side by side while you try Starr.
