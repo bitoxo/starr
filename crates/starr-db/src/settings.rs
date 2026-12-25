@@ -14,6 +14,10 @@ const CONTENT_LANGUAGE_KEY: &str = "content_language";
 /// `app_meta` key of an [`AnalysisSetting`] as JSON.
 const AUDIO_ANALYSIS_KEY: &str = "audio_analysis";
 
+/// `app_meta` key: an admin dismissed the hint that there is a sound
+/// analysis.
+const ANALYSIS_HINT_DISMISSED_KEY: &str = "audio_analysis_hint_dismissed";
+
 impl Database {
     /// The instance's content language: the language movie and series
     /// data (titles, overviews, posters) is read in. English until an
@@ -56,6 +60,16 @@ impl Database {
         self.meta_set(AUDIO_ANALYSIS_KEY, &serde_json::to_string(setting)?)
             .await
     }
+
+    /// Whether an admin dismissed the hint that there is a sound analysis;
+    /// it counts for all of them.
+    pub async fn analysis_hint_dismissed(&self) -> Result<bool, DbError> {
+        Ok(self.meta_get(ANALYSIS_HINT_DISMISSED_KEY).await?.is_some())
+    }
+
+    pub async fn dismiss_analysis_hint(&self) -> Result<(), DbError> {
+        self.meta_set(ANALYSIS_HINT_DISMISSED_KEY, "1").await
+    }
 }
 
 #[cfg(test)]
@@ -77,6 +91,16 @@ mod tests {
 
         db.meta_set(AUDIO_ANALYSIS_KEY, "{\"on\":2}").await.unwrap();
         assert_eq!(db.analysis_setting().await.unwrap(), off);
+    }
+
+    #[tokio::test]
+    async fn the_hint_at_the_sound_analysis_is_dismissed_for_good() {
+        let db = Database::open_in_memory().await.unwrap();
+        assert!(!db.analysis_hint_dismissed().await.unwrap());
+        for _ in 0..2 {
+            db.dismiss_analysis_hint().await.unwrap();
+            assert!(db.analysis_hint_dismissed().await.unwrap());
+        }
     }
 
     #[tokio::test]

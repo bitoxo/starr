@@ -1,1 +1,1 @@
-- **Sound analysis**: the section under Services appears by itself after an update. Before, it stayed hidden until you checked the music server by hand.
+- **Sound analysis**: can be turned on right after an update. Before, it stayed hidden until you checked the music server by hand.

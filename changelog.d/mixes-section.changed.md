@@ -1,0 +1,1 @@
+- **Mixes in the admin area**: the sound analysis moved to Categories, Music, Mixes. It now says how long it still takes, and playlists of mixes are paused there too.

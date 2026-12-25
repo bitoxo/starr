@@ -151,7 +151,7 @@
       "member_password_invalid": "That isn't the member's password."
     },
     "audio_analysis": {
-      "unavailable": "No music server that hands out its files is chosen for music. Choose it under Categories, Music."
+      "unavailable": "No music server that hands out its files is chosen for music. Choose it under Categories, Music, Services."
     },
     "validation": {
       "time_of_day": "Start and end must differ.",

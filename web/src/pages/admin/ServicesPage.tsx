@@ -39,7 +39,6 @@ import { cn } from '@/lib/utils'
 
 import { AddServiceWizard } from './AddServiceWizard'
 import { DeleteServiceDialog, ServiceFormDialog } from './ServiceDialogs'
-import { SoundAnalysis } from './SoundAnalysis'
 import { WritesControl } from './WritesControl'
 
 export default function ServicesPage() {
@@ -208,10 +207,6 @@ export default function ServicesPage() {
             onRetry={() => void services.refetch()}
           />
         </>
-      )}
-
-      {services.data && (
-        <SoundAnalysis available={services.data.some((s) => s.capabilities.includes('audio'))} />
       )}
 
       {Object.entries(checking).map(([serviceId, jobId]) => (

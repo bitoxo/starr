@@ -1,6 +1,8 @@
 import type { TFunction } from 'i18next'
-import { type FormEvent, useId, useRef, useState } from 'react'
+import { TriangleAlertIcon } from 'lucide-react'
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { type AudioAnalysis, useAudioAnalysis, useSetAudioAnalysis } from '@/api/audioAnalysis'
@@ -13,14 +15,34 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { formatNumber, formatPercent, formatTime, formatWeekday } from '@/lib/format'
+import {
+  formatAndList,
+  formatHours,
+  formatNumber,
+  formatOrList,
+  formatPercent,
+  formatTime,
+  formatWeekday,
+} from '@/lib/format'
 
-const TONE: Record<AudioAnalysis['state'], StatusTone> = {
-  off: 'neutral',
-  noServer: 'warn',
+/** What keeps the tracks from being measured, as the services tell, and which it is about. */
+export type Missing =
+  | { what: 'connect' | 'choose'; names: string[] }
+  | {
+      what: 'unreachable' | 'refused'
+      names: string[]
+      /** Whether other servers work, whose tracks are measured meanwhile. */
+      others: boolean
+    }
+
+const SERVICES = '/admin/media/services'
+const LINK =
+  'relative rounded-control text-text-2 underline decoration-line underline-offset-2 hover:text-text max-lg:after:absolute max-lg:after:-inset-x-1 max-lg:after:-inset-y-3'
+
+/** The states that are worth a chip; off, waiting and a missing server are said otherwise. */
+const CHIP: Partial<Record<AudioAnalysis['state'], StatusTone>> = {
   noTracks: 'info',
   running: 'info',
-  waiting: 'neutral',
   stuck: 'warn',
   done: 'ok',
 }
@@ -28,16 +50,23 @@ const TONE: Record<AudioAnalysis['state'], StatusTone> = {
 /** The zone its hours are meant in: once it is on that stays; until then, where the admin is. */
 const zoneOf = (analysis: AudioAnalysis) => (analysis.on && analysis.timeZone) || timeZone()
 
+/** Whether the clocks there show what they show here; then its zone needs no name. */
+const sameClock = (zone: string) => {
+  const now = new Date().toISOString()
+  return formatWeekday(now, undefined, zone) === formatWeekday(now)
+}
+
 /**
- * The sound analysis of the music server's tracks: what it is for and does, the switch, its hours
- * and how far it is. One switch for the whole instance, below the services because it reads every
- * music server that hands out its files.
+ * The sound analysis of the music servers' tracks: what it is for, the switch, how far it is and
+ * how long it still takes. What is rarely needed (its hours, why tracks are left out) opens on
+ * demand. One switch for the whole instance.
  */
 export function SoundAnalysis({
-  available,
+  missing,
+  onOpenServices,
 }: {
-  /** Whether a music server hands out its files. Without one it is here only to be turned off. */
-  available: boolean
+  missing: Missing | null
+  onOpenServices: () => void
 }) {
   const { t } = useTranslation('admin')
   const id = useId()
@@ -46,6 +75,8 @@ export function SoundAnalysis({
   const errorMessage = useApiErrorMessage()
   const [typed, setTyped] = useState<Typed>({})
   const data = analysis.data
+  // Without a server it can only be turned off.
+  const impossible = missing?.what === 'connect' || missing?.what === 'choose'
 
   // Resolves to whether it was saved. One change at a time: the controls stay focusable meanwhile,
   // so nobody loses their place.
@@ -67,11 +98,11 @@ export function SoundAnalysis({
     }
   }
 
-  if (!available && !data?.on) return null
+  const tone = data && CHIP[data.state]
   return (
     <section
       aria-labelledby={`${id}-title`}
-      className="mt-8 max-w-3xl rounded-panel border border-line bg-night-1"
+      className="rounded-panel border border-line bg-night-1"
     >
       <header className="flex items-start justify-between gap-6 border-b border-line px-5 py-4">
         <div className="min-w-0">
@@ -79,47 +110,52 @@ export function SoundAnalysis({
             <h2 id={`${id}-title`} className="type-display text-lg font-bold text-text">
               {t('soundAnalysis.title')}
             </h2>
-            {data && (
-              <StatusChip
-                tone={data.state === 'waiting' && data.problem ? 'warn' : TONE[data.state]}
-              >
-                {t(`soundAnalysis.state.${data.state}`)}
+            {tone && (
+              <StatusChip tone={tone}>
+                {t(`soundAnalysis.state.${data.state as 'running'}`)}
               </StatusChip>
             )}
           </div>
-          <div id={`${id}-about`} className="mt-1.5 flex max-w-prose flex-col gap-1.5 text-sm">
+          <div id={`${id}-about`} className="mt-0.5 flex max-w-prose flex-col gap-1.5 text-sm">
             <p className="text-text-2">{t('soundAnalysis.purpose')}</p>
-            <p className="text-text-3">{t('soundAnalysis.how')}</p>
+            {data && !data.on && <p className="text-text-3">{t('soundAnalysis.how')}</p>}
           </div>
         </div>
         {data && (
           <Switch
-            className="mt-1"
+            className="mt-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             checked={data.on}
+            // Not `disabled`, which would take the focus from it when it is turned off.
+            aria-disabled={(!data.on && impossible) || undefined}
             aria-busy={set.isPending}
             aria-labelledby={`${id}-title`}
-            aria-describedby={`${id}-about`}
-            onCheckedChange={(on) =>
+            aria-describedby={`${id}-about${missing ? ` ${id}-missing` : ''}`}
+            onCheckedChange={(on) => {
+              if (on && impossible) return
               // Turned on with the hours in the fields, saved or not.
               void (on
                 ? save(true, typed, t('soundAnalysis.onToast'))
                 : save(false, {}, t('soundAnalysis.offToast')))
-            }
+            }}
           />
         )}
       </header>
-      <div className="flex flex-col gap-5 px-5 py-5">
+      <div className="flex flex-col gap-4 px-5 py-5 text-sm">
+        {missing && (
+          <MissingNote id={`${id}-missing`} missing={missing} onOpenServices={onOpenServices} />
+        )}
         {analysis.isPending && <Skeleton className="h-16 w-full" />}
         {analysis.isError && <QueryError onRetry={() => void analysis.refetch()} />}
         {data && (
           <>
-            <Progress analysis={data} />
+            <Progress analysis={data} missing={missing !== null} />
             <Hours
               analysis={data}
               typed={typed}
               onType={setTyped}
               onSave={() => save(data.on, typed, t('soundAnalysis.hoursToast'))}
             />
+            <LeftOut tracks={data.tracks} />
           </>
         )}
       </div>
@@ -127,22 +163,74 @@ export function SoundAnalysis({
   )
 }
 
-/** What it does now or waits for, how many tracks are measured, and which are left out. */
-function Progress({ analysis }: { analysis: AudioAnalysis }) {
-  const { t } = useTranslation('admin')
-  const { measured, total, unreadable, tooLong } = analysis.tracks
-  const share = total > 0 ? measured / total : 0
-  const now = sentence(t, analysis)
-  // Off and never used there is nothing to tell. The sentence keeps its place all the same, so that
-  // it is read out once there is one.
-  const empty = !now && measured === 0
+function Warning({ id, children }: { id?: string; children: ReactNode }) {
   return (
-    <div className={empty ? 'sr-only' : 'flex flex-col gap-2 text-sm'}>
-      <p role="status" className={now ? 'text-base text-text' : 'sr-only'}>
-        {now}
-      </p>
-      {total > 0 && !empty && (
-        <>
+    <p id={id} className="flex max-w-prose items-start gap-2 text-text">
+      <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warn" />
+      <span>{children}</span>
+    </p>
+  )
+}
+
+/** What is missing and the way to where it is solved. */
+function MissingNote({
+  id,
+  missing,
+  onOpenServices,
+}: {
+  id: string
+  missing: Missing
+  onOpenServices: () => void
+}) {
+  const { t } = useTranslation('admin')
+  const { what, names } = missing
+  const say = (): string => {
+    if ('others' in missing) {
+      const who = { count: names.length, names: formatAndList(names) }
+      const effect = t(`soundAnalysis.missing.${missing.others ? 'some' : 'all'}`)
+      return `${t(`soundAnalysis.missing.${missing.what}`, who)} ${effect}`
+    }
+    return missing.what === 'connect'
+      ? t('soundAnalysis.missing.connect', { types: formatOrList(names) })
+      : t('soundAnalysis.missing.choose', { names: formatOrList(names) })
+  }
+  return (
+    <Warning id={id}>
+      {say()}{' '}
+      {what === 'choose' ? (
+        <Link
+          to="/admin/media/categories/music?section=services"
+          className={LINK}
+          onClick={onOpenServices}
+        >
+          {t('soundAnalysis.missing.openChoice')}
+        </Link>
+      ) : (
+        <Link to={SERVICES} className={LINK}>
+          {t('soundAnalysis.missing.openServices')}
+        </Link>
+      )}
+    </Warning>
+  )
+}
+
+/** How many tracks are measured and how long the rest takes; what it does now if that is news. */
+function Progress({ analysis, missing }: { analysis: AudioAnalysis; missing: boolean }) {
+  const { t } = useTranslation('admin')
+  const { measured, total } = analysis.tracks
+  const share = total > 0 ? measured / total : 0
+  const { text, trouble } = sentence(t, analysis, missing)
+  // With a server missing nobody knows.
+  const remaining = missing ? null : remainingTime(t, analysis)
+  const count = t('soundAnalysis.measured', {
+    count: total,
+    measured: formatNumber(measured),
+    total: formatNumber(total),
+  })
+  return (
+    <>
+      {total > 0 && (analysis.on || measured > 0) && (
+        <div className="flex flex-col gap-2">
           <span
             role="progressbar"
             aria-label={t('soundAnalysis.title')}
@@ -150,70 +238,141 @@ function Progress({ analysis }: { analysis: AudioAnalysis }) {
             aria-valuemax={total}
             aria-valuenow={measured}
             aria-valuetext={formatPercent(share)}
-            className="h-1.5 overflow-hidden rounded-full bg-line"
+            className="h-1.5 max-w-prose overflow-hidden rounded-full bg-line"
           >
             <span
               className="block h-full rounded-full bg-info"
               style={{ width: `${share * 100}%` }}
             />
           </span>
-          <p className="type-data text-text-2">
-            {t('soundAnalysis.measured', {
-              count: total,
-              measured: formatNumber(measured),
-              total: formatNumber(total),
-            })}
+          <p className="type-data text-base text-text">
+            {remaining ? `${count} · ${remaining}` : count}
           </p>
-        </>
+        </div>
       )}
-      {unreadable > 0 && (
-        <p className="text-text-2">
-          {t('soundAnalysis.unreadable', { count: unreadable, number: formatNumber(unreadable) })}
-        </p>
-      )}
-      {tooLong > 0 && (
-        <p className="text-text-2">
-          {t('soundAnalysis.tooLong', { count: tooLong, number: formatNumber(tooLong) })}
-        </p>
+      {/* Keeps its place while there is nothing to say, so that it is read out once there is. */}
+      <div role="status" className={text ? undefined : 'sr-only'}>
+        {trouble ? (
+          <Warning>
+            {text}
+            {(analysis.problem === 'server' || analysis.problem === 'login') && (
+              <>
+                {' '}
+                <Link to={SERVICES} className={LINK}>
+                  {t('soundAnalysis.missing.openServices')}
+                </Link>
+              </>
+            )}
+          </Warning>
+        ) : (
+          <p className="text-text-2">{text}</p>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** "about 3 more nights", that this is not known yet, or nothing while it does not go on. */
+function remainingTime(t: TFunction<'admin'>, analysis: AudioAnalysis): string | null {
+  const { state, problem, nightsLeft, tracks } = analysis
+  if (problem || (state !== 'running' && state !== 'waiting')) return null
+  const night = atNight(analysis)
+  if (nightsLeft == null && tracks.measured > 0) return t('soundAnalysis.unknown')
+  if (nightsLeft == null) return t(`soundAnalysis.${night ? 'nightsLater' : 'daysLater'}`)
+  return t(`soundAnalysis.${night ? 'nights' : 'days'}`, { count: nightsLeft })
+}
+
+/** Whether its hours are what people call a night: from the evening or after midnight to the morning. */
+function atNight({ start, end }: { start: string; end: string }): boolean {
+  const [from, to] = [start, end].map(
+    (clock) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3)),
+  )
+  const length = (to - from + 24 * 60) % (24 * 60)
+  return length <= 12 * 60 && to <= 10 * 60 && (to < from || from < 6 * 60)
+}
+
+/**
+ * What it does now or what keeps it from going on; nothing while it is off or only waits for its
+ * hours, which are told anyway. Times are those of its own zone. `missing` says about the server
+ * what could be said here.
+ */
+function sentence(
+  t: TFunction<'admin'>,
+  analysis: AudioAnalysis,
+  missing: boolean,
+): { text: string | null; trouble?: boolean } {
+  const { state, problem, opensAt, closesAt } = analysis
+  const until = closesAt ? formatTime(closesAt, zoneOf(analysis)) : ''
+  const known = missing && (problem === 'server' || problem === 'login')
+  const trouble = problem && !known ? t(`soundAnalysis.problem.${problem}`) : null
+  const later = opensAt != null && Date.parse(opensAt) > Date.now()
+  switch (state) {
+    case 'off':
+    case 'noServer':
+      return { text: null }
+    case 'noTracks':
+      return { text: t('soundAnalysis.now.noTracks') }
+    case 'running':
+      return { text: t('soundAnalysis.now.running', { until }) }
+    case 'waiting': {
+      if (!later) return { text: t('soundAnalysis.now.soon') }
+      // Why the last hours came to little, also by day.
+      if (!trouble) return { text: null }
+      const from = formatWeekday(opensAt, undefined, zoneOf(analysis))
+      return { text: `${trouble} ${t('soundAnalysis.now.next', { from })}`, trouble: true }
+    }
+    case 'stuck': {
+      const retry = t('soundAnalysis.now.retry', { until })
+      return trouble ? { text: `${trouble} ${retry}`, trouble: true } : { text: retry }
+    }
+    case 'done':
+      return { text: t('soundAnalysis.now.done') }
+  }
+}
+
+/** The tracks that will not be measured, in one short line; why, on demand. */
+function LeftOut({ tracks: { unreadable, tooLong } }: { tracks: AudioAnalysis['tracks'] }) {
+  const { t } = useTranslation('admin')
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const count = unreadable + tooLong
+  if (count === 0) return null
+  return (
+    <div className="flex flex-col gap-1.5 text-text-2">
+      <p>
+        {t('soundAnalysis.leftOut', { count, number: formatNumber(count) })} ·{' '}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          className={`${LINK} cursor-pointer`}
+          onClick={() => setOpen(!open)}
+        >
+          {t('soundAnalysis.details')}
+        </button>
+      </p>
+      {open && (
+        <div id={id} className="flex flex-col gap-1 text-text-3">
+          {unreadable > 0 && (
+            <p>
+              {t('soundAnalysis.unreadable', {
+                count: unreadable,
+                number: formatNumber(unreadable),
+              })}
+            </p>
+          )}
+          {tooLong > 0 && (
+            <p>{t('soundAnalysis.tooLong', { count: tooLong, number: formatNumber(tooLong) })}</p>
+          )}
+        </div>
       )}
     </div>
   )
 }
 
-/** The state in one sentence or two; none while it is off. Times are those of its own zone. */
-function sentence(t: TFunction<'admin'>, analysis: AudioAnalysis): string | null {
-  const { state, problem, opensAt, closesAt } = analysis
-  const until = closesAt ? formatTime(closesAt, zoneOf(analysis)) : ''
-  const trouble = problem && t(`soundAnalysis.problem.${problem}`)
-  switch (state) {
-    case 'off':
-      return null
-    case 'noServer':
-      return t('soundAnalysis.now.noServer')
-    case 'noTracks':
-      return t('soundAnalysis.now.noTracks')
-    case 'running':
-      return t('soundAnalysis.now.running', { until })
-    case 'waiting': {
-      const next =
-        opensAt && Date.parse(opensAt) > Date.now()
-          ? t('soundAnalysis.now.waiting', {
-              from: formatWeekday(opensAt, undefined, zoneOf(analysis)),
-            })
-          : t('soundAnalysis.now.soon')
-      // Why the last hours came to little, also by day.
-      return trouble ? `${trouble} ${next}` : next
-    }
-    case 'stuck':
-      return `${trouble ?? ''} ${t('soundAnalysis.now.retry', { until })}`.trim()
-    case 'done':
-      return t('soundAnalysis.now.done')
-  }
-}
-
 type Typed = { start?: string; end?: string }
 
-/** When it may run: start and end, saved together once changed. */
+/** When it may run, as a sentence; "Change" opens start and end, which are saved together. */
 function Hours({
   analysis,
   typed,
@@ -228,16 +387,48 @@ function Hours({
 }) {
   const { t } = useTranslation('admin')
   const id = useId()
+  const [editing, setEditing] = useState(false)
   const first = useRef<HTMLInputElement>(null)
+  const change = useRef<HTMLButtonElement>(null)
+  // The sentence and the form take each other's place: focus follows.
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (!refocus.current) return
+    refocus.current = false
+    ;(editing ? first : change).current?.focus()
+  }, [editing])
+  const edit = (next: boolean) => {
+    refocus.current = true
+    setEditing(next)
+  }
   const { start = analysis.start, end = analysis.end } = typed
-  const changed = start !== analysis.start || end !== analysis.end
   const same = start === end
+  const zone = zoneOf(analysis)
+
+  if (!editing) {
+    const [from, to] = formatHours(analysis.start, analysis.end)
+    const hours = t(`soundAnalysis.${atNight(analysis) ? 'everyNight' : 'everyDay'}`, { from, to })
+    return (
+      <p className="text-text-2">
+        {sameClock(zone) ? hours : `${hours} (${zone})`} ·{' '}
+        <button
+          ref={change}
+          type="button"
+          aria-label={t('soundAnalysis.changeLabel')}
+          className={`${LINK} cursor-pointer`}
+          onClick={() => edit(true)}
+        >
+          {t('soundAnalysis.change')}
+        </button>
+      </p>
+    )
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!changed || same) return
-    const byButton = document.activeElement instanceof HTMLButtonElement
-    // The button goes once all is saved.
-    if ((await onSave()) && byButton) first.current?.focus()
+    if (same) return
+    const changed = start !== analysis.start || end !== analysis.end
+    if (!changed || (await onSave())) edit(false)
   }
   const field = (name: 'from' | 'to', value: string, onChange: (value: string) => void) => (
     <div className="flex flex-col gap-1.5">
@@ -260,14 +451,22 @@ function Hours({
       <div className="flex flex-wrap items-end gap-3">
         {field('from', start, (start) => onType({ ...typed, start }))}
         {field('to', end, (end) => onType({ ...typed, end }))}
-        {changed && (
-          <Button type="submit" disabled={same}>
-            {t('soundAnalysis.saveHours')}
-          </Button>
-        )}
+        <Button type="submit" disabled={same}>
+          {t('soundAnalysis.saveHours')}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            onType({})
+            edit(false)
+          }}
+        >
+          {t('soundAnalysis.cancel')}
+        </Button>
       </div>
-      <p id={`${id}-hint`} className={same ? 'text-sm text-bad' : 'text-sm text-text-3'}>
-        {same ? t('soundAnalysis.sameHours') : t('soundAnalysis.zone', { zone: zoneOf(analysis) })}
+      <p id={`${id}-hint`} className={same ? 'text-bad' : 'text-text-3'}>
+        {same ? t('soundAnalysis.sameHours') : t('soundAnalysis.zone', { zone })}
       </p>
     </form>
   )

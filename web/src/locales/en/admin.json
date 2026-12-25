@@ -371,37 +371,59 @@
   },
   "soundAnalysis": {
     "title": "Sound analysis",
-    "purpose": "Measures tempo, loudness, key and sound of every track in your library. Starr will use this to order the tracks of mixes; for now, mixes stay as they are.",
+    "purpose": "So that songs in mixes fit together better. Starr doesn't use it yet: for now, mixes stay as they are.",
     "how": "Starr reads every track from the music server once, keeps only figures and changes no file.",
     "onToast": "Sound analysis turned on.",
     "offToast": "Sound analysis turned off. What is measured is kept.",
     "hoursToast": "Hours saved.",
     "state": {
-      "off": "Off",
-      "noServer": "No music server",
       "noTracks": "Starting",
       "running": "Running",
-      "waiting": "Waiting",
       "stuck": "Stuck",
       "done": "Up to date"
     },
     "now": {
-      "noServer": "No music server that hands out its files is chosen for music. Choose it under Categories, Music.",
-      "noTracks": "Starr reads the list of tracks first. If this stays for hours, check the music server above.",
+      "noTracks": "Starr reads the list of tracks first. If this stays for hours, check the music server under Services.",
       "running": "Running until {{until}}.",
-      "waiting": "Next run: {{from}}.",
       "soon": "Starts in a few minutes.",
       "retry": "Starr tries again every 15 minutes until {{until}}.",
+      "next": "Next try: {{from}}.",
       "done": "New and changed tracks are measured by themselves."
     },
     "problem": {
       "server": "The music server doesn't answer or doesn't hand out its files.",
-      "login": "The music server refuses Starr's login. Enter it again at the service above.",
+      "login": "The music server refuses Starr's login. Enter it again under Services.",
       "disk": "Starr's data directory has too little free space or can't be written.",
       "analysis": "Starr's own analysis doesn't start or fails with every track. If a restart of Starr doesn't help, report it on GitHub."
     },
-    "measured_one": "{{measured}} of {{total}} track measured",
-    "measured_other": "{{measured}} of {{total}} tracks measured",
+    "missing": {
+      "connect": "It needs a music server that hands out its files. Connect {{types}} first.",
+      "choose": "It needs a music server that is chosen for music. Choose {{names}} under Services, “Open in”.",
+      "unreachable_one": "{{names}} isn't reachable.",
+      "unreachable_other": "{{names}} aren't reachable.",
+      "refused_one": "{{names}} refuses Starr or doesn't answer as expected.",
+      "refused_other": "{{names}} refuse Starr or don't answer as expected.",
+      "all": "Until that is solved, nothing can be measured.",
+      "some": "Until that is solved, the tracks there wait. The others are measured.",
+      "openServices": "Open services",
+      "openChoice": "Choose the server"
+    },
+    "measured_one": "{{measured}} of {{total}} track",
+    "measured_other": "{{measured}} of {{total}} tracks",
+    "nights_one": "about {{count}} more night",
+    "nights_other": "about {{count}} more nights",
+    "days_one": "about {{count}} more day",
+    "days_other": "about {{count}} more days",
+    "nightsLater": "how long it takes shows after the first night",
+    "daysLater": "how long it takes shows after the first day",
+    "unknown": "how long it still takes isn't known yet",
+    "everyNight": "Every night from {{from}} to {{to}}",
+    "everyDay": "Every day from {{from}} to {{to}}",
+    "change": "Change",
+    "changeLabel": "Change the hours",
+    "leftOut_one": "{{number}} track is left out",
+    "leftOut_other": "{{number}} tracks are left out",
+    "details": "Details",
     "unreadable_one": "{{number}} track can't be measured. It is left out until its file changes.",
     "unreadable_other": "{{number}} tracks can't be measured. They are left out until their files change.",
     "tooLong_one": "{{number}} track is too long for these hours. A longer period includes it.",
@@ -409,8 +431,22 @@
     "from": "From",
     "to": "To",
     "saveHours": "Save hours",
+    "cancel": "Cancel",
     "zone": "Time zone: {{zone}}",
     "sameHours": "Start and end can't be the same."
+  },
+  "mixPlaylists": {
+    "title": "Playlists of mixes",
+    "description": "Starr writes the mixes of members to their accounts on the music server.",
+    "state": {
+      "on": "Being written",
+      "paused": "Paused",
+      "none": "No mixes yet"
+    },
+    "none": "Members turn mixes on under “For you”. Then you can pause their playlists here.",
+    "followsLive": "They follow the account writes. Pausing those pauses the playlists too.",
+    "followsPaused": "They follow the account writes. Resuming those resumes the playlists too.",
+    "openAccounts": "Open account writes"
   },
   "runs": {
     "title": "Runs",
@@ -924,7 +960,8 @@
       "discover": "Discover",
       "source": "Source",
       "quota": "Quota",
-      "follows": "Follows"
+      "follows": "Follows",
+      "mixes": "Mixes"
     },
     "offConfirm": {
       "title": "Switch {{name}} off?",
@@ -1816,7 +1853,14 @@
     },
     "openGone": "Nothing waits for this any more.",
     "itemsCount_one": "{{count}} item",
-    "itemsCount_other": "{{count}} items"
+    "itemsCount_other": "{{count}} items",
+    "soundAnalysis": {
+      "title": "Good to know: the sound analysis",
+      "text": "Starr can measure how your tracks sound, so that songs in mixes fit together better later on. A large library takes several nights. It is off until you turn it on.",
+      "open": "Have a look",
+      "dismiss": "Don't show again",
+      "dismissed": "You find the sound analysis under Categories, Music, Mixes."
+    }
   },
   "writes": {
     "title": "Writes",

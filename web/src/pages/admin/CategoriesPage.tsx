@@ -6,7 +6,7 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
 } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -59,9 +59,10 @@ import {
   SourceSettingsForm,
 } from './CategoryForms'
 import { RoleLibraries } from './LibraryPicker'
+import { MixesSection } from './MixesSection'
 import { WritesControl } from './WritesControl'
 
-const SECTIONS = ['services', 'discover', 'source', 'quota', 'follows'] as const
+const SECTIONS = ['services', 'discover', 'source', 'quota', 'follows', 'mixes'] as const
 type Section = (typeof SECTIONS)[number]
 
 const CAPABILITY: Record<RoleKind, string> = {
@@ -138,10 +139,12 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
       (value === 'discover' && Boolean(kind)) ||
       (value === 'source' && settings.sourceFlow) ||
       (value === 'quota' && settings.requestFlow) ||
-      (value === 'follows' && defaultCatalog?.followCapPerWeek != null),
+      (value === 'follows' && defaultCatalog?.followCapPerWeek != null) ||
+      (value === 'mixes' && category === 'music'),
   )
   const [chosen, setSection] = useUrlState<Section>('section', z.enum(SECTIONS), 'services')
   const section = sections.includes(chosen) ? chosen : 'services'
+  const switcher = useRef<HTMLDivElement>(null)
   const statementMissing = category === 'adult' && settings.enabled && !settings.operatorStatement
   const switchTo = async (enabled: boolean, operatorStatement = false) => {
     try {
@@ -240,6 +243,7 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
       {/* One section at a time instead of one long page; no switcher for a single one. */}
       {sections.length > 1 && (
         <div
+          ref={switcher}
           role="tablist"
           aria-label={t('categories.sections.label', { name })}
           className="inline-flex flex-wrap self-start rounded-full border border-line bg-night-1 p-0.5"
@@ -324,6 +328,16 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
             catalog={{ ...defaultCatalog, followCapPerWeek: defaultCatalog.followCapPerWeek }}
           />
         </Panel>
+      )}
+
+      {section === 'mixes' && (
+        <MixesSection
+          settings={settings}
+          // The link goes with its section: focus moves to the tab it opens, the first one.
+          onOpenServices={() =>
+            switcher.current?.querySelector<HTMLElement>('[role="tab"]')?.focus()
+          }
+        />
       )}
 
       {section === 'source' && settings.sourceFlow && (

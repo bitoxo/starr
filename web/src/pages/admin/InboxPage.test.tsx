@@ -4,11 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdminAttention, AttentionItem } from '@/api/attention'
 import type { AdminRequest } from '@/api/requests'
 import { expectFocusNotOnBody } from '@/test/focus'
-import { NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
+import { NO_JOURNEY, fail, ok, renderWithProviders } from '@/test/render'
 
 import InboxPage from './InboxPage'
 
-const api = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn(), PUT: vi.fn() }))
+const api = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
 const toast = vi.hoisted(() =>
   Object.assign(vi.fn(), { error: vi.fn(), dismiss: vi.fn(), custom: vi.fn() }),
@@ -138,6 +138,7 @@ function attention(items: AttentionItem[]): AdminAttention {
     total: items.length,
     sections: { decide: n('decide'), fix: n('fix'), paused: n('paused'), setup: n('setup') },
     items,
+    soundAnalysisHint: false,
   }
 }
 
@@ -639,5 +640,70 @@ describe('Inbox', () => {
     })
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+})
+
+describe('Inbox: the sound analysis', () => {
+  const hinted = (items: AttentionItem[], shown = true) =>
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(
+        ok(
+          path === '/api/v1/admin/attention'
+            ? { ...attention(items), soundAnalysisHint: shown }
+            : [],
+        ),
+      ),
+    )
+  const hint = () => screen.queryByRole('region', { name: 'Good to know: the sound analysis' })
+
+  beforeEach(() => {
+    for (const mock of [api.GET, api.DELETE, toast, toast.error]) mock.mockReset()
+  })
+
+  it('invites to it below everything else, without a count', async () => {
+    hinted([])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    expect(await screen.findByText('Nothing needs you right now')).toBeTruthy()
+    expect(screen.getByText('All clear')).toBeTruthy()
+    const link = within(hint() as HTMLElement).getByRole('link', { name: 'Have a look' })
+    expect(link.getAttribute('href')).toBe('/admin/media/categories/music?section=mixes')
+    expect(document.querySelector('.bg-polaris')).toBeNull()
+  })
+
+  it('is gone once dismissed, and the focus goes to the heading', async () => {
+    hinted([FAILING])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const button = await screen.findByRole('button', { name: "Don't show again" })
+    api.DELETE.mockImplementation(() => {
+      hinted([FAILING], false)
+      // As slow as a server: the hint is gone by the time its own callbacks would run.
+      return new Promise((resolve) => setTimeout(() => resolve(ok(undefined, 204)), 50))
+    })
+    button.focus()
+    fireEvent.click(button)
+    // Not disabled: a browser would take the focus from it.
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'))
+    expect((button as HTMLButtonElement).disabled).toBe(false)
+    await waitFor(() => expect(hint()).toBeNull())
+    expect(api.DELETE).toHaveBeenCalledWith('/api/v1/audio-analysis/hint')
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Inbox' }))
+    expect(toast).toHaveBeenCalledWith(
+      'You find the sound analysis under Categories, Music, Mixes.',
+    )
+    expect(screen.getByText('1 thing needs you')).toBeTruthy()
+  })
+
+  it('stays when dismissing fails, and is not there when it is not offered', async () => {
+    hinted([])
+    const { unmount } = renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    api.DELETE.mockResolvedValue(fail('unavailable', 500))
+    fireEvent.click(await screen.findByRole('button', { name: "Don't show again" }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(hint()).toBeTruthy()
+    unmount()
+    hinted([], false)
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    await screen.findByText('All clear')
+    expect(hint()).toBeNull()
   })
 })
