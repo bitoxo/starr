@@ -44,6 +44,17 @@ function hourCycle(): Intl.DateTimeFormatOptions['hourCycle'] {
   }
 }
 
+/** Shown as a clock in `timeZone` says; as the browser's own if it does not know that one. */
+function zoned(timeZone?: string): Intl.DateTimeFormatOptions {
+  if (!timeZone) return {}
+  try {
+    dateFormat({ timeZone })
+    return { timeZone }
+  } catch {
+    return {}
+  }
+}
+
 /** A calendar day (`2026-11-03`) as a local date, without time zone shifts; null if invalid. */
 function localDay(day: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(day)
@@ -102,7 +113,7 @@ export function formatReleaseDay(
  * An upcoming instant as its local weekday and day: "Wed, Dec 16" (de: "Mi., 16. Dez."); within two
  * days with the time ("Sun, Dec 13, 10:05 PM"), in another year with the year.
  */
-export function formatWeekday(iso: string, now: Date = new Date()): string {
+export function formatWeekday(iso: string, now: Date = new Date(), timeZone?: string): string {
   const date = new Date(iso)
   const soon = date.getTime() - now.getTime() < 2 * 86_400_000
   return dateFormat({
@@ -111,6 +122,7 @@ export function formatWeekday(iso: string, now: Date = new Date()): string {
     day: 'numeric',
     ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
     ...(soon && { hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }),
+    ...zoned(timeZone),
   }).format(date)
 }
 
@@ -152,10 +164,13 @@ export function formatWeekdayOf(iso: string): string {
 }
 
 /** "21:14" or "9:14 PM", in the user's hour cycle. */
-export function formatTime(iso: string): string {
-  return dateFormat({ hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }).format(
-    new Date(iso),
-  )
+export function formatTime(iso: string, timeZone?: string): string {
+  return dateFormat({
+    hour: 'numeric',
+    minute: '2-digit',
+    hourCycle: hourCycle(),
+    ...zoned(timeZone),
+  }).format(new Date(iso))
 }
 
 /** A full hour of the day (0–23): "9 PM", "21:00", de "21 Uhr", in the user's hour cycle. */

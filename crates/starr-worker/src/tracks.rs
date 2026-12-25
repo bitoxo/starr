@@ -14,10 +14,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use chrono::{DateTime, TimeDelta, Utc};
 use starr_core::adapters::AdapterError;
 use starr_core::inventory::AbsencePolicy;
-use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem};
+use starr_core::jobs::{Expectation, ItemOutcome, JobKind, Report, ReportItem, Trigger};
 use starr_core::matching::{Method, TrackIndex};
 use starr_core::members::Category;
 use starr_core::tracks::{Track, TrackInventory, find_again};
+use starr_db::jobs::NewJob;
 use starr_db::plays::WRITE_PAUSE;
 use starr_db::tracks::{Absence, MatchTotals, Songs, StoredTrack, TrackWrite};
 use starr_db::{Database, DbError};
@@ -40,10 +41,28 @@ const TRACK_PAGE: u32 = 1_000;
 const SONG_BATCH: u32 = 500;
 
 /// Whether a music server with a track list is watched and somebody
-/// listened to something, or a playlist waits for a list of the tracks.
+/// listened to something or its tracks are to be measured, or a playlist
+/// waits for a list of the tracks.
 pub(crate) async fn has_work(db: &Database) -> Result<bool, DbError> {
+    let needed = db.has_songs().await? || db.analysis_setting().await?.on;
     Ok(!db.playlists_wait_for_tracks().await?.is_empty()
-        || (db.has_songs().await? && !services(db).await?.is_empty()))
+        || (needed && !services(db).await?.is_empty()))
+}
+
+/// Queue `tracks.sync` now.
+pub async fn enqueue(db: &Database) -> Result<(), DbError> {
+    let now = Utc::now();
+    let kind = JobKind::TracksSync;
+    let job = NewJob {
+        kind: kind.name(),
+        payload: "{}",
+        unique_key: Some(&kind.unique_key()),
+        trigger: Trigger::Manual,
+        run_after: now,
+        max_attempts: kind.spec().max_attempts,
+    };
+    db.enqueue_job(&job, now).await?;
+    Ok(())
 }
 
 /// The music servers the music category watches in, as far as they list
@@ -94,13 +113,15 @@ pub(crate) async fn sync(
     let (mut plays, mut plays_found) = (0, 0);
     let mut items = Vec::new();
     let waiting = ctx.db.playlists_wait_for_tracks().await?;
+    let measured = ctx.db.analysis_setting().await?.on;
     let mut ids = services(&ctx.db).await?;
     // Also where music is no longer watched: a playlist may still be there.
     ids.extend(&waiting);
     ids.sort_unstable();
     ids.dedup();
     for id in ids {
-        let needed = waiting.contains(&id);
+        // An earlier release did not store what tells that a file changed.
+        let needed = waiting.contains(&id) || (measured && ctx.db.tracks_lack_files(id).await?);
         let Some(synced) = sync_one(ctx, openers, id, needed, now).await? else {
             skipped += 1;
             continue;

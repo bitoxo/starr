@@ -1,0 +1,199 @@
+//! `audio.analyse`: measures the tracks of the music servers, one after the
+//! other ([`crate::audio`]), while an admin has it on and only in its part of
+//! the day.
+//!
+//! What came of a track is stored at once, so every run goes on where the
+//! last one stopped, however that ended. A run begins no track after half an
+//! hour, and the next one goes on. When the window closes or an admin
+//! turns the analysis off, the track in progress is dropped.
+//!
+//! What a server or this machine cannot do ends the run and counts against no
+//! track. Only the server tells whether a file that cannot be fetched is the
+//! file's trouble or its own: it is asked for one that worked before.
+//!
+//! Reads from the servers only, so paused writes do not stop it. Neither logs
+//! nor the report name a track.
+
+use chrono::{DateTime, Utc};
+use starr_core::audio::AnalysisWindow;
+use starr_core::jobs::{JobKind, RunState, Trigger};
+use starr_db::jobs::NewJob;
+use starr_db::runs::RunFilter;
+use starr_db::track_sound::{SoundCounts, Turn};
+use starr_db::{Database, DbError};
+
+use crate::{adapters, tracks};
+
+#[cfg(unix)]
+mod measure;
+#[cfg(unix)]
+pub(crate) use measure::run;
+
+/// Why the tracks of a server cannot be measured now. Nothing here is a
+/// track's fault.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Problem {
+    /// It does not answer, or does not hand out its files.
+    Server,
+    /// It refuses Starr's login.
+    Login,
+    /// Too little space for a temporary file, or it cannot be written.
+    Disk,
+    /// Starr's own analysis does not start, or fails with every track.
+    Analysis,
+}
+
+impl Problem {
+    const ALL: [Self; 4] = [Self::Server, Self::Login, Self::Disk, Self::Analysis];
+
+    /// Its code in the report.
+    const fn code(self) -> &'static str {
+        match self {
+            Self::Server => "server",
+            Self::Login => "login",
+            Self::Disk => "disk",
+            Self::Analysis => "analysis",
+        }
+    }
+}
+
+/// What the analysis is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Off,
+    /// On, but no connected music server hands out its files.
+    NoServer,
+    /// On, but Starr has not read the list of tracks yet.
+    NoTracks,
+    Running,
+    /// For the window, or within it for the next run.
+    Waiting,
+    /// The window is open, but the last run ended with a problem. It is tried
+    /// again.
+    Stuck,
+    /// Every track is measured or left alone.
+    Done,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Status {
+    pub state: State,
+    /// The window that is open, or the next one with work; `None` while the
+    /// analysis is off.
+    pub window: Option<AnalysisWindow>,
+    /// What ended the last run early.
+    pub problem: Option<Problem>,
+    pub counts: SoundCounts,
+}
+
+/// The music servers whose tracks are measured. None where Starr has no way
+/// to run its child process.
+pub async fn services(db: &Database) -> Result<Vec<i64>, DbError> {
+    let mut ids = Vec::new();
+    if !cfg!(unix) {
+        return Ok(ids);
+    }
+    for id in tracks::services(db).await? {
+        if let Some(service) = db.get_service(id).await?
+            && adapters::has_audio(&service.adapter_type)
+        {
+            ids.push(id);
+        }
+    }
+    Ok(ids)
+}
+
+/// Queue a run now; it does nothing outside the window.
+pub async fn enqueue(db: &Database) -> Result<(), DbError> {
+    let now = Utc::now();
+    let kind = JobKind::AudioAnalyse;
+    let job = NewJob {
+        kind: kind.name(),
+        payload: "{}",
+        unique_key: Some(&kind.unique_key()),
+        trigger: Trigger::Manual,
+        run_after: now,
+        max_attempts: kind.spec().max_attempts,
+    };
+    db.enqueue_job(&job, now).await?;
+    Ok(())
+}
+
+fn turn(window: AnalysisWindow, now: DateTime<Utc>) -> Turn {
+    Turn {
+        version: starr_audio::VERSION,
+        since: window.from,
+        left: window.until - now,
+    }
+}
+
+/// Whether the window is open and a track waits for its turn in it.
+pub(crate) async fn has_work(db: &Database, now: DateTime<Utc>) -> Result<bool, DbError> {
+    let Some(window) = db.analysis_setting().await?.open_window(now) else {
+        return Ok(false);
+    };
+    for id in services(db).await? {
+        let next = db.next_track_to_measure(id, turn(window, now)).await?;
+        if next.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// What the analysis is doing and how far it is.
+pub async fn status(db: &Database, now: DateTime<Utc>) -> Result<Status, DbError> {
+    let setting = db.analysis_setting().await?;
+    let services = services(db).await?;
+    let mut counts = SoundCounts::default();
+    for id in &services {
+        counts += db
+            .sound_counts(*id, starr_audio::VERSION, setting.length())
+            .await?;
+    }
+    let runs = db.list_runs(RunFilter {
+        kind: Some(JobKind::AudioAnalyse.name()),
+        limit: 1,
+        ..RunFilter::default()
+    });
+    let last = runs.await?.pop();
+    let running = last.as_ref().is_some_and(|r| r.state == RunState::Running);
+    let problem = last.and_then(|run| problem_in(&run.report?));
+    let mut window = setting.window(now);
+    let state = if !setting.on {
+        State::Off
+    } else if services.is_empty() {
+        State::NoServer
+    } else if counts.total == 0 {
+        State::NoTracks
+    } else if running {
+        State::Running
+    } else if counts.waiting() == 0 {
+        State::Done
+    } else if has_work(db, now).await? {
+        if problem.is_some() {
+            State::Stuck
+        } else {
+            State::Waiting
+        }
+    } else {
+        // Whatever is left was tried in this window already.
+        if let Some(open) = window.filter(|window| window.is_open(now)) {
+            window = setting.window(open.until);
+        }
+        State::Waiting
+    };
+    Ok(Status {
+        state,
+        window,
+        problem,
+        counts,
+    })
+}
+
+/// The problem a stored report names.
+fn problem_in(report: &serde_json::Value) -> Option<Problem> {
+    let items = report["items"].as_array()?;
+    let mut codes = items.iter().filter_map(|item| item["code"].as_str());
+    codes.find_map(|code| Problem::ALL.into_iter().find(|p| p.code() == code))
+}

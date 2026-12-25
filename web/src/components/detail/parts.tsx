@@ -604,7 +604,7 @@ export function FollowButton({
 }
 
 /**
- * The follow switch of a series (new seasons) or a label (new albums), with what it does.
+ * The follow switch of a series (new seasons) or a label (new releases), with what it does.
  * `ended` softens it: hidden for an ended series nobody follows, a note when followed.
  */
 export function FollowSwitch({

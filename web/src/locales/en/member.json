@@ -87,7 +87,7 @@
       "episodes": "Episodes",
       "explicit": "Explicit",
       "tracklist": "Tracklist",
-      "newest": "Newest albums",
+      "newest": "Newest releases",
       "more_one": "+ {{count}} more",
       "more_other": "+ {{count}} more",
       "tracksCount_one": "{{count}} track",
@@ -406,12 +406,12 @@
       "field_recording": "Field recording"
     },
     "label": {
-      "notRequestable": "Labels can’t be requested. Open an album to request it.",
-      "albums": "Recent albums",
-      "scope": "Albums among the label’s newest releases, newest first. Compilations, live and remix albums are left out.",
-      "noAlbums": "No albums of its own among the label’s recent releases.",
-      "albumsCount_one": "{{count}} recent album",
-      "albumsCount_other": "{{count}} recent albums",
+      "notRequestable": "Labels can’t be requested. Open a release to request it.",
+      "albums": "Recent releases",
+      "scope": "From the label’s newest releases, newest first. Compilations, live and remix records are left out, and so are release types your admin hasn’t turned on.",
+      "noAlbums": "Nothing to list among the label’s newest releases.",
+      "albumsCount_one": "{{count}} recent release",
+      "albumsCount_other": "{{count}} recent releases",
       "active": {
         "since": "since {{from}}",
         "range": "{{from}}–{{to}}",
@@ -784,7 +784,7 @@
       "cast": "Cast",
       "details": "Details",
       "discography": "Discography",
-      "albums": "Albums"
+      "releases": "Releases"
     },
     "requestCard": "Request and status",
     "requestMovie": "Request movie",

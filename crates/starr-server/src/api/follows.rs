@@ -6,16 +6,16 @@
 //! follows too (`requests.rs`, `music.rs`). Follows are personal: a member
 //! only ever sees and ends their own.
 //!
-//! `follows.check` (worker, daily per follow) turns new seasons and albums
+//! `follows.check` (worker, daily per follow) turns new seasons and releases
 //! into requests in the member's name; this side only records the follow
 //! and its cutoff: the seasons the catalog lists with an air date right
-//! now, or a date for an artist or a label (albums first released after
+//! now, or a date for an artist or a label (releases first out after
 //! it are new): for a label the day following started, for an artist the
 //! day before the 30 days that end on it, so a new artist follow also asks
 //! for what came out just before (as "New from your artists" shows it). A
 //! new artist follow is checked right away (`follows.check`), not within
 //! the hour. A label follow requests at most the music
-//! category's weekly cap of albums; the rest show on the follow
+//! category's weekly cap of releases; the rest show on the follow
 //! (`cappedAlbums`).
 //!
 //! An invitation can carry artists: accepting it follows them for the new
@@ -52,7 +52,7 @@ use crate::auth::{MemberSession, Session};
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateFollow {
-    /// `series` (new seasons), `artist` or `label` (new albums).
+    /// `series` (new seasons), `artist` or `label` (new releases).
     kind: MediaKindDto,
     /// The title's id in the category's catalog (TMDB for series, the
     /// artist or label MBID for music), as in `TitleCard.id`.
@@ -90,7 +90,7 @@ pub struct Follow {
     /// (or were handled since); later seasons are asked for once they have
     /// an air date. Absent for artists.
     seasons_through: Option<u32>,
-    /// Artists and labels: albums first released after this day are asked
+    /// Artists and labels: releases first out after this day are asked
     /// for, of the category's release types. A label: the day following
     /// started. An artist: the day before the 30 days that end on the day
     /// following started (an artist follow from an earlier release: that
@@ -100,11 +100,11 @@ pub struct Follow {
     /// The last daily check of this follow.
     checked_at: Option<DateTime<Utc>>,
     /// Labels: the music category's weekly cap per follow ("up to N new
-    /// albums a week"). Absent for series and artists.
+    /// releases a week"). Absent for series and artists.
     weekly_cap: Option<u32>,
-    /// Labels: new albums the last check (within the past week) left
-    /// beyond the weekly cap ("N more new albums this week — request them
-    /// yourself"). Absent when none.
+    /// Labels: new releases the last check (within the past week) left
+    /// beyond the weekly cap ("N more new releases this week — request
+    /// them yourself"). Absent when none.
     capped_albums: Option<u32>,
 }
 
@@ -191,12 +191,12 @@ pub async fn list_follows(
 /// Follow a series, an artist or a label without requesting anything. A
 /// series: its seasons listed with an air date now are known; every later
 /// one is asked for in the member's name with their request mode once the
-/// catalog lists it with an air date. An artist: every album of the
-/// category's release types first released in the last 30 days or later
+/// catalog lists it with an air date. An artist: every release of the
+/// category's release types first out in the last 30 days or later
 /// is asked for the same way (what the member asked for before is not),
-/// checked right after a new follow. A label: every album of its own (the
+/// checked right after a new follow. A label: every release of its own (the
 /// category's release types, no compilations, live or remix records, no "Various Artists")
-/// first released after today, under its first credited artist, at most
+/// first out after today, under its first credited artist, at most
 /// the music category's weekly cap per follow. Following a title already
 /// followed returns that follow (200).
 ///
@@ -205,7 +205,7 @@ pub async fn list_follows(
 /// has not read yet is listed under `name` until `follows.record` reads
 /// and records it in the background (and retries while the catalog
 /// fails); for a new follow of an artist Starr knows, that job keeps its
-/// recent albums. A series is read first (its seasons are its cutoff).
+/// recent releases. A series is read first (its seasons are its cutoff).
 #[utoipa::path(post, path = "/api/v1/follows", tag = "follows",
     request_body = CreateFollow,
     responses(
@@ -234,7 +234,7 @@ pub async fn create_follow(
     let category = category_of(kind);
     let member_id = session.subject.id;
     entitled(&state, member_id, category).await?;
-    // New seasons and albums become requests: the category must take them.
+    // New seasons and releases become requests: the category must take them.
     ready_source(&state, category, kind).await?;
     let title_ref = title_ref_or_404(kind, &body.title_id)?;
     // Music needs a MusicBrainz service: without one it is not ready (and
@@ -322,7 +322,7 @@ pub(crate) fn printable_name(name: &str) -> Option<String> {
 }
 
 /// Whether `follows.record` has something to do for `title`, followed just
-/// now (`created`: anew): it was never read, or its recent albums are to be
+/// now (`created`: anew): it was never read, or its recent releases are to be
 /// kept ([`recent_albums_wanted`]).
 async fn to_record(state: &AppState, title: &CatalogItem, created: bool) -> Result<bool, ApiError> {
     Ok(title.metadata_fetched_at.is_none()
@@ -330,7 +330,7 @@ async fn to_record(state: &AppState, title: &CatalogItem, created: bool) -> Resu
 }
 
 /// Whether artist `title`, known to Starr and just followed, needs its
-/// recent albums kept for "New from your artists" before the follow's
+/// recent releases kept for "New from your artists" before the follow's
 /// first check: unless someone else follows it (their check or recording
 /// keeps them already).
 async fn recent_albums_wanted(state: &AppState, title: &CatalogItem) -> Result<bool, ApiError> {
@@ -340,7 +340,7 @@ async fn recent_albums_wanted(state: &AppState, title: &CatalogItem) -> Result<b
 }
 
 /// Artist `title` was just followed: enqueue `follows.record` if its
-/// recent albums are to be kept ([`recent_albums_wanted`]). No catalog
+/// recent releases are to be kept ([`recent_albums_wanted`]). No catalog
 /// read here.
 pub(crate) async fn keep_recent_albums(
     state: &AppState,
@@ -353,7 +353,7 @@ pub(crate) async fn keep_recent_albums(
 }
 
 /// Run `follows.check` now and wake the worker: a new artist follow asks
-/// for its recent albums at once, not at the next hourly run. A check
+/// for its recent releases at once, not at the next hourly run. A check
 /// queued for later (the hourly schedule) is moved to now; one running
 /// right now leaves the new follow to the next run, within the hour.
 /// Only follows due are checked, so this asks for nothing twice.
@@ -555,7 +555,7 @@ async fn follow_quietly(
 }
 
 /// Follow artist `title`, recorded already, for the session's member
-/// ([`follow_artist`]); a new follow keeps its recent albums
+/// ([`follow_artist`]); a new follow keeps its recent releases
 /// ([`keep_recent_albums`]) and is checked at once ([`enqueue_check`]).
 pub(crate) async fn follow_known_artist(
     state: &AppState,
@@ -612,7 +612,7 @@ async fn follow_title(
     Ok((follow, created))
 }
 
-/// Stop following (new seasons or albums are no longer asked for).
+/// Stop following (new seasons or releases are no longer asked for).
 /// Requests made so far stay.
 #[utoipa::path(delete, path = "/api/v1/follows/{id}", tag = "follows",
     params(("id" = i64, Path, description = "Follow id")),

@@ -87,7 +87,7 @@
       "episodes": "Folgen",
       "explicit": "Explizit",
       "tracklist": "Trackliste",
-      "newest": "Neueste Alben",
+      "newest": "Neueste Veröffentlichungen",
       "more_one": "+ {{count}} weiterer",
       "more_other": "+ {{count}} weitere",
       "tracksCount_one": "{{count}} Track",
@@ -406,12 +406,12 @@
       "field_recording": "Feldaufnahme"
     },
     "label": {
-      "notRequestable": "Labels kann man nicht anfragen. Öffne ein Album, um es anzufragen.",
-      "albums": "Aktuelle Alben",
-      "scope": "Alben unter den neuesten Veröffentlichungen des Labels, die neuesten zuerst. Compilations, Live- und Remix-Alben sind nicht dabei.",
-      "noAlbums": "Unter den neuesten Veröffentlichungen des Labels ist kein eigenes Album.",
-      "albumsCount_one": "{{count}} aktuelles Album",
-      "albumsCount_other": "{{count}} aktuelle Alben",
+      "notRequestable": "Labels kann man nicht anfragen. Öffne eine Veröffentlichung, um sie anzufragen.",
+      "albums": "Aktuelle Veröffentlichungen",
+      "scope": "Aus den neuesten Veröffentlichungen des Labels, das Neueste zuerst. Compilations, Live- und Remix-Veröffentlichungen sind nicht dabei, ebenso Veröffentlichungsarten, die dein Admin nicht eingeschaltet hat.",
+      "noAlbums": "Unter den neuesten Veröffentlichungen des Labels ist nichts, was hier aufgeführt wird.",
+      "albumsCount_one": "{{count}} aktuelle Veröffentlichung",
+      "albumsCount_other": "{{count}} aktuelle Veröffentlichungen",
       "active": {
         "since": "seit {{from}}",
         "range": "{{from}}–{{to}}",
@@ -630,7 +630,7 @@
     "followTitle": "Neuen Staffeln folgen",
     "followTitle_label": "Neuen Veröffentlichungen dieses Labels folgen",
     "followHint": "Starr fragt jede neue Staffel in deinem Namen an, sobald sie einen Sendetermin hat. Jetzt wird nichts angefragt.",
-    "followHint_label": "Starr fragt neue Veröffentlichungen dieses Labels in deinem Namen an, sobald sie ein Erscheinungsdatum haben, bis zu einem Wochenlimit, das dein Admin festlegt. Wiederveröffentlichungen, Compilations, Live- und Remix-Alben zählen nicht. Jetzt wird nichts angefragt.",
+    "followHint_label": "Starr fragt neue Veröffentlichungen dieses Labels in deinem Namen an, sobald sie ein Erscheinungsdatum haben, bis zu einem Wochenlimit, das dein Admin festlegt. Wiederveröffentlichungen, Compilations, Live- und Remix-Veröffentlichungen zählen nicht. Jetzt wird nichts angefragt.",
     "followingTitle": "Du folgst dieser Serie",
     "followingTitle_label": "Du folgst diesem Label",
     "followingHint": "Staffeln nach Staffel {{season}} werden in deinem Namen angefragt, sobald sie einen Sendetermin haben.",
@@ -784,7 +784,7 @@
       "cast": "Besetzung",
       "details": "Details",
       "discography": "Diskografie",
-      "albums": "Alben"
+      "releases": "Veröffentlichungen"
     },
     "requestCard": "Anfrage und Status",
     "requestMovie": "Film anfragen",

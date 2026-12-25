@@ -36,6 +36,7 @@ fn track(remote_id: &str, title: &str) -> Track {
         year: Some(2020),
         genres: vec!["Ambient".into()],
         compilation: true,
+        file: Some("484149 2026-12-20".into()),
     }
 }
 

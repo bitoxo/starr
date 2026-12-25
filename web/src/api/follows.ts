@@ -9,7 +9,7 @@ export type Follow = components['schemas']['Follow']
 
 export const FOLLOWS = ['follows'] as const
 
-/** The logged-in member's follows (new seasons of a series, new albums of an artist), newest first. */
+/** The logged-in member's follows (new seasons of a series, new releases of an artist or a label), newest first. */
 export function useFollows() {
   return useQuery({
     queryKey: FOLLOWS,

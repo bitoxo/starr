@@ -117,3 +117,5 @@ change to this table in the same pull request.
 | music app                               | Musik-App                                  | where members listen to the music server                                                                      |
 | download (a file to keep)               | herunterladen                              | the button: „Herunterladen“; „Download“ stays the one a source does                                           |
 | stop (an import)                        | beenden                                    | „Import beenden“; not „abbrechen“, which would stand beside the dialog’s own „Abbrechen“                      |
+| sound analysis                          | Klanganalyse                               | of the library’s tracks; „messen“, „Messwerte“ for its figures                                                |
+| loudness                                | Lautheit                                   | the measured one; „Lautstärke“ is what a listener sets                                                        |

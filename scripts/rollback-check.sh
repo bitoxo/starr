@@ -16,7 +16,8 @@
 #    (unreachable) as the podcasts source and, written straight into the
 #    database after the current build stopped, that source's library and
 #    folder, a waiting import of the member's past plays from the Navidrome,
-#    two tracks of the Navidrome, one matched to the play,
+#    two tracks of the Navidrome, one matched to the play and measured, the
+#    sound analysis on with a job queued,
 #    the member's mixes turned on, one of them built and its playlist noted,
 #    then shortened because of an artist they want in none,
 #    an artist of their plays matched and the search for more under way,
@@ -453,6 +454,29 @@ cur.execute(
     " WHERE t.remote_id = 'placeholder-1'",
 )
 assert cur.rowcount >= 1, "no song was matched"
+# The sound analysis: on, one track measured, a run done and the next queued.
+cur.execute(
+    "INSERT INTO app_meta (key, value) VALUES ('audio_analysis',"
+    " '{\"on\":true,\"start\":60,\"end\":360,\"time_zone\":\"Europe/Vienna\"}')"
+)
+cur.execute(
+    "INSERT INTO track_sound (track_id, analysis, analysis_version, version, state, failures,"
+    " tried_at) SELECT id, '{}', 1, 1, 'measured', 0, ? FROM track"
+    " WHERE remote_id = 'placeholder-1'",
+    (at,),
+)
+cur.execute(
+    "INSERT INTO job (kind, unique_key, trigger, run_after, max_attempts, created_at)"
+    " VALUES ('audio.analyse', 'kind:audio.analyse', 'schedule', ?, 2, ?)",
+    (at, at),
+)
+cur.execute(
+    "INSERT INTO run (job_id, kind, trigger, attempt, state, report, expectation, started_at,"
+    " finished_at) VALUES (0, 'audio.analyse', 'schedule', 1, 'succeeded',"
+    " '{\"total\":1,\"succeeded\":1,\"failed\":0,\"skipped\":0,\"counters\":{},"
+    "\"expectation\":{\"status\":\"met\"},\"items\":[]}', 'met', ?, ?)",
+    (at, at),
+)
 # The member's mixes: turned on, one built and kept as a playlist.
 (navidrome,) = cur.execute(
     "SELECT id FROM service_instance WHERE adapter_type = 'navidrome'"

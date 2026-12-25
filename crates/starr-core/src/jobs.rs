@@ -104,6 +104,21 @@ pub enum JobKind {
     /// and the member did not change. The payload is empty; scheduled while
     /// a playlist is due.
     PlaylistsWrite,
+    /// Measures how the tracks of the music servers sound, one after the
+    /// other, while an admin has it on and only in its part of the day. The
+    /// payload is empty; scheduled while a track waits.
+    AudioAnalyse,
+}
+
+/// Jobs that take turns. Each lane does one job at a time, and the lanes run
+/// beside each other in the one active worker. The lane belongs to the kind,
+/// not to a queued job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Lane {
+    Main,
+    /// Measuring a library takes nights: beside everything else. Its jobs
+    /// write little and in short transactions.
+    Analysis,
 }
 
 /// Static description of a job kind.
@@ -121,7 +136,7 @@ pub struct JobSpec {
 
 impl JobKind {
     /// All kinds, in display order.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Housekeeping,
         Self::Noop,
         Self::ServicesCheck,
@@ -142,6 +157,7 @@ impl JobKind {
         Self::TracksSync,
         Self::MixesBuild,
         Self::PlaylistsWrite,
+        Self::AudioAnalyse,
     ];
 
     /// Stable name used in the database and the API.
@@ -168,6 +184,34 @@ impl JobKind {
             Self::TracksSync => "tracks.sync",
             Self::MixesBuild => "mixes.build",
             Self::PlaylistsWrite => "playlists.write",
+            Self::AudioAnalyse => "audio.analyse",
+        }
+    }
+
+    #[must_use]
+    pub const fn lane(self) -> Lane {
+        match self {
+            Self::Housekeeping
+            | Self::Noop
+            | Self::ServicesCheck
+            | Self::SourcesLists
+            | Self::InventorySync
+            | Self::RequestsSubmit
+            | Self::AcquisitionsSync
+            | Self::NotificationsDeliver
+            | Self::FollowsCheck
+            | Self::FollowsRecord
+            | Self::AccountsScan
+            | Self::AccountsReconcile
+            | Self::AccountsPassword
+            | Self::CatalogRefreshLists
+            | Self::ListeningImport
+            | Self::ListeningRemind
+            | Self::ArtistsMatch
+            | Self::TracksSync
+            | Self::MixesBuild
+            | Self::PlaylistsWrite => Lane::Main,
+            Self::AudioAnalyse => Lane::Analysis,
         }
     }
 
@@ -365,6 +409,16 @@ impl JobKind {
                 max_attempts: 2,
                 backoff: Duration::from_mins(1),
                 schedule: Some(Duration::from_mins(5)),
+            },
+            // A run begins no track after half an hour, and the next goes on
+            // at once; one track may take three hours. A server that is down
+            // ends a run, and the schedule tries again. A retry only happens
+            // for Starr-side trouble.
+            Self::AudioAnalyse => JobSpec {
+                timeout: Duration::from_hours(4),
+                max_attempts: 2,
+                backoff: Duration::from_mins(5),
+                schedule: Some(Duration::from_mins(15)),
             },
         }
     }
@@ -582,6 +636,14 @@ mod tests {
             assert_eq!(JobKind::from_name(kind.name()), Some(kind));
         }
         assert_eq!(JobKind::from_name("system.unknown"), None);
+    }
+
+    #[test]
+    fn only_the_sound_analysis_has_a_lane_of_its_own() {
+        for kind in JobKind::ALL {
+            let own = kind.lane() == Lane::Analysis;
+            assert_eq!(own, kind == JobKind::AudioAnalyse, "{kind:?}");
+        }
     }
 
     #[test]
