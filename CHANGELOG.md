@@ -4,19 +4,24 @@ All notable changes to Starr. Versions follow [SemVer](https://semver.org/); bef
 
 ## 0.16.0 — 2026-12-25 · Follow your artists, and keep a mix
 
-Members can now **follow the artists they play most** in one go, and **keep an edition** of a mix they like as a playlist of its own. For admins: following many artists at once also requests what they released in the last 30 days, so set a request quota for music first if that could be too much for your storage. New, and off until you turn it on under Services, is the **sound analysis**: Starr listens to your music library at night, on your own server, as groundwork for better ordered mixes. It reads every track once from Navidrome, takes some 10 seconds of processor time per track (more on small machines), and adds about 4 MB per 1,000 tracks to `starr.db` and to each of its backups. The image grows by about 8 MB. The database migrations only add tables and columns, so going back to 0.15.0 works by switching the tag.
+Members can follow the artists they play most in one go, and keep an edition of a mix they like. For admins there is a sound analysis of the music library, off by default.
+
+### Before you update
+- **Music quota**: following many artists at once also requests their releases of the last 30 days. If storage matters, set a request quota for music first. ([#197](https://github.com/bitoxo/starr/pull/197))
+- **Sound analysis**: once turned on, it takes about 10 seconds of CPU per track on a fast machine, and 4 MB per 1,000 tracks in `starr.db` and in each backup. ([#193](https://github.com/bitoxo/starr/pull/193), [#198](https://github.com/bitoxo/starr/pull/198))
+- **Going back**: [switch the tag](https://github.com/bitoxo/starr#updates) to 0.15.0; the migrations only add to the database.
 
 ### Added
-- **Follow your artists**: "Your listening" and the end of an import now lead to a list of the artists a member plays most. They tick some or take the top 25, the top 50 or all from five hours on, and follow them in one go. The button says beforehand how many that are, and that Starr also requests what they released in the last 30 days. Starr looks the names up in MusicBrainz only once the member opens the list; where a name fits several artists, the member picks one.
-- Members can keep an edition of a mix they like: "Keep this edition" on the page of a mix saves its tracks and cover as a second private playlist in their music app, named after the mix and its day. Starr never changes or removes it, also when mixes are turned off.
-- Starr can measure how the music in your library sounds: tempo, loudness, key and how a small neural network hears it, for every track, read once from your Navidrome during the hours you set (1 to 6 at night unless you change them), with no file changed. The network (MusiCNN, 3 MB) comes with Starr and runs on your server: nothing is downloaded and nothing leaves it. It is off until you turn it on under Services and will order the tracks of mixes later; for now, mixes stay as they are.
+- **Follow your artists**: under "Your listening" and after an import, members see the artists they play most and follow some or all of them in one go. ([#189](https://github.com/bitoxo/starr/pull/189), [#197](https://github.com/bitoxo/starr/pull/197))
+- **Keep this edition**: a button on the page of a mix saves its tracks and cover as a private playlist that Starr never changes. ([#194](https://github.com/bitoxo/starr/pull/194))
+- **[Sound analysis](https://github.com/bitoxo/starr#sound-analysis)**: Starr reads each track once at night and measures on your server how it sounds. Mixes will use this later. ([#191](https://github.com/bitoxo/starr/pull/191), [#193](https://github.com/bitoxo/starr/pull/193), [#195](https://github.com/bitoxo/starr/pull/195), [#198](https://github.com/bitoxo/starr/pull/198))
 
 ### Changed
-- Runs of the jobs "New seasons of follows" and "Record followed artists and labels" no longer say which artists and labels members follow, nor who follows them: they only count. What failed or was skipped is listed by a number instead ("[music] follow #12", "artist #34"), with the kind of error; the server log may say more. Series are reported as before. Runs from before the update keep the names until they are deleted after 30 days.
+- **Job reports**: the jobs for follows no longer name the artists and labels members follow, nor who follows them. Older reports are deleted after 30 days. ([#196](https://github.com/bitoxo/starr/pull/196))
 
 ### Fixed
-- When a member follows many artists at once, the jobs that read and check them stop after half a minute and go on after the jobs that are waiting. Before, 200 new follows held up every other job for minutes and could run into the time limit.
-- The page of a label speaks of releases instead of albums: EPs, and singles where an admin turned them on, are listed there too.
+- **Many new follows**: they no longer hold up all other jobs for minutes. ([#196](https://github.com/bitoxo/starr/pull/196))
+- **Label pages**: they speak of releases instead of albums, since EPs and singles count too. ([#192](https://github.com/bitoxo/starr/pull/192), [#80](https://github.com/bitoxo/starr/issues/80))
 
 ## 0.15.0 — 2026-12-25 · Similar artists, and mixes that listen
 
