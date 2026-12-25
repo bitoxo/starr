@@ -313,7 +313,7 @@ export function useAlbum(id: string | null, { staleTime }: { staleTime?: number 
   })
 }
 
-/** A music label with its recent albums (never requested). */
+/** A music label with its recent releases (never requested). */
 export function useLabel(id: string | null) {
   return useQuery({
     queryKey: [...TITLES, 'label', id],

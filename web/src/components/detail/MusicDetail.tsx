@@ -999,8 +999,8 @@ function useActiveYears() {
 }
 
 /**
- * A label: its facts and the albums of its newest releases, newest first (A7). Labels are never
- * requested: each album opens its own view, where it can be.
+ * A label: its facts and its newest releases, newest first (A7). Labels are never requested: each
+ * release opens its own view, where it can be.
  */
 export function LabelDetail({ id }: { id: string }) {
   const label = useLabel(id)
@@ -1065,7 +1065,7 @@ function LabelView({ label }: { label: LabelDetails }) {
           tabs={[
             {
               value: 'albums',
-              label: t('detail.tabs.albums'),
+              label: t('detail.tabs.releases'),
               content: (
                 <section aria-labelledby={albumsId} className="flex flex-col gap-6">
                   <div className="flex flex-col gap-1.5">
@@ -1109,7 +1109,7 @@ function LabelView({ label }: { label: LabelDetails }) {
   )
 }
 
-/** An album on a label's page: opens the album; the artist under the title, the chip its state. */
+/** A release on a label's page: opens its view; the artist under the title, the chip its state. */
 function LabelAlbumTile({ album }: { album: LabelAlbum }) {
   const { open } = useTitleSheet()
   return (

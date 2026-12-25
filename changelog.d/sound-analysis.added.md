@@ -1,0 +1,1 @@
+- Starr can measure how the music in your library sounds: tempo, loudness and key of every track, read once from your Navidrome during the hours you set (1 to 6 at night unless you change them), with no file changed. It is off until you turn it on under Services and will order the tracks of mixes later; for now, mixes stay as they are.

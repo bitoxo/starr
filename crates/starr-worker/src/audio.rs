@@ -118,6 +118,17 @@ impl AudioAnalyser {
         }
     }
 
+    /// With a shell script in the place of the child.
+    #[cfg(test)]
+    pub(crate) fn for_tests(script: &str, data_dir: &Path) -> Self {
+        Self {
+            program: "/bin/sh".into(),
+            arguments: vec!["-c".into(), script.into()],
+            time_limit: Duration::from_secs(20),
+            ..Self::new(PathBuf::new(), data_dir)
+        }
+    }
+
     /// Measures the track with the server's ID `remote_id`; waits while
     /// another one is measured. Dropping the future ends the child and the
     /// download and leaves no file behind.

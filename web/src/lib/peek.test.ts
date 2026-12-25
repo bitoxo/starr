@@ -84,6 +84,14 @@ describe('peekOf: facts as a sheet or as chips', () => {
     expect(other.facts[0]?.value).toBe('Bespoke')
   })
 
+  it('lists what a label released last, EPs too, as releases', () => {
+    const albums = [{ title: 'Kid A', artist: 'Radiohead', year: 2000, releaseType: 'ep' }]
+    const label = { albums } as unknown as LabelDetails
+    const peek = peekOf(card({ kind: 'label' }), { label }, t())
+    expect(peek.rowsTitle).toBe('Newest releases')
+    expect(peek.rows).toEqual([{ lead: '2000', text: 'Kid A', trail: 'Radiohead' }])
+  })
+
   it('counts a podcast’s episodes and its newest episode from the card', () => {
     const peek = peekOf(
       card({

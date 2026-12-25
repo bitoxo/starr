@@ -65,6 +65,7 @@ pub(crate) fn track(remote_id: &str, song: Song) -> Track {
         year: None,
         genres: Vec::new(),
         compilation: false,
+        file: None,
     }
 }
 

@@ -60,6 +60,7 @@ const JOB_KINDS = {
   'tracks.sync': 'tracksSync',
   'mixes.build': 'mixesBuild',
   'playlists.write': 'playlistsWrite',
+  'audio.analyse': 'audioAnalyse',
 } as const
 
 type JobKind = keyof typeof JOB_KINDS

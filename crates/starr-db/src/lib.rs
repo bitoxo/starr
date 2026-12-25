@@ -173,6 +173,7 @@ pub mod spotify_requests;
 mod test_support;
 #[cfg(test)]
 mod tolerant_tests;
+pub mod track_sound;
 pub mod tracks;
 pub mod worker_lease;
 

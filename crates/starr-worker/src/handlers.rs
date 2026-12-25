@@ -11,6 +11,8 @@ use starr_db::audit::{ActorKind, AuditEntry};
 use starr_db::{Database, DbError};
 use url::Url;
 
+#[cfg(unix)]
+use crate::audio::AudioAnalyser;
 use crate::catalog::{CATALOG_CACHE_MAX_ROWS, CatalogAccess};
 use crate::image_cache::{
     ADULT_IMAGE_CACHE_DEFAULT_BYTES, ADULT_UNUSED_FOR, IMAGE_CACHE_DEFAULT_BYTES, ImageCache,
@@ -20,9 +22,9 @@ use crate::play_uploads::PlayUploads;
 use crate::secrets::CredentialKey;
 use crate::services::Openers;
 use crate::{
-    JobContext, JobError, JobHandler, accounts, follows, heard_artists, inventory, mixes,
-    notifications, passwords, play_imports, playlists, provisioning, requests, services, sources,
-    tracks,
+    JobContext, JobError, JobHandler, accounts, audio_analysis, follows, heard_artists, inventory,
+    mixes, notifications, passwords, play_imports, playlists, provisioning, requests, services,
+    sources, tracks,
 };
 
 /// Finished runs older than this are deleted by `system.housekeeping`.
@@ -66,6 +68,9 @@ pub struct SystemJobs {
     /// After how long `follows.check` and `follows.record` go on in another
     /// run.
     pub(crate) follow_runs: Duration,
+    /// Measures tracks for `audio.analyse`, one at a time.
+    #[cfg(unix)]
+    analyser: Option<AudioAnalyser>,
 }
 
 impl SystemJobs {
@@ -82,7 +87,17 @@ impl SystemJobs {
             uploads: None,
             play_logins: PlayLogins::default(),
             follow_runs: follows::RUN_FOR,
+            #[cfg(unix)]
+            analyser: None,
         }
+    }
+
+    /// Measure tracks with `analyser` (`audio.analyse`).
+    #[cfg(unix)]
+    #[must_use]
+    pub fn with_audio_analyser(mut self, analyser: AudioAnalyser) -> Self {
+        self.analyser = Some(analyser);
+        self
     }
 
     /// Import members' past plays from `uploads`.
@@ -195,6 +210,12 @@ impl JobHandler for SystemJobs {
             JobKind::TracksSync => tracks::sync(&ctx, self.openers(), Utc::now()).await,
             JobKind::MixesBuild => mixes::run(&ctx, Utc::now()).await,
             JobKind::PlaylistsWrite => playlists::write(&ctx, self.openers()).await,
+            #[cfg(unix)]
+            JobKind::AudioAnalyse => {
+                audio_analysis::run(&ctx, self.openers(), self.analyser.as_ref()).await
+            }
+            #[cfg(not(unix))]
+            JobKind::AudioAnalyse => Err(JobError::Failed("needs a Unix system".to_owned())),
             JobKind::ListeningImport => {
                 play_imports::run(
                     &ctx,
@@ -248,6 +269,7 @@ impl JobHandler for SystemJobs {
             JobKind::TracksSync => tracks::has_work(db).await,
             JobKind::MixesBuild => db.has_due_mixes(Utc::now()).await,
             JobKind::PlaylistsWrite => db.has_due_playlists(Utc::now()).await,
+            JobKind::AudioAnalyse => audio_analysis::has_work(db, Utc::now()).await,
             _ => Ok(true),
         }
     }

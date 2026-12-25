@@ -164,7 +164,7 @@ pub struct CreateRequest {
     #[serde(default)]
     pub(crate) albums: Option<Vec<String>>,
     /// Series: also follow new seasons (`follows.check`). Music: also
-    /// follow the artist (new albums). Followed even when nothing is left
+    /// follow the artist (new releases). Followed even when nothing is left
     /// to request.
     #[serde(default)]
     pub(crate) follow: bool,

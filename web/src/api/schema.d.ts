@@ -596,6 +596,29 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/audio-analysis': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Whether Starr measures how the tracks sound, when, and how far it is. */
+    get: operations['get_audio_analysis']
+    /**
+     * Turn the sound analysis on or off, or change its part of the day. While it
+     *     is on, Starr reads every track from the music server once and keeps
+     *     figures about it. Turning it off stops it within seconds and keeps what was
+     *     measured.
+     */
+    put: operations['set_audio_analysis']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/auth/elevate': {
     parameters: {
       query?: never
@@ -1233,12 +1256,12 @@ export interface paths {
      * Follow a series, an artist or a label without requesting anything. A
      *     series: its seasons listed with an air date now are known; every later
      *     one is asked for in the member's name with their request mode once the
-     *     catalog lists it with an air date. An artist: every album of the
-     *     category's release types first released in the last 30 days or later
+     *     catalog lists it with an air date. An artist: every release of the
+     *     category's release types first out in the last 30 days or later
      *     is asked for the same way (what the member asked for before is not),
-     *     checked right after a new follow. A label: every album of its own (the
+     *     checked right after a new follow. A label: every release of its own (the
      *     category's release types, no compilations, live or remix records, no "Various Artists")
-     *     first released after today, under its first credited artist, at most
+     *     first out after today, under its first credited artist, at most
      *     the music category's weekly cap per follow. Following a title already
      *     followed returns that follow (200).
      * @description An artist or label follow is stored at once, without reading the
@@ -1246,7 +1269,7 @@ export interface paths {
      *     has not read yet is listed under `name` until `follows.record` reads
      *     and records it in the background (and retries while the catalog
      *     fails); for a new follow of an artist Starr knows, that job keeps its
-     *     recent albums. A series is read first (its seasons are its cutoff).
+     *     recent releases. A series is read first (its seasons are its cutoff).
      */
     post: operations['create_follow']
     delete?: never
@@ -1266,7 +1289,7 @@ export interface paths {
     put?: never
     post?: never
     /**
-     * Stop following (new seasons or albums are no longer asked for).
+     * Stop following (new seasons or releases are no longer asked for).
      *     Requests made so far stay.
      */
     delete: operations['delete_follow']
@@ -1410,10 +1433,10 @@ export interface paths {
       cookie?: never
     }
     /**
-     * A label and its recent albums: of its newest releases on
-     *     `MusicBrainz` (at most 200), the albums of the music category's release
-     *     types without secondary types and without "Various Artists" samplers,
-     *     newest first. Labels are never requested; each album opens its own view.
+     * A label and its recent releases: of its newest ones on `MusicBrainz`
+     *     (at most 200), those of the music category's release types without
+     *     secondary types and without "Various Artists" samplers, newest first.
+     *     Labels are never requested; each release opens its own view.
      */
     get: operations['label_details']
     put?: never
@@ -4057,6 +4080,68 @@ export interface components {
       /** @description Where the credit links to: the licence, else the source. */
       url: string
     }
+    AudioAnalysis: {
+      /**
+       * Format: date-time
+       * @description When that ends.
+       */
+      closesAt?: string | null
+      /**
+       * @description On the next day unless later than `start`.
+       * @example 06:00
+       */
+      end: string
+      on: boolean
+      /**
+       * Format: date-time
+       * @description When the part of the day begins (or began, while it lasts) in which it
+       *     goes on; `null` while it is off.
+       */
+      opensAt?: string | null
+      problem?: components['schemas']['AudioAnalysisProblem'] | null
+      /**
+       * @description Time of the day, `HH:MM`.
+       * @example 01:00
+       */
+      start: string
+      state: components['schemas']['AudioAnalysisState']
+      /**
+       * @description IANA name of the time zone `start` and `end` are meant in; `null`
+       *     until it was turned on once.
+       */
+      timeZone?: string | null
+      tracks: components['schemas']['AudioAnalysisTracks']
+    }
+    /**
+     * @description Why the last run ended early.
+     * @enum {string}
+     */
+    AudioAnalysisProblem: 'server' | 'login' | 'disk' | 'analysis'
+    /**
+     * @description What the analysis is doing.
+     * @enum {string}
+     */
+    AudioAnalysisState: 'off' | 'noServer' | 'noTracks' | 'running' | 'waiting' | 'stuck' | 'done'
+    /** @description How many tracks; `total` is the sum of the others. */
+    AudioAnalysisTracks: {
+      /** Format: int64 */
+      measured: number
+      /**
+       * Format: int64
+       * @description The part of the day is too short to measure them.
+       */
+      tooLong: number
+      /** Format: int64 */
+      total: number
+      /**
+       * Format: int64
+       * @description Left alone until their file changes: it cannot be read, or measuring
+       *     it failed three times.
+       */
+      unreadable: number
+      /** Format: int64 */
+      waiting: number
+    }
     /**
      * @description What a member sees for a title or season before requesting.
      * @enum {string}
@@ -4284,7 +4369,7 @@ export interface components {
       secret?: string | null
     }
     CreateFollow: {
-      /** @description `series` (new seasons), `artist` or `label` (new albums). */
+      /** @description `series` (new seasons), `artist` or `label` (new releases). */
       kind: components['schemas']['MediaKind']
       /**
        * @description Artists and labels: the name the page shows. The follow is listed
@@ -4352,7 +4437,7 @@ export interface components {
       albums?: string[] | null
       /**
        * @description Series: also follow new seasons (`follows.check`). Music: also
-       *     follow the artist (new albums). Followed even when nothing is left
+       *     follow the artist (new releases). Followed even when nothing is left
        *     to request.
        */
       follow?: boolean
@@ -4728,9 +4813,9 @@ export interface components {
     Follow: {
       /**
        * Format: int32
-       * @description Labels: new albums the last check (within the past week) left
-       *     beyond the weekly cap ("N more new albums this week — request them
-       *     yourself"). Absent when none.
+       * @description Labels: new releases the last check (within the past week) left
+       *     beyond the weekly cap ("N more new releases this week — request
+       *     them yourself"). Absent when none.
        */
       cappedAlbums?: number | null
       category: components['schemas']['Category']
@@ -4747,7 +4832,7 @@ export interface components {
       kind: components['schemas']['MediaKind']
       /**
        * Format: date
-       * @description Artists and labels: albums first released after this day are asked
+       * @description Artists and labels: releases first out after this day are asked
        *     for, of the category's release types. A label: the day following
        *     started. An artist: the day before the 30 days that end on the day
        *     following started (an artist follow from an earlier release: that
@@ -4777,7 +4862,7 @@ export interface components {
       /**
        * Format: int32
        * @description Labels: the music category's weekly cap per follow ("up to N new
-       *     albums a week"). Absent for series and artists.
+       *     releases a week"). Absent for series and artists.
        */
       weeklyCap?: number | null
       /** Format: int32 */
@@ -5074,7 +5159,7 @@ export interface components {
      * @enum {string}
      */
     JourneyStepStatus: 'done' | 'current' | 'upcoming' | 'warning' | 'failed' | 'ended'
-    /** @description An album on a label's page. */
+    /** @description A release (album, EP or single) on a label's page. */
     LabelAlbum: {
       /** @description The artist credit as printed (e.g. `A & B`). */
       artist: string
@@ -5101,12 +5186,12 @@ export interface components {
       /** Format: int32 */
       year?: number | null
     }
-    /** @description A music label with its own recent albums. */
+    /** @description A music label with its own recent releases. */
     LabelDetails: {
       /**
-       * @description The albums of its newest releases (at most 200 releases read) that
-       *     count as its own: the category's release types, no secondary types,
-       *     not "Various Artists"; each once, newest first, undated last.
+       * @description Of its newest releases (at most 200 read) those that count as its
+       *     own: the category's release types, no secondary types, not "Various
+       *     Artists"; each once, newest first, undated last.
        */
       albums: components['schemas']['LabelAlbum'][]
       category: components['schemas']['Category']
@@ -5120,7 +5205,7 @@ export interface components {
       ended: boolean
       /**
        * @description The member can follow it: music takes requests (a source is set),
-       *     so its new albums can be requested.
+       *     so its new releases can be requested.
        */
       followable: boolean
       /**
@@ -7460,6 +7545,24 @@ export interface components {
       /** Format: date-time */
       lastSeenAt: string
       userAgent?: string | null
+    }
+    SetAudioAnalysis: {
+      /**
+       * @description On the next day unless later than `start`; never the same.
+       * @example 06:00
+       */
+      end: string
+      on: boolean
+      /**
+       * @description Time of the day, `HH:MM`.
+       * @example 01:00
+       */
+      start: string
+      /**
+       * @description IANA name of the time zone they are meant in.
+       * @example Europe/Vienna
+       */
+      timeZone: string
     }
     /** @description The category's default request quota. */
     SetCategoryQuota: {
@@ -9904,6 +10007,118 @@ export interface operations {
       }
       /** @description `catalog.unavailable`: the similar artists cannot be read right now */
       503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_audio_analysis: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AudioAnalysis']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  set_audio_analysis: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetAudioAnalysis']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AudioAnalysis']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `audio_analysis.unavailable`: it cannot be turned on without a music server that hands out its files */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `validation.time_of_day` (not `HH:MM`, or start and end are the same), `validation.time_zone`, unknown fields */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
         headers: {
           [name: string]: unknown
         }

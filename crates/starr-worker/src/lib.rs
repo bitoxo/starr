@@ -11,7 +11,8 @@
 //! worker process waits, and takes over when the lease is released or
 //! expires.
 //!
-//! One job runs at a time. A job holds a lease that a heartbeat renews while
+//! Each [`Lane`] runs one job at a time: the sound analysis beside everything
+//! else. A job holds a lease that a heartbeat renews while
 //! its handler runs; the handler gets a [`CancellationToken`] that fires on
 //! timeout, lost lease or shutdown.
 
@@ -20,6 +21,7 @@ mod accounts;
 pub mod adapters;
 #[cfg(unix)]
 pub mod audio;
+pub mod audio_analysis;
 pub mod catalog;
 pub mod covers;
 mod follows;
@@ -48,7 +50,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
-use starr_core::jobs::{JobKind, JobSpec, Report, ReportError, Trigger};
+use starr_core::jobs::{JobKind, JobSpec, Lane, Report, ReportError, Trigger};
 use starr_db::jobs::{ClaimedJob, FailOutcome, NewJob};
 use starr_db::runs::RunEnd;
 use starr_db::{Database, DbError};
@@ -57,7 +59,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use handlers::{DEFAULT_IMAGE_CACHE_BYTES, SystemJobs};
 pub use services::{CODE_KEY_NOT_ADMIN, CODE_KEY_RIGHTS_MISSING};
-pub use tracks::services as track_services;
+pub use tracks::{enqueue as enqueue_track_sync, services as track_services};
 
 /// Everything a handler gets for one execution.
 #[derive(Debug, Clone)]
@@ -174,6 +176,17 @@ impl Default for WorkerConfig {
     }
 }
 
+/// The names of the job kinds in `lane`.
+fn names(lane: Lane) -> Vec<&'static str> {
+    kinds(lane).map(JobKind::name).collect()
+}
+
+fn kinds(lane: Lane) -> impl Iterator<Item = JobKind> {
+    JobKind::ALL
+        .into_iter()
+        .filter(move |kind| kind.lane() == lane)
+}
+
 fn delta(d: Duration) -> chrono::TimeDelta {
     chrono::TimeDelta::from_std(d).unwrap_or(chrono::TimeDelta::MAX)
 }
@@ -221,7 +234,11 @@ impl<H: JobHandler> Worker<H> {
         while self.acquire_lease(&shutdown).await {
             // Fires on shutdown or when the worker lease is lost.
             let active = shutdown.child_token();
-            tokio::join!(self.keep_lease(&active), self.process(&active));
+            tokio::join!(
+                self.keep_lease(&active),
+                Box::pin(self.process(Lane::Main, &active)),
+                Box::pin(self.process(Lane::Analysis, &active)),
+            );
         }
         match self.db.release_worker_lease(&self.owner).await {
             Ok(true) => tracing::info!(owner = %self.owner, "worker lease released"),
@@ -313,10 +330,17 @@ impl<H: JobHandler> Worker<H> {
         }
     }
 
-    /// The job loop of the active worker, until `active` fires.
-    async fn process(&self, active: &CancellationToken) {
+    /// The job loop of a lane of the active worker, until `active` fires.
+    async fn process(&self, lane: Lane, active: &CancellationToken) {
+        // One signal wakes one waiter: always the main lane, whose jobs
+        // somebody may be waiting for. The analysis finds its own when it
+        // checks the queue.
+        let woken = async || match lane {
+            Lane::Main => self.wake.notified().await,
+            Lane::Analysis => std::future::pending().await,
+        };
         while !active.is_cancelled() {
-            match self.tick(active).await {
+            match self.tick_lane(lane, active).await {
                 // Look for the next job right away.
                 Ok(true) => continue,
                 Ok(false) => {}
@@ -325,8 +349,8 @@ impl<H: JobHandler> Worker<H> {
             tokio::select! {
                 biased;
                 () = active.cancelled() => break,
-                () = self.wake.notified() => {}
-                () = self.claimable_job() => {}
+                () = woken() => {}
+                () = self.claimable_job(lane) => {}
                 () = tokio::time::sleep(self.config.poll_interval) => {}
             }
         }
@@ -334,11 +358,11 @@ impl<H: JobHandler> Worker<H> {
 
     /// Resolves once a cheap check finds a claimable job (split mode); never
     /// without [`WorkerConfig::due_check`].
-    async fn claimable_job(&self) {
+    async fn claimable_job(&self, lane: Lane) {
         let Some(every) = self.config.due_check else {
             return std::future::pending().await;
         };
-        let kinds = JobKind::ALL.map(JobKind::name);
+        let kinds = names(lane);
         loop {
             tokio::time::sleep(every).await;
             match self.db.has_claimable_job(&kinds, Utc::now()).await {
@@ -349,23 +373,33 @@ impl<H: JobHandler> Worker<H> {
         }
     }
 
-    /// One iteration: clean up dead jobs, enqueue due scheduled jobs, then
-    /// claim and execute at most one job. `true` if a job was executed.
+    /// One iteration of the main lane: clean up dead jobs, enqueue due
+    /// scheduled jobs, then claim and execute at most one job. `true` if a
+    /// job was executed.
     pub async fn tick(&self, shutdown: &CancellationToken) -> Result<bool, WorkerError> {
-        let now = Utc::now();
-        let reaped = self.db.reap_exhausted_jobs(now).await?;
-        if reaped > 0 {
-            tracing::warn!(
-                count = reaped,
-                "removed jobs whose last attempt was abandoned"
-            );
-        }
-        self.schedule_due().await?;
+        self.tick_lane(Lane::Main, shutdown).await
+    }
 
-        let kinds = JobKind::ALL.map(JobKind::name);
+    async fn tick_lane(
+        &self,
+        lane: Lane,
+        shutdown: &CancellationToken,
+    ) -> Result<bool, WorkerError> {
+        // Once is enough, for the jobs of every lane.
+        if lane == Lane::Main {
+            let reaped = self.db.reap_exhausted_jobs(Utc::now()).await?;
+            if reaped > 0 {
+                tracing::warn!(
+                    count = reaped,
+                    "removed jobs whose last attempt was abandoned"
+                );
+            }
+        }
+        self.schedule_due(lane).await?;
+
         let Some(job) = self
             .db
-            .claim_job(&self.owner, &kinds, Utc::now(), self.config.lease)
+            .claim_job(&self.owner, &names(lane), Utc::now(), self.config.lease)
             .await?
         else {
             return Ok(false);
@@ -374,12 +408,12 @@ impl<H: JobHandler> Worker<H> {
         Ok(true)
     }
 
-    /// Enqueue every scheduled kind for one interval after its last run (or
+    /// Enqueue every scheduled kind of `lane` for one interval after its last run (or
     /// now, if it never ran). The kind's unique key makes this idempotent
     /// across ticks, restarts and concurrent workers.
-    async fn schedule_due(&self) -> Result<(), WorkerError> {
+    async fn schedule_due(&self, lane: Lane) -> Result<(), WorkerError> {
         let now = Utc::now();
-        for kind in JobKind::ALL {
+        for kind in kinds(lane) {
             let spec = self.handler.spec(kind);
             let Some(interval) = spec.schedule else {
                 continue;
@@ -616,6 +650,8 @@ mod audiobookshelf_writes_tests;
 mod catalog_tests;
 #[cfg(test)]
 mod inventory_tests;
+#[cfg(test)]
+mod lanes_tests;
 #[cfg(test)]
 mod lifecycle_tests;
 #[cfg(test)]

@@ -350,3 +350,23 @@ describe('Services: removing from the edit dialog', () => {
     expect(screen.queryByRole('button', { name: 'Remove service' })).toBeNull()
   })
 })
+
+describe('Services: sound analysis', () => {
+  const shown = async (capabilities: string[]) => {
+    api.GET.mockReset()
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/services' ? [{ ...SONARR, capabilities }] : [])),
+    )
+    renderWithProviders(<ServicesPage />)
+    await screen.findByRole('button', { name: 'Sonarr' })
+    return screen.queryByRole('heading', { name: 'Sound analysis' })
+  }
+
+  it('is there once a server hands out its files', async () => {
+    expect(await shown(['accounts', 'audio'])).toBeTruthy()
+  })
+
+  it('is not there without one', async () => {
+    expect(await shown(['accounts'])).toBeNull()
+  })
+})
