@@ -403,7 +403,7 @@ describe('Services: what is known about each', () => {
       await show({ lastCheckAt: '2026-11-10T09:00:00Z', lastError })
       expect(screen.getByText('Not checked')).toBeTruthy()
       expect(screen.getByText(/^Since Nov 10, 2026/)).toBeTruthy()
-      expect(screen.getByText(/worker may not be running/)).toBeTruthy()
+      expect(screen.getByText(/worker is busy or not running/)).toBeTruthy()
       expect(screen.queryByText('Connected')).toBeNull()
       expect(screen.queryByText('Not reachable')).toBeNull()
     },

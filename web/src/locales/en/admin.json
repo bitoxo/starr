@@ -130,7 +130,7 @@
     },
     "since": "Since {{when}}",
     "checked": "Checked {{when}}",
-    "staleHint": "Starr's background worker may not be running.",
+    "staleHint": "Some services have not been checked for over an hour: Starr's background worker is busy or not running.",
     "actions": {
       "check": "Check now",
       "edit": "Edit",

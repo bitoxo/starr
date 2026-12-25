@@ -48,16 +48,12 @@ export function ServiceStatusDetail({ service }: { service: Service }) {
           {t(serviceErrorKey(service.lastError), { defaultValue: t('services.errors.unknown') })}
         </p>
       )}
-      {status === 'stale' ? (
-        <p>{t('services.staleHint')}</p>
-      ) : (
-        service.lastCheckAt && (
-          <p>
-            <time dateTime={service.lastCheckAt} title={formatDateTime(service.lastCheckAt)}>
-              {t('services.checked', { when: formatRelative(service.lastCheckAt, now) })}
-            </time>
-          </p>
-        )
+      {status !== 'stale' && service.lastCheckAt && (
+        <p>
+          <time dateTime={service.lastCheckAt} title={formatDateTime(service.lastCheckAt)}>
+            {t('services.checked', { when: formatRelative(service.lastCheckAt, now) })}
+          </time>
+        </p>
       )}
     </div>
   )

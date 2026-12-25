@@ -130,7 +130,7 @@
     },
     "since": "Seit {{when}}",
     "checked": "Geprüft: {{when}}",
-    "staleHint": "Vielleicht läuft der Worker im Hintergrund von Starr nicht.",
+    "staleHint": "Einige Dienste wurden seit über einer Stunde nicht geprüft: Der Worker im Hintergrund von Starr ist beschäftigt oder läuft nicht.",
     "actions": {
       "check": "Jetzt prüfen",
       "edit": "Bearbeiten",

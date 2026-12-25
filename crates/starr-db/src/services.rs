@@ -8,7 +8,7 @@
 //! [`Database::service_candidate`] reads it, for the check that decides
 //! whether it is applied. Everything else opens the current values.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use starr_core::adapters::SecretClass;
 
 use crate::{Database, DbError, ts};
@@ -179,6 +179,15 @@ pub struct CheckStored {
     /// The first failure in a row, which does not count yet: look again.
     pub look_again: bool,
 }
+
+/// How long after its first failure a service that cannot be reached is
+/// looked at every minute, so that one that only took its time to start is
+/// not shown as broken until the next check of all.
+const NEWLY_FAILING: TimeDelta = TimeDelta::minutes(10);
+
+/// How long a first failure waits for the second one. Later than this the
+/// next failure is a first one again (Starr did not run in between).
+const FIRST_FAILURE_KEPT: TimeDelta = TimeDelta::hours(1);
 
 #[derive(sqlx::FromRow)]
 struct CheckedRow {
@@ -819,7 +828,15 @@ impl Database {
         let Some(before) = before else {
             return Ok(None);
         };
-        let since = before.failing_since.unwrap_or(now);
+        // A first failure that nothing followed is over: too long ago, or
+        // the service passed a check of a release that does not know the
+        // column (after a rollback).
+        let pending = before.failing_since.filter(|since| {
+            before.last_error.is_some()
+                || (now - *since <= FIRST_FAILURE_KEPT
+                    && before.last_check_at.is_none_or(|at| at <= *since))
+        });
+        let since = pending.unwrap_or(now);
         let (after, look_again) = match outcome {
             CheckOutcome::Ok {
                 version,
@@ -847,7 +864,7 @@ impl Database {
                 false,
             ),
             CheckOutcome::NoAnswer { code, at_once } => {
-                let counts = *at_once || before.failing_since.is_some();
+                let counts = *at_once || pending.is_some();
                 (
                     CheckedRow {
                         detected_version: before.detected_version.clone(),
@@ -864,7 +881,8 @@ impl Database {
                         },
                         failing_since: Some(since),
                     },
-                    !counts,
+                    // One that asks for fewer requests gets no extra ones.
+                    !counts || (*code != "throttled" && now - since < NEWLY_FAILING),
                 )
             }
         };
@@ -1499,5 +1517,46 @@ mod tests {
         radarr(&db, "A").await;
         radarr(&db, "B").await;
         assert_eq!(db.service_ids().await.unwrap().len(), 2);
+    }
+
+    /// A first failure waits an hour for the second one, and one left over
+    /// from before a success (a release that does not know the column) is
+    /// none. A new outage is looked at every minute for ten minutes.
+    #[tokio::test]
+    async fn only_a_recent_first_failure_makes_the_next_one_count() {
+        let db = Database::open_in_memory().await.unwrap();
+        let id = radarr(&db, "Movies").await.id;
+        let conn = db.service_connection(id).await.unwrap().unwrap();
+        let fail = async |code, minutes| {
+            let outcome = CheckOutcome::NoAnswer {
+                code,
+                at_once: false,
+            };
+            let now = t0() + TimeDelta::minutes(minutes);
+            let stored = db.record_service_check(&conn, &outcome, now).await;
+            let service = db.get_service(id).await.unwrap().unwrap();
+            (
+                stored.unwrap().unwrap().look_again,
+                service.last_error,
+                service.failing_since.map(|at| (at - t0()).num_minutes()),
+            )
+        };
+        let transient = || Some("transient".to_owned());
+        assert_eq!(fail("transient", 0).await, (true, None, Some(0)));
+        // Starr did not run for a while.
+        assert_eq!(fail("transient", 90).await, (true, None, Some(90)));
+        // 0.16 found it working.
+        sqlx::query("UPDATE service_instance SET last_check_at = ?")
+            .bind(ts(t0() + TimeDelta::minutes(100)))
+            .execute(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(fail("transient", 101).await, (true, None, Some(101)));
+        assert_eq!(fail("transient", 102).await, (true, transient(), Some(101)));
+        assert!(!fail("throttled", 103).await.0);
+        assert_eq!(
+            fail("transient", 111).await,
+            (false, transient(), Some(101))
+        );
     }
 }

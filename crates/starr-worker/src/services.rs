@@ -139,10 +139,12 @@ pub(crate) async fn check(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
         ),
         None => None,
     };
+    // Starr's own second look: a failure counts only as the second in a row.
+    let again = ctx.payload.get("again").is_some();
     let mut changed = 0;
     let items = match one {
         Some(id) if candidate => vec![check_candidate(ctx, openers, id).await?],
-        Some(id) => check_current(ctx, openers, &[id], true, &mut changed).await?,
+        Some(id) => check_current(ctx, openers, &[id], !again, &mut changed).await?,
         None => {
             let ids = ctx.db.service_ids().await?;
             check_current(ctx, openers, &ids, false, &mut changed).await?
@@ -150,7 +152,7 @@ pub(crate) async fn check(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
     };
     // 96 runs a day that found nothing new would bury everything else.
     ctx.db
-        .delete_uneventful_runs(JobKind::ServicesCheck.name())
+        .delete_uneventful_runs(JobKind::ServicesCheck.name(), chrono::Utc::now() - RUN_KEPT)
         .await?;
 
     let (mut ok, mut failed, mut skipped) = (0u64, 0u64, 0u64);
@@ -194,11 +196,14 @@ const MAX_PROBES_PER_INSTANCE: usize = 3;
 /// included. Less than a job may hold up the others.
 const PROBE_LIMIT: Duration = Duration::from_secs(30);
 
+/// How long a run that found nothing new stays at least.
+const RUN_KEPT: chrono::TimeDelta = chrono::TimeDelta::minutes(5);
+
 /// After how long a service that was not reached is looked at again before
 /// it counts as broken: longer than most restarts take.
 const LOOK_AGAIN: Duration = Duration::from_mins(1);
 
-/// Unique key of the check of instance `id`, whoever asks for it.
+/// Unique key of a requested check of instance `id`.
 #[must_use]
 pub fn check_key(id: i64) -> String {
     format!("{}:{id}", JobKind::ServicesCheck.name())
@@ -257,7 +262,7 @@ async fn check_current(
         };
         let (conn, probe, result) = match ended {
             None => break,
-            Some(Ok(probed)) => probed,
+            Some(Ok(ended)) => ended,
             // The others still get their result.
             Some(Err(err)) => {
                 broke_off = Some(err);
@@ -282,8 +287,12 @@ async fn check_current(
         };
         *changed += u64::from(stored.changed);
         if stored.look_again {
-            let payload = serde_json::json!({ "instanceId": id }).to_string();
-            enqueue(&ctx.db, &check_key(id), &payload, LOOK_AGAIN).await?;
+            let payload = serde_json::json!({ "instanceId": id, "again": true }).to_string();
+            // One per minute. Not the key of a check on request: this may be
+            // such a look itself, and a running job holds its key.
+            let minute = (chrono::Utc::now() + LOOK_AGAIN).timestamp() / 60;
+            let key = format!("{}:again:{minute}", check_key(id));
+            enqueue(&ctx.db, &key, &payload, LOOK_AGAIN).await?;
         }
         items.insert(id, reported(id, target, result, stored));
     }

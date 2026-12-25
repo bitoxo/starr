@@ -358,7 +358,24 @@ async fn a_failing_service_is_listed_until_it_works_again() {
         .await;
     assert_eq!(service.body["failingSince"], "2026-11-01T10:00:00Z");
 
-    for error in [Some("throttled"), None] {
-        assert_eq!(kinds(&set(error).await.body), vec!["setup"]);
-    }
+    // Busy since November: something is wrong.
+    assert_eq!(
+        kinds(&set(Some("throttled")).await.body),
+        vec!["service_failing", "setup"]
+    );
+    let busy = async |capabilities: Option<&str>| {
+        sqlx::query("UPDATE service_instance SET failing_since = ?, capabilities = ? WHERE id = ?")
+            .bind(s.env.app.state.clock.now().to_rfc3339())
+            .bind(capabilities)
+            .bind(s.radarr)
+            .execute(s.env.app.state.db.pool())
+            .await
+            .unwrap();
+        kinds(&s.admin(get("/api/v1/admin/attention")).await.body)
+    };
+    assert_eq!(busy(Some("[\"requests\"]")).await, vec!["setup"]);
+    // Its key was refused before it got busy: still not usable.
+    assert_eq!(busy(None).await, vec!["service_failing", "setup"]);
+
+    assert_eq!(kinds(&set(None).await.body), vec!["setup"]);
 }

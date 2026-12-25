@@ -34,6 +34,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { focusElement } from '@/lib/returnFocus'
 import { serviceErrorKey, serviceStatus } from '@/lib/services'
 import { useUrlSort } from '@/lib/urlState'
+import { useNow } from '@/lib/useNow'
 import { cn } from '@/lib/utils'
 
 import { AddServiceWizard } from './AddServiceWizard'
@@ -193,17 +194,20 @@ export default function ServicesPage() {
           action={addButton}
         />
       ) : (
-        <DataTable
-          label={t('services.title')}
-          columns={columns}
-          rows={services.data}
-          rowKey={(s) => s.id}
-          sort={sort}
-          onSortChange={setSort}
-          loading={services.isPending}
-          error={services.isError ? t('services.errors.unavailable') : null}
-          onRetry={() => void services.refetch()}
-        />
+        <>
+          <StaleHint services={services.data ?? []} />
+          <DataTable
+            label={t('services.title')}
+            columns={columns}
+            rows={services.data}
+            rowKey={(s) => s.id}
+            sort={sort}
+            onSortChange={setSort}
+            loading={services.isPending}
+            error={services.isError ? t('services.errors.unavailable') : null}
+            onRetry={() => void services.refetch()}
+          />
+        </>
       )}
 
       {services.data && (
@@ -221,6 +225,19 @@ export default function ServicesPage() {
       />
       <DeleteServiceDialog service={deleting} onOpenChange={(open) => !open && setDeleting(null)} />
     </>
+  )
+}
+
+/** Why services may show "Not checked", once for all of them. */
+function StaleHint({ services }: { services: Service[] }) {
+  const { t } = useTranslation('admin')
+  const now = useNow()
+  if (!services.some((s) => serviceStatus(s, now) === 'stale')) return null
+  return (
+    <p role="status" className="mb-4 flex items-start gap-1.5 text-sm text-warn">
+      <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+      {t('services.staleHint')}
+    </p>
   )
 }
 

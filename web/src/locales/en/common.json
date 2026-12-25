@@ -347,6 +347,7 @@
       "podcasts_paused": "The podcasts on this server are paused. Resume them first, then go live.",
       "totp_required": "Every active admin needs two-factor authentication before account writes can go live, resume or be approved.",
       "key_not_admin": "The server's API key does not belong to an admin user. Use an admin's key, check the server again, then confirm.",
+      "key_not_checked": "No check of this server has passed since it refused the API key. Check it again, then confirm.",
       "key_rights_missing": "The server's API key cannot access all libraries, all tags and explicit content. Allow them for its user, check the server again, then confirm."
     },
     "invitations": {

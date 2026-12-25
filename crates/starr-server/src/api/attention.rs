@@ -13,7 +13,7 @@
 
 use axum::Json;
 use axum::extract::State;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 use starr_core::categories::{RoleKind, has_request_flow, is_private};
 use starr_core::members::Category;
@@ -456,13 +456,18 @@ async fn closed_categories(
     Ok(())
 }
 
-/// Services whose checks fail, except those that are only busy
-/// (`throttled`): nothing an admin could do about it.
+/// How long a service may only be busy (`throttled`) before it is listed.
+const BUSY_KEPT_QUIET: TimeDelta = TimeDelta::hours(1);
+
+/// Services whose checks fail. One that is only busy is left out for an
+/// hour, unless its last clear answer was a refusal; private ones are left
+/// out while the category is off, as nothing uses them.
 async fn failing_services(
     state: &AppState,
     session: &Session,
     items: &mut Vec<AttentionItem>,
 ) -> Result<(), ApiError> {
+    let now = state.clock.now();
     let failing: Vec<_> = state
         .db
         .list_services()
@@ -470,12 +475,17 @@ async fn failing_services(
         .into_iter()
         .filter_map(|s| {
             let error = s.last_error.clone()?;
-            (error != "throttled").then_some((s, error))
+            let only_busy = error == "throttled"
+                && s.accepted()
+                && s.failing_since.is_some_and(|at| now - at < BUSY_KEPT_QUIET);
+            (!only_busy).then_some((s, error))
         })
         .collect();
     if failing.is_empty() {
         return Ok(());
     }
+    let (category_on, _) =
+        privacy::gate_inputs(state, session.subject.kind, session.subject.id).await?;
     let adult = privacy::adult_open(state, session).await?;
     let roles = state.db.list_roles(None).await?;
     for (service, error) in failing {
@@ -489,6 +499,9 @@ async fn failing_services(
         let private = [adapters::categories(&service.adapter_type), &used]
             .iter()
             .any(|c| !c.is_empty() && c.iter().all(|c| is_private(*c)));
+        if private && !category_on {
+            continue;
+        }
         let mut item = AttentionItem::new(
             format!("service:{}", service.id),
             AttentionKind::ServiceFailing,

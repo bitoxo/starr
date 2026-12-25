@@ -88,6 +88,10 @@ impl World {
         self.check(json!({ "instanceId": id })).await
     }
 
+    async fn look_again(&self, id: i64) -> Report {
+        self.check(json!({ "instanceId": id, "again": true })).await
+    }
+
     async fn service(&self, id: i64) -> ServiceInstance {
         self.db.get_service(id).await.unwrap().unwrap()
     }
@@ -189,12 +193,15 @@ async fn a_blip_hides_nothing_and_is_looked_at_again_after_a_minute() {
         assert_eq!(during.capabilities, before.capabilities);
         let queued = w.queued().await;
         assert_eq!(queued.len(), 1, "{queued:?}");
-        assert_eq!(queued[0].0, json!({ "instanceId": id }).to_string());
+        assert_eq!(
+            queued[0].0,
+            json!({ "instanceId": id, "again": true }).to_string()
+        );
         assert!((50..=60).contains(&queued[0].1), "{queued:?}");
 
         // Back a minute later: nobody noticed.
         answers(&server, fine()).await;
-        w.check_one(id).await;
+        w.look_again(id).await;
         assert_eq!(w.service(id).await.last_error, None);
     }
 }
@@ -211,7 +218,7 @@ async fn two_failures_in_a_row_are_an_outage_since_the_first_until_it_answers() 
     let first = Utc::now();
     w.check_all().await;
     let second = Utc::now();
-    w.check_one(id).await;
+    w.look_again(id).await;
     let broken = w.service(id).await;
     assert_eq!(broken.last_error.as_deref(), Some("transient"));
     let since = broken.failing_since.unwrap();
@@ -281,7 +288,58 @@ async fn check_now_shows_its_result_at_once() {
     assert_eq!(s.last_error.as_deref(), Some("transient"));
     assert!(s.failing_since.is_some());
     assert!(s.accepted(), "still what the last answer said");
-    assert_eq!(w.queued().await, vec![]);
+    // It may only be starting: looked at again soon.
+    assert_eq!(w.queued().await.len(), 1);
+}
+
+/// A second look that is not the second failure in a row (the service
+/// answered in between) shows nothing.
+#[tokio::test]
+async fn a_second_look_after_a_success_is_a_first_failure_again() {
+    let w = World::new().await;
+    let server = MockServer::start().await;
+    let id = w.add("Movies", &server).await;
+    answers(&server, down()).await;
+    w.check_all().await;
+    answers(&server, fine()).await;
+    w.check_all().await;
+    answers(&server, down()).await;
+    w.look_again(id).await;
+    assert_eq!(w.service(id).await.last_error, None);
+    w.look_again(id).await;
+    assert_eq!(w.service(id).await.last_error.as_deref(), Some("transient"));
+}
+
+/// The second look asks for the third one while it still runs itself.
+#[tokio::test]
+async fn a_new_outage_is_looked_at_every_minute_through_the_queue() {
+    let w = World::new().await;
+    let server = MockServer::start().await;
+    let id = w.add("Movies", &server).await;
+    answers(&server, down()).await;
+    w.check_all().await;
+    let db = w.db.clone();
+    let worker = Worker::new(
+        db.clone(),
+        w.jobs,
+        std::sync::Arc::new(Notify::new()),
+        WorkerConfig::default(),
+    );
+    let stop = CancellationToken::new();
+    for _ in 0..3 {
+        // Due now, with the key of an earlier minute.
+        let looks = sqlx::query(
+            "UPDATE job SET run_after = created_at, unique_key = unique_key || '-'
+             WHERE unique_key LIKE '%:again:%'",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        assert!(looks.rows_affected() >= 1);
+        while worker.tick(&stop).await.unwrap() {}
+        let s = db.get_service(id).await.unwrap().unwrap();
+        assert_eq!(s.last_error.as_deref(), Some("transient"));
+    }
 }
 
 /// The hanging service is first in line; the others have their result long
@@ -346,6 +404,11 @@ async fn the_run_list_keeps_changes_and_only_the_newest_uneventful_run() {
         };
         db.enqueue_job(&job, Utc::now()).await.unwrap();
         while worker.tick(&stop).await.unwrap() {}
+        // The next one comes a quarter of an hour later.
+        sqlx::query("UPDATE run SET finished_at = '2026-01-01T00:00:00.000Z'")
+            .execute(db.pool())
+            .await
+            .unwrap();
     };
     let changes = async || {
         let runs = db

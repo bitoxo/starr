@@ -1195,6 +1195,15 @@ async fn a_failing_private_service_is_named_only_when_unlocked() {
     assert_eq!(*redacted, false);
     assert_eq!(service["serviceId"], p.stashdb_id);
     assert_eq!(service["error"], "transient");
+
+    // Nothing uses it while the category is off, and nobody could unlock it.
+    sqlx::query("UPDATE category SET enabled = 0 WHERE name = 'adult'")
+        .execute(p.pool())
+        .await
+        .unwrap();
+    let off = failing(&p.ops(get("/api/v1/admin/attention")).await);
+    assert!(off.iter().all(|(id, ..)| *id != stashdb), "{off:?}");
+    assert!(!off.is_empty());
 }
 
 /// The member's allowance names the private category only through the

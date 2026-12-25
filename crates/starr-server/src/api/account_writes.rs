@@ -194,7 +194,7 @@ pub struct ConfirmPlanRequest {
         (status = 200, body = AccountPlan),
         (status = 404, body = ErrorBody, description = "`services.not_found`"),
         (status = 409, body = ErrorBody, description = "`accounts.plan_changed` (the plan is not the one confirmed; look again), `accounts.totp_required` (an active admin has no TOTP; see `adminsWithoutTotp`), `accounts.playlists_paused` (going live would end the pause of the playlists there; resume them first), `accounts.podcasts_paused` (the same for Audiobookshelf's podcasts)"),
-        (status = 422, body = ErrorBody, description = "`accounts.unsupported`, `accounts.key_not_admin` (the last check found the key's user is no admin there), `accounts.key_rights_missing` (the last check found the key's user cannot see every library, tag or explicit item; Audiobookshelf), `accounts.plan_incomplete`, `accounts.plan_stale` (older than an hour; scan again)"),
+        (status = 422, body = ErrorBody, description = "`accounts.unsupported`, `accounts.key_not_admin` (the last check found the key's user is no admin there), `accounts.key_rights_missing` (the last check found the key's user cannot see every library, tag or explicit item; Audiobookshelf), `accounts.key_not_checked` (the key was refused, and no check has passed since), `accounts.plan_incomplete`, `accounts.plan_stale` (older than an hour; scan again)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin), `auth.elevation_required`", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -293,7 +293,8 @@ pub async fn confirm_plan(
 }
 
 /// The refusal code when the instance's last check found its key not good
-/// enough for account writes (`key_not_admin`, `key_rights_missing`).
+/// enough for account writes (`key_not_admin`, `key_rights_missing`), or
+/// could not tell whether a refused one is good now (`key_not_checked`).
 async fn key_not_good_enough(state: &AppState, id: i64) -> Result<Option<&'static str>, ApiError> {
     let service = state
         .db
@@ -303,6 +304,7 @@ async fn key_not_good_enough(state: &AppState, id: i64) -> Result<Option<&'stati
     Ok(match service.last_error.as_deref() {
         Some(starr_worker::CODE_KEY_NOT_ADMIN) => Some("accounts.key_not_admin"),
         Some(starr_worker::CODE_KEY_RIGHTS_MISSING) => Some("accounts.key_rights_missing"),
+        Some(_) if !service.accepted() => Some("accounts.key_not_checked"),
         _ => None,
     })
 }
