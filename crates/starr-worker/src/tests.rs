@@ -68,13 +68,13 @@ impl JobHandler for Fake {
                 sleep.await;
             }
         }
-        Ok(Report::new(
-            1,
-            1,
-            0,
-            0,
-            starr_core::jobs::Expectation::NotApplicable,
-        )?)
+        let report = Report::new(1, 1, 0, 0, starr_core::jobs::Expectation::NotApplicable)?;
+        Ok(match ctx.payload["runsLeft"].as_u64() {
+            Some(left @ 1..) => {
+                report.going_on_with(serde_json::json!({ "runsLeft": left - 1 }).to_string())
+            }
+            _ => report,
+        })
     }
 }
 
@@ -771,4 +771,38 @@ async fn due_check_finds_a_job_enqueued_by_another_process() {
 
     shutdown.cancel();
     task.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_job_that_goes_on_lets_others_in_between_and_uses_up_no_attempt() {
+    let db = Database::open_in_memory().await.unwrap();
+    let w = worker(&db, Fake::default(), fast());
+    // More runs than it has attempts.
+    let long = enqueue_noop(&db, r#"{"runsLeft":3}"#).await;
+    let none = CancellationToken::new();
+    assert!(w.tick(&none).await.unwrap());
+    let other = enqueue_noop(&db, "{}").await;
+    // Due before the long job goes on.
+    sqlx::query("UPDATE job SET run_after = '2000-01-01T00:00:00.000Z' WHERE id = ?")
+        .bind(other)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    while w.tick(&none).await.unwrap() {}
+
+    let runs: Vec<(Option<i64>, String, i64)> =
+        sqlx::query_as("SELECT job_id, state, attempt FROM run ORDER BY id")
+            .fetch_all(db.pool())
+            .await
+            .unwrap();
+    let run = |id: i64| (Some(id), "succeeded".to_owned(), 1);
+    assert_eq!(
+        runs,
+        [run(long), run(other), run(long), run(long), run(long)]
+    );
+    let (jobs,): (i64,) = sqlx::query_as("SELECT count(*) FROM job")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(jobs, 0, "through");
 }

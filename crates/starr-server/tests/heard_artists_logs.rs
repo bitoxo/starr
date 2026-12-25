@@ -1,7 +1,7 @@
 //! No artist a member plays in logs, runs, jobs or the audit log, in its own
 //! test binary (the capture is process-wide): matching, an outage, refused
-//! names, picking and following, even at TRACE. What `follows.check` later reports
-//! about them is as for any follow, and not looked at here.
+//! names, picking, following, and what the jobs for new follows then do, even
+//! at TRACE.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -11,6 +11,9 @@ use std::sync::atomic::Ordering;
 
 use axum::http::StatusCode;
 use common::heard_artists::{mbid, world};
+use serde_json::json;
+use wiremock::matchers::path;
+use wiremock::{Mock, ResponseTemplate};
 
 /// Every name starts so, in any case.
 const SECRET: &str = "secretartist";
@@ -78,6 +81,25 @@ async fn artists_a_member_plays_never_reach_logs_runs_or_the_audit_log() {
     assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
     let res = w.follow(mia, &[mbid(1), mbid(2)]).await;
     assert_eq!(res.body["created"], 2, "{}", res.raw);
+    // The first is recorded and checked, the second refused.
+    Mock::given(path(format!("/ws/2/artist/{}", mbid(1))))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(
+                json!({ "id": mbid(1), "name": "Secretartist One", "type": "Person" }),
+            ),
+        )
+        .with_priority(1)
+        .mount(&w.m.mb)
+        .await;
+    Mock::given(path(format!("/ws/2/artist/{}", mbid(2))))
+        .respond_with(ResponseTemplate::new(400).set_body_string("bad request"))
+        .with_priority(1)
+        .mount(&w.m.mb)
+        .await;
+    w.m.env.drain().await;
+    let checked = "SELECT COUNT(*) FROM follow WHERE checked_at IS NOT NULL";
+    let (checked,): (i64,) = sqlx::query_as(checked).fetch_one(db).await.unwrap();
+    assert_eq!(checked, 2);
     // The database refuses the next pick.
     sqlx::query(
         "CREATE TRIGGER broken BEFORE UPDATE ON artist_match

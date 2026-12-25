@@ -296,7 +296,8 @@ impl JobKind {
             // follows due (`follows::CHECK_INTERVAL`), only while some are.
             // Catalog failures of single follows are part of the report and
             // picked up by the follow's next check; a retry only happens
-            // for Starr-side trouble.
+            // for Starr-side trouble. A run stops after half a minute and the
+            // next goes on at once, so that other jobs get their turn.
             Self::FollowsCheck => JobSpec {
                 timeout: Duration::from_mins(15),
                 max_attempts: 2,
@@ -306,7 +307,8 @@ impl JobKind {
             // A member just followed: recorded within seconds. A catalog
             // that is unreachable or answers 503 fails the run, so the
             // queue tries again after 30 s, 1, 2 and 4 min; the hourly
-            // schedule picks up what is still left after that.
+            // schedule picks up what is still left after that. Runs are short
+            // like those of `follows.check`.
             Self::FollowsRecord => JobSpec {
                 timeout: Duration::from_mins(10),
                 max_attempts: 5,
@@ -548,6 +550,10 @@ pub struct Report {
     /// Per-unit outcomes, where the job has distinct units.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     items: Vec<ReportItem>,
+    /// Payload (JSON) of the run that goes on where this one stopped. For
+    /// the worker, not part of what is kept.
+    #[serde(skip)]
+    goes_on_with: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -588,6 +594,7 @@ impl Report {
             counters: BTreeMap::new(),
             expectation,
             items: Vec::new(),
+            goes_on_with: None,
         })
     }
 
@@ -603,6 +610,21 @@ impl Report {
     pub fn with_item(mut self, item: ReportItem) -> Self {
         self.items.push(item);
         self
+    }
+
+    /// The run stopped early so that other jobs get their turn: the worker
+    /// queues the job again right away, with JSON `payload` and all its
+    /// attempts.
+    #[must_use]
+    pub fn going_on_with(mut self, payload: String) -> Self {
+        self.goes_on_with = Some(payload);
+        self
+    }
+
+    /// The payload of [`Self::going_on_with`]; `None`: the job is through.
+    #[must_use]
+    pub fn goes_on_with(&self) -> Option<&str> {
+        self.goes_on_with.as_deref()
     }
 
     #[must_use]

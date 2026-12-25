@@ -590,13 +590,20 @@ impl<H: JobHandler> Worker<H> {
                         tracing::warn!(kind = %job.kind, run_id, error, ?fail, "job failed");
                         fail != FailOutcome::LeaseLost
                     }),
-                (Outcome::Finished(Ok(_)), None) => self
-                    .db
-                    .complete_job(job.id, &self.owner)
-                    .await
-                    .inspect(|_| {
-                        tracing::info!(kind = %job.kind, run_id, "job succeeded");
-                    }),
+                (Outcome::Finished(Ok(report)), None) => {
+                    let done = match report.goes_on_with() {
+                        Some(payload) => {
+                            self.db
+                                .continue_job(job.id, &self.owner, payload, now)
+                                .await
+                        }
+                        None => self.db.complete_job(job.id, &self.owner).await,
+                    };
+                    let goes_on = report.goes_on_with().is_some();
+                    done.inspect(|_| {
+                        tracing::info!(kind = %job.kind, run_id, goes_on, "job succeeded");
+                    })
+                }
                 (Outcome::LeaseLost, None) => Ok(true),
                 (_, None) => self.db.release_job(job.id, &self.owner, now).await.inspect(
                     |_| tracing::info!(kind = %job.kind, run_id, "job released on shutdown"),
