@@ -112,6 +112,7 @@ change to this table in the same pull request.
 | On repeat / Back then / Your day        | In Dauerschleife / Damals / Dein Tag       | the three kinds of mix                                                                                        |
 | Around an artist                        | Rund um einen Künstler                     | the mix; its playlist „Rund um <Name>“                                                                        |
 | Not this artist / That was a phase      | Nicht dieser Künstler / Das war eine Phase | what a member tells their mixes about an artist                                                               |
+| edition (of a mix); keep it             | Ausgabe; behalten                          | the mix as it was put together once; kept, it is a playlist of its own                                        |
 | take back (what one told the mixes)     | zurücknehmen                               | not „zurückziehen“, which is for requests                                                                     |
 | music app                               | Musik-App                                  | where members listen to the music server                                                                      |
 | download (a file to keep)               | herunterladen                              | the button: „Herunterladen“; „Download“ stays the one a source does                                           |

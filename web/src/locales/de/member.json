@@ -1032,7 +1032,7 @@
       "text": "Starr löscht {{plays}} aus allen Quellen, endgültig. Auch ein laufender oder wartender Import endet. Was Spotify und dein Musikserver selbst aufgezeichnet haben, bleibt dort.",
       "receiving": "Neue Wiedergaben kommen weiter an, bis du das ausschaltest.",
       "done": "Dein Verlauf ist gelöscht.",
-      "mixes": "Auch deine Mixe enden: Starr entfernt seine Playlists aus deiner Musik-App. Playlists, die du geändert hast, bleiben."
+      "mixes": "Auch deine Mixe enden: Starr entfernt seine Playlists aus deiner Musik-App. Playlists, die du geändert hast, und behaltene Ausgaben, die schon dort liegen, bleiben."
     },
     "leaveUpload": {
       "title": "Seite verlassen?",
@@ -1503,8 +1503,18 @@
     },
     "off": {
       "title": "Mixe ausschalten?",
-      "text": "Starr entfernt seine Playlists aus deiner Musik-App. Playlists, die du geändert hast, gehören dir und bleiben.",
+      "text": "Starr entfernt seine Playlists aus deiner Musik-App. Playlists, die du geändert hast, und Ausgaben, die du behalten hast, gehören dir und bleiben.",
       "confirm": "Ausschalten"
+    },
+    "keep": {
+      "button": "Diese Ausgabe behalten",
+      "hint": "Starr legt sie in deiner Musik-App als eigene Playlist an und ändert sie nie.",
+      "waiting": "Starr legt diese Ausgabe in deiner Musik-App als „{{name}}“ an.",
+      "delayed": "Starr kann diese Ausgabe gerade nicht in deiner Musik-App anlegen, versucht es aber weiter. Sie heißt dann „{{name}}“.",
+      "kept": "Diese Ausgabe liegt als „{{name}}“ in deiner Musik-App. Sie gehört dir, und Starr lässt sie in Ruhe.",
+      "noTracks": "Starr konnte diese Ausgabe nicht anlegen: Keiner ihrer Tracks ist noch in der Bibliothek.",
+      "refused": "Starr konnte diese Ausgabe nicht anlegen: Dein Musikserver hat die Playlist nicht angenommen.",
+      "again": "Noch einmal versuchen"
     },
     "tell": {
       "label": "Sag deinen Mixen etwas zu „{{title}}“",

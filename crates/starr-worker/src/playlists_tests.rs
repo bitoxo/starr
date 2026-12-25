@@ -26,6 +26,9 @@ use starr_db::services::{NewServiceInstance, StoredCredential};
 use starr_db::tracks::{Absence, TrackWrite};
 use tokio_util::sync::CancellationToken;
 
+#[path = "kept_mixes_tests.rs"]
+mod kept;
+
 use crate::playlists::{Verdict, whose};
 use crate::secrets::{CredentialKey, CredentialSealer};
 use crate::{JobContext, JobHandler, SystemJobs};

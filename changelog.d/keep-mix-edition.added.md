@@ -1,0 +1,1 @@
+- Members can keep an edition of a mix they like: "Keep this edition" on the page of a mix saves its tracks and cover as a second private playlist in their music app, named after the mix and its day. Starr never changes or removes it, also when mixes are turned off.

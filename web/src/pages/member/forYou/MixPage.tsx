@@ -27,6 +27,7 @@ import { mixPath } from '@/lib/mixes'
 import { firstHeading, focusElement } from '@/lib/returnFocus'
 import { NotFound } from '@/pages/ErrorPage'
 
+import { Keep } from './Keep'
 import { AgainButton, KindSwitch, MixCover } from './parts'
 import { TrackMenu, useTellMixes } from './statements'
 import { useMixWords } from './words'
@@ -138,6 +139,9 @@ function Mix({ mix, mixes }: { mix: MyMix; mixes: MyMixes }) {
               <p role="status" className="max-w-prose text-base text-text">
                 {t(isRemaking ? 'forYou.tell.remaking' : 'forYou.tell.remade')}
               </p>
+            )}
+            {there && (
+              <Keep mix={mix} canKeep={available && !isRemaking && !!tracks && tracks.length > 0} />
             )}
             {(mix.state === 'letGo' || mix.state === 'deleted') && (
               <div>

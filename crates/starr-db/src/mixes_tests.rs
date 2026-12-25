@@ -10,20 +10,20 @@ use crate::tracks::tests::service;
 
 const FAMILIES: [&str; 2] = ["on_repeat", "your_day"];
 
-struct World {
-    db: Database,
-    mia: i64,
-    noah: i64,
-    nd: i64,
-    account: MixAccount,
+pub(crate) struct World {
+    pub(crate) db: Database,
+    pub(crate) mia: i64,
+    pub(crate) noah: i64,
+    pub(crate) nd: i64,
+    pub(crate) account: MixAccount,
 }
 
-fn at(minutes: i64) -> DateTime<Utc> {
+pub(crate) fn at(minutes: i64) -> DateTime<Utc> {
     t0() + TimeDelta::minutes(minutes)
 }
 
 /// Mia has mixes on and an account; Noah has neither.
-async fn mixes() -> World {
+pub(crate) async fn mixes() -> World {
     let (db, mia, noah) = world().await;
     let nd = service(&db, "nd").await;
     let observed = ["r-1", "r-2"].map(|id| ObservedAccount {

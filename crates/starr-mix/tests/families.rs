@@ -856,3 +856,19 @@ fn what_a_mix_says_of_itself_is_stored_as_it_always_was() {
         assert_eq!(Family::parse(family.as_str()), Some(family));
     }
 }
+
+#[test]
+fn a_kept_edition_is_named_after_the_mix_and_its_day() {
+    let about = About::OnRepeat { since: 0, plays: 9 };
+    let zone = TimeZone::parse("Europe/Vienna").unwrap();
+    // Already the next day there.
+    let built_at = at("2026-03-04T23:30:00Z");
+    assert_eq!(
+        about.kept_title(Language::English, &zone, built_at),
+        "On repeat (March 5, 2026)"
+    );
+    assert_eq!(
+        about.kept_title(Language::German, &zone, built_at),
+        "In Dauerschleife (5. März 2026)"
+    );
+}

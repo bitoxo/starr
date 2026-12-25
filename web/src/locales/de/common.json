@@ -374,6 +374,7 @@
       "unavailable": "Starr kann gerade keine Mixe für dich anlegen. Frag deinen Admin.",
       "off": "Deine Mixe sind aus. Schalte sie erst ein.",
       "not_found": "Diesen Mix gibt es gerade nicht.",
+      "edition_not_found": "Diese Ausgabe des Mixes hat Starr nicht mehr. Lade die Seite neu, dann siehst du die aktuelle.",
       "track_not_found": "Diesen Track gibt es in keinem deiner Mixe mehr.",
       "artist_unclear": "Starr kann nicht erkennen, welchen Künstler du meinst. Lade die Seite neu und versuch es noch einmal.",
       "statement_not_found": "Das hast du schon zurückgenommen."

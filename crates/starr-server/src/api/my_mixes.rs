@@ -1,8 +1,8 @@
 //! A member's own mixes: `/api/v1/me/mixes` (turn on and off, how they
-//! stand), `/me/mixes/{family}` (one kind) and the `/cover` and `/tracks` of
-//! one of its mixes. The worker builds them
-//! (`mixes.build`) and keeps them as playlists in the member's account on
-//! the music server (`playlists.write`).
+//! stand), `/me/mixes/{family}` (one kind), the `/cover` and `/tracks` of one
+//! of its mixes, and `/keep` for the edition of it the member sees. The
+//! worker builds them (`mixes.build`) and keeps them as playlists in the
+//! member's account on the music server (`playlists.write`).
 //!
 //! Only for the member, like their plays ([`super::my_plays`]): an admin
 //! session is refused, and the audit log says that mixes were turned on or
@@ -24,6 +24,8 @@ use starr_core::jobs::Trigger;
 use starr_core::language::Language;
 use starr_core::listening::TimeZone;
 use starr_db::DbError;
+use starr_db::kept_mixes::{KeptState, KeptView, NewKept};
+use starr_db::mix_statements::StatementKind;
 use starr_db::mixes::{MixSetting, MixView, StoredEdition, TargetState, TurnedOn};
 use starr_db::tracks::StoredTrack;
 use starr_mix::{
@@ -428,6 +430,50 @@ pub struct MyMix {
     /// the moment; Starr tries again by itself. Of a mix in the app: a newer
     /// one is ready and waits for that.
     delayed: bool,
+    /// Of the edition `builtAt` names, if the member keeps it.
+    kept: Option<KeptEdition>,
+}
+
+/// An edition the member keeps: a playlist of its own that Starr makes once
+/// and never touches again.
+#[derive(Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptEdition {
+    state: KeptEditionState,
+    /// The playlist's name in the music app.
+    name: String,
+    /// Of one that waits: the last attempt did not work, or the music server
+    /// is not to be written to. Starr tries again by itself.
+    delayed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum KeptEditionState {
+    /// On its way to the member's account.
+    Waiting,
+    /// It is, or was, in their account.
+    Kept,
+    /// The library has none of its tracks any more. The member may ask again.
+    NoTracks,
+    /// The music server refused it. The member may ask again.
+    Refused,
+}
+
+impl From<&KeptView> for KeptEdition {
+    fn from(kept: &KeptView) -> Self {
+        let no_tracks = kept.trouble.as_deref() == Some(playlists::CODE_NOTHING_TO_WRITE);
+        Self {
+            state: match kept.state {
+                KeptState::Waiting => KeptEditionState::Waiting,
+                KeptState::Kept => KeptEditionState::Kept,
+                KeptState::Failed if no_tracks => KeptEditionState::NoTracks,
+                KeptState::Failed => KeptEditionState::Refused,
+            },
+            name: kept.name.clone(),
+            delayed: kept.state == KeptState::Waiting && kept.trouble.is_some(),
+        }
+    }
 }
 
 /// Names no title: what a member listens to stays out of logs.
@@ -465,6 +511,13 @@ pub struct SetMix {
     enabled: bool,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeepEdition {
+    /// `builtAt` of the edition the member sees.
+    built_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct SlotQuery {
     slot: Option<u8>,
@@ -488,6 +541,7 @@ struct Stored {
     setting: Option<MixSetting>,
     families: Vec<String>,
     views: Vec<MixView>,
+    kept: Vec<KeptView>,
     language: Language,
 }
 
@@ -499,6 +553,7 @@ impl Stored {
             setting: db.mix_setting(member).await?,
             families: db.mix_families(member).await?,
             views: db.mix_views(member).await?,
+            kept: db.kept_mixes(member).await?,
             language: Language::or_default(language.as_deref()),
         })
     }
@@ -508,6 +563,17 @@ impl Stored {
         let mut views = self.views.iter();
         let shows = |view: &&MixView| view.edition.as_ref().is_some_and(|e| e.id == edition.id);
         views.find(shows).map(|view| view.service_id)
+    }
+
+    /// The edition of a view, if the member keeps it.
+    fn kept(&self, view: &MixView, edition: &StoredEdition) -> Option<KeptEdition> {
+        let kept = self.kept.iter().find(|kept| {
+            kept.family == view.family
+                && kept.service_id == view.service_id
+                && kept.owner_id == view.owner_id
+                && kept.built_at == edition.built_at
+        });
+        kept.map(Into::into)
     }
 
     /// How the mix stands and where; with accounts on several servers, in
@@ -535,6 +601,7 @@ impl Stored {
                 shortage: None,
                 cover_version: None,
                 delayed: false,
+                kept: None,
             };
             (mix, None)
         })
@@ -634,6 +701,7 @@ fn my_mix<'a>(
         about: about.map(Into::into),
         delayed: view.trouble.as_deref().is_some_and(playlists::is_held_up)
             && (matches!(state, MixState::Waiting | MixState::Removing) || (in_app && view.newer)),
+        kept: edition.and_then(|edition| stored.kept(view, edition)),
     };
     (mix, edition)
 }
@@ -720,6 +788,111 @@ pub async fn get_mix_tracks(
         })
         .collect();
     Ok(Json(MyMixTracks { built_at, tracks }))
+}
+
+/// Keep the edition of a mix the member sees: Starr makes a second private
+/// playlist with its tracks and cover, named after the mix and the day it was
+/// put together, and never touches that one again. It stays when mixes are
+/// turned off.
+///
+/// It is made in the background, as soon as the music server can be written
+/// to; `kept` of the mix says how it stands. It is the edition of `builtAt`,
+/// also if the mix was renewed since, without the tracks of artists the
+/// member wants in no mix. Asked again, there is still one playlist only.
+#[utoipa::path(post, path = "/api/v1/me/mixes/{family}/keep", tag = "me",
+    params(
+        ("family" = MixFamily, Path, description = "Which kind of mix"),
+        ("slot" = Option<u8>, Query, description = "Which of the kind's mixes, for a kind that has several (`yourMixes`); without it, the first"),
+    ),
+    request_body = KeepEdition,
+    responses(
+        (status = 200, body = MyMixes),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+        (status = 404, description = "`mixes.edition_not_found`: Starr no longer has this edition, or nothing is left of it", body = ErrorBody),
+        (status = 409, description = "`mixes.unavailable`: see `availability`", body = ErrorBody),
+    ))]
+pub async fn keep_mix_edition(
+    MemberSession(session): MemberSession,
+    State(state): State<AppState>,
+    Path(family): Path<MixFamily>,
+    Query(query): Query<SlotQuery>,
+    Json(body): Json<KeepEdition>,
+) -> Result<Json<MyMixes>, ApiError> {
+    let not_found = ApiError::NotFound("mixes.edition_not_found");
+    let member = session.subject.id;
+    let Some(family) = in_slot(family, query.slot) else {
+        return Err(not_found);
+    };
+    if availability(&state, member).await? != MixAvailability::Available {
+        return Err(ApiError::Conflict("mixes.unavailable"));
+    }
+    let stored = Stored::of(&state, member).await?;
+    let shown = stored.mix(family).1;
+    let shown = shown.filter(|edition| edition.built_at == body.built_at);
+    let shown = shown.and_then(|edition| Some((edition.clone(), stored.service_of(edition)?)));
+    let found = if shown.is_some() {
+        shown
+    } else {
+        // Renewed since the page was loaded.
+        let db = &state.db;
+        db.mix_edition_built_at(member, family.as_str(), body.built_at)
+            .await?
+    };
+    let Some((edition, service_id)) = found else {
+        return Err(not_found);
+    };
+    let accounts = mixes::accounts(&state.db, member).await?;
+    let Some(account) = accounts.iter().find(|one| one.service_id == service_id) else {
+        return Err(ApiError::Conflict("mixes.unavailable"));
+    };
+    let tracks = tracks_to_keep(&state, member, service_id, &edition).await?;
+    let (Some(about), false) = (mixes::about(&edition), tracks.is_empty()) else {
+        return Err(not_found);
+    };
+    let zone = stored.setting.as_ref().map(|s| s.time_zone.as_str());
+    let Some(zone) = TimeZone::parse(zone.unwrap_or("UTC")) else {
+        tracing::error!("a stored time zone is unknown");
+        return Err(ApiError::Internal);
+    };
+    let new = NewKept {
+        family: family.as_str(),
+        account,
+        built_at: edition.built_at,
+        name: &about.kept_title(stored.language, &zone, edition.built_at.timestamp()),
+        language: stored.language.code(),
+        seed: edition.seed,
+        about: &edition.about,
+        tracks: &tracks,
+    };
+    if state.db.keep_mix(member, new, state.clock.now()).await? {
+        playlists::enqueue(&state.db, Trigger::Manual).await?;
+        state.wake.notify_one();
+    }
+    Ok(Json(my_mixes(&state, member).await?))
+}
+
+/// An edition's tracks but for those of artists the member wants in no mix:
+/// the page leaves them out from the moment they say so, the mix follows
+/// later.
+async fn tracks_to_keep(
+    state: &AppState,
+    member: i64,
+    service_id: i64,
+    edition: &StoredEdition,
+) -> Result<Vec<i64>, ApiError> {
+    let mut tracks = mixes::track_ids(edition).unwrap_or_default();
+    let mut said = state.db.mix_statements(member).await?;
+    said.retain(|statement| statement.kind == StatementKind::NotArtist);
+    if !said.is_empty() {
+        let credited = credited(state, service_id, edition).await?;
+        let unwanted = |key: &String| said.iter().any(|statement| statement.artist == *key);
+        tracks.retain(|id| {
+            let artists = credited.get(id);
+            !artists.is_some_and(|artists| artists.iter().any(|(_, key)| unwanted(key)))
+        });
+    }
+    Ok(tracks)
 }
 
 /// The cover of one of the member's mixes, drawn on request in their
@@ -853,7 +1026,7 @@ pub async fn set_mix_time_zone(
 }
 
 /// Turn mixes off. Starr removes its playlists, except those the member
-/// changed: right away, or as soon as the music server can be written to.
+/// changed or kept: right away, or as soon as the music server can be written to.
 /// Turning them off again changes nothing.
 #[utoipa::path(delete, path = "/api/v1/me/mixes", tag = "me",
     responses(

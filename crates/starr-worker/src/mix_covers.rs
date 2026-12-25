@@ -7,8 +7,8 @@
 //! says nothing the title says better.
 //!
 //! [`draw`] is plain computing (no IO, no system fonts) and takes a few
-//! milliseconds in a release build: async code calls [`of_edition`], which
-//! puts it on a blocking thread.
+//! milliseconds in a release build: async code calls [`of_edition`] or
+//! [`drawn`], which put it on a blocking thread.
 
 use std::fmt::Write as _;
 
@@ -56,11 +56,18 @@ pub async fn of_edition(
     let Some(about) = mixes::about(edition) else {
         return Ok(None);
     };
-    let seed = edition.seed;
+    drawn(about, language, edition.seed).await.map(Some)
+}
+
+/// [`draw`] on a blocking thread.
+pub(crate) async fn drawn(
+    about: About,
+    language: Language,
+    seed: u64,
+) -> Result<Vec<u8>, MixCoverError> {
     tokio::task::spawn_blocking(move || draw(&about, language, seed))
         .await
         .map_err(|_| MixCoverError::Stopped)?
-        .map(Some)
 }
 
 /// The cover of a mix, as a PNG of [`SIDE`] pixels. The same input always

@@ -1524,7 +1524,7 @@ export interface paths {
     post?: never
     /**
      * Turn mixes off. Starr removes its playlists, except those the member
-     *     changed: right away, or as soon as the music server can be written to.
+     *     changed or kept: right away, or as soon as the music server can be written to.
      *     Turning them off again changes nothing.
      */
     delete: operations['turn_mixes_off']
@@ -1621,6 +1621,32 @@ export interface paths {
     get: operations['get_mix_cover']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/mixes/{family}/keep': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Keep the edition of a mix the member sees: Starr makes a second private
+     *     playlist with its tracks and cover, named after the mix and the day it was
+     *     put together, and never touches that one again. It stays when mixes are
+     *     turned off.
+     * @description It is made in the background, as soon as the music server can be written
+     *     to; `kept` of the mix says how it stands. It is the edition of `builtAt`,
+     *     also if the mix was renewed since, without the tracks of artists the
+     *     member wants in no mix. Asked again, there is still one playlist only.
+     */
+    post: operations['keep_mix_edition']
     delete?: never
     options?: never
     head?: never
@@ -5074,6 +5100,29 @@ export interface components {
      * @enum {string}
      */
     JourneyStepStatus: 'done' | 'current' | 'upcoming' | 'warning' | 'failed' | 'ended'
+    KeepEdition: {
+      /**
+       * Format: date-time
+       * @description `builtAt` of the edition the member sees.
+       */
+      builtAt: string
+    }
+    /**
+     * @description An edition the member keeps: a playlist of its own that Starr makes once
+     *     and never touches again.
+     */
+    KeptEdition: {
+      /**
+       * @description Of one that waits: the last attempt did not work, or the music server
+       *     is not to be written to. Starr tries again by itself.
+       */
+      delayed: boolean
+      /** @description The playlist's name in the music app. */
+      name: string
+      state: components['schemas']['KeptEditionState']
+    }
+    /** @enum {string} */
+    KeptEditionState: 'waiting' | 'kept' | 'noTracks' | 'refused'
     /** @description An album on a label's page. */
     LabelAlbum: {
       /** @description The artist credit as printed (e.g. `A & B`). */
@@ -5783,6 +5832,7 @@ export interface components {
       /** @description The member's choice; it counts while mixes are on. */
       enabled: boolean
       family: components['schemas']['MixFamily']
+      kept?: components['schemas']['KeptEdition'] | null
       /**
        * Format: date-time
        * @description When the next one is due.
@@ -13134,6 +13184,71 @@ export interface operations {
       }
       /** @description `mixes.cover_not_found`: there is no such mix at the moment */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  keep_mix_edition: {
+    parameters: {
+      query?: {
+        /** @description Which of the kind's mixes, for a kind that has several (`yourMixes`); without it, the first */
+        slot?: number
+      }
+      header?: never
+      path: {
+        /** @description Which kind of mix */
+        family: components['schemas']['MixFamily']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KeepEdition']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyMixes']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `mixes.edition_not_found`: Starr no longer has this edition, or nothing is left of it */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `mixes.unavailable`: see `availability` */
+      409: {
         headers: {
           [name: string]: unknown
         }

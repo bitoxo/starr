@@ -14,6 +14,7 @@ export type MyMix = components['schemas']['MyMix']
 export type MixFamily = components['schemas']['MixFamily']
 export type MixAbout = components['schemas']['MixAbout']
 export type MixReason = components['schemas']['MixReason']
+export type KeptEdition = components['schemas']['KeptEdition']
 export type MixTrack = components['schemas']['MyMixTrack']
 
 /** The cover of a mix, the same one its playlist gets. A new version is a new picture. */
@@ -43,9 +44,10 @@ const isClose = (client: QueryClient) =>
 /** Something is about to happen by itself: not while the music server is in trouble. */
 const isMoving = (mixes: MyMixes | undefined) =>
   !!mixes?.mixes.some(
-    ({ state, delayed }) =>
-      !delayed &&
-      ((state === 'waiting' && mixes.availability === 'available') || state === 'removing'),
+    ({ state, delayed, kept }) =>
+      (!delayed &&
+        ((state === 'waiting' && mixes.availability === 'available') || state === 'removing')) ||
+      (kept?.state === 'waiting' && !kept.delayed),
   )
 
 /** `follow`: keep looking, for a page that shows them. */
@@ -136,6 +138,17 @@ export const useSetMix = () =>
   useMixesMutation(({ family, enabled }: { family: MixFamily; enabled: boolean }) =>
     unwrap(
       api.PUT('/api/v1/me/mixes/{family}', { params: { path: { family } }, body: { enabled } }),
+    ),
+  )
+
+/** Keep the edition of the mix the member sees as a playlist of its own. */
+export const useKeepMix = () =>
+  useMixesMutation(({ family, slot, builtAt }: MyMix) =>
+    unwrap(
+      api.POST('/api/v1/me/mixes/{family}/keep', {
+        params: { path: { family }, query: slot ? { slot } : {} },
+        body: { builtAt: builtAt ?? '' },
+      }),
     ),
   )
 

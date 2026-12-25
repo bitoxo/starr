@@ -149,6 +149,7 @@ pub mod heard_artists;
 pub mod inventory;
 pub mod invitations;
 pub mod jobs;
+pub mod kept_mixes;
 pub mod libraries;
 pub mod members;
 mod missing_albums;
