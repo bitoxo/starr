@@ -380,12 +380,19 @@ async fn without_a_catalog_the_area_exists_but_is_not_ready() {
 }
 
 #[tokio::test]
-async fn only_a_key_whose_last_check_passed_is_used() {
+async fn only_a_key_that_was_not_refused_is_used() {
     let w = world(true).await;
+    // An outage alone closes nothing.
+    sqlx::query("UPDATE service_instance SET last_error = 'transient'")
+        .execute(w.env.app.state.db.pool())
+        .await
+        .unwrap();
+    let area = w.ada(get("/api/v1/private")).await;
+    assert_eq!(area.body["ready"], true, "{}", area.raw);
     // Refused (the account gained a write role), then a check that failed
     // for another reason: the key stays unused until a check passes.
     for error in ["rejected", "transient"] {
-        sqlx::query("UPDATE service_instance SET last_error = ?")
+        sqlx::query("UPDATE service_instance SET last_error = ?, capabilities = NULL")
             .bind(error)
             .execute(w.env.app.state.db.pool())
             .await

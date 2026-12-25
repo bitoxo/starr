@@ -332,6 +332,20 @@ impl Database {
         Ok(row.map(|(at,)| at))
     }
 
+    /// Delete the finished scheduled runs of `kind` that report nothing new
+    /// (counter `changed` is 0): of a job that has to run often, only the
+    /// newest of these is of interest. Returns how many.
+    pub async fn delete_uneventful_runs(&self, kind: &str) -> Result<u64, DbError> {
+        let res = sqlx::query(
+            "DELETE FROM run WHERE kind = ? AND trigger = 'schedule' AND state = 'succeeded'
+                 AND json_extract(report, '$.counters.changed') = 0",
+        )
+        .bind(kind)
+        .execute(self.pool())
+        .await?;
+        Ok(res.rows_affected())
+    }
+
     /// Delete finished runs (and their transitions) that ended before `cutoff`.
     pub async fn delete_runs_finished_before(&self, cutoff: DateTime<Utc>) -> Result<u64, DbError> {
         let res = sqlx::query("DELETE FROM run WHERE finished_at < ?")

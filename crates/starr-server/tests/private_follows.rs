@@ -619,11 +619,13 @@ async fn a_follow_that_cannot_be_checked_requests_nothing_and_loses_its_hint() {
 
     // The catalog key was refused by its last check: the worker does not
     // use it either.
-    sqlx::query("UPDATE service_instance SET last_error = 'refused' WHERE id = ?")
-        .bind(f.p.stashdb_id)
-        .execute(f.p.pool())
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE service_instance SET last_error = 'refused', capabilities = NULL WHERE id = ?",
+    )
+    .bind(f.p.stashdb_id)
+    .execute(f.p.pool())
+    .await
+    .unwrap();
     let asked = common::stashdb::graphql_requests(&f.p.stashdb).await;
     f.check().await;
     assert_eq!(
@@ -632,11 +634,14 @@ async fn a_follow_that_cannot_be_checked_requests_nothing_and_loses_its_hint() {
     );
     assert_eq!(common::stashdb::graphql_requests(&f.p.stashdb).await, asked);
     assert_eq!(by_follow(&f).await, 0);
-    sqlx::query("UPDATE service_instance SET last_error = NULL WHERE id = ?")
-        .bind(f.p.stashdb_id)
-        .execute(f.p.pool())
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE service_instance SET last_error = NULL, capabilities = '[\"metadata\"]'
+         WHERE id = ?",
+    )
+    .bind(f.p.stashdb_id)
+    .execute(f.p.pool())
+    .await
+    .unwrap();
 
     // Switched on without a valid operator statement (an older release
     // toggled it): no requests.

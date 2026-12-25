@@ -238,13 +238,17 @@ impl JobKind {
                 backoff: Duration::from_secs(1),
                 schedule: None,
             },
-            // Probe failures are part of the report, not job failures, so a
-            // retry only happens for Starr-side trouble (database).
+            // All services every 15 minutes, side by side, one cheap request
+            // or two each, so public catalogs get about 100 a day. One that
+            // was not reached is looked at again after a minute
+            // (`services::LOOK_AGAIN`). Probe failures are part of the
+            // report, not job failures, so a retry only happens for
+            // Starr-side trouble (database).
             Self::ServicesCheck => JobSpec {
                 timeout: Duration::from_mins(2),
                 max_attempts: 2,
                 backoff: Duration::from_secs(30),
-                schedule: None,
+                schedule: Some(Duration::from_mins(15)),
             },
             // Interactive: an admin waits for the lists, so no retry delay
             // worth waiting for; the error is stored with the lists.

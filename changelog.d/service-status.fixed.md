@@ -1,0 +1,1 @@
+- **Services**: "Connected" now needs a check from the last hour. Otherwise the page says since when a service is not reachable or was not checked, and why.

@@ -34,6 +34,7 @@ import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { formatRelative } from '@/lib/format'
 import { PRIVATE_TOAST_PREFIX } from '@/lib/privateGate'
 import { overQuotaOf } from '@/lib/quota'
+import { serviceErrorKey } from '@/lib/services'
 import { cn } from '@/lib/utils'
 import { heldLabel } from '@/lib/writes'
 
@@ -190,6 +191,16 @@ export function ItemBody({ item }: { item: AttentionItem }) {
         </p>
       )
     }
+    case 'service_failing':
+      return (
+        <p className="text-sm text-text-2">
+          {item.service
+            ? t(serviceErrorKey(item.service.error), {
+                defaultValue: t('services.errors.unknown'),
+              })
+            : t('inbox.service.hidden')}
+        </p>
+      )
     case 'account_conflict': {
       const c = item.conflict
       if (!c) return null
@@ -446,6 +457,13 @@ export function ItemActions({
           {openLink}
         </Actions>
       )
+    case 'service_failing':
+      return (
+        <Actions>
+          <LinkButton to="/admin/media/services" variant={main} label="inbox.service.open" />
+          {openLink}
+        </Actions>
+      )
     case 'account_conflict':
       return <ConflictActions item={item} main={main} onResolved={onResolved} openLink={openLink} />
     case 'account_failed':
@@ -559,6 +577,7 @@ function LinkButton({
   label:
     | 'inbox.stuck.openDownload'
     | 'inbox.conflict.openMember'
+    | 'inbox.service.open'
     | 'inbox.stale.remap'
     | 'inbox.plan.review'
 }) {

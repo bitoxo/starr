@@ -11,6 +11,7 @@ import {
   OctagonXIcon,
   PauseIcon,
   ShieldAlertIcon,
+  UnplugIcon,
   Undo2Icon,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -18,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import type { AttentionItem, AttentionKind } from '@/api/attention'
 import { type CategoryName, seasonLabel } from '@/api/requests'
 import type { StatusTone } from '@/components/StatusChip'
+import { failureOf } from '@/lib/services'
 
 /** Icon and tone of each attention kind (plain chips). */
 export const KIND: Record<AttentionKind, { icon: LucideIcon; tone: StatusTone }> = {
@@ -25,6 +27,7 @@ export const KIND: Record<AttentionKind, { icon: LucideIcon; tone: StatusTone }>
   failed: { icon: OctagonXIcon, tone: 'bad' },
   stuck: { icon: AlertTriangleIcon, tone: 'warn' },
   category_closed: { icon: CircleSlashIcon, tone: 'warn' },
+  service_failing: { icon: UnplugIcon, tone: 'bad' },
   account_conflict: { icon: ShieldAlertIcon, tone: 'warn' },
   account_failed: { icon: AlertTriangleIcon, tone: 'bad' },
   account_deviation: { icon: Undo2Icon, tone: 'info' },
@@ -61,6 +64,13 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
   switch (item.kind) {
     case 'category_closed':
       return t('inbox.closed.title', { category: item.category?.category ?? '' })
+    case 'service_failing': {
+      const s = item.service
+      if (!s) return t('inbox.service.private')
+      return failureOf(s.error) === 'unreachable'
+        ? t('inbox.service.unreachable', { service: s.serviceName })
+        : t('inbox.service.attention', { service: s.serviceName })
+    }
     case 'account_conflict':
       return t('inbox.conflict.title', {
         service: item.conflict?.serviceName,

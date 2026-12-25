@@ -52,15 +52,21 @@ pub struct Service {
     detected_version: Option<String>,
     /// Capabilities offered, from the last successful check.
     capabilities: Vec<String>,
-    /// Absent until the first check finished.
+    /// When it was last checked; absent until the first check finished. All
+    /// services are checked every 15 minutes: a time long ago means that
+    /// nobody knows how the service is now.
     last_check_at: Option<DateTime<Utc>>,
     /// Error code of the last check (`credentials_invalid`, `transient`,
     /// `throttled`, `not_found`, `rejected`, `version_unsupported`,
     /// `unknown`, `credentials_unreadable`, `adapter_unknown`,
     /// `key_not_admin` (the key's user is no admin there), `key_rights_missing`
     /// (the key's user cannot see every library, tag or explicit item));
-    /// absent when it succeeded.
+    /// absent when it succeeded. When a scheduled check cannot reach the
+    /// service, this changes only once a second one a minute later cannot
+    /// either.
     last_error: Option<String>,
+    /// With `lastError`: since when no check has succeeded.
+    failing_since: Option<DateTime<Utc>>,
     /// What the admin should know about the detected version, as codes:
     /// `audiobookshelf_access_fixes` (older than 2.38.0, which fixed access
     /// control). Empty for most.
@@ -122,6 +128,11 @@ impl Service {
             detected_version: s.detected_version,
             capabilities: s.capabilities,
             last_check_at: s.last_check_at,
+            failing_since: s
+                .last_error
+                .is_some()
+                .then_some(s.failing_since.or(s.last_check_at))
+                .flatten(),
             last_error: s.last_error,
             writes,
             candidate: s.candidate.map(ServiceCandidate::from),
@@ -585,7 +596,7 @@ async fn enqueue_check(state: &AppState, id: i64, candidate: bool) -> Result<i64
             json!({ "instanceId": id, "candidate": true }),
         )
     } else {
-        (format!("{}:{id}", kind.name()), json!({ "instanceId": id }))
+        (starr_worker::check_key(id), json!({ "instanceId": id }))
     };
     let payload = payload.to_string();
     let job_id = state

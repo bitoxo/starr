@@ -5,8 +5,9 @@
 //! `GET /api/v1/admin/attention` composes what the other admin endpoints
 //! already know: requests waiting for approval, failed and stuck downloads,
 //! categories that take no requests, account provisioning that needs a
-//! hand, libraries and albums nobody maps, writes that are paused (with
-//! what they hold back) and the first-run checklist. Private items stay
+//! hand, services that do not work, libraries and albums nobody maps,
+//! writes that are paused (with what they hold back) and the first-run
+//! checklist. Private items stay
 //! neutral rows while the session has not unlocked the private category:
 //! they are listed and counted, but name nothing.
 
@@ -14,7 +15,7 @@ use axum::Json;
 use axum::extract::State;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use starr_core::categories::{RoleKind, has_request_flow};
+use starr_core::categories::{RoleKind, has_request_flow, is_private};
 use starr_core::members::Category;
 use starr_core::provisioning::WritesMode;
 use starr_core::requests::AcquisitionState;
@@ -52,6 +53,9 @@ pub enum AttentionKind {
     /// A switched-on category takes no requests: its source is missing or
     /// lacks a setting (`category`).
     CategoryClosed,
+    /// The checks of a service fail (`service`): it cannot be reached, or
+    /// refuses Starr. Gone once a check passes.
+    ServiceFailing,
     /// A media-server account Starr manages or would create needs a
     /// decision (`conflict`), e.g. the name is taken.
     AccountConflict,
@@ -99,6 +103,7 @@ impl AttentionKind {
             Self::Failed
             | Self::Stuck
             | Self::CategoryClosed
+            | Self::ServiceFailing
             | Self::AccountConflict
             | Self::AccountFailed
             | Self::AccountDeviation
@@ -160,6 +165,16 @@ pub struct ClosedCategory {
     source_name: Option<String>,
 }
 
+/// A service whose checks fail (`since` of the item: since when).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FailingService {
+    service_id: i64,
+    service_name: String,
+    /// Error code of its last check, as the service's `lastError`.
+    error: String,
+}
+
 /// One step of the first-run checklist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -202,6 +217,9 @@ pub struct AttentionItem {
     acquisition: Option<AcquisitionDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     category: Option<ClosedCategory>,
+    /// Absent while `redacted`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    service: Option<FailingService>,
     #[serde(skip_serializing_if = "Option::is_none")]
     conflict: Option<AccountConflict>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -235,6 +253,7 @@ impl AttentionItem {
             request: None,
             acquisition: None,
             category: None,
+            service: None,
             conflict: None,
             account_failure: None,
             deviation: None,
@@ -272,8 +291,8 @@ pub struct AdminAttention {
 }
 
 /// Everything that needs an admin, by section and oldest first: approvals,
-/// failed and stuck downloads, closed categories, account and library
-/// problems, paused writes with what they hold back, and the first-run
+/// failed and stuck downloads, closed categories, services that do not
+/// work, account and library problems, paused writes with what they hold back, and the first-run
 /// checklist. Private items are neutral rows unless this session unlocked
 /// the private category (`redacted`).
 #[utoipa::path(get, path = "/api/v1/admin/attention", tag = "admin",
@@ -291,6 +310,7 @@ pub async fn admin_attention(
     approvals(&state, &session, &mut items).await?;
     downloads(&state, &session, &mut items).await?;
     closed_categories(&state, &mut items).await?;
+    failing_services(&state, &session, &mut items).await?;
     accounts(&state, &mut items).await?;
     for library in unmapped_libraries(&state).await? {
         let mut item = AttentionItem::new(
@@ -431,6 +451,57 @@ async fn closed_categories(
             category: category.into(),
             source_name,
         });
+        items.push(item);
+    }
+    Ok(())
+}
+
+/// Services whose checks fail, except those that are only busy
+/// (`throttled`): nothing an admin could do about it.
+async fn failing_services(
+    state: &AppState,
+    session: &Session,
+    items: &mut Vec<AttentionItem>,
+) -> Result<(), ApiError> {
+    let failing: Vec<_> = state
+        .db
+        .list_services()
+        .await?
+        .into_iter()
+        .filter_map(|s| {
+            let error = s.last_error.clone()?;
+            (error != "throttled").then_some((s, error))
+        })
+        .collect();
+    if failing.is_empty() {
+        return Ok(());
+    }
+    let adult = privacy::adult_open(state, session).await?;
+    let roles = state.db.list_roles(None).await?;
+    for (service, error) in failing {
+        // Private: of a type that serves nothing else, or used for nothing
+        // else here.
+        let used: Vec<Category> = roles
+            .iter()
+            .filter(|r| r.service_instance_id == service.id)
+            .map(|r| r.category)
+            .collect();
+        let private = [adapters::categories(&service.adapter_type), &used]
+            .iter()
+            .any(|c| !c.is_empty() && c.iter().all(|c| is_private(*c)));
+        let mut item = AttentionItem::new(
+            format!("service:{}", service.id),
+            AttentionKind::ServiceFailing,
+            service.failing_since.or(service.last_check_at),
+        );
+        item.redacted = private && !adult;
+        if !item.redacted {
+            item.service = Some(FailingService {
+                service_id: service.id,
+                service_name: service.name,
+                error,
+            });
+        }
         items.push(item);
     }
     Ok(())

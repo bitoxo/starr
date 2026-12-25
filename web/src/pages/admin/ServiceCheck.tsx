@@ -8,7 +8,7 @@ import { unwrap } from '@/api/errors'
 import { useJobRun, useRun } from '@/api/runs'
 import { ServiceNotices } from '@/components/ServiceStatusChip'
 import { TechnicalDetails } from '@/components/TechnicalDetails'
-import { serviceErrorKey, serviceStatus } from '@/lib/services'
+import { checkResult, serviceErrorKey } from '@/lib/services'
 import { cn } from '@/lib/utils'
 
 /*
@@ -138,7 +138,7 @@ export function useCheckOutcome({
       }
     }
   }
-  const status = serviceStatus(service)
+  const status = checkResult(service)
   if (status === 'ok') {
     const version = service.detectedVersion ?? ''
     return {

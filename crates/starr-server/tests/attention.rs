@@ -321,3 +321,44 @@ async fn approvals_that_go_out_cannot_be_undone_and_rejections_never() {
         .await;
     assert_eq!(res.status, StatusCode::FORBIDDEN);
 }
+
+/// A service that does not work is listed with the reason until a check
+/// passes again; one that is only busy is not.
+#[tokio::test]
+async fn a_failing_service_is_listed_until_it_works_again() {
+    let s = setup().await;
+    let set = async |error: Option<&str>| {
+        sqlx::query(
+            "UPDATE service_instance SET last_error = ?1,
+                 failing_since = iif(?1 IS NULL, NULL, '2026-11-01T10:00:00.000Z')
+             WHERE id = ?2",
+        )
+        .bind(error)
+        .bind(s.radarr)
+        .execute(s.env.app.state.db.pool())
+        .await
+        .unwrap();
+        s.admin(get("/api/v1/admin/attention")).await
+    };
+
+    let attention = set(Some("transient")).await;
+    assert_counts_agree(&attention.body);
+    assert_eq!(kinds(&attention.body), vec!["service_failing", "setup"]);
+    let item = &attention.body["items"][0];
+    assert_eq!(item["id"], format!("service:{}", s.radarr));
+    assert_eq!(item["section"], "fix");
+    assert_eq!(item["redacted"], false);
+    assert_eq!(item["since"], "2026-11-01T10:00:00Z");
+    assert_eq!(
+        item["service"],
+        json!({ "serviceId": s.radarr, "serviceName": "radarr", "error": "transient" })
+    );
+    let service = s
+        .admin(get(&format!("/api/v1/services/{}", s.radarr)))
+        .await;
+    assert_eq!(service.body["failingSince"], "2026-11-01T10:00:00Z");
+
+    for error in [Some("throttled"), None] {
+        assert_eq!(kinds(&set(error).await.body), vec!["setup"]);
+    }
+}

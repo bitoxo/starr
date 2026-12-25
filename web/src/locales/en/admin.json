@@ -117,17 +117,20 @@
       "url": "URL",
       "version": "Version",
       "status": "Status",
-      "lastCheck": "Last checked",
       "actions": "Actions",
       "writes": "Writes"
     },
-    "never": "never",
     "status": {
       "pending": "Checking",
       "ok": "Connected",
       "warning": "Needs attention",
-      "error": "Failed"
+      "error": "Failed",
+      "unreachable": "Not reachable",
+      "stale": "Not checked"
     },
+    "since": "Since {{when}}",
+    "checked": "Checked {{when}}",
+    "staleHint": "Starr's background worker may not be running.",
     "actions": {
       "check": "Check now",
       "edit": "Edit",
@@ -1628,6 +1631,7 @@
       "failed": "Failed",
       "stuck": "Stuck",
       "category_closed": "Category closed",
+      "service_failing": "Service problem",
       "account_conflict": "Account conflict",
       "account_failed": "Account change failed",
       "account_deviation": "Changed in the server",
@@ -1723,6 +1727,13 @@
       "incomplete": "{{source}} lacks a setting (quality profile or root folder), for example after its address changed. Choose it again to reopen {{category}}.",
       "noSource": "{{category}} has no source. Add one to reopen it.",
       "open": "Open {{category}} source"
+    },
+    "service": {
+      "unreachable": "{{service}} is not reachable",
+      "attention": "{{service}} needs attention",
+      "private": "Private category · service",
+      "hidden": "A service of the private category does not work. Its name stays hidden until you open the private area.",
+      "open": "Open services"
     },
     "conflict": {
       "title": "{{service}} account for {{username}}",

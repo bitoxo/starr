@@ -196,8 +196,8 @@ export interface paths {
     }
     /**
      * Everything that needs an admin, by section and oldest first: approvals,
-     *     failed and stuck downloads, closed categories, account and library
-     *     problems, paused writes with what they hold back, and the first-run
+     *     failed and stuck downloads, closed categories, services that do not
+     *     work, account and library problems, paused writes with what they hold back, and the first-run
      *     checklist. Private items are neutral rows unless this session unlocked
      *     the private category (`redacted`).
      */
@@ -4051,6 +4051,7 @@ export interface components {
       redacted: boolean
       request?: components['schemas']['AdminRequest'] | null
       section: components['schemas']['AttentionSection']
+      service?: components['schemas']['FailingService'] | null
       setup?: components['schemas']['SetupStep'][] | null
       /**
        * Format: date-time
@@ -4070,6 +4071,7 @@ export interface components {
       | 'failed'
       | 'stuck'
       | 'category_closed'
+      | 'service_failing'
       | 'account_conflict'
       | 'account_failed'
       | 'account_deviation'
@@ -4827,6 +4829,14 @@ export interface components {
       serviceId: number
       serviceName: string
       username: string
+    }
+    /** @description A service whose checks fail (`since` of the item: since when). */
+    FailingService: {
+      /** @description Error code of its last check, as the service's `lastError`. */
+      error: string
+      /** Format: int64 */
+      serviceId: number
+      serviceName: string
     }
     /**
      * @description Why an album or artist page shows other data than `MusicBrainz`'s
@@ -7437,11 +7447,18 @@ export interface components {
       createdAt: string
       /** @description Version reported by the service at the last check that reached it. */
       detectedVersion?: string | null
+      /**
+       * Format: date-time
+       * @description With `lastError`: since when no check has succeeded.
+       */
+      failingSince?: string | null
       /** Format: int64 */
       id: number
       /**
        * Format: date-time
-       * @description Absent until the first check finished.
+       * @description When it was last checked; absent until the first check finished. All
+       *     services are checked every 15 minutes: a time long ago means that
+       *     nobody knows how the service is now.
        */
       lastCheckAt?: string | null
       /**
@@ -7450,7 +7467,9 @@ export interface components {
        *     `unknown`, `credentials_unreadable`, `adapter_unknown`,
        *     `key_not_admin` (the key's user is no admin there), `key_rights_missing`
        *     (the key's user cannot see every library, tag or explicit item));
-       *     absent when it succeeded.
+       *     absent when it succeeded. When a scheduled check cannot reach the
+       *     service, this changes only once a second one a minute later cannot
+       *     either.
        */
       lastError?: string | null
       name: string

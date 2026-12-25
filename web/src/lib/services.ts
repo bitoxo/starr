@@ -9,13 +9,37 @@ type ServiceErrorKey = keyof (typeof admin)['services']['errors']
 // Still read, but incomplete or read-only: a warning, not a failure.
 const WARNING_CODES = new Set(['version_unsupported', 'throttled', 'key_rights_missing'])
 
-export type ServiceStatus = 'pending' | 'ok' | 'warning' | 'error'
+export type CheckResult = 'pending' | 'ok' | 'warning' | 'unreachable' | 'error'
 
-/** Status of a service from its last check. */
-export function serviceStatus(service: Pick<Service, 'lastCheckAt' | 'lastError'>): ServiceStatus {
+/** What the last check of a service found, however long ago. */
+export function checkResult(service: Pick<Service, 'lastCheckAt' | 'lastError'>): CheckResult {
   if (!service.lastCheckAt) return 'pending'
-  if (!service.lastError) return 'ok'
-  return WARNING_CODES.has(service.lastError) ? 'warning' : 'error'
+  return service.lastError ? failureOf(service.lastError) : 'ok'
+}
+
+/** What an error code of a check means for the service. */
+export function failureOf(code: string): 'warning' | 'unreachable' | 'error' {
+  if (code === 'transient') return 'unreachable'
+  return WARNING_CODES.has(code) ? 'warning' : 'error'
+}
+
+/** Services are checked every 15 minutes: after this long, nobody knows how one is now. */
+const STALE_AFTER_MS = 60 * 60_000
+
+export type ServiceStatus = CheckResult | 'stale'
+
+/** How a service is now: what its last check found, as long as that is recent. */
+export function serviceStatus(
+  service: Pick<Service, 'lastCheckAt' | 'lastError' | 'updatedAt'>,
+  now: Date = new Date(),
+): ServiceStatus {
+  const stale = now.getTime() - Date.parse(lastKnownAt(service)) > STALE_AFTER_MS
+  return stale ? 'stale' : checkResult(service)
+}
+
+/** The last check, or since when a service without one waits for it. */
+export function lastKnownAt(service: Pick<Service, 'lastCheckAt' | 'updatedAt'>): string {
+  return service.lastCheckAt ?? service.updatedAt
 }
 
 /** Product name of a media server adapter type, for "Open in". */

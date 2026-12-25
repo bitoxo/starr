@@ -17,7 +17,11 @@ import {
   useUpdateService,
 } from '@/api/services'
 import { ConfirmDialog, EffectList } from '@/components/ConfirmDialog'
-import { ServiceNotices, ServiceStatusChip } from '@/components/ServiceStatusChip'
+import {
+  ServiceNotices,
+  ServiceStatusChip,
+  ServiceStatusDetail,
+} from '@/components/ServiceStatusChip'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -29,7 +33,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { ElevationCancelled, useElevation } from '@/lib/elevation'
-import { formatDateTime, formatRelative } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
 import { sameOrigin, serviceDependencies } from '@/lib/services'
 import { cn } from '@/lib/utils'
 
@@ -314,6 +318,7 @@ function ServiceFacts({
       <dt className="type-label text-xs text-text-3">{t('services.columns.status')}</dt>
       <dd>
         <ServiceStatusChip service={service} />
+        <ServiceStatusDetail service={service} />
       </dd>
       <dt className="type-label text-xs text-text-3">{t('services.columns.version')}</dt>
       <dd className="type-data text-text">
@@ -344,13 +349,8 @@ function ServiceFacts({
       <dd className="text-text">
         <WritesControl service={service} action={false} />
       </dd>
-      <dt className="type-label text-xs text-text-3">{t('services.columns.lastCheck')}</dt>
-      <dd className="type-data text-text-2">
-        {service.lastCheckAt ? formatRelative(service.lastCheckAt) : t('services.never')}
-        <span className="ml-2 text-xs text-text-3">
-          {t('services.detail.created')} {formatDateTime(service.createdAt)}
-        </span>
-      </dd>
+      <dt className="type-label text-xs text-text-3">{t('services.detail.created')}</dt>
+      <dd className="type-data text-text-2">{formatDateTime(service.createdAt)}</dd>
     </dl>
   )
 }
