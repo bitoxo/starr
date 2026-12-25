@@ -76,11 +76,19 @@ let state: {
   import: object | null
   servers: object[]
   music: boolean
+  requestable: boolean
   mixes: object
 }
 
 beforeEach(() => {
-  state = { plays: PLAYS, import: null, servers: [SERVER], music: true, mixes: NO_MIXES }
+  state = {
+    plays: PLAYS,
+    import: null,
+    servers: [SERVER],
+    music: true,
+    requestable: true,
+    mixes: NO_MIXES,
+  }
   api.GET.mockReset().mockImplementation((path: string) => {
     if (path === '/api/v1/me/plays') return Promise.resolve(ok(state.plays))
     if (path === '/api/v1/me/mixes') return Promise.resolve(ok(state.mixes))
@@ -88,7 +96,9 @@ beforeEach(() => {
     if (path === '/api/v1/me/plays/import/servers') {
       return Promise.resolve(ok({ servers: state.servers }))
     }
-    return Promise.resolve(ok([{ category: 'music', enabled: state.music }]))
+    return Promise.resolve(
+      ok([{ category: 'music', enabled: state.music, requestable: state.requestable }]),
+    )
   })
   for (const call of [api.POST, api.PUT, api.DELETE]) call.mockReset().mockResolvedValue(ok(null))
 })
@@ -402,6 +412,48 @@ describe('plays from a music server', () => {
     answerWith(fromServer({ state: 'done', finishedAt: '2026-12-19T11:00:00Z', result }))
     press('Get plays', screen.getByRole('dialog'))
     await step('No plays added')
+  })
+
+  it('leads to following artists: with a history, and where an import has ended', async () => {
+    state.plays = HISTORY
+    state.import = fromServer({
+      state: 'done',
+      finishedAt: '2026-12-19T11:00:00Z',
+      result: { added: 3_465, alreadyThere: 0, notStored: 0, unreadable: 0 },
+    })
+    await show()
+    const links = [
+      screen.getByRole('link', { name: 'Choose artists' }),
+      within(card('Keller')).getByRole('link', { name: 'Follow your artists' }),
+    ]
+    for (const link of links) expect(link.getAttribute('href')).toBe('/for-you/artists')
+  })
+
+  it.each([
+    ['who has no history yet', PLAYS, true],
+    ['who cannot follow artists', HISTORY, false],
+  ])('does not lead a member there %s', async (_, plays, requestable) => {
+    state.plays = plays
+    state.requestable = requestable
+    await show()
+    expect(screen.queryByRole('link', { name: 'Choose artists' })).toBeNull()
+  })
+
+  it('offers to follow artists at the end of an import from a server', async () => {
+    await show()
+    press('Get plays', card('Keller'))
+    signIn('lena')
+    answerWith(
+      fromServer({
+        state: 'done',
+        finishedAt: '2026-12-19T11:00:00Z',
+        result: { added: 3_465, alreadyThere: 0, notStored: 0, unreadable: 0 },
+      }),
+    )
+    press('Get plays', screen.getByRole('dialog'))
+    await step('3,465 plays added')
+    press('Follow your artists', screen.getByRole('dialog'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('offers a second account after a success', async () => {

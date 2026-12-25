@@ -95,6 +95,10 @@ export const routes: RouteObject[] = [
                 ],
               },
               {
+                path: '/for-you/artists',
+                lazy: page(() => import('@/pages/member/listening/FollowArtistsPage')),
+              },
+              {
                 path: '/for-you/mixes/:family/:slot?',
                 lazy: page(() => import('@/pages/member/forYou/MixPage')),
               },

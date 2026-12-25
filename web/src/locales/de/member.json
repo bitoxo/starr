@@ -1308,6 +1308,91 @@
       }
     }
   },
+  "followArtists": {
+    "title": "Folge deinen Künstlern",
+    "description": "Das sind die Künstler, die du am meisten hörst. Wähle aus, wem du folgen willst, und Starr fragt ihre neuen Veröffentlichungen in deinem Namen an.",
+    "lookup": "Um herauszufinden, wer gemeint ist, schlägt Starr die Künstlernamen in einer Musikdatenbank nach. Sonst geht nichts über dich dorthin.",
+    "loading": "Deine Künstler werden geladen …",
+    "list": "Deine Künstler, die meistgehörten zuerst",
+    "offer": {
+      "text": "Such dir aus, wem du folgen willst: Neue Veröffentlichungen kommen dann von selbst.",
+      "button": "Künstler auswählen"
+    },
+    "presets": {
+      "label": "Mehrere auf einmal auswählen",
+      "top25": "Top 25",
+      "top50": "Top 50",
+      "hours_one": "Alle ab {{number}} Stunde",
+      "hours_other": "Alle ab {{number}} Stunden",
+      "clear": "Keine auswählen"
+    },
+    "skip": "Weiter zum Folgen-Knopf",
+    "progress": {
+      "running": "{{done}} von {{all}} Namen nachgeschlagen",
+      "done": "Alle Namen sind nachgeschlagen.",
+      "paused": "Nachschlagen geht gerade nicht, Starr versucht es bald wieder. Wen es schon kennt, dem kannst du folgen.",
+      "stopped": "Einige Namen sind noch nicht nachgeschlagen.",
+      "again": "Nachschlagen"
+    },
+    "state": {
+      "searching": "Wird nachgeschlagen",
+      "open": "Noch offen",
+      "notFound": "Nicht gefunden",
+      "dismissed": "Keiner davon"
+    },
+    "sameAs": "derselbe Künstler wie {{name}}",
+    "choose": {
+      "button": "Wer genau?",
+      "label": "Wer ist {{name}}?",
+      "change": "Ändern",
+      "none": "Keiner davon",
+      "noWords": "Keine weiteren Angaben"
+    },
+    "type": {
+      "person": "Person",
+      "group": "Gruppe",
+      "orchestra": "Orchester",
+      "choir": "Chor",
+      "character": "Figur"
+    },
+    "button_one": "{{number}} Künstler folgen",
+    "button_other": "{{number}} Künstlern folgen",
+    "buttonNone": "Folgen",
+    "lookback": "Starr fragt auch an, was sie in den letzten 30 Tagen veröffentlicht haben.",
+    "approval": "Diese Anfragen warten auf Freigabe.",
+    "quota": "Du hast {{period}} schon {{used}} von {{units}} angefragt. Was darüber hinausgeht, wartet auf Freigabe.",
+    "open_one": "{{number}} noch nicht nachgeschlagen",
+    "open_other": "{{number}} noch nicht nachgeschlagen",
+    "toChoose_one": "{{number}} Namen klären",
+    "toChoose_other": "{{number}} Namen klären",
+    "bar": "Was das Folgen bewirkt",
+    "done": {
+      "title_one": "Du folgst jetzt {{number}} Künstler",
+      "title_other": "Du folgst jetzt {{number}} Künstlern",
+      "already": "Du folgst ihnen schon",
+      "text": "Starr sucht jetzt, was sie in den letzten 30 Tagen veröffentlicht haben, und fragt es an. Das kann ein paar Minuten dauern und erscheint dann unter Anfragen.",
+      "rest": "Wer unten noch ausgewählt ist, dem kannst du folgen, sobald klar ist, wer gemeint ist.",
+      "artists": "Deine Künstler",
+      "requests": "Zu den Anfragen",
+      "unfollow": "Nicht mehr folgen kannst du auf der Seite des Künstlers oder unter Anfragen."
+    },
+    "allFollowed": "Du folgst ihnen allen schon.",
+    "empty": {
+      "title": "Noch nichts in deinem Verlauf",
+      "text": "Bring deinen Verlauf mit oder lass neue Wiedergaben ankommen. Dann erscheinen hier deine Künstler.",
+      "button": "Zu deinem Hörprofil"
+    },
+    "tooLittle": {
+      "title": "Noch zu wenig gehört",
+      "text": "Hier erscheint ein Künstler ab fünf Stunden insgesamt oder einer Stunde in den letzten 15 Monaten."
+    },
+    "unavailable": {
+      "title": "Du kannst gerade keinen Künstlern folgen",
+      "text": "Musik-Anfragen sind für dich nicht freigeschaltet, oder Musik ist noch nicht eingerichtet. Frag deinen Admin."
+    },
+    "nobodyLeft": "Hier ist niemand mehr, dem du folgen kannst.",
+    "maybe": "Diese Anfragen warten vielleicht auf Freigabe."
+  },
   "forYou": {
     "title": "Für dich",
     "tabs": {

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { useApiErrorMessage } from '@/api/errors'
@@ -65,6 +66,7 @@ export default function ListeningPage() {
   const queries = [categories, plays, playImport, servers]
   const failed = queries.find((query) => query.isError && !query.data)
   const ready = shown && plays.data && playImport.data !== undefined && servers.data
+  const canFollow = categories.data?.some((c) => c.category === 'music' && c.requestable)
   // Everything deleted: what was told before is gone at once.
   const hasPlays = !!plays.data && plays.data.plays > 0
   const told = (hasPlays && summary.data) || undefined
@@ -100,10 +102,12 @@ export default function ListeningPage() {
               onRetry={() => void summary.refetch()}
             />
           )}
+          {hasPlays && canFollow && <FollowArtists />}
           <YourData
             plays={plays.data as MyPlays}
             playImport={playImport.data ?? null}
             servers={servers.data as PlayServer[]}
+            canFollow={canFollow === true}
           />
         </>
       ) : (
@@ -118,14 +122,40 @@ export default function ListeningPage() {
   )
 }
 
+/** From what the member plays most to following it. */
+function FollowArtists() {
+  const { t } = useTranslation('member')
+  return (
+    <section
+      aria-labelledby="follow-artists"
+      className="flex flex-col gap-4 rounded-panel bg-night-1 p-6 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
+    >
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <h2 id="follow-artists" className="type-display text-2xl font-bold text-text">
+          {t('followArtists.title')}
+        </h2>
+        <p className="max-w-prose text-base text-pretty text-text-2">
+          {t('followArtists.offer.text')}
+        </p>
+      </div>
+      <Button asChild className="self-start sm:self-center">
+        <Link to="/for-you/artists">{t('followArtists.offer.button')}</Link>
+      </Button>
+    </section>
+  )
+}
+
 function YourData({
   plays,
   playImport,
   servers,
+  canFollow,
 }: {
   plays: MyPlays
   playImport: PlayImport | null
   servers: PlayServer[]
+  /** The member can follow artists: offered where an import has ended. */
+  canFollow: boolean
 }) {
   const { t } = useTranslation('member')
   const errorMessage = useApiErrorMessage()
@@ -164,6 +194,7 @@ function YourData({
           playImport={playImport}
           upload={upload}
           onOpen={setSpotify}
+          canFollow={canFollow}
           onStop={() => setStopping(true)}
           onDiscard={() =>
             playImport &&
@@ -183,6 +214,7 @@ function YourData({
             playImport={playImport}
             blocked={underWay || uploading}
             onOpen={() => setServer(true)}
+            canFollow={canFollow}
             onStop={() => setStopping(true)}
           />
         )}
@@ -207,6 +239,7 @@ function YourData({
         onClose={() => setServer(false)}
         servers={servers}
         playImport={playImport}
+        canFollow={canFollow}
       />
       <ConfirmDialog
         // Gone by itself when the import finishes first: there is nothing left to stop.
@@ -298,6 +331,7 @@ function SpotifyCard({
   plays,
   playImport,
   upload,
+  canFollow,
   onOpen,
   onStop,
   onDiscard,
@@ -305,6 +339,7 @@ function SpotifyCard({
   plays: MyPlays
   playImport: PlayImport | null
   upload: HistoryUpload
+  canFollow: boolean
   onOpen: (step: SpotifyStep) => void
   onStop: () => void
   onDiscard: () => void
@@ -411,7 +446,7 @@ function SpotifyCard({
       ) : (
         <p>{t('listening.spotify.intro')}</p>
       )}
-      <LastResult playImport={mine} />
+      <LastResult playImport={mine} canFollow={canFollow} />
     </SourceCard>
   )
 }
@@ -421,6 +456,7 @@ function ServerCard({
   servers,
   playImport,
   blocked,
+  canFollow,
   onOpen,
   onStop,
 }: {
@@ -428,6 +464,7 @@ function ServerCard({
   playImport: PlayImport | null
   /** Something else is being uploaded or imported. */
   blocked: boolean
+  canFollow: boolean
   onOpen: () => void
   onStop: () => void
 }) {
@@ -469,7 +506,7 @@ function ServerCard({
         </>
       )}
       {!mine && <p>{t('listening.server.intro')}</p>}
-      <LastResult playImport={mine} />
+      <LastResult playImport={mine} canFollow={canFollow} />
       {servers.length > 0 && !usable && <p>{t('listening.server.tooOld')}</p>}
       {usable && blocked && <p className="text-sm">{t('listening.server.blocked')}</p>}
     </SourceCard>
@@ -504,7 +541,13 @@ function UnderWay({
 }
 
 /** "Last import on …: 61,950 new plays, 120 already there." */
-function LastResult({ playImport }: { playImport: PlayImport | null }) {
+function LastResult({
+  playImport,
+  canFollow,
+}: {
+  playImport: PlayImport | null
+  canFollow: boolean
+}) {
   const { t } = useTranslation('member')
   const playsText = usePlaysText()
   if (playImport?.state !== 'done' || !playImport.result || !playImport.finishedAt) return null
@@ -518,12 +561,22 @@ function LastResult({ playImport }: { playImport: PlayImport | null }) {
       }),
     )
   return (
-    <p className="text-sm">
-      {t('listening.last.added', {
-        date: formatLongDate(playImport.finishedAt),
-        plays: playsText(added),
-      })}{' '}
-      {rest.join(' ')}
-    </p>
+    <>
+      <p className="text-sm">
+        {t('listening.last.added', {
+          date: formatLongDate(playImport.finishedAt),
+          plays: playsText(added),
+        })}{' '}
+        {rest.join(' ')}
+      </p>
+      {canFollow && added > 0 && (
+        <Link
+          to="/for-you/artists"
+          className="flex items-center self-start text-text underline decoration-text-3 underline-offset-4 hover:decoration-text max-lg:min-h-11"
+        >
+          {t('followArtists.title')}
+        </Link>
+      )}
+    </>
   )
 }

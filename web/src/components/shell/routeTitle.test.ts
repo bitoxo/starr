@@ -13,6 +13,7 @@ describe('routeTitleKey (a title per route)', () => {
     ['/for-you/mixes/onRepeat', 'nav.forYou'],
     ['/for-you/mixes/yourMixes/2', 'nav.forYou'],
     ['/for-you/listening', 'nav.listening'],
+    ['/for-you/artists', 'nav.followArtists'],
     ['/services', 'nav.myServices'],
     ['/profile', 'nav.profile'],
     ['/profile/preferences', 'nav.profile'],
