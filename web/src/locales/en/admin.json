@@ -366,6 +366,49 @@
       }
     }
   },
+  "soundAnalysis": {
+    "title": "Sound analysis",
+    "purpose": "Measures tempo, loudness, key and sound of every track in your library. Starr will use this to order the tracks of mixes; for now, mixes stay as they are.",
+    "how": "Starr reads every track from the music server once, keeps only figures and changes no file.",
+    "onToast": "Sound analysis turned on.",
+    "offToast": "Sound analysis turned off. What is measured is kept.",
+    "hoursToast": "Hours saved.",
+    "state": {
+      "off": "Off",
+      "noServer": "No music server",
+      "noTracks": "Starting",
+      "running": "Running",
+      "waiting": "Waiting",
+      "stuck": "Stuck",
+      "done": "Up to date"
+    },
+    "now": {
+      "noServer": "No music server that hands out its files is chosen for music. Choose it under Categories, Music.",
+      "noTracks": "Starr reads the list of tracks first. If this stays for hours, check the music server above.",
+      "running": "Running until {{until}}.",
+      "waiting": "Next run: {{from}}.",
+      "soon": "Starts in a few minutes.",
+      "retry": "Starr tries again every 15 minutes until {{until}}.",
+      "done": "New and changed tracks are measured by themselves."
+    },
+    "problem": {
+      "server": "The music server doesn't answer or doesn't hand out its files.",
+      "login": "The music server refuses Starr's login. Enter it again at the service above.",
+      "disk": "Starr's data directory has too little free space or can't be written.",
+      "analysis": "Starr's own analysis doesn't start or fails with every track. If a restart of Starr doesn't help, report it on GitHub."
+    },
+    "measured_one": "{{measured}} of {{total}} track measured",
+    "measured_other": "{{measured}} of {{total}} tracks measured",
+    "unreadable_one": "{{number}} track can't be measured. It is left out until its file changes.",
+    "unreadable_other": "{{number}} tracks can't be measured. They are left out until their files change.",
+    "tooLong_one": "{{number}} track is too long for these hours. A longer period includes it.",
+    "tooLong_other": "{{number}} tracks are too long for these hours. A longer period includes them.",
+    "from": "From",
+    "to": "To",
+    "saveHours": "Save hours",
+    "zone": "Time zone: {{zone}}",
+    "sameHours": "Start and end can't be the same."
+  },
   "runs": {
     "title": "Runs",
     "description": "Background jobs with progress and reports.",
