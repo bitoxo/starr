@@ -18,7 +18,7 @@ mod source;
 mod tonal;
 
 use ebur128::{EbuR128, Mode};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use symphonia::core::io::MediaSource;
 
 pub use features::Features;
@@ -34,8 +34,23 @@ pub const PIECE_SECS: u32 = 45;
 /// no tempo, key or features.
 pub const MIN_PIECE_SECS: u32 = 6;
 
+/// What `starr analyse-audio` says with its exit code besides 0, for the
+/// process that starts it. (2 is what clap uses for wrong arguments.)
+pub mod exit {
+    /// Something failed that may work next time: reading stdin, writing
+    /// stdout.
+    pub const FAILED: i32 = 1;
+    /// The input is no audio Starr can read. Trying again gives the same
+    /// answer. A panic ([`PANIC`]) while decoding is the file's fault as well.
+    pub const UNREADABLE: i32 = 3;
+    /// The file cannot be read from a pipe: give it as a redirected file.
+    pub const NEEDS_SEEKING: i32 = 4;
+    /// Rust's own.
+    pub const PANIC: i32 = 101;
+}
+
 /// What [`analyse`] found out about a track.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Analysis {
     /// Seconds of audio that could be decoded. Clearly less than the
     /// library says: the input was cut off or broken.

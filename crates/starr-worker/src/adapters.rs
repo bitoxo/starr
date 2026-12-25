@@ -7,6 +7,7 @@ use starr_core::accounts::{
     Accounts, CreateOutcome, DeletePlan, NewAccount, NonEmpty, RemoteAccount,
 };
 use starr_core::adapters::{AdapterDescriptor, AdapterError, Listing, Probe, ProbeReport, Version};
+use starr_core::audio::AudioSource;
 use starr_core::library::{ItemLink, Library};
 use starr_core::members::Category;
 use starr_core::playlists::Playlists;
@@ -637,6 +638,18 @@ pub fn playlists(type_id: &str, client: ServiceClient) -> Option<impl Playlists 
     has_playlists(type_id).then(|| starr_adapter_navidrome::Navidrome::new(client))
 }
 
+/// Whether adapter type `type_id` implements [`AudioSource`].
+#[must_use]
+pub fn has_audio(type_id: &str) -> bool {
+    matches!(type_id, "navidrome")
+}
+
+/// The files of a service of type `type_id`; `None` if it hands out none.
+#[must_use]
+pub fn audio_source(type_id: &str, client: ServiceClient) -> Option<impl AudioSource + use<>> {
+    has_audio(type_id).then(|| starr_adapter_navidrome::Navidrome::new(client))
+}
+
 /// The "open in" URL of an item in a service of type `type_id`; `None` for
 /// types without [`Library`]. Pure: the web process calls it with stored
 /// inventory data (public URL, server ID, remote ID).
@@ -809,6 +822,12 @@ mod tests {
             assert_eq!(
                 has_playlists(d.type_id),
                 d.capabilities.contains(&Capability::Playlists),
+                "{}",
+                d.type_id
+            );
+            assert_eq!(
+                has_audio(d.type_id),
+                d.capabilities.contains(&Capability::Audio),
                 "{}",
                 d.type_id
             );

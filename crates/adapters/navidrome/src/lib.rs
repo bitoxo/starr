@@ -7,7 +7,8 @@
 //! account's own login. [`TrackInventory`] (`tracks.rs`): every track, read
 //! with the admin login. [`Playlists`](starr_core::playlists::Playlists)
 //! (`playlists.rs`): private playlists in members' accounts, written with
-//! the admin login.
+//! the admin login. [`AudioSource`](starr_core::audio::AudioSource)
+//! (`audio.rs`): the original file of a track.
 //!
 //! Navidrome has no admin API key: the admin's username and password are
 //! exchanged for a JWT (`X-ND-Authorization: Bearer …`), renewed by every
@@ -53,6 +54,7 @@ macro_rules! session {
 }
 
 mod accounts;
+mod audio;
 mod play_history;
 mod playlists;
 mod tracks;
@@ -89,6 +91,7 @@ pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
         Capability::PlayHistory,
         Capability::Tracks,
         Capability::Playlists,
+        Capability::Audio,
     ],
     // Multi-library (`library_id`, `/api/library`) since 0.58.0; 0.64.x is
     // the newest line read (0.64.0 re-encoded internal IDs, which Starr

@@ -6,6 +6,7 @@
 
 pub mod accounts;
 pub mod adapters;
+pub mod audio;
 pub mod auth;
 pub mod catalog;
 pub mod categories;

@@ -1,6 +1,6 @@
 //! Tempo and key: measured per piece by `stratum-dsp`, then put to the vote.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use stratum_dsp::{AnalysisConfig, analyze_audio};
 
 use crate::{Error, Measure};
@@ -8,7 +8,7 @@ use crate::{Error, Measure};
 /// The rate `stratum-dsp` is tuned at.
 pub(crate) const RATE: u32 = 44_100;
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Tempo {
     /// Beats per minute. Half or double the tempo a listener would tap is a
     /// common mistake.
@@ -17,7 +17,7 @@ pub struct Tempo {
     pub confidence: f32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Key {
     /// Semitones above C: 0 is C, 9 is A.
     pub tonic: u8,
@@ -26,7 +26,7 @@ pub struct Key {
     pub confidence: f32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum KeyMode {
     Major,

@@ -32,17 +32,21 @@ starr-adapter-sonarr = { path = "../adapters/sonarr" }
 starr-adapter-stashdb = { path = "../adapters/stashdb" }
 starr-adapter-tmdb = { path = "../adapters/tmdb" }
 starr-adapter-whisparr = { path = "../adapters/whisparr" }
+starr-audio = { path = "../starr-audio" }
 starr-core = { path = "../starr-core" }
 starr-db = { path = "../starr-db" }
 starr-mix = { path = "../starr-mix" }
 starr-secrets = { path = "../starr-secrets" }
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["macros", "rt", "sync", "time"] }
+tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
 tokio-util = "0.7.20"
 tracing = "0.1.44"
 url = "2.5.9"
 uuid = { version = "1", features = ["v4"] }
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.7", default-features = false, features = ["fs", "process", "std"] }
 
 [dev-dependencies]
 starr-adapter-kit = { path = "../starr-adapter-kit", features = ["contract"] }

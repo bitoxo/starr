@@ -145,6 +145,15 @@ Version 0.64.2. Native API is not documented as stable [?]. 0.64.0 re-encoded in
 - `GET /api/song?id=…&id=…` returns several songs and leaves out unknown ones and those the account can't see. A song's `participants` carry no artist MBIDs; `GET /api/artist?id=…` does [V 12-19].
 - Purging missing files deletes their plays [V 12-19].
 - Songs without an artist tag are recorded in the history but not sent via ListenBrainz [V 12-19].
+
+**Audio (Starr reads the original file of a track).** `POST /rest/stream` with a form body: `u`, `jwt`, `v`, `c`, `f=json`, `id`, `format=raw` [V 12-24, 0.58.0 and 0.66.0, throwaway containers; S v0.58.0/v0.66.0 `server/subsonic/middlewares.go`, `server/subsonic/stream.go`].
+- **Login:** the Subsonic API ignores `X-ND-Authorization` (error 10) and `Authorization: Bearer` (error 40), but takes the native API's session token as the field `jwt` together with the username `u` [V 12-24]. Every `/rest` endpoint reads a form body like a query [S `postFormToQueryParams`], so no credential has to be in an address. The access log, even at trace level, shows only `POST …/rest/stream` [V 12-24]. The answer renews no token.
+- The bytes are the file's own, with `Content-Length`, for FLAC and M4A up to 1.5 GB; also when the player has a transcoding assigned, since `format=raw` is checked first [V 12-24; S].
+- `playCount` and `playDate` stay as they were in both versions, and `GET /api/scrobble` stays empty in 0.66.0 (0.58.0 has no history) [V 12-24]: only `scrobble` counts a play.
+- `ND_ENABLEDOWNLOADS=false` blocks `download`, not `stream` [V 12-24; S].
+- An error comes with status 200 and `Content-Type: application/json` (XML without `f=json`): 70 unknown ID, 40 refused login [V 12-24], 0 anything internal, such as a file that is gone. In 0.58.0 its message can hold the path of the file, in 0.66.0 no longer [S `server/subsonic/api.go`]. Starr reads only the code.
+- Side effect: Navidrome lists a player `starr [<user agent>]` under the admin account [V 12-24].
+
 **Events.** None; plugin system exists, outbound events [?].
 
 ## Audiobookshelf
