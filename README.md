@@ -230,7 +230,7 @@ Newer versions are accepted too, including releases Starr has not been tested wi
 <details>
 <summary><a id="live-plays"></a><b>New plays from Navidrome</b></summary>
 
-Members with music have a page "For you" with their listening profile: their hours by year, what they played most and when they listen, their artists over the years, forgotten favourites, what played on this day in earlier years, and albums they played often that the library doesn't have. Nobody else can open it in Starr. To let Navidrome send it what they play, point Navidrome's ListenBrainz support at Starr, in Navidrome's environment:
+Members with music have a page "For you" with their listening profile: their hours by year, what they played most and when they listen, their artists over the years, forgotten favourites, what played on this day in earlier years, and albums they played often that the library doesn't have. Nobody else can open it in Starr. From this page, or at the end of an import, "Follow your artists" lists the artists they play most: they tick some, or take the top 25, the top 50 or all from five hours on, and follow them in one go. Starr finds out who the names are by asking MusicBrainz for them, only once the member opens that page; where a name fits several artists, the member picks one. To let Navidrome send it what they play, point Navidrome's ListenBrainz support at Starr, in Navidrome's environment:
 
 ```yaml
       - ND_LISTENBRAINZ_ENABLED=true

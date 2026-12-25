@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
 
 import { useApiErrorMessage } from '@/api/errors'
 import { isUnderWay, type PlayImport, type PlayServer, useImportFromServer } from '@/api/plays'
@@ -31,14 +32,18 @@ export function ServerImport({
   onClose,
   servers,
   playImport,
+  canFollow,
 }: {
   open: boolean
   onClose: () => void
   servers: PlayServer[]
   playImport: PlayImport | null
+  /** Offer to follow the artists once the plays are in. */
+  canFollow: boolean
 }) {
   const { t } = useTranslation('member')
   const errorMessage = useApiErrorMessage()
+  const navigate = useNavigate()
   const start = useImportFromServer()
   const playsText = usePlaysText()
   const resultFigures = useResultFigures()
@@ -235,6 +240,16 @@ export function ServerImport({
         ),
         close: t('listening.done'),
         next: another,
+        other:
+          canFollow && added > 0
+            ? {
+                label: t('followArtists.title'),
+                onClick: () => {
+                  onClose()
+                  void navigate('/for-you/artists')
+                },
+              }
+            : undefined,
       }
     }
     const why = result.failure ?? 'other'

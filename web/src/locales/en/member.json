@@ -1308,6 +1308,91 @@
       }
     }
   },
+  "followArtists": {
+    "title": "Follow your artists",
+    "description": "These are the artists you play most. Select the ones you want to follow, and Starr asks for their new releases in your name.",
+    "lookup": "To find out who is meant, Starr looks up the artists’ names in a music database. Nothing else about you goes there.",
+    "loading": "Loading your artists…",
+    "list": "Your artists, most played first",
+    "offer": {
+      "text": "Pick from the artists you play most. Their new releases then come by themselves.",
+      "button": "Choose artists"
+    },
+    "presets": {
+      "label": "Select several at once",
+      "top25": "Top 25",
+      "top50": "Top 50",
+      "hours_one": "All from {{number}} hour",
+      "hours_other": "All from {{number}} hours",
+      "clear": "Select none"
+    },
+    "skip": "Skip to the follow button",
+    "progress": {
+      "running": "{{done}} of {{all}} names looked up",
+      "done": "All names are looked up.",
+      "paused": "Starr can’t look up names right now and tries again by itself in a few minutes. You can already follow the ones it knows.",
+      "stopped": "Some names aren’t looked up yet.",
+      "again": "Look them up"
+    },
+    "state": {
+      "searching": "Being looked up",
+      "open": "Not looked up yet",
+      "notFound": "Not found",
+      "dismissed": "None of them"
+    },
+    "sameAs": "same artist as {{name}}",
+    "choose": {
+      "button": "Which one?",
+      "label": "Which {{name}}?",
+      "change": "Change",
+      "none": "None of these",
+      "noWords": "No further details"
+    },
+    "type": {
+      "person": "Person",
+      "group": "Group",
+      "orchestra": "Orchestra",
+      "choir": "Choir",
+      "character": "Character"
+    },
+    "button_one": "Follow {{number}} artist",
+    "button_other": "Follow {{number}} artists",
+    "buttonNone": "Follow",
+    "lookback": "Starr also requests what they released in the last 30 days.",
+    "approval": "These requests wait for approval.",
+    "quota": "You have used {{used}} of {{units}} {{period}}. What goes over that waits for approval.",
+    "open_one": "{{number}} not looked up yet",
+    "open_other": "{{number}} not looked up yet",
+    "toChoose_one": "Clear up {{number}} name",
+    "toChoose_other": "Clear up {{number}} names",
+    "bar": "What following does",
+    "done": {
+      "title_one": "You now follow {{number}} artist",
+      "title_other": "You now follow {{number}} artists",
+      "already": "You follow them already",
+      "text": "Starr now looks for what they released in the last 30 days and requests it. That can take a few minutes and then shows up under Requests.",
+      "rest": "Those still selected below you can follow once it is clear who they are.",
+      "artists": "Your artists",
+      "requests": "Go to Requests",
+      "unfollow": "You can stop following someone on their page or under Requests."
+    },
+    "allFollowed": "You already follow all of them.",
+    "empty": {
+      "title": "Nothing in your history yet",
+      "text": "Bring your history with you or let new plays come in. Then your artists show up here.",
+      "button": "Go to your listening"
+    },
+    "tooLittle": {
+      "title": "Not enough heard yet",
+      "text": "An artist shows up here after five hours in all, or one hour in the last 15 months."
+    },
+    "unavailable": {
+      "title": "You can’t follow artists right now",
+      "text": "Requests for music aren’t switched on for you, or music isn’t set up yet. Ask your admin."
+    },
+    "nobodyLeft": "There is nobody left to follow here.",
+    "maybe": "They may have to wait for approval."
+  },
   "forYou": {
     "title": "For you",
     "tabs": {

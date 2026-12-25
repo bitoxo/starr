@@ -11,6 +11,7 @@ const TITLES: [RegExp, string][] = [
   [/^\/search$/, 'nav.search'],
   [/^\/requests$/, 'nav.requests'],
   [/^\/for-you\/listening$/, 'nav.listening'],
+  [/^\/for-you\/artists$/, 'nav.followArtists'],
   [/^\/for-you(\/mixes\/[^/]+(\/[^/]+)?)?$/, 'nav.forYou'],
   [/^\/services$/, 'nav.myServices'],
   [/^\/profile(\/|$)/, 'nav.profile'],
