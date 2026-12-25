@@ -6035,6 +6035,12 @@ export interface components {
        */
       lastUsedAt?: string | null
       /**
+       * @description Plays are received, but none has been for so long that the member's
+       *     music app may not report them: the last `received` one is more than
+       *     14 days old, or there is none. Never within 3 days of `createdAt`.
+       */
+      nothingArrives: boolean
+      /**
        * Format: int64
        * @description Stored plays; they stay when receiving is turned off.
        */

@@ -987,6 +987,11 @@
       "notStored": "No room left: your history is full",
       "unreadable": "Not readable, mostly because the song is gone there"
     },
+    "nothingArrives": {
+      "since": "Nothing has arrived from your music app since {{date}}. If you have listened since, check in the app's settings that scrobbling is turned on.",
+      "yet": "There are no plays from your music app here yet. If you have listened to something, check in the app's settings that scrobbling is turned on.",
+      "token": "Also check in your music server that your token is entered."
+    },
     "live": {
       "title": "New plays",
       "off": "Let your music server tell Starr what you play. Then your history grows by itself.",

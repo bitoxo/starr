@@ -274,6 +274,7 @@ async fn a_member_turns_receiving_on_and_their_music_server_sends_a_play() {
             "spotifyRequestedAt": null,
             "plays": 0,
             "sources": [],
+            "nothingArrives": false,
         })
     );
 
@@ -694,6 +695,86 @@ async fn members_never_reach_each_others_plays() {
         (&json!(0), &json!(true))
     );
     assert_eq!(songs(&w.app).await.len(), 0);
+}
+
+#[tokio::test]
+async fn a_member_is_told_when_no_play_arrives_for_long() {
+    let mut w = world().await;
+    let moment = TimeDelta::seconds(1);
+
+    // Never a play: three days from turning it on, whatever else came.
+    pass(&mut w, TimeDelta::days(4)).await;
+    assert_eq!(silent(&w).await, false, "receiving is off");
+    let token = w.turn_on(&w.mia).await;
+    pass(&mut w, TimeDelta::days(3)).await;
+    assert_eq!(silent(&w).await, false);
+    pass(&mut w, moment).await;
+    assert_eq!(silent(&w).await, true);
+    w.validate(&token).await;
+    import(&w, &w.mia).await;
+    assert_eq!(
+        silent(&w).await,
+        true,
+        "neither a test nor an import is one"
+    );
+
+    // The first play ends it, for two weeks.
+    let now = w.app.clock.now().timestamp();
+    let res = w.submit(&token, single(&bare(now, "Blank Page"))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(silent(&w).await, false);
+    pass(&mut w, TimeDelta::days(14)).await;
+    assert_eq!(silent(&w).await, false);
+    pass(&mut w, moment).await;
+    w.validate(&token).await;
+    import(&w, &w.mia).await;
+    assert_eq!(silent(&w).await, true);
+
+    // A new token gets its three days too.
+    w.turn_on(&w.mia).await;
+    assert_eq!(silent(&w).await, false);
+    pass(&mut w, TimeDelta::days(3) + moment).await;
+    assert_eq!(silent(&w).await, true);
+    assert_eq!(w.status(&w.noah).await["nothingArrives"], false);
+
+    let res = delete(TOKEN).cookie(&w.mia.cookie).send(&w.app).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    assert_eq!(silent(&w).await, false, "receiving is off again");
+}
+
+async fn silent(w: &World) -> Value {
+    w.status(&w.mia).await["nothingArrives"].clone()
+}
+
+/// Time goes by; the members log in again, as sessions end after a while.
+async fn pass(w: &mut World, time: TimeDelta) {
+    w.app.clock.advance(time);
+    for (who, username) in [(&mut w.mia, "mia"), (&mut w.noah, "noah")] {
+        let login = json!({ "username": username, "password": PASSWORD });
+        let res = post("/api/v1/auth/login", login).send(&w.app).await;
+        who.cookie = res.session_cookie().unwrap();
+    }
+}
+
+/// A play just now from each kind of import.
+async fn import(w: &World, who: &Member) {
+    sqlx::query("INSERT INTO song (artist, title) VALUES ('Sample Trio', 'Imported ' || ?)")
+        .bind(w.app.clock.now().timestamp())
+        .execute(w.app.state.db.pool())
+        .await
+        .unwrap();
+    for source in [2, 3] {
+        sqlx::query(
+            "INSERT INTO play (member_id, played_at, song_id, source)
+             VALUES (?, ?, (SELECT max(id) FROM song), ?)",
+        )
+        .bind(who.id)
+        .bind(w.app.clock.now().timestamp() - source)
+        .bind(source)
+        .execute(w.app.state.db.pool())
+        .await
+        .unwrap();
+    }
 }
 
 #[tokio::test]
