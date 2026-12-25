@@ -226,6 +226,37 @@ async fn heard_songs_find_their_track() {
     assert!(matches!(report.expectation(), Expectation::Met(_)));
 }
 
+/// The sound analysis needs the tracks before anybody listened, and to know
+/// when a file changes, which an earlier release did not store.
+#[tokio::test]
+async fn the_sound_analysis_gets_its_list_of_tracks_at_once() {
+    let w = world("analysis").await;
+    let on = starr_core::audio::AnalysisSetting {
+        on: true,
+        time_zone: Some("Europe/Vienna".into()),
+        ..Default::default()
+    };
+    w.db.set_analysis_setting(&on).await.unwrap();
+    assert!(w.jobs.has_work(JobKind::TracksSync, &w.db).await.unwrap());
+    w.run().await;
+    assert_eq!(w.run().await.counter("tracks"), None, "listed lately");
+
+    sqlx::query("UPDATE track SET file = NULL")
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    let report = w.run().await;
+    assert_eq!(counter(&report, "tracks_changed"), 5);
+    assert_eq!(w.one("SELECT COUNT(file) FROM track").await, 5);
+
+    // One the server no longer lists is no reason to read all of them again.
+    sqlx::query("UPDATE track SET file = NULL WHERE id = 1")
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(w.run().await.counter("tracks"), None);
+}
+
 #[tokio::test]
 async fn between_listings_only_new_songs_are_matched() {
     let w = world("new-songs").await;
@@ -572,6 +603,7 @@ impl Generated {
             year: Some(2000),
             genres: vec!["Ambient".into(), "Drone".into()],
             compilation: false,
+            file: Some(format!("{i} 2026")),
         }
     }
 }

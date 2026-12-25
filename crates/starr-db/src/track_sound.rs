@@ -1,0 +1,270 @@
+//! How the tracks of the music servers sound, and which one is measured next
+//! (`audio.analyse`).
+//!
+//! One run at a time writes here, one short statement per track, so what it
+//! read about a track stays true until it writes. Whoever lists the tracks
+//! may meanwhile change or delete them. Errors and logs never carry a track.
+
+use chrono::{DateTime, TimeDelta, Utc};
+
+use crate::{Database, DbError, ts};
+
+/// After so many failures of its own a track is left alone until its file
+/// changes.
+pub const MAX_FAILURES: u32 = 3;
+
+/// Longer ones come last: a night with one of them measures little else.
+const LONG_MS: u32 = 20 * 60 * 1000;
+
+/// A track that was stopped by the end of a window begins again only with at
+/// least a quarter more time than it had, or a window that is too short for it
+/// would be wasted on it every night.
+macro_rules! needed_secs {
+    () => {
+        "coalesce(s.stopped_after, 0) * 5 / 4"
+    };
+}
+
+/// Tracks `t` that are there, with what is known about their present file
+/// and the analyser `?2` as `s`.
+macro_rules! tracks_with_sound {
+    () => {
+        "FROM track t LEFT JOIN track_sound s
+             ON s.track_id = t.id AND s.version = ?2 AND s.file IS t.file
+         WHERE t.service_instance_id = ?1 AND t.gone_since IS NULL AND t.missing_runs = 0"
+    };
+}
+
+/// Stopped ones first, at the beginning of a window; then those never tried
+/// before those that failed or could not be fetched; the played ones before
+/// the rest, for they are what mixes are made of.
+const NEXT: &str = concat!(
+    "SELECT t.id, t.remote_id, t.duration_ms, t.file, coalesce(s.failures, 0) AS failures ",
+    tracks_with_sound!(),
+    " AND t.file IS NOT NULL
+      AND (s.track_id IS NULL
+           OR (s.state = 'waiting' AND s.tried_at < ?3 AND ",
+    needed_secs!(),
+    " <= ?4))
+     ORDER BY s.reason IS NOT 'window', s.track_id IS NOT NULL,
+         iif(t.duration_ms > ?5, t.duration_ms, 0),
+         NOT EXISTS (SELECT 1 FROM song_track m WHERE m.track_id = t.id), t.id
+     LIMIT 1"
+);
+
+const COUNTS: &str = concat!(
+    "SELECT COUNT(*), COUNT(*) FILTER (WHERE s.state = 'measured'),
+         COUNT(*) FILTER (WHERE s.state = 'unreadable'),
+         COUNT(*) FILTER (WHERE s.state = 'waiting' AND ",
+    needed_secs!(),
+    " > ?3) ",
+    tracks_with_sound!()
+);
+
+/// `WHERE`: the track may be gone by now.
+const STORE: &str =
+    "INSERT INTO track_sound (track_id, analysis, analysis_version, file, version, state,
+         failures, reason, stopped_after, tried_at)
+     SELECT id, ?2, iif(?2 IS NULL, NULL, ?4), ?3, ?4, ?5, ?6, ?7, ?8, ?9
+     FROM track WHERE id = ?1
+     ON CONFLICT (track_id) DO UPDATE SET
+         analysis = coalesce(excluded.analysis, analysis),
+         analysis_version = coalesce(excluded.analysis_version, analysis_version),
+         file = excluded.file, version = excluded.version, state = excluded.state,
+         failures = excluded.failures, reason = excluded.reason,
+         stopped_after = iif(file IS excluded.file AND version = excluded.version,
+             nullif(max(coalesce(stopped_after, 0), coalesce(excluded.stopped_after, 0)), 0),
+             excluded.stopped_after),
+         tried_at = excluded.tried_at";
+
+/// A track to measure.
+#[derive(Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct TrackToMeasure {
+    id: i64,
+    /// The server's ID.
+    pub remote_id: String,
+    /// What the server says.
+    pub duration_ms: Option<u32>,
+    file: Option<String>,
+    failures: u32,
+}
+
+/// Says nothing about what a household owns.
+impl std::fmt::Debug for TrackToMeasure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TrackToMeasure(..)")
+    }
+}
+
+/// What came of measuring a track. A reason is a code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sound<'a> {
+    /// The result as JSON.
+    Measured(&'a str),
+    /// The same file gives the same answer.
+    Unreadable(&'a str),
+    /// It may work another time, a few times.
+    Failed(&'a str),
+    /// Not the track's fault: another time, however often.
+    PassedOver(&'a str),
+    /// The window closed after it had been measured for so long.
+    Stopped(TimeDelta),
+}
+
+/// The time there is for the next track.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Turn {
+    /// The version of the analyser.
+    pub version: u32,
+    /// Since when the window is open: no track is tried twice in one.
+    pub since: DateTime<Utc>,
+    /// Until it closes.
+    pub left: TimeDelta,
+}
+
+/// How far the tracks of a service are measured.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SoundCounts {
+    pub total: u64,
+    /// By this version of the analyser, as the file is now.
+    pub measured: u64,
+    /// Left alone until the file changes.
+    pub unreadable: u64,
+    /// The window is too short for them.
+    pub too_long: u64,
+}
+
+impl SoundCounts {
+    #[must_use]
+    pub const fn waiting(&self) -> u64 {
+        self.total - self.measured - self.unreadable - self.too_long
+    }
+}
+
+impl std::ops::AddAssign for SoundCounts {
+    fn add_assign(&mut self, other: Self) {
+        self.total += other.total;
+        self.measured += other.measured;
+        self.unreadable += other.unreadable;
+        self.too_long += other.too_long;
+    }
+}
+
+impl Database {
+    /// The track of a service whose turn it is; `None` if there is none left
+    /// for this window.
+    pub async fn next_track_to_measure(
+        &self,
+        service_id: i64,
+        turn: Turn,
+    ) -> Result<Option<TrackToMeasure>, DbError> {
+        Ok(sqlx::query_as(NEXT)
+            .bind(service_id)
+            .bind(turn.version)
+            .bind(ts(turn.since))
+            .bind(turn.left.num_seconds())
+            .bind(LONG_MS)
+            .fetch_optional(&self.pool)
+            .await?)
+    }
+
+    /// Store what came of measuring `track`. False, and nothing stored, if it
+    /// was deleted meanwhile.
+    pub async fn store_sound(
+        &self,
+        track: &TrackToMeasure,
+        version: u32,
+        sound: Sound<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        let (analysis, reason, stopped_after) = match sound {
+            Sound::Measured(analysis) => (Some(analysis), None, None),
+            Sound::Unreadable(reason) | Sound::Failed(reason) | Sound::PassedOver(reason) => {
+                (None, Some(reason), None)
+            }
+            Sound::Stopped(after) => (None, Some("window"), Some(after.num_seconds())),
+        };
+        let failures = match sound {
+            Sound::Failed(_) => track.failures + 1,
+            _ => track.failures,
+        };
+        let state = match sound {
+            Sound::Measured(_) => "measured",
+            Sound::Unreadable(_) => "unreadable",
+            Sound::Failed(_) if failures >= MAX_FAILURES => "unreadable",
+            Sound::Failed(_) | Sound::PassedOver(_) | Sound::Stopped(_) => "waiting",
+        };
+        let stored = sqlx::query(STORE)
+            .bind(track.id)
+            .bind(analysis)
+            .bind(&track.file)
+            .bind(version)
+            .bind(state)
+            .bind(failures)
+            .bind(reason)
+            .bind(stopped_after)
+            .bind(ts(now))
+            .execute(&self.pool)
+            .await?;
+        Ok(stored.rows_affected() == 1)
+    }
+
+    /// The server's IDs and the lengths of three tracks that were measured,
+    /// other than `track`: if all is in order, they can be measured again.
+    /// Those that take the least time, but not less than a minute of sound.
+    pub async fn proven_tracks(
+        &self,
+        service_id: i64,
+        track: &TrackToMeasure,
+    ) -> Result<Vec<(String, Option<u32>)>, DbError> {
+        Ok(sqlx::query_as(
+            "SELECT t.remote_id, t.duration_ms FROM track_sound s JOIN track t ON t.id = s.track_id
+             WHERE t.service_instance_id = ? AND t.id <> ? AND s.state = 'measured'
+                 AND t.gone_since IS NULL AND t.missing_runs = 0
+             ORDER BY coalesce(t.duration_ms, 0) < 60000, t.duration_ms, t.id LIMIT 3",
+        )
+        .bind(service_id)
+        .bind(track.id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// How far the tracks of a service are with analyser `version`, in
+    /// windows of this `length`.
+    pub async fn sound_counts(
+        &self,
+        service_id: i64,
+        version: u32,
+        length: TimeDelta,
+    ) -> Result<SoundCounts, DbError> {
+        let (total, measured, unreadable, too_long): (u32, u32, u32, u32) = sqlx::query_as(COUNTS)
+            .bind(service_id)
+            .bind(version)
+            .bind(length.num_seconds())
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(SoundCounts {
+            total: total.into(),
+            measured: measured.into(),
+            unreadable: unreadable.into(),
+            too_long: too_long.into(),
+        })
+    }
+
+    /// Whether the tracks of a service were last listed by a release that did
+    /// not ask for their files' marks yet.
+    pub async fn tracks_lack_files(&self, service_id: i64) -> Result<bool, DbError> {
+        let (found,): (bool,) = sqlx::query_as(
+            "SELECT COUNT(*) > 0 AND COUNT(file) = 0 FROM track WHERE service_instance_id = ?
+                 AND gone_since IS NULL AND missing_runs = 0",
+        )
+        .bind(service_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(found)
+    }
+}
+
+#[cfg(test)]
+#[path = "track_sound_tests.rs"]
+mod tests;

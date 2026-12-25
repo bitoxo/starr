@@ -81,7 +81,8 @@ macro_rules! track_columns {
     () => {
         "id, remote_id, library_id, path, artist, title, album, track_number, duration_ms,
          recording_mbid, release_mbid, release_group_mbid, artist_names, disc_number,
-         album_artist, year, genres, compilation, missing_runs, missing_since, gone_since"
+         album_artist, year, genres, compilation, file, missing_runs, missing_since,
+         gone_since"
     };
 }
 
@@ -105,6 +106,7 @@ struct TrackRow {
     year: Option<u32>,
     genres: Option<String>,
     compilation: bool,
+    file: Option<String>,
     missing_runs: u32,
     missing_since: Option<String>,
     gone_since: Option<String>,
@@ -145,6 +147,7 @@ impl TryFrom<TrackRow> for StoredTrack {
                 year: row.year,
                 genres: list(row.genres.as_deref())?,
                 compilation: row.compilation,
+                file: row.file,
             },
             absence: Absence {
                 missing_runs: row.missing_runs,
@@ -188,17 +191,18 @@ const STORE_MATCH: &str = "INSERT INTO song_track (service_instance_id, song_id,
 
 const INSERT_TRACK: &str = "INSERT INTO track (service_instance_id, remote_id, library_id, path,
          artist, title, album, track_number, duration_ms, recording_mbid, release_mbid,
-         release_group_mbid, artist_names, disc_number, album_artist, year, genres, compilation)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+         release_group_mbid, artist_names, disc_number, album_artist, year, genres, compilation,
+         file)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
 /// The same parameters as [`INSERT_TRACK`], then the row's id.
 const UPDATE_TRACK: &str = "UPDATE track SET
          remote_id = ?2, library_id = ?3, path = ?4, artist = ?5, title = ?6, album = ?7,
          track_number = ?8, duration_ms = ?9, recording_mbid = ?10, release_mbid = ?11,
          release_group_mbid = ?12, artist_names = ?13, disc_number = ?14, album_artist = ?15,
-         year = ?16, genres = ?17, compilation = ?18,
+         year = ?16, genres = ?17, compilation = ?18, file = ?19,
          missing_runs = 0, missing_since = NULL, gone_since = NULL
-     WHERE service_instance_id = ?1 AND id = ?19";
+     WHERE service_instance_id = ?1 AND id = ?20";
 
 /// Plays per way of recognising, 0 for none.
 const MATCH_TOTALS: &str = "SELECT coalesce(method, 0), COUNT(*), coalesce(SUM(plays), 0) FROM (
@@ -397,7 +401,8 @@ impl Database {
                 .bind(&track.album_artist)
                 .bind(track.year)
                 .bind(genres)
-                .bind(track.compilation);
+                .bind(track.compilation)
+                .bind(&track.file);
             match id {
                 Some(id) => query.bind(id),
                 None => query,

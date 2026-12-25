@@ -1,0 +1,328 @@
+use starr_core::tracks::Track;
+
+use super::*;
+use crate::plays::tests::{MIA_TOKEN, play, song, world};
+use crate::test_support::t0;
+use crate::tracks::TrackWrite;
+use crate::tracks::tests::service;
+
+const V1: u32 = 1;
+const RESULT: &str = r#"{"duration_secs":1.0}"#;
+const NIGHT: TimeDelta = TimeDelta::hours(5);
+
+/// The first night's window, just opened.
+fn turn() -> Turn {
+    Turn {
+        version: V1,
+        since: t0(),
+        left: NIGHT,
+    }
+}
+
+/// The night after.
+fn next_night() -> Turn {
+    Turn {
+        since: t0() + TimeDelta::days(1),
+        ..turn()
+    }
+}
+
+fn track(remote_id: &str, minutes: u32) -> Track {
+    Track {
+        remote_id: remote_id.into(),
+        library_id: "1".into(),
+        path: format!("{remote_id}.flac"),
+        song: starr_core::plays::Song {
+            duration_ms: Some(minutes * 60_000),
+            ..song(remote_id)
+        },
+        disc_number: None,
+        album_artist: None,
+        year: None,
+        genres: Vec::new(),
+        compilation: false,
+        file: Some("1 2026".into()),
+    }
+}
+
+struct Tracks {
+    db: Database,
+    service: i64,
+}
+
+/// Tracks of these lengths in minutes, named "0", "1", …
+async fn tracks(minutes: &[u32]) -> Tracks {
+    let (db, ..) = world().await;
+    let service = service(&db, "nd").await;
+    let this = Tracks { db, service };
+    for (i, minutes) in minutes.iter().enumerate() {
+        this.write(None, &track(&i.to_string(), *minutes)).await;
+    }
+    this
+}
+
+impl Tracks {
+    async fn write(&self, id: Option<i64>, track: &Track) {
+        let write = [TrackWrite { id, track }];
+        assert!(self.db.store_tracks(self.service, &write).await.unwrap());
+    }
+
+    async fn row(&self, remote_id: &str) -> i64 {
+        let ids = self.db.track_ids(self.service).await.unwrap();
+        ids.iter().find(|(_, id)| id == remote_id).unwrap().0
+    }
+
+    async fn next(&self, turn: Turn) -> Option<TrackToMeasure> {
+        let next = self.db.next_track_to_measure(self.service, turn).await;
+        next.unwrap()
+    }
+
+    async fn store(&self, turn: Turn, sound: Sound<'_>) -> String {
+        let track = self.next(turn).await.unwrap();
+        let stored = self.db.store_sound(&track, turn.version, sound, turn.since);
+        assert!(stored.await.unwrap());
+        track.remote_id
+    }
+
+    async fn counts(&self) -> (u64, u64, u64, u64) {
+        self.counts_with(V1, NIGHT).await
+    }
+
+    async fn counts_with(&self, version: u32, length: TimeDelta) -> (u64, u64, u64, u64) {
+        let counts = self.db.sound_counts(self.service, version, length);
+        let counts = counts.await.unwrap();
+        let waiting = counts.waiting();
+        (counts.measured, waiting, counts.unreadable, counts.too_long)
+    }
+
+    /// Of the row with a result: the result and its version.
+    async fn results(&self) -> Vec<(String, u32)> {
+        sqlx::query_as("SELECT analysis, analysis_version FROM track_sound WHERE analysis NOTNULL")
+            .fetch_all(self.db.pool())
+            .await
+            .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn played_tracks_come_first_and_long_ones_last_the_longest_at_the_very_end() {
+    let this = tracks(&[480, 4, 90, 5, 6]).await;
+    let play = play(0, song("4"));
+    this.db.record_plays(&MIA_TOKEN, &[play]).await.unwrap();
+    let played = this.row("4").await;
+    let find = |_: &_| {
+        Some(starr_core::matching::Match {
+            track: played,
+            method: starr_core::matching::Method::Names,
+        })
+    };
+    let all = crate::tracks::Songs::All;
+    let matched = this.db.match_songs(this.service, all, 0, 9, find);
+    matched.await.unwrap();
+    let mut order = Vec::new();
+    while this.next(turn()).await.is_some() {
+        order.push(this.store(turn(), Sound::Measured(RESULT)).await);
+    }
+    assert_eq!(order, ["4", "1", "3", "2", "0"]);
+    assert_eq!(this.counts().await, (5, 0, 0, 0));
+}
+
+#[tokio::test]
+async fn a_track_is_measured_again_once_its_file_changed_but_not_under_a_new_id() {
+    let this = tracks(&[4]).await;
+    this.store(turn(), Sound::Measured(RESULT)).await;
+    let row = this.row("0").await;
+
+    let mut renamed = track("0", 4);
+    renamed.remote_id = "new".into();
+    this.write(Some(row), &renamed).await;
+    assert_eq!(this.next(next_night()).await, None);
+
+    renamed.file = Some("2 2026".into());
+    this.write(Some(row), &renamed).await;
+    assert_eq!(this.counts().await, (0, 1, 0, 0));
+    assert_eq!(this.results().await, [(RESULT.into(), V1)], "still in use");
+    let again = this.store(turn(), Sound::Measured("{}")).await;
+    assert_eq!(again, "new");
+    assert_eq!(this.results().await, [("{}".into(), V1)]);
+}
+
+#[tokio::test]
+async fn another_version_measures_again_and_keeps_the_old_result_until_then() {
+    let this = tracks(&[4]).await;
+    this.store(turn(), Sound::Measured(RESULT)).await;
+    let v2 = Turn {
+        version: 2,
+        ..turn()
+    };
+    assert_eq!(this.counts_with(2, NIGHT).await, (0, 1, 0, 0));
+    this.store(v2, Sound::Failed("stopped")).await;
+    assert_eq!(this.results().await, [(RESULT.into(), V1)]);
+    let v2 = Turn {
+        version: 2,
+        ..next_night()
+    };
+    this.store(v2, Sound::Measured("{}")).await;
+    assert_eq!(this.results().await, [("{}".into(), 2)]);
+}
+
+#[tokio::test]
+async fn three_failures_of_its_own_put_a_track_aside_until_its_file_changes() {
+    let this = tracks(&[4]).await;
+    for night in 0..3 {
+        assert_eq!(this.counts().await, (0, 1, 0, 0), "{night}");
+        let turn = Turn {
+            since: t0() + TimeDelta::days(night),
+            ..turn()
+        };
+        this.store(turn, Sound::Failed("too_slow")).await;
+        assert_eq!(this.next(turn).await, None, "once a night");
+        // What is not its fault does not count.
+        let later = Turn {
+            since: turn.since + TimeDelta::hours(12),
+            ..turn
+        };
+        if night < 2 {
+            this.store(later, Sound::PassedOver("server")).await;
+        }
+    }
+    let later = Turn {
+        since: t0() + TimeDelta::days(9),
+        ..turn()
+    };
+    assert_eq!(this.next(later).await, None);
+    assert_eq!(this.counts().await, (0, 0, 1, 0));
+
+    let mut repaired = track("0", 4);
+    repaired.file = Some("1 2027".into());
+    this.write(Some(this.row("0").await), &repaired).await;
+    this.store(turn(), Sound::Failed("too_slow")).await;
+    assert_eq!(this.counts().await, (0, 1, 0, 0), "counted anew");
+}
+
+#[tokio::test]
+async fn an_unreadable_track_is_left_alone_at_once_and_new_ones_come_before_failed_ones() {
+    let this = tracks(&[4, 4, 4]).await;
+    this.store(turn(), Sound::Unreadable("refused")).await;
+    this.store(turn(), Sound::Failed("stopped")).await;
+    assert_eq!(this.counts().await, (0, 2, 1, 0));
+    assert_eq!(this.next(next_night()).await.unwrap().remote_id, "2");
+}
+
+#[tokio::test]
+async fn a_stopped_track_goes_first_the_next_night_but_only_with_more_time() {
+    let this = tracks(&[4, 480]).await;
+    this.store(turn(), Sound::Measured(RESULT)).await;
+    // It had four of the five hours.
+    this.store(turn(), Sound::Stopped(TimeDelta::hours(4)))
+        .await;
+    assert_eq!(this.next(turn()).await, None, "not in the same window");
+    this.write(None, &track("2", 4)).await;
+    assert_eq!(this.next(next_night()).await.unwrap().remote_id, "1");
+    let late = Turn {
+        left: NIGHT - TimeDelta::seconds(1),
+        ..next_night()
+    };
+    assert_eq!(this.next(late).await.unwrap().remote_id, "2");
+
+    // The whole window was not enough: never again in one of this length.
+    this.store(next_night(), Sound::Stopped(NIGHT)).await;
+    let third = Turn {
+        since: t0() + TimeDelta::days(2),
+        ..turn()
+    };
+    assert_eq!(this.next(third).await.unwrap().remote_id, "2");
+    assert_eq!(this.counts().await, (1, 1, 0, 1));
+    let longer = TimeDelta::hours(8);
+    assert_eq!(this.counts_with(V1, longer).await, (1, 2, 0, 0));
+    let third = Turn {
+        left: longer,
+        ..third
+    };
+    assert_eq!(this.next(third).await.unwrap().remote_id, "1");
+
+    // That it needs so long is still known after a failure for another reason.
+    this.store(third, Sound::PassedOver("fetch")).await;
+    assert_eq!(this.counts().await, (1, 1, 0, 1));
+    // But then it is not the first any more.
+    let fourth = Turn {
+        since: t0() + TimeDelta::days(3),
+        ..third
+    };
+    assert_eq!(this.next(fourth).await.unwrap().remote_id, "2");
+}
+
+#[tokio::test]
+async fn only_tracks_that_are_there_and_whose_file_is_known_are_measured() {
+    let this = tracks(&[4]).await;
+    let row = this.row("0").await;
+    let mut unknown = track("0", 4);
+    unknown.file = None;
+    this.write(Some(row), &unknown).await;
+    assert_eq!(this.next(turn()).await, None);
+    assert_eq!(this.counts().await, (0, 1, 0, 0));
+    assert!(this.db.tracks_lack_files(this.service).await.unwrap());
+
+    this.write(Some(row), &track("0", 4)).await;
+    assert!(!this.db.tracks_lack_files(this.service).await.unwrap());
+    let next = this.next(turn()).await.unwrap();
+    let missing = crate::tracks::Absence {
+        missing_runs: 1,
+        missing_since: Some(t0()),
+        gone_since: None,
+    };
+    let missing = [(row, missing)];
+    let absences = this.db.store_track_absences(this.service, &missing);
+    absences.await.unwrap();
+    assert_eq!(this.next(turn()).await, None);
+    assert_eq!(this.counts().await, (0, 0, 0, 0));
+
+    // Deleted while it was measured: no error, and nothing is left.
+    this.db.delete_service(this.service, t0()).await.unwrap();
+    let stored = this.db.store_sound(&next, V1, Sound::Measured("{}"), t0());
+    assert!(!stored.await.unwrap());
+}
+
+#[tokio::test]
+async fn a_result_goes_with_its_track() {
+    let this = tracks(&[4, 4]).await;
+    this.store(turn(), Sound::Measured(RESULT)).await;
+    let other = this.next(turn()).await.unwrap();
+    let last = this.db.proven_tracks(this.service, &other).await;
+    assert_eq!(last.unwrap(), [("0".to_owned(), Some(4 * 60_000))]);
+    this.db.delete_service(this.service, t0()).await.unwrap();
+    assert_eq!(this.results().await, []);
+}
+
+/// `cargo test --release -p starr-db next_track_speed -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "a measurement"]
+async fn next_track_speed() {
+    let this = tracks(&[]).await;
+    let all: Vec<Track> = (0..100_000).map(|i| track(&i.to_string(), 4)).collect();
+    let writes: Vec<_> = all
+        .iter()
+        .map(|track| TrackWrite { id: None, track })
+        .collect();
+    this.db.store_tracks(this.service, &writes).await.unwrap();
+    let started = std::time::Instant::now();
+    this.next(turn()).await;
+    println!("next of 100,000: {:?}", started.elapsed());
+    let started = std::time::Instant::now();
+    this.counts().await;
+    println!("counts of 100,000: {:?}", started.elapsed());
+}
+
+/// Also where there are long ones only.
+#[tokio::test]
+async fn the_shortest_that_worked_tell_whether_all_is_in_order() {
+    let this = tracks(&[90, 0, 5, 3, 60]).await;
+    for _ in 0..4 {
+        this.store(turn(), Sound::Measured(RESULT)).await;
+    }
+    let left = this.next(turn()).await.unwrap();
+    assert_eq!(left.remote_id, "0");
+    let proven = this.db.proven_tracks(this.service, &left).await.unwrap();
+    let ids: Vec<&str> = proven.iter().map(|(id, _)| &**id).collect();
+    assert_eq!(ids, ["3", "2", "4"]);
+}

@@ -596,6 +596,29 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/audio-analysis': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Whether Starr measures how the tracks sound, when, and how far it is. */
+    get: operations['get_audio_analysis']
+    /**
+     * Turn the sound analysis on or off, or change its part of the day. While it
+     *     is on, Starr reads every track from the music server once and keeps
+     *     figures about it. Turning it off stops it within seconds and keeps what was
+     *     measured.
+     */
+    put: operations['set_audio_analysis']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/auth/elevate': {
     parameters: {
       query?: never
@@ -4057,6 +4080,68 @@ export interface components {
       /** @description Where the credit links to: the licence, else the source. */
       url: string
     }
+    AudioAnalysis: {
+      /**
+       * Format: date-time
+       * @description When that ends.
+       */
+      closesAt?: string | null
+      /**
+       * @description On the next day unless later than `start`.
+       * @example 06:00
+       */
+      end: string
+      on: boolean
+      /**
+       * Format: date-time
+       * @description When the part of the day begins (or began, while it lasts) in which it
+       *     goes on; `null` while it is off.
+       */
+      opensAt?: string | null
+      problem?: components['schemas']['AudioAnalysisProblem'] | null
+      /**
+       * @description Time of the day, `HH:MM`.
+       * @example 01:00
+       */
+      start: string
+      state: components['schemas']['AudioAnalysisState']
+      /**
+       * @description IANA name of the time zone `start` and `end` are meant in; `null`
+       *     until it was turned on once.
+       */
+      timeZone?: string | null
+      tracks: components['schemas']['AudioAnalysisTracks']
+    }
+    /**
+     * @description Why the last run ended early.
+     * @enum {string}
+     */
+    AudioAnalysisProblem: 'server' | 'login' | 'disk' | 'analysis'
+    /**
+     * @description What the analysis is doing.
+     * @enum {string}
+     */
+    AudioAnalysisState: 'off' | 'noServer' | 'noTracks' | 'running' | 'waiting' | 'stuck' | 'done'
+    /** @description How many tracks; `total` is the sum of the others. */
+    AudioAnalysisTracks: {
+      /** Format: int64 */
+      measured: number
+      /**
+       * Format: int64
+       * @description The part of the day is too short to measure them.
+       */
+      tooLong: number
+      /** Format: int64 */
+      total: number
+      /**
+       * Format: int64
+       * @description Left alone until their file changes: it cannot be read, or measuring
+       *     it failed three times.
+       */
+      unreadable: number
+      /** Format: int64 */
+      waiting: number
+    }
     /**
      * @description What a member sees for a title or season before requesting.
      * @enum {string}
@@ -7461,6 +7546,24 @@ export interface components {
       lastSeenAt: string
       userAgent?: string | null
     }
+    SetAudioAnalysis: {
+      /**
+       * @description On the next day unless later than `start`; never the same.
+       * @example 06:00
+       */
+      end: string
+      on: boolean
+      /**
+       * @description Time of the day, `HH:MM`.
+       * @example 01:00
+       */
+      start: string
+      /**
+       * @description IANA name of the time zone they are meant in.
+       * @example Europe/Vienna
+       */
+      timeZone: string
+    }
     /** @description The category's default request quota. */
     SetCategoryQuota: {
       quota: components['schemas']['Quota'] | null
@@ -9904,6 +10007,118 @@ export interface operations {
       }
       /** @description `catalog.unavailable`: the similar artists cannot be read right now */
       503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_audio_analysis: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AudioAnalysis']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  set_audio_analysis: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetAudioAnalysis']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AudioAnalysis']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `audio_analysis.unavailable`: it cannot be turned on without a music server that hands out its files */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `validation.time_of_day` (not `HH:MM`, or start and end are the same), `validation.time_zone`, unknown fields */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
         headers: {
           [name: string]: unknown
         }

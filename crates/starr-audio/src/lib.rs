@@ -28,6 +28,10 @@ pub use tonal::{Key, KeyMode, Tempo};
 use decode::Decoder;
 use resample::Resampler;
 
+/// Raise it whenever [`analyse`] gives other values for the same file:
+/// results of another version are measured again.
+pub const VERSION: u32 = 1;
+
 /// Length of the pieces a track is measured in.
 pub const PIECE_SECS: u32 = 45;
 /// The shortest piece worth measuring. A track below it has a loudness, but

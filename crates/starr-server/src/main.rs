@@ -14,6 +14,8 @@ use starr_secrets::{CatalogTokenKey, TotpKey};
 use starr_server::config::{self, AdminCommand, Command, Config, Mode};
 use starr_server::recovery::{RecoverRequest, recover_admin};
 use starr_server::{AppState, HttpSettings, ImageProxy};
+#[cfg(unix)]
+use starr_worker::audio::AudioAnalyser;
 use starr_worker::catalog::{CatalogAccess, FULL_SHARE, WEB_SHARE, WORKER_SHARE};
 use starr_worker::image_cache::ImageCache;
 use starr_worker::play_uploads::PlayUploads;
@@ -157,16 +159,27 @@ async fn serve() -> anyhow::Result<()> {
 }
 
 /// The job handlers of a process with a worker: notification links and
-/// both image caches' limits from the configuration.
+/// both image caches' limits from the configuration, and this very binary to
+/// measure tracks with.
 fn worker_jobs(config: &Config, credentials: CredentialKey) -> SystemJobs {
-    SystemJobs::new(credentials)
+    let jobs = SystemJobs::new(credentials)
         .with_public_url(config.public_url.clone())
         .with_image_cache(
             ImageCache::new(config.image_cache_dir()),
             config.image_cache_bytes(),
         )
         .with_adult_image_limit(config.adult_image_cache_bytes())
-        .with_play_uploads(PlayUploads::new(config.play_uploads_dir()))
+        .with_play_uploads(PlayUploads::new(config.play_uploads_dir()));
+    #[cfg(unix)]
+    let jobs = match std::env::current_exe() {
+        Ok(binary) => jobs.with_audio_analyser(AudioAnalyser::new(binary, &config.data_dir)),
+        // Everything else works without it.
+        Err(err) => {
+            tracing::warn!(error = %err, "no sound analysis: cannot find Starr's own binary");
+            jobs
+        }
+    };
+    jobs
 }
 
 async fn open_database(config: &Config) -> anyhow::Result<Database> {
