@@ -21,6 +21,7 @@
 #    the member's mixes turned on, one of them built and its playlist noted,
 #    then shortened because of an artist they want in none,
 #    an artist of their plays matched and the search for more under way,
+#    another edition of it kept, still to be written,
 #    a request to Spotify with its reminder (a notification kind and an email
 #    choice releases before 0.13.0 do not know),
 #    adult scene requests (one waiting, one approved with its
@@ -519,6 +520,14 @@ cur.execute(
 cur.execute(
     "INSERT INTO artist_match_request (member_id, requested_at, run_after) VALUES (?, ?, ?)",
     (member_id, at, at),
+)
+# An edition they keep, still to be written.
+cur.execute(
+    "INSERT INTO kept_mix (member_id, family, service_instance_id, owner_id, built_at, name,"
+    " language, seed, about, tracks, check_after)"
+    " VALUES (?, 'on_repeat', ?, 'account-a', ?, 'On repeat (January 1, 2026)', 'en', 1, '{}',"
+    " '[1]', ?)",
+    (member_id, navidrome, at, at),
 )
 # The member waits for Spotify and was reminded: a notification kind and an
 # email choice releases before 0.13.0 do not know, beside ones every release

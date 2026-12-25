@@ -203,6 +203,7 @@ fn my_plays_routes() -> OpenApiRouter<AppState> {
             my_mixes::turn_mixes_off
         ))
         .routes(routes!(my_mixes::set_mix))
+        .routes(routes!(my_mixes::keep_mix_edition))
         .routes(routes!(
             my_mix_statements::list_mix_statements,
             my_mix_statements::state_about_artist

@@ -1078,3 +1078,156 @@ async fn statements_are_the_members_alone() {
     assert_eq!(w.send(&w.mia, delete(MIXES)).await.status, StatusCode::OK);
     assert_eq!(w.said(&w.mia).await.len(), 1);
 }
+
+impl World {
+    /// Keep the edition of "On repeat" built then.
+    async fn keep(&self, who: &Member, built_at: &str) -> TestResponse {
+        let body = json!({ "builtAt": built_at });
+        self.send(who, post(&format!("{MIXES}/onRepeat/keep"), body))
+            .await
+    }
+
+    /// The tracks of all kept editions, as they wait to be written.
+    async fn kept_tracks(&self) -> Vec<String> {
+        let rows: Vec<(String,)> = sqlx::query_as("SELECT tracks FROM kept_mix ORDER BY id")
+            .fetch_all(self.app.state.db.pool())
+            .await
+            .unwrap();
+        rows.into_iter().map(|(tracks,)| tracks).collect()
+    }
+}
+
+const NOON: &str = "2026-11-01T12:00:00Z";
+
+#[tokio::test]
+async fn an_edition_is_kept_once_and_the_page_says_how_it_stands() {
+    let w = world().await;
+    w.with_tracks().await;
+    w.turn_on(VIENNA).await;
+    w.store("on_repeat", BY_SEVERAL).await;
+    assert_eq!(mix(&w.mixes(&w.mia).await, "onRepeat")["kept"], Value::Null);
+
+    let name = "On repeat (November 1, 2026)";
+    for _ in 0..2 {
+        let res = w.keep(&w.mia, NOON).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert_eq!(
+            mix(&res.body, "onRepeat")["kept"],
+            json!({ "state": "waiting", "name": name, "delayed": false })
+        );
+    }
+    assert_eq!(w.kept_tracks().await, ["[1,2,3]"]);
+    assert_eq!(w.queued("playlists.write").await, 1);
+    // It is no mix: there are as many as before.
+    let seen = w.mixes(&w.mia).await;
+    assert_eq!(seen["mixes"].as_array().unwrap().len(), 10);
+
+    for (state, trouble, expected, delayed) in [
+        ("waiting", Some("paused"), "waiting", true),
+        ("kept", None, "kept", false),
+        ("failed", Some("nothing_to_write"), "noTracks", false),
+        ("failed", Some("rejected"), "refused", false),
+    ] {
+        sqlx::query("UPDATE kept_mix SET state = ?, trouble = ?")
+            .bind(state)
+            .bind(trouble)
+            .execute(w.app.state.db.pool())
+            .await
+            .unwrap();
+        let seen = w.mixes(&w.mia).await;
+        assert_eq!(
+            mix(&seen, "onRepeat")["kept"],
+            json!({ "state": expected, "name": name, "delayed": delayed })
+        );
+    }
+    // Nothing of it is in the log.
+    assert_eq!(w.audited().await, ["mixes.on"]);
+}
+
+#[tokio::test]
+async fn what_is_kept_is_the_edition_seen_without_unwanted_artists() {
+    let w = world().await;
+    w.with_tracks().await;
+    w.turn_on(VIENNA).await;
+    w.store("on_repeat", BY_SEVERAL).await;
+    // Said, and the mix not shortened yet.
+    let said = w.say(json!({ "kind": "notThisArtist", "track": 2 })).await;
+    assert_eq!(said.status, StatusCode::CREATED);
+    let phase = json!({ "kind": "phase", "track": 1, "artist":
+        w.send(&w.mia, tracks_of("onRepeat")).await.body["tracks"][0]["artists"][0]["id"] });
+    assert_eq!(w.say(phase).await.status, StatusCode::CREATED);
+    // Renewed since the page was opened.
+    let later = t0() + chrono::TimeDelta::days(1);
+    let account = MixAccount {
+        service_id: w.service,
+        owner_id: "r-mia".into(),
+    };
+    let db = &w.app.state.db;
+    let renewed = db.store_mix(w.mia.id, "on_repeat", &account, EVENING, later);
+    assert!(renewed.await.unwrap());
+
+    let res = w.keep(&w.mia, NOON).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(w.kept_tracks().await, ["[3]"]);
+    // The one shown now is another one.
+    assert_eq!(mix(&res.body, "onRepeat")["kept"], Value::Null);
+}
+
+#[tokio::test]
+async fn asked_again_it_goes_by_what_the_member_said_since() {
+    let w = world().await;
+    w.with_tracks().await;
+    w.turn_on(VIENNA).await;
+    w.store("on_repeat", BY_SEVERAL).await;
+    w.keep(&w.mia, NOON).await;
+    sqlx::query("UPDATE kept_mix SET state = 'failed', trouble = 'rejected'")
+        .execute(w.app.state.db.pool())
+        .await
+        .unwrap();
+    w.say(json!({ "kind": "notThisArtist", "track": 2 })).await;
+    let res = w.keep(&w.mia, NOON).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(w.kept_tracks().await, ["[3]"]);
+}
+
+#[tokio::test]
+async fn only_the_members_own_editions_can_be_kept() {
+    let w = world().await;
+    w.with_tracks().await;
+    w.turn_on(VIENNA).await;
+    w.store("on_repeat", BY_SEVERAL).await;
+    let path = format!("{MIXES}/onRepeat/keep");
+    let req = || post(&path, json!({ "builtAt": NOON }));
+    let res = req().cookie(&w.admin).send(&w.app).await;
+    assert_eq!(
+        (res.status, res.code()),
+        (StatusCode::FORBIDDEN, "auth.forbidden")
+    );
+    assert_eq!(req().send(&w.app).await.status, StatusCode::UNAUTHORIZED);
+
+    // Noah has no account, and with one there is still nothing of Mia's.
+    let unavailable = (StatusCode::CONFLICT, "mixes.unavailable");
+    let res = w.keep(&w.noah, NOON).await;
+    assert_eq!((res.status, res.code()), unavailable);
+    let db = &w.app.state.db;
+    let decide =
+        |member, change| db.decide_service_account(member, w.service, change, "root", t0());
+    decide(w.mia.id, DecisionChange::NoAccount).await.unwrap();
+    let res = w.keep(&w.mia, NOON).await;
+    assert_eq!((res.status, res.code()), unavailable);
+    let link = DecisionChange::Link { remote_id: "r-mia" };
+    decide(w.noah.id, link).await.unwrap();
+    let gone = (StatusCode::NOT_FOUND, "mixes.edition_not_found");
+    let res = w.keep(&w.noah, NOON).await;
+    assert_eq!((res.status, res.code()), gone);
+
+    // Nor one that never was, or without any track.
+    decide(w.noah.id, DecisionChange::NoAccount).await.unwrap();
+    decide(w.mia.id, link).await.unwrap();
+    let res = w.keep(&w.mia, "2026-11-01T11:00:00Z").await;
+    assert_eq!((res.status, res.code()), gone);
+    w.store("on_repeat", EVENING).await;
+    let res = w.keep(&w.mia, NOON).await;
+    assert_eq!((res.status, res.code()), gone);
+    assert_eq!(w.kept_tracks().await, [""; 0]);
+}

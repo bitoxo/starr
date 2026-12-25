@@ -26,7 +26,12 @@
 //! cannot be seen in what the server says of a playlist; it stays until the
 //! picture changes.
 //!
+//! Editions a member keeps are playlists of their own ([`kept`]): made here
+//! too, and never touched again.
+//!
 //! Logs and reports count playlists and name none.
+
+mod kept;
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap};
@@ -41,6 +46,7 @@ use starr_core::language::Language;
 use starr_core::members::Category;
 use starr_core::playlists::{CoverOutcome, Playlist, PlaylistRef, PlaylistText, Playlists};
 use starr_db::jobs::NewJob;
+use starr_db::kept_mixes::KeptMix;
 use starr_db::mixes::{
     AccountOwner, Content, MixTarget, PlaylistTrack, StoredEdition, TargetCover, TargetState,
 };
@@ -77,7 +83,7 @@ const CODE_ACCOUNT_UNCLEAR: &str = starr_db::mixes::ACCOUNT_UNCLEAR;
 /// The playlist differs, and only a new list of the tracks can tell why.
 const CODE_UNCLEAR: &str = "unclear";
 /// The stored mix cannot be read, or the server has none of its tracks.
-const CODE_NOTHING_TO_WRITE: &str = "nothing_to_write";
+pub const CODE_NOTHING_TO_WRITE: &str = "nothing_to_write";
 
 /// Whether a target's trouble is that the music server cannot be written to,
 /// not that Starr still has something to find out.
@@ -177,6 +183,74 @@ struct Outcome {
     down: Option<(&'static str, String)>,
 }
 
+/// A playlist that is due.
+enum Due {
+    Mix(Box<MixTarget>),
+    Kept(Box<KeptMix>),
+}
+
+impl Due {
+    /// What the member waits for comes first.
+    async fn next(
+        db: &Database,
+        except: &[i64],
+        now: DateTime<Utc>,
+    ) -> Result<Option<Self>, DbError> {
+        if let Some(kept) = db.claim_kept_mix(except, now).await? {
+            return Ok(Some(Self::Kept(Box::new(kept))));
+        }
+        let target = db.claim_mix_target(except, now).await?;
+        Ok(target.map(|target| Self::Mix(Box::new(target))))
+    }
+
+    const fn service_id(&self) -> i64 {
+        match self {
+            Self::Mix(target) => target.service_id,
+            Self::Kept(kept) => kept.service_id,
+        }
+    }
+
+    async fn write(
+        &mut self,
+        db: &Database,
+        server: &impl Playlists,
+        covers: &mut Covers,
+        now: DateTime<Utc>,
+    ) -> Result<Done, WriteError> {
+        match self {
+            Self::Mix(target) => write_one(db, server, target, covers, now).await,
+            Self::Kept(kept) => kept::write_one(db, server, kept, covers, now).await,
+        }
+    }
+
+    /// The server cannot take it at the moment.
+    async fn wait(
+        &mut self,
+        db: &Database,
+        code: &str,
+        next: DateTime<Utc>,
+    ) -> Result<(), DbError> {
+        match self {
+            Self::Mix(target) => wait(db, target, code, next).await?,
+            Self::Kept(kept) => kept::wait(db, kept, code, next).await?,
+        };
+        Ok(())
+    }
+
+    /// The server is fine, this one is not.
+    async fn failed(
+        &mut self,
+        db: &Database,
+        code: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError> {
+        match self {
+            Self::Mix(target) => wait(db, target, code, now + RETRY_AFTER).await.map(drop),
+            Self::Kept(kept) => kept::failed(db, kept, code, now).await,
+        }
+    }
+}
+
 pub(crate) async fn write(ctx: &JobContext, openers: Openers<'_>) -> Result<Report, JobError> {
     let db = &ctx.db;
     let mut servers = HashMap::new();
@@ -187,13 +261,13 @@ pub(crate) async fn write(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
             return Err(JobError::Cancelled);
         }
         let now = Utc::now();
-        let Some(mut target) = db.claim_mix_target(&down, now).await? else {
+        let Some(mut due) = Due::next(db, &down, now).await? else {
             break;
         };
-        let id = target.service_id;
+        let id = due.service_id();
         if let Entry::Vacant(entry) = servers.entry(id) {
             let Some(conn) = db.service_connection(id).await? else {
-                // Deleted, and the target with it.
+                // Deleted, and what was due with it.
                 continue;
             };
             let opened = if conn.writes_paused {
@@ -213,33 +287,31 @@ pub(crate) async fn write(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
         }
         let outcome = outcomes.entry(id).or_default();
         let failure = match servers.get(&id) {
-            Some(Ok(server)) => {
-                match write_one(db, server, &mut target, &mut outcome.covers, now).await {
-                    Ok(done) => {
-                        *outcome.done.entry(done).or_default() += 1;
+            Some(Ok(server)) => match due.write(db, server, &mut outcome.covers, now).await {
+                Ok(done) => {
+                    *outcome.done.entry(done).or_default() += 1;
+                    continue;
+                }
+                Err(WriteError::Db(err)) => return Err(err.into()),
+                Err(WriteError::TakenOver) => continue,
+                Err(WriteError::Server(err)) => {
+                    let of_the_server = is_of_the_server(&err);
+                    let code = err.code();
+                    tracing::warn!(service = id, code, "writing a playlist failed");
+                    if !of_the_server {
+                        outcome.failed += 1;
+                        due.failed(db, code, now).await?;
                         continue;
                     }
-                    Err(WriteError::Db(err)) => return Err(err.into()),
-                    Err(WriteError::TakenOver) => continue,
-                    Err(WriteError::Server(err)) => {
-                        let of_the_server = is_of_the_server(&err);
-                        let code = err.code();
-                        tracing::warn!(service = id, code, "writing a playlist failed");
-                        if !of_the_server {
-                            outcome.failed += 1;
-                            wait(db, &mut target, code, now + RETRY_AFTER).await?;
-                            continue;
-                        }
-                        Failure::from(err)
-                    }
+                    Failure::from(err)
                 }
-            }
+            },
             Some(Err(failure)) => Failure::starr(failure.code, failure.detail.clone()),
             None => continue,
         };
         // The others there would fare the same.
         let next = now + RETRY_AFTER;
-        wait(db, &mut target, failure.code, next).await?;
+        due.wait(db, failure.code, next).await?;
         let others = db.postpone_playlists(id, failure.code, now, next).await?;
         if failure.code == CODE_PAUSED {
             *outcome.done.entry(Done::Waiting).or_default() += 1 + others;
@@ -528,8 +600,12 @@ async fn locate(
         let named = server.find_playlists(&target.owner_id, name).await?;
         found.extend(named);
     }
-    // The member had these before.
-    found.retain(|playlist| !target.namesakes.contains(&playlist.remote_id));
+    // The member had these before, or keeps them, whatever they call them.
+    let kept = db.kept_playlists(target.service_id, None).await?;
+    found.retain(|playlist| {
+        let id = &playlist.remote_id;
+        !target.namesakes.contains(id) && !kept.contains(id)
+    });
     if let [only] = found.as_slice() {
         target.playlist_id = Some(only.remote_id.clone());
     }

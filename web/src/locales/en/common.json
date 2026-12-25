@@ -378,6 +378,7 @@
       "unavailable": "Starr can't keep mixes for you right now. Ask your admin.",
       "off": "Your mixes are off. Turn them on first.",
       "not_found": "There is no such mix at the moment.",
+      "edition_not_found": "Starr no longer has this edition of the mix. Reload the page to see the current one.",
       "track_not_found": "This track is no longer in any of your mixes.",
       "artist_unclear": "Starr can't tell which artist you mean. Reload the page and try again.",
       "statement_not_found": "You've already taken that back."

@@ -1032,7 +1032,7 @@
       "text": "Starr deletes {{plays}} from all sources, for good. An import that is running or waiting ends too. What Spotify and your music server recorded stays there.",
       "receiving": "New plays keep coming in until you turn that off.",
       "done": "Your history is deleted.",
-      "mixes": "Your mixes end too: Starr removes its playlists from your music app. Playlists you changed stay."
+      "mixes": "Your mixes end too: Starr removes its playlists from your music app. Playlists you changed and editions that are already saved there stay."
     },
     "leaveUpload": {
       "title": "Leave this page?",
@@ -1503,8 +1503,18 @@
     },
     "off": {
       "title": "Turn off mixes?",
-      "text": "Starr removes its playlists from your music app. Playlists you changed are yours and stay.",
+      "text": "Starr removes its playlists from your music app. Playlists you changed and editions you kept are yours and stay.",
       "confirm": "Turn off"
+    },
+    "keep": {
+      "button": "Keep this edition",
+      "hint": "Starr saves it in your music app as a playlist of its own and never changes it.",
+      "waiting": "Starr is saving this edition in your music app as “{{name}}”.",
+      "delayed": "Starr can't save this edition in your music app right now. It keeps trying and saves it as “{{name}}”.",
+      "kept": "This edition is saved in your music app as “{{name}}”. It's yours, and Starr leaves it alone.",
+      "noTracks": "Starr couldn't save this edition: none of its tracks are in the library any more.",
+      "refused": "Starr couldn't save this edition: your music server didn't accept the playlist.",
+      "again": "Try again"
     },
     "tell": {
       "label": "Tell your mixes about “{{title}}”",

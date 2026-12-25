@@ -1,11 +1,12 @@
 //! What a mix and its tracks say about themselves: as data, so that every
 //! place can word it in its own way, and a title from fixed building blocks.
 
-use chrono::Weekday;
+use chrono::{Datelike, Weekday};
 use serde::{Deserialize, Serialize};
 use starr_core::language::Language;
+use starr_core::listening::TimeZone;
 
-use crate::history::PartOfDay;
+use crate::history::{PartOfDay, local};
 
 /// A month or a year on the member's calendar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -215,6 +216,36 @@ impl About {
                 "Ein Künstler, den du oft hörst, und die Künstler, die du mit ihm hörst, \
                  jeden Montag ein anderer, ausgesucht von Starr. \
                  Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
+            }
+        }
+    }
+
+    /// The name of an edition the member keeps: the mix's title and the day
+    /// it was put together (Unix seconds) by the clock of `zone`.
+    #[must_use]
+    pub fn kept_title(&self, language: Language, zone: &TimeZone, built_at: i64) -> String {
+        let title = self.title(language);
+        let day = local(zone, built_at);
+        let (year, month, day) = (day.year(), day.month(), day.day());
+        match language {
+            Language::English => {
+                format!("{title} ({} {day}, {year})", name_of(&MONTHS_EN, month))
+            }
+            Language::German => format!("{title} ({day}. {} {year})", name_of(&MONTHS_DE, month)),
+        }
+    }
+
+    /// What it says about itself in the music app: unlike the mix's own
+    /// playlist, it stays as it is.
+    #[must_use]
+    pub const fn kept_description(language: Language) -> &'static str {
+        match language {
+            Language::English => {
+                "An edition of a Starr mix you kept. It's yours: Starr doesn't change or remove it."
+            }
+            Language::German => {
+                "Eine Ausgabe eines Mixes von Starr, die du behalten hast. \
+                 Sie gehört dir: Starr ändert und löscht sie nicht."
             }
         }
     }

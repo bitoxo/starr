@@ -22,7 +22,7 @@ use crate::{Database, DbError, parse_ts, ts};
 
 /// How long a run may hold a target. One that was interrupted blocks it for
 /// that long at most.
-const HELD_FOR: TimeDelta = TimeDelta::minutes(10);
+pub(crate) const HELD_FOR: TimeDelta = TimeDelta::minutes(10);
 
 /// How long editions are kept that are neither in use nor needed to choose
 /// the next one.
@@ -580,6 +580,7 @@ pub(crate) async fn account_changed(
     .bind(ts(now))
     .execute(&mut *conn)
     .await?;
+    crate::kept_mixes::account_changed(conn, member_id, service_id, left, came, now).await?;
     sqlx::query("UPDATE mix_setting SET build_after = ? WHERE member_id = ?")
         .bind(ts(now))
         .bind(member_id)
@@ -856,7 +857,8 @@ impl Database {
     }
 
     /// The member's plays are deleted: so is all that was made of them. The
-    /// playlists are removed by `playlists.write`. False if mixes were off.
+    /// playlists are removed by `playlists.write`, but for the editions the
+    /// member kept. False if mixes were off.
     pub async fn delete_mixes(&self, member_id: i64, now: DateTime<Utc>) -> Result<bool, DbError> {
         let mut tx = self.begin_write().await?;
         let was_on = turn_off(&mut tx, member_id, now).await?;
@@ -864,6 +866,7 @@ impl Database {
             .bind(member_id)
             .execute(&mut *tx)
             .await?;
+        crate::kept_mixes::forget(&mut tx, member_id).await?;
         tx.commit().await?;
         Ok(was_on)
     }
@@ -874,7 +877,8 @@ impl Database {
         let members: Vec<(i64,)> = sqlx::query_as(
             "SELECT member_id FROM member_deletion d WHERE tombstoned_at IS NOT NULL
                  AND (EXISTS (SELECT 1 FROM mix WHERE mix.member_id = d.member_id)
-                      OR EXISTS (SELECT 1 FROM mix_setting s WHERE s.member_id = d.member_id))",
+                      OR EXISTS (SELECT 1 FROM mix_setting s WHERE s.member_id = d.member_id)
+                      OR EXISTS (SELECT 1 FROM kept_mix k WHERE k.member_id = d.member_id))",
         )
         .fetch_all(&self.pool)
         .await?;
@@ -1294,12 +1298,12 @@ impl Database {
         .bind(ts(now))
         .fetch_one(&self.pool)
         .await?;
-        Ok(found)
+        Ok(found || self.has_due_kept_mixes(now).await?)
     }
 
     /// How many playlists on a service are to be made, renewed or removed,
     /// but for new ones of suspended members; `None` if nobody has mixes
-    /// there.
+    /// there, nor waits for an edition they kept.
     pub async fn playlists_to_write(&self, service_id: i64) -> Result<Option<u32>, DbError> {
         let (kept, open): (i64, i64) = sqlx::query_as(
             "SELECT count(*), count(*) FILTER (WHERE iif(edition_id IS NULL,
@@ -1313,7 +1317,8 @@ impl Database {
         .bind(service_id)
         .fetch_one(&self.pool)
         .await?;
-        Ok((kept > 0).then(|| u32::try_from(open).unwrap_or(u32::MAX)))
+        let to_keep = self.kept_mixes_to_write(service_id).await?;
+        Ok((kept + to_keep > 0).then(|| u32::try_from(open + to_keep).unwrap_or(u32::MAX)))
     }
 
     /// Take the next target that is due, on none of the services `except`.
@@ -1495,12 +1500,23 @@ impl Database {
         .bind(ts(next))
         .execute(&self.pool)
         .await?;
-        Ok(postponed.rows_affected())
+        let kept = crate::kept_mixes::postpone(self, service_id, code, now, next).await?;
+        Ok(postponed.rows_affected() + kept)
     }
 
     /// Whose the target's account is.
     pub async fn mix_target_owner(&self, target: &MixTarget) -> Result<TargetOwner, DbError> {
-        let status: Option<(String, bool)> = match target.member_id {
+        self.playlist_owner(target.member_id, target.service_id, &target.owner_id)
+            .await
+    }
+
+    pub(crate) async fn playlist_owner(
+        &self,
+        member_id: Option<i64>,
+        service_id: i64,
+        owner_id: &str,
+    ) -> Result<TargetOwner, DbError> {
+        let status: Option<(String, bool)> = match member_id {
             Some(id) => {
                 sqlx::query_as(
                     "SELECT status, EXISTS (SELECT 1 FROM member_deletion d
@@ -1515,10 +1531,8 @@ impl Database {
         };
         // An account the server did not list the last time may be gone, and
         // its playlists with it, or have another ID now.
-        let listed = self.is_listed(target.service_id, &target.owner_id).await?;
-        let owner = self
-            .account_owner(target.service_id, &target.owner_id)
-            .await?;
+        let listed = self.is_listed(service_id, owner_id).await?;
+        let owner = self.account_owner(service_id, owner_id).await?;
         Ok(TargetOwner {
             active: status
                 .as_ref()
@@ -1526,8 +1540,8 @@ impl Database {
             ended: status.is_none_or(|(_, tombstoned)| tombstoned),
             account: match owner {
                 None => AccountOwner::Nobodys,
-                owner if owner == target.member_id && listed => AccountOwner::Theirs,
-                owner if owner == target.member_id => AccountOwner::Unlisted,
+                owner if owner == member_id && listed => AccountOwner::Theirs,
+                owner if owner == member_id => AccountOwner::Unlisted,
                 Some(_) => AccountOwner::SomebodyElses,
             },
         })
@@ -1569,7 +1583,8 @@ impl Database {
         .bind(ACCOUNT_UNCLEAR)
         .execute(&self.pool)
         .await?;
-        Ok(due.rows_affected())
+        let kept = crate::kept_mixes::accounts_listed(self, service_id, at).await?;
+        Ok(due.rows_affected() + kept)
     }
 
     /// An edition; `None` if it was deleted meanwhile.
@@ -1646,4 +1661,4 @@ impl Database {
 #[cfg(test)]
 #[path = "mixes_tests.rs"]
 #[allow(clippy::unwrap_used)]
-mod tests;
+pub(crate) mod tests;

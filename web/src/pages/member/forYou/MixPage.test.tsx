@@ -576,3 +576,89 @@ describe('the words for reasons', () => {
     expect(screen.getByTestId('said').textContent).toMatch(/^Played 23 times, last on \w+ \d+/)
   })
 })
+
+describe('keeping an edition', () => {
+  const NAME = 'Around Nova (December 25, 2026)'
+  const kept = (state: string, overrides: object = {}) =>
+    mixesOn([nova({ kept: { state, name: NAME, delayed: false, ...overrides } })])
+  const button = () => screen.queryByRole('button', { name: 'Keep this edition' })
+
+  it('asks for the edition on the page, says where it is, and keeps the focus', async () => {
+    api.POST.mockReset().mockImplementation(() => {
+      state = kept('waiting')
+      return Promise.resolve(ok(state))
+    })
+    open()
+    const keep = await screen.findByRole('button', { name: 'Keep this edition' })
+    expect(keep.getAttribute('aria-describedby')).toBeTruthy()
+    keep.focus()
+    fireEvent.click(keep)
+    const said = await screen.findByText(
+      `Starr is saving this edition in your music app as “${NAME}”.`,
+    )
+    expect(said.getAttribute('role')).toBe('status')
+    expect(button()).toBeNull()
+    await waitFor(expectFocusNotOnBody)
+    expect(api.POST).toHaveBeenCalledExactlyOnceWith('/api/v1/me/mixes/{family}/keep', {
+      params: { path: { family: 'aroundArtist' }, query: {} },
+      body: { builtAt: BUILT },
+    })
+  })
+
+  it.each([
+    ['waiting', { delayed: true }, /can't save this edition in your music app right now/],
+    ['kept', {}, /is saved in your music app as “Around Nova \(December 25, 2026\)”/],
+  ])('has no button for one that is %s %o', async (stands, overrides, words) => {
+    state = kept(stands, overrides)
+    open()
+    expect(await screen.findByText('Song 1')).toBeTruthy()
+    expect(screen.getByText(words)).toBeTruthy()
+    expect(button()).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
+  it.each([
+    ['noTracks', /none of its tracks/],
+    ['refused', /didn't accept the playlist/],
+  ])('says why it failed (%s) and can be tried again', async (stands, words) => {
+    state = kept(stands)
+    api.POST.mockReset().mockImplementation(() => Promise.resolve(ok(kept('waiting'))))
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText(/is saving this edition/)).toBeTruthy()
+    expect(screen.queryByText(words)).toBeNull()
+  })
+
+  it('names the slot, and says what went wrong', async () => {
+    const corner = {
+      slot: 2,
+      state: 'inApp',
+      title: 'Artist A and more',
+      builtAt: BUILT,
+      about: { kind: 'yourMix', plays: 300 },
+    }
+    state = mixesOn([aMix('yourMixes', corner)])
+    api.POST.mockReset().mockResolvedValue(fail('mixes.edition_not_found', 404))
+    open('yourMixes/2')
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep this edition' }))
+    expect(await screen.findByText(/no longer has this edition/)).toBeTruthy()
+    expect(api.POST).toHaveBeenCalledWith('/api/v1/me/mixes/{family}/keep', {
+      params: { path: { family: 'yourMixes' }, query: { slot: 2 } },
+      body: { builtAt: BUILT },
+    })
+    expect(button()).toBeTruthy()
+  })
+
+  it('offers nothing where there is nothing to keep', async () => {
+    state = mixesOn([nova()], { availability: 'noAccount' })
+    const { unmount } = open()
+    expect(await screen.findByText('Song 1')).toBeTruthy()
+    expect(button()).toBeNull()
+    unmount()
+    state = mixesOn([nova()])
+    tracks = ok({ builtAt: BUILT, tracks: [] })
+    open()
+    expect(await screen.findByRole('heading', { name: 'Why these tracks' })).toBeTruthy()
+    expect(button()).toBeNull()
+  })
+})

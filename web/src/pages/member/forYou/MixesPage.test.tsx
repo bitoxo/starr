@@ -339,7 +339,9 @@ describe('the switches', () => {
     await settings()
     fireEvent.click(screen.getByRole('switch', { name: 'Mixes in my music app' }))
     const ask = await screen.findByRole('alertdialog')
-    expect(ask.textContent).toContain('Playlists you changed are yours and stay.')
+    expect(ask.textContent).toContain(
+      'Playlists you changed and editions you kept are yours and stay.',
+    )
     expect(api.DELETE).not.toHaveBeenCalled()
     state = { ...MIXES_OFF, mixes: [aMix('onRepeat', { state: 'removing', enabled: false })] }
     fireEvent.click(within(ask).getByRole('button', { name: 'Turn off' }))

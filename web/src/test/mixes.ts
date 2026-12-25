@@ -27,6 +27,7 @@ export const aMix = (family: string, overrides: object = {}) => ({
   shortage: null,
   coverVersion: null,
   delayed: false,
+  kept: null as object | null,
   ...overrides,
 })
 
