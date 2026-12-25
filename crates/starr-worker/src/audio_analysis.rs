@@ -19,7 +19,7 @@ use starr_core::audio::AnalysisWindow;
 use starr_core::jobs::{JobKind, RunState, Trigger};
 use starr_db::jobs::NewJob;
 use starr_db::runs::RunFilter;
-use starr_db::track_sound::{SoundCounts, Turn};
+use starr_db::track_sound::{Analyser, SoundCounts, Turn};
 use starr_db::{Database, DbError};
 
 use crate::{adapters, tracks};
@@ -119,9 +119,17 @@ pub async fn enqueue(db: &Database) -> Result<(), DbError> {
     Ok(())
 }
 
+/// What [`crate::audio`] runs. A track is done once it is measured by this
+/// one, its figures and its vector.
+const ANALYSER: Analyser = Analyser {
+    version: starr_audio::VERSION,
+    model: starr_audio::MODEL,
+    model_version: starr_audio::MODEL_VERSION,
+};
+
 fn turn(window: AnalysisWindow, now: DateTime<Utc>) -> Turn {
     Turn {
-        version: starr_audio::VERSION,
+        analyser: ANALYSER,
         since: window.from,
         left: window.until - now,
     }
@@ -147,9 +155,7 @@ pub async fn status(db: &Database, now: DateTime<Utc>) -> Result<Status, DbError
     let services = services(db).await?;
     let mut counts = SoundCounts::default();
     for id in &services {
-        counts += db
-            .sound_counts(*id, starr_audio::VERSION, setting.length())
-            .await?;
+        counts += db.sound_counts(*id, ANALYSER, setting.length()).await?;
     }
     let runs = db.list_runs(RunFilter {
         kind: Some(JobKind::AudioAnalyse.name()),

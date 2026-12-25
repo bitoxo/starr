@@ -33,3 +33,14 @@ opt-level = 1
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# What runs the sound model is built for size: the time goes into its kernels
+# (`tract-linalg`), which are assembly. 5 to 7 MB less, one percent slower.
+[profile.release.package]
+tract-core = { opt-level = "s" }
+tract-data = { opt-level = "s" }
+tract-extra = { opt-level = "s" }
+tract-hir = { opt-level = "s" }
+tract-nnef = { opt-level = "s" }
+tract-onnx = { opt-level = "s" }
+tract-onnx-opl = { opt-level = "s" }

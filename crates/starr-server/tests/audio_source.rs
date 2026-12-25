@@ -63,10 +63,12 @@ async fn a_track_on_the_server_is_measured() {
         ("tone-index-last.m4a", 2),
     ] {
         let (outcome, fetched) = measure(fixture(name)).await;
-        let Outcome::Measured(analysis) = outcome else {
+        let Outcome::Measured(sound) = outcome else {
             panic!("{name}: {outcome:?}")
         };
-        assert_eq!(analysis.key.map(|key| key.tonic), Some(9), "{name}");
+        let tonic = sound.analysis.key.map(|key| key.tonic);
+        assert_eq!(tonic, Some(9), "{name}");
+        assert!(sound.vector.is_some(), "{name}");
         assert_eq!(fetched, times, "{name}");
     }
 }

@@ -9,12 +9,12 @@ use chrono::{DateTime, TimeDelta, Utc};
 use starr_core::adapters::AdapterError;
 use starr_core::audio::AudioSource;
 use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem};
-use starr_db::track_sound::{Sound, TrackToMeasure};
+use starr_db::track_sound::{Sound, TrackToMeasure, Vector};
 use starr_db::{Database, DbError};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use super::{Problem, services, turn};
+use super::{ANALYSER, Problem, services, turn};
 use crate::audio::{AudioAnalyser, Later, Outcome, Unreadable};
 use crate::services::{CODE_CREDENTIALS_UNREADABLE, Openers, instance_client};
 use crate::{JobContext, JobError, adapters};
@@ -180,10 +180,16 @@ fn report(counts: &Counts, items: Vec<ReportItem>, last: Ended) -> Result<Report
     Ok(report)
 }
 
+/// The reason of [`Verdict::Crashed`].
+const CRASHED: &str = "crashed";
+
 /// What a track came to.
 enum Verdict {
-    Measured(String),
+    /// The figures as JSON, and the vector if there is one.
+    Measured(String, Option<Vector>),
     Unreadable(&'static str),
+    /// By the file, or by an analysis that does not run on this machine.
+    Crashed,
     Failed(&'static str),
     /// Could not be fetched.
     Unfetched(AdapterError),
@@ -193,17 +199,26 @@ enum Verdict {
 
 fn verdict(outcome: Outcome, expected_ms: Option<u32>) -> Verdict {
     match outcome {
-        Outcome::Measured(analysis) => {
-            if expected_ms.is_some_and(|ms| !fits(analysis.duration_secs, ms)) {
+        Outcome::Measured(sound) => {
+            if expected_ms.is_some_and(|ms| !fits(sound.analysis.duration_secs, ms)) {
                 return Verdict::Failed("duration");
             }
-            serde_json::to_string(&analysis).map_or(Verdict::Failed("failed"), Verdict::Measured)
+            let vector = sound.vector.map(|vector| Vector {
+                vector: vector.vector(),
+                tag_logits: vector.logits(),
+                tag_probabilities: vector.probabilities(),
+                pooled: vector.pooled(),
+            });
+            match serde_json::to_string(&sound.analysis) {
+                Ok(figures) => Verdict::Measured(figures, vector),
+                Err(_) => Verdict::Failed("failed"),
+            }
         }
-        Outcome::Unreadable(reason) => Verdict::Unreadable(match reason {
-            Unreadable::Refused(_) => "refused",
-            Unreadable::Crashed => "crashed",
-            Unreadable::TooLarge => "too_large",
-        }),
+        Outcome::Unreadable(reason) => match reason {
+            Unreadable::Refused(_) => Verdict::Unreadable("refused"),
+            Unreadable::Crashed => Verdict::Crashed,
+            Unreadable::TooLarge => Verdict::Unreadable("too_large"),
+        },
         Outcome::Later(later) => match later {
             Later::Fetch(err) => Verdict::Unfetched(err),
             Later::TooSlow => Verdict::Failed("too_slow"),
@@ -281,10 +296,11 @@ impl<S: AudioSource, C: Fn() -> DateTime<Utc> + Send + Sync> Pass<'_, S, C> {
                 return Err(JobError::Cancelled);
             }
             let (reason, problem) = match verdict(outcome, track.duration_ms) {
-                Verdict::Measured(analysis) => {
+                Verdict::Measured(figures, vector) => {
                     in_a_row = 0;
                     self.counts.measured += 1;
-                    self.store(&track, Sound::Measured(&analysis)).await?;
+                    let sound = Sound::Measured(&figures, vector.as_ref());
+                    self.store(&track, sound).await?;
                     continue;
                 }
                 Verdict::Unreadable(reason) => {
@@ -299,6 +315,7 @@ impl<S: AudioSource, C: Fn() -> DateTime<Utc> + Send + Sync> Pass<'_, S, C> {
                 }
                 Verdict::PutOff(reason, problem) => (reason, Some(problem)),
                 Verdict::Unfetched(_) => ("fetch", None),
+                Verdict::Crashed => (CRASHED, None),
                 Verdict::Failed(reason) => (reason, None),
             };
             self.counts.because(reason);
@@ -309,6 +326,11 @@ impl<S: AudioSource, C: Fn() -> DateTime<Utc> + Send + Sync> Pass<'_, S, C> {
                 Some(problem) => Blame::Problem(problem),
                 None => self.blame(&track, reason).await?,
             };
+            if blame == Blame::Track && reason == CRASHED {
+                self.counts.unreadable += 1;
+                self.store(&track, Sound::Unreadable(reason)).await?;
+                continue;
+            }
             if blame == Blame::Track {
                 self.counts.failed += 1;
                 self.store(&track, Sound::Failed(reason)).await?;
@@ -330,7 +352,7 @@ impl<S: AudioSource, C: Fn() -> DateTime<Utc> + Send + Sync> Pass<'_, S, C> {
     async fn store(&self, track: &TrackToMeasure, sound: Sound<'_>) -> Result<(), DbError> {
         // False when the track was deleted meanwhile: nothing to keep.
         self.db
-            .store_sound(track, starr_audio::VERSION, sound, (self.clock)())
+            .store_sound(track, ANALYSER, sound, (self.clock)())
             .await?;
         Ok(())
     }
@@ -376,13 +398,15 @@ impl<S: AudioSource, C: Fn() -> DateTime<Utc> + Send + Sync> Pass<'_, S, C> {
             for (id, duration_ms) in &known {
                 let outcome = self.analyser.measure(self.source, id).await;
                 problem = match verdict(outcome, *duration_ms) {
-                    Verdict::Measured(_) => return Blame::Track,
+                    Verdict::Measured(..) => return Blame::Track,
                     Verdict::Unfetched(AdapterError::CredentialsInvalid) => {
                         return Blame::Problem(Problem::Login);
                     }
                     Verdict::PutOff(_, problem) => return Blame::Problem(problem),
                     Verdict::Unfetched(_) => Problem::Server,
-                    Verdict::Failed(_) | Verdict::Unreadable(_) => Problem::Analysis,
+                    Verdict::Failed(_) | Verdict::Crashed | Verdict::Unreadable(_) => {
+                        Problem::Analysis
+                    }
                 };
             }
             Blame::Problem(problem)

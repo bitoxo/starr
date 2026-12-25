@@ -41,6 +41,8 @@ RUN apt-get update \
     && useradd --uid 1000 --user-group --no-create-home starr \
     && mkdir /config && chown starr:starr /config
 COPY --from=server /usr/local/bin/starr /usr/local/bin/starr
+# The licence of the sound model inside the binary asks for this.
+COPY crates/starr-audio/model/LICENSE.md /usr/share/doc/starr/LICENSE-musicnn.md
 
 ENV STARR_DATA_DIR=/config \
     STARR_BIND=0.0.0.0 \

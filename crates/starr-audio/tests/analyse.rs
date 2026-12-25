@@ -10,7 +10,7 @@
 use std::f64::consts::TAU;
 use std::io::{Cursor, Read};
 
-use starr_audio::{Analysis, Error, KeyMode, ReadOnlySource, analyse};
+use starr_audio::{Analysis, Error, KeyMode, ReadOnlySource, Sound};
 
 /// 16-bit WAV with the same signal in every channel.
 fn wav(rate: u32, channels: u16, seconds: f64, signal: impl Fn(f64) -> f64) -> Vec<u8> {
@@ -57,8 +57,17 @@ fn clicks(bpm: f64) -> impl Fn(f64) -> f64 {
 }
 
 /// As a pipe delivers it: without seeking.
+fn sound(bytes: Vec<u8>) -> Result<Sound, Error> {
+    starr_audio::analyse(ReadOnlySource::new(Cursor::new(bytes)))
+}
+
+/// The figures alone.
 fn from_stream(bytes: Vec<u8>) -> Result<Analysis, Error> {
-    analyse(ReadOnlySource::new(Cursor::new(bytes)))
+    sound(bytes).map(|sound| sound.analysis)
+}
+
+fn analyse(source: Cursor<Vec<u8>>) -> Result<Analysis, Error> {
+    starr_audio::analyse(source).map(|sound| sound.analysis)
 }
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -414,20 +423,122 @@ fn a_failing_input_is_not_an_unreadable_file() {
         }
     }
     let start = wav(44_100, 1, 10.0, sine)[..100_000].to_vec();
-    let error = analyse(ReadOnlySource::new(Cursor::new(start).chain(Fails))).unwrap_err();
+    let error = starr_audio::analyse(ReadOnlySource::new(Cursor::new(start).chain(Fails)));
+    let error = error.unwrap_err();
     assert!(matches!(error, Error::Read(_)), "{error:?}");
 }
 
-/// What the parent process parses.
+/// The 200 values and 50 tags before the sigmoid.
+fn vector(sound: &Sound) -> Vec<f32> {
+    let vector = sound.vector.as_ref().unwrap();
+    let bytes = [vector.vector(), vector.logits()].concat();
+    let halves = bytes.chunks(2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+    halves.map(half).collect()
+}
+
+/// A 16-bit float that is not zero or tiny.
+fn half(bits: u16) -> f32 {
+    let (sign, exponent) = (bits >> 15, i32::from(bits >> 10 & 31));
+    let size = (1.0 + f32::from(bits & 1023) / 1024.0) * 2_f32.powi(exponent - 15);
+    if sign == 1 { -size } else { size }
+}
+
+fn cosine(a: &[f32], b: &[f32]) -> f32 {
+    let dot = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>();
+    dot(a, b) / (dot(a, a) * dot(b, b)).sqrt()
+}
+
+/// The first signal of `model/reference.py`, but as a stereo file: what the
+/// original code says about it, the 16 bits of the file and of the result
+/// aside.
+#[test]
+fn a_file_sounds_like_it_does_to_the_original() {
+    let signal = |t: f64| {
+        let beat = t % 0.5;
+        let chord: f64 = [220.0, 277.18, 329.63]
+            .iter()
+            .map(|hz| (TAU * hz * t).sin())
+            .sum();
+        0.15 * chord + 0.5 * (-beat * 160.0).exp() * (TAU * 1000.0 * beat).sin()
+    };
+    let expected: Vec<f32> = fixture("musicnn/whole.f32")
+        .chunks(4)
+        .take(250)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect();
+    let found = vector(&sound(wav(16_000, 2, 3.0, signal)).unwrap());
+    for (i, (found, expected)) in found.iter().zip(&expected).enumerate() {
+        assert!((found - expected).abs() < 0.02, "{i}: {found} {expected}");
+    }
+}
+
+/// The model hears the same music in every format, at every rate and in mono
+/// and stereo, and something else in other music.
+#[test]
+fn the_vector_is_about_the_sound_and_not_the_file() {
+    let flac = vector(&sound(fixture("tone.flac")).unwrap());
+    for name in ["tone.mp3", "tone.m4a", "tone.ogg"] {
+        let like = cosine(&flac, &vector(&sound(fixture(name)).unwrap()));
+        assert!(like > 0.995, "{name}: {like}");
+    }
+    let beat = clicks(120.0);
+    let music = |t: f64| 0.5 * beat(t) + 0.3 * sine(t);
+    let first = vector(&sound(wav(16_000, 1, 40.0, music)).unwrap());
+    for (rate, channels) in [(44_100, 1), (44_100, 2), (96_000, 2)] {
+        let like = cosine(
+            &first,
+            &vector(&sound(wav(rate, channels, 40.0, music)).unwrap()),
+        );
+        assert!(like > 0.995, "{rate} Hz, {channels}: {like}");
+    }
+    let rumble = |t: f64| 0.3 * (TAU * 40.0 * t + 8.0 * (TAU * 7.0 * t).sin()).sin();
+    let other = vector(&sound(wav(16_000, 1, 40.0, rumble)).unwrap());
+    let like = cosine(&first, &other);
+    // Even unlike sounds are close by this measure.
+    assert!(like < 0.97, "other music: {like}");
+}
+
+#[test]
+fn the_same_file_gives_the_same_answer() {
+    let bytes = wav(44_100, 2, 40.0, clicks(120.0));
+    assert_eq!(sound(bytes.clone()).unwrap(), sound(bytes).unwrap());
+}
+
+/// Its other figures are there all the same.
+#[test]
+fn too_short_or_silent_for_the_model_is_no_vector_and_no_error() {
+    let short = sound(wav(44_100, 1, 2.0, sine)).unwrap();
+    assert!(short.analysis.loudness_lufs.is_some());
+    assert_eq!(short.vector, None);
+    let silent = sound(wav(44_100, 2, 30.0, |_| 0.0)).unwrap();
+    assert!(silent.analysis.features.is_some());
+    assert_eq!(silent.vector, None);
+    let json = serde_json::to_value(&silent).unwrap();
+    assert!(json["vector"].is_null());
+
+    assert!(sound(wav(44_100, 1, 3.0, sine)).unwrap().vector.is_some());
+}
+
+/// What the parent process parses, and no less.
 #[test]
 fn the_json_keeps_its_names() {
-    let found = from_stream(fixture("tone.flac")).unwrap();
+    let found = sound(fixture("tone.flac")).unwrap();
     let json = serde_json::to_value(&found).unwrap();
+    assert_eq!(
+        serde_json::from_value::<Sound>(json.clone()).unwrap(),
+        found
+    );
+    for field in ["analysis", "vector"] {
+        let mut less = json.clone();
+        less.as_object_mut().unwrap().remove(field);
+        assert!(serde_json::from_value::<Sound>(less).is_err(), "{field}");
+    }
+    let json = &json["analysis"];
     let keys = |value: &serde_json::Value| -> Vec<String> {
         value.as_object().unwrap().keys().cloned().collect()
     };
     assert_eq!(
-        keys(&json),
+        keys(json),
         ["duration_secs", "features", "key", "loudness_lufs", "tempo"]
     );
     assert_eq!(keys(&json["tempo"]), ["bpm", "confidence"]);

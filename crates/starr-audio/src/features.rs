@@ -20,6 +20,7 @@ use realfft::num_complex::Complex;
 use realfft::{ComplexToReal, FftError, RealFftPlanner, RealToComplex};
 use serde::{Deserialize, Serialize};
 
+use crate::mel::{Band, bands, hann};
 use crate::{Error, Measure, loudness_meter};
 
 /// librosa's default rate.
@@ -135,7 +136,7 @@ struct Piece {
 
 struct Spectrum {
     window: Vec<f32>,
-    mel: Vec<MelBand>,
+    mel: Vec<Band>,
     fft: Arc<dyn RealToComplex<f32>>,
     tempo: TempoSearch,
 }
@@ -145,7 +146,7 @@ impl Spectrum {
         let mut planner = RealFftPlanner::new();
         Self {
             window: hann(WINDOW),
-            mel: mel_bands(),
+            mel: bands(RATE, WINDOW, MELS),
             fft: planner.plan_fft_forward(WINDOW),
             tempo: TempoSearch::new(&mut planner),
         }
@@ -175,7 +176,7 @@ impl Spectrum {
             centroid += frame_centroid(&bins);
             flatness += frame_flatness(&power);
             levels.push(frame_level(&power));
-            mel.extend(self.mel.iter().map(|band| band.decibels(&power)));
+            mel.extend(self.mel.iter().map(|band| decibels(band.power(&power))));
         }
         let onsets = onset_strength(&mel);
         let frames = frames as f64;
@@ -191,12 +192,6 @@ impl Spectrum {
             ],
         })
     }
-}
-
-fn hann(size: usize) -> Vec<f32> {
-    (0..size)
-        .map(|i| (0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / size as f64).cos()) as f32)
-        .collect()
 }
 
 fn bin_hz(bin: usize) -> f64 {
@@ -239,62 +234,14 @@ fn frame_level(power: &[f32]) -> f64 {
     (mean.max(0.0).sqrt() + 1e-6).log10()
 }
 
+fn decibels(power: f32) -> f32 {
+    10.0 * power.max(TINY).log10()
+}
+
 fn deviation(values: &[f64]) -> f64 {
     let count = values.len() as f64;
     let mean = values.iter().sum::<f64>() / count;
     (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / count).sqrt()
-}
-
-/// One triangle of Slaney's mel scale; the weights start at bin `first`.
-struct MelBand {
-    first: usize,
-    weights: Vec<f32>,
-}
-
-impl MelBand {
-    fn decibels(&self, power: &[f32]) -> f32 {
-        let sum: f32 = self
-            .weights
-            .iter()
-            .zip(&power[self.first..])
-            .map(|(weight, power)| weight * power)
-            .sum();
-        10.0 * sum.max(TINY).log10()
-    }
-}
-
-fn mel_bands() -> Vec<MelBand> {
-    // Even steps up to 1000 Hz, then even ratios.
-    const HZ_PER_MEL: f64 = 200.0 / 3.0;
-    const LOG_FROM: f64 = 1000.0 / HZ_PER_MEL;
-    let log_step = 6.4_f64.ln() / 27.0;
-    let highest = LOG_FROM + (f64::from(RATE) / 2.0 / 1000.0).ln() / log_step;
-    let edge = |i: usize| {
-        let mel = highest * i as f64 / (MELS + 1) as f64;
-        if mel < LOG_FROM {
-            mel * HZ_PER_MEL
-        } else {
-            1000.0 * (log_step * (mel - LOG_FROM)).exp()
-        }
-    };
-    (0..MELS)
-        .map(|band| {
-            let (low, centre, high) = (edge(band), edge(band + 1), edge(band + 2));
-            let weight = |bin: usize| {
-                let hz = bin_hz(bin);
-                let slope = ((hz - low) / (centre - low)).min((high - hz) / (high - centre));
-                (slope.max(0.0) * 2.0 / (high - low)) as f32
-            };
-            let first = (0..BINS).find(|&bin| bin_hz(bin) > low).unwrap_or(BINS);
-            MelBand {
-                first,
-                weights: (first..BINS)
-                    .take_while(|&bin| bin_hz(bin) < high)
-                    .map(weight)
-                    .collect(),
-            }
-        })
-        .collect()
 }
 
 /// Per frame: the mean rise in decibels over all mel bands.

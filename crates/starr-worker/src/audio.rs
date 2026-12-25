@@ -22,7 +22,7 @@ use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
 use rustix::process::{Pid, Signal};
-use starr_audio::{Analysis, exit};
+use starr_audio::{Sound, exit};
 use starr_core::adapters::AdapterError;
 use starr_core::audio::AudioSource;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
@@ -30,8 +30,9 @@ use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-/// Address space of the child. Real tracks need up to 219 MB; a hostile file
-/// that asks for more ends the child.
+/// Address space of the child. Real tracks needed up to 219 MB before the
+/// sound model, which adds some 40 MB; a hostile file that asks for more ends
+/// the child.
 pub const MEMORY_LIMIT: u64 = 512 * 1024 * 1024;
 /// For one track, the download included. Eight hours of FLAC took 18 minutes
 /// on a fast machine; a small home server needs several times as long.
@@ -42,8 +43,8 @@ pub const MAX_STORED_FILE: u64 = 2 * 1024 * 1024 * 1024;
 pub const KEEP_FREE: u64 = 1024 * 1024 * 1024;
 /// So much is written between two looks at the free space.
 const LOOK_EVERY: u64 = 16 * 1024 * 1024;
-/// Most the child may write to stdout and to stderr. A result has some 400
-/// bytes.
+/// Most the child may write to stdout and to stderr. A result has up to
+/// 11,000 bytes, nearly all of it the vector.
 const MAX_ANSWER: usize = 16 * 1024;
 /// Most characters kept of the child's reason.
 const MAX_REASON: usize = 200;
@@ -54,7 +55,7 @@ const EXTENSION: &str = "audio";
 /// What came out of measuring one track.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
-    Measured(Analysis),
+    Measured(Box<Sound>),
     /// The same file gives the same answer: leave it until it changes.
     Unreadable(Unreadable),
     /// Nothing is known about the file.
@@ -357,7 +358,7 @@ fn judge(status: ExitStatus, stdout: &[u8], stderr: &[u8]) -> Result<Answer, Lat
         }
         (Some(exit::UNREADABLE), _) => Outcome::Unreadable(Unreadable::Refused(reason(stderr))),
         (Some(exit::NEEDS_SEEKING), _) => return Ok(Answer::NeedsFile),
-        // What a file can do to a process. The message of a panic can quote
+        // What a file can do to a process, unless good ones do it too. The message of a panic can quote
         // the file: not passed on.
         (Some(exit::PANIC), _)
         | (

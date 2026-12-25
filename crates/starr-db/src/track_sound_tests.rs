@@ -6,14 +6,23 @@ use crate::test_support::t0;
 use crate::tracks::TrackWrite;
 use crate::tracks::tests::service;
 
-const V1: u32 = 1;
+const V1: Analyser = Analyser {
+    version: 1,
+    model: "ear",
+    model_version: 1,
+};
 const RESULT: &str = r#"{"duration_secs":1.0}"#;
+/// Figures alone.
+const fn measured() -> Sound<'static> {
+    Sound::Measured(RESULT, None)
+}
+
 const NIGHT: TimeDelta = TimeDelta::hours(5);
 
 /// The first night's window, just opened.
 fn turn() -> Turn {
     Turn {
-        version: V1,
+        analyser: V1,
         since: t0(),
         left: NIGHT,
     }
@@ -61,7 +70,38 @@ async fn tracks(minutes: &[u32]) -> Tracks {
     this
 }
 
+/// In the sizes of the real one.
+fn vector(value: u8) -> Vector {
+    Vector {
+        vector: vec![value; 400],
+        tag_logits: vec![value; 100],
+        tag_probabilities: vec![value; 100],
+        pooled: vec![value; 3012],
+    }
+}
+
 impl Tracks {
+    /// Every vector with its model.
+    async fn vectors(&self) -> Vec<(String, u32, Vector)> {
+        let rows = sqlx::query_as::<_, (String, u32, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>)>(
+            "SELECT model, model_version, vector, tag_logits, tag_probabilities, pooled
+             FROM track_vector ORDER BY model <> 'ear'",
+        );
+        let rows = rows.fetch_all(self.db.pool()).await.unwrap().into_iter();
+        rows.map(
+            |(model, version, vector, tag_logits, tag_probabilities, pooled)| {
+                let vector = Vector {
+                    vector,
+                    tag_logits,
+                    tag_probabilities,
+                    pooled,
+                };
+                (model, version, vector)
+            },
+        )
+        .collect()
+    }
+
     async fn write(&self, id: Option<i64>, track: &Track) {
         let write = [TrackWrite { id, track }];
         assert!(self.db.store_tracks(self.service, &write).await.unwrap());
@@ -79,7 +119,9 @@ impl Tracks {
 
     async fn store(&self, turn: Turn, sound: Sound<'_>) -> String {
         let track = self.next(turn).await.unwrap();
-        let stored = self.db.store_sound(&track, turn.version, sound, turn.since);
+        let stored = self
+            .db
+            .store_sound(&track, turn.analyser, sound, turn.since);
         assert!(stored.await.unwrap());
         track.remote_id
     }
@@ -88,8 +130,8 @@ impl Tracks {
         self.counts_with(V1, NIGHT).await
     }
 
-    async fn counts_with(&self, version: u32, length: TimeDelta) -> (u64, u64, u64, u64) {
-        let counts = self.db.sound_counts(self.service, version, length);
+    async fn counts_with(&self, analyser: Analyser, length: TimeDelta) -> (u64, u64, u64, u64) {
+        let counts = self.db.sound_counts(self.service, analyser, length);
         let counts = counts.await.unwrap();
         let waiting = counts.waiting();
         (counts.measured, waiting, counts.unreadable, counts.too_long)
@@ -121,7 +163,7 @@ async fn played_tracks_come_first_and_long_ones_last_the_longest_at_the_very_end
     matched.await.unwrap();
     let mut order = Vec::new();
     while this.next(turn()).await.is_some() {
-        order.push(this.store(turn(), Sound::Measured(RESULT)).await);
+        order.push(this.store(turn(), measured()).await);
     }
     assert_eq!(order, ["4", "1", "3", "2", "0"]);
     assert_eq!(this.counts().await, (5, 0, 0, 0));
@@ -130,7 +172,7 @@ async fn played_tracks_come_first_and_long_ones_last_the_longest_at_the_very_end
 #[tokio::test]
 async fn a_track_is_measured_again_once_its_file_changed_but_not_under_a_new_id() {
     let this = tracks(&[4]).await;
-    this.store(turn(), Sound::Measured(RESULT)).await;
+    this.store(turn(), measured()).await;
     let row = this.row("0").await;
 
     let mut renamed = track("0", 4);
@@ -141,29 +183,81 @@ async fn a_track_is_measured_again_once_its_file_changed_but_not_under_a_new_id(
     renamed.file = Some("2 2026".into());
     this.write(Some(row), &renamed).await;
     assert_eq!(this.counts().await, (0, 1, 0, 0));
-    assert_eq!(this.results().await, [(RESULT.into(), V1)], "still in use");
-    let again = this.store(turn(), Sound::Measured("{}")).await;
+    assert_eq!(this.results().await, [(RESULT.into(), 1)], "still in use");
+    let again = this.store(turn(), Sound::Measured("{}", None)).await;
     assert_eq!(again, "new");
-    assert_eq!(this.results().await, [("{}".into(), V1)]);
+    assert_eq!(this.results().await, [("{}".into(), 1)]);
 }
 
 #[tokio::test]
-async fn another_version_measures_again_and_keeps_the_old_result_until_then() {
+async fn another_analyser_or_model_measures_again_and_keeps_the_old_result_until_then() {
+    let v2 = Analyser { version: 2, ..V1 };
+    let other_model = Analyser {
+        model: "nose",
+        ..V1
+    };
+    let better_model = Analyser {
+        model_version: 2,
+        ..V1
+    };
+    for analyser in [v2, other_model, better_model] {
+        let this = tracks(&[4]).await;
+        this.store(turn(), Sound::Measured(RESULT, Some(&vector(1))))
+            .await;
+        let old = [("ear".into(), 1, vector(1))];
+        assert_eq!(this.counts_with(analyser, NIGHT).await, (0, 1, 0, 0));
+        let again = |turn: Turn| Turn { analyser, ..turn };
+        this.store(again(turn()), Sound::Failed("stopped")).await;
+        assert_eq!(this.results().await, [(RESULT.into(), 1)]);
+        assert_eq!(this.vectors().await, old);
+
+        let new = Sound::Measured("{}", Some(&vector(2)));
+        this.store(again(next_night()), new).await;
+        assert_eq!(this.results().await, [("{}".into(), analyser.version)]);
+        assert_eq!(this.counts_with(analyser, NIGHT).await, (1, 0, 0, 0));
+        let mut vectors = this.vectors().await;
+        let new = (analyser.model.to_owned(), analyser.model_version, vector(2));
+        assert_eq!(vectors.pop(), Some(new));
+        // One row per model.
+        let kept = if analyser.model == "ear" {
+            &[][..]
+        } else {
+            &old
+        };
+        assert_eq!(vectors, kept);
+    }
+}
+
+/// Measured by a Starr that had no model yet.
+#[tokio::test]
+async fn a_result_from_before_the_model_is_measured_again_once() {
     let this = tracks(&[4]).await;
-    this.store(turn(), Sound::Measured(RESULT)).await;
-    let v2 = Turn {
-        version: 2,
-        ..turn()
-    };
-    assert_eq!(this.counts_with(2, NIGHT).await, (0, 1, 0, 0));
-    this.store(v2, Sound::Failed("stopped")).await;
-    assert_eq!(this.results().await, [(RESULT.into(), V1)]);
-    let v2 = Turn {
-        version: 2,
-        ..next_night()
-    };
-    this.store(v2, Sound::Measured("{}")).await;
-    assert_eq!(this.results().await, [("{}".into(), 2)]);
+    this.store(turn(), measured()).await;
+    sqlx::query("UPDATE track_sound SET model = NULL, model_version = NULL")
+        .execute(this.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(this.counts().await, (0, 1, 0, 0));
+    this.store(turn(), Sound::Measured("{}", Some(&vector(1))))
+        .await;
+    assert_eq!(this.next(next_night()).await, None);
+    assert_eq!(this.counts().await, (1, 0, 0, 0));
+    assert_eq!(this.vectors().await.len(), 1);
+}
+
+/// It is done without one, and an outdated one does not stay.
+#[tokio::test]
+async fn a_track_the_model_cannot_hear_is_done_without_a_vector() {
+    let this = tracks(&[4]).await;
+    this.store(turn(), Sound::Measured(RESULT, Some(&vector(1))))
+        .await;
+    let mut silent = track("0", 4);
+    silent.file = Some("2 2026".into());
+    this.write(Some(this.row("0").await), &silent).await;
+    this.store(turn(), measured()).await;
+    assert_eq!(this.vectors().await, []);
+    assert_eq!(this.next(next_night()).await, None);
+    assert_eq!(this.counts().await, (1, 0, 0, 0));
 }
 
 #[tokio::test]
@@ -212,7 +306,7 @@ async fn an_unreadable_track_is_left_alone_at_once_and_new_ones_come_before_fail
 #[tokio::test]
 async fn a_stopped_track_goes_first_the_next_night_but_only_with_more_time() {
     let this = tracks(&[4, 480]).await;
-    this.store(turn(), Sound::Measured(RESULT)).await;
+    this.store(turn(), measured()).await;
     // It had four of the five hours.
     this.store(turn(), Sound::Stopped(TimeDelta::hours(4)))
         .await;
@@ -279,19 +373,24 @@ async fn only_tracks_that_are_there_and_whose_file_is_known_are_measured() {
 
     // Deleted while it was measured: no error, and nothing is left.
     this.db.delete_service(this.service, t0()).await.unwrap();
-    let stored = this.db.store_sound(&next, V1, Sound::Measured("{}"), t0());
+    let stored = this
+        .db
+        .store_sound(&next, V1, Sound::Measured("{}", None), t0());
     assert!(!stored.await.unwrap());
 }
 
 #[tokio::test]
 async fn a_result_goes_with_its_track() {
     let this = tracks(&[4, 4]).await;
-    this.store(turn(), Sound::Measured(RESULT)).await;
+    this.store(turn(), Sound::Measured(RESULT, Some(&vector(1))))
+        .await;
     let other = this.next(turn()).await.unwrap();
     let last = this.db.proven_tracks(this.service, &other).await;
     assert_eq!(last.unwrap(), [("0".to_owned(), Some(4 * 60_000))]);
+    assert_eq!(this.vectors().await.len(), 1);
     this.db.delete_service(this.service, t0()).await.unwrap();
     assert_eq!(this.results().await, []);
+    assert_eq!(this.vectors().await, []);
 }
 
 /// `cargo test --release -p starr-db next_track_speed -- --ignored --nocapture`
@@ -311,6 +410,18 @@ async fn next_track_speed() {
     let started = std::time::Instant::now();
     this.counts().await;
     println!("counts of 100,000: {:?}", started.elapsed());
+    let started = std::time::Instant::now();
+    for _ in 0..7_238 {
+        this.store(turn(), Sound::Measured(RESULT, Some(&vector(1))))
+            .await;
+    }
+    println!("7,238 stored, each found first: {:?}", started.elapsed());
+    let (bytes,): (i64,) =
+        sqlx::query_as("SELECT sum(pgsize) FROM dbstat WHERE name LIKE '%track_vector%'")
+            .fetch_one(this.db.pool())
+            .await
+            .unwrap();
+    println!("7,238 vectors: {bytes} bytes");
 }
 
 /// Also where there are long ones only.
@@ -318,7 +429,7 @@ async fn next_track_speed() {
 async fn the_shortest_that_worked_tell_whether_all_is_in_order() {
     let this = tracks(&[90, 0, 5, 3, 60]).await;
     for _ in 0..4 {
-        this.store(turn(), Sound::Measured(RESULT)).await;
+        this.store(turn(), measured()).await;
     }
     let left = this.next(turn()).await.unwrap();
     assert_eq!(left.remote_id, "0");

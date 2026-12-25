@@ -85,8 +85,10 @@ impl AudioSource for Server {
 /// Reads the "file" and does what it says.
 const CHILD: &str = r#"read -r what; cat >/dev/null
 case $what in
-  good) echo '{"duration_secs":200.4,"loudness_lufs":-14.0,"tempo":null,"key":null,"features":null}' ;;
-  short) echo '{"duration_secs":90,"loudness_lufs":-14.0,"tempo":null,"key":null,"features":null}' ;;
+  good) echo '{"analysis":{"duration_secs":200.4,"loudness_lufs":-14.0,"tempo":null,"key":null,"features":null},"vector":null}' ;;
+  heard) n() { printf '15360'; i=1; while [ $i -lt $1 ]; do printf ',15360'; i=$((i+1)); done; }
+    echo '{"analysis":{"duration_secs":200.4,"loudness_lufs":-14.0,"tempo":null,"key":null,"features":null},"vector":{"vector":['"$(n 200)"'],"logits":['"$(n 50)"'],"probabilities":['"$(n 50)"'],"pooled":['"$(n 1506)"']}}' ;;
+  short) echo '{"analysis":{"duration_secs":90,"loudness_lufs":-14.0,"tempo":null,"key":null,"features":null},"vector":null}' ;;
   kill) kill -KILL $$ ;;
   *) echo 'unreadable audio' >&2; exit "$what" ;;
 esac"#;
@@ -198,8 +200,9 @@ impl World {
         for (id, second) in ids.iter().zip(0..) {
             sqlx::query(
                 "INSERT INTO track_sound (track_id, analysis, analysis_version, file, version,
-                     state, failures, tried_at)
-                 SELECT id, ?2, 1, file, ?3, 'measured', 0, ?4 FROM track WHERE remote_id = ?1
+                     state, failures, tried_at, model, model_version)
+                 SELECT id, ?2, 1, file, ?3, 'measured', 0, ?4, ?5, ?6 FROM track
+                 WHERE remote_id = ?1
                  ON CONFLICT DO UPDATE SET analysis = ?2, analysis_version = 1,
                      state = 'measured', reason = NULL",
             )
@@ -207,6 +210,8 @@ impl World {
             .bind(RESULT)
             .bind(starr_audio::VERSION)
             .bind(format!("2026-12-24T01:00:0{second}.000Z"))
+            .bind(starr_audio::MODEL)
+            .bind(starr_audio::MODEL_VERSION)
             .execute(self.db.pool())
             .await
             .unwrap();
@@ -248,9 +253,7 @@ impl World {
 
     async fn counts(&self) -> SoundCounts {
         let length = on().length();
-        let counts = self
-            .db
-            .sound_counts(self.service, starr_audio::VERSION, length);
+        let counts = self.db.sound_counts(self.service, ANALYSER, length);
         counts.await.unwrap()
     }
 }
@@ -312,6 +315,81 @@ async fn every_track_is_measured_once_and_each_outcome_kept() {
         (counts.measured, counts.unreadable, counts.waiting()),
         (1, 5, 0)
     );
+}
+
+/// The model runs in the same process: if its code does not get along with the
+/// machine, that is no file's fault, and nothing is given up.
+#[tokio::test]
+async fn a_crash_is_the_files_fault_only_if_others_still_work() {
+    let crash = Gives::File("101");
+    let ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    let world = world("crash", &ids, &ids.map(|id| (id, crash))).await;
+    let none_given_up = async |(ended, counts): (Ended, Counts)| {
+        assert_eq!((counts.unreadable, counts.failed), (0, 0));
+        assert_eq!(world.counts().await.unreadable, 0);
+        assert_eq!(ended, Ended::Problem(Problem::Analysis));
+    };
+    // None worked yet that could tell.
+    none_given_up(world.run().await).await;
+    // One did, and crashes now as well.
+    world.measured(&["h"]).await;
+    world.set_clock("2026-12-26T01:00:00Z");
+    none_given_up(world.run().await).await;
+}
+
+/// Of tracks measured before there was a model, those left when the window
+/// closes go on the next night; each is measured again once.
+#[tokio::test]
+async fn old_results_get_their_vector_and_stay_in_use_until_then() {
+    let gives = [
+        ("a", Gives::File("heard")),
+        ("b", Gives::File("good")),
+        ("c", Gives::File("1")),
+    ];
+    let world = world("vector", &["a", "b", "c"], &gives).await;
+    world.measured(&["a", "b", "c"]).await;
+    sqlx::query("UPDATE track_sound SET model = NULL, model_version = NULL")
+        .execute(world.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(world.counts().await.waiting(), 3);
+    let (ended, counts) = world.run().await;
+    assert_eq!((ended, counts.measured), (Ended::Through, 2));
+
+    let vectors: Vec<(String, String, u32, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT remote_id, model, model_version, length(vector), length(tag_logits),
+             length(tag_probabilities), length(pooled)
+         FROM track_vector JOIN track ON track.id = track_id",
+    )
+    .fetch_all(world.db.pool())
+    .await
+    .unwrap();
+    // "b" is too quiet for the model, and done.
+    assert_eq!(
+        vectors,
+        [(
+            "a".into(),
+            "MSD_musicnn".into(),
+            starr_audio::MODEL_VERSION,
+            400,
+            100,
+            100,
+            3012
+        )]
+    );
+    assert_eq!(world.rows().await[1], row("b", "measured", 0, None));
+    let (kept,): (u32,) = sqlx::query_as("SELECT COUNT(*) FROM track_sound WHERE analysis NOTNULL")
+        .fetch_one(world.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(kept, 3, "the one that failed keeps its old figures");
+
+    world.set_clock("2026-12-26T01:00:00Z");
+    world.server.asked.lock().unwrap().clear();
+    world.run().await;
+    let first = world.server.asked.lock().unwrap()[0].clone();
+    assert_eq!(first, "c", "and no other but as a witness");
+    assert_eq!(world.counts().await.measured, 2);
 }
 
 #[tokio::test]
@@ -452,7 +530,7 @@ fn whose_fault_an_outcome_is() {
         Verdict::Failed(reason) => (reason, None),
         Verdict::PutOff(reason, problem) => (reason, Some(problem)),
         Verdict::Unfetched(_) => ("fetch", None),
-        Verdict::Measured(_) | Verdict::Unreadable(_) => panic!("later"),
+        Verdict::Measured(..) | Verdict::Crashed | Verdict::Unreadable(_) => panic!("later"),
     };
     let disk = Some(Problem::Disk);
     assert_eq!(later(Later::TooSlow), ("too_slow", None));
