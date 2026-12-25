@@ -20,7 +20,8 @@
 ALTER TABLE service_instance ADD COLUMN outage_notice TEXT
     CHECK (outage_notice IN ('sent', 'known'));
 
-UPDATE service_instance SET outage_notice = 'known' WHERE last_error IS NOT NULL;
+UPDATE service_instance SET outage_notice = 'known'
+WHERE last_error IS NOT NULL AND last_error <> 'throttled';
 
 UPDATE notification_channel
 SET admin_events = json_insert(admin_events, '$[#]', 'service_failing', '$[#]', 'service_recovered')

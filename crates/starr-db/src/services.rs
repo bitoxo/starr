@@ -11,7 +11,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use starr_core::adapters::SecretClass;
 
-use crate::outages::OUTAGE_LASTS;
+use crate::outages::{OUTAGE_LASTS, only_busy};
 use crate::{Database, DbError, ts};
 
 /// A service instance as shown to admins.
@@ -170,6 +170,16 @@ pub enum CheckOutcome<'a> {
         /// starts `failing_since`.
         at_once: bool,
     },
+}
+
+impl CheckOutcome<'_> {
+    /// A failure that is more than being busy.
+    fn is_outage(&self) -> bool {
+        match self {
+            Self::Ok { .. } => false,
+            Self::Refused { code, .. } | Self::NoAnswer { code, .. } => *code != "throttled",
+        }
+    }
 }
 
 /// What storing a check did.
@@ -843,7 +853,8 @@ impl Database {
                 || (now - *since <= NEWLY_FAILING
                     && before.last_check_at.is_none_or(|at| at <= *since))
         });
-        let since = pending.unwrap_or(now);
+        let busy_until_now = outcome.is_outage() && only_busy(&mut tx, checked.id).await?;
+        let since = pending.filter(|_| !busy_until_now).unwrap_or(now);
         let (after, look_again) = match outcome {
             CheckOutcome::Ok {
                 version,
@@ -1574,7 +1585,8 @@ mod tests {
         assert!(!fail("throttled", 103).await.0);
         assert_eq!(
             fail("transient", 111).await,
-            (false, transient(), Some(101))
+            (true, transient(), Some(111)),
+            "it answered at 103, if only to say that it is busy"
         );
     }
 

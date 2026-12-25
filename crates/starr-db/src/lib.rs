@@ -763,7 +763,8 @@ mod tests {
             "INSERT INTO service_instance (id, adapter_type, name, base_url, credential_sealed,
                  credential_recipient, last_error, created_at, updated_at)
              VALUES (1, 'radarr', 'Old', 'http://a', x'00', 'r', 'version_unsupported', 't', 't'),
-                    (2, 'radarr', 'Fine', 'http://b', x'00', 'r', NULL, 't', 't');
+                    (2, 'radarr', 'Fine', 'http://b', x'00', 'r', NULL, 't', 't'),
+                    (3, 'radarr', 'Busy', 'http://c', x'00', 'r', 'throttled', 't', 't');
              INSERT INTO notification_channel (id, kind, name, admin_events, secret_ciphertext,
                  secret_recipient, created_at, updated_at)
              VALUES (1, 'webhook', 'a', '[\"approval_pending\"]', x'00', 'r', 't', 't'),
@@ -806,7 +807,7 @@ mod tests {
                 .fetch_all(db.pool())
                 .await
                 .unwrap();
-        assert_eq!(notices, vec![(Some("known".to_owned()),), (None,)]);
+        assert_eq!(notices, vec![(Some("known".to_owned()),), (None,), (None,)]);
     }
 
     /// Adding `spotify_reminder` rebuilds the notification tables and the

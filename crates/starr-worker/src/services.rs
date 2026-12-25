@@ -290,9 +290,14 @@ async fn check_current(
         if let Some(after) = stored.look_again {
             let payload = serde_json::json!({ "instanceId": id, "again": true }).to_string();
             // One per minute. Not the key of a check on request: this may be
-            // such a look itself, and a running job holds its key.
-            let minute = (chrono::Utc::now() + after).timestamp() / 60;
-            let key = format!("{}:again:{minute}", check_key(id));
+            // such a look itself, and a running job holds its key; so one
+            // due within the minute gets a key of its own.
+            let due = (chrono::Utc::now() + after).timestamp();
+            let key = if after < chrono::TimeDelta::minutes(1) {
+                format!("{}:again:at:{due}", check_key(id))
+            } else {
+                format!("{}:again:{}", check_key(id), due / 60)
+            };
             enqueue(&ctx.db, &key, &payload, after).await?;
         }
         items.insert(id, reported(id, target, result, stored));

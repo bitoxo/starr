@@ -39,7 +39,7 @@ pub struct Outage {
     last_check_at: Option<DateTime<Utc>>,
     last_error: Option<String>,
     failing_since: Option<DateTime<Utc>>,
-    outage_notice: Option<String>,
+    notice: Option<String>,
 }
 
 impl Outage {
@@ -49,7 +49,7 @@ impl Outage {
     }
 
     fn told(&self) -> bool {
-        self.outage_notice.as_deref() == Some("sent")
+        self.notice.as_deref() == Some("sent")
     }
 
     /// The last check passed.
@@ -67,7 +67,7 @@ impl Outage {
     }
 
     /// Began to fail a moment ago: it is looked at again soon.
-    fn new(&self, now: DateTime<Utc>) -> bool {
+    fn just_began(&self, now: DateTime<Utc>) -> bool {
         self.last_error.as_deref() != Some("throttled")
             && self
                 .failing_since
@@ -101,15 +101,15 @@ impl OutageNews {
         let (mut next_to_fail, mut next_to_recover) = (false, false);
         for outage in outages {
             let silent = silent.contains(&outage.service_id);
-            match (outage.outage_notice.is_some(), outage.works()) {
+            match (outage.notice.is_some(), outage.works()) {
                 (true, true) if outage.told() && !silent => news.recovered.push(outage),
                 (true, true) => news.settled.push(outage.service_id),
                 (true, false) => {
-                    next_to_recover |= !silent && outage.told() && outage.new(now);
+                    next_to_recover |= !silent && outage.told() && outage.just_began(now);
                 }
                 (false, _) if silent => {}
                 (false, _) if outage.confirmed() => news.failing.push(outage),
-                (false, _) => next_to_fail |= outage.new(now),
+                (false, _) => next_to_fail |= outage.just_began(now),
             }
         }
         let oldest = news.failing.iter().filter_map(|o| o.failing_since).min();
@@ -128,7 +128,7 @@ impl Database {
     pub async fn service_outages(&self) -> Result<Vec<Outage>, DbError> {
         Ok(sqlx::query_as(
             "SELECT id AS service_id, adapter_type, name, last_check_at, last_error,
-                 failing_since, outage_notice
+                 failing_since, outage_notice AS notice
              FROM service_instance
              WHERE failing_since IS NOT NULL OR outage_notice IS NOT NULL
              ORDER BY name COLLATE NOCASE",
@@ -189,6 +189,19 @@ impl Database {
         tx.commit().await?;
         Ok(())
     }
+}
+
+/// Whether service `id` was only busy at its last check and its failure not
+/// told yet. That is no outage: one begins with the next other failure.
+pub(crate) async fn only_busy(conn: &mut sqlx::SqliteConnection, id: i64) -> Result<bool, DbError> {
+    let (busy,): (bool,) = sqlx::query_as(
+        "SELECT last_error IS 'throttled' AND outage_notice IS NULL
+         FROM service_instance WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(busy)
 }
 
 /// Close the outage of service `id` if it (still) works.

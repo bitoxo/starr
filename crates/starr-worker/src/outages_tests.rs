@@ -173,6 +173,9 @@ async fn one_outage_is_told_once_after_five_minutes_and_its_end_once() {
     w.fails(id, "unknown", 5000).await;
     w.tick(5000).await;
     assert_eq!(w.told().await.len(), 1);
+    // The Inbox keeps saying since when, too.
+    let service = w.db.get_service(id).await.unwrap().unwrap();
+    assert_eq!(service.failing_since, Some(w.at(0)));
 
     w.fine(id, 5015).await;
     w.tick(5015).await;
@@ -222,6 +225,35 @@ async fn a_busy_service_is_not_told() {
     w.fine(id, 105).await;
     w.tick(105).await;
     assert_eq!(w.told().await, vec![]);
+}
+
+/// The time it was busy is no outage: five minutes count from the first
+/// failure of another kind.
+#[tokio::test]
+async fn an_outage_after_being_busy_begins_with_the_first_real_failure() {
+    let w = World::new().await;
+    let id = w.add("Movies").await;
+    for minute in [0, 1, 15, 30] {
+        w.fails(id, "throttled", minute).await;
+        w.tick(minute).await;
+    }
+    w.fails(id, "transient", 45).await;
+    w.tick(45).await;
+    w.fine(id, 46).await;
+    w.tick(46).await;
+    assert_eq!(w.told().await, vec![]);
+
+    for minute in [60, 61, 75] {
+        w.fails(id, "throttled", minute).await;
+    }
+    w.away(&[id], 90, 94).await;
+    assert_eq!(w.told().await, vec![]);
+    w.away(&[id], 95, 95).await;
+    let (_, payload) = w.stream().await.remove(0);
+    assert_eq!(
+        payload.services[0].since.as_deref(),
+        Some("2026-12-25T13:30:00.000Z")
+    );
 }
 
 #[tokio::test]

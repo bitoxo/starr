@@ -427,7 +427,7 @@ pub fn email(rendered: &Rendered) -> Email {
 </td></tr></table></body></html>",
         subject = html_escape(&subject),
         headline = html_escape(&rendered.headline),
-        body = html_escape(&rendered.body),
+        body = html_escape(&rendered.body).replace('\n', "<br>"),
         footer = html_escape(words.html_footer),
     );
     Email {
@@ -1265,6 +1265,10 @@ mod tests {
                 "Wieder in Ordnung: Radarr, Sonarr."
             )
         );
+
+        // One line each, in HTML too.
+        let mail = email(&render(failing, &two, None, English));
+        assert!(mail.html.contains("reach it.<br>Sonarr"), "{}", mail.html);
 
         let private = failed(&["Secret"], "adult");
         assert_eq!(
