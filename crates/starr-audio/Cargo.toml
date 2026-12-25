@@ -32,6 +32,7 @@ symphonia = { version = "0.6.1", default-features = false, features = [
     "wav",
 ] }
 thiserror = "2.0.21"
+tract-onnx = { version = "0.23.12", default-features = false }
 
 [dev-dependencies]
 serde_json = "1.0.154"

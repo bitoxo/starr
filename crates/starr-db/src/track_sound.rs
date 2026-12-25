@@ -26,11 +26,12 @@ macro_rules! needed_secs {
 }
 
 /// Tracks `t` that are there, with what is known about their present file
-/// and the analyser `?2` as `s`.
+/// and the analyser `?2`, `?3`, `?4` as `s`.
 macro_rules! tracks_with_sound {
     () => {
         "FROM track t LEFT JOIN track_sound s
-             ON s.track_id = t.id AND s.version = ?2 AND s.file IS t.file
+             ON s.track_id = t.id AND s.file IS t.file
+                 AND s.version = ?2 AND s.model = ?3 AND s.model_version = ?4
          WHERE t.service_instance_id = ?1 AND t.gone_since IS NULL AND t.missing_runs = 0"
     };
 }
@@ -43,11 +44,11 @@ const NEXT: &str = concat!(
     tracks_with_sound!(),
     " AND t.file IS NOT NULL
       AND (s.track_id IS NULL
-           OR (s.state = 'waiting' AND s.tried_at < ?3 AND ",
+           OR (s.state = 'waiting' AND s.tried_at < ?5 AND ",
     needed_secs!(),
-    " <= ?4))
+    " <= ?6))
      ORDER BY s.reason IS NOT 'window', s.track_id IS NOT NULL,
-         iif(t.duration_ms > ?5, t.duration_ms, 0),
+         iif(t.duration_ms > ?7, t.duration_ms, 0),
          NOT EXISTS (SELECT 1 FROM song_track m WHERE m.track_id = t.id), t.id
      LIMIT 1"
 );
@@ -57,25 +58,41 @@ const COUNTS: &str = concat!(
          COUNT(*) FILTER (WHERE s.state = 'unreadable'),
          COUNT(*) FILTER (WHERE s.state = 'waiting' AND ",
     needed_secs!(),
-    " > ?3) ",
+    " > ?5) ",
     tracks_with_sound!()
 );
 
 /// `WHERE`: the track may be gone by now.
 const STORE: &str =
     "INSERT INTO track_sound (track_id, analysis, analysis_version, file, version, state,
-         failures, reason, stopped_after, tried_at)
-     SELECT id, ?2, iif(?2 IS NULL, NULL, ?4), ?3, ?4, ?5, ?6, ?7, ?8, ?9
+         failures, reason, stopped_after, tried_at, model, model_version)
+     SELECT id, ?2, iif(?2 IS NULL, NULL, ?4), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11
      FROM track WHERE id = ?1
      ON CONFLICT (track_id) DO UPDATE SET
          analysis = coalesce(excluded.analysis, analysis),
          analysis_version = coalesce(excluded.analysis_version, analysis_version),
          file = excluded.file, version = excluded.version, state = excluded.state,
          failures = excluded.failures, reason = excluded.reason,
-         stopped_after = iif(file IS excluded.file AND version = excluded.version,
+         stopped_after = iif(file IS excluded.file AND version = excluded.version
+                 AND model IS excluded.model AND model_version IS excluded.model_version,
              nullif(max(coalesce(stopped_after, 0), coalesce(excluded.stopped_after, 0)), 0),
              excluded.stopped_after),
-         tried_at = excluded.tried_at";
+         tried_at = excluded.tried_at,
+         model = excluded.model, model_version = excluded.model_version";
+
+const STORE_VECTOR: &str =
+    "INSERT INTO track_vector (track_id, model, model_version, vector, tag_logits,
+         tag_probabilities, pooled) VALUES (?, ?, ?, ?, ?, ?, ?)";
+
+/// What measures the tracks. Results of another one are out of date, but
+/// stay in use until the track is measured again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Analyser {
+    pub version: u32,
+    /// The sound model it asks.
+    pub model: &'static str,
+    pub model_version: u32,
+}
 
 /// A track to measure.
 #[derive(Clone, PartialEq, Eq, sqlx::FromRow)]
@@ -96,11 +113,28 @@ impl std::fmt::Debug for TrackToMeasure {
     }
 }
 
+/// How a model hears a track, as it is stored: 16-bit floats.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Vector {
+    pub vector: Vec<u8>,
+    pub tag_logits: Vec<u8>,
+    pub tag_probabilities: Vec<u8>,
+    pub pooled: Vec<u8>,
+}
+
+/// Not thousands of bytes.
+impl std::fmt::Debug for Vector {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Vector(..)")
+    }
+}
+
 /// What came of measuring a track. A reason is a code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sound<'a> {
-    /// The result as JSON.
-    Measured(&'a str),
+    /// The figures as JSON, and how the model hears it unless there is too
+    /// little to hear.
+    Measured(&'a str, Option<&'a Vector>),
     /// The same file gives the same answer.
     Unreadable(&'a str),
     /// It may work another time, a few times.
@@ -114,8 +148,7 @@ pub enum Sound<'a> {
 /// The time there is for the next track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Turn {
-    /// The version of the analyser.
-    pub version: u32,
+    pub analyser: Analyser,
     /// Since when the window is open: no track is tried twice in one.
     pub since: DateTime<Utc>,
     /// Until it closes.
@@ -126,7 +159,7 @@ pub struct Turn {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SoundCounts {
     pub total: u64,
-    /// By this version of the analyser, as the file is now.
+    /// By this analyser and its model, as the file is now.
     pub measured: u64,
     /// Left alone until the file changes.
     pub unreadable: u64,
@@ -160,7 +193,9 @@ impl Database {
     ) -> Result<Option<TrackToMeasure>, DbError> {
         Ok(sqlx::query_as(NEXT)
             .bind(service_id)
-            .bind(turn.version)
+            .bind(turn.analyser.version)
+            .bind(turn.analyser.model)
+            .bind(turn.analyser.model_version)
             .bind(ts(turn.since))
             .bind(turn.left.num_seconds())
             .bind(LONG_MS)
@@ -168,17 +203,17 @@ impl Database {
             .await?)
     }
 
-    /// Store what came of measuring `track`. False, and nothing stored, if it
-    /// was deleted meanwhile.
+    /// Store what came of measuring `track`, figures and vector together.
+    /// False, and nothing stored, if it was deleted meanwhile.
     pub async fn store_sound(
         &self,
         track: &TrackToMeasure,
-        version: u32,
+        analyser: Analyser,
         sound: Sound<'_>,
         now: DateTime<Utc>,
     ) -> Result<bool, DbError> {
         let (analysis, reason, stopped_after) = match sound {
-            Sound::Measured(analysis) => (Some(analysis), None, None),
+            Sound::Measured(analysis, _) => (Some(analysis), None, None),
             Sound::Unreadable(reason) | Sound::Failed(reason) | Sound::PassedOver(reason) => {
                 (None, Some(reason), None)
             }
@@ -189,24 +224,50 @@ impl Database {
             _ => track.failures,
         };
         let state = match sound {
-            Sound::Measured(_) => "measured",
+            Sound::Measured(..) => "measured",
             Sound::Unreadable(_) => "unreadable",
             Sound::Failed(_) if failures >= MAX_FAILURES => "unreadable",
             Sound::Failed(_) | Sound::PassedOver(_) | Sound::Stopped(_) => "waiting",
         };
+        let mut tx = self.begin_write().await?;
         let stored = sqlx::query(STORE)
             .bind(track.id)
             .bind(analysis)
             .bind(&track.file)
-            .bind(version)
+            .bind(analyser.version)
             .bind(state)
             .bind(failures)
             .bind(reason)
             .bind(stopped_after)
             .bind(ts(now))
-            .execute(&self.pool)
+            .bind(analyser.model)
+            .bind(analyser.model_version)
+            .execute(&mut *tx)
             .await?;
-        Ok(stored.rows_affected() == 1)
+        let stored = stored.rows_affected() == 1;
+        if let Sound::Measured(_, vector) = sound
+            && stored
+        {
+            sqlx::query("DELETE FROM track_vector WHERE track_id = ? AND model = ?")
+                .bind(track.id)
+                .bind(analyser.model)
+                .execute(&mut *tx)
+                .await?;
+            if let Some(vector) = vector {
+                sqlx::query(STORE_VECTOR)
+                    .bind(track.id)
+                    .bind(analyser.model)
+                    .bind(analyser.model_version)
+                    .bind(&vector.vector)
+                    .bind(&vector.tag_logits)
+                    .bind(&vector.tag_probabilities)
+                    .bind(&vector.pooled)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(stored)
     }
 
     /// The server's IDs and the lengths of three tracks that were measured,
@@ -229,17 +290,19 @@ impl Database {
         .await?)
     }
 
-    /// How far the tracks of a service are with analyser `version`, in
-    /// windows of this `length`.
+    /// How far the tracks of a service are with this `analyser`, in windows of
+    /// this `length`.
     pub async fn sound_counts(
         &self,
         service_id: i64,
-        version: u32,
+        analyser: Analyser,
         length: TimeDelta,
     ) -> Result<SoundCounts, DbError> {
         let (total, measured, unreadable, too_long): (u32, u32, u32, u32) = sqlx::query_as(COUNTS)
             .bind(service_id)
-            .bind(version)
+            .bind(analyser.version)
+            .bind(analyser.model)
+            .bind(analyser.model_version)
             .bind(length.num_seconds())
             .fetch_one(&self.pool)
             .await?;

@@ -35,8 +35,20 @@ fn prints_one_json_object() {
     let output = piped(&std::fs::read(fixture("tone.mp3")).unwrap());
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(json["key"]["tonic"], 9, "{json}");
+    assert_eq!(json["analysis"]["key"]["tonic"], 9, "{json}");
+    assert_eq!(json["vector"]["pooled"].as_array().unwrap().len(), 1506);
     assert_eq!(output.stderr, b"", "{output:?}");
+}
+
+/// Every process prepares the model anew.
+#[test]
+fn every_process_gives_the_same_answer() {
+    let tone = std::fs::read(fixture("tone.flac")).unwrap();
+    let first = piped(&tone);
+    assert_eq!(first.status.code(), Some(0), "{first:?}");
+    for _ in 0..3 {
+        assert_eq!(piped(&tone).stdout, first.stdout);
+    }
 }
 
 /// No configuration, database or key: a data directory that cannot exist

@@ -461,9 +461,14 @@ cur.execute(
 )
 cur.execute(
     "INSERT INTO track_sound (track_id, analysis, analysis_version, version, state, failures,"
-    " tried_at) SELECT id, '{}', 1, 1, 'measured', 0, ? FROM track"
-    " WHERE remote_id = 'placeholder-1'",
+    " tried_at, model, model_version) SELECT id, '{}', 1, 1, 'measured', 0, ?, 'MSD_musicnn', 1"
+    " FROM track WHERE remote_id = 'placeholder-1'",
     (at,),
+)
+cur.execute(
+    "INSERT INTO track_vector (track_id, model, model_version, vector, tag_logits,"
+    " tag_probabilities, pooled) SELECT id, 'MSD_musicnn', 1, zeroblob(400), zeroblob(100),"
+    " zeroblob(100), zeroblob(3012) FROM track WHERE remote_id = 'placeholder-1'"
 )
 cur.execute(
     "INSERT INTO job (kind, unique_key, trigger, run_after, max_attempts, created_at)"

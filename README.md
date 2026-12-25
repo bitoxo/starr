@@ -255,9 +255,9 @@ The playlists are private in the member's account. Other members don't see them;
 <details>
 <summary><a id="sound-analysis"></a><b>Sound analysis</b></summary>
 
-Starr can measure how the tracks of your music library sound: tempo, loudness, key and figures on the sound. It will use this to order the tracks of [mixes](#mixes); for now, mixes stay as they are. It is off until you turn it on in the admin area under Services, below the list, once a Navidrome is connected and chosen for music under Categories.
+Starr can measure how the tracks of your music library sound: tempo, loudness, key, figures on the sound and how a small neural network hears it. It will use this to order the tracks of [mixes](#mixes); for now, mixes stay as they are. It is off until you turn it on in the admin area under Services, below the list, once a Navidrome is connected and chosen for music under Categories.
 
-Starr then reads every track from Navidrome, normally once and one after the other, and measures it on your server; nothing leaves it. It keeps only figures and changes no file. It works during the hours you set (1 to 6 at night in the time zone of the browser you turn it on with, unless you change them), at low priority, and goes on the next night until all tracks are measured, which can take several nights for a large library. Tracks that are added or change later follow by themselves. The page shows how far it is and how many tracks can't be measured.
+Starr then reads every track from Navidrome, normally once and one after the other, and measures it on your server; nothing leaves it. The network ([MusiCNN](crates/starr-audio/model/README.md)) comes with Starr, so nothing is downloaded either. It keeps only figures and changes no file. It works during the hours you set (1 to 6 at night in the time zone of the browser you turn it on with, unless you change them), at low priority, and goes on the next night until all tracks are measured, which can take several nights for a large library. Tracks that are added or change later follow by themselves. The page shows how far it is and how many tracks can't be measured.
 
 </details>
 
@@ -362,4 +362,4 @@ On a pull request GitHub Actions runs only the jobs its files need (`scripts/ci-
 
 ## License
 
-[GPL-3.0-or-later](LICENSE), like Sonarr and Radarr. Not affiliated with the Servarr team, Seerr, or golift's `starr` library. This product uses the TMDB API but is not endorsed or certified by TMDB. The typeface on the covers of mixes is [Bricolage Grotesque](crates/starr-worker/assets/bricolage-grotesque/OFL.txt), under the SIL Open Font License 1.1. If Starr is useful to you, you can [buy me a coffee](https://buymeacoffee.com/bitoxo).
+[GPL-3.0-or-later](LICENSE), like Sonarr and Radarr. Not affiliated with the Servarr team, Seerr, or golift's `starr` library. This product uses the TMDB API but is not endorsed or certified by TMDB. The typeface on the covers of mixes is [Bricolage Grotesque](crates/starr-worker/assets/bricolage-grotesque/OFL.txt), under the SIL Open Font License 1.1. The sound analysis uses [MusiCNN](crates/starr-audio/model/README.md) by the Music Technology Group, Universitat Pompeu Fabra, under the [ISC licence](crates/starr-audio/model/LICENSE.md). If Starr is useful to you, you can [buy me a coffee](https://buymeacoffee.com/bitoxo).

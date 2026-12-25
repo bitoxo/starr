@@ -8,13 +8,13 @@
 
 use std::io::Write;
 
-use starr_audio::{Analysis, Error, exit};
+use starr_audio::{Error, Sound, exit};
 
 /// Runs the command and returns the exit code.
 #[must_use]
 pub fn run() -> i32 {
-    let result = read_stdin().and_then(|analysis| {
-        let mut json = serde_json::to_vec(&analysis)
+    let result = read_stdin().and_then(|sound| {
+        let mut json = serde_json::to_vec(&sound)
             .map_err(|error| Error::Measure(format!("writing JSON: {error}")))?;
         json.push(b'\n');
         let mut stdout = std::io::stdout().lock();
@@ -39,7 +39,7 @@ pub fn run() -> i32 {
 /// Stdin as a file, so that a redirected file can be searched: some MP4
 /// files have their index at the end. A pipe is read as a stream.
 #[cfg(unix)]
-fn read_stdin() -> Result<Analysis, Error> {
+fn read_stdin() -> Result<Sound, Error> {
     use std::os::fd::AsFd;
     let stdin = std::io::stdin()
         .as_fd()
@@ -49,6 +49,6 @@ fn read_stdin() -> Result<Analysis, Error> {
 }
 
 #[cfg(not(unix))]
-fn read_stdin() -> Result<Analysis, Error> {
+fn read_stdin() -> Result<Sound, Error> {
     starr_audio::analyse(starr_audio::ReadOnlySource::new(std::io::stdin()))
 }

@@ -6,19 +6,23 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::sync::Mutex as StdMutex;
 use std::time::Instant;
 
+use starr_audio::Analysis;
+
 use super::*;
 
-const RESULT: &str =
-    r#"{"duration_secs":1.5,"loudness_lufs":-14.0,"tempo":null,"key":null,"features":null}"#;
+const RESULT: &str = r#"{"analysis":{"duration_secs":1.5,"loudness_lufs":-14.0,"tempo":null,"key":null,"features":null},"vector":null}"#;
 
 fn analysis() -> Outcome {
-    Outcome::Measured(Analysis {
-        duration_secs: 1.5,
-        loudness_lufs: Some(-14.0),
-        tempo: None,
-        key: None,
-        features: None,
-    })
+    Outcome::Measured(Box::new(Sound {
+        analysis: Analysis {
+            duration_secs: 1.5,
+            loudness_lufs: Some(-14.0),
+            tempo: None,
+            key: None,
+            features: None,
+        },
+        vector: None,
+    }))
 }
 
 /// One transfer: its pieces, then its end.
@@ -150,6 +154,13 @@ async fn the_child_has_an_empty_environment() {
 async fn every_way_to_end_has_its_outcome() {
     let refused = |reason: &str| Outcome::Unreadable(Unreadable::Refused(reason.into()));
     let crashed = || Outcome::Unreadable(Unreadable::Crashed);
+    let figures = &*format!("echo '{}'", RESULT.replace(r#","vector":null"#, ""));
+    let vector = r#""vector":{"vector":[1],"logits":[],"probabilities":[],"pooled":[]}"#;
+    let half_a_vector = &*format!("echo '{}'", RESULT.replace(r#""vector":null"#, vector));
+    let more = &*format!(
+        "echo '{}'",
+        RESULT.replace(r#""vector""#, r#""more":1,"vector""#)
+    );
     let cases = [
         ("exit 1", Outcome::Later(Later::Failed)),
         ("exit 2", Outcome::Later(Later::Failed)),
@@ -172,6 +183,11 @@ async fn every_way_to_end_has_its_outcome() {
             "echo '{\"duration_secs\":\"Secret Song\"}'",
             Outcome::Later(Later::Failed),
         ),
+        // Figures without a word about the vector, a vector that is not
+        // whole, more than was asked for.
+        (figures, Outcome::Later(Later::Failed)),
+        (half_a_vector, Outcome::Later(Later::Failed)),
+        (more, Outcome::Later(Later::Failed)),
     ];
     for (script, expected) in cases {
         // With all input read, and with most of it still to come.
