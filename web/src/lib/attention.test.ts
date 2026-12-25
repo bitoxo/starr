@@ -172,6 +172,15 @@ describe('the admin bell', () => {
     expect(adminBellEntries([old], null, NOW)[0]).toMatchObject({ earlier: false })
   })
 
+  it('leads outages to the services page', () => {
+    const list = [note(2, 'service_recovered', { title: 'Radarr' }), note(1, 'service_failing', {})]
+    const entries = adminBellEntries(list, new Set(), NOW)
+    expect(entries.map((e) => [e.link, e.open])).toEqual([
+      ['/admin/media/services', null],
+      ['/admin/media/services', null],
+    ])
+  })
+
   it('keeps neutral private lines apart (nothing to fold them by)', () => {
     const hidden = { title: '', redacted: true, category: 'adult' }
     const entries = adminBellEntries(

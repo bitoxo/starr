@@ -174,6 +174,30 @@ describe('NotificationBell', () => {
     )
   })
 
+  it('names the services that stopped working, but not private ones', async () => {
+    const page: NotificationPage = {
+      unread: 2,
+      nextBefore: null,
+      items: [
+        notification(9, { kind: 'service_failing', title: 'Radarr, Sonarr', year: null }),
+        notification(8, {
+          kind: 'service_recovered',
+          title: '',
+          year: null,
+          category: 'adult',
+          redacted: true,
+        }),
+      ],
+    }
+    serveAdmin(page, [])
+    renderWithProviders(<NotificationBell scope="admin" />, { path: '/admin/members' })
+    fireEvent.click(await screen.findByRole('button', { name: /Notifications/ }))
+    expect(await screen.findByText('Not working')).toBeTruthy()
+    expect(screen.getByText('Radarr, Sonarr')).toBeTruthy()
+    expect(screen.getByText('Works again')).toBeTruthy()
+    expect(screen.getByText('A service in a private category')).toBeTruthy()
+  })
+
   it('says when the member’s quota holds a waiting approval', async () => {
     const page: NotificationPage = {
       unread: 1,

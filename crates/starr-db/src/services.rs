@@ -11,6 +11,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use starr_core::adapters::SecretClass;
 
+use crate::outages::OUTAGE_LASTS;
 use crate::{Database, DbError, ts};
 
 /// A service instance as shown to admins.
@@ -176,16 +177,20 @@ pub enum CheckOutcome<'a> {
 pub struct CheckStored {
     /// Something about the service is different from before.
     pub changed: bool,
-    /// The first failure in a row, which does not count yet: look again.
-    pub look_again: bool,
+    /// A new failure: when to look again, ahead of the next check of all.
+    pub look_again: Option<TimeDelta>,
 }
+
+/// After how long a new failure is looked at again: longer than most
+/// restarts take.
+const LOOK_AGAIN: TimeDelta = TimeDelta::minutes(1);
 
 /// How long after its first failure a service that cannot be reached is
 /// looked at every minute, so that one that only took its time to start is
 /// not shown as broken until the next check of all.
 /// A first failure waits as long for the second one: later (Starr did not
 /// run in between), the next failure is a first one again.
-const NEWLY_FAILING: TimeDelta = TimeDelta::minutes(10);
+pub(crate) const NEWLY_FAILING: TimeDelta = TimeDelta::minutes(10);
 
 /// After this long without a check nothing recent is left to protect: the
 /// first failure counts.
@@ -851,7 +856,7 @@ impl Database {
                     last_error: None,
                     failing_since: None,
                 },
-                false,
+                None,
             ),
             CheckOutcome::Refused { code, version } => (
                 CheckedRow {
@@ -863,9 +868,14 @@ impl Database {
                     last_error: Some((*code).to_owned()),
                     failing_since: Some(since),
                 },
-                // Once more, in case something in between refused (a proxy);
-                // not more often, as services lock logins that keep failing.
-                pending.is_none(),
+                // Once more, in case something in between refused (a proxy),
+                // and when the admins would be told; not more often, as
+                // services lock logins that keep failing.
+                if pending.is_none() {
+                    Some(LOOK_AGAIN)
+                } else {
+                    Some(since + OUTAGE_LASTS - now).filter(|left| *left > TimeDelta::zero())
+                },
             ),
             CheckOutcome::NoAnswer { code, at_once } => {
                 let long_unchecked = before
@@ -889,7 +899,8 @@ impl Database {
                         failing_since: Some(since),
                     },
                     // One that asks for fewer requests gets no extra ones.
-                    !counts || (*code != "throttled" && now - since < NEWLY_FAILING),
+                    (!counts || (*code != "throttled" && now - since < NEWLY_FAILING))
+                        .then_some(LOOK_AGAIN),
                 )
             }
         };
@@ -1543,7 +1554,7 @@ mod tests {
             let stored = db.record_service_check(&conn, &outcome, now).await;
             let service = db.get_service(id).await.unwrap().unwrap();
             (
-                stored.unwrap().unwrap().look_again,
+                stored.unwrap().unwrap().look_again.is_some(),
                 service.last_error,
                 service.failing_since.map(|at| (at - t0()).num_minutes()),
             )
@@ -1567,10 +1578,11 @@ mod tests {
         );
     }
 
-    /// A refusal is looked at once more, never again and again. After a long
-    /// time without checks the first failure counts.
+    /// A refusal is looked at after a minute and once more when the admins
+    /// would be told, never again and again. After a long time without checks
+    /// the first failure counts.
     #[tokio::test]
-    async fn a_refusal_is_repeated_once_and_old_knowledge_not_protected() {
+    async fn a_refusal_is_repeated_twice_and_old_knowledge_not_protected() {
         let db = Database::open_in_memory().await.unwrap();
         let id = radarr(&db, "Movies").await.id;
         let conn = db.service_connection(id).await.unwrap().unwrap();
@@ -1581,24 +1593,26 @@ mod tests {
                 .unwrap()
                 .unwrap()
                 .look_again
+                .map(|after| after.num_minutes())
         };
         let refused = || CheckOutcome::Refused {
             code: "credentials_invalid",
             version: None,
         };
-        assert!(record(refused(), 0).await);
-        assert!(!record(refused(), 1).await);
+        assert_eq!(record(refused(), 0).await, Some(1));
+        assert_eq!(record(refused(), 1).await, Some(4));
+        assert_eq!(record(refused(), 5).await, None);
 
         let fine = CheckOutcome::Ok {
             version: "6.0.0.0",
             capabilities: &[],
         };
-        assert!(!record(fine, 2).await);
+        assert_eq!(record(fine, 6).await, None);
         let away = CheckOutcome::NoAnswer {
             code: "transient",
             at_once: false,
         };
-        assert!(record(away, 63).await);
+        assert_eq!(record(away, 67).await, Some(1));
         let service = db.get_service(id).await.unwrap().unwrap();
         assert_eq!(service.last_error.as_deref(), Some("transient"));
     }

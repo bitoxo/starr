@@ -23,7 +23,8 @@
 #    an artist of their plays matched and the search for more under way,
 #    another edition of it kept, still to be written,
 #    a request to Spotify with its reminder (a notification kind and an email
-#    choice releases before 0.13.0 do not know),
+#    choice releases before 0.13.0 do not know), an outage the admins were
+#    told about (a kind releases before 0.17.0 do not know),
 #    adult scene requests (one waiting, one approved with its
 #    acquisition) and a podcast keyed by its iTunes id and feed hash with the
 #    member's available request for it (neutral placeholders only).
@@ -34,7 +35,8 @@
 #    what the previous release knows while podcasts are on and granted and
 #    audiobooks preset, the request lists with the adult scene requests
 #    and the podcast request present, and the member's notifications and
-#    email choices keeping `request_available` beside the Spotify reminder.
+#    email choices keeping `request_available` beside the Spotify reminder,
+#    and the admins' ones `acquisition_failed` beside the outage.
 #    Non-fatal: a few list endpoints, printed as a summary.
 #
 # Environment:
@@ -543,9 +545,9 @@ cur.execute(
 )
 cur.execute(
     "INSERT INTO notification_channel (kind, name, settings, admin_events, created_at, updated_at)"
-    " VALUES ('email', 'Rollback mail', ?, '[]', ?, ?)",
+    " VALUES ('email', 'Rollback mail', ?, ?, ?, ?)",
     ('{"host": "127.0.0.1", "port": 9, "security": "none", "fromAddress": "starr@example.com"}',
-     at, at),
+     '["acquisition_failed", "service_failing", "service_recovered"]', at, at),
 )
 channel = cur.lastrowid
 for kind, title in [("request_available", "Podcast A"), ("spotify_reminder", "Spotify")]:
@@ -563,9 +565,27 @@ cur.execute(
     " created_at, updated_at) VALUES (?, ?, 'pending', ?, ?, ?)",
     (cur.lastrowid, channel, at, at, at),
 )
+# The admins were told about an outage that is not over (kinds releases before
+# 0.17.0 do not know), beside a kind every release knows; still to be sent.
+for kind, payload in [
+    ("acquisition_failed", '{"title": "Podcast A", "category": "podcasts"}'),
+    ("service_failing", '{"title": "Service A", "category": "service", "services":'
+     ' [{"name": "Service A", "error": "transient", "since": "2026-01-01T00:00:00.000Z"}]}'),
+]:
+    cur.execute(
+        "INSERT INTO notification (member_id, kind, payload, dedup_key, created_at)"
+        " VALUES (NULL, ?, ?, ?, ?)",
+        (kind, payload, f"rollback:{kind}", at),
+    )
+cur.execute(
+    "INSERT INTO notification_delivery (notification_id, channel_id, state, next_attempt_at,"
+    " created_at, updated_at) VALUES (?, ?, 'pending', ?, ?, ?)",
+    (cur.lastrowid, channel, at, at, at),
+)
+cur.execute("UPDATE service_instance SET outage_notice = 'sent' WHERE id = ?", (navidrome,))
 con.commit()
 con.close()
-print("two adult scene requests, a podcast with its request, the podcast source's library, two Deezer mappings, a waiting import of past plays and a reminder about Spotify added")
+print("two adult scene requests, a podcast with its request, the podcast source's library, two Deezer mappings, a waiting import of past plays, a reminder about Spotify and an outage added")
 PY
 
 # --- 2. previous release on the migrated database --------------------------
@@ -673,6 +693,17 @@ email=$(jq -c '.email' "$work/body" 2>/dev/null || echo '?')
 jq -e 'any(.email[]?; . == "request_available")' "$work/body" >/dev/null 2>&1 ||
   fail "GET /me/notification-preferences: request_available missing from email $email"
 echo "ok   GET /notifications and /me/notification-preferences (kinds $kinds, email $email)"
+status=$(req GET /admin/notifications "$work/admin-old.jar")
+expect 200 "$status" "admin GET /admin/notifications with an outage"
+kinds=$(jq -c '[.items[]?.kind]' "$work/body" 2>/dev/null || echo '?')
+jq -e 'any(.items[]?; .kind == "acquisition_failed")' "$work/body" >/dev/null 2>&1 ||
+  fail "GET /admin/notifications: acquisition_failed missing from kinds $kinds"
+status=$(req GET /admin/notification-channels "$work/admin-old.jar")
+expect 200 "$status" "admin GET /admin/notification-channels with the outage kinds chosen"
+events=$(jq -c '.[0].adminEvents' "$work/body" 2>/dev/null || echo '?')
+jq -e 'any(.[]; any(.adminEvents[]?; . == "acquisition_failed"))' "$work/body" >/dev/null 2>&1 ||
+  fail "GET /admin/notification-channels: acquisition_failed missing from $events"
+echo "ok   GET /admin/notifications and /admin/notification-channels (kinds $kinds, events $events)"
 
 # --- 4. non-fatal checks ----------------------------------------------------
 

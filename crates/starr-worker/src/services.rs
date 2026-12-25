@@ -199,10 +199,6 @@ const PROBE_LIMIT: Duration = Duration::from_secs(30);
 /// How long a run that found nothing new stays at least.
 const RUN_KEPT: chrono::TimeDelta = chrono::TimeDelta::minutes(5);
 
-/// After how long a service that was not reached is looked at again before
-/// it counts as broken: longer than most restarts take.
-const LOOK_AGAIN: Duration = Duration::from_mins(1);
-
 /// Unique key of a requested check of instance `id`.
 #[must_use]
 pub fn check_key(id: i64) -> String {
@@ -213,10 +209,15 @@ pub fn check_key(id: i64) -> String {
 /// forward).
 pub(crate) async fn enqueue_check_of_all(db: &Database) -> Result<(), DbError> {
     let key = JobKind::ServicesCheck.unique_key();
-    enqueue(db, &key, "{}", Duration::ZERO).await
+    enqueue(db, &key, "{}", chrono::TimeDelta::zero()).await
 }
 
-async fn enqueue(db: &Database, key: &str, payload: &str, delay: Duration) -> Result<(), DbError> {
+async fn enqueue(
+    db: &Database,
+    key: &str,
+    payload: &str,
+    delay: chrono::TimeDelta,
+) -> Result<(), DbError> {
     let kind = JobKind::ServicesCheck;
     let now = chrono::Utc::now();
     let job = NewJob {
@@ -286,13 +287,13 @@ async fn check_current(
             continue;
         };
         *changed += u64::from(stored.changed);
-        if stored.look_again {
+        if let Some(after) = stored.look_again {
             let payload = serde_json::json!({ "instanceId": id, "again": true }).to_string();
             // One per minute. Not the key of a check on request: this may be
             // such a look itself, and a running job holds its key.
-            let minute = (chrono::Utc::now() + LOOK_AGAIN).timestamp() / 60;
+            let minute = (chrono::Utc::now() + after).timestamp() / 60;
             let key = format!("{}:again:{minute}", check_key(id));
-            enqueue(&ctx.db, &key, &payload, LOOK_AGAIN).await?;
+            enqueue(&ctx.db, &key, &payload, after).await?;
         }
         items.insert(id, reported(id, target, result, stored));
     }
@@ -398,8 +399,8 @@ fn reported(
         }
         Err(failure) => {
             tracing::warn!(service = id, code = failure.code, detail = %failure.detail, "service check failed");
-            let detail = if stored.look_again {
-                format!("{}; checked again in a minute", failure.detail)
+            let detail = if stored.look_again.is_some() {
+                format!("{}; checked again soon", failure.detail)
             } else {
                 failure.detail
             };

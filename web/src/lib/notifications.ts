@@ -42,6 +42,11 @@ export function notificationOpenIn(
   return links.filter((link, i) => links.findIndex((l) => l.url === link.url) === i)
 }
 
+/** Whether it is about services that stopped working or work again. */
+export function isServiceKind(kind: NotificationKind): boolean {
+  return kind === 'service_failing' || kind === 'service_recovered'
+}
+
 /** The state colour of a kind (dot and chip only): request states from the state table. */
 export function notificationTone(kind: NotificationKind): StateTone {
   const state = notificationState(kind)
@@ -51,7 +56,10 @@ export function notificationTone(kind: NotificationKind): StateTone {
     case 'spotify_reminder':
       return 'info'
     case 'account_privileged':
+    case 'service_failing':
       return 'bad'
+    case 'service_recovered':
+      return 'ok'
     // Waiting approvals, capped follows, accounts to activate or locked: needs someone.
     case 'approval_pending':
     case 'follow_capped':

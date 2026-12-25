@@ -25,6 +25,7 @@ import { adminBellEntries, bellSubject, type BellEntry } from '@/lib/attention'
 import { formatRelative } from '@/lib/format'
 import {
   badgeText,
+  isServiceKind,
   memberNotificationLink,
   notificationOpenIn,
   notificationTone,
@@ -274,7 +275,9 @@ function AdminBellItem({ entry, onOpen }: { entry: BellEntry; onOpen: (e: BellEn
           </span>
           <span className="truncate text-sm text-text">
             {/* A private notification behind a closed gate. */}
-            {n.redacted ? t('privacy.title') : subjectLabel(n)}
+            {n.redacted
+              ? t(isServiceKind(n.kind) ? 'privacy.service' : 'privacy.title')
+              : subjectLabel(n)}
           </span>
           {n.label && (
             <span className="text-sm text-text-2">

@@ -1267,7 +1267,9 @@
       "acquisition_failed": "Ein Download ist fehlgeschlagen",
       "import_blocked": "Ein Import ist bei der Quelle blockiert",
       "account_privileged": "Ein verwaltetes Konto hat auf einem Medienserver Admin-Rechte bekommen",
-      "account_locked": "Ein Medienserver hat ein verwaltetes Konto gesperrt"
+      "account_locked": "Ein Medienserver hat ein verwaltetes Konto gesperrt",
+      "service_failing": "Ein Dienst funktioniert seit fünf Minuten nicht",
+      "service_recovered": "Ein Dienst funktioniert danach wieder"
     },
     "status": {
       "untested": "Noch nicht getestet",

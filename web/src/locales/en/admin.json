@@ -1267,7 +1267,9 @@
       "acquisition_failed": "A download failed",
       "import_blocked": "An import is blocked at the source",
       "account_privileged": "A managed account gained admin rights in a media server",
-      "account_locked": "A media server locked a managed account"
+      "account_locked": "A media server locked a managed account",
+      "service_failing": "A service has not worked for five minutes",
+      "service_recovered": "A service works again after that"
     },
     "status": {
       "untested": "Not tested yet",

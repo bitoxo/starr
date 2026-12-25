@@ -32,6 +32,7 @@ mod inventory;
 pub mod mix_covers;
 pub mod mixes;
 pub mod notifications;
+mod outages;
 mod passwords;
 mod play_imports;
 pub mod play_uploads;
@@ -658,6 +659,8 @@ mod lifecycle_tests;
 mod mixes_tests;
 #[cfg(test)]
 mod navidrome_tests;
+#[cfg(test)]
+mod outages_tests;
 #[cfg(test)]
 mod passwords_tests;
 #[cfg(test)]

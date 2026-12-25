@@ -6351,8 +6351,9 @@ export interface components {
     }
     /**
      * @description What a notification is about. `approval_pending`,
-     *     `acquisition_failed`, `import_blocked`, `account_privileged` and
-     *     `account_locked` belong to the admin stream.
+     *     `acquisition_failed`, `import_blocked`, `account_privileged`,
+     *     `account_locked`, `service_failing` and `service_recovered` belong to
+     *     the admin stream.
      * @enum {string}
      */
     NotificationKind:
@@ -6371,6 +6372,8 @@ export interface components {
       | 'import_blocked'
       | 'account_privileged'
       | 'account_locked'
+      | 'service_failing'
+      | 'service_recovered'
     /** @description A page of a stream, newest first. */
     NotificationPage: {
       items: components['schemas']['NotificationDto'][]

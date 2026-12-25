@@ -69,12 +69,14 @@ macro_rules! dto_enum {
 
 dto_enum!(
     /// What a notification is about. `approval_pending`,
-    /// `acquisition_failed`, `import_blocked`, `account_privileged` and
-    /// `account_locked` belong to the admin stream.
+    /// `acquisition_failed`, `import_blocked`, `account_privileged`,
+    /// `account_locked`, `service_failing` and `service_recovered` belong to
+    /// the admin stream.
     NotificationKindDto as NotificationKind from NotificationKind {
         RequestApproved, RequestRejected, RequestRevoked, RequestPartiallyAvailable, RequestAvailable,
         RequestFailed, FollowRequested, FollowCapped, AccountActivate, SpotifyReminder, ApprovalPending,
         AcquisitionFailed, ImportBlocked, AccountPrivileged, AccountLocked,
+        ServiceFailing, ServiceRecovered,
     }
 );
 
