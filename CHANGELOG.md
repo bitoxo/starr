@@ -2,6 +2,27 @@
 
 All notable changes to Starr. Versions follow [SemVer](https://semver.org/); before 1.0.0 minor versions may break.
 
+## 0.16.0 — 2026-12-25 · Follow your artists, and keep a mix
+
+Members can follow the artists they play most in one go, and keep an edition of a mix they like. For admins there is a sound analysis of the music library, off by default.
+
+### Before you update
+- **Music quota**: following many artists at once also requests their releases of the last 30 days. If storage matters, set a request quota for music first. ([#197](https://github.com/bitoxo/starr/pull/197))
+- **Sound analysis**: once turned on, it takes about 10 seconds of CPU per track on a fast machine, and 4 MB per 1,000 tracks in `starr.db` and in each backup. ([#193](https://github.com/bitoxo/starr/pull/193), [#198](https://github.com/bitoxo/starr/pull/198))
+- **Going back**: [switch the tag](https://github.com/bitoxo/starr#updates) to 0.15.0; the migrations only add to the database.
+
+### Added
+- **Follow your artists**: under "Your listening" and after an import, members see the artists they play most and follow some or all of them in one go. ([#189](https://github.com/bitoxo/starr/pull/189), [#197](https://github.com/bitoxo/starr/pull/197))
+- **Keep this edition**: a button on the page of a mix saves its tracks and cover as a private playlist that Starr never changes. ([#194](https://github.com/bitoxo/starr/pull/194))
+- **[Sound analysis](https://github.com/bitoxo/starr#sound-analysis)**: Starr reads each track once at night and measures on your server how it sounds. Mixes will use this later. ([#191](https://github.com/bitoxo/starr/pull/191), [#193](https://github.com/bitoxo/starr/pull/193), [#195](https://github.com/bitoxo/starr/pull/195), [#198](https://github.com/bitoxo/starr/pull/198))
+
+### Changed
+- **Job reports**: the jobs for follows no longer name the artists and labels members follow, nor who follows them. Older reports are deleted after 30 days. ([#196](https://github.com/bitoxo/starr/pull/196))
+
+### Fixed
+- **Many new follows**: they no longer hold up all other jobs for minutes. ([#196](https://github.com/bitoxo/starr/pull/196))
+- **Label pages**: they speak of releases instead of albums, since EPs and singles count too. ([#192](https://github.com/bitoxo/starr/pull/192), [#80](https://github.com/bitoxo/starr/issues/80))
+
 ## 0.15.0 — 2026-12-25 · Similar artists, and mixes that listen
 
 Artist pages now end with a row of **similar artists** to open or follow, and members can correct their mixes: **Not this artist** and **That was a phase** sit in a menu at every track of a mix, and "For you" lists what they said, to take back at any time. For admins: Starr contacts one more host, `labs.api.listenbrainz.org`, when someone opens an artist page; if you restrict outgoing connections, allow it, otherwise the row just stays away. The database migration only adds a table and a few columns, so going back to 0.14.0 works by switching the tag. The rest are fixes to mix covers and to wording.
