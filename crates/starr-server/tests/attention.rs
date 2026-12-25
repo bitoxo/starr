@@ -6,6 +6,7 @@
 mod common;
 
 use axum::http::StatusCode;
+use chrono::{DateTime, TimeDelta, Utc};
 use common::media::{put, setup};
 use common::services::delete;
 use common::{get, post};
@@ -320,4 +321,132 @@ async fn approvals_that_go_out_cannot_be_undone_and_rejections_never() {
         )
         .await;
     assert_eq!(res.status, StatusCode::FORBIDDEN);
+}
+
+/// A service that does not work is listed with the reason until a check
+/// passes again; one that is only busy is not.
+#[tokio::test]
+async fn a_failing_service_is_listed_until_it_works_again() {
+    let s = setup().await;
+    let set = async |error: Option<&str>| {
+        sqlx::query(
+            "UPDATE service_instance SET last_error = ?1,
+                 failing_since = iif(?1 IS NULL, NULL, '2026-11-01T10:00:00.000Z')
+             WHERE id = ?2",
+        )
+        .bind(error)
+        .bind(s.radarr)
+        .execute(s.env.app.state.db.pool())
+        .await
+        .unwrap();
+        s.admin(get("/api/v1/admin/attention")).await
+    };
+
+    let attention = set(Some("transient")).await;
+    assert_counts_agree(&attention.body);
+    assert_eq!(kinds(&attention.body), vec!["service_failing", "setup"]);
+    let item = &attention.body["items"][0];
+    assert_eq!(item["id"], format!("service:{}", s.radarr));
+    assert_eq!(item["section"], "fix");
+    assert_eq!(item["redacted"], false);
+    assert_eq!(item["since"], "2026-11-01T10:00:00Z");
+    assert_eq!(
+        item["service"],
+        json!({ "serviceId": s.radarr, "serviceName": "radarr", "error": "transient" })
+    );
+    let service = s
+        .admin(get(&format!("/api/v1/services/{}", s.radarr)))
+        .await;
+    assert_eq!(service.body["failingSince"], "2026-11-01T10:00:00Z");
+
+    // Busy since November: something is wrong.
+    assert_eq!(
+        kinds(&set(Some("throttled")).await.body),
+        vec!["service_failing", "setup"]
+    );
+    let busy = async |capabilities: Option<&str>| {
+        sqlx::query("UPDATE service_instance SET failing_since = ?, capabilities = ? WHERE id = ?")
+            .bind(s.env.app.state.clock.now().to_rfc3339())
+            .bind(capabilities)
+            .bind(s.radarr)
+            .execute(s.env.app.state.db.pool())
+            .await
+            .unwrap();
+        kinds(&s.admin(get("/api/v1/admin/attention")).await.body)
+    };
+    assert_eq!(busy(Some("[\"requests\"]")).await, vec!["setup"]);
+    // Its key was refused before it got busy: still not usable.
+    assert_eq!(busy(None).await, vec!["service_failing", "setup"]);
+
+    assert_eq!(kinds(&set(None).await.body), vec!["setup"]);
+}
+
+/// Services nobody has checked for over an hour are one item for all of
+/// them, until they are checked again. It names none.
+#[tokio::test]
+async fn overdue_checks_are_one_item_beside_failing_services() {
+    let s = setup().await;
+    let pool = s.env.app.state.db.pool();
+    let now = s.env.app.clock.now();
+    let checked = async |ago: TimeDelta| {
+        sqlx::query("UPDATE service_instance SET last_check_at = ?")
+            .bind((now - ago).to_rfc3339())
+            .execute(pool)
+            .await
+            .unwrap();
+        s.admin(get("/api/v1/admin/attention")).await
+    };
+    let hour = TimeDelta::hours(1);
+    let second = TimeDelta::seconds(1);
+
+    assert_eq!(kinds(&checked(TimeDelta::zero()).await.body), vec!["setup"]);
+    assert_eq!(kinds(&checked(hour).await.body), vec!["setup"]);
+
+    let late = checked(hour + second).await;
+    assert_counts_agree(&late.body);
+    assert_eq!(kinds(&late.body), vec!["checks_overdue", "setup"]);
+    let item = &late.body["items"][0];
+    assert_eq!(item["id"], "checks-overdue");
+    assert_eq!(item["section"], "fix");
+    assert_eq!(item["redacted"], false);
+    assert_eq!(item["service"], Value::Null);
+    let since: DateTime<Utc> = item["since"].as_str().unwrap().parse().unwrap();
+    assert_eq!(since, now - hour - second);
+
+    // What was known to be broken stays listed.
+    sqlx::query("UPDATE service_instance SET last_error = 'transient' WHERE id = ?")
+        .bind(s.radarr)
+        .execute(pool)
+        .await
+        .unwrap();
+    let mut both = kinds(&checked(hour + second).await.body);
+    both.sort_unstable();
+    assert_eq!(both, vec!["checks_overdue", "service_failing", "setup"]);
+    let back = checked(TimeDelta::zero()).await;
+    assert_eq!(kinds(&back.body), vec!["service_failing", "setup"]);
+
+    // Never checked: counts from when it was added or changed.
+    for (ago, expected) in [
+        (hour, vec!["setup"]),
+        (hour + second, vec!["checks_overdue", "setup"]),
+    ] {
+        sqlx::query(
+            "UPDATE service_instance SET last_check_at = NULL, last_error = NULL, updated_at = ?",
+        )
+        .bind((now - ago).to_rfc3339())
+        .execute(pool)
+        .await
+        .unwrap();
+        let attention = s.admin(get("/api/v1/admin/attention")).await;
+        assert_eq!(kinds(&attention.body), expected);
+    }
+}
+
+#[tokio::test]
+async fn without_services_no_check_is_overdue() {
+    let env = common::services::env().await;
+    env.app.clock.advance(TimeDelta::hours(2));
+    let attention = env.send(get("/api/v1/admin/attention")).await;
+    assert_eq!(attention.status, StatusCode::OK, "{}", attention.raw);
+    assert_eq!(kinds(&attention.body), vec!["setup"]);
 }

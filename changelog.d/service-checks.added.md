@@ -1,0 +1,1 @@
+- **Service checks**: Starr checks every connected service every 15 minutes and right after a start. A service that stops working shows up in the admin inbox until it works again.

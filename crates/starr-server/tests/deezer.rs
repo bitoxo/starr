@@ -260,12 +260,13 @@ async fn deezer_takes_no_key_but_its_terms_and_exists_once() {
         .await;
     assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
     assert_eq!(res.code(), "services.deezer_exists");
-    // The check reads one album, and it passes.
+    // A check reads one album, and it passes: the one after adding it, and
+    // the scheduled one of all services.
     m.env.drain().await;
     let service = m.admin(get(&format!("/api/v1/services/{id}"))).await;
     assert_eq!(service.body["lastError"], Value::Null, "{}", service.raw);
     assert_eq!(service.body["detectedVersion"], "1.0.0.0");
-    assert_eq!(paths(&fake).await, ["/album/302127"]);
+    assert_eq!(paths(&fake).await, ["/album/302127", "/album/302127"]);
 }
 
 /// Music's two catalogs go by priority: the first one added is priority

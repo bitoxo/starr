@@ -117,17 +117,20 @@
       "url": "URL",
       "version": "Version",
       "status": "Status",
-      "lastCheck": "Geprüft",
       "actions": "Aktionen",
       "writes": "Schreibzugriffe"
     },
-    "never": "nie",
     "status": {
       "pending": "Wird geprüft",
       "ok": "Verbunden",
       "warning": "Braucht Aufmerksamkeit",
-      "error": "Fehlgeschlagen"
+      "error": "Fehlgeschlagen",
+      "unreachable": "Nicht erreichbar",
+      "stale": "Nicht geprüft"
     },
+    "since": "Seit {{when}}",
+    "checked": "Geprüft: {{when}}",
+    "staleHint": "Einige Dienste wurden seit über einer Stunde nicht geprüft: Der Worker im Hintergrund von Starr ist beschäftigt oder läuft nicht.",
     "actions": {
       "check": "Jetzt prüfen",
       "edit": "Bearbeiten",
@@ -1628,6 +1631,8 @@
       "failed": "Fehlgeschlagen",
       "stuck": "Hängt fest",
       "category_closed": "Kategorie geschlossen",
+      "service_failing": "Dienst gestört",
+      "checks_overdue": "Prüfung überfällig",
       "account_conflict": "Kontokonflikt",
       "account_failed": "Kontoänderung fehlgeschlagen",
       "account_deviation": "Auf dem Server geändert",
@@ -1723,6 +1728,17 @@
       "incomplete": "Bei {{source}} fehlt eine Einstellung (Qualitätsprofil oder Stammordner), zum Beispiel nachdem sich die Adresse geändert hat. Wähle sie neu, um {{category}} wieder zu öffnen.",
       "noSource": "Die Kategorie {{category}} hat keine Quelle. Füge eine hinzu, um sie wieder zu öffnen.",
       "open": "Quelle von {{category}} öffnen"
+    },
+    "service": {
+      "unreachable": "{{service}} ist nicht erreichbar",
+      "attention": "{{service}} braucht Aufmerksamkeit",
+      "private": "Private Kategorie · Dienst",
+      "hidden": "Ein Dienst der privaten Kategorie funktioniert nicht. Sein Name bleibt verborgen, bis du den privaten Bereich öffnest.",
+      "open": "Dienste öffnen"
+    },
+    "overdue": {
+      "title": "Dienste wurden seit {{when}} nicht geprüft",
+      "text": "Der Worker im Hintergrund von Starr ist beschäftigt oder läuft nicht."
     },
     "conflict": {
       "title": "Konto für {{username}} in {{service}}",

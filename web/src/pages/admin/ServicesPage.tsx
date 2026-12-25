@@ -23,14 +23,18 @@ import {
 import { PageHeader } from '@/components/AppShell'
 import { type Column, DataTable } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
-import { ServiceNotices, ServiceStatusChip } from '@/components/ServiceStatusChip'
+import {
+  ServiceNotices,
+  ServiceStatusChip,
+  ServiceStatusDetail,
+} from '@/components/ServiceStatusChip'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { formatDateTime, formatRelative } from '@/lib/format'
 import { focusElement } from '@/lib/returnFocus'
 import { serviceErrorKey, serviceStatus } from '@/lib/services'
 import { useUrlSort } from '@/lib/urlState'
+import { useNow } from '@/lib/useNow'
 import { cn } from '@/lib/utils'
 
 import { AddServiceWizard } from './AddServiceWizard'
@@ -118,34 +122,10 @@ export default function ServicesPage() {
         ) : (
           <div className="flex flex-col items-start gap-1">
             <ServiceStatusChip service={service} />
-            {service.lastError && (
-              <p className="text-sm text-text-3">
-                {t(serviceErrorKey(service.lastError), {
-                  defaultValue: t('services.errors.unknown'),
-                })}
-              </p>
-            )}
+            <ServiceStatusDetail service={service} />
             <ServiceNotices service={service} />
             <CandidateNote service={service} />
           </div>
-        ),
-    },
-    {
-      id: 'lastCheck',
-      header: t('services.columns.lastCheck'),
-      className: 'w-28',
-      sortValue: (s) => s.lastCheckAt,
-      cell: (service) =>
-        service.lastCheckAt ? (
-          <time
-            dateTime={service.lastCheckAt}
-            title={formatDateTime(service.lastCheckAt)}
-            className="type-data text-sm text-text-2"
-          >
-            {formatRelative(service.lastCheckAt)}
-          </time>
-        ) : (
-          <span className="text-sm text-text-3">{t('services.never')}</span>
         ),
     },
     {
@@ -214,17 +194,20 @@ export default function ServicesPage() {
           action={addButton}
         />
       ) : (
-        <DataTable
-          label={t('services.title')}
-          columns={columns}
-          rows={services.data}
-          rowKey={(s) => s.id}
-          sort={sort}
-          onSortChange={setSort}
-          loading={services.isPending}
-          error={services.isError ? t('services.errors.unavailable') : null}
-          onRetry={() => void services.refetch()}
-        />
+        <>
+          <StaleHint services={services.data ?? []} />
+          <DataTable
+            label={t('services.title')}
+            columns={columns}
+            rows={services.data}
+            rowKey={(s) => s.id}
+            sort={sort}
+            onSortChange={setSort}
+            loading={services.isPending}
+            error={services.isError ? t('services.errors.unavailable') : null}
+            onRetry={() => void services.refetch()}
+          />
+        </>
       )}
 
       {services.data && (
@@ -242,6 +225,19 @@ export default function ServicesPage() {
       />
       <DeleteServiceDialog service={deleting} onOpenChange={(open) => !open && setDeleting(null)} />
     </>
+  )
+}
+
+/** Why services may show "Not checked", once for all of them. */
+function StaleHint({ services }: { services: Service[] }) {
+  const { t } = useTranslation('admin')
+  const now = useNow()
+  if (!services.some((s) => serviceStatus(s, now) === 'stale')) return null
+  return (
+    <p role="status" className="mb-4 flex items-start gap-1.5 text-sm text-warn">
+      <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+      {t('services.staleHint')}
+    </p>
   )
 }
 

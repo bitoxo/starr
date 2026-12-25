@@ -525,6 +525,8 @@ function DetailPanel({
     facts.push([t('inbox.who.category'), category(item.acquisition.category)])
   } else if (item.writes) {
     facts.push([t('inbox.who.service'), item.writes.serviceName])
+  } else if (item.service) {
+    facts.push([t('inbox.who.service'), item.service.serviceName])
   }
   if (item.since && !request) facts.push([t('inbox.who.since'), formatDateTime(item.since)])
   return (

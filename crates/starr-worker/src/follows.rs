@@ -182,14 +182,15 @@ async fn ready(db: &Database, category: Category) -> Result<Option<Ready>, DbErr
     ) else {
         return Ok(None);
     };
-    // The private catalog's key is used only while its last check passed: a
+    // The private catalog's key is used only while the service accepts it: a
     // key the check refused (write roles) stays unused, as in the private
-    // area.
+    // area. An outage is no refusal; the checks of single follows fail then
+    // and are repeated.
     if is_private(category)
         && !db
             .get_service(catalog.service_instance_id)
             .await?
-            .is_some_and(|s| s.last_check_at.is_some() && s.last_error.is_none())
+            .is_some_and(|s| s.accepted())
     {
         return Ok(None);
     }

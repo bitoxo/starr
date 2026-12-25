@@ -8,7 +8,7 @@
 //! [`Database::service_candidate`] reads it, for the check that decides
 //! whether it is applied. Everything else opens the current values.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use starr_core::adapters::SecretClass;
 
 use crate::{Database, DbError, ts};
@@ -24,10 +24,15 @@ pub struct ServiceInstance {
     pub public_url: Option<String>,
     pub detected_version: Option<String>,
     pub capabilities: Vec<String>,
+    /// The last check that counted (see `failing_since`).
     pub last_check_at: Option<DateTime<Utc>>,
-    /// Error taxonomy code of the last check; `None` if it succeeded or
-    /// none ran yet.
+    /// Error taxonomy code of that check; `None` if it succeeded or none
+    /// ran yet.
     pub last_error: Option<String>,
+    /// Since when its checks fail without a success in between. Set with
+    /// `last_error` still `None`: one check could not reach it, which does
+    /// not count before the next one fails too.
+    pub failing_since: Option<DateTime<Utc>>,
     /// Sources: since when an admin paused writes to it; `None`
     /// while writes go out.
     pub writes_paused_at: Option<DateTime<Utc>>,
@@ -37,6 +42,16 @@ pub struct ServiceInstance {
     pub candidate: Option<CandidateState>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+impl ServiceInstance {
+    /// Whether the service was fine with Starr when it last gave a clear
+    /// answer: an outage since then changes nothing, a refusal does until a
+    /// check passes again.
+    #[must_use]
+    pub fn accepted(&self) -> bool {
+        !self.capabilities.is_empty()
+    }
 }
 
 /// What admins see of a candidate: never its credential.
@@ -135,12 +150,54 @@ pub enum CheckOutcome<'a> {
         version: &'a str,
         capabilities: &'a [&'a str],
     },
-    Failed {
+    /// A clear no: a refused key, an unsupported version, trouble on
+    /// Starr's side. Counts at once, and what the service offered no longer
+    /// holds.
+    Refused {
         /// Error taxonomy code.
         code: &'a str,
         /// Version, if the service reported one (e.g. below the minimum).
         version: Option<&'a str>,
     },
+    /// Not reached, or no answer that says anything. What the service
+    /// offered stays known.
+    NoAnswer {
+        /// Error taxonomy code.
+        code: &'a str,
+        /// Counts even if the check before was fine: somebody asked for it,
+        /// or it is the second look. Otherwise the first in a row only
+        /// starts `failing_since`.
+        at_once: bool,
+    },
+}
+
+/// What storing a check did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CheckStored {
+    /// Something about the service is different from before.
+    pub changed: bool,
+    /// The first failure in a row, which does not count yet: look again.
+    pub look_again: bool,
+}
+
+/// How long after its first failure a service that cannot be reached is
+/// looked at every minute, so that one that only took its time to start is
+/// not shown as broken until the next check of all.
+/// A first failure waits as long for the second one: later (Starr did not
+/// run in between), the next failure is a first one again.
+const NEWLY_FAILING: TimeDelta = TimeDelta::minutes(10);
+
+/// After this long without a check nothing recent is left to protect: the
+/// first failure counts.
+const LONG_UNCHECKED: TimeDelta = TimeDelta::hours(1);
+
+#[derive(sqlx::FromRow)]
+struct CheckedRow {
+    detected_version: Option<String>,
+    capabilities: Option<String>,
+    last_check_at: Option<DateTime<Utc>>,
+    last_error: Option<String>,
+    failing_since: Option<DateTime<Utc>>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -192,6 +249,7 @@ struct Row {
     capabilities: Option<String>,
     last_check_at: Option<DateTime<Utc>>,
     last_error: Option<String>,
+    failing_since: Option<DateTime<Utc>>,
     writes_paused_at: Option<DateTime<Utc>>,
     writes_paused_by: Option<String>,
     pending_at: Option<DateTime<Utc>>,
@@ -206,7 +264,7 @@ struct Row {
 macro_rules! columns {
     () => {
         "id, adapter_type, name, base_url, public_url, detected_version, capabilities, \
-         last_check_at, last_error, writes_paused_at, writes_paused_by, pending_at, \
+         last_check_at, last_error, failing_since, writes_paused_at, writes_paused_by, pending_at, \
          pending_base_url, pending_credential_sealed IS NOT NULL AS pending_credential, \
          pending_error, created_at, updated_at"
     };
@@ -232,6 +290,7 @@ impl TryFrom<Row> for ServiceInstance {
             capabilities,
             last_check_at: row.last_check_at,
             last_error: row.last_error,
+            failing_since: row.failing_since,
             writes_paused_at: row.writes_paused_at,
             writes_paused_by: row.writes_paused_by,
             candidate: row.pending_at.map(|since| CandidateState {
@@ -371,6 +430,7 @@ impl Database {
                  capabilities = iif(?5, NULL, capabilities),
                  last_check_at = iif(?5, NULL, last_check_at),
                  last_error = iif(?5, NULL, last_error),
+                 failing_since = iif(?5, NULL, failing_since),
                  public_url = iif(?9, ?10, public_url),
                  pending_at = iif(?11, ?6, pending_at),
                  pending_base_url = iif(?11, ?12, pending_base_url),
@@ -482,6 +542,7 @@ impl Database {
                  capabilities = ?2,
                  last_check_at = ?3,
                  last_error = NULL,
+                 failing_since = NULL,
                  updated_at = ?3, ",
             clear_candidate!(),
             " WHERE id = ?4 AND pending_at IS NOT NULL
@@ -686,8 +747,9 @@ impl Database {
         now: DateTime<Utc>,
     ) -> Result<(), DbError> {
         sqlx::query(
-            "UPDATE service_instance SET last_error = ?, last_check_at = ?, capabilities = NULL
-             WHERE id = ?",
+            "UPDATE service_instance SET last_error = ?1, last_check_at = ?2, capabilities = NULL,
+                 failing_since = coalesce(failing_since, ?2)
+             WHERE id = ?3",
         )
         .bind(code)
         .bind(ts(now))
@@ -722,7 +784,8 @@ impl Database {
         // The right key is back (e.g. restored from backup): the flag no
         // longer applies; show these as "not checked yet".
         sqlx::query(
-            "UPDATE service_instance SET last_error = NULL, last_check_at = NULL
+            "UPDATE service_instance SET last_error = NULL, last_check_at = NULL,
+                 failing_since = NULL
              WHERE credential_recipient = ? AND last_error = ? AND credential_class = ?",
         )
         .bind(current)
@@ -731,8 +794,9 @@ impl Database {
         .execute(&mut *tx)
         .await?;
         let res = sqlx::query(
-            "UPDATE service_instance SET last_error = ?, last_check_at = ?, capabilities = NULL
-             WHERE credential_recipient <> ? AND credential_class = ?",
+            "UPDATE service_instance SET last_error = ?1, last_check_at = ?2, capabilities = NULL,
+                 failing_since = coalesce(failing_since, ?2)
+             WHERE credential_recipient <> ?3 AND credential_class = ?4",
         )
         .bind(code)
         .bind(ts(now))
@@ -745,43 +809,112 @@ impl Database {
     }
 
     /// Store the result of a check of `checked` (the connection the check
-    /// used). Ignored if the URL or credential changed meanwhile: the result
-    /// describes a connection that no longer exists. `true` if stored.
+    /// used). Ignored (`None`) if the URL or credential changed meanwhile:
+    /// the result describes a connection that no longer exists.
     pub async fn record_service_check(
         &self,
         checked: &ServiceConnection,
         outcome: &CheckOutcome<'_>,
         now: DateTime<Utc>,
-    ) -> Result<bool, DbError> {
-        let (version, capabilities, error) = match outcome {
+    ) -> Result<Option<CheckStored>, DbError> {
+        let mut tx = self.begin_write().await?;
+        let before: Option<CheckedRow> = sqlx::query_as(
+            "SELECT detected_version, capabilities, last_check_at, last_error, failing_since
+             FROM service_instance WHERE id = ? AND base_url = ? AND credential_sealed = ?",
+        )
+        .bind(checked.id)
+        .bind(&checked.base_url)
+        .bind(&checked.credential.ciphertext)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(before) = before else {
+            return Ok(None);
+        };
+        // A first failure that nothing followed is over: too long ago, or
+        // the service passed a check of a release that does not know the
+        // column (after a rollback).
+        let pending = before.failing_since.filter(|since| {
+            before.last_error.is_some()
+                || (now - *since <= NEWLY_FAILING
+                    && before.last_check_at.is_none_or(|at| at <= *since))
+        });
+        let since = pending.unwrap_or(now);
+        let (after, look_again) = match outcome {
             CheckOutcome::Ok {
                 version,
                 capabilities,
             } => (
-                Some(*version),
-                Some(serde_json::to_string(capabilities)?),
-                None,
+                CheckedRow {
+                    detected_version: Some((*version).to_owned()),
+                    capabilities: Some(serde_json::to_string(capabilities)?),
+                    last_check_at: Some(now),
+                    last_error: None,
+                    failing_since: None,
+                },
+                false,
             ),
-            CheckOutcome::Failed { code, version } => (*version, None, Some(*code)),
+            CheckOutcome::Refused { code, version } => (
+                CheckedRow {
+                    detected_version: version
+                        .map(str::to_owned)
+                        .or_else(|| before.detected_version.clone()),
+                    capabilities: None,
+                    last_check_at: Some(now),
+                    last_error: Some((*code).to_owned()),
+                    failing_since: Some(since),
+                },
+                // Once more, in case something in between refused (a proxy);
+                // not more often, as services lock logins that keep failing.
+                pending.is_none(),
+            ),
+            CheckOutcome::NoAnswer { code, at_once } => {
+                let long_unchecked = before
+                    .last_check_at
+                    .is_some_and(|at| now - at > LONG_UNCHECKED);
+                let counts = *at_once || pending.is_some() || long_unchecked;
+                (
+                    CheckedRow {
+                        detected_version: before.detected_version.clone(),
+                        capabilities: before.capabilities.clone(),
+                        last_check_at: if counts {
+                            Some(now)
+                        } else {
+                            before.last_check_at
+                        },
+                        last_error: if counts {
+                            Some((*code).to_owned())
+                        } else {
+                            before.last_error.clone()
+                        },
+                        failing_since: Some(since),
+                    },
+                    // One that asks for fewer requests gets no extra ones.
+                    !counts || (*code != "throttled" && now - since < NEWLY_FAILING),
+                )
+            }
         };
-        let res = sqlx::query(
-            "UPDATE service_instance SET
-                 detected_version = coalesce(?, detected_version),
-                 capabilities = ?,
-                 last_check_at = ?,
-                 last_error = ?
-             WHERE id = ? AND base_url = ? AND credential_sealed = ?",
+        sqlx::query(
+            "UPDATE service_instance SET detected_version = ?, capabilities = ?,
+                 last_check_at = ?, last_error = ?, failing_since = ?
+             WHERE id = ?",
         )
-        .bind(version)
-        .bind(capabilities)
-        .bind(ts(now))
-        .bind(error)
+        .bind(&after.detected_version)
+        .bind(&after.capabilities)
+        .bind(after.last_check_at.map(ts))
+        .bind(&after.last_error)
+        .bind(after.failing_since.map(ts))
         .bind(checked.id)
-        .bind(&checked.base_url)
-        .bind(&checked.credential.ciphertext)
-        .execute(self.pool())
+        .execute(&mut *tx)
         .await?;
-        Ok(res.rows_affected() == 1)
+        tx.commit().await?;
+        Ok(Some(CheckStored {
+            changed: before.last_check_at.is_none()
+                || before.last_error != after.last_error
+                || before.failing_since.is_some() != after.failing_since.is_some()
+                || before.detected_version != after.detected_version
+                || before.capabilities != after.capabilities,
+            look_again,
+        }))
     }
 }
 
@@ -882,7 +1015,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(stored);
+        assert!(stored.unwrap().changed);
         let s = db.get_service(s.id).await.unwrap().unwrap();
         assert_eq!(s.detected_version.as_deref(), Some("6.4.4.10685"));
         assert_eq!(s.capabilities, vec!["requests"]);
@@ -892,7 +1025,7 @@ mod tests {
         // A failure keeps the last known version unless a new one is reported.
         db.record_service_check(
             &conn,
-            &CheckOutcome::Failed {
+            &CheckOutcome::Refused {
                 code: "credentials_invalid",
                 version: None,
             },
@@ -948,7 +1081,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(!stale);
+        assert_eq!(stale, None);
         assert_eq!(
             db.update_service(999, &ServiceUpdate::default(), later)
                 .await
@@ -1391,5 +1524,82 @@ mod tests {
         radarr(&db, "A").await;
         radarr(&db, "B").await;
         assert_eq!(db.service_ids().await.unwrap().len(), 2);
+    }
+
+    /// A first failure waits ten minutes for the second one, and one left
+    /// over from before a success (a release that does not know the column)
+    /// is none. A new outage is looked at every minute for ten minutes.
+    #[tokio::test]
+    async fn only_a_recent_first_failure_makes_the_next_one_count() {
+        let db = Database::open_in_memory().await.unwrap();
+        let id = radarr(&db, "Movies").await.id;
+        let conn = db.service_connection(id).await.unwrap().unwrap();
+        let fail = async |code, minutes| {
+            let outcome = CheckOutcome::NoAnswer {
+                code,
+                at_once: false,
+            };
+            let now = t0() + TimeDelta::minutes(minutes);
+            let stored = db.record_service_check(&conn, &outcome, now).await;
+            let service = db.get_service(id).await.unwrap().unwrap();
+            (
+                stored.unwrap().unwrap().look_again,
+                service.last_error,
+                service.failing_since.map(|at| (at - t0()).num_minutes()),
+            )
+        };
+        let transient = || Some("transient".to_owned());
+        assert_eq!(fail("transient", 0).await, (true, None, Some(0)));
+        // Starr did not run for a while.
+        assert_eq!(fail("transient", 90).await, (true, None, Some(90)));
+        // 0.16 found it working.
+        sqlx::query("UPDATE service_instance SET last_check_at = ?")
+            .bind(ts(t0() + TimeDelta::minutes(100)))
+            .execute(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(fail("transient", 101).await, (true, None, Some(101)));
+        assert_eq!(fail("transient", 102).await, (true, transient(), Some(101)));
+        assert!(!fail("throttled", 103).await.0);
+        assert_eq!(
+            fail("transient", 111).await,
+            (false, transient(), Some(101))
+        );
+    }
+
+    /// A refusal is looked at once more, never again and again. After a long
+    /// time without checks the first failure counts.
+    #[tokio::test]
+    async fn a_refusal_is_repeated_once_and_old_knowledge_not_protected() {
+        let db = Database::open_in_memory().await.unwrap();
+        let id = radarr(&db, "Movies").await.id;
+        let conn = db.service_connection(id).await.unwrap().unwrap();
+        let record = async |outcome: CheckOutcome<'_>, minutes| {
+            let now = t0() + TimeDelta::minutes(minutes);
+            db.record_service_check(&conn, &outcome, now)
+                .await
+                .unwrap()
+                .unwrap()
+                .look_again
+        };
+        let refused = || CheckOutcome::Refused {
+            code: "credentials_invalid",
+            version: None,
+        };
+        assert!(record(refused(), 0).await);
+        assert!(!record(refused(), 1).await);
+
+        let fine = CheckOutcome::Ok {
+            version: "6.0.0.0",
+            capabilities: &[],
+        };
+        assert!(!record(fine, 2).await);
+        let away = CheckOutcome::NoAnswer {
+            code: "transient",
+            at_once: false,
+        };
+        assert!(record(away, 63).await);
+        let service = db.get_service(id).await.unwrap().unwrap();
+        assert_eq!(service.last_error.as_deref(), Some("transient"));
     }
 }

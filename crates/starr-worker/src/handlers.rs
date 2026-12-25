@@ -233,6 +233,7 @@ impl JobHandler for SystemJobs {
     /// followed artists while they have something to do.
     async fn has_work(&self, kind: JobKind, db: &Database) -> Result<bool, DbError> {
         match kind {
+            JobKind::ServicesCheck => Ok(!db.service_ids().await?.is_empty()),
             JobKind::InventorySync => Ok(!db.consume_instance_ids().await?.is_empty()),
             JobKind::RequestsSubmit => {
                 // Writes of the private category wait while it is off.
@@ -274,11 +275,15 @@ impl JobHandler for SystemJobs {
         }
     }
 
-    /// The active worker publishes its credential recipient and re-seals
-    /// catalog tokens still held under its key.
+    /// The active worker publishes its credential recipient, re-seals
+    /// catalog tokens still held under its key, and checks the services at
+    /// once: they or this release may be new.
     async fn on_lease_acquired(&self, db: &Database) -> Result<(), DbError> {
         self.credentials.publish(db).await?;
         self.credentials.reseal_catalog_tokens(db).await?;
+        if self.has_work(JobKind::ServicesCheck, db).await? {
+            services::enqueue_check_of_all(db).await?;
+        }
         Ok(())
     }
 }

@@ -477,6 +477,19 @@ async fn a_key_that_is_not_good_enough_never_goes_live() {
             res.raw
         );
         assert_eq!(res.code(), code, "{me}");
+        // An outage afterwards does not make the key good.
+        sqlx::query("UPDATE service_instance SET last_error = 'transient' WHERE id = ?")
+            .bind(id)
+            .execute(env.app.state.db.pool())
+            .await
+            .unwrap();
+        let res = env
+            .send(post(
+                &format!("/api/v1/services/{id}/account-plan/confirm"),
+                json!({ "fingerprint": plan.body["fingerprint"] }),
+            ))
+            .await;
+        assert_eq!(res.code(), "accounts.key_not_checked", "{me}");
         let plan = env
             .send(get(&format!("/api/v1/services/{id}/account-plan")))
             .await;

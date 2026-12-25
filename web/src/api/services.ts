@@ -5,6 +5,7 @@ import { api } from './client'
 import { unwrap } from './errors'
 import type { components } from './schema'
 import { neutralHeld } from '@/lib/privacy'
+import { serviceStatus } from '@/lib/services'
 
 export type Service = components['schemas']['Service']
 export type ServiceType = components['schemas']['ServiceType']
@@ -22,7 +23,10 @@ function checkingChange(service: Service): boolean {
   return c != null && c.error == null && Date.now() - Date.parse(c.since) < CHANGE_POLL_MS
 }
 
-/** All service instances. Polls while an instance waits for its first check or a change waits for its check. */
+/**
+ * All service instances, asked for again twice a minute; every two seconds while one waits for its
+ * first check or a change for its check.
+ */
 export function useServices() {
   const client = useQueryClient()
   return useQuery({
@@ -41,7 +45,9 @@ export function useServices() {
       return data
     },
     refetchInterval: (query) =>
-      query.state.data?.some((s) => s.lastCheckAt === null || checkingChange(s)) ? 2_000 : false,
+      query.state.data?.some((s) => serviceStatus(s) === 'pending' || checkingChange(s))
+        ? 2_000
+        : 30_000,
   })
 }
 

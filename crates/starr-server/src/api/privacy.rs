@@ -37,7 +37,7 @@ pub(crate) async fn adult_available(
 
 /// The account-side inputs of the gate: the category is switched on with
 /// a valid operator statement, and the account counts as entitled.
-async fn gate_inputs(
+pub(crate) async fn gate_inputs(
     state: &AppState,
     kind: SubjectKind,
     id: i64,

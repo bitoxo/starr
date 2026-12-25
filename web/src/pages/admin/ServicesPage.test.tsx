@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { HeldAcquisitions, Service, ServiceType } from '@/api/services'
@@ -19,7 +19,7 @@ const SONARR: Service = {
   publicUrl: null,
   detectedVersion: '4.0.20',
   capabilities: ['requests'],
-  lastCheckAt: '2026-11-02T10:00:00Z',
+  lastCheckAt: new Date().toISOString(),
   lastError: null,
   notices: [],
   writes: {
@@ -368,5 +368,56 @@ describe('Services: sound analysis', () => {
 
   it('is not there without one', async () => {
     expect(await shown(['accounts'])).toBeNull()
+  })
+})
+
+describe('Services: what is known about each', () => {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const show = async (facts: Partial<Service>) => {
+    api.GET.mockReset()
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/services' ? [{ ...SONARR, ...facts }] : [])),
+    )
+    renderWithProviders(<ServicesPage />)
+    await screen.findByRole('button', { name: 'Sonarr' })
+  }
+
+  it('says connected with the time of the check', async () => {
+    await show({ lastCheckAt: ago(5) })
+    expect(screen.getByText('Connected')).toBeTruthy()
+    expect(screen.getByText('Checked 5 minutes ago')).toBeTruthy()
+    expect(screen.queryByText(/^Since/)).toBeNull()
+  })
+
+  it('says since when a service is not reachable, and why', async () => {
+    await show({ lastCheckAt: ago(2), lastError: 'transient', failingSince: ago(125) })
+    expect(screen.getByText('Not reachable')).toBeTruthy()
+    expect(screen.getByText(/^Since /)).toBeTruthy()
+    expect(screen.getByText(/could not reach the service/)).toBeTruthy()
+    expect(screen.getByText('Checked 2 minutes ago')).toBeTruthy()
+  })
+
+  it.each([null, 'transient'])(
+    'claims nothing when the last check is old (error: %s)',
+    async (lastError) => {
+      await show({ lastCheckAt: '2026-11-10T09:00:00Z', lastError })
+      expect(screen.getByText('Not checked')).toBeTruthy()
+      expect(screen.getByText(/^Since Nov 10, 2026/)).toBeTruthy()
+      expect(screen.getByText(/worker is busy or not running/)).toBeTruthy()
+      expect(screen.queryByText('Connected')).toBeNull()
+      expect(screen.queryByText('Not reachable')).toBeNull()
+    },
+  )
+
+  it('stops saying connected on a page that stays open while nothing is checked', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await show({ lastCheckAt: ago(59) })
+      expect(screen.getByText('Connected')).toBeTruthy()
+      await act(() => vi.advanceTimersByTimeAsync(2 * 60_000))
+      expect(screen.getByText('Not checked')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -4,6 +4,7 @@ import admin from '@/locales/en/admin.json'
 
 import type { CategorySettings } from '@/api/categories'
 import {
+  checkResult,
   exampleUrl,
   safeHttpUrl,
   sameOrigin,
@@ -41,15 +42,38 @@ describe('serviceDependencies', () => {
 })
 
 describe('serviceStatus', () => {
+  const now = new Date('2026-12-25T12:00:00Z')
+  const checked = (lastCheckAt: string | null, lastError: string | null = null) =>
+    serviceStatus({ lastCheckAt, lastError, updatedAt: '2026-12-25T11:59:00Z' }, now)
+
+  it('is what the last check found while that is recent', () => {
+    expect(checked(null)).toBe('pending')
+    expect(checked('2026-12-25T11:45:00Z')).toBe('ok')
+    expect(checked('2026-12-25T11:45:00Z', 'transient')).toBe('unreachable')
+    expect(checked('2026-12-25T11:45:00Z', 'credentials_invalid')).toBe('error')
+  })
+
+  it('is neither connected nor broken once the last check is more than an hour old', () => {
+    expect(checked('2026-12-25T11:00:00Z')).toBe('ok')
+    expect(checked('2026-12-25T10:59:59Z')).toBe('stale')
+    expect(checked('2026-11-10T09:00:00Z')).toBe('stale')
+    expect(checked('2026-11-10T09:00:00Z', 'transient')).toBe('stale')
+    // Added long ago, and still no check: not "checking" for ever.
+    const waiting = { lastCheckAt: null, lastError: null, updatedAt: '2026-12-24T12:00:00Z' }
+    expect(serviceStatus(waiting, now)).toBe('stale')
+  })
+})
+
+describe('checkResult', () => {
   it('is pending until the first check and then follows the error class', () => {
-    expect(serviceStatus({ lastCheckAt: null, lastError: null })).toBe('pending')
+    expect(checkResult({ lastCheckAt: null, lastError: null })).toBe('pending')
     const at = '2026-11-01T12:00:00Z'
-    expect(serviceStatus({ lastCheckAt: at, lastError: null })).toBe('ok')
-    expect(serviceStatus({ lastCheckAt: at, lastError: 'version_unsupported' })).toBe('warning')
-    expect(serviceStatus({ lastCheckAt: at, lastError: 'throttled' })).toBe('warning')
-    expect(serviceStatus({ lastCheckAt: at, lastError: 'credentials_invalid' })).toBe('error')
+    expect(checkResult({ lastCheckAt: at, lastError: null })).toBe('ok')
+    expect(checkResult({ lastCheckAt: at, lastError: 'version_unsupported' })).toBe('warning')
+    expect(checkResult({ lastCheckAt: at, lastError: 'throttled' })).toBe('warning')
+    expect(checkResult({ lastCheckAt: at, lastError: 'credentials_invalid' })).toBe('error')
     // The service cannot be called at all until the key is re-entered.
-    expect(serviceStatus({ lastCheckAt: at, lastError: 'credentials_unreadable' })).toBe('error')
+    expect(checkResult({ lastCheckAt: at, lastError: 'credentials_unreadable' })).toBe('error')
   })
 })
 

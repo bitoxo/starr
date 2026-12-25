@@ -58,7 +58,7 @@ use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 pub use handlers::{DEFAULT_IMAGE_CACHE_BYTES, SystemJobs};
-pub use services::{CODE_KEY_NOT_ADMIN, CODE_KEY_RIGHTS_MISSING};
+pub use services::{CODE_KEY_NOT_ADMIN, CODE_KEY_RIGHTS_MISSING, check_key};
 pub use tracks::{enqueue as enqueue_track_sync, services as track_services};
 
 /// Everything a handler gets for one execution.
@@ -670,6 +670,8 @@ mod podcast_requests_tests;
 mod requests_tests;
 #[cfg(test)]
 mod server_plays_tests;
+#[cfg(test)]
+mod service_checks_tests;
 #[cfg(test)]
 mod services_tests;
 #[cfg(test)]

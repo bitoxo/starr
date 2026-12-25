@@ -349,9 +349,10 @@ pub(crate) async fn enter(state: &AppState, session: &Session) -> Result<(), Api
 }
 
 /// The private category's catalog: its default catalog role, a `StashDB`
-/// whose last check succeeded. Every successful check proved the key's
-/// account can only read, so a key that was refused stays unused until a
-/// check passes again, also across checks that failed for other reasons.
+/// that accepted Starr at its last clear answer. Every successful check
+/// proved the key's account can only read, so a key that was refused stays
+/// unused until a check passes again, also across outages. An outage alone
+/// changes nothing.
 /// Call only behind the gate.
 pub(crate) async fn private_catalog(state: &AppState) -> Result<Option<StashDb>, ApiError> {
     let Some(role) = state.db.default_catalog(Category::Adult).await? else {
@@ -364,7 +365,7 @@ pub(crate) async fn private_catalog(state: &AppState) -> Result<Option<StashDb>,
         .db
         .get_service(role.service_instance_id)
         .await?
-        .is_some_and(|s| s.last_check_at.is_some() && s.last_error.is_none());
+        .is_some_and(|s| s.accepted());
     if !checked {
         return Ok(None);
     }

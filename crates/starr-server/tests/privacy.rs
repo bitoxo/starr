@@ -1156,6 +1156,76 @@ async fn the_inbox_counts_private_items_as_neutral_rows_until_unlocked() {
     assert_eq!(approval["request"]["items"][0]["overQuota"]["used"], 5);
 }
 
+/// A private service that fails is a neutral row for a locked admin: no
+/// name, no reason.
+#[tokio::test]
+async fn a_failing_private_service_is_named_only_when_unlocked() {
+    let p = privacy().await;
+    sqlx::query("UPDATE service_instance SET last_error = 'transient', failing_since = created_at")
+        .execute(p.pool())
+        .await
+        .unwrap();
+    let failing = |res: &common::TestResponse| -> Vec<(Value, Value, Value)> {
+        let items = res.body["items"].as_array().unwrap();
+        items
+            .iter()
+            .filter(|i| i["kind"] == "service_failing")
+            .map(|i| (i["id"].clone(), i["redacted"].clone(), i["service"].clone()))
+            .collect()
+    };
+    let root = p.setup.env.admin.clone();
+    let locked = get("/api/v1/admin/attention")
+        .cookie(&root)
+        .send(&p.setup.env.app)
+        .await;
+    assert_clean("root (locked): failing services", &locked);
+    let stashdb = json!(format!("service:{}", p.stashdb_id));
+    let rows = failing(&locked);
+    assert!(rows.contains(&(stashdb.clone(), json!(true), Value::Null)));
+    assert!(
+        rows.iter().any(|(_, redacted, _)| *redacted == false),
+        "the others are named: {}",
+        locked.raw
+    );
+
+    assert_eq!(p.set_unlocked(&p.ops, true).await.status, StatusCode::OK);
+    let open = failing(&p.ops(get("/api/v1/admin/attention")).await);
+    assert_eq!(open.len(), rows.len());
+    let (_, redacted, service) = open.iter().find(|(id, ..)| *id == stashdb).unwrap();
+    assert_eq!(*redacted, false);
+    assert_eq!(service["serviceId"], p.stashdb_id);
+    assert_eq!(service["error"], "transient");
+
+    // Nothing uses it while the category is off, and nobody could unlock it.
+    sqlx::query("UPDATE category SET enabled = 0 WHERE name = 'adult'")
+        .execute(p.pool())
+        .await
+        .unwrap();
+    let off = failing(&p.ops(get("/api/v1/admin/attention")).await);
+    assert!(off.iter().all(|(id, ..)| *id != stashdb), "{off:?}");
+    assert_ne!(off, vec![], "the others stay listed");
+
+    // Nor does it make the checks overdue; any other service does.
+    for (overdue_id, expected) in [(p.stashdb_id, false), (p.setup.radarr, true)] {
+        sqlx::query(
+            "UPDATE service_instance
+             SET last_check_at = iif(id = ?1, '2020-01-01T00:00:00.000Z', ?2)",
+        )
+        .bind(overdue_id)
+        .bind(p.setup.env.app.clock.now().to_rfc3339())
+        .execute(p.pool())
+        .await
+        .unwrap();
+        let res = p.ops(get("/api/v1/admin/attention")).await;
+        let overdue = res.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["kind"] == "checks_overdue");
+        assert_eq!(overdue, expected, "{}", res.raw);
+    }
+}
+
 /// The member's allowance names the private category only through the
 /// gate: a quota on adult is left out while Ada's session is locked.
 #[tokio::test]

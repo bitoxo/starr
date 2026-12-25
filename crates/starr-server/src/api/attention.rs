@@ -5,16 +5,17 @@
 //! `GET /api/v1/admin/attention` composes what the other admin endpoints
 //! already know: requests waiting for approval, failed and stuck downloads,
 //! categories that take no requests, account provisioning that needs a
-//! hand, libraries and albums nobody maps, writes that are paused (with
-//! what they hold back) and the first-run checklist. Private items stay
+//! hand, services that do not work or are not checked, libraries and albums nobody maps,
+//! writes that are paused (with what they hold back) and the first-run
+//! checklist. Private items stay
 //! neutral rows while the session has not unlocked the private category:
 //! they are listed and counted, but name nothing.
 
 use axum::Json;
 use axum::extract::State;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
-use starr_core::categories::{RoleKind, has_request_flow};
+use starr_core::categories::{RoleKind, has_request_flow, is_private};
 use starr_core::members::Category;
 use starr_core::provisioning::WritesMode;
 use starr_core::requests::AcquisitionState;
@@ -52,6 +53,12 @@ pub enum AttentionKind {
     /// A switched-on category takes no requests: its source is missing or
     /// lacks a setting (`category`).
     CategoryClosed,
+    /// The checks of a service fail (`service`): it cannot be reached, or
+    /// refuses Starr. Gone once a check passes.
+    ServiceFailing,
+    /// No service checks for over an hour (`since`: the oldest last check):
+    /// how the services are is not known. One item for all, naming none.
+    ChecksOverdue,
     /// A media-server account Starr manages or would create needs a
     /// decision (`conflict`), e.g. the name is taken.
     AccountConflict,
@@ -99,6 +106,8 @@ impl AttentionKind {
             Self::Failed
             | Self::Stuck
             | Self::CategoryClosed
+            | Self::ServiceFailing
+            | Self::ChecksOverdue
             | Self::AccountConflict
             | Self::AccountFailed
             | Self::AccountDeviation
@@ -160,6 +169,16 @@ pub struct ClosedCategory {
     source_name: Option<String>,
 }
 
+/// A service whose checks fail (`since` of the item: since when).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FailingService {
+    service_id: i64,
+    service_name: String,
+    /// Error code of its last check, as the service's `lastError`.
+    error: String,
+}
+
 /// One step of the first-run checklist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -202,6 +221,9 @@ pub struct AttentionItem {
     acquisition: Option<AcquisitionDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     category: Option<ClosedCategory>,
+    /// Absent while `redacted`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    service: Option<FailingService>,
     #[serde(skip_serializing_if = "Option::is_none")]
     conflict: Option<AccountConflict>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -235,6 +257,7 @@ impl AttentionItem {
             request: None,
             acquisition: None,
             category: None,
+            service: None,
             conflict: None,
             account_failure: None,
             deviation: None,
@@ -272,8 +295,8 @@ pub struct AdminAttention {
 }
 
 /// Everything that needs an admin, by section and oldest first: approvals,
-/// failed and stuck downloads, closed categories, account and library
-/// problems, paused writes with what they hold back, and the first-run
+/// failed and stuck downloads, closed categories, services that do not
+/// work, account and library problems, paused writes with what they hold back, and the first-run
 /// checklist. Private items are neutral rows unless this session unlocked
 /// the private category (`redacted`).
 #[utoipa::path(get, path = "/api/v1/admin/attention", tag = "admin",
@@ -291,6 +314,7 @@ pub async fn admin_attention(
     approvals(&state, &session, &mut items).await?;
     downloads(&state, &session, &mut items).await?;
     closed_categories(&state, &mut items).await?;
+    services(&state, &session, &mut items).await?;
     accounts(&state, &mut items).await?;
     for library in unmapped_libraries(&state).await? {
         let mut item = AttentionItem::new(
@@ -432,6 +456,84 @@ async fn closed_categories(
             source_name,
         });
         items.push(item);
+    }
+    Ok(())
+}
+
+/// How long a service may only be busy (`throttled`) before it is listed.
+const BUSY_KEPT_QUIET: TimeDelta = TimeDelta::hours(1);
+
+/// How long after its last check nobody knows how a service is. The
+/// Services page says "Not checked" by the same rule (`serviceStatus` in
+/// `web/src/lib/services.ts`).
+const CHECK_OVERDUE: TimeDelta = TimeDelta::hours(1);
+
+/// Services whose checks fail, and one item if checks are overdue. A service
+/// that is only busy is left out for an hour, unless its last clear answer
+/// was a refusal; private ones are left out while the category is off, as
+/// nothing uses them.
+async fn services(
+    state: &AppState,
+    session: &Session,
+    items: &mut Vec<AttentionItem>,
+) -> Result<(), ApiError> {
+    let services = state.db.list_services().await?;
+    if services.is_empty() {
+        return Ok(());
+    }
+    let now = state.clock.now();
+    let (category_on, _) =
+        privacy::gate_inputs(state, session.subject.kind, session.subject.id).await?;
+    let adult = privacy::adult_open(state, session).await?;
+    let roles = state.db.list_roles(None).await?;
+    let mut oldest_check = None;
+    for service in services {
+        // Private: of a type that serves nothing else, or used for nothing
+        // else here.
+        let used: Vec<Category> = roles
+            .iter()
+            .filter(|r| r.service_instance_id == service.id)
+            .map(|r| r.category)
+            .collect();
+        let private = [adapters::categories(&service.adapter_type), &used]
+            .iter()
+            .any(|c| !c.is_empty() && c.iter().all(|c| is_private(*c)));
+        if private && !category_on {
+            continue;
+        }
+        // One without a check waits for it since it was added or changed.
+        let checked = service.last_check_at.unwrap_or(service.updated_at);
+        oldest_check = Some(oldest_check.map_or(checked, |at: DateTime<Utc>| at.min(checked)));
+
+        let only_busy = service.last_error.as_deref() == Some("throttled")
+            && service.accepted()
+            && service
+                .failing_since
+                .is_some_and(|at| now - at < BUSY_KEPT_QUIET);
+        let Some(error) = service.last_error.filter(|_| !only_busy) else {
+            continue;
+        };
+        let mut item = AttentionItem::new(
+            format!("service:{}", service.id),
+            AttentionKind::ServiceFailing,
+            service.failing_since.or(service.last_check_at),
+        );
+        item.redacted = private && !adult;
+        if !item.redacted {
+            item.service = Some(FailingService {
+                service_id: service.id,
+                service_name: service.name,
+                error,
+            });
+        }
+        items.push(item);
+    }
+    if let Some(at) = oldest_check.filter(|at| now - *at > CHECK_OVERDUE) {
+        items.push(AttentionItem::new(
+            "checks-overdue".to_owned(),
+            AttentionKind::ChecksOverdue,
+            Some(at),
+        ));
     }
     Ok(())
 }

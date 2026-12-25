@@ -110,6 +110,15 @@ const CONFLICT: AttentionItem = {
   },
 }
 
+const FAILING: AttentionItem = {
+  id: 'service:5',
+  kind: 'service_failing',
+  section: 'fix',
+  since: '2026-11-04T10:00:00Z',
+  redacted: false,
+  service: { serviceId: 5, serviceName: 'Navidrome', error: 'transient' },
+}
+
 const SETUP: AttentionItem = {
   id: 'setup',
   kind: 'setup',
@@ -207,6 +216,52 @@ describe('Inbox', () => {
     // No gold in rows and no focusable decorative chips.
     expect(document.querySelector('.bg-polaris')).toBeNull()
     expect(within(decide()).queryByRole('button', { name: /Waiting for approval/ })).toBeNull()
+  })
+
+  it('names a service that does not work, with the reason and the way to the services', async () => {
+    const refused: AttentionItem = {
+      ...FAILING,
+      id: 'service:6',
+      service: { serviceId: 6, serviceName: 'Emby', error: 'credentials_invalid' },
+    }
+    const hidden: AttentionItem = {
+      ...FAILING,
+      id: 'service:7',
+      redacted: true,
+      service: undefined,
+    }
+    serve([FAILING, refused, hidden])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    expect(await screen.findByText('Navidrome is not reachable')).toBeTruthy()
+    const fix = screen.getByRole('region', { name: /^Fix/ })
+    expect(within(fix).getByText(/could not reach the service/)).toBeTruthy()
+    expect(within(fix).getByText('Emby needs attention')).toBeTruthy()
+    expect(within(fix).getByText('The service rejected the API key.')).toBeTruthy()
+    expect(within(fix).getByText('Private category · service')).toBeTruthy()
+    expect(within(fix).getByText(/name stays hidden/)).toBeTruthy()
+    const links = within(fix).getAllByRole('link', { name: 'Open services' })
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(Array(3).fill('/admin/media/services'))
+  })
+
+  it('says once for all services that nobody checks them', async () => {
+    serve([
+      {
+        id: 'checks-overdue',
+        kind: 'checks_overdue',
+        section: 'fix',
+        since: '2026-11-04T10:00:00Z',
+        redacted: false,
+      },
+      FAILING,
+    ])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const title = await screen.findByText(/^Services have not been checked since Nov 4, 2026/)
+    const row = title.closest('li')!
+    expect(within(row).getByText(/worker is busy or not running/)).toBeTruthy()
+    expect(within(row).getByRole('link', { name: 'Open services' }).getAttribute('href')).toBe(
+      '/admin/media/services',
+    )
+    expect(screen.getByText('Navidrome is not reachable')).toBeTruthy()
   })
 
   it('says when a request waits because of the member’s quota', async () => {

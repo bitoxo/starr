@@ -347,6 +347,7 @@
       "podcasts_paused": "Die Podcasts auf diesem Server sind pausiert. Setze sie zuerst fort, geh dann live.",
       "totp_required": "Jeder aktive Admin braucht Zwei-Faktor-Authentifizierung, bevor Schreibzugriffe auf Konten live gehen, fortgesetzt oder freigegeben werden können.",
       "key_not_admin": "Der API-Schlüssel des Servers gehört keinem Admin-Benutzer. Nutze den Schlüssel eines Admins, prüfe den Server noch einmal und bestätige dann.",
+      "key_not_checked": "Die letzte Prüfung dieses Servers war nicht erfolgreich. Der Grund steht auf der Seite Dienste. Behebe ihn und bestätige dann.",
       "key_rights_missing": "Der API-Schlüssel des Servers hat keinen Zugriff auf alle Bibliotheken, alle Tags und explizite Inhalte. Erlaube das für seinen Benutzer, prüfe den Server noch einmal und bestätige dann."
     },
     "invitations": {
