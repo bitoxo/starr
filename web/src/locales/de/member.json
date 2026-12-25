@@ -987,6 +987,11 @@
       "notStored": "Kein Platz mehr: dein Verlauf ist voll",
       "unreadable": "Nicht lesbar, meist weil der Song dort gelöscht ist"
     },
+    "nothingArrives": {
+      "since": "Seit dem {{date}} ist nichts mehr aus deiner Musik-App angekommen. Falls du seitdem etwas gehört hast, prüfe in den Einstellungen der App, ob Scrobbling eingeschaltet ist.",
+      "yet": "Aus deiner Musik-App sind noch keine Wiedergaben hier. Falls du schon etwas gehört hast, prüfe in den Einstellungen der App, ob Scrobbling eingeschaltet ist.",
+      "token": "Prüfe auch in deinem Musikserver, ob dein Token eingetragen ist."
+    },
     "live": {
       "title": "Neue Wiedergaben",
       "off": "Lass deinen Musikserver Starr melden, was du hörst. Dann wächst dein Verlauf von selbst.",

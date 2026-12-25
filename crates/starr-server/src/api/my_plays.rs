@@ -10,10 +10,10 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use secrecy::ExposeSecret;
 use serde::Serialize;
-use starr_db::plays::PlaySource;
+use starr_db::plays::{PlaySource, PlayTokenInfo, PlayTotals};
 use utoipa::ToSchema;
 
 use super::common;
@@ -24,6 +24,13 @@ use crate::AppState;
 use crate::auth::MemberSession;
 use crate::auth::crypto::{hash_token, new_token};
 use crate::listenbrainz::ADDRESS_PATH;
+
+/// How long no play may arrive before the member is told: long enough for a
+/// holiday without music.
+const QUIET_AFTER_PLAY: TimeDelta = TimeDelta::days(14);
+
+/// The same after receiving was turned on, or on again with a new token.
+const QUIET_AFTER_TOKEN: TimeDelta = TimeDelta::days(3);
 
 /// Where stored plays came from.
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
@@ -88,6 +95,10 @@ pub struct MyPlays {
     /// When the member asked Spotify for their history, while they wait for
     /// the file. `null` if they don't.
     spotify_requested_at: Option<DateTime<Utc>>,
+    /// Plays are received, but none has been for so long that the member's
+    /// music app may not report them: the last `received` one is more than
+    /// 14 days old, or there is none. Never within 3 days of `createdAt`.
+    nothing_arrives: bool,
 }
 
 /// What to enter in the music server. The token is shown only here.
@@ -109,6 +120,17 @@ fn address(state: &AppState) -> String {
     format!("{}{ADDRESS_PATH}", base.trim_end_matches('/'))
 }
 
+/// See [`MyPlays::nothing_arrives`]. Only plays count: the token is also used
+/// to test the connection and for what is playing now.
+fn nothing_arrives(token: Option<PlayTokenInfo>, totals: &PlayTotals, now: DateTime<Utc>) -> bool {
+    token.is_some_and(|token| {
+        now - token.created_at > QUIET_AFTER_TOKEN
+            && totals
+                .last_from(PlaySource::Received)
+                .is_none_or(|last| now - last > QUIET_AFTER_PLAY)
+    })
+}
+
 /// Whether Starr receives the logged-in member's music plays, the address
 /// for their music server and how many plays are stored. Never the token.
 #[utoipa::path(get, path = "/api/v1/me/plays", tag = "me",
@@ -126,6 +148,7 @@ pub async fn get_my_plays(
     let totals = state.db.play_totals(member).await?;
     Ok(Json(MyPlays {
         receiving: token.is_some(),
+        nothing_arrives: nothing_arrives(token, &totals, state.clock.now()),
         address: address(&state),
         created_at: token.map(|t| t.created_at),
         last_used_at: token.and_then(|t| t.last_used_at),

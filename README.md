@@ -237,7 +237,7 @@ Members with music have a page "For you" with their listening profile: their hou
       - ND_LISTENBRAINZ_BASEURL=https://starr.example.com/listenbrainz/1/   # your Starr address
 ```
 
-Restart Navidrome; it must be able to reach that address. Then each member who wants it turns on "New plays" in Starr and enters the token shown there in their personal settings in Navidrome, under ListenBrainz. Starr can't see Navidrome's setting; "Connected" on the member's page means the token was used.
+Restart Navidrome; it must be able to reach that address. Then each member who wants it turns on "New plays" in Starr and enters the token shown there in their personal settings in Navidrome, under ListenBrainz. Starr can't see Navidrome's setting; "Connected" on the member's page means the token was used. A play only comes if the member's music app reports it to Navidrome, which most apps call scrobbling; when none has come for two weeks, or none within three days of connecting, the page tells the member to check that setting.
 
 The address applies to the whole Navidrome: while it points at Starr, nobody's plays go to listenbrainz.org. Navidrome doesn't send songs without an artist tag. Past plays don't need this setup: members import them on that page with their Navidrome login (from Navidrome 0.64). They can also download their whole history there as a JSON file, or delete it.
 

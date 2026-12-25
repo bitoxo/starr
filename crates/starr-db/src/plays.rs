@@ -121,8 +121,14 @@ impl PlayTotals {
     /// How far the history from Spotify reaches, `None` without one.
     #[must_use]
     pub fn spotify_until(&self) -> Option<DateTime<Utc>> {
-        let spotify = |s: &&SourceTotals| s.source == PlaySource::Spotify;
-        self.sources.iter().find(spotify).map(|s| s.last_played_at)
+        self.last_from(PlaySource::Spotify)
+    }
+
+    /// The newest play from `source`, `None` without one.
+    #[must_use]
+    pub fn last_from(&self, source: PlaySource) -> Option<DateTime<Utc>> {
+        let from = self.sources.iter().find(|s| s.source == source);
+        from.map(|s| s.last_played_at)
     }
 }
 
