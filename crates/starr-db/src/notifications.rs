@@ -271,7 +271,7 @@ fn secret_of(ciphertext: Option<Vec<u8>>, recipient: Option<String>) -> Option<S
 /// Insert notification `kind` for `member_id` (or the admin stream) unless
 /// `dedup_key` was used before, and plan its deliveries. Returns the new
 /// notification's id.
-async fn insert(
+pub(crate) async fn insert(
     conn: &mut SqliteConnection,
     member_id: Option<i64>,
     kind: NotificationKind,
@@ -396,6 +396,7 @@ pub(crate) async fn follow_capped(
         member: None,
         quota: None,
         label: None,
+        services: vec![],
     };
     let key = format!("follow:{}:capped:{week}", follow.id);
     Ok(insert(
@@ -518,6 +519,7 @@ async fn request_notification(
         member: admin.then_some(username),
         quota,
         label,
+        services: vec![],
     };
     let key = format!("request:{id}:{}", kind.as_str());
     insert(
@@ -555,6 +557,7 @@ pub(crate) async fn account_activate(
         member: None,
         quota: None,
         label: None,
+        services: vec![],
     };
     let key = format!("account:{service_id}:activate:{generation}");
     Ok(insert(
@@ -635,6 +638,7 @@ async fn acquisition_payload(
         member: None,
         quota: None,
         label: None,
+        services: vec![],
     })
 }
 
@@ -934,6 +938,7 @@ impl Database {
             member: Some(username.to_owned()),
             quota: None,
             label: None,
+            services: vec![],
         };
         let key = format!("account:{service_id}:{remote_id}:{}", kind.as_str());
         let mut tx = self.begin_write().await?;

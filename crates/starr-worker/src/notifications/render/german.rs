@@ -5,10 +5,11 @@
 
 use std::fmt::Write as _;
 
-use starr_core::notifications::{NotificationKind, Payload};
+use chrono::{DateTime, Utc};
+use starr_core::notifications::{NotificationKind, NotifiedService, Payload};
 use starr_core::quotas::OverQuota;
 
-use super::{EmailWords, clean};
+use super::{EmailWords, clean, outages};
 
 pub(super) const TEST_MESSAGE: (&str, &str) = (
     "Test von Starr",
@@ -239,7 +240,9 @@ fn member_text(
         | NotificationKind::AcquisitionFailed
         | NotificationKind::ImportBlocked
         | NotificationKind::AccountPrivileged
-        | NotificationKind::AccountLocked => return None,
+        | NotificationKind::AccountLocked
+        | NotificationKind::ServiceFailing
+        | NotificationKind::ServiceRecovered => return None,
     })
 }
 
@@ -308,6 +311,91 @@ fn admin_text(
                 dat()
             ),
         ),
+        NotificationKind::ServiceFailing => services_failing(payload),
+        NotificationKind::ServiceRecovered => services_recovered(payload),
         _ => return None,
     })
+}
+
+/// „ seit 25.12., 14:05 Uhr (UTC)“.
+fn since(at: Option<DateTime<Utc>>) -> String {
+    at.map_or_else(String::new, |at| {
+        format!(" seit {} Uhr (UTC)", at.format("%-d.%-m., %H:%M"))
+    })
+}
+
+/// Why a service does not work, from its error code.
+fn service_reason(code: &str) -> &'static str {
+    match code {
+        "transient" => "Starr kann ihn nicht erreichen.",
+        "credentials_invalid" => "Er lehnt den gespeicherten API-Schlüssel oder die Anmeldung ab.",
+        "key_not_admin" => "Der gespeicherte API-Schlüssel gehört dort keinem Admin.",
+        "key_rights_missing" => "Dem Benutzer des gespeicherten API-Schlüssels fehlen dort Rechte.",
+        "version_unsupported" => "Seine Version ist älter, als Starr unterstützt.",
+        "not_found" => "Unter der gespeicherten Adresse antwortet nichts.",
+        "rejected" => "Er verweigert die Anfragen von Starr.",
+        "credentials_unreadable" => {
+            "Der geheime Schlüssel von Starr hat sich geändert, gib den API-Schlüssel des Dienstes neu ein."
+        }
+        "catalog_key_unavailable" => {
+            "Dem Worker von Starr fehlt der Web-Schlüssel für den gespeicherten Token."
+        }
+        "adapter_unknown" => "Diese Starr-Version unterstützt ihn nicht.",
+        _ => "Er antwortet unerwartet.",
+    }
+}
+
+/// „Der Dienst Radarr funktioniert seit … nicht. Starr kann ihn …“
+fn failing_line(service: &NotifiedService) -> String {
+    let line = format!(
+        "Der Dienst {} funktioniert{} nicht.",
+        clean(&service.name),
+        since(outages::since(service))
+    );
+    match service.error.as_deref() {
+        Some(code) => format!("{line} {}", service_reason(code)),
+        None => line,
+    }
+}
+
+fn services_failing(payload: &Payload) -> (String, String) {
+    let services = &payload.services;
+    let headline = match services.as_slice() {
+        [one] if !payload.is_private() => format!("{} funktioniert nicht", clean(&one.name)),
+        [] | [_] => "Ein Dienst funktioniert nicht".to_owned(),
+        many => format!("{} Dienste funktionieren nicht", many.len()),
+    };
+    let body = if payload.is_private() {
+        let since = since(outages::earliest(services));
+        let what = match services.len() {
+            0 | 1 => "Ein Dienst in einer privaten Kategorie funktioniert".to_owned(),
+            n => format!("{n} Dienste in einer privaten Kategorie funktionieren"),
+        };
+        format!("{what}{since} nicht. Details stehen in Starr.")
+    } else if services.is_empty() {
+        format!(
+            "Der Dienst {} funktioniert nicht.",
+            title(payload, Slot::Start)
+        )
+    } else {
+        let lines: Vec<String> = services.iter().map(failing_line).collect();
+        lines.join("\n")
+    };
+    (headline, body)
+}
+
+fn services_recovered(payload: &Payload) -> (String, String) {
+    let n = payload.services.len();
+    let headline = match payload.services.as_slice() {
+        [one] if !payload.is_private() => format!("{} funktioniert wieder", clean(&one.name)),
+        [] | [_] => "Ein Dienst funktioniert wieder".to_owned(),
+        _ => format!("{n} Dienste funktionieren wieder"),
+    };
+    let body = match (payload.is_private(), n) {
+        (true, 0 | 1) => "Ein Dienst in einer privaten Kategorie funktioniert wieder.".to_owned(),
+        (true, _) => format!("{n} Dienste in einer privaten Kategorie funktionieren wieder."),
+        (false, 0) => format!("Wieder in Ordnung: {}.", title(payload, Slot::Start)),
+        (false, _) => format!("Wieder in Ordnung: {}.", outages::names(payload)),
+    };
+    (headline, body)
 }

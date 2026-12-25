@@ -89,6 +89,7 @@
     "request": "Private Kategorie · Anfrage #{{id}}",
     "acquisition": "Private Kategorie · Beschaffung #{{id}}",
     "title": "Ein Titel in einer privaten Kategorie",
+    "service": "Ein Dienst in einer privaten Kategorie",
     "member": "Ein Mitglied"
   },
   "privateGate": {
@@ -415,7 +416,7 @@
     "loadFailed": "Benachrichtigungen konnten nicht geladen werden.",
     "emptyTitle": "Alles ruhig",
     "emptyMember": "Wird eine Anfrage freigegeben, abgelehnt oder ist sie bereit zum Anschauen oder Anhören, erfährst du es hier.",
-    "emptyAdmin": "Wartende Freigaben, fehlgeschlagene Downloads, blockierte Importe und Konten, die auf dich warten, erscheinen hier.",
+    "emptyAdmin": "Wartende Freigaben, fehlgeschlagene Downloads, blockierte Importe, Konten, die auf dich warten, und gestörte Dienste erscheinen hier.",
     "reason": "Grund: {{reason}}",
     "kind": {
       "request_approved": "Freigegeben, unterwegs",
@@ -437,7 +438,9 @@
       "account_activate": "Aktiviere dein Konto mit deinem Passwort",
       "spotify_reminder": "Hat Spotify deine Datei geschickt? Hol sie hier herein",
       "account_privileged": "Das Konto von {{member}} hat dort jetzt Admin-Rechte; Starr lässt die Finger davon",
-      "account_locked": "Das Konto von {{member}} wurde nach fehlgeschlagenen Anmeldungen gesperrt"
+      "account_locked": "Das Konto von {{member}} wurde nach fehlgeschlagenen Anmeldungen gesperrt",
+      "service_failing": "Funktioniert nicht",
+      "service_recovered": "Funktioniert wieder"
     },
     "bellAttention_one": "Benachrichtigungen, {{count}} Sache wartet auf dich",
     "bellAttention_other": "Benachrichtigungen, {{count}} Sachen warten auf dich",

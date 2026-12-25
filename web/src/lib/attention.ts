@@ -1,5 +1,6 @@
 import type { AdminAttention, AttentionItem, AttentionSection } from '@/api/attention'
 import type { Notification } from '@/api/notifications'
+import { isServiceKind } from '@/lib/notifications'
 import { neutralAcquisitions, neutralHeld, neutralRequest } from '@/lib/privacy'
 import { decisionOutcome, type StateKey } from '@/lib/states'
 
@@ -125,7 +126,7 @@ export type BellEntry = {
 
 /** Read entries about resolved subjects leave the bell this long after the notification itself
  * (the decision's time is not in the stream); the Requests and Downloads pages keep them. Entries
- * without a subject (account notifications) are never resolved and stay. */
+ * without a subject (accounts, services) are never resolved and stay. */
 const EARLIER_DAYS = 7
 
 /**
@@ -142,7 +143,7 @@ export function adminBellEntries(
   const entries = new Map<string, BellEntry>()
   for (const n of list) {
     const subject = bellSubject(n)
-    // Account notifications name the service and member; folded by both.
+    // Account notifications name the service and member, folded by both; outages by service.
     const key = subject ?? `${n.kind}:${n.title}:${n.member ?? ''}:${n.redacted ? n.id : ''}`
     const existing = entries.get(key)
     if (existing) {
@@ -179,6 +180,7 @@ function bellLink(n: Notification, subject: string | null, open: boolean | null)
   if (n.kind === 'approval_pending' && n.requestId != null) {
     return `/admin/requests?open=${n.requestId}`
   }
+  if (isServiceKind(n.kind)) return '/admin/media/services'
   if (n.acquisitionId != null) return `/admin/downloads?open=${n.acquisitionId}`
   return '/admin/inbox'
 }

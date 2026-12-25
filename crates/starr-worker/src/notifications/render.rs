@@ -18,6 +18,7 @@ use starr_core::quotas::OverQuota;
 use url::Url;
 
 mod german;
+mod outages;
 
 /// Longest title or reason shown, in characters.
 const MAX_FIELD_CHARS: usize = 300;
@@ -96,6 +97,9 @@ fn link(public_url: Option<&Url>, kind: NotificationKind) -> Option<Url> {
         | NotificationKind::AccountPrivileged
         | NotificationKind::AccountLocked => "admin/needs-you",
         NotificationKind::AcquisitionFailed | NotificationKind::ImportBlocked => "admin/requests",
+        NotificationKind::ServiceFailing | NotificationKind::ServiceRecovered => {
+            "admin/media/services"
+        }
         NotificationKind::AccountActivate => "services",
         NotificationKind::SpotifyReminder => "for-you/listening",
         _ => "requests",
@@ -199,6 +203,7 @@ pub fn render(
 
 /// Headline and body in English.
 fn english(kind: NotificationKind, payload: &Payload) -> (String, String) {
+    let full = payload;
     let title = display_title(payload);
     let reason = shown_reason(payload);
     // A private notification names nothing outside Starr: no title,
@@ -293,6 +298,9 @@ fn english(kind: NotificationKind, payload: &Payload) -> (String, String) {
                 member_or_someone(payload)
             ),
         ),
+        // Private services are counted, so these need the full payload.
+        NotificationKind::ServiceFailing => outages::failing(full),
+        NotificationKind::ServiceRecovered => outages::recovered(full),
     };
     (headline, body)
 }
@@ -419,7 +427,7 @@ pub fn email(rendered: &Rendered) -> Email {
 </td></tr></table></body></html>",
         subject = html_escape(&subject),
         headline = html_escape(&rendered.headline),
-        body = html_escape(&rendered.body),
+        body = html_escape(&rendered.body).replace('\n', "<br>"),
         footer = html_escape(words.html_footer),
     );
     Email {
@@ -519,6 +527,8 @@ pub fn webhook(
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+
+    use starr_core::notifications::NotifiedService;
 
     use super::*;
 
@@ -735,8 +745,16 @@ mod tests {
                 days: 365,
             }),
             label: Some("Label L".into()),
+            services: vec![NotifiedService {
+                name: "Service Q".into(),
+                error: Some("transient".into()),
+                since: Some("2026-12-25T14:05:00.000Z".into()),
+            }],
         };
         let markers = [
+            "Service Q",
+            "transient",
+            "reach",
             "Scene A",
             "Label L",
             "Performer P",
@@ -777,6 +795,7 @@ mod tests {
                     "/base/admin/needs-you",
                     "/base/admin/requests",
                     "/base/services",
+                    "/base/admin/media/services",
                     "/base/for-you/listening"
                 ]
                 .contains(&link.path()),
@@ -1172,6 +1191,106 @@ mod tests {
             );
             assert!(long.body.chars().count() < 400, "{language:?}");
         }
+    }
+
+    fn failed(names: &[&str], category: &str) -> Payload {
+        Payload {
+            title: names.join(", "),
+            category: category.to_owned(),
+            services: names
+                .iter()
+                .map(|name| NotifiedService {
+                    name: (*name).to_owned(),
+                    error: Some("transient".into()),
+                    since: Some("2026-12-25T14:05:09.120Z".into()),
+                })
+                .collect(),
+            ..Payload::default()
+        }
+    }
+
+    #[test]
+    fn outages_say_which_service_since_when_and_why() {
+        use Language::{English, German};
+        let text = |kind, p: &Payload, language| {
+            let r = render(kind, p, Some(&public()), language);
+            assert_eq!(
+                r.link.unwrap().as_str(),
+                "https://starr.example.org/base/admin/media/services"
+            );
+            (r.headline, r.body)
+        };
+        let said = |headline: &str, body: &str| (headline.to_owned(), body.to_owned());
+        let failing = NotificationKind::ServiceFailing;
+        let recovered = NotificationKind::ServiceRecovered;
+
+        let one = failed(&["Radarr"], "service");
+        assert_eq!(
+            text(failing, &one, English),
+            said(
+                "Radarr is not working",
+                "Radarr has not worked since 25 Dec, 14:05 UTC. Starr cannot reach it."
+            )
+        );
+        assert_eq!(
+            text(failing, &one, German),
+            said(
+                "Radarr funktioniert nicht",
+                "Der Dienst Radarr funktioniert seit 25.12., 14:05 Uhr (UTC) nicht. \
+                 Starr kann ihn nicht erreichen."
+            )
+        );
+        assert_eq!(
+            text(recovered, &one, English),
+            said("Radarr works again", "Working again: Radarr.")
+        );
+        assert_eq!(
+            text(recovered, &one, German),
+            said("Radarr funktioniert wieder", "Wieder in Ordnung: Radarr.")
+        );
+
+        let two = failed(&["Radarr", "Sonarr"], "service");
+        assert_eq!(
+            text(failing, &two, English),
+            said(
+                "2 services are not working",
+                "Radarr: not working since 25 Dec, 14:05 UTC. Starr cannot reach it.\n\
+                 Sonarr: not working since 25 Dec, 14:05 UTC. Starr cannot reach it."
+            )
+        );
+        assert_eq!(
+            text(recovered, &two, German),
+            said(
+                "2 Dienste funktionieren wieder",
+                "Wieder in Ordnung: Radarr, Sonarr."
+            )
+        );
+
+        // One line each, in HTML too.
+        let mail = email(&render(failing, &two, None, English));
+        assert!(mail.html.contains("reach it.<br>Sonarr"), "{}", mail.html);
+
+        let private = failed(&["Secret"], "adult");
+        assert_eq!(
+            text(failing, &private, English),
+            said(
+                "A service is not working",
+                "A service in a private category has not worked since 25 Dec, 14:05 UTC. \
+                 Details are in Starr."
+            )
+        );
+        assert_eq!(
+            text(failing, &private, German),
+            said(
+                "Ein Dienst funktioniert nicht",
+                "Ein Dienst in einer privaten Kategorie funktioniert seit 25.12., 14:05 Uhr (UTC) \
+                 nicht. Details stehen in Starr."
+            )
+        );
+        assert_eq!(
+            text(recovered, &private, German).1,
+            "Ein Dienst in einer privaten Kategorie funktioniert wieder."
+        );
     }
 
     #[test]

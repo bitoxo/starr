@@ -156,6 +156,7 @@ mod missing_albums;
 pub mod mix_statements;
 pub mod mixes;
 pub mod notifications;
+pub mod outages;
 pub mod password_handoffs;
 pub mod play_export;
 pub mod play_imports;
@@ -739,6 +740,74 @@ mod tests {
         .execute(db.pool())
         .await
         .unwrap();
+    }
+
+    /// The outage kinds rebuild the notification tables, join the choice of
+    /// every channel that sends admin notifications, and leave alone what
+    /// failed before.
+    #[tokio::test]
+    async fn the_outage_migration_keeps_rows_and_knows_old_failures() {
+        const OUTAGES: i64 = 20_261_225_145_511;
+        let dir = TempDir::new();
+        let before = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version < OUTAGES)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &before)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO service_instance (id, adapter_type, name, base_url, credential_sealed,
+                 credential_recipient, last_error, created_at, updated_at)
+             VALUES (1, 'radarr', 'Old', 'http://a', x'00', 'r', 'version_unsupported', 't', 't'),
+                    (2, 'radarr', 'Fine', 'http://b', x'00', 'r', NULL, 't', 't'),
+                    (3, 'radarr', 'Busy', 'http://c', x'00', 'r', 'throttled', 't', 't');
+             INSERT INTO notification_channel (id, kind, name, admin_events, secret_ciphertext,
+                 secret_recipient, created_at, updated_at)
+             VALUES (1, 'webhook', 'a', '[\"approval_pending\"]', x'00', 'r', 't', 't'),
+                    (2, 'webhook', 'b', '[]', x'00', 'r', 't', 't');
+             INSERT INTO notification (id, member_id, kind, payload, dedup_key, created_at, read_at)
+             VALUES (7, NULL, 'account_locked', '{}', 'k', 't', 'r');
+             INSERT INTO notification_delivery (id, notification_id, channel_id, state,
+                 attempts, last_error, created_at, updated_at)
+             VALUES (3, 7, 1, 'failed', 4, 'no', 't', 't');",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        db.pool().close().await;
+
+        let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
+        let kept: (String, i64, String) = sqlx::query_as(
+            "SELECT n.read_at, d.attempts, d.last_error FROM notification n
+             JOIN notification_delivery d ON d.notification_id = n.id
+             WHERE n.id = 7 AND d.id = 3 AND n.kind = 'account_locked'",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(kept, ("r".to_owned(), 4, "no".to_owned()));
+        let events: Vec<(String,)> =
+            sqlx::query_as("SELECT admin_events FROM notification_channel ORDER BY id")
+                .fetch_all(db.pool())
+                .await
+                .unwrap();
+        assert_eq!(
+            events,
+            vec![
+                (r#"["approval_pending","service_failing","service_recovered"]"#.to_owned(),),
+                ("[]".to_owned(),),
+            ]
+        );
+        let notices: Vec<(Option<String>,)> =
+            sqlx::query_as("SELECT outage_notice FROM service_instance ORDER BY id")
+                .fetch_all(db.pool())
+                .await
+                .unwrap();
+        assert_eq!(notices, vec![(Some("known".to_owned()),), (None,), (None,)]);
     }
 
     /// Adding `spotify_reminder` rebuilds the notification tables and the

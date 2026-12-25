@@ -835,3 +835,40 @@ async fn the_discord_test_speaks_the_content_language() {
         assert_eq!(texts[0].0, headline, "{code}");
     }
 }
+
+/// The outage of a service leaves in the run that notices it, without the
+/// service's address, and without a second message.
+#[tokio::test]
+async fn an_outage_reaches_the_webhook_once() {
+    let env = Env::new().await;
+    let hook = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&hook)
+        .await;
+    let url = format!("{}/hook", hook.uri());
+    env.channel(ChannelKind::Webhook, "ops", json!({}), Some(&url))
+        .await;
+    sqlx::query(
+        "UPDATE service_instance SET last_error = 'transient', failing_since = ?, last_check_at = ?",
+    )
+    .bind(ts(Utc::now() - chrono::TimeDelta::minutes(12)))
+    .bind(ts(Utc::now()))
+    .execute(env.db.pool())
+    .await
+    .unwrap();
+
+    assert_eq!(env.run().await.counter("delivered"), Some(1));
+    assert_eq!(env.run().await.counter("delivered"), Some(0));
+    let received = hook.received_requests().await.unwrap();
+    assert_eq!(received.len(), 1);
+    let body: Value = serde_json::from_slice(&received[0].body).unwrap();
+    assert_eq!(body["event"], "service_failing");
+    assert_eq!(body["data"]["services"][0]["name"], "radarr");
+    assert_eq!(body["data"]["services"][0]["error"], "transient");
+    assert_eq!(
+        body["url"],
+        "https://starr.example.org/admin/media/services"
+    );
+    assert!(!body.to_string().contains("http://radarr"), "{body}");
+}

@@ -251,7 +251,8 @@ impl JobHandler for SystemJobs {
                 || db.has_removal_candidates(Utc::now()).await?
                 || db.has_scene_file_checks(Utc::now()).await?
                 || db.has_podcast_feed_checks(Utc::now()).await?),
-            JobKind::NotificationsDeliver => db.has_due_deliveries(Utc::now()).await,
+            JobKind::NotificationsDeliver => Ok(db.has_due_deliveries(Utc::now()).await?
+                || crate::outages::has_news(db, Utc::now()).await?),
             JobKind::FollowsCheck => {
                 db.has_due_follows(Utc::now() - starr_core::follows::CHECK_INTERVAL)
                     .await

@@ -262,6 +262,42 @@ async fn a_refused_key_counts_at_once_and_an_outage_does_not_undo_it() {
     assert!(!away.accepted());
 }
 
+/// The look that confirms an outage may be due in the minute of the look
+/// that asks for it, which still holds its own key.
+#[tokio::test]
+async fn the_confirming_look_is_not_mistaken_for_the_running_one() {
+    let w = World::new().await;
+    let server = MockServer::start().await;
+    let id = w.add("Movies", &server).await;
+    answers(&server, ResponseTemplate::new(401)).await;
+    w.check_all().await;
+    let looks = w.queued().await.len();
+    // Due in a second: within this minute or the next, both are taken.
+    let since = Utc::now() - chrono::TimeDelta::seconds(299);
+    sqlx::query("UPDATE service_instance SET failing_since = ?")
+        .bind(since.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
+        .execute(w.db.pool())
+        .await
+        .unwrap();
+    for minutes in 0..=1 {
+        let minute = Utc::now().timestamp() / 60 + minutes;
+        let key = format!("services.check:{id}:again:{minute}");
+        let job = NewJob {
+            kind: JobKind::ServicesCheck.name(),
+            payload: "{}",
+            unique_key: Some(&key),
+            trigger: Trigger::Schedule,
+            run_after: Utc::now(),
+            max_attempts: 1,
+        };
+        w.db.enqueue_job(&job, Utc::now()).await.unwrap();
+    }
+    let taken = w.queued().await.len();
+    assert!(taken > looks);
+    w.look_again(id).await;
+    assert_eq!(w.queued().await.len(), taken + 1);
+}
+
 #[tokio::test]
 async fn an_old_version_counts_at_once() {
     let w = World::new().await;

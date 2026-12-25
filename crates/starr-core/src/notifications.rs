@@ -84,6 +84,13 @@ pub enum NotificationKind {
     /// Admin: the service locked an account Starr manages after failed
     /// logins; Starr never lifts it. Payload as above.
     AccountLocked,
+    /// Admin: services have not worked for some minutes, once per outage.
+    /// The payload lists them in `services` (several that fail together
+    /// share one notification) and names them in `title`.
+    ServiceFailing,
+    /// Admin: services whose outage was reported work again. Payload as
+    /// above, without reasons.
+    ServiceRecovered,
 }
 
 names!(NotificationKind {
@@ -102,6 +109,8 @@ names!(NotificationKind {
     ImportBlocked => "import_blocked",
     AccountPrivileged => "account_privileged",
     AccountLocked => "account_locked",
+    ServiceFailing => "service_failing",
+    ServiceRecovered => "service_recovered",
 });
 
 impl NotificationKind {
@@ -120,12 +129,14 @@ impl NotificationKind {
     ];
 
     /// Kinds of the admin stream, in display order.
-    pub const ADMIN: [Self; 5] = [
+    pub const ADMIN: [Self; 7] = [
         Self::ApprovalPending,
         Self::AcquisitionFailed,
         Self::ImportBlocked,
         Self::AccountPrivileged,
         Self::AccountLocked,
+        Self::ServiceFailing,
+        Self::ServiceRecovered,
     ];
 
     /// Whether the kind belongs to the admin stream.
@@ -138,6 +149,8 @@ impl NotificationKind {
                 | Self::ImportBlocked
                 | Self::AccountPrivileged
                 | Self::AccountLocked
+                | Self::ServiceFailing
+                | Self::ServiceRecovered
         )
     }
 }
@@ -189,6 +202,20 @@ pub fn for_transition(
     }
 }
 
+/// A service a notification is about. Never its URL or what it answered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotifiedService {
+    /// The name the admin gave it.
+    pub name: String,
+    /// `service_failing`: error code of its last check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `service_failing`: since when its checks fail (RFC 3339, UTC).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+}
+
 /// The structured content of a notification. Never names another member:
 /// `member` is set only for the admin stream.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -223,6 +250,9 @@ pub struct Payload {
     /// on ("New on label X").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// `service_failing`, `service_recovered`: the services.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub services: Vec<NotifiedService>,
 }
 
 impl Payload {
@@ -259,6 +289,7 @@ impl Payload {
             member: None,
             quota: None,
             label: None,
+            services: Vec::new(),
         }
     }
 }
@@ -449,6 +480,11 @@ mod tests {
                 days: 7,
             }),
             label: Some("Label L".into()),
+            services: vec![NotifiedService {
+                name: "Service S".into(),
+                error: Some("transient".into()),
+                since: None,
+            }],
         };
         assert_eq!(
             payload.neutral(),

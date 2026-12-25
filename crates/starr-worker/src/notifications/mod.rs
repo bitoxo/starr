@@ -1,5 +1,6 @@
 //! `notifications.deliver`: sends due deliveries through their channel
-//! adapters, each delivery with its own retries.
+//! adapters, each delivery with its own retries. Outages of services become
+//! notifications here first (`outages`).
 //!
 //! Channels are adapters in the adapter-contract sense without being service
 //! instances: they have no version and no probe, but they get their HTTP
@@ -280,7 +281,8 @@ fn ts(t: DateTime<Utc>) -> String {
 }
 
 /// Run `notifications.deliver`: a test on one channel (payload
-/// `{"testChannelId": n, "adminId": a}`), or every due delivery.
+/// `{"testChannelId": n, "adminId": a}`), or every due delivery, news about
+/// service outages included.
 pub(crate) async fn deliver(
     ctx: &JobContext,
     credentials: &CredentialKey,
@@ -293,6 +295,7 @@ pub(crate) async fn deliver(
     {
         return test(ctx, credentials, public_url, id).await;
     }
+    crate::outages::tell(&ctx.db, Utc::now()).await?;
     let due = ctx.db.due_deliveries(Utc::now(), BATCH).await?;
     let run = Target::for_run(ctx, public_url, &due).await?;
     let total = due.len() as u64;

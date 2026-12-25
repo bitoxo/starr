@@ -1,0 +1,1 @@
+- **Service outages**: admins get a message when a service has not worked for five minutes, and one when it works again. Switch them off per channel under Notifications.

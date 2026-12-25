@@ -30,6 +30,8 @@ describe('notifications', () => {
     expect(notificationTone('import_blocked')).toBe('warn')
     expect(notificationTone('account_privileged')).toBe('bad')
     expect(notificationTone('account_locked')).toBe('warn')
+    expect(notificationTone('service_failing')).toBe('bad')
+    expect(notificationTone('service_recovered')).toBe('ok')
   })
 
   it('toggles kinds in display order', () => {

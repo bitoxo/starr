@@ -89,6 +89,7 @@
     "request": "Private category · request #{{id}}",
     "acquisition": "Private category · acquisition #{{id}}",
     "title": "A title in a private category",
+    "service": "A service in a private category",
     "member": "A member"
   },
   "privateGate": {
@@ -415,7 +416,7 @@
     "loadFailed": "Notifications couldn't be loaded.",
     "emptyTitle": "All quiet",
     "emptyMember": "When a request is approved, declined or ready to watch or listen to, you hear it here.",
-    "emptyAdmin": "Waiting approvals, failed downloads, blocked imports and accounts that need you show up here.",
+    "emptyAdmin": "Waiting approvals, failed downloads, blocked imports, accounts that need you and services that stopped working show up here.",
     "reason": "Reason: {{reason}}",
     "kind": {
       "request_approved": "Approved, on its way",
@@ -437,7 +438,9 @@
       "account_activate": "Activate your account with your password",
       "spotify_reminder": "Has Spotify sent your file? Bring it in here",
       "account_privileged": "{{member}}'s account has admin rights there now; Starr keeps its hands off",
-      "account_locked": "{{member}}'s account was locked after failed sign-ins"
+      "account_locked": "{{member}}'s account was locked after failed sign-ins",
+      "service_failing": "Not working",
+      "service_recovered": "Works again"
     },
     "bellAttention_one": "Notifications, {{count}} thing needs you",
     "bellAttention_other": "Notifications, {{count}} things need you",

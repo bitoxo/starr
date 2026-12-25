@@ -26,6 +26,8 @@ export type AdminKind = Extract<
   | 'import_blocked'
   | 'account_privileged'
   | 'account_locked'
+  | 'service_failing'
+  | 'service_recovered'
 >
 export type MemberKind = Exclude<NotificationKind, AdminKind>
 // `satisfies` makes a new kind from the API fail the typecheck until it is listed here, in display
@@ -48,6 +50,8 @@ const ADMIN_ORDER = {
   import_blocked: true,
   account_privileged: true,
   account_locked: true,
+  service_failing: true,
+  service_recovered: true,
 } satisfies Record<AdminKind, true>
 export const MEMBER_KINDS = Object.keys(MEMBER_ORDER) as MemberKind[]
 export const ADMIN_KINDS = Object.keys(ADMIN_ORDER) as AdminKind[]
