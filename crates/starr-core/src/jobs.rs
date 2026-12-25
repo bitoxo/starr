@@ -85,6 +85,11 @@ pub enum JobKind {
     /// week ago whether the file has come: one notification per request.
     /// The payload is empty; scheduled while such a request waits.
     ListeningRemind,
+    /// Finds the `MusicBrainz` artists behind the names members play often, for
+    /// those who asked for it: one search per name at the worker's share of
+    /// the budget, a part of the names per run. The payload is empty;
+    /// enqueued by the member's request, scheduled while names are left.
+    ArtistsMatch,
     /// Reads the tracks of the music servers members listen on and finds the
     /// track of every song they heard. The payload is empty; scheduled while
     /// Starr holds plays.
@@ -116,7 +121,7 @@ pub struct JobSpec {
 
 impl JobKind {
     /// All kinds, in display order.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Housekeeping,
         Self::Noop,
         Self::ServicesCheck,
@@ -133,6 +138,7 @@ impl JobKind {
         Self::CatalogRefreshLists,
         Self::ListeningImport,
         Self::ListeningRemind,
+        Self::ArtistsMatch,
         Self::TracksSync,
         Self::MixesBuild,
         Self::PlaylistsWrite,
@@ -158,6 +164,7 @@ impl JobKind {
             Self::CatalogRefreshLists => "catalog.refresh-lists",
             Self::ListeningImport => "listening.import",
             Self::ListeningRemind => "listening.remind",
+            Self::ArtistsMatch => "artists.match",
             Self::TracksSync => "tracks.sync",
             Self::MixesBuild => "mixes.build",
             Self::PlaylistsWrite => "playlists.write",
@@ -319,6 +326,16 @@ impl JobKind {
                 max_attempts: 3,
                 backoff: Duration::from_mins(1),
                 schedule: Some(Duration::from_mins(1)),
+            },
+            // A member watches its progress. A run stops after half a minute
+            // and the next goes on, so that other jobs get their turn. While
+            // MusicBrainz is down nothing is due for some minutes; a retry
+            // only happens for Starr-side trouble.
+            Self::ArtistsMatch => JobSpec {
+                timeout: Duration::from_mins(3),
+                max_attempts: 3,
+                backoff: Duration::from_mins(1),
+                schedule: Some(Duration::from_secs(30)),
             },
             // Hourly for the songs heard since; the tracks themselves are
             // listed twice a day, which takes a large library minutes.

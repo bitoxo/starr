@@ -1719,6 +1719,92 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/me/plays/artists': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The artists the logged-in member plays most, which catalog artist each of
+     *     them is as far as Starr knows, and whether they follow them. Asks nobody
+     *     outside Starr: `POST /api/v1/me/plays/artists/matching` starts that.
+     */
+    get: operations['list_heard_artists']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/plays/artists/follows': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Follow several of the artists the logged-in member plays most, each as
+     *     `POST /api/v1/follows` does: what they released in the last 30 days is
+     *     asked for too. Only artists matched in the member's own list; those
+     *     followed already stay as they are, so repeating it is safe.
+     */
+    post: operations['follow_heard_artists']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/plays/artists/match': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Say which artist a name in the logged-in member's plays stands for: one of
+     *     its candidates, or none of them. That holds until they say otherwise or
+     *     delete their plays.
+     */
+    put: operations['pick_heard_artist']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/plays/artists/matching': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Find out which catalog artists the logged-in member plays most: in the
+     *     background, the most played first, with every result in
+     *     `GET /api/v1/me/plays/artists` at once. Only names are searched for that
+     *     are still open. Doing it again while it runs changes nothing.
+     */
+    post: operations['match_heard_artists']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me/plays/export': {
     parameters: {
       query?: never
@@ -3824,6 +3910,17 @@ export interface components {
     ApproveRequests: {
       requests: components['schemas']['RequestRef'][]
     }
+    /** @description An artist a name may stand for. */
+    ArtistCandidate: {
+      /** @description ISO 3166-1 code, such as `AT`. */
+      country?: string | null
+      /** @description A few words that tell artists of one name apart. */
+      disambiguation?: string | null
+      mbid: string
+      name: string
+      /** @description As the catalog says it: `Person`, `Group`, `Orchestra`, `Choir`, … */
+      type?: string | null
+    }
     /** @description An artist with their discography. */
     ArtistDetails: {
       /**
@@ -4686,6 +4783,11 @@ export interface components {
       /** Format: int32 */
       year?: number | null
     }
+    /** @description The artists a member ticked. */
+    FollowHeardArtists: {
+      /** @description The `mbid` of listed artists that are `matched`. */
+      mbids: string[]
+    }
     /** @description One account the service listed. */
     ForeignAccount: {
       /** @description The service's enabled flag (a Jellyfin lockout also disables). */
@@ -4757,6 +4859,22 @@ export interface components {
       /** @example ok */
       status: string
     }
+    /**
+     * @description Which catalog artist a name in the plays stands for.
+     * @enum {string}
+     */
+    HeardArtistState: 'open' | 'matched' | 'choose' | 'notFound' | 'dismissed'
+    HeardArtistsFollowed: {
+      /** @description How many of them the member followed already. */
+      alreadyFollowing: number
+      /** @description How many are followed since now. */
+      created: number
+    }
+    /**
+     * @description Whether Starr is finding out who the artists are.
+     * @enum {string}
+     */
+    HeardArtistsMatching: 'idle' | 'running' | 'paused'
     /** @description What resuming a paused source sends out. */
     HeldAcquisitions: {
       /** @description The first five of them, in the order they will be sent. */
@@ -5522,6 +5640,42 @@ export interface components {
       plays: number
       title: string
     }
+    /** @description An artist the member plays often. */
+    MyHeardArtist: {
+      /**
+       * @description Whom to pick from, the likeliest first: when `choose`, and when
+       *     `dismissed` as long as the search is remembered (a day).
+       */
+      candidates: components['schemas']['ArtistCandidate'][]
+      /** @description The member follows the matched artist. */
+      following: boolean
+      /** Format: date-time */
+      lastPlayedAt: string
+      /**
+       * @description The artist's `MusicBrainz` ID, only when `matched`. Two names can be
+       *     the same artist.
+       */
+      mbid?: string | null
+      /**
+       * Format: int64
+       * @description Time heard, counted as in `MyListeningSummary`; songs with a guest
+       *     ("A feat. B") count for the artist before the "feat.".
+       */
+      msHeard: number
+      name: string
+      /** Format: int64 */
+      plays: number
+      state: components['schemas']['HeardArtistState']
+    }
+    /** @description The artists a member plays most. */
+    MyHeardArtists: {
+      /**
+       * @description Artists with at least five hours in all, or one in the last 15
+       *     months: at most 200, the longest heard first.
+       */
+      artists: components['schemas']['MyHeardArtist'][]
+      matching: components['schemas']['HeardArtistsMatching']
+    }
     /**
      * @description A member's whole listening history. A play from Spotify counts from 30
      *     seconds heard; a music server decides itself what it reports. Times are
@@ -6180,6 +6334,16 @@ export interface components {
      * @enum {string}
      */
     PausedWritesKind: 'source' | 'accounts' | 'playlists'
+    /** @description What a member says about a name in their plays. */
+    PickHeardArtist: {
+      /**
+       * @description The `mbid` of one of its candidates; `null`: none of these. Always
+       *     sent: leaving it out is no answer.
+       */
+      mbid: string | null
+      /** @description The `name` of the listed artist. */
+      name: string
+    }
     /** @enum {string} */
     PlanAction: 'create' | 'enable' | 'disable' | 'setLibraries' | 'setPassword' | 'delete'
     /** @description Counts of a plan. */
@@ -13238,6 +13402,214 @@ export interface operations {
       }
       /** @description `auth.forbidden` (admin session) */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  list_heard_artists: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyHeardArtists']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  follow_heard_artists: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FollowHeardArtists']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HeardArtistsFollowed']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `requests.category_not_ready` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `requests.not_entitled`; `plays.artist_not_matched`: one of them is not a matched artist of the list, and none is followed */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  pick_heard_artist: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PickHeardArtist']
+      }
+    }
+    responses: {
+      /** @description Noted */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.artist_not_listed`: not among the artists played most */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `plays.artist_not_offered`: not one of the candidates, or those are no longer remembered (read the list again) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  match_heard_artists: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Matching runs, or there is nothing to match */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `requests.category_not_ready` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `requests.not_entitled` */
+      422: {
         headers: {
           [name: string]: unknown
         }

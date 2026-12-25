@@ -10,6 +10,7 @@ pub mod auth;
 pub mod catalog;
 pub mod categories;
 pub mod follows;
+pub mod heard_artists;
 pub mod inventory;
 pub mod jobs;
 pub mod journey;

@@ -301,6 +301,17 @@ impl Described {
     }
 }
 
+/// Credits that name nobody, by their [`spelling`].
+const NOBODY: [&str; 7] = [
+    "",
+    "unknown",
+    "unknown artist",
+    "various",
+    "various artists",
+    "verschiedene interpreten",
+    "va",
+];
+
 /// Whom a song is by.
 struct Credit {
     /// The whole credit, however it would be divided.
@@ -313,16 +324,7 @@ struct Credit {
 impl Credit {
     fn of(artist: &str, names: &[Option<String>]) -> Self {
         let whole = spelling(artist);
-        let nobody = [
-            "",
-            "unknown",
-            "unknown artist",
-            "various",
-            "various artists",
-            "verschiedene interpreten",
-            "va",
-        ];
-        if nobody.contains(&whole.as_str()) {
+        if NOBODY.contains(&whole.as_str()) {
             return Self {
                 whole,
                 names: Vec::new(),
@@ -470,6 +472,33 @@ pub fn credit_sides(credit: &str) -> Vec<Vec<String>> {
     end(&mut name, &mut sides);
     sides.retain(|side| !side.is_empty());
     sides
+}
+
+/// The credit as written up to a "feat." with somebody behind it: "A & B" of
+/// "A & B feat. C", but all of "Little Feat". `None` when it names nobody
+/// ("Various Artists").
+#[must_use]
+pub fn without_guests(credit: &str) -> Option<&str> {
+    let credit = credit.trim();
+    let mut lead = credit;
+    let mut at = 0;
+    for word in credit.split(char::is_whitespace) {
+        let guests = credit[at + word.len()..].trim_start();
+        let next = guests.split(char::is_whitespace).next().unwrap_or("");
+        if at > 0 && marks_guests(word) && !next.is_empty() && !marks_guests(next) {
+            lead = credit[..at].trim_end_matches([' ', ',', ';']).trim_end();
+            break;
+        }
+        at += word.len();
+        at += credit[at..].chars().next().map_or(0, char::len_utf8);
+    }
+    (!NOBODY.contains(&spelling(lead).as_str())).then_some(lead)
+}
+
+/// Whether guests may follow `word` in a credit.
+fn marks_guests(word: &str) -> bool {
+    let bare = word.trim_start_matches(['(', '[']).to_lowercase();
+    is_feat(&bare) || bare == "ft"
 }
 
 /// "ft" alone is not enough in the middle of a title: "6 ft under".
@@ -978,6 +1007,28 @@ mod tests {
         let mut unknown = track;
         unknown.song.duration_ms = None;
         assert!(find(&song, &[unknown]).is_some());
+    }
+
+    #[test]
+    fn a_credit_loses_its_guests_and_nothing_else() {
+        for (credit, lead) in [
+            ("Blank", Some("Blank")),
+            (" Blank & Page ", Some("Blank & Page")),
+            ("Blank feat. Guest", Some("Blank")),
+            ("Blank, Page Feat. Guest & Other", Some("Blank, Page")),
+            ("Blank (ft. Guest)", Some("Blank")),
+            ("Blank\u{3000}featuring Guest", Some("Blank")),
+            ("Blank, ft Guest", Some("Blank")),
+            ("Feat. Blank", Some("Feat. Blank")),
+            ("Defeat", Some("Defeat")),
+            ("Little Feat", Some("Little Feat")),
+            ("Little Feat feat. Guest", Some("Little Feat")),
+            ("Various Artists", None),
+            ("Various Artists feat. Guest", None),
+            ("  ", None),
+        ] {
+            assert_eq!(without_guests(credit), lead, "{credit}");
+        }
     }
 
     #[test]

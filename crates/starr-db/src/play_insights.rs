@@ -459,19 +459,42 @@ pub(crate) type SongRow = (
     Option<String>,
 );
 
+pub(crate) fn described(song: &SongRow) -> DescribedSong<'_> {
+    let (_, artist, title, album, plays, milliseconds, last, artist_mbid) = song;
+    DescribedSong {
+        artist,
+        artist_mbid: artist_mbid.as_deref(),
+        title,
+        album: album.as_deref(),
+        heard: heard(*plays, *milliseconds),
+        last_played_at: *last,
+    }
+}
+
 fn tally(songs: &[SongRow]) -> Tally {
     let mut tally = Tally::default();
-    for (_, artist, title, album, plays, milliseconds, last, artist_mbid) in songs {
-        tally.add(DescribedSong {
-            artist,
-            artist_mbid: artist_mbid.as_deref(),
-            title,
-            album: album.as_deref(),
-            heard: heard(*plays, *milliseconds),
-            last_played_at: *last,
-        });
+    for song in songs {
+        tally.add(described(song));
     }
     tally
+}
+
+/// What a member heard from `from` until before `until` (Unix seconds), by
+/// song.
+pub(crate) async fn songs_between(
+    conn: &mut SqliteConnection,
+    member_id: i64,
+    from: i64,
+    until: i64,
+) -> Result<Vec<SongRow>, DbError> {
+    // The songs are not told apart by year or time of day.
+    let span = LocalSpan {
+        year: 0,
+        offset_seconds: 0,
+        from,
+        until,
+    };
+    in_spans(conn, SONGS, member_id, &[span], None).await
 }
 
 /// The stored songs of these artists, each with the place of its artist in
@@ -489,7 +512,7 @@ fn songs_of(artists: &[Favourite], songs: &[SongRow]) -> Vec<(i64, usize)> {
 }
 
 /// Tens of thousands of songs take a while to add up.
-async fn off_thread<T: Send + 'static>(
+pub(crate) async fn off_thread<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, DbError> {
     tokio::task::spawn_blocking(work)

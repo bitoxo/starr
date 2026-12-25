@@ -394,6 +394,7 @@
       "catalogRefreshLists": "Music genre lanes",
       "listeningImport": "Import of past plays",
       "listeningRemind": "Reminder about Spotify files",
+      "artistsMatch": "Matching played artists",
       "tracksSync": "Music tracks and matching",
       "mixesBuild": "Mixes from listening",
       "playlistsWrite": "Mixes as playlists on the music server"

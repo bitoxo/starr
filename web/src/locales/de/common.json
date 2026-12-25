@@ -365,7 +365,10 @@
       "import_not_found": "Diese Datei ist nicht mehr da: Starr löscht sie nach einem Tag, oder du hast eine andere hochgeladen. Lade sie noch einmal hoch.",
       "import_login_incomplete": "Gib deinen Benutzernamen und dein Passwort ein.",
       "import_too_many_logins": "Das waren viele Anmeldungen. Zum Schutz der Konten macht Starr eine Pause. Versuch es in einer Stunde noch einmal.",
-      "import_server_too_old": "Dieser Musikserver braucht erst ein Update, bevor er deine Wiedergaben herausgeben kann. Frag deinen Admin."
+      "import_server_too_old": "Dieser Musikserver braucht erst ein Update, bevor er deine Wiedergaben herausgeben kann. Frag deinen Admin.",
+      "artist_not_listed": "Dieser Künstler steht nicht mehr in deiner Liste. Lade die Seite neu.",
+      "artist_not_offered": "Diese Auswahl gibt es nicht mehr. Lade die Seite neu und wähle noch einmal.",
+      "artist_not_matched": "Einer dieser Künstler ist noch nicht zugeordnet. Lade die Seite neu und versuch es noch einmal."
     },
     "mixes": {
       "unavailable": "Starr kann gerade keine Mixe für dich anlegen. Frag deinen Admin.",

@@ -2897,3 +2897,66 @@ async fn similar_artists_take_valid_artists_and_respect_a_pause() {
     ));
     assert!(lb.received_requests().await.unwrap().is_empty());
 }
+
+/// The search for the artists of a listening history: every artist of a name
+/// with what tells them apart, asked for once a day; nothing of a failure is
+/// quoted.
+#[tokio::test]
+async fn artists_named_come_with_what_tells_them_apart() {
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    let answer = serde_json::json!({ "count": 3, "offset": 0, "artists": [
+        { "id": RADIOHEAD, "name": "Blank/Page", "score": "100", "type": "Group",
+          "country": "AT", "disambiguation": "Placeholder duo" },
+        { "id": OK_COMPUTER, "name": "Blank Page", "score": 97, "disambiguation": "" },
+        { "id": "not-a-uuid", "name": "Broken row", "score": 10 },
+    ]});
+    ws("artist")
+        .and(query_param("query", "blank\\/page"))
+        .and(query_param("limit", "100"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(answer))
+        .expect(1)
+        .mount(&mb)
+        .await;
+    let a = adapter(&mb, &lb).with_cache(Arc::new(MemoryCache::default()));
+    assert_eq!(a.cached_artists_named("blank/page").await, None);
+    let hits = a.artists_named("blank/page").await.unwrap();
+    let shown: Vec<_> = hits
+        .iter()
+        .map(|hit| {
+            let (kind, country) = (hit.kind.as_deref(), hit.country.as_deref());
+            (
+                &*hit.name,
+                hit.score,
+                hit.disambiguation.as_deref(),
+                kind,
+                country,
+            )
+        })
+        .collect();
+    let duo = (
+        "Blank/Page",
+        100,
+        Some("Placeholder duo"),
+        Some("Group"),
+        Some("AT"),
+    );
+    assert_eq!(shown, [duo, ("Blank Page", 97, None, None, None)]);
+    assert_eq!(a.artists_named("blank/page").await.unwrap(), hits);
+    assert_eq!(a.cached_artists_named("blank/page").await, Some(hits));
+
+    ws("artist")
+        .and(query_param("query", "secret"))
+        .respond_with(ResponseTemplate::new(400).set_body_string("cannot parse 'secret'"))
+        .mount(&mb)
+        .await;
+    ws("artist")
+        .and(query_param("query", "changed secret"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"found":"secret"}"#))
+        .mount(&mb)
+        .await;
+    for name in ["secret", "changed secret"] {
+        let err = a.artists_named(name).await.unwrap_err();
+        assert!(!format!("{err:?}").contains("secret"), "{err:?}");
+        assert_eq!(a.cached_artists_named(name).await, None);
+    }
+}

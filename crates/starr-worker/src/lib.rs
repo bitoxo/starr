@@ -22,6 +22,7 @@ pub mod catalog;
 pub mod covers;
 mod follows;
 mod handlers;
+pub mod heard_artists;
 pub mod image_cache;
 mod inventory;
 pub mod mix_covers;

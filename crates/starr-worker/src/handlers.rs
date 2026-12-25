@@ -19,8 +19,9 @@ use crate::play_uploads::PlayUploads;
 use crate::secrets::CredentialKey;
 use crate::services::Openers;
 use crate::{
-    JobContext, JobError, JobHandler, accounts, follows, inventory, mixes, notifications,
-    passwords, play_imports, playlists, provisioning, requests, services, sources, tracks,
+    JobContext, JobError, JobHandler, accounts, follows, heard_artists, inventory, mixes,
+    notifications, passwords, play_imports, playlists, provisioning, requests, services, sources,
+    tracks,
 };
 
 /// Finished runs older than this are deleted by `system.housekeeping`.
@@ -177,6 +178,7 @@ impl JobHandler for SystemJobs {
             }
             JobKind::CatalogRefreshLists => crate::catalog::refresh_lists(&ctx, self).await,
             JobKind::ListeningRemind => play_imports::remind(&ctx).await,
+            JobKind::ArtistsMatch => heard_artists::run(&ctx, self).await,
             JobKind::TracksSync => tracks::sync(&ctx, self.openers(), Utc::now()).await,
             JobKind::MixesBuild => mixes::run(&ctx, Utc::now()).await,
             JobKind::PlaylistsWrite => playlists::write(&ctx, self.openers()).await,
@@ -227,6 +229,9 @@ impl JobHandler for SystemJobs {
             }
             JobKind::ListeningImport => db.has_play_imports_under_way().await,
             JobKind::ListeningRemind => db.has_due_spotify_reminders(Utc::now()).await,
+            JobKind::ArtistsMatch => {
+                Ok(!db.due_artist_match_requests(Utc::now()).await?.is_empty())
+            }
             JobKind::TracksSync => tracks::has_work(db).await,
             JobKind::MixesBuild => db.has_due_mixes(Utc::now()).await,
             JobKind::PlaylistsWrite => db.has_due_playlists(Utc::now()).await,

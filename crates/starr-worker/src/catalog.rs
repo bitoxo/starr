@@ -425,7 +425,8 @@ impl CatalogAccess {
     /// music catalog), with its response cache and budget. Without one,
     /// [`CatalogOpenError::NoMusicBrainz`]: music needs it, and Starr asks
     /// `MusicBrainz` through no other path. Lookups, browse and the barcode
-    /// search, and an admin's artist search; never member-facing search.
+    /// search, an admin's artist search and that of `artists.match`; never
+    /// member-facing search.
     pub async fn musicbrainz_lookups(
         &self,
         db: &Database,
