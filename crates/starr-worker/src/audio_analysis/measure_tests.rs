@@ -10,10 +10,10 @@ use starr_core::jobs::JobKind;
 use starr_core::plays::Song;
 use starr_core::tracks::Track;
 use starr_db::services::{NewServiceInstance, StoredCredential};
-use starr_db::track_sound::SoundCounts;
+use starr_db::track_sound::{Pace, SoundCounts};
 use starr_db::tracks::TrackWrite;
 
-use super::super::{State, enqueue, has_work, status};
+use super::super::{State, enqueue, has_work, nights_left, status};
 use super::*;
 use crate::services_tests::TempDir;
 
@@ -688,16 +688,29 @@ async fn a_child_that_ends_with_the_worker_is_no_failure() {
 }
 
 async fn finish_a_run(world: &World, report: &Report, now: DateTime<Utc>) {
+    run_of(world, report, now, TimeDelta::zero()).await;
+}
+
+async fn run_of(world: &World, report: &Report, now: DateTime<Utc>, long: TimeDelta) {
+    let run = start_a_run(world, now).await;
+    end_a_run(world, run, report, now + long).await;
+}
+
+/// The job and its run.
+async fn start_a_run(world: &World, now: DateTime<Utc>) -> (i64, i64) {
     enqueue(&world.db).await.unwrap();
     let kinds = [JobKind::AudioAnalyse.name()];
     let job = world
         .db
         .claim_job("w", &kinds, Utc::now(), Duration::from_secs(9));
     let job = job.await.unwrap().unwrap();
-    let run = world.db.start_run(&job, now).await.unwrap();
+    (job.id, world.db.start_run(&job, now).await.unwrap())
+}
+
+async fn end_a_run(world: &World, (job, run): (i64, i64), report: &Report, now: DateTime<Utc>) {
     let end = starr_db::runs::RunEnd::Succeeded(report);
     world.db.finish_run(run, end, now).await.unwrap();
-    world.db.complete_job(job.id, "w").await.unwrap();
+    world.db.complete_job(job, "w").await.unwrap();
 }
 
 #[tokio::test]
@@ -767,6 +780,98 @@ async fn what_was_tried_tonight_waits_for_the_next_night() {
     let now = status(&world.db, night()).await.unwrap();
     assert_eq!(now.state, State::Waiting);
     assert_eq!(now.window.unwrap().from, at("2026-12-26T01:00:00Z"));
+}
+
+#[test]
+fn the_nights_left_are_whole_ones_and_never_none() {
+    let hours = TimeDelta::hours;
+    let night = hours(5);
+    // Ten hours of music in one hour.
+    let pace = |running, music| Pace { running, music };
+    let fast = pace(hours(2), hours(20));
+    let nights = |left, open, pace| nights_left(left, open, night, pace);
+    for (left, open, expected) in [
+        (hours(150), None, 3),
+        (hours(151), None, 4),
+        (TimeDelta::minutes(4), None, 1),
+        // Tracks of an unknown length.
+        (hours(0), None, 1),
+        // Two hours of this night are left: it counts as one.
+        (hours(20), Some(hours(2)), 1),
+        (hours(21), Some(hours(2)), 2),
+        (hours(170), Some(hours(2)), 4),
+        // From ten on in steps of five.
+        (hours(50 * 10), None, 10),
+        (hours(50 * 11), None, 15),
+        (hours(50 * 31), None, 35),
+    ] {
+        assert_eq!(nights(left, open, fast), Some(expected), "{left} {open:?}");
+    }
+    // Not enough to go by, or nothing.
+    let left = hours(150);
+    assert_eq!(nights(left, None, Pace::default()), None);
+    assert_eq!(nights(left, None, pace(hours(3), hours(0))), None);
+    let half = TimeDelta::minutes(30);
+    assert_eq!(nights(left, None, pace(half, hours(5))), None);
+    // It is where the hours are that short.
+    let short = nights_left(left, None, half, pace(half, hours(5)));
+    assert_eq!(short, Some(30));
+}
+
+#[tokio::test]
+async fn the_remaining_nights_are_told_once_a_night_was_measured_and_nothing_is_wrong() {
+    let ids: Vec<String> = (0..12).map(|i| format!("{i:02}")).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let world = world("nights", &ids, &[]).await;
+    let noon = at("2026-12-25T12:00:00Z");
+    let nights = async |now| status(&world.db, now).await.unwrap().nights_left;
+    assert_eq!(nights(noon).await, None, "nothing measured yet");
+
+    // Two tracks in the five hours of the night before.
+    world.measured(&ids[..2]).await;
+    let two = Counts {
+        measured: 2,
+        ..Counts::default()
+    };
+    let through = report(&two, vec![], Ended::Closed).unwrap();
+    let before = at("2026-12-24T01:00:00Z");
+    run_of(&world, &through, before, TimeDelta::hours(5)).await;
+    assert_eq!(nights(noon).await, Some(5));
+    // Other hours count from the next look on.
+    let set = async |setting| world.db.set_analysis_setting(&setting).await.unwrap();
+    let longer = AnalysisSetting {
+        end: 11 * 60,
+        ..on()
+    };
+    set(longer).await;
+    assert_eq!(nights(noon).await, Some(3));
+    set(AnalysisSetting { on: false, ..on() }).await;
+    assert_eq!(nights(noon).await, None, "it is off");
+    set(on()).await;
+
+    // A night without the server: nobody knows when it goes on.
+    let item = ReportItem {
+        target: "Music (navidrome)".into(),
+        outcome: ItemOutcome::Failed,
+        code: Some(Problem::Server.code().into()),
+        detail: None,
+    };
+    let stuck = Ended::Problem(Problem::Server);
+    let failed = report(&Counts::default(), vec![item], stuck).unwrap();
+    finish_a_run(&world, &failed, night()).await;
+    assert_eq!(nights(noon).await, None);
+    // Nor while the next run tries whether it does.
+    let run = start_a_run(&world, night()).await;
+    let trying = status(&world.db, night()).await.unwrap();
+    assert_eq!((trying.state, trying.nights_left), (State::Running, None));
+    end_a_run(&world, run, &failed, night()).await;
+    // And as before once it works again.
+    let nothing = report(&Counts::default(), vec![], Ended::Through).unwrap();
+    finish_a_run(&world, &nothing, night()).await;
+    assert_eq!(nights(noon).await, Some(5));
+
+    world.measured(&ids).await;
+    assert_eq!(nights(noon).await, None, "done");
 }
 
 #[test]

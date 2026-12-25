@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { ATTENTION_KEY } from '@/lib/attention'
+
+import type { AdminAttention } from './attention'
 import { api } from './client'
 import { unwrap } from './errors'
 import type { components } from './schema'
@@ -30,6 +33,26 @@ export function useSetAudioAnalysis() {
       // So is one asked for meanwhile.
       await client.cancelQueries({ queryKey: AUDIO_ANALYSIS })
       client.setQueryData(AUDIO_ANALYSIS, data)
+      // Turned on once, the Inbox no longer tells of it.
+      void client.invalidateQueries({ queryKey: ATTENTION_KEY })
+    },
+  })
+}
+
+/** Takes the hint that there is a sound analysis out of the Inbox, for all admins and for good. */
+export function useDismissAnalysisHint() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      await client.cancelQueries({ queryKey: ATTENTION_KEY })
+      await unwrap(api.DELETE('/api/v1/audio-analysis/hint'))
+    },
+    onSuccess: () => {
+      client.setQueryData<AdminAttention>(
+        ATTENTION_KEY,
+        (before) => before && { ...before, soundAnalysisHint: false },
+      )
+      void client.invalidateQueries({ queryKey: ATTENTION_KEY })
     },
   })
 }

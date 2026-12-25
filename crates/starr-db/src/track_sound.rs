@@ -7,6 +7,8 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 
+use starr_core::jobs::JobKind;
+
 use crate::{Database, DbError, ts};
 
 /// After so many failures of its own a track is left alone until its file
@@ -58,9 +60,34 @@ const COUNTS: &str = concat!(
          COUNT(*) FILTER (WHERE s.state = 'unreadable'),
          COUNT(*) FILTER (WHERE s.state = 'waiting' AND ",
     needed_secs!(),
-    " > ?5) ",
+    " > ?5),
+         coalesce(sum(t.duration_ms) FILTER (WHERE s.track_id IS NULL
+             OR (s.state = 'waiting' AND ",
+    needed_secs!(),
+    " <= ?5)), 0) ",
     tracks_with_sound!()
 );
+
+/// Seconds the latest runs took that measured something, and the
+/// milliseconds of music measured in them. They reach back until they make up
+/// ten hours, so a change of the machine or the analyser shows within a few
+/// nights, and the minutes a night takes once all is measured do not push out
+/// the long runs before.
+const PACE: &str = "WITH measuring AS (
+         SELECT started_at, finished_at,
+             coalesce(sum(unixepoch(finished_at) - unixepoch(started_at)) OVER (
+                 ORDER BY id DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS later
+         FROM run
+         WHERE kind = ?1 AND state = 'succeeded'
+             AND json_extract(report, '$.counters.measured') > 0),
+     recent AS MATERIALIZED (
+         SELECT started_at, finished_at FROM measuring WHERE later < 10 * 3600)
+     SELECT (SELECT coalesce(sum(unixepoch(finished_at) - unixepoch(started_at)), 0) FROM recent),
+         (SELECT coalesce(sum(t.duration_ms), 0)
+          FROM track_sound s JOIN track t ON t.id = s.track_id
+          WHERE s.state = 'measured' AND s.tried_at >= (SELECT min(started_at) FROM recent)
+              AND EXISTS (SELECT 1 FROM recent
+                  WHERE s.tried_at BETWEEN started_at AND finished_at))";
 
 /// `WHERE`: the track may be gone by now.
 const STORE: &str =
@@ -165,6 +192,9 @@ pub struct SoundCounts {
     pub unreadable: u64,
     /// The window is too short for them.
     pub too_long: u64,
+    /// The length of the music that waits; a track whose length the server
+    /// does not name counts nothing.
+    pub music_left: TimeDelta,
 }
 
 impl SoundCounts {
@@ -174,12 +204,22 @@ impl SoundCounts {
     }
 }
 
+/// What the latest runs achieved.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Pace {
+    /// How long they took.
+    pub running: TimeDelta,
+    /// The length of the music they measured.
+    pub music: TimeDelta,
+}
+
 impl std::ops::AddAssign for SoundCounts {
     fn add_assign(&mut self, other: Self) {
         self.total += other.total;
         self.measured += other.measured;
         self.unreadable += other.unreadable;
         self.too_long += other.too_long;
+        self.music_left += other.music_left;
     }
 }
 
@@ -298,7 +338,8 @@ impl Database {
         analyser: Analyser,
         length: TimeDelta,
     ) -> Result<SoundCounts, DbError> {
-        let (total, measured, unreadable, too_long): (u32, u32, u32, u32) = sqlx::query_as(COUNTS)
+        type Row = (u32, u32, u32, u32, i64);
+        let (total, measured, unreadable, too_long, left): Row = sqlx::query_as(COUNTS)
             .bind(service_id)
             .bind(analyser.version)
             .bind(analyser.model)
@@ -311,6 +352,19 @@ impl Database {
             measured: measured.into(),
             unreadable: unreadable.into(),
             too_long: too_long.into(),
+            music_left: TimeDelta::milliseconds(left),
+        })
+    }
+
+    /// How fast tracks were measured lately, on all music servers.
+    pub async fn sound_pace(&self) -> Result<Pace, DbError> {
+        let (running, music): (i64, i64) = sqlx::query_as(PACE)
+            .bind(JobKind::AudioAnalyse.name())
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(Pace {
+            running: TimeDelta::seconds(running),
+            music: TimeDelta::milliseconds(music),
         })
     }
 

@@ -371,37 +371,59 @@
   },
   "soundAnalysis": {
     "title": "Klanganalyse",
-    "purpose": "Misst Tempo, Lautheit, Tonart und Klang aller Tracks deiner Bibliothek. Starr wird damit die Tracks der Mixe ordnen; vorerst bleiben die Mixe, wie sie sind.",
+    "purpose": "Damit die Songs in Mixen besser zusammenpassen. Noch nutzt Starr sie nicht: Vorerst bleiben die Mixe, wie sie sind.",
     "how": "Starr liest jeden Track einmal vom Musikserver, behält nur Messwerte und ändert keine Datei.",
     "onToast": "Klanganalyse eingeschaltet.",
     "offToast": "Klanganalyse ausgeschaltet. Was gemessen ist, bleibt.",
     "hoursToast": "Zeiten gespeichert.",
     "state": {
-      "off": "Aus",
-      "noServer": "Kein Musikserver",
       "noTracks": "Startet",
       "running": "Läuft",
-      "waiting": "Wartet",
       "stuck": "Hängt",
       "done": "Aktuell"
     },
     "now": {
-      "noServer": "Für Musik ist kein Musikserver ausgewählt, der seine Dateien herausgibt. Wähl ihn unter Kategorien, Musik.",
-      "noTracks": "Starr liest zuerst die Liste der Tracks. Bleibt das stundenlang so, prüf oben den Musikserver.",
+      "noTracks": "Starr liest zuerst die Liste der Tracks. Bleibt das stundenlang so, prüf den Musikserver unter Dienste.",
       "running": "Läuft bis {{until}}.",
-      "waiting": "Nächster Lauf: {{from}}.",
       "soon": "Startet in ein paar Minuten.",
       "retry": "Starr versucht es bis {{until}} alle 15\u00a0Minuten erneut.",
+      "next": "Nächster Versuch: {{from}}.",
       "done": "Neue und geänderte Tracks werden von selbst gemessen."
     },
     "problem": {
       "server": "Der Musikserver antwortet nicht oder gibt seine Dateien nicht heraus.",
-      "login": "Der Musikserver lehnt Starrs Anmeldung ab. Gib sie oben beim Dienst neu ein.",
+      "login": "Der Musikserver lehnt Starrs Anmeldung ab. Gib sie unter Dienste neu ein.",
       "disk": "In Starrs Datenverzeichnis ist zu wenig Platz oder es lässt sich nicht beschreiben.",
       "analysis": "Starrs eigene Analyse startet nicht oder scheitert an jedem Track. Hilft ein Neustart von Starr nicht, melde es auf GitHub."
     },
-    "measured_one": "{{measured}} von {{total}} Track gemessen",
-    "measured_other": "{{measured}} von {{total}} Tracks gemessen",
+    "missing": {
+      "connect": "Sie braucht einen Musikserver, der seine Dateien herausgibt. Verbinde zuerst {{types}}.",
+      "choose": "Sie braucht einen Musikserver, der für Musik ausgewählt ist. Wähl {{names}} unter Dienste, „Öffnen in“.",
+      "unreachable_one": "{{names}} ist nicht erreichbar.",
+      "unreachable_other": "{{names}} sind nicht erreichbar.",
+      "refused_one": "{{names}} lehnt Starr ab oder antwortet nicht wie erwartet.",
+      "refused_other": "{{names}} lehnen Starr ab oder antworten nicht wie erwartet.",
+      "all": "Bis das gelöst ist, kann nichts gemessen werden.",
+      "some": "Bis das gelöst ist, warten die Tracks dort. Die übrigen werden gemessen.",
+      "openServices": "Dienste öffnen",
+      "openChoice": "Server auswählen"
+    },
+    "measured_one": "{{measured}} von {{total}} Track",
+    "measured_other": "{{measured}} von {{total}} Tracks",
+    "nights_one": "noch etwa {{count}}\u00a0Nacht",
+    "nights_other": "noch etwa {{count}}\u00a0Nächte",
+    "days_one": "noch etwa {{count}}\u00a0Tag",
+    "days_other": "noch etwa {{count}}\u00a0Tage",
+    "nightsLater": "wie lange es dauert, zeigt sich nach der ersten Nacht",
+    "daysLater": "wie lange es dauert, zeigt sich nach dem ersten Tag",
+    "unknown": "wie lange es noch dauert, ist noch nicht bekannt",
+    "everyNight": "Jede Nacht von {{from}} bis {{to}}",
+    "everyDay": "Jeden Tag von {{from}} bis {{to}}",
+    "change": "Ändern",
+    "changeLabel": "Zeiten ändern",
+    "leftOut_one": "{{number}} Track bleibt außen vor",
+    "leftOut_other": "{{number}} Tracks bleiben außen vor",
+    "details": "Details",
     "unreadable_one": "{{number}} Track lässt sich nicht messen. Er bleibt außen vor, bis sich seine Datei ändert.",
     "unreadable_other": "{{number}} Tracks lassen sich nicht messen. Sie bleiben außen vor, bis sich ihre Dateien ändern.",
     "tooLong_one": "{{number}} Track ist zu lang für diese Zeiten. Ein längerer Zeitraum schließt ihn ein.",
@@ -409,8 +431,22 @@
     "from": "Von",
     "to": "Bis",
     "saveHours": "Zeiten speichern",
+    "cancel": "Abbrechen",
     "zone": "Zeitzone: {{zone}}",
     "sameHours": "Beginn und Ende dürfen nicht gleich sein."
+  },
+  "mixPlaylists": {
+    "title": "Playlists der Mixe",
+    "description": "Starr schreibt die Mixe der Mitglieder in ihre Konten auf dem Musikserver.",
+    "state": {
+      "on": "Werden geschrieben",
+      "paused": "Pausiert",
+      "none": "Noch keine Mixe"
+    },
+    "none": "Mitglieder schalten Mixe unter „Für dich“ ein. Danach kannst du ihre Playlists hier pausieren.",
+    "followsLive": "Sie folgen den Schreibzugriffen auf Konten. Pausierst du diese, pausieren auch die Playlists.",
+    "followsPaused": "Sie folgen den Schreibzugriffen auf Konten. Setzt du diese fort, geht es auch mit den Playlists weiter.",
+    "openAccounts": "Schreibzugriffe auf Konten öffnen"
   },
   "runs": {
     "title": "Läufe",
@@ -924,7 +960,8 @@
       "discover": "Entdecken",
       "source": "Quelle",
       "quota": "Kontingent",
-      "follows": "Gefolgt"
+      "follows": "Gefolgt",
+      "mixes": "Mixe"
     },
     "offConfirm": {
       "title": "{{name}} ausschalten?",
@@ -1814,7 +1851,14 @@
     },
     "openGone": "Hierauf wartet nichts mehr.",
     "itemsCount_one": "{{count}} Eintrag",
-    "itemsCount_other": "{{count}} Einträge"
+    "itemsCount_other": "{{count}} Einträge",
+    "soundAnalysis": {
+      "title": "Gut zu wissen: die Klanganalyse",
+      "text": "Starr kann messen, wie deine Tracks klingen, damit die Songs in Mixen später besser zusammenpassen. Eine große Bibliothek dauert mehrere Nächte. Sie ist aus, bis du sie einschaltest.",
+      "open": "Ansehen",
+      "dismiss": "Nicht mehr zeigen",
+      "dismissed": "Du findest die Klanganalyse unter Kategorien, Musik, Mixe."
+    }
   },
   "writes": {
     "title": "Schreibzugriffe",

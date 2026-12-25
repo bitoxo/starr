@@ -112,6 +112,7 @@ async fn off_by_default_and_on_it_waits_for_the_night() {
             "on": false, "start": "01:00", "end": "06:00", "timeZone": null,
             "state": "off", "opensAt": null, "closesAt": null, "problem": null,
             "tracks": { "total": 1, "measured": 0, "waiting": 1, "unreadable": 0, "tooLong": 0 },
+            "nightsLeft": null,
         })
     );
     let res = world.put(body(true, "01:00", "06:00")).await;
@@ -201,6 +202,93 @@ async fn paused_writes_do_not_keep_it_from_reading() {
     assert_eq!(res.body["state"], "waiting", "{}", res.raw);
 }
 
+impl World {
+    /// Whether the Inbox tells that it exists; that never counts.
+    async fn hinted(&self) -> bool {
+        let res = get("/api/v1/admin/attention").cookie(&self.admin);
+        let body = res.send(&self.app).await.body;
+        assert_eq!(body["total"], body["items"].as_array().unwrap().len());
+        body["soundAnalysisHint"].as_bool().unwrap()
+    }
+
+    async fn sql(&self, sql: &'static str) {
+        sqlx::query(sql)
+            .execute(self.app.state.db.pool())
+            .await
+            .unwrap();
+    }
+
+    async fn checked(&self) {
+        self.sql("UPDATE service_instance SET last_check_at = '2026-11-01T11:55:00.000Z'")
+            .await;
+    }
+
+    async fn dismiss(&self, cookie: &str) -> StatusCode {
+        let req = Req::new(Method::DELETE, "/api/v1/audio-analysis/hint", None);
+        req.cookie(cookie).send(&self.app).await.status
+    }
+}
+
+#[tokio::test]
+async fn the_inbox_tells_of_it_once_it_could_be_turned_on() {
+    let world = world("navidrome").await;
+    assert!(!world.hinted().await, "the server was never checked");
+    world.checked().await;
+    assert!(world.hinted().await);
+
+    world
+        .sql("UPDATE service_instance SET last_error = 'transient'")
+        .await;
+    assert!(!world.hinted().await, "it does not answer");
+    world.checked().await;
+    world
+        .sql("UPDATE service_instance SET last_error = NULL")
+        .await;
+    let music = async |on| {
+        let db = &world.app.state.db;
+        let set = db.set_category_enabled(Category::Music, on, t0());
+        set.await.unwrap();
+    };
+    music(false).await;
+    assert!(!world.hinted().await, "music is off");
+    music(true).await;
+    assert!(world.hinted().await);
+
+    // Whoever turned it on once knows it.
+    world.put(body(true, "01:00", "06:00")).await;
+    assert!(!world.hinted().await);
+    world.put(body(false, "01:00", "06:00")).await;
+    assert!(!world.hinted().await);
+}
+
+/// Whoever set the hours was there, turned on or not.
+#[tokio::test]
+async fn there_is_no_hint_once_the_hours_were_set() {
+    let world = world("navidrome").await;
+    world.checked().await;
+    assert!(world.hinted().await);
+    world.put(body(false, "02:00", "05:00")).await;
+    assert!(!world.hinted().await);
+}
+
+#[tokio::test]
+async fn the_hint_never_returns_once_an_admin_dismissed_it() {
+    let world = world("navidrome").await;
+    world.checked().await;
+    assert!(world.hinted().await);
+    for _ in 0..2 {
+        assert_eq!(world.dismiss(&world.admin).await, StatusCode::NO_CONTENT);
+        assert!(!world.hinted().await);
+    }
+}
+
+#[tokio::test]
+async fn there_is_no_hint_without_a_server_that_hands_out_its_files() {
+    let world = world("jellyfin").await;
+    world.checked().await;
+    assert!(!world.hinted().await);
+}
+
 #[tokio::test]
 async fn members_get_nowhere_near_it() {
     let world = world("navidrome").await;
@@ -220,4 +308,5 @@ async fn members_get_nowhere_near_it() {
         let res = Req::new(method, PATH, body).cookie(&mia).send(&world.app);
         assert_eq!(res.await.status, StatusCode::FORBIDDEN);
     }
+    assert_eq!(world.dismiss(&mia).await, StatusCode::FORBIDDEN);
 }

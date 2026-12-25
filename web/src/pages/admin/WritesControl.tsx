@@ -57,14 +57,6 @@ export function WritesControl({
   }
   const waiting = writes.waiting
   const reason = waiting ? waitingReason(waiting, t) : undefined
-  const pausedLine =
-    writes.pausedAt &&
-    (writes.automatic
-      ? t('writes.pausedAuto', { when: formatRelative(writes.pausedAt) })
-      : t('writes.pausedBy', {
-          name: writes.pausedBy ?? '–',
-          when: formatRelative(writes.pausedAt),
-        }))
   const waitingChip = waiting && (
     <StatusChip tone="warn" icon={HourglassIcon}>
       {t('writes.waiting', { count: waiting.count })}
@@ -126,15 +118,23 @@ export function WritesControl({
           {t('writes.playlists.waiting', { count: writes.playlists.waiting })}
         </span>
       )}
-      {writes.pausedAt && (
-        <span
-          className="text-xs text-text-3"
-          title={`${pausedLine} · ${formatDateTime(writes.pausedAt)}`}
-        >
-          {pausedLine}
-        </span>
-      )}
+      <PausedLine writes={writes} />
     </div>
+  )
+}
+
+/** Who paused the writes and when; nothing while they go out. */
+export function PausedLine({ writes }: { writes: ServiceWrites }) {
+  const { t } = useTranslation('admin')
+  if (!writes.pausedAt) return null
+  const when = formatRelative(writes.pausedAt)
+  const line = writes.automatic
+    ? t('writes.pausedAuto', { when })
+    : t('writes.pausedBy', { name: writes.pausedBy ?? '–', when })
+  return (
+    <span className="text-xs text-text-3" title={`${line} · ${formatDateTime(writes.pausedAt)}`}>
+      {line}
+    </span>
   )
 }
 

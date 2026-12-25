@@ -619,6 +619,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/audio-analysis/hint': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Dismiss the hint in the Inbox that there is a sound analysis
+     *     (`soundAnalysisHint` of `GET /api/v1/admin/attention`), for all admins and
+     *     for good. Dismissing it again changes nothing.
+     */
+    delete: operations['dismiss_audio_analysis_hint']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/auth/elevate': {
     parameters: {
       query?: never
@@ -3787,6 +3808,13 @@ export interface components {
       items: components['schemas']['AttentionItem'][]
       sections: components['schemas']['SectionCounts']
       /**
+       * @description Tell the admins that there is a sound analysis: nobody ever
+       *     turned it on or set its hours, and it could run. An invitation, not something that needs them: it is
+       *     no item and counts nowhere. Dismissed for good with `DELETE
+       *     /api/v1/audio-analysis/hint`.
+       */
+      soundAnalysisHint: boolean
+      /**
        * Format: int32
        * @description Items in all sections: the one count for the Inbox badge, heading,
        *     `document.title` and the admin bell. Neutral private rows count.
@@ -4120,6 +4148,14 @@ export interface components {
        * @example 06:00
        */
       end: string
+      /**
+       * Format: int32
+       * @description About how many more nights (its parts of the day, an open one
+       *     included) it takes, at the pace of the last runs. `null` until about
+       *     an hour was measured, while a `problem` keeps it from going on, and
+       *     when nothing is left; never 0.
+       */
+      nightsLeft?: number | null
       on: boolean
       /**
        * Format: date-time
@@ -10187,6 +10223,50 @@ export interface operations {
       }
       /** @description `validation.time_of_day` (not `HH:MM`, or start and end are the same), `validation.time_zone`, unknown fields */
       422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  dismiss_audio_analysis_hint: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The hint is gone */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
         headers: {
           [name: string]: unknown
         }

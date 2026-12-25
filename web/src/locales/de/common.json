@@ -150,7 +150,7 @@
       "member_password_invalid": "Das ist nicht das Passwort des Mitglieds."
     },
     "audio_analysis": {
-      "unavailable": "Für Musik ist kein Musikserver ausgewählt, der seine Dateien herausgibt. Wähl ihn unter Kategorien, Musik."
+      "unavailable": "Für Musik ist kein Musikserver ausgewählt, der seine Dateien herausgibt. Wähl ihn unter Kategorien, Musik, Dienste."
     },
     "validation": {
       "time_of_day": "Beginn und Ende müssen sich unterscheiden.",

@@ -292,6 +292,11 @@ pub struct AdminAttention {
     sections: SectionCounts,
     /// By section (decide, fix, paused, setup), oldest first within one.
     items: Vec<AttentionItem>,
+    /// Tell the admins that there is a sound analysis: nobody ever
+    /// turned it on or set its hours, and it could run. An invitation, not something that needs them: it is
+    /// no item and counts nowhere. Dismissed for good with `DELETE
+    /// /api/v1/audio-analysis/hint`.
+    sound_analysis_hint: bool,
 }
 
 /// Everything that needs an admin, by section and oldest first: approvals,
@@ -361,6 +366,7 @@ pub async fn admin_attention(
         total: u32::try_from(items.len()).unwrap_or(u32::MAX),
         sections,
         items,
+        sound_analysis_hint: super::audio_analysis::hint(&state).await?,
     }))
 }
 

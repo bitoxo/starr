@@ -1,7 +1,10 @@
+use starr_core::jobs::{Expectation, JobKind, Report, Trigger};
 use starr_core::tracks::Track;
 
 use super::*;
+use crate::jobs::NewJob;
 use crate::plays::tests::{MIA_TOKEN, play, song, world};
+use crate::runs::RunEnd;
 use crate::test_support::t0;
 use crate::tracks::TrackWrite;
 use crate::tracks::tests::service;
@@ -135,6 +138,11 @@ impl Tracks {
         let counts = counts.await.unwrap();
         let waiting = counts.waiting();
         (counts.measured, waiting, counts.unreadable, counts.too_long)
+    }
+
+    async fn music_left(&self) -> TimeDelta {
+        let counts = self.db.sound_counts(self.service, V1, NIGHT);
+        counts.await.unwrap().music_left
     }
 
     /// Of the row with a result: the result and its version.
@@ -391,6 +399,88 @@ async fn a_result_goes_with_its_track() {
     this.db.delete_service(this.service, t0()).await.unwrap();
     assert_eq!(this.results().await, []);
     assert_eq!(this.vectors().await, []);
+}
+
+/// A run of `minutes` that reports `measured` tracks.
+async fn run(db: &Database, from: DateTime<Utc>, minutes: i64, measured: u64) {
+    let kind = JobKind::AudioAnalyse.name();
+    let job = NewJob {
+        kind,
+        payload: "{}",
+        unique_key: None,
+        trigger: Trigger::Schedule,
+        run_after: from,
+        max_attempts: 1,
+    };
+    db.enqueue_job(&job, from).await.unwrap();
+    let lease = std::time::Duration::from_hours(4);
+    let job = db.claim_job("w", &[kind], from, lease).await.unwrap();
+    let job = job.unwrap();
+    let id = db.start_run(&job, from).await.unwrap();
+    let report = Report::new(measured, measured, 0, 0, Expectation::Met("ok".into())).unwrap();
+    let report = report.with_counter("measured", measured);
+    let until = from + TimeDelta::minutes(minutes);
+    let end = RunEnd::Succeeded(&report);
+    assert!(db.finish_run(id, end, until).await.unwrap());
+    assert!(db.complete_job(job.id, "w").await.unwrap());
+}
+
+#[tokio::test]
+async fn the_pace_is_the_music_measured_in_the_time_of_the_runs_that_measured_some() {
+    let this = tracks(&[4, 6, 30, 5, 7]).await;
+    assert_eq!(this.db.sound_pace().await.unwrap(), Pace::default());
+    let at = |minutes| t0() + TimeDelta::minutes(minutes);
+    let settle = async |minutes, sound| {
+        let since = at(minutes);
+        this.store(Turn { since, ..turn() }, sound).await
+    };
+    settle(1, measured()).await;
+    settle(2, Sound::Unreadable("refused")).await;
+    run(&this.db, at(0), 30, 1).await;
+    // Neither a run that brought nothing counts, nor what no run explains.
+    run(&this.db, at(30), 90, 0).await;
+    assert_eq!(settle(300, measured()).await, "3");
+    // What is only put off is not measured, nor what no one could read.
+    assert_eq!(settle(301, Sound::PassedOver("fetch")).await, "4");
+    let pace = Pace {
+        running: TimeDelta::minutes(30),
+        music: TimeDelta::minutes(4),
+    };
+    assert_eq!(this.db.sound_pace().await.unwrap(), pace);
+
+    assert_eq!(
+        this.music_left().await,
+        TimeDelta::minutes(37),
+        "the long one and the one put off"
+    );
+}
+
+/// Once all is measured, a night brings a minute for what is new.
+#[tokio::test]
+async fn short_runs_do_not_push_out_the_long_ones_that_tell_the_pace() {
+    let this = tracks(&[4]).await;
+    let at = |hours| t0() + TimeDelta::hours(hours);
+    run(&this.db, at(0), 60 * 8, 1).await;
+    run(&this.db, at(24), 60 * 9, 1).await;
+    for night in 2..32 {
+        run(&this.db, at(24 * night), 1, 1).await;
+    }
+    // Ten hours are enough: the run before those does not count.
+    let running = this.db.sound_pace().await.unwrap().running;
+    assert_eq!(running, TimeDelta::minutes(60 * 17 + 30));
+    run(&this.db, at(24 * 32), 60 * 10, 1).await;
+    let running = this.db.sound_pace().await.unwrap().running;
+    assert_eq!(running, TimeDelta::hours(10));
+}
+
+#[tokio::test]
+async fn a_track_the_window_is_too_short_for_is_not_left() {
+    let this = tracks(&[4, 90]).await;
+    let left = async || this.music_left().await;
+    assert_eq!(left().await, TimeDelta::minutes(94));
+    this.store(turn(), measured()).await;
+    this.store(turn(), Sound::Stopped(NIGHT)).await;
+    assert_eq!(left().await, TimeDelta::zero());
 }
 
 /// `cargo test --release -p starr-db next_track_speed -- --ignored --nocapture`

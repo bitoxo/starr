@@ -173,6 +173,19 @@ export function formatTime(iso: string, timeZone?: string): string {
   }).format(new Date(iso))
 }
 
+/**
+ * Start and end of a part of the day (`01:00`, `06:00`): "1 AM" and "6 AM", de "1 Uhr" and "6 Uhr";
+ * both with minutes if one has some.
+ */
+export function formatHours(start: string, end: string): [string, string] {
+  const parts = [start, end].map((clock) => clock.split(':').map(Number) as [number, number])
+  const full = parts.every(([, minute]) => minute === 0)
+  const [from, to] = parts.map(([hour, minute]) =>
+    full ? formatHour(hour) : formatTime(new Date(2026, 0, 1, hour, minute).toISOString()),
+  )
+  return [from, to]
+}
+
 /** A full hour of the day (0–23): "9 PM", "21:00", de "21 Uhr", in the user's hour cycle. */
 export function formatHour(hour: number): string {
   const at = new Date(2026, 0, 1, hour)

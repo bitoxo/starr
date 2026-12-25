@@ -42,7 +42,7 @@ pub struct AnalysisSetting {
     /// Minutes after midnight; on the next day unless later than `start`.
     pub end: u16,
     /// Whose clocks `start` and `end` are read from, by its IANA name;
-    /// `None` until an admin turned it on.
+    /// `None` until an admin turned it on or set its hours.
     pub time_zone: Option<String>,
 }
 

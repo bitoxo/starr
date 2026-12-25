@@ -7,10 +7,12 @@
 
 use axum::Json;
 use axum::extract::State;
+use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use starr_core::audio::AnalysisSetting;
+use starr_core::members::Category;
 use starr_worker::audio_analysis::{self, Problem, State as Doing};
 use utoipa::ToSchema;
 
@@ -115,6 +117,11 @@ pub struct AudioAnalysis {
     closes_at: Option<DateTime<Utc>>,
     problem: Option<AudioAnalysisProblem>,
     tracks: AudioAnalysisTracks,
+    /// About how many more nights (its parts of the day, an open one
+    /// included) it takes, at the pace of the last runs. `null` until about
+    /// an hour was measured, while a `problem` keeps it from going on, and
+    /// when nothing is left; never 0.
+    nights_left: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -166,6 +173,7 @@ async fn answer(state: &AppState) -> Result<Json<AudioAnalysis>, ApiError> {
             unreadable: counts.unreadable,
             too_long: counts.too_long,
         },
+        nights_left: status.nights_left,
     }))
 }
 
@@ -242,6 +250,45 @@ pub async fn set_audio_analysis(
         }
     }
     answer(&state).await
+}
+
+/// Dismiss the hint in the Inbox that there is a sound analysis
+/// (`soundAnalysisHint` of `GET /api/v1/admin/attention`), for all admins and
+/// for good. Dismissing it again changes nothing.
+#[utoipa::path(delete, path = "/api/v1/audio-analysis/hint", tag = "services",
+    responses(
+        (status = 204, description = "The hint is gone"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn dismiss_audio_analysis_hint(
+    _admin: AdminSession,
+    State(state): State<AppState>,
+) -> Result<StatusCode, ApiError> {
+    state.db.dismiss_analysis_hint().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Whether to tell the admins that there is a sound analysis: nobody ever
+/// turned it on, set its hours or dismissed the hint, music is on, and a
+/// music server that hands out its files works.
+pub(crate) async fn hint(state: &AppState) -> Result<bool, ApiError> {
+    if state.db.analysis_setting().await?.time_zone.is_some()
+        || state.db.analysis_hint_dismissed().await?
+        || !state.db.category_state(Category::Music).await?.enabled
+    {
+        return Ok(false);
+    }
+    for id in audio_analysis::services(&state.db).await? {
+        if let Some(service) = state.db.get_service(id).await?
+            && service.last_check_at.is_some()
+            && service.last_error.is_none()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]

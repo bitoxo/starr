@@ -328,6 +328,7 @@ fn service_routes() -> OpenApiRouter<AppState> {
             audio_analysis::get_audio_analysis,
             audio_analysis::set_audio_analysis
         ))
+        .routes(routes!(audio_analysis::dismiss_audio_analysis_hint))
 }
 
 /// Accounts in consume services, adoption, the account plan and libraries

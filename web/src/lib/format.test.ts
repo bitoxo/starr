@@ -12,6 +12,7 @@ import {
   formatMonth,
   formatElapsed,
   formatHour,
+  formatHours,
   formatLanguage,
   formatLongDayMonth,
   formatLongMonth,
@@ -212,6 +213,17 @@ describe('figures of listening', () => {
     await loadLanguage('de')
     await i18n.changeLanguage('de')
     expect([0, 9, 21].map(formatHour)).toEqual(['0 Uhr', '9 Uhr', '21 Uhr'])
+  })
+
+  it('writes a part of the day short, and with minutes where one end has some', async () => {
+    browserLocale('en-US')
+    expect(formatHours('01:00', '06:00')).toEqual(['1 AM', '6 AM'])
+    expect(formatHours('22:30', '04:00')).toEqual(['10:30 PM', '4:00 AM'])
+    browserLocale('de-DE')
+    await loadLanguage('de')
+    await i18n.changeLanguage('de')
+    expect(formatHours('01:00', '06:00')).toEqual(['1 Uhr', '6 Uhr'])
+    expect(formatHours('22:30', '04:00')).toEqual(['22:30', '4:00'])
   })
 
   it('names the local month of an instant', () => {

@@ -14,12 +14,12 @@
 //! Reads from the servers only, so paused writes do not stop it. Neither logs
 //! nor the report name a track.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use starr_core::audio::AnalysisWindow;
 use starr_core::jobs::{JobKind, RunState, Trigger};
 use starr_db::jobs::NewJob;
-use starr_db::runs::RunFilter;
-use starr_db::track_sound::{Analyser, SoundCounts, Turn};
+use starr_db::runs::{Run, RunFilter};
+use starr_db::track_sound::{Analyser, Pace, SoundCounts, Turn};
 use starr_db::{Database, DbError};
 
 use crate::{adapters, tracks};
@@ -84,6 +84,9 @@ pub struct Status {
     /// What ended the last run early.
     pub problem: Option<Problem>,
     pub counts: SoundCounts,
+    /// About how many more windows it takes, an open one included. `None`
+    /// without enough to go by, and while nothing goes on.
+    pub nights_left: Option<u32>,
 }
 
 /// The music servers whose tracks are measured. None where Starr has no way
@@ -159,12 +162,15 @@ pub async fn status(db: &Database, now: DateTime<Utc>) -> Result<Status, DbError
     }
     let runs = db.list_runs(RunFilter {
         kind: Some(JobKind::AudioAnalyse.name()),
-        limit: 1,
+        limit: 2,
         ..RunFilter::default()
     });
-    let last = runs.await?.pop();
-    let running = last.as_ref().is_some_and(|r| r.state == RunState::Running);
-    let problem = last.and_then(|run| problem_in(&run.report?));
+    let runs = runs.await?;
+    let running = runs.first().is_some_and(|r| r.state == RunState::Running);
+    let problem_of = |run: Option<&Run>| problem_in(run?.report.as_ref()?);
+    let problem = problem_of(runs.first());
+    // A run that is only trying again does not mean it goes on.
+    let hindered = problem_of(runs.get(usize::from(running))).is_some();
     let mut window = setting.window(now);
     let state = if !setting.on {
         State::Off
@@ -189,11 +195,58 @@ pub async fn status(db: &Database, now: DateTime<Utc>) -> Result<Status, DbError
         }
         State::Waiting
     };
+    let nights_left = match state {
+        // While something keeps it from going on, nobody knows.
+        State::Running | State::Waiting if !hindered => {
+            let open = window.filter(|window| window.is_open(now));
+            let open = open.map(|window| window.until - now);
+            let pace = db.sound_pace().await?;
+            nights_left(counts.music_left, open, setting.length(), pace)
+        }
+        _ => None,
+    };
     Ok(Status {
         state,
         window,
         problem,
         counts,
+        nights_left,
+    })
+}
+
+/// So much time of runs tells how fast they are; where a window is shorter,
+/// most of one does.
+const ENOUGH: TimeDelta = TimeDelta::hours(1);
+
+/// Beyond this many nights an estimate is only told in steps of five.
+const EXACT_NIGHTS: u32 = 10;
+
+/// About how many windows of this `length` it takes to measure this much
+/// music, at the pace of the latest runs, `open` being what is left of the one
+/// that is open: that counts as one. The hours may have changed since those
+/// runs, and nights that brought nothing do not slow it down.
+fn nights_left(
+    music: TimeDelta,
+    open: Option<TimeDelta>,
+    length: TimeDelta,
+    pace: Pace,
+) -> Option<u32> {
+    let enough = ENOUGH.min(length * 3 / 4);
+    let running = u128::try_from(pace.running.num_seconds()).ok()?;
+    let measured = u128::try_from(pace.music.num_milliseconds()).ok()?;
+    if pace.running < enough || measured == 0 {
+        return None;
+    }
+    let music = u128::try_from(music.num_milliseconds()).ok()?;
+    let needed = i64::try_from((music * running).div_ceil(measured)).ok()?;
+    let after = needed - open.map_or(0, |open| open.num_seconds());
+    let whole = u64::try_from(after.max(0)).ok()?;
+    let nights = whole.div_ceil(u64::try_from(length.num_seconds()).ok()?);
+    let nights = u32::try_from(nights).ok()? + u32::from(open.is_some());
+    Some(if nights > EXACT_NIGHTS {
+        nights.next_multiple_of(5)
+    } else {
+        nights.max(1)
     })
 }
 

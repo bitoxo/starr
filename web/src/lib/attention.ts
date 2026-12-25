@@ -54,6 +54,7 @@ export function withoutItems(data: AdminAttention, ids: readonly string[]): Admi
   if (items.length === data.items.length) return data
   const groups = bySection(items)
   return {
+    ...data,
     total: items.length,
     sections: {
       decide: groups.decide.length,

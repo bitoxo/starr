@@ -26,6 +26,7 @@ const DATA: AdminAttention = {
   total: 4,
   sections: { decide: 2, fix: 1, paused: 0, setup: 1 },
   items: ITEMS,
+  soundAnalysisHint: true,
 }
 
 const NOW = new Date('2026-11-07T12:00:00Z')
@@ -58,6 +59,7 @@ describe('the attention model', () => {
     expect(after.sections).toEqual({ decide: 1, fix: 1, paused: 0, setup: 1 })
     const sum = Object.values(after.sections).reduce((a, b) => a + b, 0)
     expect(sum).toBe(after.total)
+    expect(after.soundAnalysisHint).toBe(true)
     expect(withoutItems(DATA, ['nope'])).toBe(DATA)
     expect(withoutItems(DATA, ['approval:1', 'approval:2']).sections.decide).toBe(0)
   })
