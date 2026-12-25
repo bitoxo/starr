@@ -633,4 +633,48 @@ mod tests {
             .unwrap();
         assert_eq!(n, 0);
     }
+
+    /// Only what nobody asked for, changed nothing and ended a while ago.
+    #[tokio::test]
+    async fn uneventful_runs_go_unless_recent_or_requested() {
+        let db = Database::open_in_memory().await.unwrap();
+        let now = t0();
+        let mut ids = Vec::new();
+        for (trigger, changed, ended) in [
+            ("schedule", 0, now),
+            ("schedule", 0, now + TimeDelta::minutes(10)),
+            ("manual", 0, now),
+            ("schedule", 1, now),
+        ] {
+            let job = claimed(&db, "test.a", now).await;
+            let id = db.start_run(&job, now).await.unwrap();
+            sqlx::query(
+                "UPDATE run SET state = 'succeeded', trigger = ?, finished_at = ?,
+                     report = json_object('counters', json_object('changed', ?))
+                 WHERE id = ?",
+            )
+            .bind(trigger)
+            .bind(ts(ended))
+            .bind(changed)
+            .bind(id)
+            .execute(db.pool())
+            .await
+            .unwrap();
+            ids.push(id);
+        }
+
+        let cutoff = now + TimeDelta::minutes(5);
+        assert_eq!(
+            db.delete_uneventful_runs("test.b", cutoff).await.unwrap(),
+            0
+        );
+        assert_eq!(
+            db.delete_uneventful_runs("test.a", cutoff).await.unwrap(),
+            1
+        );
+        assert!(db.get_run(ids[0]).await.unwrap().is_none());
+        for kept in &ids[1..] {
+            assert!(db.get_run(*kept).await.unwrap().is_some());
+        }
+    }
 }

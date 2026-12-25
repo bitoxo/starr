@@ -243,6 +243,27 @@ describe('Inbox', () => {
     expect(links.map((l) => l.getAttribute('href'))).toEqual(Array(3).fill('/admin/media/services'))
   })
 
+  it('says once for all services that nobody checks them', async () => {
+    serve([
+      {
+        id: 'checks-overdue',
+        kind: 'checks_overdue',
+        section: 'fix',
+        since: '2026-11-04T10:00:00Z',
+        redacted: false,
+      },
+      FAILING,
+    ])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const title = await screen.findByText(/^Services have not been checked since Nov 4, 2026/)
+    const row = title.closest('li')!
+    expect(within(row).getByText(/worker is busy or not running/)).toBeTruthy()
+    expect(within(row).getByRole('link', { name: 'Open services' }).getAttribute('href')).toBe(
+      '/admin/media/services',
+    )
+    expect(screen.getByText('Navidrome is not reachable')).toBeTruthy()
+  })
+
   it('says when a request waits because of the member’s quota', async () => {
     const over = request(7, 2, 'Dark', [1, 2])
     over.items = over.items.map((item, i) => ({

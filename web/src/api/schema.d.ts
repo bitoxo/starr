@@ -4072,6 +4072,7 @@ export interface components {
       | 'stuck'
       | 'category_closed'
       | 'service_failing'
+      | 'checks_overdue'
       | 'account_conflict'
       | 'account_failed'
       | 'account_deviation'
@@ -17896,7 +17897,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `accounts.unsupported`, `accounts.key_not_admin` (the last check found the key's user is no admin there), `accounts.key_rights_missing` (the last check found the key's user cannot see every library, tag or explicit item; Audiobookshelf), `accounts.key_not_checked` (the key was refused, and no check has passed since), `accounts.plan_incomplete`, `accounts.plan_stale` (older than an hour; scan again) */
+      /** @description `accounts.unsupported`, `accounts.key_not_admin` (the last check found the key's user is no admin there), `accounts.key_rights_missing` (the last check found the key's user cannot see every library, tag or explicit item; Audiobookshelf), `accounts.key_not_checked` (the last clear answer was a refusal, e.g. of the key or for an unsupported version, and no check has passed since), `accounts.plan_incomplete`, `accounts.plan_stale` (older than an hour; scan again) */
       422: {
         headers: {
           [name: string]: unknown

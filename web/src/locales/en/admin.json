@@ -1632,6 +1632,7 @@
       "stuck": "Stuck",
       "category_closed": "Category closed",
       "service_failing": "Service problem",
+      "checks_overdue": "Checks overdue",
       "account_conflict": "Account conflict",
       "account_failed": "Account change failed",
       "account_deviation": "Changed in the server",
@@ -1734,6 +1735,10 @@
       "private": "Private category · service",
       "hidden": "A service of the private category does not work. Its name stays hidden until you open the private area.",
       "open": "Open services"
+    },
+    "overdue": {
+      "title": "Services have not been checked since {{when}}",
+      "text": "Starr's background worker is busy or not running."
     },
     "conflict": {
       "title": "{{service}} account for {{username}}",

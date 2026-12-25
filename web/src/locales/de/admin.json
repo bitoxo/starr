@@ -1632,6 +1632,7 @@
       "stuck": "Hängt fest",
       "category_closed": "Kategorie geschlossen",
       "service_failing": "Dienst gestört",
+      "checks_overdue": "Prüfung überfällig",
       "account_conflict": "Kontokonflikt",
       "account_failed": "Kontoänderung fehlgeschlagen",
       "account_deviation": "Auf dem Server geändert",
@@ -1734,6 +1735,10 @@
       "private": "Private Kategorie · Dienst",
       "hidden": "Ein Dienst der privaten Kategorie funktioniert nicht. Sein Name bleibt verborgen, bis du den privaten Bereich öffnest.",
       "open": "Dienste öffnen"
+    },
+    "overdue": {
+      "title": "Dienste wurden seit {{when}} nicht geprüft",
+      "text": "Der Worker im Hintergrund von Starr ist beschäftigt oder läuft nicht."
     },
     "conflict": {
       "title": "Konto für {{username}} in {{service}}",

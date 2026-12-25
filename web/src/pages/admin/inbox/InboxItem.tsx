@@ -201,6 +201,8 @@ export function ItemBody({ item }: { item: AttentionItem }) {
             : t('inbox.service.hidden')}
         </p>
       )
+    case 'checks_overdue':
+      return <p className="text-sm text-text-2">{t('inbox.overdue.text')}</p>
     case 'account_conflict': {
       const c = item.conflict
       if (!c) return null
@@ -458,6 +460,7 @@ export function ItemActions({
         </Actions>
       )
     case 'service_failing':
+    case 'checks_overdue':
       return (
         <Actions>
           <LinkButton to="/admin/media/services" variant={main} label="inbox.service.open" />

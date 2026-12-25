@@ -1204,6 +1204,26 @@ async fn a_failing_private_service_is_named_only_when_unlocked() {
     let off = failing(&p.ops(get("/api/v1/admin/attention")).await);
     assert!(off.iter().all(|(id, ..)| *id != stashdb), "{off:?}");
     assert_ne!(off, vec![], "the others stay listed");
+
+    // Nor does it make the checks overdue; any other service does.
+    for (overdue_id, expected) in [(p.stashdb_id, false), (p.setup.radarr, true)] {
+        sqlx::query(
+            "UPDATE service_instance
+             SET last_check_at = iif(id = ?1, '2020-01-01T00:00:00.000Z', ?2)",
+        )
+        .bind(overdue_id)
+        .bind(p.setup.env.app.clock.now().to_rfc3339())
+        .execute(p.pool())
+        .await
+        .unwrap();
+        let res = p.ops(get("/api/v1/admin/attention")).await;
+        let overdue = res.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["kind"] == "checks_overdue");
+        assert_eq!(overdue, expected, "{}", res.raw);
+    }
 }
 
 /// The member's allowance names the private category only through the

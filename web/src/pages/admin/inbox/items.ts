@@ -1,6 +1,7 @@
 import {
   AlertTriangleIcon,
   CircleSlashIcon,
+  ClockAlertIcon,
   ContactIcon,
   DiscIcon,
   HourglassIcon,
@@ -19,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import type { AttentionItem, AttentionKind } from '@/api/attention'
 import { type CategoryName, seasonLabel } from '@/api/requests'
 import type { StatusTone } from '@/components/StatusChip'
+import { formatDateTime } from '@/lib/format'
 import { failureOf } from '@/lib/services'
 
 /** Icon and tone of each attention kind (plain chips). */
@@ -28,6 +30,7 @@ export const KIND: Record<AttentionKind, { icon: LucideIcon; tone: StatusTone }>
   stuck: { icon: AlertTriangleIcon, tone: 'warn' },
   category_closed: { icon: CircleSlashIcon, tone: 'warn' },
   service_failing: { icon: UnplugIcon, tone: 'bad' },
+  checks_overdue: { icon: ClockAlertIcon, tone: 'warn' },
   account_conflict: { icon: ShieldAlertIcon, tone: 'warn' },
   account_failed: { icon: AlertTriangleIcon, tone: 'bad' },
   account_deviation: { icon: Undo2Icon, tone: 'info' },
@@ -71,6 +74,8 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
         ? t('inbox.service.unreachable', { service: s.serviceName })
         : t('inbox.service.attention', { service: s.serviceName })
     }
+    case 'checks_overdue':
+      return t('inbox.overdue.title', { when: item.since ? formatDateTime(item.since) : '' })
     case 'account_conflict':
       return t('inbox.conflict.title', {
         service: item.conflict?.serviceName,

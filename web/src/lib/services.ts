@@ -23,7 +23,10 @@ export function failureOf(code: string): 'warning' | 'unreachable' | 'error' {
   return WARNING_CODES.has(code) ? 'warning' : 'error'
 }
 
-/** Services are checked every 15 minutes: after this long, nobody knows how one is now. */
+/**
+ * Services are checked every 15 minutes: after this long, nobody knows how one is now. The server
+ * lists overdue checks in the Inbox by the same rule (`CHECK_OVERDUE` in `attention.rs`).
+ */
 const STALE_AFTER_MS = 60 * 60_000
 
 export type ServiceStatus = CheckResult | 'stale'

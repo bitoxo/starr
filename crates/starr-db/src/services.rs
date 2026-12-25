@@ -183,11 +183,13 @@ pub struct CheckStored {
 /// How long after its first failure a service that cannot be reached is
 /// looked at every minute, so that one that only took its time to start is
 /// not shown as broken until the next check of all.
+/// A first failure waits as long for the second one: later (Starr did not
+/// run in between), the next failure is a first one again.
 const NEWLY_FAILING: TimeDelta = TimeDelta::minutes(10);
 
-/// How long a first failure waits for the second one. Later than this the
-/// next failure is a first one again (Starr did not run in between).
-const FIRST_FAILURE_KEPT: TimeDelta = TimeDelta::hours(1);
+/// After this long without a check nothing recent is left to protect: the
+/// first failure counts.
+const LONG_UNCHECKED: TimeDelta = TimeDelta::hours(1);
 
 #[derive(sqlx::FromRow)]
 struct CheckedRow {
@@ -833,7 +835,7 @@ impl Database {
         // column (after a rollback).
         let pending = before.failing_since.filter(|since| {
             before.last_error.is_some()
-                || (now - *since <= FIRST_FAILURE_KEPT
+                || (now - *since <= NEWLY_FAILING
                     && before.last_check_at.is_none_or(|at| at <= *since))
         });
         let since = pending.unwrap_or(now);
@@ -861,10 +863,15 @@ impl Database {
                     last_error: Some((*code).to_owned()),
                     failing_since: Some(since),
                 },
-                false,
+                // Once more, in case something in between refused (a proxy);
+                // not more often, as services lock logins that keep failing.
+                pending.is_none(),
             ),
             CheckOutcome::NoAnswer { code, at_once } => {
-                let counts = *at_once || pending.is_some();
+                let long_unchecked = before
+                    .last_check_at
+                    .is_some_and(|at| now - at > LONG_UNCHECKED);
+                let counts = *at_once || pending.is_some() || long_unchecked;
                 (
                     CheckedRow {
                         detected_version: before.detected_version.clone(),
@@ -1519,9 +1526,9 @@ mod tests {
         assert_eq!(db.service_ids().await.unwrap().len(), 2);
     }
 
-    /// A first failure waits an hour for the second one, and one left over
-    /// from before a success (a release that does not know the column) is
-    /// none. A new outage is looked at every minute for ten minutes.
+    /// A first failure waits ten minutes for the second one, and one left
+    /// over from before a success (a release that does not know the column)
+    /// is none. A new outage is looked at every minute for ten minutes.
     #[tokio::test]
     async fn only_a_recent_first_failure_makes_the_next_one_count() {
         let db = Database::open_in_memory().await.unwrap();
@@ -1558,5 +1565,41 @@ mod tests {
             fail("transient", 111).await,
             (false, transient(), Some(101))
         );
+    }
+
+    /// A refusal is looked at once more, never again and again. After a long
+    /// time without checks the first failure counts.
+    #[tokio::test]
+    async fn a_refusal_is_repeated_once_and_old_knowledge_not_protected() {
+        let db = Database::open_in_memory().await.unwrap();
+        let id = radarr(&db, "Movies").await.id;
+        let conn = db.service_connection(id).await.unwrap().unwrap();
+        let record = async |outcome: CheckOutcome<'_>, minutes| {
+            let now = t0() + TimeDelta::minutes(minutes);
+            db.record_service_check(&conn, &outcome, now)
+                .await
+                .unwrap()
+                .unwrap()
+                .look_again
+        };
+        let refused = || CheckOutcome::Refused {
+            code: "credentials_invalid",
+            version: None,
+        };
+        assert!(record(refused(), 0).await);
+        assert!(!record(refused(), 1).await);
+
+        let fine = CheckOutcome::Ok {
+            version: "6.0.0.0",
+            capabilities: &[],
+        };
+        assert!(!record(fine, 2).await);
+        let away = CheckOutcome::NoAnswer {
+            code: "transient",
+            at_once: false,
+        };
+        assert!(record(away, 63).await);
+        let service = db.get_service(id).await.unwrap().unwrap();
+        assert_eq!(service.last_error.as_deref(), Some("transient"));
     }
 }
