@@ -398,7 +398,8 @@
       "artistsMatch": "Zuordnung gehörter Künstler",
       "tracksSync": "Musik-Tracks und Zuordnung",
       "mixesBuild": "Mixe aus dem Gehörten",
-      "playlistsWrite": "Mixe als Playlists auf dem Musikserver"
+      "playlistsWrite": "Mixe als Playlists auf dem Musikserver",
+      "audioAnalyse": "Klanganalyse"
     },
     "filters": {
       "job": "Job",

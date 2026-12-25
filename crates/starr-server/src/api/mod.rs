@@ -6,6 +6,7 @@ mod accounts;
 mod admins;
 mod artist_pictures;
 mod attention;
+mod audio_analysis;
 mod auth;
 mod catalog;
 mod categories;
@@ -140,17 +141,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(my_services::get_my_services))
         .routes(routes!(my_services::activate))
         .routes(routes!(my_services::use_starr_password))
-        .routes(routes!(services::list_service_types))
-        .routes(routes!(services::list_services, services::create_service))
-        .routes(routes!(
-            services::get_service,
-            services::update_service,
-            services::delete_service
-        ))
-        .routes(routes!(services::check_service))
-        .routes(routes!(services::discard_candidate))
-        .routes(routes!(services::set_writes_paused))
-        .routes(routes!(services::held))
+        .merge(service_routes())
         .routes(routes!(images::image))
         .routes(routes!(categories::list_categories))
         .routes(routes!(categories::update_category))
@@ -316,6 +307,26 @@ fn private_routes() -> OpenApiRouter<AppState> {
             private_follows::create_private_follow
         ))
         .routes(routes!(private_follows::restore_private_follow))
+}
+
+/// Connected services and what reads all of a music server (`services`).
+fn service_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(services::list_service_types))
+        .routes(routes!(services::list_services, services::create_service))
+        .routes(routes!(
+            services::get_service,
+            services::update_service,
+            services::delete_service
+        ))
+        .routes(routes!(services::check_service))
+        .routes(routes!(services::discard_candidate))
+        .routes(routes!(services::set_writes_paused))
+        .routes(routes!(services::held))
+        .routes(routes!(
+            audio_analysis::get_audio_analysis,
+            audio_analysis::set_audio_analysis
+        ))
 }
 
 /// Accounts in consume services, adoption, the account plan and libraries

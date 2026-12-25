@@ -5,7 +5,8 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Datelike, NaiveDate};
-use jiff::{Timestamp, civil::Date, tz::TimeZoneDatabase};
+use jiff::civil::{Date, Time};
+use jiff::{Timestamp, tz::TimeZoneDatabase};
 
 /// A song is a forgotten favourite from this many plays on, when none of
 /// them is recent. The page names the number (`listening.figures.forgotten`).
@@ -124,6 +125,34 @@ impl TimeZone {
                 })
             })
             .collect()
+    }
+
+    /// The first stretch between two times of the day (minutes after
+    /// midnight) that is not over at `now`, as Unix seconds, the end not
+    /// included. It ends on the next day unless `end` is later than `start`,
+    /// and is longer or shorter where the clocks change in it.
+    #[must_use]
+    pub fn next_between(&self, start: u16, end: u16, now: i64) -> Option<(i64, i64)> {
+        let at = |day: Date, minutes: u16| {
+            let hour = i8::try_from(minutes / 60).ok()?;
+            let minute = i8::try_from(minutes % 60).ok()?;
+            let time = Time::new(hour, minute, 0, 0).ok()?;
+            Some(self.0.to_timestamp(day.to_datetime(time)).ok()?.as_second())
+        };
+        let today = self.0.to_datetime(Timestamp::from_second(now).ok()?).date();
+        let mut day = today.yesterday().ok()?;
+        // Yesterday's, today's, tomorrow's; one more where the clocks skip
+        // the whole stretch.
+        for _ in 0..4 {
+            let next = day.tomorrow().ok()?;
+            let last = if start < end { day } else { next };
+            let (from, until) = (at(day, start)?, at(last, end)?);
+            if from < until && now < until {
+                return Some((from, until));
+            }
+            day = next;
+        }
+        None
     }
 }
 

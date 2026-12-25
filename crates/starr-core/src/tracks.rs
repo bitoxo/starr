@@ -26,6 +26,9 @@ pub struct Track {
     pub genres: Vec<String>,
     /// It lies on a compilation of several artists.
     pub compilation: bool,
+    /// Something that is different once the file is: only to be compared.
+    /// `None` if the server says nothing about it.
+    pub file: Option<String>,
 }
 
 /// Names no track: what a household owns stays out of logs.
@@ -124,6 +127,7 @@ pub(crate) mod tests {
             year: None,
             genres: Vec::new(),
             compilation: false,
+            file: None,
         }
     }
 

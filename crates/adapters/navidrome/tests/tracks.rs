@@ -77,6 +77,7 @@ async fn tracks_come_with_everything_that_describes_them() {
             year: Some(2019),
             genres: vec!["Ambient".into(), "Drone".into()],
             compilation: false,
+            file: some("638372 2026-12-20T01:14:37.829306538Z"),
         }
     );
     let bare = &page.tracks[2];

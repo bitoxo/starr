@@ -398,7 +398,8 @@
       "artistsMatch": "Matching played artists",
       "tracksSync": "Music tracks and matching",
       "mixesBuild": "Mixes from listening",
-      "playlistsWrite": "Mixes as playlists on the music server"
+      "playlistsWrite": "Mixes as playlists on the music server",
+      "audioAnalyse": "Sound analysis"
     },
     "filters": {
       "job": "Job",

@@ -96,12 +96,7 @@ impl Drop for TempDir {
 }
 
 fn analyser(dir: &TempDir, script: &str) -> AudioAnalyser {
-    AudioAnalyser {
-        program: "/bin/sh".into(),
-        arguments: vec!["-c".into(), script.into()],
-        time_limit: Duration::from_secs(20),
-        ..AudioAnalyser::new(PathBuf::new(), &dir.0)
-    }
+    AudioAnalyser::for_tests(script, &dir.0)
 }
 
 async fn run(script: &str, source: &Fake) -> Outcome {

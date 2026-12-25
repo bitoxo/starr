@@ -39,6 +39,13 @@ struct WireTrack {
     compilation: bool,
     #[serde(default)]
     missing: bool,
+    /// Bytes.
+    #[serde(default)]
+    size: u64,
+    /// When the file was last changed, by its own date (seen with 0.65.0:
+    /// new tags and `touch` move it, a file that was away gets it back).
+    #[serde(default)]
+    updated_at: String,
 }
 
 #[derive(Deserialize)]
@@ -72,6 +79,9 @@ impl WireTrack {
                 .map(|genre| genre.name)
                 .collect(),
             compilation: self.compilation,
+            // Alone, the size misses new tags and a repaired file, the date
+            // a file copied with an old one.
+            file: Some(format!("{} {}", self.size, self.updated_at)),
         })
     }
 }
