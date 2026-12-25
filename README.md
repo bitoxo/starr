@@ -58,7 +58,7 @@
 **For your members**
 
 - Request movies and series (TMDB, to Radarr and Sonarr) and albums (MusicBrainz, to Lidarr).
-- Follow a series or an artist; new seasons and albums get requested in their name.
+- Follow a series or an artist; new seasons and releases get requested in their name.
 - Watch each request go from approval to "ready to watch", then open it in Jellyfin, Emby or Navidrome.
 
 **For you**

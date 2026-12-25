@@ -84,7 +84,7 @@ use crate::AppState;
         (name = "admin", description = "What needs an admin: the Inbox's attention model"),
         (name = "discover", description = "Browsing, search and title details for members"),
         (name = "notifications", description = "Notification streams, preferences and channels"),
-        (name = "follows", description = "A member's follows of series (new seasons) and artists (new albums)"),
+        (name = "follows", description = "A member's follows of series (new seasons), artists and labels (new releases)"),
         (name = "accounts", description = "Accounts in consume services (Jellyfin, Emby): inventory, adoption, the account plan and account writes (plan only until an admin switches an instance live)"),
         (name = "libraries", description = "Libraries of consume services and which category they belong to"),
         (name = "private", description = "The private category's own area: lanes, search, pages, scene requests and performer or studio follows, only through the privacy gate"),
