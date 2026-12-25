@@ -260,6 +260,31 @@ impl Database {
         })
     }
 
+    /// Queue the running job once more, at `now` with `payload`: its handler
+    /// stopped early and goes on in a run of its own, after the jobs that
+    /// were due before. It has all its attempts again. False if `owner` no
+    /// longer holds the lease.
+    pub async fn continue_job(
+        &self,
+        id: i64,
+        owner: &str,
+        payload: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        let res = sqlx::query(
+            "UPDATE job
+             SET lease_owner = NULL, lease_until = NULL, run_after = ?, attempts = 0, payload = ?
+             WHERE id = ? AND lease_owner = ?",
+        )
+        .bind(ts(now))
+        .bind(payload)
+        .bind(id)
+        .bind(owner)
+        .execute(self.pool())
+        .await?;
+        Ok(res.rows_affected() == 1)
+    }
+
     /// Give a claimed job back without using up an attempt (graceful
     /// shutdown). `false` if the caller lost the lease.
     pub async fn release_job(
@@ -483,6 +508,29 @@ mod tests {
                 .await
                 .unwrap()
         );
+    }
+
+    #[tokio::test]
+    async fn a_job_goes_on_behind_what_is_due_with_all_its_attempts() {
+        let db = Database::open_in_memory().await.unwrap();
+        let now = t0();
+        let long = db.enqueue_job(&job("test.a", now), now).await.unwrap();
+        let claim = async |at| db.claim_job("w1", KINDS, at, LEASE).await.unwrap().unwrap();
+        claim(now).await;
+        let later = now + TimeDelta::seconds(5);
+        let other = db.enqueue_job(&job("test.b", now), now).await.unwrap();
+
+        let not_mine = db.continue_job(long, "w2", "{}", later).await.unwrap();
+        assert!(!not_mine, "another worker's lease");
+        assert!(
+            db.continue_job(long, "w1", r#"{"skip":[1]}"#, later)
+                .await
+                .unwrap()
+        );
+        assert_eq!(claim(later).await.id, other);
+        let next = claim(later).await;
+        assert_eq!((next.id, next.attempt), (long, 1));
+        assert_eq!(next.payload, r#"{"skip":[1]}"#);
     }
 
     #[tokio::test]

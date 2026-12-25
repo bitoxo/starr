@@ -103,6 +103,20 @@ impl Env {
         );
     }
 
+    /// `follows.check` and `follows.record` go on in another run after
+    /// `length` from now on (zero: after each follow).
+    pub fn follow_runs_of(&mut self, length: std::time::Duration) {
+        let key = CredentialKey::load(&self.keys.0.join("secret.key")).unwrap();
+        self.worker = Worker::new(
+            self.app.state.db.clone(),
+            SystemJobs::new(key)
+                .with_catalog(Arc::clone(&self.app.state.catalog))
+                .with_follow_runs_of(length),
+            Arc::clone(&self.app.state.wake),
+            WorkerConfig::default(),
+        );
+    }
+
     /// The worker keeps `images` (and its adult tree) from now on, as
     /// housekeeping does in production, opening catalogs with the web
     /// side's access; it keeps its credential key.

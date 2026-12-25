@@ -9,6 +9,12 @@
 //! daily, at its own time of day, so catalog reads spread over the day (no
 //! synchronized polling of `MusicBrainz`).
 //!
+//! A run ends after [`RUN_FOR`]: the worker does one job at a time, and a
+//! member can start two hundred follows at once. The next run goes on right
+//! away, behind the jobs that became due meanwhile ([`Report::going_on_with`]).
+//! Each follow checked is noted as such at once, so none is checked twice;
+//! those still due although they were tried are carried along by ID.
+//!
 //! - A series: the seasons it lists with an air date after the follow's
 //!   cutoff. Seasons that are available already or that the member has an
 //!   open request for are left out. The cutoff moves past every new season
@@ -58,12 +64,18 @@
 //! looked at is noted as checked, whatever came of it. The report says "checked n follows, m
 //! new seasons, a new albums, s new scenes, k requests created, c scenes
 //! and l albums over the weekly cap"; a run without a report is a failure.
+//! Admins read it, and whom a member follows is close to a list of what
+//! they like: music follows are only counted, and one that was skipped or
+//! failed appears by its ID, with a code. These jobs log no name either; what
+//! the HTTP client logs of a failed read is its own: the address, which has
+//! the MBID, and the start of the answer.
 //!
 //! Requests created here carry a `request_event` with trigger `system`,
 //! actor `follows.check` and the units as detail, and notify the member
 //! (`follow_requested`).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use starr_core::adapters::AdapterError;
@@ -83,6 +95,7 @@ use starr_db::requests::{
     Actor, EventTrigger, NewRequest, RequestFollow, SourceTarget, TitlePresence, Unit, UnitFacts,
 };
 use starr_db::{Database, DbError};
+use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::catalog::{CatalogOpenError, Discography, DiscographyRead};
@@ -101,6 +114,20 @@ const CHECK: Actor<'static> = Actor {
 /// How long recorded catalog metadata is kept before it counts as stale
 /// (as when a member requests).
 const METADATA_TTL: TimeDelta = TimeDelta::days(30);
+
+/// A run of `follows.check` or `follows.record` goes on in another one after
+/// this long.
+pub(crate) const RUN_FOR: Duration = Duration::from_secs(30);
+
+/// Detail of a music follow that failed: the error itself quotes the address
+/// it came from, and with it the MBID, which the report is not to say.
+const SEE_LOG: &str = "the server log may say more";
+
+/// Ends the summary of a run that stopped early.
+const GOES_ON: &str = "; the next run goes on";
+
+/// Payload key of [`tried_before`].
+const TRIED: &str = "tried";
 
 const CODE_NOT_ENTITLED: &str = "not_entitled";
 const CODE_MEMBER_INACTIVE: &str = "member_inactive";
@@ -254,6 +281,7 @@ struct Tally {
     /// checked it, however far into the run it came (reviewer: a later
     /// stamp would push it an hour back every day).
     started: DateTime<Utc>,
+    checked: u64,
     ok: u64,
     skipped: u64,
     failed: u64,
@@ -270,70 +298,120 @@ struct Tally {
     items: Vec<ReportItem>,
 }
 
-/// How the run report names a follow: member and title, or a private one
-/// by its id only.
+/// How the run report names a follow: member and title, or a private or a
+/// music one by its id only.
 fn report_target(follow: &FollowRecord) -> String {
     if is_private(follow.category) {
         format!("[adult] follow #{}", follow.id)
+    } else if follow.category == Category::Music {
+        format!("[music] follow #{}", follow.id)
     } else {
         format!("{}: {}", follow.member_username, follow.title)
     }
 }
 
-/// A report detail of `follow`: withheld for a private one.
-fn report_detail(follow: &FollowRecord, detail: String) -> String {
-    if is_private(follow.category) {
+/// The report's line about `follow`; none for a music follow that went well.
+fn report_item(
+    follow: &FollowRecord,
+    outcome: ItemOutcome,
+    code: Option<&'static str>,
+    detail: String,
+) -> Option<ReportItem> {
+    let detail = if is_private(follow.category) {
         "details withheld (private category)".to_owned()
+    } else if follow.category == Category::Music {
+        match outcome {
+            ItemOutcome::Succeeded => return None,
+            ItemOutcome::Skipped => detail,
+            ItemOutcome::Failed => SEE_LOG.to_owned(),
+        }
     } else {
         detail
-    }
+    };
+    Some(ReportItem {
+        target: report_target(follow),
+        outcome,
+        code: code.map(str::to_owned),
+        detail: Some(detail),
+    })
+}
+
+/// What the runs this one goes on from tried and left as it was: not tried
+/// again before the next scheduled run, or they would go on forever.
+fn tried_before(ctx: &JobContext) -> BTreeSet<i64> {
+    let ids = ctx.payload[TRIED].as_array().into_iter().flatten();
+    ids.filter_map(serde_json::Value::as_i64).collect()
+}
+
+/// `report` of a run that goes on, see [`tried_before`].
+fn go_on(report: Report, tried: &[i64]) -> Report {
+    report.going_on_with(serde_json::json!({ TRIED: tried }).to_string())
 }
 
 pub(crate) async fn check(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report, JobError> {
     let started = Utc::now();
+    let until = Instant::now() + jobs.follow_runs;
     let mut categories: BTreeMap<&'static str, Option<Ready>> = BTreeMap::new();
     let mut tally = Tally {
         started,
         ..Tally::default()
     };
-    // Follows started while the run goes (a member following one artist
-    // after another) are checked by it too, not an hour later. Each follow
-    // once per run: one left due (its catalog unreachable) waits for the
-    // next run.
-    let mut seen = BTreeSet::new();
-    let mut checked = 0;
-    loop {
-        let follows: Vec<FollowRecord> = ctx
-            .db
-            .due_follows(started - follows::CHECK_INTERVAL)
-            .await?
-            .into_iter()
-            .filter(|f| seen.insert(f.id))
-            .collect();
+    // Each follow once: one left due (its catalog unreachable) waits for the
+    // next scheduled run.
+    let mut seen = tried_before(ctx);
+    let due = async || ctx.db.due_follows(started - follows::CHECK_INTERVAL).await;
+    let mut open = true;
+    while open {
+        // Follows started while the run goes (a member following one artist
+        // after another) are checked by it too, not an hour later.
+        let mut follows = due().await?;
+        follows.retain(|f| !seen.contains(&f.id));
         if follows.is_empty() {
             break;
         }
-        checked += follows.len() as u64;
-        check_all(ctx, jobs, &follows, &mut categories, &mut tally).await?;
+        open = check_all(
+            ctx,
+            jobs,
+            (&follows, until),
+            &mut categories,
+            &mut seen,
+            &mut tally,
+        )
+        .await?;
     }
     if tally.submit {
         enqueue_submit(&ctx.db).await?;
     }
-    Ok(report(checked, tally)?)
+    let (tried, left): (Vec<i64>, Vec<i64>) = if open {
+        Default::default()
+    } else {
+        let ids = due().await?.into_iter().map(|f| f.id);
+        ids.partition(|id| seen.contains(id))
+    };
+    let report = report(tally, !left.is_empty())?;
+    Ok(if left.is_empty() {
+        report
+    } else {
+        go_on(report, &tried)
+    })
 }
 
-/// Check `follows` in turn, reading each category's readiness once.
+/// Check `follows` in turn, reading each category's readiness once. False
+/// when the time was up, which is after the first at the earliest.
 async fn check_all(
     ctx: &JobContext,
     jobs: &SystemJobs,
-    follows: &[FollowRecord],
+    (follows, until): (&[FollowRecord], Instant),
     categories: &mut BTreeMap<&'static str, Option<Ready>>,
+    seen: &mut BTreeSet<i64>,
     tally: &mut Tally,
-) -> Result<(), JobError> {
+) -> Result<bool, JobError> {
     for follow in follows {
         if ctx.cancel.is_cancelled() {
             return Err(JobError::Cancelled);
         }
+        seen.insert(follow.id);
+        tally.checked += 1;
         let key = follow.category.as_str();
         if !categories.contains_key(key) {
             categories.insert(key, ready(&ctx.db, follow.category).await?);
@@ -356,7 +434,6 @@ async fn check_all(
             ItemKind::Performer | ItemKind::Studio => "scene",
             _ => "season",
         };
-        let target = report_target(follow);
         let (outcome, code, detail) = match outcome {
             Outcome::Checked { new, requested } => {
                 tally.ok += 1;
@@ -386,28 +463,33 @@ async fn check_all(
                 (ItemOutcome::Failed, Some(code), detail)
             }
         };
-        tally.items.push(ReportItem {
-            target,
-            outcome,
-            code: code.map(str::to_owned),
-            detail: Some(report_detail(follow, detail)),
-        });
+        if outcome == ItemOutcome::Failed {
+            tracing::warn!(follow = follow.id, code, "a follow could not be checked");
+        }
+        tally
+            .items
+            .extend(report_item(follow, outcome, code, detail));
+        if Instant::now() >= until {
+            return Ok(false);
+        }
     }
-    Ok(())
+    Ok(true)
 }
 
-/// The run report of a run that checked `checked` follows.
-fn report(checked: u64, tally: Tally) -> Result<Report, starr_core::jobs::ReportError> {
+/// The report of a run; `goes_on`: the next one does the rest.
+fn report(tally: Tally, goes_on: bool) -> Result<Report, starr_core::jobs::ReportError> {
+    let checked = tally.checked;
     let summary = format!(
         "checked {} follows, {} new seasons, {} new albums, {} new scenes, {} requests created, \
-         {} scenes and {} albums over the weekly cap",
+         {} scenes and {} albums over the weekly cap{}",
         checked,
         tally.new_seasons,
         tally.new_albums,
         tally.new_scenes,
         tally.requests,
         tally.scenes_capped,
-        tally.albums_capped
+        tally.albums_capped,
+        if goes_on { GOES_ON } else { "" }
     );
     let expectation = if tally.failed == 0 {
         Expectation::Met(summary)
@@ -777,11 +859,10 @@ async fn request_album(
     // stays new and is tried again on the next check.
     let artist = match label_artist(ctx, jobs, ready, artist, now).await? {
         Ok(artist) => artist,
-        Err(Outcome::Failed { code, detail } | Outcome::Unreachable { code, detail }) => {
+        Err(Outcome::Failed { code, .. } | Outcome::Unreachable { code, .. }) => {
             tracing::warn!(
                 follow = follow.id,
                 code,
-                detail,
                 "the artist of a label's new album cannot be read"
             );
             return Ok(Ok(None));
@@ -1164,9 +1245,13 @@ async fn read_title(
         Ok(catalog) => catalog,
         Err(CatalogOpenError::Db(err)) => return Err(err.into()),
         Err(CatalogOpenError::Unavailable { code, detail }) => {
+            // About the service, not the title: the report of a music
+            // follow leaves it out.
+            tracing::warn!(code, detail, "the catalog for follows cannot be opened");
             return Ok(Err(Outcome::Unreachable { code, detail }));
         }
         Err(other) => {
+            tracing::warn!(error = %other, "the catalog for follows cannot be opened");
             return Ok(Err(Outcome::Failed {
                 code: CODE_CATEGORY_NOT_READY,
                 detail: other.to_string(),

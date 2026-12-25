@@ -1,6 +1,7 @@
 //! The production job handlers: one function per [`JobKind`].
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use chrono::{TimeDelta, Utc};
 use starr_adapter_kit::ClientPool;
@@ -62,6 +63,9 @@ pub struct SystemJobs {
     uploads: Option<PlayUploads>,
     /// When `listening.import` logs in to members' music servers.
     pub(crate) play_logins: PlayLogins,
+    /// After how long `follows.check` and `follows.record` go on in another
+    /// run.
+    pub(crate) follow_runs: Duration,
 }
 
 impl SystemJobs {
@@ -77,6 +81,7 @@ impl SystemJobs {
             public_url: None,
             uploads: None,
             play_logins: PlayLogins::default(),
+            follow_runs: follows::RUN_FOR,
         }
     }
 
@@ -122,6 +127,14 @@ impl SystemJobs {
     #[must_use]
     pub fn with_catalog(mut self, access: Arc<CatalogAccess>) -> Self {
         self.catalog = Some(access);
+        self
+    }
+
+    /// Let `follows.check` and `follows.record` go on in another run after
+    /// `length` (tests; [`follows::RUN_FOR`] otherwise).
+    #[must_use]
+    pub fn with_follow_runs_of(mut self, length: Duration) -> Self {
+        self.follow_runs = length;
         self
     }
 

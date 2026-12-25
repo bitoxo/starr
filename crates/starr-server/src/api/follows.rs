@@ -474,9 +474,8 @@ pub(crate) async fn follow_starter_artists(
 /// Follow the artists a member ticked among those they play most, like
 /// follows made by hand: same cutoff, no catalog read, read and checked in the
 /// background (each job enqueued once, for all). The audit log counts them:
-/// what a member listens to is not named there. From here on they are follows
-/// like any other: `follows.check` names them in its report, as it does those
-/// made by hand. Returns how many are new; at
+/// what a member listens to is not named there.
+/// Returns how many are new; at
 /// the first that cannot be stored it stops, keeping those before.
 pub(crate) async fn follow_heard_artists(
     state: &AppState,
