@@ -28,7 +28,7 @@ body:
     id: version
     attributes:
       label: Starr version
-      description: The image tag you run, or the version under Admin → Settings → About.
+      description: The image tag you run, or the version in the admin area under System → About.
       placeholder: 0.4.1
     validations:
       required: true
