@@ -7,9 +7,10 @@
 //!
 //! candidates → filter → score → quotas → order → title and reasons
 //!
-//! What differs is a value, the family's recipe. The same input and the same
-//! seed give the same mix. No `Debug` output names a song, an artist or a
-//! track.
+//! What differs is a value, the family's recipe. Where it is known how the
+//! chosen tracks sound, [`Mix::order_by_sound`] then puts similar ones next to
+//! each other. The same input and the same seed give the same mix. No `Debug`
+//! output names a song, an artist or a track.
 
 mod around;
 mod artists;
@@ -35,4 +36,4 @@ pub use title::{About, Name, Names, Period, Reason};
 
 /// Raised with every change that gives another mix for the same input. What the
 /// member said about artists is input, like their plays.
-pub const ENGINE_VERSION: u32 = 2;
+pub const ENGINE_VERSION: u32 = 3;

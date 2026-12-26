@@ -371,7 +371,7 @@
   },
   "soundAnalysis": {
     "title": "Sound analysis",
-    "purpose": "So that songs in mixes fit together better. Starr doesn't use it yet: for now, mixes stay as they are.",
+    "purpose": "So that similar songs follow each other more often in mixes. Each mix uses it from its next renewal, as far as its songs are measured.",
     "how": "Starr reads every track from the music server once, keeps only figures and changes no file.",
     "onToast": "Sound analysis turned on.",
     "offToast": "Sound analysis turned off. What is measured is kept.",
@@ -1856,7 +1856,7 @@
     "itemsCount_other": "{{count}} items",
     "soundAnalysis": {
       "title": "Good to know: the sound analysis",
-      "text": "Starr can measure how your tracks sound, so that songs in mixes fit together better later on. A large library takes several nights. It is off until you turn it on.",
+      "text": "Starr can measure how your tracks sound, so that similar songs follow each other more often in mixes. A large library takes several nights. It is off until you turn it on.",
       "open": "Have a look",
       "dismiss": "Don't show again",
       "dismissed": "You find the sound analysis under Categories, Music, Mixes."

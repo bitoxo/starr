@@ -124,7 +124,7 @@ pub async fn enqueue(db: &Database) -> Result<(), DbError> {
 
 /// What [`crate::audio`] runs. A track is done once it is measured by this
 /// one, its figures and its vector.
-const ANALYSER: Analyser = Analyser {
+pub(crate) const ANALYSER: Analyser = Analyser {
     version: starr_audio::VERSION,
     model: starr_audio::MODEL,
     model_version: starr_audio::MODEL_VERSION,

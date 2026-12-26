@@ -12,7 +12,8 @@ pub(crate) const SIZES: [usize; 4] = [200, 50, 50, 1506];
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Parts")]
 pub struct SoundVector {
-    /// The layer before the tags: 200 values, for genre and occasions.
+    /// The layer before the tags: 200 values, for genre and occasions,
+    /// and for the order of mixes.
     vector: Vec<u16>,
     /// One value per tag of `MSD_LABELS` in the model's `configuration.py`,
     /// before the sigmoid.
@@ -103,6 +104,19 @@ impl std::fmt::Debug for SoundVector {
     }
 }
 
+/// The values [`SoundVector::vector`] stored; `None` if these are not the
+/// bytes of a complete and finite one.
+#[must_use]
+pub fn read_vector(stored: &[u8]) -> Option<Vec<f32>> {
+    let (values, rest) = stored.as_chunks::<2>();
+    let values: Vec<f32> = values
+        .iter()
+        .map(|bits| f16::from_le_bytes(*bits).to_f32())
+        .collect();
+    let complete = values.len() == SIZES[0] && rest.is_empty();
+    (complete && values.iter().all(|v| v.is_finite())).then_some(values)
+}
+
 fn bytes(values: &[u16]) -> Vec<u8> {
     values.iter().flat_map(|bits| bits.to_le_bytes()).collect()
 }
@@ -142,6 +156,23 @@ mod tests {
                 assert!((f64::from(half) - value).abs() <= value.abs() / 2048.0);
             }
         }
+    }
+
+    #[test]
+    fn a_stored_vector_can_be_read_unless_it_is_damaged() {
+        let parts = values();
+        let mut stored = SoundVector::from_values(parts.clone()).unwrap().vector();
+        let read = read_vector(&stored).unwrap();
+        assert_eq!(read.len(), parts[0].len());
+        for (read, value) in read.into_iter().zip(&parts[0]) {
+            assert!((f64::from(read) - value).abs() <= value.abs() / 2048.0);
+        }
+        assert_eq!(read_vector(&[]), None);
+        assert_eq!(read_vector(&stored[..398]), None);
+        assert_eq!(read_vector(&stored[..399]), None);
+        // Not a number.
+        stored[8..10].copy_from_slice(&[0x00, 0x7e]);
+        assert_eq!(read_vector(&stored), None);
     }
 
     #[test]

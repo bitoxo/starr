@@ -305,11 +305,26 @@ impl Case {
     }
 }
 
+/// How nine in ten of the tracks sound.
+fn sounds(case: &Case, seed: u64) -> HashMap<i64, Vec<f32>> {
+    let mut dice = Dice(!seed);
+    let mut sounds = HashMap::new();
+    for (track, _) in &case.world.tracks {
+        let sound = [(); 5].map(|()| f32::from(i16::try_from(dice.roll(200)).unwrap()) - 80.0);
+        if dice.roll(10) > 0 {
+            sounds.insert(*track, sound.to_vec());
+        }
+    }
+    sounds
+}
+
 #[test]
 fn every_mix_keeps_to_the_rules() {
     let mut built: HashMap<Family, usize> = HashMap::new();
+    let mut by_sound = 0;
     for seed in 0..60 {
         let case = case(seed);
+        let sounds = sounds(&case, seed);
         let library = case.world.library();
         let history = case.world.history(&library);
         for (family, step) in [
@@ -329,8 +344,20 @@ fn every_mix_keeps_to_the_rules() {
                     now,
                     seed + u64::from(n),
                 ) {
-                    Outcome::Build(mix) => {
+                    Outcome::Build(mut mix) => {
                         case.check(family, &mix, &editions, now);
+                        let unheard = mix.clone();
+                        mix.order_by_sound(&library, &HashMap::new());
+                        assert_eq!(mix, unheard);
+                        mix.order_by_sound(&library, &sounds);
+                        case.check(family, &mix, &editions, now);
+                        by_sound += usize::from(mix != unheard);
+                        let picks = |mix: &Mix| {
+                            let mut picks = mix.tracks.clone();
+                            picks.sort_by_key(|pick| pick.track);
+                            picks
+                        };
+                        assert_eq!(picks(&mix), picks(&unheard));
                         editions.push(edition(&mix, now));
                         *built.entry(family).or_default() += 1;
                     }
@@ -341,6 +368,7 @@ fn every_mix_keeps_to_the_rules() {
         }
     }
     // The rules were put to the test.
+    assert!(by_sound > 600, "{by_sound}");
     for family in [
         Family::OnRepeat,
         Family::BackThen,

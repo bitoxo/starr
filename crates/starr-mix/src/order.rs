@@ -1,4 +1,5 @@
-//! The order of a mix: the ranking, but with an artist's tracks apart.
+//! The order of a mix: the ranking, but with an artist's tracks apart, and
+//! then similar ones next to each other where that costs nothing else.
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -6,6 +7,16 @@ use std::collections::HashMap;
 /// Tracks of one artist are at least so many places apart if that is possible.
 /// Less makes A-B-A patterns, more hardly removes any.
 const GAP: usize = 4;
+
+/// So many places at most is a track moved to stand by similar ones: what was
+/// among the best stays near the beginning.
+const REACH: usize = 10;
+
+/// A swap that saves less is no better but for rounding.
+const MIN_SAVING: f64 = 1e-9;
+
+/// Sounds closer than this are the same: they are known to 16 bits only.
+const SAME: f64 = 1e-6;
 
 /// What ordering needs to know of a track.
 pub(crate) struct Placed<'a> {
@@ -191,6 +202,104 @@ fn closeness(tracks: &[Placed<'_>], order: &[usize]) -> [usize; GAP - 1] {
     pairs
 }
 
+/// The order in which tracks that sound alike follow each other more often,
+/// as indices: the best swap of two tracks, again and again, until none helps.
+///
+/// `tracks` are in the order of [`arrange`], and what that is for stays: only
+/// tracks equally familiar change places, no artist's tracks come closer
+/// together, and none goes further than [`REACH`]. `sounds` says how each track
+/// sounds, if that is known; one without keeps its place.
+pub(crate) fn by_sound(tracks: &[Placed<'_>], sounds: &[Option<&[f32]>]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..tracks.len()).collect();
+    let directions = directions(sounds);
+    let Some(costs) = costs(&directions) else {
+        return order;
+    };
+    let may_swap = |order: &[usize], i: usize, j: usize| {
+        let (a, b) = (order[i], order[j]);
+        tracks[a].familiar == tracks[b].familiar
+            && directions[a].is_some()
+            && directions[b].is_some()
+            && a.abs_diff(j) <= REACH
+            && b.abs_diff(i) <= REACH
+    };
+    let spacing = closeness(tracks, &order);
+    loop {
+        let mut best = None;
+        let mut most = MIN_SAVING;
+        for i in 0..order.len() {
+            for j in i + 1..order.len() {
+                if !may_swap(&order, i, j) {
+                    continue;
+                }
+                let before = cost_at(&costs, &order, i) + cost_at(&costs, &order, j);
+                order.swap(i, j);
+                let after = cost_at(&costs, &order, i) + cost_at(&costs, &order, j);
+                // The first of equals.
+                if before - after > most && closeness(tracks, &order) <= spacing {
+                    most = before - after;
+                    best = Some((i, j));
+                }
+                order.swap(i, j);
+            }
+        }
+        let Some((i, j)) = best else {
+            return order;
+        };
+        order.swap(i, j);
+    }
+}
+
+/// Each sound scaled to length 1; `None` where there is none, or none that
+/// can be compared with the others.
+fn directions(sounds: &[Option<&[f32]>]) -> Vec<Option<Vec<f64>>> {
+    let mut size = None;
+    let direction = |sound: Option<&[f32]>| {
+        let sound = sound?;
+        let length = sound.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>();
+        let length = length.sqrt();
+        // Not a number is no more normal than zero is.
+        (length.is_normal() && *size.get_or_insert(sound.len()) == sound.len())
+            .then(|| sound.iter().map(|v| f64::from(*v) / length).collect())
+    };
+    sounds.iter().copied().map(direction).collect()
+}
+
+/// What it costs to play one track after another: how far apart they sound,
+/// 1 being the usual distance in this mix, and 1 where it is not known. `None`
+/// if there is no usual distance.
+fn costs(directions: &[Option<Vec<f64>>]) -> Option<Vec<Vec<f64>>> {
+    let mut costs = vec![vec![1.0; directions.len()]; directions.len()];
+    let mut distances = Vec::new();
+    for (a, x) in directions.iter().enumerate() {
+        for (b, y) in directions.iter().enumerate().take(a) {
+            if let (Some(x), Some(y)) = (x, y) {
+                let distance = 1.0 - x.iter().zip(y).map(|(x, y)| x * y).sum::<f64>();
+                distances.push((a, b, distance));
+            }
+        }
+    }
+    distances.sort_by(|(.., x), (.., y)| x.total_cmp(y));
+    let (_, _, upper) = *distances.get(distances.len() / 2)?;
+    let (_, _, lower) = distances[(distances.len() - 1) / 2];
+    let usual = f64::midpoint(lower, upper);
+    if usual < SAME {
+        return None;
+    }
+    for (a, b, distance) in distances {
+        costs[a][b] = distance / usual;
+        costs[b][a] = costs[a][b];
+    }
+    Some(costs)
+}
+
+/// The cost of the track at that place after the one before it, and of the
+/// next one after it.
+fn cost_at(costs: &[Vec<f64>], order: &[usize], place: usize) -> f64 {
+    let around = &order[place.saturating_sub(1)..order.len().min(place + 2)];
+    around.windows(2).map(|pair| costs[pair[0]][pair[1]]).sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,5 +414,251 @@ mod tests {
     fn nothing_and_one_track_are_fine() {
         assert_eq!(arrange(&[]), Vec::<usize>::new());
         assert_eq!(order_of(&[vec![1]]), [0]);
+    }
+
+    /// A mix as [`arrange`] leaves it, with sounds.
+    struct Case {
+        artists: Vec<Vec<u32>>,
+        familiar: Vec<bool>,
+        sounds: Vec<Option<Vec<f32>>>,
+    }
+
+    impl Case {
+        /// Tracks by an artist each, all familiar.
+        fn of(sounds: &[Option<[f32; 2]>]) -> Self {
+            Self {
+                artists: (0..).take(sounds.len()).map(|n| vec![n]).collect(),
+                familiar: vec![true; sounds.len()],
+                sounds: sounds.iter().map(|s| s.map(|s| s.to_vec())).collect(),
+            }
+        }
+
+        /// Any length, few or many artists, some with a guest, some tracks
+        /// without a sound.
+        fn random(seed: u64) -> Self {
+            let mut n = 0;
+            let mut roll = |sides: u64| {
+                n += 1;
+                scramble(seed, n) % sides
+            };
+            let small = |n: u64| u32::try_from(n).unwrap();
+            let length = roll(41);
+            let variety = 1 + roll(40);
+            let unmeasured = roll(4);
+            let drawn: Vec<(Vec<u32>, bool)> = (0..length)
+                .map(|_| {
+                    let mut artists = vec![small(roll(variety))];
+                    if roll(5) == 0 {
+                        artists.push(small(roll(variety)));
+                    }
+                    (artists, roll(3) > 0)
+                })
+                .collect();
+            let sounds = drawn.iter().map(|_| {
+                let sound = [(); 6].map(|()| f32::from(u16::try_from(roll(1_000)).unwrap()));
+                (roll(10) >= unmeasured).then(|| sound.map(|v| v - 300.0).to_vec())
+            });
+            let sounds = sounds.collect();
+            let placed: Vec<Placed<'_>> = drawn
+                .iter()
+                .map(|(artists, familiar)| Placed {
+                    artists,
+                    familiar: *familiar,
+                })
+                .collect();
+            let (artists, familiar) = arrange(&placed)
+                .into_iter()
+                .map(|i| drawn[i].clone())
+                .unzip();
+            Self {
+                artists,
+                familiar,
+                sounds,
+            }
+        }
+
+        fn placed(&self) -> Vec<Placed<'_>> {
+            let tracks = self.artists.iter().zip(&self.familiar);
+            tracks
+                .map(|(artists, familiar)| Placed {
+                    artists,
+                    familiar: *familiar,
+                })
+                .collect()
+        }
+
+        fn order(&self) -> Vec<usize> {
+            let sounds: Vec<Option<&[f32]>> = self.sounds.iter().map(Option::as_deref).collect();
+            by_sound(&self.placed(), &sounds)
+        }
+
+        /// The sum over all neighbours, worked out without the code under
+        /// test: the angle's cosine over the median pair's, 1 if unknown.
+        fn cost(&self, order: &[usize]) -> f64 {
+            let distance = |a: usize, b: usize| {
+                let (a, b) = (self.sounds[a].as_ref()?, self.sounds[b].as_ref()?);
+                let dot = |a: &[f32], b: &[f32]| -> f64 {
+                    a.iter()
+                        .zip(b)
+                        .map(|(a, b)| f64::from(*a) * f64::from(*b))
+                        .sum()
+                };
+                Some(1.0 - dot(a, b) / (dot(a, a) * dot(b, b)).sqrt())
+            };
+            let mut all: Vec<f64> = (0..order.len())
+                .flat_map(|a| (0..a).filter_map(move |b| distance(a, b)))
+                .collect();
+            all.sort_by(f64::total_cmp);
+            let middle = all.len() / 2;
+            let median = match all.len() {
+                0 => 1.0,
+                n if n % 2 == 1 => all[middle],
+                _ => f64::midpoint(all[middle - 1], all[middle]),
+            };
+            let pairs = order.windows(2);
+            pairs
+                .map(|w| distance(w[0], w[1]).map_or(1.0, |d| d / median))
+                .sum()
+        }
+    }
+
+    const ROCK: Option<[f32; 2]> = Some([1.0, 0.1]);
+    const FOLK: Option<[f32; 2]> = Some([0.1, 1.0]);
+
+    #[test]
+    fn similar_tracks_end_up_together() {
+        let case = Case::of(&[ROCK, FOLK, ROCK, FOLK, ROCK, FOLK, ROCK, FOLK]);
+        let order = case.order();
+        let changes = order
+            .windows(2)
+            .filter(|w| case.sounds[w[0]] != case.sounds[w[1]]);
+        assert_eq!(changes.count(), 1, "{order:?}");
+    }
+
+    #[test]
+    fn ordering_by_sound_keeps_all_other_rules() {
+        let (mut moved, mut cheaper) = (0, 0);
+        for seed in 0..400 {
+            let case = Case::random(seed);
+            let tracks = case.placed();
+            let start: Vec<usize> = (0..tracks.len()).collect();
+            let order = case.order();
+            assert_eq!(case.order(), order, "{seed}: the same again");
+
+            let mut all = order.clone();
+            all.sort_unstable();
+            assert_eq!(all, start, "{seed}: the same tracks");
+            for (place, track) in order.iter().enumerate() {
+                assert!(place.abs_diff(*track) <= 10, "{seed}: {place} {track}");
+                assert_eq!(case.familiar[place], case.familiar[*track], "{seed}");
+                assert!(case.sounds[*track].is_some() || place == *track, "{seed}");
+            }
+            assert!(
+                closeness(&tracks, &order) <= closeness(&tracks, &start),
+                "{seed}"
+            );
+            let (before, after) = (case.cost(&start), case.cost(&order));
+            assert!(after <= before + 1e-6, "{seed}: {before} {after}");
+            moved += usize::from(order != start);
+            cheaper += usize::from(after < before * 0.9);
+        }
+        // The rules were put to the test.
+        assert!(moved > 300 && cheaper > 200, "{moved} {cheaper}");
+    }
+
+    #[test]
+    fn no_swap_is_left_that_would_help() {
+        for seed in 0..60 {
+            let case = Case::random(seed);
+            let tracks = case.placed();
+            let start: Vec<usize> = (0..tracks.len()).collect();
+            let mut order = case.order();
+            let cost = case.cost(&order);
+            for i in 0..order.len() {
+                for j in 0..i {
+                    order.swap(i, j);
+                    let allowed = [i, j].iter().all(|place| {
+                        let track = order[*place];
+                        place.abs_diff(track) <= 10
+                            && case.familiar[*place] == case.familiar[track]
+                            && case.sounds[track].is_some()
+                    }) && closeness(&tracks, &order) <= closeness(&tracks, &start);
+                    assert!(!allowed || case.cost(&order) >= cost - 1e-6, "{seed}");
+                    order.swap(i, j);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn without_sounds_the_order_stays() {
+        for sounds in [
+            vec![],
+            vec![None],
+            vec![None; 30],
+            vec![ROCK],
+            vec![None, ROCK, None],
+        ] {
+            let order = Case::of(&sounds).order();
+            assert_eq!(order, (0..sounds.len()).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn a_track_without_a_sound_keeps_its_place() {
+        let case = Case::of(&[ROCK, FOLK, None, ROCK, FOLK, ROCK, FOLK]);
+        let order = case.order();
+        assert_eq!(order[2], 2);
+        assert_ne!(order, (0..7).collect::<Vec<_>>());
+    }
+
+    /// As if they had not been measured.
+    #[test]
+    fn damaged_sounds_do_no_harm() {
+        for spoilt in [
+            vec![],
+            vec![0.0, 0.0],
+            vec![f32::NAN, 1.0],
+            vec![1.0, f32::INFINITY],
+            vec![1.0],
+        ] {
+            let mut case = Case::of(&[ROCK, FOLK, ROCK, FOLK, ROCK, FOLK]);
+            case.sounds[1] = None;
+            let without = case.order();
+            assert_ne!(without, (0..6).collect::<Vec<_>>());
+            case.sounds[1] = Some(spoilt);
+            assert_eq!(case.order(), without, "{:?}", case.sounds[1]);
+        }
+    }
+
+    /// The usual distance is none then, which nothing can be measured by.
+    #[test]
+    fn tracks_that_nearly_all_sound_the_same_stay() {
+        let mut sounds = [ROCK; 20];
+        assert_eq!(Case::of(&sounds).order(), (0..20).collect::<Vec<_>>());
+        sounds[7] = FOLK;
+        assert_eq!(Case::of(&sounds).order(), (0..20).collect::<Vec<_>>());
+    }
+
+    /// `cargo test --release -p starr-mix by_sound_speed -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn by_sound_speed() {
+        let (mut total, mut slowest) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
+        for seed in 0..200 {
+            let value = |n: u64| f32::from(u16::try_from(scramble(seed, n) % 1_000).unwrap());
+            let case = Case {
+                artists: (0..40).map(|n| vec![n % 25]).collect(),
+                familiar: (0..40).map(|n| n % 7 != 3).collect(),
+                sounds: (0..40)
+                    .map(|t| Some((0..200).map(|n| value(t * 200 + n)).collect()))
+                    .collect(),
+            };
+            let start = std::time::Instant::now();
+            case.order();
+            total += start.elapsed();
+            slowest = slowest.max(start.elapsed());
+        }
+        println!("mean {:?}, slowest {slowest:?}", total / 200);
     }
 }

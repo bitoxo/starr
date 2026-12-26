@@ -371,7 +371,7 @@
   },
   "soundAnalysis": {
     "title": "Klanganalyse",
-    "purpose": "Damit die Songs in Mixen besser zusammenpassen. Noch nutzt Starr sie nicht: Vorerst bleiben die Mixe, wie sie sind.",
+    "purpose": "Damit in Mixen ähnliche Songs öfter aufeinanderfolgen. Jeder Mix nutzt sie ab seiner nächsten Erneuerung, soweit seine Songs gemessen sind.",
     "how": "Starr liest jeden Track einmal vom Musikserver, behält nur Messwerte und ändert keine Datei.",
     "onToast": "Klanganalyse eingeschaltet.",
     "offToast": "Klanganalyse ausgeschaltet. Was gemessen ist, bleibt.",
@@ -1856,7 +1856,7 @@
     "itemsCount_other": "{{count}} Einträge",
     "soundAnalysis": {
       "title": "Gut zu wissen: die Klanganalyse",
-      "text": "Starr kann messen, wie deine Tracks klingen, damit die Songs in Mixen später besser zusammenpassen. Eine große Bibliothek dauert mehrere Nächte. Sie ist aus, bis du sie einschaltest.",
+      "text": "Starr kann messen, wie deine Tracks klingen, damit in Mixen ähnliche Songs öfter aufeinanderfolgen. Eine große Bibliothek dauert mehrere Nächte. Sie ist aus, bis du sie einschaltest.",
       "open": "Ansehen",
       "dismiss": "Nicht mehr zeigen",
       "dismissed": "Du findest die Klanganalyse unter Kategorien, Musik, Mixe."

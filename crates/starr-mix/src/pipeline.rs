@@ -7,7 +7,7 @@ use crate::candidates::{Candidate, offers};
 use crate::corners::SHARES;
 use crate::history::{DayPart, History, MIN_ARTISTS, MIN_PLAYS};
 use crate::library::Library;
-use crate::order::{Placed, arrange};
+use crate::order::{Placed, arrange, by_sound};
 use crate::recipe::{Family, MAX_TRACKS, MIN_TRACKS, Recipe, Renewal, Slot};
 use crate::seed::{fraction, scramble};
 use crate::title::{About, Reason};
@@ -119,6 +119,34 @@ pub struct Mix {
 pub struct Pick {
     pub track: i64,
     pub reason: Reason,
+    /// The member knows it. The others are spread among these.
+    pub(crate) familiar: bool,
+}
+
+impl Mix {
+    /// Let tracks that sound alike follow each other more often. The tracks
+    /// stay the same, and so does what their order is for otherwise.
+    ///
+    /// `library` is the one the mix was built from; `sounds` says how its
+    /// tracks sound to one and the same model. A track that is not in there
+    /// keeps its place. Not a part of [`build`], because only now is it known
+    /// which of the library's sounds are needed.
+    pub fn order_by_sound(&mut self, library: &Library, sounds: &HashMap<i64, Vec<f32>>) {
+        let placed: Vec<Placed<'_>> = self
+            .tracks
+            .iter()
+            .map(|pick| Placed {
+                artists: library
+                    .song_of(pick.track)
+                    .map_or(&[], |song| &library.song(song).artists),
+                familiar: pick.familiar,
+            })
+            .collect();
+        let of_track = |pick: &Pick| sounds.get(&pick.track).map(Vec::as_slice);
+        let sounds: Vec<Option<&[f32]>> = self.tracks.iter().map(of_track).collect();
+        let order = by_sound(&placed, &sounds);
+        self.tracks = order.into_iter().map(|i| self.tracks[i]).collect();
+    }
 }
 
 /// Names no track: what a member listens to stays out of logs.
@@ -541,6 +569,7 @@ fn in_order(chosen: &[&Candidate], library: &Library) -> Vec<Pick> {
     let pick = |i: usize| Pick {
         track: library.song(chosen[i].song).track,
         reason: chosen[i].reason,
+        familiar: chosen[i].familiar,
     };
     arrange(&placed).into_iter().map(pick).collect()
 }

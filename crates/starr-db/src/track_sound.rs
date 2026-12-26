@@ -310,6 +310,26 @@ impl Database {
         Ok(stored)
     }
 
+    /// How the `analyser`'s model hears these tracks, by row: the bytes of
+    /// [`Vector::vector`]. Those it has not heard are left out; one whose file
+    /// changed since counts until it is measured again.
+    pub async fn sound_vectors(
+        &self,
+        tracks: &[i64],
+        analyser: Analyser,
+    ) -> Result<Vec<(i64, Vec<u8>)>, DbError> {
+        Ok(sqlx::query_as(
+            "SELECT track_id, vector FROM track_vector
+             WHERE track_id IN (SELECT value FROM json_each(?)) AND model = ?
+                 AND model_version = ?",
+        )
+        .bind(serde_json::to_string(tracks)?)
+        .bind(analyser.model)
+        .bind(analyser.model_version)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     /// The server's IDs and the lengths of three tracks that were measured,
     /// other than `track`: if all is in order, they can be measured again.
     /// Those that take the least time, but not less than a minute of sound.
