@@ -6,7 +6,7 @@ import { ok, renderWithProviders } from '@/test/render'
 
 import WishlistPage from './WishlistPage'
 
-const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }))
+const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
 
 const mia = { id: 1, username: 'mia', displayName: 'Mia' }
@@ -46,6 +46,7 @@ describe('WishlistPage', () => {
   beforeEach(() => {
     api.GET.mockReset()
     api.POST.mockReset()
+    api.DELETE.mockReset()
   })
 
   it('shows what is on the list, for whom, and where to look it up', async () => {
@@ -139,5 +140,76 @@ describe('WishlistPage', () => {
     render()
     expect(await screen.findByText(/Nothing on the list/)).toBeTruthy()
     expect(screen.queryByText(/isn't the source/)).toBeNull()
+  })
+
+  it('marks an album as arrived, with the likely reasons and where to read more', async () => {
+    serve([album(1, 'First Light', { state: 'partially_available' })])
+    api.POST.mockResolvedValue(ok(undefined))
+    render()
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark First Light as arrived' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(dialog.getByText(/fewer tracks than MusicBrainz counts.*likely here/)).toBeTruthy()
+    expect(dialog.getByText(/no MusicBrainz tags/)).toBeTruthy()
+    expect(dialog.getByRole('link').getAttribute('href')).toBe(
+      'https://github.com/bitoxo/starr#wishlist',
+    )
+    fireEvent.click(dialog.getByRole('button', { name: 'Mark as arrived' }))
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/wishlist/{id}/arrived', {
+        params: { path: { id: 1 } },
+      }),
+    )
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('keeps marked albums apart, says who marked them, and takes it back', async () => {
+    serve([
+      album(1, 'First Light'),
+      album(2, 'Second Light', {
+        state: 'available',
+        marked: { by: 'root', at: '2026-11-02T12:00:00Z' },
+      }),
+    ])
+    api.DELETE.mockResolvedValue(ok(undefined))
+    render()
+    await screen.findByText('First Light')
+    expect(screen.queryByText('Second Light')).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'By hand' }))
+    await screen.findByText('Second Light')
+    expect(screen.queryByText('First Light')).toBeNull()
+    expect(row('Second Light').getByText(/Marked by root/)).toBeTruthy()
+    expect(row('Second Light').queryByRole('button', { name: /Revoke/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Put Second Light back on the list' }))
+    await waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith('/api/v1/admin/wishlist/{id}/arrived', {
+        params: { path: { id: 2 } },
+      }),
+    )
+  })
+
+  it('has no view for marked albums while there are none', async () => {
+    serve([album(1, 'First Light')])
+    render()
+    await screen.findByText('First Light')
+    expect(screen.queryByRole('radio', { name: 'By hand' })).toBeNull()
+  })
+
+  it('copies exactly what the page shows, without the members', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+    serve([
+      album(1, 'First Light'),
+      album(2, 'Still to Come', { released: false }),
+      album(3, 'Another Light', { releaseGroup: 'aaaaaaaa-0000-4000-8000-000000000003' }),
+    ])
+    render('/admin/wishlist?show=released&q=another')
+    await screen.findByText('Another Light')
+    // Radix opens menus on pointer down or a key.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Export' }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy the list' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce())
+    expect(writeText.mock.calls[0][0]).toBe(
+      'The Placeholders – Another Light (Album, 1997-05-21, aaaaaaaa-0000-4000-8000-000000000003) https://musicbrainz.org/release-group/3\n',
+    )
   })
 })

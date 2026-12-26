@@ -88,8 +88,9 @@ export function useAcquisitions(state?: AcquisitionState) {
 export type WishlistAlbum = components['schemas']['WishlistAlbum']
 
 /** Approved albums the music server does not have yet, those waiting longest first. */
-export function useWishlist() {
+export function useWishlist({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
+    enabled,
     queryKey: [...KEY, 'wishlist'],
     queryFn: () => unwrap(api.GET('/api/v1/admin/wishlist')),
     refetchInterval: 15_000,
@@ -121,6 +122,20 @@ export function useRejectRequests() {
 export function useRevokeRequests() {
   return useRequestsMutation(({ requests, reason }: { requests: RequestRef[]; reason: string }) =>
     unwrap(api.POST('/api/v1/admin/requests/revoke', { body: { requests, reason } })),
+  )
+}
+
+/** The admin says that an album of the wishlist has arrived. */
+export function useMarkArrived() {
+  return useRequestsMutation((id: number) =>
+    unwrap(api.POST('/api/v1/admin/wishlist/{id}/arrived', { params: { path: { id } } })),
+  )
+}
+
+/** Put an album marked as arrived back on the wishlist. */
+export function useUnmarkArrived() {
+  return useRequestsMutation((id: number) =>
+    unwrap(api.DELETE('/api/v1/admin/wishlist/{id}/arrived', { params: { path: { id } } })),
   )
 }
 

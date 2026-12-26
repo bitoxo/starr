@@ -1,0 +1,170 @@
+//! Albums an admin marks as arrived on the wishlist: the music server has
+//! them, but not so that Starr recognises them (no `MusicBrainz` tags, an
+//! edition with fewer tracks).
+//!
+//! The mark is one row of `album_match` per album, next to an acquisition
+//! that is `available`. Nothing Starr reads from the music server moves such
+//! an acquisition back, and the check for removed titles leaves it out, so
+//! it lasts until an admin takes it back.
+
+use super::{AcquisitionState, Actor, note, requests_wanting, wanted};
+use crate::{Database, DbError, ts};
+use chrono::{DateTime, Utc};
+use sqlx::SqliteConnection;
+
+/// Result of [`Database::unmark_arrived`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unmarked {
+    /// Album `title` is back on the list, or gone from it when nobody has
+    /// a request for it any more.
+    Done { title: String },
+    /// Not marked, or no album of the wishlist.
+    NotMarked,
+    /// A music server has it: there is nothing to put back.
+    Recognised,
+}
+
+/// Where `unit` stands as arrived because an admin marked it.
+pub(super) async fn marked(conn: &mut SqliteConnection, unit: i64) -> Result<Option<i64>, DbError> {
+    let row: Option<(i64,)> = sqlx::query_as(
+        "SELECT a.id FROM album_match h
+         JOIN acquisition a ON a.catalog_item_id = h.catalog_item_id AND a.state = 'available'
+         JOIN service_instance s ON s.id = a.service_instance_id AND s.adapter_type = 'wishlist'
+         WHERE h.catalog_item_id = ?",
+    )
+    .bind(unit)
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.map(|(id,)| id))
+}
+
+/// Acquisition `id` starts over. If it is on the wishlist, a mark left from
+/// before no longer says anything: an older release, which does not know
+/// marks, took the album for removed.
+pub(super) async fn forget_mark(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM album_match WHERE catalog_item_id =
+             (SELECT a.catalog_item_id FROM acquisition a
+              JOIN service_instance s ON s.id = a.service_instance_id
+              WHERE a.id = ? AND s.adapter_type = 'wishlist')",
+    )
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+impl Database {
+    /// The admin `actor` says that album `id` of the wishlist has arrived:
+    /// available from now on, as if a music server had it, and everyone who
+    /// asked for it is told once. Returns its title, or `None` if it does
+    /// not stand on the list.
+    pub async fn mark_arrived(
+        &self,
+        id: i64,
+        actor: Actor<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<String>, DbError> {
+        let mut tx = self.begin_write().await?;
+        let listed: Option<(i64, String)> = sqlx::query_as(
+            "SELECT c.id, c.title FROM acquisition a
+             JOIN service_instance s ON s.id = a.service_instance_id
+             JOIN catalog_item c ON c.id = a.catalog_item_id
+             WHERE a.id = ? AND s.adapter_type = 'wishlist' AND c.kind = 'album'
+               AND a.state NOT IN ('available', 'cancelled')",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((album, title)) = listed else {
+            return Ok(None);
+        };
+        if !wanted(&mut tx, id).await? {
+            return Ok(None);
+        }
+        sqlx::query(
+            "INSERT INTO album_match (catalog_item_id, marked_at, marked_by) VALUES (?1, ?2, ?3)
+             ON CONFLICT (catalog_item_id) DO UPDATE SET
+                 marked_at = excluded.marked_at, marked_by = excluded.marked_by",
+        )
+        .bind(album)
+        .bind(ts(now))
+        .bind(actor.name)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE acquisition SET state = 'available', available_at = ?1, updated_at = ?1,
+                 next_attempt_at = NULL, error_code = NULL, last_error = NULL,
+                 progress = NULL, source_message = NULL, download_stage = NULL,
+                 download_stage_since = NULL
+             WHERE id = ?2",
+        )
+        .bind(ts(now))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        let line = format!("“{title}” marked as arrived by hand");
+        for request in requests_wanting(&mut tx, id).await? {
+            note(&mut tx, request, actor, &line, |_| true, now).await?;
+        }
+        tx.commit().await?;
+        Ok(Some(title))
+    }
+
+    /// Take the mark of album `id` back: it stands on the list again. Nobody
+    /// is told.
+    pub async fn unmark_arrived(
+        &self,
+        id: i64,
+        actor: Actor<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<Unmarked, DbError> {
+        let mut tx = self.begin_write().await?;
+        let row: Option<(i64, String, bool, i64)> = sqlx::query_as(concat!(
+            "SELECT c.id, c.title, ",
+            recognised!(),
+            ", ",
+            tracks_there!(),
+            " FROM acquisition a
+             JOIN service_instance s ON s.id = a.service_instance_id
+             JOIN catalog_item c ON c.id = a.catalog_item_id
+             JOIN album_match h ON h.catalog_item_id = c.id
+             WHERE a.id = ? AND s.adapter_type = 'wishlist' AND a.state = 'available'"
+        ))
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((album, title, recognised, tracks)) = row else {
+            return Ok(Unmarked::NotMarked);
+        };
+        if recognised {
+            return Ok(Unmarked::Recognised);
+        }
+        let state = if !wanted(&mut tx, id).await? {
+            AcquisitionState::Cancelled
+        } else if tracks > 0 {
+            AcquisitionState::PartiallyAvailable
+        } else {
+            AcquisitionState::Submitted
+        };
+        sqlx::query("DELETE FROM album_match WHERE catalog_item_id = ?")
+            .bind(album)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "UPDATE acquisition SET state = ?1, available_at = NULL, updated_at = ?2,
+                 submitted_at = coalesce(submitted_at, ?2) WHERE id = ?3",
+        )
+        .bind(state.as_str())
+        .bind(ts(now))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        let line = format!("“{title}” put back on the wishlist");
+        for request in requests_wanting(&mut tx, id).await? {
+            note(&mut tx, request, actor, &line, |_| false, now).await?;
+        }
+        tx.commit().await?;
+        Ok(Unmarked::Done { title })
+    }
+}

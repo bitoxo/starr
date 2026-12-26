@@ -446,7 +446,7 @@ fn member_actor(session: &Session) -> Actor<'_> {
     }
 }
 
-fn admin_actor(session: &Session) -> Actor<'_> {
+pub(super) fn admin_actor(session: &Session) -> Actor<'_> {
     Actor {
         trigger: EventTrigger::Admin,
         name: &session.subject.username,

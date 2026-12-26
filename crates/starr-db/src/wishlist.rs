@@ -6,7 +6,7 @@
 //! creates the row when an admin chooses it, removes it with the choice
 //! once nothing refers to it, and every list of services leaves it out.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::SqliteConnection;
@@ -42,12 +42,23 @@ pub struct WishlistEntry {
     pub release_date: Option<NaiveDate>,
     pub date_precision: DatePrecision,
     pub release_group: Option<Uuid>,
+    /// `available` only for one marked by hand ([`Self::marked`]).
     pub state: AcquisitionState,
     pub last_error: Option<String>,
-    /// When the first request still open for it was approved.
+    /// Marked as arrived by hand, while no music server is seen to have it.
+    pub marked: Option<Marked>,
+    /// When the first request still open for it was approved (for one
+    /// nobody has a request for any more: when it was put on the list).
     pub since: DateTime<Utc>,
     /// The open requests for it, oldest first.
     pub requests: Vec<WishlistRequest>,
+}
+
+/// Which admin marked an album as arrived, and when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Marked {
+    pub by: String,
+    pub at: DateTime<Utc>,
 }
 
 /// Who asked for an album on the wishlist.
@@ -63,21 +74,24 @@ pub struct WishlistRequest {
     pub other_albums: u32,
 }
 
-type EntryRow = (
-    i64,
-    String,
-    String,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    String,
-    Option<String>,
-    DateTime<Utc>,
-    String,
-);
+#[derive(sqlx::FromRow)]
+struct EntryRow {
+    id: i64,
+    artist: String,
+    title: String,
+    poster_path: Option<String>,
+    primary_type: Option<String>,
+    secondary_types: Option<String>,
+    release_date: Option<String>,
+    date_precision: Option<String>,
+    release_group: Option<String>,
+    state: String,
+    last_error: Option<String>,
+    marked_by: Option<String>,
+    marked_at: Option<DateTime<Utc>>,
+    since: DateTime<Utc>,
+    requests: String,
+}
 
 /// SQL: acquisition `a` at service `s` stands on the wishlist for someone.
 macro_rules! on_the_list {
@@ -86,6 +100,19 @@ macro_rules! on_the_list {
          AND a.state NOT IN ('available', 'cancelled')
          AND EXISTS (SELECT 1 FROM request_item o
                      WHERE o.acquisition_id = a.id AND o.decision = 'approved')"
+    };
+}
+
+/// SQL: album `c` was marked as arrived by hand at its place `a` on the
+/// wishlist `s`, and no music server is seen to have it.
+macro_rules! only_marked {
+    () => {
+        concat!(
+            "s.adapter_type = 'wishlist' AND a.state = 'available'
+             AND EXISTS (SELECT 1 FROM album_match h WHERE h.catalog_item_id = c.id)
+             AND NOT ",
+            recognised!()
+        )
     };
 }
 
@@ -137,6 +164,7 @@ impl Database {
             sqlx::query("DELETE FROM service_role WHERE category = 'music' AND kind = 'source'")
                 .execute(&mut *tx)
                 .await?;
+            crate::requests::moves::forget_moves(&mut tx, now).await?;
             let (id,): (i64,) = sqlx::query_as(
                 "INSERT INTO service_role
                      (category, kind, service_instance_id, created_at, updated_at)
@@ -155,7 +183,8 @@ impl Database {
     }
 
     /// Whether the wishlist concerns the admins: it is the source of music,
-    /// or albums still stand on it after another source was chosen.
+    /// or albums still stand on it, or are there only because an admin said
+    /// so, after another source was chosen.
     pub async fn wishlist_in_use(&self) -> Result<bool, DbError> {
         let (used,): (bool,) = sqlx::query_as(concat!(
             "SELECT EXISTS (SELECT 1 FROM service_role r
@@ -163,28 +192,35 @@ impl Database {
                             WHERE s.adapter_type = 'wishlist' AND r.kind = 'source')
                  OR EXISTS (SELECT 1 FROM service_instance s
                             JOIN acquisition a ON a.service_instance_id = s.id
-                            WHERE ",
+                            JOIN catalog_item c ON c.id = a.catalog_item_id
+                            WHERE (",
             on_the_list!(),
-            ")"
+            ") OR (",
+            only_marked!(),
+            "))"
         ))
         .fetch_one(self.pool())
         .await?;
         Ok(used)
     }
 
-    /// The albums on the wishlist, those waiting longest first.
+    /// The albums on the wishlist, those waiting longest first, with those
+    /// an admin marked as arrived and no music server is seen to have.
     pub async fn wishlist(&self) -> Result<Vec<WishlistEntry>, DbError> {
         let rows: Vec<EntryRow> = sqlx::query_as(concat!(
-            "SELECT a.id, coalesce(p.title, c.title), c.title, c.poster_path,
-                    json_extract(c.metadata, '$.primaryType'),
-                    json_extract(c.metadata, '$.secondaryTypes'),
-                    json_extract(c.metadata, '$.releaseDate'),
-                    json_extract(c.metadata, '$.datePrecision'), ",
+            "SELECT a.id, coalesce(p.title, c.title) AS artist, c.title, c.poster_path,
+                    json_extract(c.metadata, '$.primaryType') AS primary_type,
+                    json_extract(c.metadata, '$.secondaryTypes') AS secondary_types,
+                    json_extract(c.metadata, '$.releaseDate') AS release_date,
+                    json_extract(c.metadata, '$.datePrecision') AS date_precision, ",
             mb_release_group_key!("c.id"),
-            ", a.state, a.last_error,
-                    (SELECT min(coalesce(i.decided_at, r.created_at))
+            " AS release_group, a.state, a.last_error,
+                    iif(a.state = 'available', k.marked_by, NULL) AS marked_by,
+                    iif(a.state = 'available', k.marked_at, NULL) AS marked_at,
+                    coalesce((SELECT min(coalesce(i.decided_at, r.created_at))
                      FROM request_item i JOIN request r ON r.id = i.request_id
-                     WHERE i.acquisition_id = a.id AND i.decision = 'approved') AS since,
+                     WHERE i.acquisition_id = a.id AND i.decision = 'approved'),
+                             a.created_at) AS since,
                     (SELECT json_group_array(json_object('id', r.id, 'memberId', m.id,
                                 'username', m.username, 'displayName', m.display_name,
                                 'otherAlbums', (SELECT count(*) FROM request_item q
@@ -193,18 +229,43 @@ impl Database {
                                 ORDER BY r.created_at, r.id)
                      FROM request_item i JOIN request r ON r.id = i.request_id
                      JOIN member m ON m.id = r.member_id
-                     WHERE i.acquisition_id = a.id AND i.decision = 'approved')
+                     WHERE i.acquisition_id = a.id AND i.decision = 'approved') AS requests
              FROM service_instance s
              JOIN acquisition a ON a.service_instance_id = s.id
              JOIN catalog_item c ON c.id = a.catalog_item_id
              LEFT JOIN catalog_item p ON p.id = c.parent_id
-             WHERE ",
+             LEFT JOIN album_match k ON k.catalog_item_id = c.id
+             WHERE (",
             on_the_list!(),
-            " ORDER BY since, a.id"
+            ") OR (",
+            only_marked!(),
+            ") ORDER BY since, a.id"
         ))
         .fetch_all(self.pool())
         .await?;
         crate::readable(rows.into_iter().map(entry))
+    }
+
+    /// Which of the acquisitions `ids` are for albums on the wishlist,
+    /// there from the start or moved there since.
+    pub async fn on_wishlist(&self, ids: &[i64]) -> Result<BTreeSet<i64>, DbError> {
+        if ids.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        let rows: Vec<(i64,)> = sqlx::query_as(
+            "SELECT a.id FROM acquisition a
+             WHERE a.id IN (SELECT value FROM json_each(?))
+               AND EXISTS (SELECT 1 FROM acquisition l
+                           JOIN service_instance s ON s.id = l.service_instance_id
+                           WHERE l.catalog_item_id = a.catalog_item_id
+                             AND s.adapter_type = 'wishlist'
+                             AND (l.id = a.id OR (l.state <> 'cancelled'
+                                                  AND a.state = 'cancelled')))",
+        )
+        .bind(serde_json::to_string(ids)?)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows.into_iter().map(|(id,)| id).collect())
     }
 
     /// The albums of the artist whose album acquisition `id` is for, by
@@ -283,40 +344,33 @@ impl Database {
 }
 
 fn entry(row: EntryRow) -> Result<WishlistEntry, DbError> {
-    let (
-        id,
-        artist,
-        title,
-        poster_path,
-        primary_type,
-        secondary_types,
-        release_date,
-        date_precision,
-        release_group,
-        state,
-        last_error,
-        since,
-        requests,
-    ) = row;
     Ok(WishlistEntry {
-        id,
-        artist,
-        title,
-        poster_path,
+        id: row.id,
+        artist: row.artist,
+        title: row.title,
+        poster_path: row.poster_path,
         // A type a newer release stored is left out, not an error.
-        primary_type: primary_type.and_then(|t| serde_json::from_value(t.into()).ok()),
-        secondary_types: secondary_types
+        primary_type: row
+            .primary_type
+            .and_then(|t| serde_json::from_value(t.into()).ok()),
+        secondary_types: row
+            .secondary_types
             .and_then(|json| serde_json::from_str(&json).ok())
             .unwrap_or_default(),
-        release_date: release_date.and_then(|d| d.parse().ok()),
-        date_precision: date_precision
+        release_date: row.release_date.and_then(|d| d.parse().ok()),
+        date_precision: row
+            .date_precision
             .and_then(|p| serde_json::from_value(p.into()).ok())
             .unwrap_or_default(),
-        release_group: mbid(release_group.as_deref()),
-        state: acquisition_state(&state)?,
-        last_error,
-        since,
-        requests: serde_json::from_str(&requests)?,
+        release_group: mbid(row.release_group.as_deref()),
+        state: acquisition_state(&row.state)?,
+        last_error: row.last_error,
+        marked: row
+            .marked_by
+            .zip(row.marked_at)
+            .map(|(by, at)| Marked { by, at }),
+        since: row.since,
+        requests: serde_json::from_str(&row.requests)?,
     })
 }
 

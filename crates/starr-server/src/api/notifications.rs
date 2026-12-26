@@ -131,6 +131,9 @@ pub struct NotificationDto {
     /// bell can say how it turned out. Absent when the request no longer
     /// exists and on member streams.
     request_state: Option<RequestStateDto>,
+    /// Admin stream, `acquisition_failed`: it is an album on the wishlist
+    /// (by now), not a download.
+    wishlist: bool,
 }
 
 /// How a page shows notifications of the private category.
@@ -168,6 +171,7 @@ impl NotificationDto {
             quota: n.payload.quota.map(Into::into),
             label: n.payload.label,
             request_state: None,
+            wishlist: false,
         }
     }
 }
@@ -283,6 +287,14 @@ async fn page(
         Stream::Member(_) => Vec::new(),
     };
     let states = state.db.request_states(&approval_ids).await?;
+    let failed: Vec<i64> = match stream {
+        Stream::Admin => items
+            .iter()
+            .filter_map(|n| n.payload.acquisition_id)
+            .collect(),
+        Stream::Member(_) => Vec::new(),
+    };
+    let listed = state.db.on_wishlist(&failed).await?;
     Ok(NotificationPage {
         unread: state
             .db
@@ -297,6 +309,10 @@ async fn page(
                     .map(|s| RequestStateDto::from(*s));
                 NotificationDto {
                     request_state,
+                    wishlist: n
+                        .payload
+                        .acquisition_id
+                        .is_some_and(|id| listed.contains(&id)),
                     ..NotificationDto::new(n, shown)
                 }
             })

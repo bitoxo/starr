@@ -33,6 +33,7 @@ import { type Service, type ServiceType, useServiceTypes, useServices } from '@/
 import { PageHeader } from '@/components/AppShell'
 import { CategoryDot } from '@/components/CategoryDot'
 import { ConfirmDialog, EffectList } from '@/components/ConfirmDialog'
+import { LastMusicServerNote } from '@/components/LastMusicServerNote'
 import { SelectField } from '@/components/MultiSelect'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
@@ -61,6 +62,7 @@ import {
 } from './CategoryForms'
 import { RoleLibraries } from './LibraryPicker'
 import { MixesSection } from './MixesSection'
+import { MoveOpenAlbums } from './MoveOpenAlbums'
 import { WritesControl } from './WritesControl'
 
 const SECTIONS = ['services', 'discover', 'source', 'quota', 'follows', 'mixes'] as const
@@ -477,6 +479,7 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
     id: number
     name: string
     kind: 'catalog' | 'consume'
+    serviceId?: number
   } | null>(null)
   const categoryName = t(`common:categories.${category}`)
   const typeName = (id: string) => types.find((ty) => ty.typeId === id)?.displayName ?? id
@@ -661,7 +664,14 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
                 )}
               </div>
             }
-            onRemove={() => setRoleRemoval({ id: c.id, name: c.serviceName, kind: 'consume' })}
+            onRemove={() =>
+              setRoleRemoval({
+                id: c.id,
+                name: c.serviceName,
+                kind: 'consume',
+                serviceId: c.serviceId,
+              })
+            }
           />
         ))}
         <AddRole
@@ -718,12 +728,15 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
           </>
         )}
         {roleRemoval?.kind === 'consume' && (
-          <p className="text-sm text-text-2">
-            {t('categories.removeRole.consume', {
-              name: roleRemoval.name,
-              category: categoryName,
-            })}
-          </p>
+          <>
+            <p className="text-sm text-text-2">
+              {t('categories.removeRole.consume', {
+                name: roleRemoval.name,
+                category: categoryName,
+              })}
+            </p>
+            {category === 'music' && <LastMusicServerNote serviceId={roleRemoval.serviceId} />}
+          </>
         )}
       </ConfirmDialog>
       {source && (
@@ -855,6 +868,7 @@ function MusicSource({
         )}
       </SourceOption>
       <p className="text-sm text-text-3">{t('categories.wishlist.switching')}</p>
+      <MoveOpenAlbums />
       <ConfirmDialog
         open={effects !== null}
         onOpenChange={(open) => !open && setEffects(null)}
@@ -910,7 +924,7 @@ function RoleRow({ label, hint, children }: { label: string; hint: string; child
         <h3 className="text-base font-semibold text-text">{label}</h3>
         <p className="text-sm text-text-3">{hint}</p>
       </div>
-      <div className="flex flex-col gap-2">{children}</div>
+      <div className="flex min-w-0 flex-col gap-2">{children}</div>
     </div>
   )
 }
@@ -942,7 +956,7 @@ function RoleItem({
         <span className="font-medium text-text">{name}</span>
         <span className="ml-2 text-sm text-text-3">{type}</span>
       </div>
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
         {badge}
         <Button
           variant="ghost"

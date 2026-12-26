@@ -7,6 +7,11 @@
 
 mod common;
 
+#[path = "wishlist/by_hand.rs"]
+mod by_hand;
+#[path = "wishlist/moves.rs"]
+mod moves;
+
 use axum::http::StatusCode;
 use common::lidarr::{MOON_SHAPED_POOL, OK_COMPUTER, RADIOHEAD, fake_lidarr};
 use common::media::{Member, member, put};

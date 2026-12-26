@@ -42,6 +42,7 @@ function note(id: number, kind: Notification['kind'], extra: Partial<Notificatio
     category: 'movies',
     seasons: [],
     redacted: false,
+    wishlist: false,
     ...extra,
   }
 }
@@ -100,6 +101,17 @@ describe('the admin bell', () => {
     // Decided meanwhile: no longer "asked for this", it leads to the request.
     expect(entries[2]).toMatchObject({ subject: 'approval:3', open: false, unread: 0 })
     expect(entries[2].link).toBe('/admin/requests?open=3')
+  })
+
+  it('leads a resolved entry of a wishlist album to the wishlist, not to Downloads', () => {
+    const list = [
+      note(2, 'acquisition_failed', { acquisitionId: 5, wishlist: true }),
+      note(1, 'acquisition_failed', { acquisitionId: 6 }),
+    ]
+    const links = (open: string[]) =>
+      adminBellEntries(list, new Set(open), NOW).map((entry) => entry.link)
+    expect(links([])).toEqual(['/admin/wishlist', '/admin/downloads?open=6'])
+    expect(links(['failed:5'])[0]).toBe(inboxLink('failed:5'))
   })
 
   it('does not call anything done before the attention list is known', () => {

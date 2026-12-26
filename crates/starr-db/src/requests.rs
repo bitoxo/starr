@@ -628,6 +628,17 @@ macro_rules! fetch_stopped {
     };
 }
 
+/// SQL: acquisition `$id` is about to move to the wishlist.
+macro_rules! moving {
+    ($id:literal) => {
+        concat!(
+            "EXISTS (SELECT 1 FROM acquisition_move mv WHERE mv.acquisition_id = ",
+            $id,
+            " AND mv.failed_at IS NULL)"
+        )
+    };
+}
+
 /// Why admins hear about a podcast's feed: Audiobookshelf turned its
 /// auto-download off by itself after repeated failed checks (or someone
 /// turned it off there).
@@ -1100,6 +1111,21 @@ async fn refresh_state(
     created: bool,
     now: DateTime<Utc>,
 ) -> Result<RequestState, DbError> {
+    let (before, next) = states_of(conn, id).await?;
+    if !created && before == next {
+        return Ok(next);
+    }
+    let from = (!created).then_some(before);
+    write_state(conn, id, from, next, actor, detail, now).await?;
+    notifications::request_transition(conn, id, from, next, now).await?;
+    Ok(next)
+}
+
+/// The stored state of request `id`, and the one its items give it.
+async fn states_of(
+    conn: &mut SqliteConnection,
+    id: i64,
+) -> Result<(RequestState, RequestState), DbError> {
     let rows: Vec<(String, Option<String>)> = sqlx::query_as(
         "SELECT i.decision, a.state FROM request_item i
          LEFT JOIN acquisition a ON a.id = i.acquisition_id
@@ -1117,17 +1143,25 @@ async fn refresh_state(
             ))
         })
         .collect::<Result<Vec<_>, DbError>>()?;
-    let next = rules::request_state(&items);
     let (stored,): (String,) = sqlx::query_as("SELECT state FROM request WHERE id = ?")
         .bind(id)
         .fetch_one(&mut *conn)
         .await?;
-    let before = request_state(&stored)?;
-    if !created && before == next {
-        return Ok(next);
-    }
+    Ok((request_state(&stored)?, rules::request_state(&items)))
+}
+
+/// Store state `to` of request `id` with a line of its history.
+async fn write_state(
+    conn: &mut SqliteConnection,
+    id: i64,
+    from: Option<RequestState>,
+    to: RequestState,
+    actor: Actor<'_>,
+    detail: Option<&str>,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
     sqlx::query("UPDATE request SET state = ?, updated_at = ? WHERE id = ?")
-        .bind(next.as_str())
+        .bind(to.as_str())
         .bind(ts(now))
         .bind(id)
         .execute(&mut *conn)
@@ -1138,15 +1172,44 @@ async fn refresh_state(
     )
     .bind(id)
     .bind(ts(now))
-    .bind((!created).then_some(before.as_str()))
-    .bind(next.as_str())
+    .bind(from.map(RequestState::as_str))
+    .bind(to.as_str())
     .bind(actor.trigger.as_str())
     .bind(actor.name)
     .bind(detail)
     .execute(&mut *conn)
     .await?;
-    notifications::request_transition(conn, id, (!created).then_some(before), next, now).await?;
-    Ok(next)
+    Ok(())
+}
+
+/// Write `detail` into the history of request `id` whether or not its state
+/// changes by it. The member hears of it only if `tell` says so.
+async fn note(
+    conn: &mut SqliteConnection,
+    id: i64,
+    actor: Actor<'_>,
+    detail: &str,
+    tell: impl Fn(RequestState) -> bool,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    let (before, next) = states_of(conn, id).await?;
+    write_state(conn, id, Some(before), next, actor, Some(detail), now).await?;
+    if before != next && tell(next) {
+        notifications::request_transition(conn, id, Some(before), next, now).await?;
+    }
+    Ok(())
+}
+
+/// The requests that have an approved item at acquisition `id`.
+async fn requests_wanting(conn: &mut SqliteConnection, id: i64) -> Result<Vec<i64>, DbError> {
+    let rows: Vec<(i64,)> = sqlx::query_as(
+        "SELECT DISTINCT request_id FROM request_item
+         WHERE acquisition_id = ? AND decision = 'approved' ORDER BY request_id",
+    )
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().map(|(id,)| id).collect())
 }
 
 /// Refresh every request with an item linked to acquisition `id`.
@@ -1203,11 +1266,15 @@ async fn existing_acquisition(
 /// it: one nobody wants any more (revoked or cancelled, its download
 /// running on, or a podcast whose auto-download Starr turned off) counts
 /// as cancelled, so the new request's mode decides instead of attaching.
+/// An album marked as arrived by hand is there, whatever the source is now.
 async fn admission_acquisition(
     conn: &mut SqliteConnection,
     unit: i64,
     source: &SourceTarget,
 ) -> Result<Option<(i64, AcquisitionState)>, DbError> {
+    if let Some(id) = by_hand::marked(conn, unit).await? {
+        return Ok(Some((id, AcquisitionState::Available)));
+    }
     let row: Option<(i64, String, bool)> = sqlx::query_as(concat!(
         "SELECT id, state, ",
         fetch_stopped!(""),
@@ -1275,6 +1342,7 @@ async fn ensure_acquisition(
     .fetch_optional(&mut *conn)
     .await?;
     if let Some((id,)) = restarted {
+        by_hand::forget_mark(conn, id).await?;
         return Ok((id, AcquisitionState::Pending));
     }
     existing_acquisition(conn, unit, source.service_instance_id)
@@ -1285,7 +1353,8 @@ async fn ensure_acquisition(
 /// Approve item `item_id` of request `request_id`: link it to its unit's
 /// acquisition. Returns whether that acquisition waits for submission. A
 /// failed acquisition that starts over changes the other requests sharing
-/// it too; those are refreshed here.
+/// it too; those are refreshed here. An album marked as arrived by hand is
+/// there already: linked to where it was marked, nothing to submit.
 async fn approve_item(
     conn: &mut SqliteConnection,
     request_id: i64,
@@ -1295,6 +1364,10 @@ async fn approve_item(
     actor: Actor<'_>,
     now: DateTime<Utc>,
 ) -> Result<bool, DbError> {
+    if let Some(marked) = by_hand::marked(conn, unit).await? {
+        link_approved(conn, item_id, marked, now).await?;
+        return Ok(false);
+    }
     let existing = existing_acquisition(conn, unit, source.service_instance_id).await?;
     // Available (also meanwhile): linked as it is, nothing to submit,
     // unless it is a podcast whose auto-download Starr turned off.
@@ -1313,6 +1386,17 @@ async fn approve_item(
         )
         .await?;
     }
+    link_approved(conn, item_id, acquisition, now).await?;
+    take_stop_back(conn, acquisition).await?;
+    Ok(state == AcquisitionState::Pending)
+}
+
+async fn link_approved(
+    conn: &mut SqliteConnection,
+    item_id: i64,
+    acquisition: i64,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
     sqlx::query(
         "UPDATE request_item SET decision = 'approved', decided_at = ?, acquisition_id = ?
          WHERE id = ?",
@@ -1322,8 +1406,12 @@ async fn approve_item(
     .bind(item_id)
     .execute(&mut *conn)
     .await?;
-    // Wanted again before its stop went out: nothing to stop (nor the
-    // error of a failed attempt to).
+    Ok(())
+}
+
+/// Acquisition `id` is wanted again before its stop went out: nothing to
+/// stop (nor the error of a failed attempt to).
+async fn take_stop_back(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
     sqlx::query(
         "UPDATE acquisition SET stop_requested_at = NULL,
              next_attempt_at = iif(state = 'pending', next_attempt_at, NULL),
@@ -1331,10 +1419,10 @@ async fn approve_item(
              last_error = iif(state IN ('pending', 'failed'), last_error, NULL)
          WHERE id = ? AND stop_requested_at IS NOT NULL",
     )
-    .bind(acquisition)
+    .bind(id)
     .execute(&mut *conn)
     .await?;
-    Ok(state == AcquisitionState::Pending)
+    Ok(())
 }
 
 /// How long after an approval it can be undone, at most: the toast
@@ -1920,6 +2008,18 @@ async fn found_by(
         }
         RequestFollow::No | RequestFollow::Start { .. } => None,
     })
+}
+
+/// SQL: which acquisition `a` of a unit speaks for it: one an admin marked
+/// as arrived, then the newest that has not ended.
+macro_rules! unit_order {
+    () => {
+        "ORDER BY NOT (a.state = 'available' AND EXISTS (
+                     SELECT 1 FROM album_match h JOIN service_instance w
+                       ON w.id = a.service_instance_id AND w.adapter_type = 'wishlist'
+                     WHERE h.catalog_item_id = a.catalog_item_id)),
+                  a.state = 'cancelled', a.state = 'failed', a.id DESC"
+    };
 }
 
 impl Database {
@@ -2728,7 +2828,8 @@ impl Database {
                                  submit_attempts = 0, next_attempt_at = NULL, error_code = NULL,
                                  metadata_wait_since = NULL,
                                  last_error = NULL, progress = NULL, source_message = NULL, download_stage = NULL, download_stage_since = NULL,
-                                 remote_id = NULL, updated_at = ?5
+                                 remote_id = NULL, starr_added = 0, starr_monitored = 0,
+                                 updated_at = ?5
                              WHERE id = ?6",
                         )
                         .bind(source.service_instance_id)
@@ -2844,7 +2945,8 @@ impl Database {
     }
 
     /// Pending acquisitions due for submission at `now`, oldest first;
-    /// held ones (their source's writes are paused) are not due.
+    /// held ones (their source's writes are paused) are not due, nor are
+    /// those about to move to the wishlist.
     pub async fn due_submissions(&self, now: DateTime<Utc>) -> Result<Vec<SubmitUnit>, DbError> {
         let rows: Vec<SubmitRow> = sqlx::query_as(concat!(
             unit_select!(
@@ -2855,6 +2957,9 @@ impl Database {
             " JOIN service_instance s ON s.id = a.service_instance_id
               WHERE a.state = 'pending' AND s.writes_paused_at IS NULL
                 AND (a.next_attempt_at IS NULL OR a.next_attempt_at <= ?)
+                AND NOT ",
+            moving!("a.id"),
+            "
               ORDER BY a.created_at, a.id"
         ))
         .bind(ts(now))
@@ -2887,8 +2992,8 @@ impl Database {
         }))
     }
 
-    /// Whether any acquisition or stop is due for submission at `now`
-    /// (held ones are not).
+    /// Whether any acquisition, stop or move to the wishlist is due at `now`
+    /// (held submissions and stops are not).
     pub async fn has_due_submissions(&self, now: DateTime<Utc>) -> Result<bool, DbError> {
         self.has_due_submissions_outside(now, None).await
     }
@@ -2909,7 +3014,7 @@ impl Database {
                    AND (?2 IS NULL OR a.category <> ?2)
                    AND a.category IN ",
             known_categories!(),
-            ")"
+            ") OR EXISTS (SELECT 1 FROM acquisition_move WHERE failed_at IS NULL)"
         ))
         .bind(ts(now))
         .bind(except.map(Category::as_str))
@@ -3126,7 +3231,8 @@ impl Database {
     }
 
     /// The source took pending acquisition `id` (added or monitored, read
-    /// back); `changed` is what Starr changed there, for a later stop.
+    /// back); `changed` is what Starr changed there, for a later stop. What it
+    /// had changed there before (a submission repeated) still counts.
     /// `false` if it was no longer pending.
     pub async fn record_submitted(
         &self,
@@ -3142,7 +3248,8 @@ impl Database {
                  submit_attempts = submit_attempts + 1, next_attempt_at = NULL,
                  metadata_wait_since = NULL,
                  error_code = NULL, last_error = NULL, remote_id = coalesce(?2, remote_id),
-                 starr_added = ?4, starr_monitored = ?5, stopped_at = NULL,
+                 starr_added = max(starr_added, ?4), starr_monitored = max(starr_monitored, ?5),
+                 stopped_at = NULL,
                  last_searched_at = NULL, search_count = 0, source_unmonitored = 0,
                  search_failures = 0, search_failed_at = NULL
              WHERE id = ?3 AND state = 'pending'",
@@ -3350,15 +3457,18 @@ impl Database {
         Ok(change)
     }
 
-    /// Whether acquisition `id` is still searched and wanted, with no stop
-    /// waiting: checked right before it is searched again.
+    /// Whether acquisition `id` is still searched and wanted, with no stop or
+    /// move to the wishlist waiting: checked right before it is searched
+    /// again.
     pub async fn search_wanted(&self, id: i64) -> Result<bool, DbError> {
-        let (searching,): (bool,) = sqlx::query_as(
+        let (searching,): (bool,) = sqlx::query_as(concat!(
             "SELECT EXISTS (SELECT 1 FROM acquisition a
                  WHERE a.id = ? AND a.state = 'submitted' AND a.stop_requested_at IS NULL
-                     AND EXISTS (SELECT 1 FROM request_item i
-                                 WHERE i.acquisition_id = a.id AND i.decision = 'approved'))",
-        )
+                     AND NOT ",
+            moving!("a.id"),
+            " AND EXISTS (SELECT 1 FROM request_item i
+                                 WHERE i.acquisition_id = a.id AND i.decision = 'approved'))"
+        ))
         .bind(id)
         .fetch_one(self.pool())
         .await?;
@@ -3409,7 +3519,9 @@ impl Database {
 
     /// A followed acquisition failed for good (the title left the source):
     /// failed with `reason`, or cancelled without telling anyone if nobody
-    /// wants it any more. `false` if it was not followed.
+    /// wants it any more. `false` if it was not followed. What Starr had
+    /// changed there is gone with the title: should it come back, it is not
+    /// Starr's to stop.
     pub async fn fail_acquisition(
         &self,
         id: i64,
@@ -3436,7 +3548,7 @@ impl Database {
         }
         let res = sqlx::query(
             "UPDATE acquisition SET state = 'failed', error_code = ?1, last_error = ?2,
-                 updated_at = ?3, synced_at = ?3
+                 starr_added = 0, starr_monitored = 0, updated_at = ?3, synced_at = ?3
              WHERE id = ?4 AND state IN ('submitted', 'downloading', 'partially_available')",
         )
         .bind(code)
@@ -3461,7 +3573,9 @@ impl Database {
     /// calls them removed ([`Self::record_removed`]). A season counts as
     /// gone with its series. One the source still had files for is looked
     /// at again only [`REMOVAL_RECHECK`] after that check
-    /// ([`Self::record_removal_kept`]).
+    /// ([`Self::record_removal_kept`]). An album marked as arrived by hand is
+    /// never one: an admin said that it is there although the services do
+    /// not list it.
     pub async fn removal_candidates(&self, now: DateTime<Utc>) -> Result<Vec<SyncUnit>, DbError> {
         let rows: Vec<SyncRow> = sqlx::query_as(concat!(
             "SELECT * FROM (",
@@ -3470,7 +3584,11 @@ impl Database {
                  a.download_stage_since"
             ),
             " WHERE a.state = 'available' AND a.service_instance_id IS NOT NULL
-                AND (a.synced_at IS NULL OR a.synced_at <= ?1)) u
+                AND (a.synced_at IS NULL OR a.synced_at <= ?1)
+                AND NOT EXISTS (SELECT 1 FROM album_match h
+                                JOIN service_instance w ON w.id = a.service_instance_id
+                                     AND w.adapter_type = 'wishlist'
+                                WHERE h.catalog_item_id = a.catalog_item_id)) u
               WHERE EXISTS (",
             removal_inventory!("i.gone_since IS NOT NULL"),
             ")
@@ -3929,13 +4047,19 @@ impl Database {
             mb_release_group_key!("c.id"),
             ", c.metadata,
                         (SELECT a.state FROM acquisition a WHERE a.catalog_item_id = c.id
-                         ORDER BY a.state = 'cancelled', a.state = 'failed', a.id DESC LIMIT 1),
+                         ",
+            unit_order!(),
+            " LIMIT 1),
                         (SELECT a.download_stage FROM acquisition a WHERE a.catalog_item_id = c.id
-                         ORDER BY a.state = 'cancelled', a.state = 'failed', a.id DESC LIMIT 1),
+                         ",
+            unit_order!(),
+            " LIMIT 1),
                         coalesce((SELECT ",
             fetch_stopped!("a."),
             " FROM acquisition a WHERE a.catalog_item_id = c.id
-                         ORDER BY a.state = 'cancelled', a.state = 'failed', a.id DESC LIMIT 1),
+                         ",
+            unit_order!(),
+            " LIMIT 1),
                          0),
                         EXISTS (SELECT 1 FROM request_item i WHERE i.catalog_item_id = c.id
                                 AND i.decision IN ('pending_approval', 'approved')),
@@ -3999,6 +4123,9 @@ impl Database {
         ))
     }
 }
+
+pub mod by_hand;
+pub mod moves;
 
 #[cfg(test)]
 #[path = "requests_tests.rs"]

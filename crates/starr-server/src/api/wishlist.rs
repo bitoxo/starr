@@ -3,16 +3,19 @@
 //! Choosing it is part of the music category (`…/source/wishlist`).
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
+use starr_db::requests::by_hand::Unmarked;
 use starr_db::wishlist::WishlistEntry;
 use utoipa::ToSchema;
 
 use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, file_name};
+use super::common::audit;
 use super::discover::DatePrecisionDto;
 use super::error::{ApiError, ErrorBody};
-use super::requests::{AcquisitionStateDto, RequestOwner};
+use super::requests::{AcquisitionStateDto, RequestOwner, admin_actor};
 use crate::AppState;
 use crate::auth::AdminSession;
 
@@ -34,17 +37,33 @@ pub struct WishlistAlbum {
     /// `false` only when it is known to come out later.
     released: bool,
     /// `pending`, `submitted` (on the list), `partially_available` (the
-    /// music server has some of its tracks) or `failed`.
+    /// music server has some of its tracks), `failed`, or `available` for
+    /// one marked as arrived (`marked`).
     state: AcquisitionStateDto,
     /// Failed: why it could not be put on the list.
     last_error: Option<String>,
+    /// Marked as arrived by an admin; Starr does not recognise it on the
+    /// music server.
+    marked: Option<MarkedDto>,
     /// When the first request for it was approved.
     since: DateTime<Utc>,
     /// The open requests for it, oldest first; what `POST
     /// /api/v1/admin/requests/revoke` takes to withdraw it.
     requests: Vec<WishlistRequestDto>,
+    /// Its release-group ID at `MusicBrainz`.
+    release_group: Option<String>,
     /// The album at `MusicBrainz`; absent when it is not known there.
     musicbrainz_url: Option<String>,
+}
+
+/// Who marked an album as arrived, and when.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = WishlistMark)]
+pub struct MarkedDto {
+    /// The admin's username.
+    by: String,
+    at: DateTime<Utc>,
 }
 
 /// An open request for an album on the wishlist.
@@ -73,6 +92,7 @@ impl WishlistAlbum {
             released: e.release_date.is_none_or(|d| d <= today),
             state: e.state.into(),
             last_error: e.last_error,
+            marked: e.marked.map(|m| MarkedDto { by: m.by, at: m.at }),
             since: e.since,
             requests: e
                 .requests
@@ -87,6 +107,7 @@ impl WishlistAlbum {
                     },
                 })
                 .collect(),
+            release_group: e.release_group.map(|rg| rg.to_string()),
             musicbrainz_url: e
                 .release_group
                 .map(|rg| format!("https://musicbrainz.org/release-group/{rg}")),
@@ -97,7 +118,8 @@ impl WishlistAlbum {
 /// The albums members wait for that the music server does not have (all
 /// of) yet, those waiting longest first. Empty while music has another
 /// source, except for albums that were on the list before: they stay until
-/// they arrive or are withdrawn.
+/// they arrive or are withdrawn. Albums an admin marked as arrived are
+/// listed too, as `available`, until Starr recognises them.
 #[utoipa::path(get, path = "/api/v1/admin/wishlist", tag = "requests",
     responses(
         (status = 200, body = Vec<WishlistAlbum>),
@@ -119,4 +141,64 @@ pub async fn list_wishlist(
             .map(|e| WishlistAlbum::new(e, today))
             .collect(),
     ))
+}
+
+/// Mark an album as arrived by hand: the music server has it, but Starr does
+/// not recognise it there (no `MusicBrainz` tags, or an edition with fewer
+/// tracks). It counts as available from then on, whatever Starr reads from
+/// the music server, and its members are told once.
+#[utoipa::path(post, path = "/api/v1/admin/wishlist/{id}/arrived", tag = "requests",
+    params(("id" = i64, Path, description = "Id of an album on the wishlist")),
+    responses(
+        (status = 204, description = "Available"),
+        (status = 404, description = "`wishlist.not_listed` (not on the wishlist, or arrived already)", body = ErrorBody),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn mark_arrived(
+    admin: AdminSession,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    let title = state
+        .db
+        .mark_arrived(id, admin_actor(&admin.0), state.clock.now())
+        .await?
+        .ok_or(ApiError::NotFound("wishlist.not_listed"))?;
+    let action = "wishlist.mark_arrived";
+    audit(&state, &admin.0.subject, action, Some(&title), None).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Take the mark of an album back: it stands on the wishlist again. Nobody
+/// is told. Not once Starr recognises it on the music server.
+#[utoipa::path(delete, path = "/api/v1/admin/wishlist/{id}/arrived", tag = "requests",
+    params(("id" = i64, Path, description = "Id of an album marked as arrived")),
+    responses(
+        (status = 204, description = "On the wishlist again"),
+        (status = 404, description = "`wishlist.not_marked`", body = ErrorBody),
+        (status = 409, description = "`wishlist.recognised` (the music server has it)", body = ErrorBody),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn unmark_arrived(
+    admin: AdminSession,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    let unmarked = state
+        .db
+        .unmark_arrived(id, admin_actor(&admin.0), state.clock.now())
+        .await?;
+    match unmarked {
+        Unmarked::Done { title } => {
+            let action = "wishlist.unmark_arrived";
+            audit(&state, &admin.0.subject, action, Some(&title), None).await?;
+            Ok(StatusCode::NO_CONTENT)
+        }
+        Unmarked::NotMarked => Err(ApiError::NotFound("wishlist.not_marked")),
+        Unmarked::Recognised => Err(ApiError::Conflict("wishlist.recognised")),
+    }
 }
