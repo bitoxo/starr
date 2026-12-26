@@ -1893,7 +1893,8 @@
       "title": "{{artist}} – {{album}}",
       "untitled": "Missing album by {{artist}}",
       "text_one": "{{count}} member misses this album. MusicBrainz has one that may be it. If you confirm it, Starr requests it for them.",
-      "text_other": "{{count}} members miss this album. MusicBrainz has one that may be it. If you confirm it, Starr requests it for them."
+      "text_other": "{{count}} members miss this album. MusicBrainz has one that may be it. If you confirm it, Starr requests it for them.",
+      "open": "Open note"
     },
     "writes": {
       "sourceTitle": "{{service}} writes paused",
@@ -2077,11 +2078,87 @@
     }
   },
   "albumNotes": {
+    "title": "Missing albums",
+    "description": "Albums members miss that MusicBrainz doesn't have yet. Starr orders albums by their MusicBrainz ID, so neither Lidarr nor the wishlist can take them. It looks for each one daily for 30 days, then weekly, and requests it for those who miss it, by their usual mode and quota.",
+    "empty": "No open notes. Members can note an album that can't be requested yet.",
+    "numbers": {
+      "title": "What came of the notes",
+      "made": "Noted",
+      "open": "Still open",
+      "found": "Found after all",
+      "foundWithin30Days": "Found within 30 days",
+      "foundWithin90Days": "Found within 90 days",
+      "hint": "Counted on this server and sent nowhere."
+    },
+    "columns": {
+      "album": "Album",
+      "members": "Missed by",
+      "since": "Since",
+      "state": "State",
+      "actions": "Actions"
+    },
+    "filters": {
+      "search": "Search album, artist or member",
+      "label": "State",
+      "open": "Open",
+      "found": "Found",
+      "closed": "Closed",
+      "all": "All"
+    },
+    "state": {
+      "open": "Looking",
+      "found": "Found",
+      "closed": "Closed"
+    },
+    "member": {
+      "waiting": "waiting",
+      "over_quota": "quota used up",
+      "requested": "requested",
+      "available": "has it already",
+      "closed": "closed"
+    },
+    "suggested_one": "{{count}} suggestion",
+    "suggested_other": "{{count}} suggestions",
+    "nextCheck": "Next search {{when}}",
+    "open": "Open",
+    "openLabel": "Open the note about {{title}}",
+    "noTitle": {
+      "unreachable": "Deezer can't be reached right now, so Starr can't show the title. It keeps only the album's Deezer ID.",
+      "gone": "Deezer no longer has this album. Starr keeps only its Deezer ID; correct the note with what you know, or close it.",
+      "no_deezer": "This note was made from a Deezer page, and Deezer is no longer a music catalog here. Correct the note with what you know, or connect Deezer again."
+    },
+    "deezer": "Open on Deezer",
+    "foundAs": "At MusicBrainz",
+    "mayBe": "It may be one of these",
+    "mayBeText": "Confirm one and Starr requests it for everyone who misses it. One you rule out isn't suggested again.",
     "confirm": "That's it",
     "confirmLabel": "{{title}} is the album",
     "refuse": "Not this one",
     "refuseLabel": "{{title}} is not the album",
     "matched": "“{{title}}” found. Starr requests it for those who miss it.",
-    "refused": "“{{title}}” isn't suggested again."
+    "refused": "“{{title}}” isn't suggested again.",
+    "link": "Link to the album at MusicBrainz",
+    "linkHint": "If you found it yourself: the page of the album or of one of its releases.",
+    "use": "Use",
+    "back": "Back",
+    "correct": "Correct",
+    "correctTitle": "Correct the note",
+    "correctText": "Starr then looks for the album again.",
+    "correctDeezer": "Starr keeps only what you type here, in place of the Deezer ID, and looks for the album again.",
+    "corrected": "Note corrected.",
+    "join": "Join with another",
+    "joinTitle": "“{{title}}” is the same album as …",
+    "joinText": "Everyone who misses this one then misses the other. This can't be undone.",
+    "joinInto": "Note that stays",
+    "joinChoose": "Choose a note",
+    "joined": "Notes joined.",
+    "close": "Close note",
+    "closeTitle": "Close the note about “{{title}}”?",
+    "closeText_one": "Starr stops looking for it. The member who misses it reads that you closed it, and your reason.",
+    "closeText_other": "Starr stops looking for it. The members who miss it read that you closed it, and your reason.",
+    "reason": "Reason (optional)",
+    "closed": "Note closed.",
+    "reopen": "Look again",
+    "reopened": "Starr looks for the album again."
   }
 }

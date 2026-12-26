@@ -1893,7 +1893,8 @@
       "title": "{{artist}} – {{album}}",
       "untitled": "Fehlendes Album von {{artist}}",
       "text_one": "{{count}} Mitglied vermisst dieses Album. Bei MusicBrainz gibt es eines, das es sein könnte. Bestätigst du es, fragt Starr es dafür an.",
-      "text_other": "{{count}} Mitglieder vermissen dieses Album. Bei MusicBrainz gibt es eines, das es sein könnte. Bestätigst du es, fragt Starr es für sie an."
+      "text_other": "{{count}} Mitglieder vermissen dieses Album. Bei MusicBrainz gibt es eines, das es sein könnte. Bestätigst du es, fragt Starr es für sie an.",
+      "open": "Notiz öffnen"
     },
     "writes": {
       "sourceTitle": "Schreibzugriffe bei {{service}} pausiert",
@@ -2077,11 +2078,87 @@
     }
   },
   "albumNotes": {
+    "title": "Fehlende Alben",
+    "description": "Alben, die Mitglieder vermissen und die MusicBrainz noch nicht hat. Starr bestellt Alben über ihre MusicBrainz-ID, deshalb können weder Lidarr noch die Wunschliste sie aufnehmen. Starr sucht jedes 30 Tage lang täglich, danach wöchentlich, und fragt es für alle an, die es vermissen, nach ihrem üblichen Modus und Kontingent.",
+    "empty": "Keine offenen Notizen. Mitglieder können ein Album notieren, das sich noch nicht anfragen lässt.",
+    "numbers": {
+      "title": "Was aus den Notizen wurde",
+      "made": "Notiert",
+      "open": "Noch offen",
+      "found": "Doch noch gefunden",
+      "foundWithin30Days": "In 30 Tagen gefunden",
+      "foundWithin90Days": "In 90 Tagen gefunden",
+      "hint": "Auf diesem Server gezählt und nirgendwohin gesendet."
+    },
+    "columns": {
+      "album": "Album",
+      "members": "Vermisst von",
+      "since": "Seit",
+      "state": "Status",
+      "actions": "Aktionen"
+    },
+    "filters": {
+      "search": "Album, Künstler oder Mitglied suchen",
+      "label": "Status",
+      "open": "Offen",
+      "found": "Gefunden",
+      "closed": "Geschlossen",
+      "all": "Alle"
+    },
+    "state": {
+      "open": "Wird gesucht",
+      "found": "Gefunden",
+      "closed": "Geschlossen"
+    },
+    "member": {
+      "waiting": "wartet",
+      "over_quota": "Kontingent aufgebraucht",
+      "requested": "angefragt",
+      "available": "schon vorhanden",
+      "closed": "geschlossen"
+    },
+    "suggested_one": "{{count}} Vorschlag",
+    "suggested_other": "{{count}} Vorschläge",
+    "nextCheck": "Nächste Suche {{when}}",
+    "open": "Öffnen",
+    "openLabel": "Notiz zu {{title}} öffnen",
+    "noTitle": {
+      "unreachable": "Deezer ist gerade nicht erreichbar, deshalb kann Starr den Titel nicht zeigen. Gespeichert ist nur die Deezer-ID des Albums.",
+      "gone": "Deezer hat dieses Album nicht mehr. Gespeichert ist nur seine Deezer-ID; korrigiere die Notiz mit dem, was du weißt, oder schließ sie.",
+      "no_deezer": "Diese Notiz stammt von einer Deezer-Seite, und Deezer ist hier kein Musikkatalog mehr. Korrigiere die Notiz mit dem, was du weißt, oder verbinde Deezer wieder."
+    },
+    "deezer": "Bei Deezer öffnen",
+    "foundAs": "Bei MusicBrainz",
+    "mayBe": "Es könnte eines davon sein",
+    "mayBeText": "Bestätigst du eines, fragt Starr es für alle an, die es vermissen. Was du ausschließt, schlägt Starr nicht wieder vor.",
     "confirm": "Das ist es",
     "confirmLabel": "{{title}} ist das Album",
     "refuse": "Das nicht",
     "refuseLabel": "{{title}} ist nicht das Album",
     "matched": "„{{title}}“ gefunden. Starr fragt es für alle an, die es vermissen.",
-    "refused": "„{{title}}“ wird nicht wieder vorgeschlagen."
+    "refused": "„{{title}}“ wird nicht wieder vorgeschlagen.",
+    "link": "Link zum Album bei MusicBrainz",
+    "linkHint": "Falls du es selbst gefunden hast: die Seite des Albums oder einer seiner Veröffentlichungen.",
+    "use": "Übernehmen",
+    "back": "Zurück",
+    "correct": "Korrigieren",
+    "correctTitle": "Notiz korrigieren",
+    "correctText": "Danach sucht Starr das Album neu.",
+    "correctDeezer": "Starr speichert nur, was du hier eintippst, anstelle der Deezer-ID, und sucht das Album neu.",
+    "corrected": "Notiz korrigiert.",
+    "join": "Zusammenführen",
+    "joinTitle": "„{{title}}“ ist dasselbe Album wie …",
+    "joinText": "Alle, die dieses vermissen, vermissen danach das andere. Das lässt sich nicht rückgängig machen.",
+    "joinInto": "Notiz, die bleibt",
+    "joinChoose": "Notiz wählen",
+    "joined": "Notizen zusammengeführt.",
+    "close": "Notiz schließen",
+    "closeTitle": "Notiz zu „{{title}}“ schließen?",
+    "closeText_one": "Starr sucht nicht weiter danach. Das Mitglied, das es vermisst, liest, dass du sie geschlossen hast, und deinen Grund.",
+    "closeText_other": "Starr sucht nicht weiter danach. Die Mitglieder, die es vermissen, lesen, dass du sie geschlossen hast, und deinen Grund.",
+    "reason": "Grund (freiwillig)",
+    "closed": "Notiz geschlossen.",
+    "reopen": "Wieder suchen",
+    "reopened": "Starr sucht das Album wieder."
   }
 }

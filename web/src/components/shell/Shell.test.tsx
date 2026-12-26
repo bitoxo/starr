@@ -262,9 +262,10 @@ describe('sidebar', () => {
 })
 
 describe('the wishlist in the admin navigation', () => {
-  const attention = (wishlist: boolean) => ({
+  const attention = (wishlist: boolean, albumNotes = false) => ({
     total: 0,
     wishlist,
+    albumNotes,
     sections: { decide: 0, fix: 0, paused: 0, setup: 0 },
     items: [],
   })
@@ -284,6 +285,14 @@ describe('the wishlist in the admin navigation', () => {
       '/admin/downloads',
       '/admin/wishlist',
     ])
+  })
+
+  it('is followed by the albums members miss, once somebody noted one', async () => {
+    serve(ADMIN, { '/api/v1/admin/attention': attention(false, true) })
+    renderWithProviders(<AppShell variant="admin" />, { path: '/admin/inbox' })
+    const link = await (await requests()).findByRole('link', { name: 'Missing albums' })
+    expect(link.getAttribute('href')).toBe('/admin/album-notes')
+    expect(screen.queryByRole('link', { name: 'Wishlist' })).toBeNull()
   })
 
   it('is nowhere without it', async () => {

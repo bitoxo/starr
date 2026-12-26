@@ -84,15 +84,40 @@ export function useWithdrawAlbumNote() {
   )
 }
 
+/** Every album members miss, and what came of such notes. */
+export function useAlbumNotes() {
+  return useQuery({
+    queryKey: ADMIN,
+    queryFn: () => unwrap(api.GET('/api/v1/admin/album-notes')),
+  })
+}
+
 const path = (id: number) => ({ params: { path: { id } } })
 
 /** What an admin does with a note. */
 export type NoteAction =
-  { act: 'match'; id: number; album: string } | { act: 'refuse'; id: number; albumId: string }
+  | { act: 'correct'; id: number; album: TypedAlbum }
+  | { act: 'join'; id: number; into: number }
+  | { act: 'close'; id: number; reason: string | null }
+  | { act: 'match'; id: number; album: string }
+  | { act: 'refuse'; id: number; albumId: string }
+  | { act: 'reopen'; id: number }
 
 function send(action: NoteAction) {
   const { id } = action
   switch (action.act) {
+    case 'correct':
+      return api.PUT('/api/v1/admin/album-notes/{id}', { ...path(id), body: action.album })
+    case 'join':
+      return api.POST('/api/v1/admin/album-notes/{id}/join', {
+        ...path(id),
+        body: { into: action.into },
+      })
+    case 'close':
+      return api.POST('/api/v1/admin/album-notes/{id}/close', {
+        ...path(id),
+        body: { reason: action.reason },
+      })
     case 'match':
       return api.POST('/api/v1/admin/album-notes/{id}/match', {
         ...path(id),
@@ -103,6 +128,8 @@ function send(action: NoteAction) {
         ...path(id),
         body: { albumId: action.albumId },
       })
+    case 'reopen':
+      return api.POST('/api/v1/admin/album-notes/{id}/reopen', path(id))
   }
 }
 

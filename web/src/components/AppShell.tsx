@@ -27,6 +27,7 @@ import { MemberViewStrip } from '@/components/shell/MemberViewStrip'
 import { AdminTabBar, MemberTabBar, MobileTopBar } from '@/components/shell/MobileNav'
 import {
   ADMIN_INBOX,
+  type AdminExtras,
   adminNav,
   FOCUS_SEARCH,
   isBrowseCategory,
@@ -108,12 +109,15 @@ function AdminTag() {
 
 /**
  * What waits for an admin: one count from the attention list for the sidebar badge, the tab bar,
- * the Inbox heading and counters, the bell and `document.title`. The same answer says whether the
- * wishlist has a page to show.
+ * the Inbox heading and counters, the bell and `document.title`. The same answer says which
+ * pages have something to show.
  */
-function useInbox(): { count: number; wishlist: boolean } {
+function useInbox(): { count: number; extras: AdminExtras } {
   const data = useAttention().data
-  return { count: data?.total ?? 0, wishlist: data?.wishlist ?? false }
+  return {
+    count: data?.total ?? 0,
+    extras: { wishlist: data?.wishlist ?? false, albumNotes: data?.albumNotes ?? false },
+  }
 }
 
 function searchField(): HTMLInputElement | null {
@@ -190,17 +194,17 @@ function MemberSidebarNav({ rail }: { rail: boolean }) {
 function AdminSidebarNav({
   rail,
   inbox,
-  wishlist,
+  extras,
 }: {
   rail: boolean
   inbox: number
-  wishlist: boolean
+  extras: AdminExtras
 }) {
   const { t } = useTranslation()
   return (
     <SidebarNav
       label={t('nav.admin')}
-      groups={adminNav({ wishlist })}
+      groups={adminNav(extras)}
       rail={rail}
       badges={{ [ADMIN_INBOX]: { count: inbox, label: t('nav.inboxBadge', { count: inbox }) } }}
     />
@@ -247,12 +251,12 @@ function MemberShell() {
 }
 
 function AdminShell() {
-  const { count: inbox, wishlist } = useInbox()
+  const { count: inbox, extras } = useInbox()
   return (
     <Frame
       variant="admin"
-      nav={(rail) => <AdminSidebarNav rail={rail} inbox={inbox} wishlist={wishlist} />}
-      tabBar={<AdminTabBar inbox={inbox} wishlist={wishlist} />}
+      nav={(rail) => <AdminSidebarNav rail={rail} inbox={inbox} extras={extras} />}
+      tabBar={<AdminTabBar inbox={inbox} extras={extras} />}
       header={<AdminGateBar />}
       titleCount={inbox}
     />
