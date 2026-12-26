@@ -609,7 +609,7 @@ describe('Requests page', () => {
       genres: [],
       rating: null,
       voteCount: 0,
-      trailerUrl: null,
+      trailer: null,
       status: 'available',
       requestedByMe: true,
       journeys: [],

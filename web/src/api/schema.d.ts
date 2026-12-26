@@ -1352,6 +1352,32 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/catalog/trailer-player': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Whether trailers of movies and series play in the detail view, in
+     *     `YouTube`'s player.
+     */
+    get: operations['get_trailer_player']
+    /**
+     * Turn playing trailers in the detail view on or off. While it is on, a
+     *     member's browser contacts `YouTube` and Google when they start a
+     *     trailer, and the Content-Security-Policy allows a frame of
+     *     `www.youtube-nocookie.com`; pages already open need a reload for that.
+     */
+    put: operations['set_trailer_player']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/categories': {
     parameters: {
       query?: never
@@ -8052,6 +8078,11 @@ export interface components {
       entitlements: components['schemas']['Entitlement'][]
       /** @description UI language code (`en` unless chosen). */
       language: string
+      /**
+       * @description Trailers play in the detail view, in `YouTube`'s player: starting
+       *     one contacts `YouTube` and Google. An admin's choice.
+       */
+      trailersPlayHere: boolean
       username: string
     }
     /**
@@ -9159,8 +9190,7 @@ export interface components {
       status: components['schemas']['Availability']
       tagline?: string | null
       title: string
-      /** @description The first `YouTube` trailer, as a link to open there. */
-      trailerUrl?: string | null
+      trailer?: components['schemas']['TrailerDto'] | null
       /** Format: int64 */
       voteCount: number
       /** @description Offers in the category's provider region, in TMDB's order. */
@@ -9267,6 +9297,26 @@ export interface components {
        *     <year> release".
        */
       releaseCount: number
+    }
+    /** @description A title's trailer on `YouTube`. */
+    TrailerDto: {
+      /** @description The video's key: letters, digits, `-` and `_` only. */
+      key: string
+      /**
+       * @description An admin lets trailers play in the detail view; otherwise it is a
+       *     link.
+       */
+      playsHere: boolean
+      /** @description The video's page on `YouTube`. */
+      url: string
+    }
+    /** @description Whether trailers play in the detail view, for the whole instance. */
+    TrailerPlayerSettings: {
+      /**
+       * @description Off until an admin turns it on: a trailer is then a link to
+       *     `YouTube`.
+       */
+      on: boolean
     }
     /** @enum {string} */
     Trigger: 'schedule' | 'manual'
@@ -13771,6 +13821,109 @@ export interface operations {
         }
       }
       /** @description `validation.content_language` (not on offer), unknown fields */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_trailer_player: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TrailerPlayerSettings']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  set_trailer_player: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TrailerPlayerSettings']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TrailerPlayerSettings']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description missing or unknown fields */
       422: {
         headers: {
           [name: string]: unknown

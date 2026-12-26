@@ -308,10 +308,14 @@ async fn movie_details_have_trailer_rating_and_open_in_links() {
     assert_eq!(d["category"], "movies");
     assert!(d["overview"].as_str().unwrap().len() > 20);
     assert!(d["rating"].as_f64().unwrap() > 8.0);
-    // The first official YouTube trailer, as a plain link.
+    // The official YouTube trailer, as a plain link.
     assert_eq!(
-        d["trailerUrl"],
-        "https://www.youtube.com/watch?v=YoHD9XEInc0"
+        d["trailer"],
+        json!({
+            "key": "YoHD9XEInc0",
+            "url": "https://www.youtube.com/watch?v=YoHD9XEInc0",
+            "playsHere": false,
+        })
     );
     assert_eq!(d["status"], "new");
     assert_eq!(d["requestable"], true);
@@ -469,7 +473,7 @@ async fn series_details_show_each_season_for_each_member() {
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     assert_eq!(res.body["title"], "Game of Thrones");
     assert_eq!(
-        res.body["trailerUrl"],
+        res.body["trailer"]["url"],
         "https://www.youtube.com/watch?v=rlR4PJn8b8I"
     );
     let seasons = res.body["seasons"].as_array().unwrap();

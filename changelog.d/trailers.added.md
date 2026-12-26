@@ -1,0 +1,1 @@
+- **Trailers in the detail view**: play in YouTube's player if you turn it on under Media → Categories. Off by default; [what your members' browsers contact](https://github.com/bitoxo/starr#trailers). (#6)

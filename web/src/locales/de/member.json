@@ -540,8 +540,6 @@
     "rating": "Bewertung",
     "votes_one": "{{count}} Stimme",
     "votes_other": "{{count}} Stimmen",
-    "trailer": "Trailer",
-    "trailerHint": "Öffnet YouTube in einem neuen Tab",
     "openIn": "In {{service}} öffnen",
     "openInHint": "Öffnet {{name}} in einem neuen Tab",
     "noOverview": "Noch keine Beschreibung.",
@@ -574,6 +572,14 @@
     "isRequestedByOthers": "Das hat schon jemand angefragt. Frag es auch an, um es unter Anfragen zu verfolgen.",
     "seasonLabel": "Staffel {{number}}",
     "movieUnit": "Der Film"
+  },
+  "trailer": {
+    "play": "Trailer",
+    "end": "Trailer beenden",
+    "linkHint": "Öffnet YouTube in einem neuen Tab",
+    "frame": "Trailer: {{title}}",
+    "reloadHint": "Diese Seite war schon offen, bevor Trailer hier laufen konnten. Lade sie neu und starte den Trailer dann noch einmal. Läuft er dann immer noch nicht, öffne ihn auf YouTube.",
+    "note": "Trailer laufen direkt hier, im Player von YouTube. Dein Browser verbindet sich erst mit YouTube und Google, wenn du einen startest. Sie sehen dann deine IP-Adresse und die Adresse dieser Seite."
   },
   "requests": {
     "title": "Anfragen",
@@ -893,7 +899,6 @@
     "withdrawSeasons_one": "Anfrage für Staffel {{seasons}} zurückziehen",
     "withdrawSeasons_other": "Anfrage für Staffeln {{seasons}} zurückziehen",
     "withdrawAlbums": "Anfrage für {{albums}} zurückziehen",
-    "trailer": "Trailer ansehen",
     "seriesEnded": "Diese Serie ist beendet: Neue Staffeln sind nicht zu erwarten.",
     "perEpisode": "{{runtime}} pro Folge",
     "releases_one": "{{count}} Veröffentlichung",

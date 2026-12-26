@@ -33,8 +33,8 @@ import {
   RequestCard,
   SectionHeading,
   SelectionBar,
-  TrailerLink,
 } from '@/components/detail/parts'
+import { TrailerBar, TrailerPlayer } from '@/components/detail/Trailer'
 import { QuotaNote } from '@/components/Allowance'
 import { Cover } from '@/components/Poster'
 import { AvailabilityChip, RequestStateChip } from '@/components/RequestStatus'
@@ -79,6 +79,7 @@ function TitleView({ details }: { details: TitleDetails }) {
   const [tab, setTab] = useState('overview')
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [outcome, setOutcome] = useState<CreatedRequest | null>(null)
+  const [playing, setPlaying] = useState(false)
   const card = useRef<HTMLElement>(null)
   const create = useCreateRequest()
   const errorMessage = useApiErrorMessage()
@@ -133,6 +134,9 @@ function TitleView({ details }: { details: TitleDetails }) {
               ? t('detail.requestHint')
               : null
 
+  const { trailer } = details
+  // Turned off meanwhile: turned on again, it starts with a tap, not by itself.
+  if (playing && !trailer?.playsHere) setPlaying(false)
   const { leads, writers } = crewGroups(details.crew)
   const ended = seriesEnded(details.seriesStatus)
 
@@ -182,6 +186,18 @@ function TitleView({ details }: { details: TitleDetails }) {
   return (
     <article>
       <DetailHeader
+        bar={
+          trailer && (
+            <TrailerBar trailer={trailer} playing={playing} onToggle={() => setPlaying(!playing)} />
+          )
+        }
+        player={
+          trailer?.playsHere ? (
+            playing ? (
+              <TrailerPlayer trailer={trailer} title={details.title} />
+            ) : null
+          ) : undefined
+        }
         backdrop={
           details.backdrop
             ? {
@@ -270,7 +286,6 @@ function TitleView({ details }: { details: TitleDetails }) {
                 <FollowSwitch titleRef={details} title={details.title} ended={ended} />
               )}
             </RequestCard>
-            {details.trailerUrl && <TrailerLink url={details.trailerUrl} />}
           </>
         }
       >

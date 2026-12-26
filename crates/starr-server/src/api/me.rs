@@ -37,6 +37,9 @@ pub struct Profile {
     /// What the member may request, one entry per category that has
     /// requests (podcasts and audiobooks have none yet). Read-only here.
     entitlements: Vec<EntitlementDto>,
+    /// Trailers play in the detail view, in `YouTube`'s player: starting
+    /// one contacts `YouTube` and Google. An admin's choice.
+    trailers_play_here: bool,
 }
 
 /// Fields a member may change; absent fields stay as they are. Unknown
@@ -114,6 +117,7 @@ async fn profile(state: &AppState, session: &Session) -> Result<Profile, ApiErro
         display_name: member.display_name,
         email: member.email,
         language,
+        trailers_play_here: state.trailers.is_on(&state.db).await,
     })
 }
 

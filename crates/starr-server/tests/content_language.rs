@@ -8,7 +8,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use axum::http::StatusCode;
-use common::media::{MOVIE, SERIES, Setup, put, setup};
+use common::media::{MOVIE, SERIES, Setup, make_ready, put, setup};
 use common::{get, post};
 use serde_json::json;
 use wiremock::Request;
@@ -40,31 +40,6 @@ fn first_language_per_path(requests: &[Request]) -> BTreeMap<String, String> {
 async fn tmdb_requests(s: &Setup) -> Vec<Request> {
     #[allow(clippy::used_underscore_binding)] // the fakes are kept alive there
     s._servers[0].received_requests().await.unwrap()
-}
-
-/// Make Discover ready in both categories (a saved relevance).
-async fn make_ready(s: &Setup) {
-    let categories = s.admin(get("/api/v1/categories")).await;
-    for category in ["movies", "series"] {
-        let catalog = categories
-            .body
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["category"] == category)
-            .and_then(|c| c["catalogs"].as_array())
-            .and_then(|c| c.first())
-            .unwrap()["id"]
-            .as_i64()
-            .unwrap();
-        let res = s
-            .admin(put(
-                &format!("/api/v1/categories/{category}/roles/{catalog}/relevance"),
-                json!({}),
-            ))
-            .await;
-        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
-    }
 }
 
 #[tokio::test]

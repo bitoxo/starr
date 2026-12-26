@@ -436,6 +436,31 @@ export function itunesImage(ref: string, size: CoverSize) {
   return `/api/v1/images/itunes/${size}/${ref}`
 }
 
+const TRAILER_PLAYER = ['trailer-player'] as const
+
+/** Whether trailers play in the detail view. Admins only; members read it with a title. */
+export function useTrailerPlayer() {
+  return useQuery({
+    queryKey: TRAILER_PLAYER,
+    queryFn: () => unwrap(api.GET('/api/v1/catalog/trailer-player')),
+  })
+}
+
+export function useSetTrailerPlayer() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (on: boolean) =>
+      unwrap(api.PUT('/api/v1/catalog/trailer-player', { body: { on } })),
+    onSuccess: async (data) => {
+      client.setQueryData(TRAILER_PLAYER, data)
+      // Titles and the member's profile say it too.
+      await Promise.all(
+        [['titles'], ['me', 'profile']].map((queryKey) => client.invalidateQueries({ queryKey })),
+      )
+    },
+  })
+}
+
 export type ContentLanguageSettings = components['schemas']['ContentLanguageSettings']
 
 const CONTENT_LANGUAGE = ['content-language'] as const

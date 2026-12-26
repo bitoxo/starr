@@ -539,6 +539,67 @@ pub async fn set_content_language(
     Ok(Json(ContentLanguageSettings::of(language.code)))
 }
 
+/// Whether trailers play in the detail view, for the whole instance.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrailerPlayerSettings {
+    /// Off until an admin turns it on: a trailer is then a link to
+    /// `YouTube`.
+    on: bool,
+}
+
+/// Whether trailers of movies and series play in the detail view, in
+/// `YouTube`'s player.
+#[utoipa::path(get, path = "/api/v1/catalog/trailer-player", tag = "catalog",
+    responses(
+        (status = 200, body = TrailerPlayerSettings),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn get_trailer_player(
+    _admin: AdminSession,
+    State(state): State<AppState>,
+) -> Result<Json<TrailerPlayerSettings>, ApiError> {
+    let on = state.trailers.is_on(&state.db).await;
+    Ok(Json(TrailerPlayerSettings { on }))
+}
+
+/// Turn playing trailers in the detail view on or off. While it is on, a
+/// member's browser contacts `YouTube` and Google when they start a
+/// trailer, and the Content-Security-Policy allows a frame of
+/// `www.youtube-nocookie.com`; pages already open need a reload for that.
+#[utoipa::path(put, path = "/api/v1/catalog/trailer-player", tag = "catalog",
+    request_body = TrailerPlayerSettings,
+    responses(
+        (status = 200, body = TrailerPlayerSettings),
+        (status = 422, body = ErrorBody, description = "missing or unknown fields"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn set_trailer_player(
+    AdminSession(session): AdminSession,
+    State(state): State<AppState>,
+    Json(body): Json<TrailerPlayerSettings>,
+) -> Result<Json<TrailerPlayerSettings>, ApiError> {
+    // Its own task: an admin who closes the page meanwhile must not leave
+    // the database and what is in effect apart.
+    tokio::spawn(async move {
+        state.trailers.set(&state.db, body.on).await?;
+        super::common::audit(
+            &state,
+            &session.subject,
+            "catalog.trailer_player",
+            None,
+            Some(serde_json::json!({ "on": body.on })),
+        )
+        .await?;
+        Ok(Json(body))
+    })
+    .await?
+}
+
 /// Languages, regions and genres of a catalog, for the relevance editor.
 #[utoipa::path(get, path = "/api/v1/services/{id}/catalog/reference", tag = "catalog",
     params(("id" = i64, Path, description = "Service id of a catalog")),

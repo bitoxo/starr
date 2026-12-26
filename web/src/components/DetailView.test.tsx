@@ -42,6 +42,10 @@ function season(number: number, name: string, patch: Partial<TitleDetails['seaso
   }
 }
 
+function trailer(playsHere: boolean, key = 'rlR4PJn8b8I') {
+  return { key, url: `https://www.youtube.com/watch?v=${key}`, playsHere }
+}
+
 function series(patch: Partial<TitleDetails> = {}): TitleDetails {
   return {
     kind: 'series',
@@ -56,7 +60,7 @@ function series(patch: Partial<TitleDetails> = {}): TitleDetails {
     genres: ['Drama'],
     rating: 8.46,
     voteCount: 25000,
-    trailerUrl: 'https://www.youtube.com/watch?v=rlR4PJn8b8I',
+    trailer: trailer(false),
     status: 'partially_available',
     requestedByMe: false,
     journeys: [],
@@ -417,18 +421,14 @@ beforeEach(() => {
 })
 
 describe('DetailView: movie', () => {
-  it('shows the facts, the request card before the trailer, providers with credit', async () => {
+  it('shows the facts, the request card, providers with credit', async () => {
     serve({ title: movie() })
     host('/?title=movie-27205')
     const dialog = await screen.findByRole('dialog', { name: 'Inception' })
     expect(within(dialog).getByText('Your mind is the scene of the crime.')).toBeTruthy()
     expect(within(dialog).getByText('Rated 12')).toBeTruthy()
     expect(within(dialog).getByText('2 h 28 min')).toBeTruthy()
-    const request = within(dialog).getByRole('button', { name: 'Request movie' })
-    const trailer = within(dialog).getByRole('link', { name: 'Watch trailer' })
-    // Request first, the trailer after it.
-    expect(request.compareDocumentPosition(trailer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(trailer.getAttribute('target')).toBe('_blank')
+    expect(within(dialog).getByRole('button', { name: 'Request movie' })).toBeTruthy()
     expect(within(dialog).getByText('Netflix')).toBeTruthy()
     expect(within(dialog).getByRole('heading', { name: 'Stream' })).toBeTruthy()
     expect(within(dialog).getByRole('link', { name: 'Data from JustWatch' })).toBeTruthy()
@@ -2036,5 +2036,129 @@ describe('DetailView: Deezer titles', () => {
       ),
     ).toBeTruthy()
     expect(within(dialog).queryByRole('link', { name: 'Add it to MusicBrainz' })).toBeNull()
+  })
+})
+
+describe('DetailView: trailer', () => {
+  const frames = () => document.querySelectorAll('iframe')
+  const place = () => document.querySelector('[data-player-place]')
+  const start = () => screen.findByRole('button', { name: 'Trailer YouTube' })
+  const end = () => screen.getByRole('button', { name: 'End trailer' })
+
+  it('is a link to YouTube while trailers do not play here', async () => {
+    serve({ title: movie() })
+    host('/?title=movie-27205')
+    const link = await screen.findByRole('link', { name: 'Trailer YouTube' })
+    expect(link.getAttribute('href')).toBe('https://www.youtube.com/watch?v=rlR4PJn8b8I')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(screen.queryByRole('button', { name: /Trailer/ })).toBeNull()
+    // No place is kept for a player that cannot open.
+    expect(place()).toBeNull()
+    fireEvent.click(link)
+    expect(frames()).toHaveLength(0)
+  })
+
+  it('shows nothing about a trailer when there is none', async () => {
+    serve({ title: movie({ trailer: null }) })
+    host('/?title=movie-27205')
+    await screen.findByRole('dialog', { name: 'Inception' })
+    expect(screen.queryByText('Trailer')).toBeNull()
+    expect(place()).toBeNull()
+  })
+
+  it('loads the player only on the tap, and one button starts and ends it', async () => {
+    serve({ title: movie({ trailer: trailer(true) }) })
+    host('/?title=movie-27205')
+    const button = await start()
+    expect(place()?.getAttribute('data-player-place')).toBe('closed')
+    expect(document.documentElement.innerHTML).not.toContain('youtube')
+
+    button.focus()
+    fireEvent.click(button)
+    const frame = frames()[0]
+    expect(frame.getAttribute('src')).toBe(
+      'https://www.youtube-nocookie.com/embed/rlR4PJn8b8I?autoplay=1&playsinline=1&rel=0',
+    )
+    expect(frame.title).toBe('Trailer: Inception')
+    expect(frame.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin')
+    expect(frame.getAttribute('allow')).toContain('autoplay')
+    expect(place()?.getAttribute('data-player-place')).toBe('open')
+    // The way out when YouTube refuses the video.
+    const link = screen.getByRole('link', { name: 'YouTube' })
+    expect(link.getAttribute('href')).toBe('https://www.youtube.com/watch?v=rlR4PJn8b8I')
+    // The same button, still focused, now ends it.
+    expect(end()).toBe(button)
+    expect(document.activeElement).toBe(button)
+
+    fireEvent.click(end())
+    expect(frames()).toHaveLength(0)
+    expect(screen.queryByRole('link', { name: 'YouTube' })).toBeNull()
+    expect(document.activeElement).toBe(button)
+    expect(await start()).toBe(button)
+  })
+
+  it('ends with the view and with a change of title', async () => {
+    serve({ title: movie({ trailer: trailer(true) }) })
+    host('/?title=movie-27205')
+    fireEvent.click(await start())
+    expect(frames()).toHaveLength(1)
+    act(() => void navigate?.('/?title=movie-603'))
+    // The other title starts closed.
+    await start()
+    expect(frames()).toHaveLength(0)
+
+    fireEvent.click(await start())
+    expect(frames()).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(frames()).toHaveLength(0)
+  })
+
+  it('waits for a tap again after an admin turned it off and on', async () => {
+    serve({ title: movie({ trailer: trailer(true) }) })
+    const { client } = host('/?title=movie-27205')
+    fireEvent.click(await start())
+    expect(frames()).toHaveLength(1)
+    const read = async (playsHere: boolean) => {
+      serve({ title: movie({ trailer: trailer(playsHere) }) })
+      await act(() => client.invalidateQueries({ queryKey: ['titles'] }))
+    }
+    await read(false)
+    await screen.findByRole('link', { name: 'Trailer YouTube' })
+    expect(frames()).toHaveLength(0)
+    await read(true)
+    await start()
+    expect(frames()).toHaveLength(0)
+  })
+
+  it('asks for a reload when the page was loaded before trailers were turned on', async () => {
+    serve({ title: movie({ trailer: trailer(true) }) })
+    host('/?title=movie-27205')
+    fireEvent.click(await start())
+    const violation = (effectiveDirective: string) =>
+      act(() => {
+        document.dispatchEvent(
+          Object.assign(new Event('securitypolicyviolation'), { effectiveDirective }),
+        )
+      })
+    violation('img-src')
+    expect(frames()).toHaveLength(1)
+    violation('frame-src')
+    expect(frames()).toHaveLength(0)
+    expect(screen.getByRole('alert').textContent).toContain('Reload it')
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'YouTube' })).toBeTruthy()
+  })
+
+  it('moves the place only with motion allowed', async () => {
+    serve({ title: movie({ trailer: trailer(true) }) })
+    host('/?title=movie-27205')
+    fireEvent.click(await start())
+    const moving = (el: Element | null | undefined) =>
+      Array.from(el?.classList ?? []).filter((c) => /transition|animate|duration/.test(c))
+    expect(moving(place())).not.toHaveLength(0)
+    for (const name of [...moving(place()), ...moving(frames()[0].parentElement)]) {
+      expect(name).toMatch(/^motion-safe:/)
+    }
   })
 })

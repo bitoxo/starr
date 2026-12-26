@@ -85,6 +85,33 @@ describe('Profile', () => {
     expect(localStorage.getItem('starr.app.watch')).toBeNull()
   })
 
+  it('says whom the browser contacts, only while trailers play here', async () => {
+    const answer = (trailersPlayHere: boolean) =>
+      vi.mocked(api.GET).mockImplementation(((path: string) =>
+        path === '/api/v1/me'
+          ? Promise.resolve(
+              ok({
+                username: 'anna',
+                displayName: 'Anna',
+                email: null,
+                entitlements: [],
+                trailersPlayHere,
+              }),
+            )
+          : new Promise(() => {})) as unknown as typeof api.GET)
+    answer(false)
+    const { unmount } = renderAt('/profile/preferences')
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/me'))
+    expect(screen.queryByRole('heading', { name: 'Trailer' })).toBeNull()
+    unmount()
+
+    answer(true)
+    renderAt('/profile/preferences')
+    expect(await screen.findByRole('heading', { name: 'Trailer' })).toBeTruthy()
+    expect(screen.getByText(/contacts YouTube and Google only when you start one/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: "Google's Privacy Policy" })).toBeTruthy()
+  })
+
   it('offers no app where none works with the servers', async () => {
     vi.mocked(api.GET).mockImplementation((() =>
       Promise.resolve(ok({ apps: [] }))) as unknown as typeof api.GET)

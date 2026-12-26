@@ -1,5 +1,5 @@
 import { InfoIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -22,6 +22,7 @@ import {
   useSaveFollowCap,
   useSetContentLanguage,
   useSaveRelevance,
+  useSetTrailerPlayer,
   useSaveSourceSettings,
   useSourceLists,
   useTrendingPreview,
@@ -34,6 +35,8 @@ import { MultiSelect, SelectField } from '@/components/MultiSelect'
 import { QuotaControl } from '@/components/QuotaControl'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { YouTubeTerms } from '@/components/YouTubeTerms'
 import { formatBytes } from '@/lib/format'
 import { draftSetting, quotaDraft, sameSetting } from '@/lib/quota'
 import { useDebounced } from '@/lib/useDebounced'
@@ -1129,5 +1132,54 @@ export function ContentLanguageForm({ settings }: { settings: ContentLanguageSet
         </Button>
       </div>
     </form>
+  )
+}
+
+/**
+ * Lets trailers play in the detail view, in YouTube's player, and says plainly what that means
+ * before an admin turns it on.
+ */
+export function TrailerPlayerSwitch({ on }: { on: boolean }) {
+  const { t } = useTranslation('admin')
+  const errorMessage = useApiErrorMessage()
+  const save = useSetTrailerPlayer()
+  const id = useId()
+
+  const onChange = async (next: boolean) => {
+    if (save.isPending) return
+    try {
+      await save.mutateAsync(next)
+      toast(t(next ? 'categories.trailers.onToast' : 'categories.trailers.offToast'))
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
+
+  return (
+    <div className="flex items-start gap-3">
+      <Switch
+        id={id}
+        className="mt-0.5"
+        checked={on}
+        // Not `disabled`, which would take the focus from it.
+        aria-busy={save.isPending}
+        aria-describedby={`${id}-off ${id}-means`}
+        onCheckedChange={(next) => void onChange(next)}
+      />
+      <div className="flex max-w-prose flex-col gap-3 text-sm text-text-2">
+        <div className="flex flex-col gap-1">
+          <label htmlFor={id} className="cursor-pointer text-base font-medium text-text">
+            {t('categories.trailers.label')}
+          </label>
+          <p id={`${id}-off`}>{t('categories.trailers.off')}</p>
+        </div>
+        <ul id={`${id}-means`} className="flex list-disc flex-col gap-1.5 pl-4 marker:text-text-3">
+          <li>{t('categories.trailers.contact')}</li>
+          <li>{t('categories.trailers.inform')}</li>
+          <li>{t('categories.trailers.rules')}</li>
+        </ul>
+        <YouTubeTerms />
+      </div>
+    </div>
   )
 }
