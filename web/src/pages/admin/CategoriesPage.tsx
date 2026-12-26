@@ -767,30 +767,29 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
           </>
         )}
       </ConfirmDialog>
-      {source && (
-        <ConfirmDialog
-          open={removal !== null}
-          onOpenChange={(open) => !open && setRemoval(null)}
-          title={t('categories.removeSource.title', {
-            name: sourceName,
-            category: t(`common:categories.${category}`),
-          })}
-          confirmLabel={t('categories.removeSource.confirm')}
-          pending={removeRole.isPending}
-          onConfirm={() =>
-            run(async () => {
-              await removeRole.mutateAsync({ id: source.id, confirm: true })
-              setRemoval(null)
-              toast(t('categories.removeSource.done', { name: sourceName, context }))
-            })
-          }
-        >
-          <EffectList effects={removal ?? []} service={sourceName} wishlist={wishlist} />
-          <p className="text-sm text-text-3">
-            {t('categories.removeSource.switchHint', { context })}
-          </p>
-        </ConfirmDialog>
-      )}
+      <ConfirmDialog
+        open={source != null && removal !== null}
+        onOpenChange={(open) => !open && setRemoval(null)}
+        title={t('categories.removeSource.title', {
+          name: sourceName,
+          category: t(`common:categories.${category}`),
+        })}
+        confirmLabel={t('categories.removeSource.confirm')}
+        pending={removeRole.isPending}
+        onConfirm={() =>
+          source &&
+          run(async () => {
+            await removeRole.mutateAsync({ id: source.id, confirm: true })
+            setRemoval(null)
+            toast(t('categories.removeSource.done', { name: sourceName, context }))
+          })
+        }
+      >
+        <EffectList effects={removal ?? []} service={sourceName} wishlist={wishlist} />
+        <p className="text-sm text-text-3">
+          {t('categories.removeSource.switchHint', { context })}
+        </p>
+      </ConfirmDialog>
       {source && (
         <SwitchSourceDialog
           open={switching}

@@ -21,7 +21,7 @@ export interface NavBadge {
 export const SIDEBAR_ID = 'sidebar'
 
 const itemBase =
-  'relative flex w-full items-center gap-3 rounded-card text-text-2 transition-colors duration-[var(--dur-1,120ms)] hover:bg-night-2/60 hover:text-text [&_svg]:size-4 [&_svg]:shrink-0'
+  'relative flex w-full items-center gap-3 rounded-card text-text-2 transition-colors hover:bg-night-2/60 hover:text-text [&_svg]:size-4 [&_svg]:shrink-0'
 
 /** Arrow keys move focus between items of the same nav (Tab still works as usual). */
 function onNavKeyDown(event: KeyboardEvent<HTMLElement>) {

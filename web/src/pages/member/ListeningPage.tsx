@@ -592,7 +592,7 @@ function LastResult({
       {canFollow && added > 0 && (
         <Link
           to="/for-you/artists"
-          className="flex items-center self-start text-text underline decoration-text-3 underline-offset-4 hover:decoration-text max-lg:min-h-11"
+          className="flex items-center self-start text-text underline decoration-text-3 underline-offset-4 transition-colors hover:decoration-text max-lg:min-h-11"
         >
           {t('followArtists.title')}
         </Link>

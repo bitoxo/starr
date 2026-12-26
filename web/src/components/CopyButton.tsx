@@ -2,6 +2,10 @@ import { CheckIcon, CopyIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { IconSwap } from '@/components/IconSwap'
+import { PRESS } from '@/lib/motion'
+import { cn } from '@/lib/utils'
+
 /** Copies `value`; says "Copied." in a live region, or how to copy it by hand. */
 export function CopyButton({ value, label }: { value: string; label: string }) {
   const { t } = useTranslation('member')
@@ -25,13 +29,16 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
         type="button"
         aria-label={label}
         onClick={() => void copy()}
-        className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-text-3 transition-colors hover:bg-night-2 hover:text-text max-lg:size-11"
-      >
-        {said === 'copied' ? (
-          <CheckIcon aria-hidden className="size-4 text-ok" />
-        ) : (
-          <CopyIcon aria-hidden className="size-4" />
+        className={cn(
+          'grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-text-3 transition-[color,background-color,scale] hover:bg-night-2 hover:text-text max-lg:size-11',
+          PRESS,
         )}
+      >
+        <IconSwap
+          swapped={said === 'copied'}
+          from={<CopyIcon />}
+          to={<CheckIcon className="text-ok" />}
+        />
       </button>
       <span role="status" className="text-xs text-text-3">
         {said && t(said === 'copied' ? 'services.copied' : 'services.copyFailed')}

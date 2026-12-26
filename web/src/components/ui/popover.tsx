@@ -1,6 +1,7 @@
 import { Popover as PopoverPrimitive } from 'radix-ui'
 import type { ComponentProps } from 'react'
 
+import { LAYER_MOTION } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 export function Popover(props: ComponentProps<typeof PopoverPrimitive.Root>) {
@@ -26,7 +27,8 @@ export function PopoverContent({
         collisionPadding={16}
         className={cn(
           'z-50 rounded-panel border border-line bg-night-2 text-text outline-hidden',
-          'data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95',
+          LAYER_MOTION,
+          'origin-(--radix-popover-content-transform-origin)',
           className,
         )}
         {...props}

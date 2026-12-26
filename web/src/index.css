@@ -79,6 +79,27 @@
   --ease-playful: cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
+/* What `transition-*`, `animate-in` and `animate-out` do without a duration of their own:
+   transitions are hover tints and icon changes, `animate-*` are menus and other small layers.
+   Exits take 0.7× as long. */
+@theme inline {
+  --default-transition-duration: var(--dur-1);
+  --default-transition-timing-function: var(--ease-out);
+
+  --animate-in: enter var(--tw-animation-duration, var(--tw-duration, var(--dur-2)))
+    var(--tw-ease, var(--ease-out)) var(--tw-animation-delay, 0s)
+    var(--tw-animation-iteration-count, 1) var(--tw-animation-direction, normal)
+    var(--tw-animation-fill-mode, none);
+  --animate-out: exit var(--tw-animation-duration, var(--tw-duration, calc(var(--dur-2) * 0.7)))
+    var(--tw-ease, var(--ease-in-out)) var(--tw-animation-delay, 0s)
+    var(--tw-animation-iteration-count, 1) var(--tw-animation-direction, normal)
+    var(--tw-animation-fill-mode, none);
+
+  /* Something new for the bell: it swings once and its badge settles (NotificationBell). */
+  --animate-bell-swing: bell-swing calc(var(--dur-3) * 2) var(--ease-in-out);
+  --animate-badge-settle: badge-settle var(--dur-4) var(--ease-playful);
+}
+
 @layer base {
   :root {
     color-scheme: dark;
@@ -94,6 +115,15 @@
     --dur-hero-fade: 600ms;
     /* One round of a loop that says "work is under way" (string of beads). */
     --dur-flow: 2400ms;
+  }
+
+  /* Under reduced motion only fades are left, and those last at most 120 ms. */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --dur-2: 120ms;
+      --dur-3: 120ms;
+      --dur-4: 120ms;
+    }
   }
 
   /* The root keeps the browser's font size (16 px by default), so the rem type tokens land on
@@ -388,6 +418,24 @@
     .scene-side {
       animation: detail-rise var(--dur-4) var(--ease-out) 80ms both;
     }
+  }
+}
+
+@keyframes bell-swing {
+  20% {
+    transform: rotate(13deg);
+  }
+  45% {
+    transform: rotate(-9deg);
+  }
+  70% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes badge-settle {
+  from {
+    transform: scale(0.5);
   }
 }
 

@@ -14,7 +14,7 @@ export function AddReleaseLink({ artistId }: { artistId: string }) {
       href={addReleasePage(artistId)}
       target="_blank"
       rel="noopener noreferrer"
-      className="relative inline-flex items-center gap-1.5 rounded-control text-text underline decoration-text-3 underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:decoration-text"
+      className="relative inline-flex items-center gap-1.5 rounded-control text-text underline decoration-text-3 underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 transition-colors hover:decoration-text"
     >
       {t('missing.musicbrainz.link')}
       <ExternalLinkIcon aria-hidden className="size-3.5 text-text-3" strokeWidth={1.75} />

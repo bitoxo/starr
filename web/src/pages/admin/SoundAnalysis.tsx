@@ -38,7 +38,7 @@ export type Missing =
 
 const SERVICES = '/admin/media/services'
 const LINK =
-  'relative rounded-control text-text-2 underline decoration-line underline-offset-2 hover:text-text max-lg:after:absolute max-lg:after:-inset-x-1 max-lg:after:-inset-y-3'
+  'relative rounded-control text-text-2 underline decoration-line underline-offset-2 transition-colors hover:text-text max-lg:after:absolute max-lg:after:-inset-x-1 max-lg:after:-inset-y-3'
 
 /** The states that are worth a chip; off, waiting and a missing server are said otherwise. */
 const CHIP: Partial<Record<AudioAnalysis['state'], StatusTone>> = {

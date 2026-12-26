@@ -224,7 +224,7 @@ function Page() {
         Add service
       </button>
       <Where />
-      {open && <AddServiceWizard onClose={() => setOpen(false)} />}
+      {open && <AddServiceWizard onClosed={() => setOpen(false)} />}
     </main>
   )
 }

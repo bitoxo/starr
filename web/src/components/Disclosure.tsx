@@ -64,7 +64,7 @@ export function Details({
 }) {
   return (
     <details className={cn('details-motion', className)}>
-      <summary className={cn('cursor-pointer rounded-control', summaryClassName)}>
+      <summary className={cn('cursor-pointer rounded-control transition-colors', summaryClassName)}>
         {summary}
       </summary>
       <div>{children}</div>

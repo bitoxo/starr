@@ -86,7 +86,7 @@ export default function FollowArtistsPage() {
       <div className="flex flex-col gap-4">
         <Link
           to="/for-you/listening"
-          className="-ml-1 inline-flex h-11 items-center gap-1 self-start rounded-full pr-2 pl-1 text-base text-text-2 hover:text-text"
+          className="-ml-1 inline-flex h-11 items-center gap-1 self-start rounded-full pr-2 pl-1 text-base text-text-2 transition-colors hover:text-text"
         >
           <ChevronLeftIcon aria-hidden className="size-4" />
           {t('listening.title')}
@@ -463,7 +463,7 @@ function Bar({
             <button
               type="button"
               onClick={onChoose}
-              className="flex min-h-8 cursor-pointer items-center rounded-control text-text underline decoration-text-3 underline-offset-4 hover:decoration-text max-lg:min-h-11"
+              className="flex min-h-8 cursor-pointer items-center rounded-control text-text underline decoration-text-3 underline-offset-4 transition-colors hover:decoration-text max-lg:min-h-11"
             >
               {t('followArtists.toChoose', {
                 count: plan.toChoose.length,

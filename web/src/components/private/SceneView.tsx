@@ -361,7 +361,7 @@ function Description({ text }: { text: string }) {
           aria-expanded={open}
           aria-controls={`${id}-body`}
           onClick={() => setOpen(!open)}
-          className="mt-2 -ml-1 min-h-6 cursor-pointer rounded-control px-1 text-sm font-semibold text-text-2 hover:text-text max-lg:min-h-11"
+          className="mt-2 -ml-1 min-h-6 cursor-pointer rounded-control px-1 text-sm font-semibold text-text-2 transition-colors hover:text-text max-lg:min-h-11"
         >
           {open ? t('private.showLess') : t('private.showMore')}
         </button>
@@ -393,7 +393,7 @@ function MoreFromStudio({
         </h2>
         <Link
           to={entityPath('studio', studio.id)}
-          className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-control text-sm text-text-2 hover:text-text max-lg:min-h-11"
+          className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-control text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11"
         >
           {t('private.allScenes')}
           <ArrowRightIcon aria-hidden className="size-4" />
@@ -433,7 +433,7 @@ function RelatedScene({
       to={scenePath(card.id)}
       {...roving}
       aria-label={label}
-      className="group grid grid-cols-[9rem_minmax(0,1fr)] items-start gap-3 rounded-card p-1.5 hover:bg-night-1/70 focus-visible:outline-none sm:grid-cols-[10.5rem_minmax(0,1fr)]"
+      className="group grid grid-cols-[9rem_minmax(0,1fr)] items-start gap-3 rounded-card p-1.5 transition-colors hover:bg-night-1/70 focus-visible:outline-none sm:grid-cols-[10.5rem_minmax(0,1fr)]"
     >
       <span
         className={cn(

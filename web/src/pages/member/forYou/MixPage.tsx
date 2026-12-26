@@ -113,7 +113,7 @@ function Mix({ mix, mixes }: { mix: MyMix; mixes: MyMixes }) {
         <Link
           to="/for-you"
           state={{ mix: mixPath(mix) }}
-          className="-ml-1 inline-flex h-11 items-center gap-1 self-start rounded-full pr-2 pl-1 text-base text-text-2 hover:text-text"
+          className="-ml-1 inline-flex h-11 items-center gap-1 self-start rounded-full pr-2 pl-1 text-base text-text-2 transition-colors hover:text-text"
         >
           <ChevronLeftIcon aria-hidden className="size-4" />
           {t('forYou.all')}

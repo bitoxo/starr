@@ -37,7 +37,7 @@ export function OpenInAnchor({ to, ...props }: { to: OpenTarget } & ComponentPro
 }
 
 const SMALL_LINK =
-  'relative inline-flex cursor-pointer items-center gap-1.5 rounded-control text-sm text-text-2 underline-offset-4 hover:text-text hover:underline'
+  'relative inline-flex cursor-pointer items-center gap-1.5 rounded-control text-sm text-text-2 underline-offset-4 transition-colors hover:text-text hover:underline'
 
 /** A 44 px target on touch layouts, for places with room above and below. */
 const TAP_AREA = 'max-lg:after:absolute max-lg:after:inset-x-0 max-lg:after:-inset-y-3'
