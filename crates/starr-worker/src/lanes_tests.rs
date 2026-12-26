@@ -128,9 +128,10 @@ impl Running {
         panic!("not reached: {:?}", self.runs().await);
     }
 
-    async fn stop(self) -> Vec<(JobKind, bool)> {
+    /// Borrows, so that the database file outlives the worker.
+    async fn stop(&mut self) -> Vec<(JobKind, bool)> {
         self.stop.cancel();
-        tokio::time::timeout(Duration::from_secs(5), self.task)
+        tokio::time::timeout(Duration::from_secs(5), &mut self.task)
             .await
             .unwrap()
             .unwrap();
@@ -143,7 +144,7 @@ const LONG: u64 = 60_000;
 #[tokio::test]
 async fn a_long_analysis_holds_up_no_other_job() {
     let analysis = [(JobKind::AudioAnalyse, LONG)];
-    let worker = start("beside", quick(), &analysis).await;
+    let mut worker = start("beside", quick(), &analysis).await;
     let running = RunState::Running;
     worker.until(JobKind::AudioAnalyse, running, 1).await;
     for _ in 0..3 {
@@ -157,7 +158,7 @@ async fn a_long_analysis_holds_up_no_other_job() {
 
 #[tokio::test]
 async fn a_long_job_holds_up_no_analysis_not_even_its_schedule() {
-    let worker = start("schedule", quick(), &[(JobKind::Noop, LONG)]).await;
+    let mut worker = start("schedule", quick(), &[(JobKind::Noop, LONG)]).await;
     worker.until(JobKind::Noop, RunState::Running, 1).await;
     worker.busy.0.scheduled.store(true, Ordering::SeqCst);
     let done = RunState::Succeeded;
@@ -173,7 +174,7 @@ async fn a_long_job_holds_up_no_analysis_not_even_its_schedule() {
 async fn each_lane_does_one_job_at_a_time() {
     let (noop, analysis) = (JobKind::Noop, JobKind::AudioAnalyse);
     let jobs = [noop, analysis, noop, analysis, noop, analysis].map(|kind| (kind, 300));
-    let worker = start("one", quick(), &jobs).await;
+    let mut worker = start("one", quick(), &jobs).await;
     worker.until(noop, RunState::Succeeded, 3).await;
     worker.until(analysis, RunState::Succeeded, 3).await;
     let entries = worker.stop().await;
@@ -190,12 +191,12 @@ async fn each_lane_does_one_job_at_a_time() {
 #[tokio::test]
 async fn a_shutdown_stops_both_lanes_and_gives_their_jobs_back() {
     let jobs = [(JobKind::Noop, LONG), (JobKind::AudioAnalyse, LONG)];
-    let worker = start("shutdown", quick(), &jobs).await;
+    let mut worker = start("shutdown", quick(), &jobs).await;
     for (kind, _) in jobs {
         worker.until(kind, RunState::Running, 1).await;
     }
-    let db = worker.db.clone();
     worker.stop().await;
+    let db = &worker.db;
     assert_eq!(db.worker_lease_holder().await.unwrap(), None);
     let kinds = JobKind::ALL.map(JobKind::name);
     for _ in jobs {
@@ -208,7 +209,7 @@ async fn a_shutdown_stops_both_lanes_and_gives_their_jobs_back() {
 #[tokio::test]
 async fn losing_the_worker_lease_stops_both_lanes() {
     let jobs = [(JobKind::Noop, LONG), (JobKind::AudioAnalyse, LONG)];
-    let worker = start("lease", quick(), &jobs).await;
+    let mut worker = start("lease", quick(), &jobs).await;
     for (kind, _) in jobs {
         worker.until(kind, RunState::Running, 1).await;
     }
@@ -233,7 +234,7 @@ async fn whoever_queues_a_job_wakes_the_main_lane() {
         poll_interval: Duration::from_hours(1),
         ..quick()
     };
-    let worker = start("wake", config, &[]).await;
+    let mut worker = start("wake", config, &[]).await;
     for done in 1..=4 {
         tokio::time::sleep(Duration::from_millis(50)).await;
         enqueue(&worker.db, JobKind::Noop, 1).await;
