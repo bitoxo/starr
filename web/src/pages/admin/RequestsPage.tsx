@@ -48,7 +48,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { inboxLink } from '@/lib/attention'
 import { formatDateTime, formatRelative } from '@/lib/format'
-import { albumTitles, useJourneyTitle } from '@/lib/journey'
+import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
 import { overQuotaOf } from '@/lib/quota'
 import { acquisitionState, focusStep, requestState, stateLabel, unitsState } from '@/lib/states'
 import { useUrlSort, useUrlState } from '@/lib/urlState'
@@ -827,7 +827,12 @@ function RequestDetailPanel({
         <Section title={t('requests.detail.journey')}>
           <div className="rounded-card border border-line p-4">
             <JourneyCard
-              title={journeyTitle(request.title, request.kind)}
+              title={journeyTitle(
+                request.title,
+                request.kind,
+                null,
+                onlyAlbum(request.items)?.title,
+              )}
               units={request.items}
               albums={albumTitles(request.items)}
               listen={request.kind === 'podcast'}

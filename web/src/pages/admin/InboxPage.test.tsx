@@ -515,6 +515,14 @@ describe('Inbox', () => {
     )
   })
 
+  it('heads the progress of a one-album request with the album', async () => {
+    const music = request(3, 7, 'Radiohead', [])
+    const items = music.items.map((i) => ({ ...i, album: { id: 'ok', title: 'OK Computer' } }))
+    serve([approval({ ...music, kind: 'artist', category: 'music', items })])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=approval%3A3' })
+    expect(await screen.findByText('OK Computer · Radiohead')).toBeTruthy()
+  })
+
   it('says so when ?open= names something already done', async () => {
     serve([approval(INCEPTION)])
     renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=approval%3A99' })

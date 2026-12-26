@@ -294,6 +294,40 @@ describe('Requests page', () => {
     )
   })
 
+  it('heads the status card of a one-album request with the album, the artist after it', async () => {
+    serve([
+      request(9, 'Radiohead', {
+        kind: 'artist',
+        category: 'music',
+        items: [{ album: { id: 'ok', title: 'OK Computer' }, state: 'pending_approval' }],
+      }),
+    ])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /OK Computer/ })
+    fireEvent.click(within(row('OK Computer')).getByRole('button', { name: /Waiting/ }))
+    const card = screen.getByRole('dialog', { name: 'Status of OK Computer · Radiohead' })
+    expect(within(card).getByText('OK Computer · Radiohead')).toBeTruthy()
+  })
+
+  it('heads the status card of a request of several albums with the artist', async () => {
+    serve([
+      request(9, 'Radiohead', {
+        kind: 'artist',
+        category: 'music',
+        items: [
+          { album: { id: 'ok', title: 'OK Computer' }, state: 'pending_approval' },
+          { album: { id: 'pool', title: 'A Moon Shaped Pool' }, state: 'pending_approval' },
+        ],
+      }),
+    ])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /Radiohead/ })
+    fireEvent.click(within(row('Radiohead')).getByRole('button', { name: /Waiting/ }))
+    const card = screen.getByRole('dialog', { name: 'Status of Radiohead · Artist' })
+    expect(within(card).getByRole('heading', { name: 'OK Computer' })).toBeTruthy()
+    expect(within(card).getByRole('heading', { name: 'A Moon Shaped Pool' })).toBeTruthy()
+  })
+
   it('links every album of a request of several to its own page', async () => {
     const album = (id: string, title: string) => ({ album: { id, title } })
     serve([

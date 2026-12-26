@@ -1,4 +1,5 @@
 import { LockIcon } from 'lucide-react'
+import { useState } from 'react'
 
 import { coverImage, itunesImage, tmdbImage } from '@/api/categories'
 import { privateImage } from '@/api/private'
@@ -8,8 +9,8 @@ import { cn } from '@/lib/utils'
 /**
  * A small cover for dense admin tables, through Starr's image proxy: 2:3 from TMDB, 1:1 from the
  * Cover Art Archive for music, 1:1 from Apple's CDN for podcasts, and 16:9 from the private catalog for a private title the session
- * has unlocked (never a TMDB URL with a private reference). A neutral private row has no file and
- * shows a lock instead.
+ * has unlocked (never a TMDB URL with a private reference). Without a file, or when it cannot be
+ * loaded, the title's first letter stands in; for a private title a lock.
  */
 export function PosterThumb({
   file,
@@ -30,15 +31,24 @@ export function PosterThumb({
   fill?: boolean
   className?: string
 }) {
+  // The proxy answers 404 for an album without a cover; remember it per file.
+  const [failed, setFailed] = useState<string | null>(null)
+  const missing = !file || failed === file
   const adult = category === 'adult'
   const podcast = category === 'podcasts'
   const isMusic = music || category === 'music' || podcast
   const width = fill ? 'w-full' : adult ? 'w-14' : 'w-9'
   const shape = cn(
-    adult ? (fill && !file ? 'h-full' : 'aspect-video') : isMusic ? 'aspect-square' : 'aspect-2/3',
+    adult
+      ? fill && missing
+        ? 'h-full'
+        : 'aspect-video'
+      : isMusic
+        ? 'aspect-square'
+        : 'aspect-2/3',
     width,
   )
-  if (!file) {
+  if (missing) {
     return (
       <span
         aria-hidden
@@ -65,6 +75,7 @@ export function PosterThumb({
       src={src}
       alt=""
       loading="lazy"
+      onError={() => setFailed(file)}
       className={cn(shape, 'shrink-0 rounded-[6px] bg-night-2 object-cover', className)}
     />
   )

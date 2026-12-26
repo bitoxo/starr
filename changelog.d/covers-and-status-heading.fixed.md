@@ -1,0 +1,2 @@
+- **Admin tables**: a cover that cannot be loaded shows the usual placeholder instead of a broken image. (#80)
+- **Requests**: the status card of an album is headed with the album, not the artist. (#80)
