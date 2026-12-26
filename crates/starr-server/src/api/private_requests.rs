@@ -39,7 +39,7 @@ use starr_db::requests::{
 use utoipa::{IntoParams, ToSchema};
 
 use super::catalog::adapter_error;
-use super::common::{OpenInLink, audit_session, open_in_links};
+use super::common::{OpenInLink, OwnUserIds, audit_session, open_in_links};
 use super::error::{ApiError, ErrorBody};
 use super::journey::{JourneyDto, item_journey};
 use super::notifications;
@@ -179,6 +179,7 @@ pub(crate) async fn scene_open_in(
     }
     Ok(open_in_links(
         state.db.category_library_links(Category::Adult).await?,
+        &OwnUserIds::default(),
     ))
 }
 
@@ -393,7 +394,7 @@ pub async fn create_private_requests(
     Ok((
         StatusCode::CREATED,
         Json(CreatedPrivateRequests {
-            requests: my_requests(&state, requests).await?,
+            requests: my_requests(&state, member_id, requests).await?,
             skipped,
         }),
     ))
@@ -432,5 +433,7 @@ pub async fn list_private_requests(
             ..RequestFilter::default()
         })
         .await?;
-    Ok(Json(my_requests(&state, requests).await?))
+    Ok(Json(
+        my_requests(&state, session.subject.id, requests).await?,
+    ))
 }

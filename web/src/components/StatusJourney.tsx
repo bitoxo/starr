@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { components } from '@/api/schema'
+import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
 import { StateChip } from '@/components/StateChip'
 import { formatDateTime, formatDayMonth, formatTime } from '@/lib/format'
 import {
@@ -301,20 +302,20 @@ export function JourneyCard({
 
 function OpenInLinks({ links }: { links: OpenInLink[] }) {
   const { t } = useTranslation()
+  const targets = useOpenTargets(links)
   if (links.length === 0) return null
   return (
-    <div className="flex flex-wrap gap-2">
-      {links.map((link) => (
-        <a
-          key={link.url}
-          href={link.url}
-          target="_blank"
-          rel="noreferrer"
+    <div className="flex flex-wrap items-center gap-2">
+      {targets.map((target) => (
+        <OpenInAnchor
+          key={target.url}
+          to={target}
           className="inline-flex items-center rounded-full bg-polaris px-3.5 py-1.5 text-sm font-semibold text-polaris-ink"
         >
-          {t('journey.openIn', { name: link.name })}
-        </a>
+          {t('journey.openIn', { name: target.name })}
+        </OpenInAnchor>
       ))}
+      <InBrowser targets={targets} className="ml-1" />
     </div>
   )
 }

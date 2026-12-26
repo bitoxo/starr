@@ -18,7 +18,7 @@ use starr_core::members::Category;
 use utoipa::ToSchema;
 
 use super::catalog::{MediaKindDto, file_name};
-use super::common::{CategoryDto, OpenInLink, open_in_links};
+use super::common::{CategoryDto, OpenInLink, OwnUserIds, open_in_links};
 use super::discover::{browsable, podcast_keys};
 use super::error::{ApiError, ErrorBody};
 use super::journey::{MemberRequests, UnitJourney};
@@ -98,7 +98,7 @@ pub async fn podcast_details(
         .await?
         .title(MediaKindDto::Podcast, &title.id);
     let requestable = source_target(&state, Category::Podcasts).await?.is_some();
-    let open_in = open_in_links(state.db.podcast_links(&keys).await?);
+    let open_in = open_in_links(state.db.podcast_links(&keys).await?, &OwnUserIds::default());
     let podcast = entry.podcast.unwrap_or_default();
     Ok(Json(PodcastDetails {
         id: title.id,

@@ -142,6 +142,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(me::dismiss_welcome))
         .routes(routes!(me::change_password))
         .routes(routes!(me::get_quotas))
+        .routes(routes!(me::get_apps))
         .routes(routes!(me::list_sessions, me::revoke_all_sessions))
         .routes(routes!(me::revoke_session))
         .routes(routes!(my_services::get_my_services))

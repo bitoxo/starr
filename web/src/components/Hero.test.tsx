@@ -241,6 +241,38 @@ describe('Hero "Bühne" (A4, A5)', () => {
     )
   })
 
+  it('stays on its slide while the menu of apps is open', async () => {
+    serve()
+    const get = api.GET.getMockImplementation() as (path: string, init?: unknown) => Promise<object>
+    api.GET.mockImplementation(async (path: string, init?: unknown) => {
+      const res = (await get(path, init)) as { data?: { openIn?: { apps?: object[] }[] } }
+      for (const link of res.data?.openIn ?? []) {
+        link.apps = [{ app: 'infuse', url: 'infuse://movie/3' }]
+      }
+      return res
+    })
+    const { container } = renderWithProviders(<Hero onOpen={vi.fn()} />)
+    await screen.findByRole('region', { name: 'Top 10 this week' })
+    fireEvent.click(screen.getAllByRole('tab')[2] as HTMLElement)
+    const more = await within(current()).findByRole('button', { name: 'Use another app' })
+    expect(progress(container)?.style.animationPlayState).toBe('running')
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false })
+    const menu = await screen.findByRole('menu')
+    expect(progress(container)?.style.animationPlayState).toBe('paused')
+    // Arrow keys in the menu are not the carousel's.
+    fireEvent.keyDown(within(menu).getByRole('menuitemradio', { name: /Infuse/ }), {
+      key: 'ArrowRight',
+    })
+    expect(current().getAttribute('data-slide')).toBe('2')
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: /Infuse/ }))
+    expect(progress(container)?.style.animationPlayState).toBe('running')
+    const app = within(current()).getByRole('link', { name: 'Open in Infuse' })
+    expect(app.getAttribute('href')).toBe('infuse://movie/3')
+    // The state still names the server it is on.
+    expect(within(current()).getByText('in Wohnzimmer')).toBeTruthy()
+    localStorage.removeItem('starr.app.watch')
+  })
+
   it('shows a download as a ring with its share, and when a request was made', async () => {
     // Only the clock: a date of this year shows without its year.
     vi.useFakeTimers({ now: new Date('2026-11-07T10:00:00Z'), toFake: ['Date'] })

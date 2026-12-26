@@ -268,6 +268,10 @@ async fn a_scene_goes_from_request_to_whisparr_to_available() {
         .as_member(&s.p.ada, get(&format!("/api/v1/private/scenes/{SCENE_A}")))
         .await;
     assert_eq!(page.body["openIn"][0]["service"], "emby", "{}", page.raw);
+    // No app opens a library, and the private category offers none.
+    assert_eq!(page.body["openIn"][0]["apps"], Value::Null);
+    let apps = s.as_member(&s.p.ada, get("/api/v1/me/apps")).await;
+    assert_eq!(apps.body, json!({ "apps": [] }), "{}", apps.raw);
     // The adult library is still no evidence: the scene stays available
     // from Whisparr's file.
     s.run("acquisitions.sync").await;

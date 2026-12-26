@@ -45,7 +45,7 @@ use super::artist_pictures::ArtistPictures;
 use super::catalog::{
     ReleaseTypeDto, SecondaryTypeDto, adapter_error, file_name, open_catalog, open_error,
 };
-use super::common::{CategoryDto, OpenInLink, audit_session, open_in_links};
+use super::common::{CategoryDto, OpenInLink, OwnUserIds, audit_session, open_in_links};
 use super::discover::{BrowsableCatalog, browsable, release_entry};
 use super::error::{ApiError, ErrorBody};
 use super::follows::{artist_cutoff, enqueue_check, follow_known_artist, keep_recent_albums};
@@ -822,12 +822,11 @@ pub async fn album_details(
         Availability::Available | Availability::PartiallyAvailable
     );
     let open_in = match release_group {
-        Some(rg) if listenable => state
-            .db
-            .album_links(&[rg])
-            .await?
-            .remove(&rg)
-            .map_or_default(open_in_links),
+        Some(rg) if listenable => {
+            let links = state.db.album_links(&[rg]).await?.remove(&rg);
+            let users = OwnUserIds::load(&state, member_id).await?;
+            open_in_links(links.unwrap_or_default(), &users)
+        }
         _ => Vec::new(),
     };
     let entry = details.entry;

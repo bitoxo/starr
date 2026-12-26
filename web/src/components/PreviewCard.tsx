@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 
 import { isSquare, squareImage, tmdbImage } from '@/api/categories'
 import { cachedMusicDetails, type TitleCard, useOpenIn } from '@/api/discover'
+import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
 import { Cover } from '@/components/Poster'
 import { QuickRequest } from '@/components/QuickRequest'
 import { ProgressBar } from '@/components/RequestStatus'
@@ -523,17 +524,18 @@ function PreviewActions({
   const state = cardState(card)
   const ready = state?.key === 'available' || state?.key === 'partlyAvailable'
   const openIn = useOpenIn(card, ready)
+  const [target] = useOpenTargets(openIn.links)
   return (
     <>
-      {ready && state && <StateLine state={state} service={openIn.link?.name} />}
+      {ready && state && <StateLine state={state} service={target?.server} />}
       <div className="mt-3 flex items-center gap-2">
         {ready ? (
-          openIn.link ? (
+          target ? (
             <Button asChild variant="primary" size="sm">
-              <a href={openIn.link.url} target="_blank" rel="noreferrer" tabIndex={-1}>
+              <OpenInAnchor to={target} tabIndex={-1}>
                 <PlayIcon aria-hidden className="fill-current" />
-                {t('title.openIn', { service: openIn.link.name })}
-              </a>
+                {t('title.openIn', { service: target.name })}
+              </OpenInAnchor>
             </Button>
           ) : (
             openIn.pending && <Skeleton className="h-8 w-36 rounded-full" />
@@ -551,6 +553,11 @@ function PreviewActions({
           <ChevronDownIcon aria-hidden className="size-4" />
         </button>
       </div>
+      {target?.app && (
+        <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1">
+          <InBrowser targets={[target]} tabIndex={-1} />
+        </div>
+      )}
       {state?.key === 'downloading' && state.percent != null && (
         <ProgressBar value={state.percent} className="mt-2.5 w-full [&>span:first-child]:flex-1" />
       )}

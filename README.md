@@ -59,7 +59,7 @@
 
 - Request movies and series (TMDB, to Radarr and Sonarr) and albums (MusicBrainz, to Lidarr or, [without Lidarr](#wishlist), on a wishlist).
 - Follow a series or an artist; new seasons and releases get requested in their name.
-- Watch each request go from approval to "ready to watch", then open it in Jellyfin, Emby or Navidrome.
+- Watch each request go from approval to "ready to watch", then open it in Jellyfin, Emby or Navidrome, or in [your own app](#own-apps).
 
 **For you**
 
@@ -224,6 +224,27 @@ Then use `image: starr:0.16.0`. Expect a few minutes and several GB of build cac
 | Email, Discord, webhooks | notifications | |
 
 Newer versions are accepted too, including releases Starr has not been tested with yet. Below the minimum Starr keeps reading but stops writing to that service, and says so under Services. Several Jellyfin and Emby instances work side by side.
+
+</details>
+
+<details>
+<summary><a id="own-apps"></a><b>Open titles in your own app</b></summary>
+
+"Open in" leads to the web page of your media server. If you watch or listen in an app, choose it under Profile → Preferences, or with "Use another app" beside "Open in". The choice belongs to the device you make it on, with one app for movies and series and one for music. "In the browser" stays beside the button.
+
+| App | Runs on | Opens | Needs | Tried on a device |
+|---|---|---|---|---|
+| Infuse | iPhone, iPad, Mac | movies and series from Jellyfin or Emby | the title's TMDB ID; the server added to Infuse's library, not in direct mode | yes |
+| Emby | iPhone, iPad | movies and series from Emby | | yes, on an iPhone |
+| Emby | Android | movies and series from Emby | | not yet |
+| Moonfin, Fladder | phone and computer | movies and series from Jellyfin | | not yet |
+| Swiftfin | iPhone, iPad | movies and series from Jellyfin | your Jellyfin account linked to Starr, or created by it | not yet |
+| Finamp | phone and computer | albums from Jellyfin | | not yet |
+| Tempus | Android | albums from Navidrome | | not yet |
+
+Starr offers only apps that work with your servers, and the server needs a public URL under Media → Services, as for every "Open in" link. Where an app can't open a title, the button leads to the web page. The app must be signed in to the same server. Starr can't tell whether an app is installed: on an iPhone or a computer the link then shows an error or does nothing, while browsers on Android should open the web page instead. No link starts playback or contains a password or token. The link for Swiftfin contains your user ID on the Jellyfin server; only you get it.
+
+The official Jellyfin and Audiobookshelf apps, Symfonium and Arpeggi had no link to a title that we could find (December 2026).
 
 </details>
 

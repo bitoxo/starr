@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   isShortcutTarget,
   readSidebarMode,
+  setAppChoice,
   setShortcutsEnabled,
+  useAppChoice,
   useShortcutsEnabled,
   writeSidebarMode,
 } from './prefs'
@@ -88,5 +90,25 @@ describe('single-key shortcuts (WCAG 2.1.4)', () => {
     modal.remove()
     expect(isShortcutTarget(key(button))).toBe(true)
     expect(isShortcutTarget(key(document.body))).toBe(true)
+  })
+})
+
+describe('the app titles open in (per device)', () => {
+  it('is the browser until chosen, apart for watching and listening', () => {
+    const { result } = renderHook(() => useAppChoice())
+    expect(result.current).toEqual({ watch: null, listen: null })
+    act(() => setAppChoice('watch', 'infuse'))
+    expect(result.current).toEqual({ watch: 'infuse', listen: null })
+    act(() => setAppChoice('listen', 'finamp'))
+    act(() => setAppChoice('watch', null))
+    expect(result.current).toEqual({ watch: null, listen: 'finamp' })
+    expect(localStorage.getItem('starr.app.watch')).toBeNull()
+  })
+
+  it('falls back to the browser for an app that is not offered any more', () => {
+    localStorage.setItem('starr.app.watch', 'dropped')
+    localStorage.setItem('starr.app.listen', 'infuse')
+    const { result } = renderHook(() => useAppChoice())
+    expect(result.current).toEqual({ watch: null, listen: null })
   })
 })

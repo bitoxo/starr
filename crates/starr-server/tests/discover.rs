@@ -361,14 +361,14 @@ async fn movie_details_have_trailer_rating_and_open_in_links() {
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     let res = s.as_member(&s.mia, get(&path)).await;
+    let link = &res.body["openIn"][0];
+    assert_eq!(link["service"], "jellyfin");
+    assert_eq!(link["name"], "Kino");
     assert_eq!(
-        res.body["openIn"],
-        json!([{
-            "service": "jellyfin",
-            "name": "Kino",
-            "url": "https://watch.example.com/web/#/details?id=abc&serverId=srv1",
-        }])
+        link["url"],
+        "https://watch.example.com/web/#/details?id=abc&serverId=srv1"
     );
+    assert_eq!(res.body["openIn"][1], Value::Null);
     // The internal address never reaches members.
     assert!(!res.raw.contains("jellyfin.internal"), "{}", res.raw);
 

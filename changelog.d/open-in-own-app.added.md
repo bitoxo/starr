@@ -1,0 +1,1 @@
+- **Open in your own app**: choose Infuse, Emby, Finamp or another app per device, and "Open in" leads there. [Apps and what they need](https://github.com/bitoxo/starr#own-apps). (#5)

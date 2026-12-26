@@ -355,12 +355,14 @@ export function cachedMusicDetails(
   }
 }
 
+const NO_LINKS: components['schemas']['OpenInLink'][] = []
+
 /** Details are only asked for their "Open in" link here; covers are passed by often. */
 const OPEN_IN_STALE = 10 * 60_000
 
 /**
- * Where an available title opens: the first media server link of its details (movies and
- * series) or album. Asked only while `enabled` (the title is available), so browsing a lane
+ * Where an available title opens: the media server links of its details (movies and series),
+ * album or podcast. Asked only while `enabled` (the title is available), so browsing a lane
  * does not load the details of every cover.
  */
 export function useOpenIn(card: Pick<TitleCard, 'kind' | 'id'>, enabled: boolean) {
@@ -376,7 +378,7 @@ export function useOpenIn(card: Pick<TitleCard, 'kind' | 'id'>, enabled: boolean
   })
   const query = video ? title : card.kind === 'podcast' ? podcast : album
   return {
-    link: enabled ? query.data?.openIn[0] : undefined,
+    links: (enabled && query.data?.openIn) || NO_LINKS,
     pending:
       enabled && (video || card.kind === 'album' || card.kind === 'podcast') && query.isPending,
   }
