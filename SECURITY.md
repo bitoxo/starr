@@ -54,7 +54,7 @@ Moving a service to another server (a different scheme, host or port) needs its 
 
 ## Browser and proxy hardening
 
-Every response carries a strict `Content-Security-Policy` (scripts, styles, fonts, images and requests from Starr's own origin only, no framing via `frame-ancestors 'none'`; only while [trailers](README.md#trailers) play in Starr, a page may hold a frame of `www.youtube-nocookie.com`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin` and a restrictive `Permissions-Policy`. HSTS is left to your TLS proxy.
+Every response carries a strict `Content-Security-Policy` (scripts, styles, fonts, images and requests from Starr's own origin only, no framing via `frame-ancestors 'none'`; only while [trailers](README.md#trailers) play in Starr (from 0.17.0), a page may hold a frame of `www.youtube-nocookie.com`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin` and a restrictive `Permissions-Policy`. HSTS is left to your TLS proxy.
 
 With `STARR_BEHIND_PROXY=true` Starr reads `X-Forwarded-For` and `X-Forwarded-Proto` only from a loopback or private peer address (a proxy on the host or in a Docker network); from any other peer they are ignored. Publish port 7979 only to the proxy, as the [README](README.md#reverse-proxy) shows.
 
@@ -79,15 +79,22 @@ Starr sends no telemetry, has no update check and no analytics. Outbound connect
 | Host | When |
 |---|---|
 | The services you connect (Radarr, Sonarr, Lidarr, Whisparr, Jellyfin, Emby, Navidrome, Audiobookshelf) | At the URLs you enter |
-| `api.themoviedb.org` | Movies and series: discover, search, details (with a TMDB token you provide) |
+| `api.themoviedb.org` | Movies and series: discover, search, details, and once a day each series a member follows (with a TMDB token you provide) |
 | `image.tmdb.org` | Posters, backdrops and logos for Starr's image proxy |
-| `musicbrainz.org`, or your own mirror instead | Music catalog, about one request per second at most, as MusicBrainz asks (more to your own mirror, see [the mirror guide](docs/musicbrainz-mirror.md)). When a member has Starr find out which artists they play often, it searches for the names of those artists, without saying who asked |
-| `coverartarchive.org`, `archive.org` and its storage hosts | Album covers |
-| `api.listenbrainz.org` | Music charts and genre ranking on Discover, the order of album search results, play counts on artist pages and the order of similar artists; it gets MusicBrainz IDs only |
+| `musicbrainz.org`, or your own mirror instead | Music catalog, about one request per second at most, as MusicBrainz asks (more to your own mirror, see [the mirror guide](docs/musicbrainz-mirror.md)). When a member has Starr find out which artists they play often, it searches for the names of those artists, without saying who asked. In the background Starr refreshes Discover's genre lanes, checks each followed artist and label once a day and looks for albums members noted as missing (from 0.17.0); with the wishlist it also reads how many tracks an album has (from 0.17.0) |
+| `coverartarchive.org`, `archive.org` and its storage hosts | Album covers, when someone sees them; those of Discover's music lanes also ahead of time |
+| `api.listenbrainz.org` | Music charts and genre ranking on Discover, the order of album search results, play counts on artist pages and the order of similar artists; it gets MusicBrainz IDs only. The charts and genre ranking are also refreshed in the background |
 | `labs.api.listenbrainz.org` | Similar artists, when someone opens an artist page; it gets the artist's MusicBrainz ID only, and Starr keeps the answer for 30 days |
-| Your stash-box (`stashdb.org` and its subdomains by default) | Only if you switch on the private category, with your own key |
+| `api.deezer.com` | Only if you add Deezer: artist, album and song search, album and artist pages, artist pictures and the album charts on Discover, and in the background the albums members noted from Deezer (from 0.17.0). It gets search text and Deezer IDs; Deezer picks the charts by the country of your server's IP address |
+| `cdn-images.dzcdn.net` | Only if you add Deezer: its covers and artist pictures, for Starr's image proxy |
+| `itunes.apple.com` | Only if you add Apple's podcast directory: podcast search and details, and the feed address when Starr sends an approved podcast to Audiobookshelf |
+| `rss.marketingtools.apple.com` | Only if you add Apple's podcast directory: the podcast charts on Discover |
+| `is1-ssl.mzstatic.com` to `is9-ssl.mzstatic.com` | Only if you add Apple's podcast directory: podcast covers, for Starr's image proxy |
+| Your stash-box (`stashdb.org` and its subdomains by default) | Only if you connect it for the private category, with your own key: its pages and images, and once a day what members follow there |
 | Your SMTP server, webhook URLs, Discord | Only if you configure notifications |
+
+Starr also checks every service and catalog you connected when you add or change it, and every 15 minutes (from 0.17.0).
 
 Every HTTP request to a catalog or service carries the User-Agent `Starr/<version> ( https://github.com/bitoxo/starr )`, as MusicBrainz requires. Nothing about you or your members is in it.
 
-Your members' browsers only talk to Starr, with one exception you have to turn on: [trailers in the detail view](README.md#trailers) load YouTube's player from `www.youtube-nocookie.com` once a member starts one, and their browser then contacts YouTube and Google. Posters, covers and logos go through Starr's image proxy, and fonts are bundled. External links (trailers on YouTube, the JustWatch credit, attribution links, "Open in" your servers) open only when someone clicks them.
+Your members' browsers only talk to Starr, with one exception you have to turn on (from 0.17.0): [trailers in the detail view](README.md#trailers) load YouTube's player from `www.youtube-nocookie.com` once a member starts one, and their browser then contacts YouTube and Google. Posters, covers and logos go through Starr's image proxy, and fonts are bundled. External links (trailers on YouTube, the JustWatch credit, attribution links, "Open in" your servers) open only when someone clicks them.

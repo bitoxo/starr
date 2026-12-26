@@ -563,7 +563,7 @@
       "not_found": "Bisher wurde nichts gefunden."
     },
     "adminExplain": {
-      "awaiting_approval": "Wartet unter „Wartet auf dich“.",
+      "awaiting_approval": "Wartet im Eingang.",
       "approved": "Freigegeben, wird gleich bei {{source}} eingereicht.",
       "approved_wishlist": "Freigegeben, kommt gleich auf die Wunschliste.",
       "approved_automatically": "Automatisch freigegeben, wird gleich bei {{source}} eingereicht.",
