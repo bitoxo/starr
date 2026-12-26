@@ -177,7 +177,11 @@ async fn email_is_opt_in_for_member_kinds_only() {
         .as_member(&s.mia, get("/api/v1/me/notification-preferences"))
         .await;
     assert_eq!(prefs.status, StatusCode::OK, "{}", prefs.raw);
-    assert_eq!(prefs.body["email"], json!([]));
+    assert_eq!(
+        prefs.body["email"],
+        json!(["announcement"]),
+        "the one kind that is on"
+    );
     assert_eq!(prefs.body["emailAvailable"], false);
     assert_eq!(prefs.body["emailAddress"], "mia@example.org");
 
@@ -205,13 +209,13 @@ async fn email_is_opt_in_for_member_kinds_only() {
     assert_eq!(saved.status, StatusCode::OK, "{}", saved.raw);
     assert_eq!(
         saved.body["email"],
-        json!(["request_available", "request_rejected"])
+        json!(["announcement", "request_available", "request_rejected"])
     );
     // Noah's choices are his own.
     let noah = s
         .as_member(&s.noah, get("/api/v1/me/notification-preferences"))
         .await;
-    assert_eq!(noah.body["email"], json!([]));
+    assert_eq!(noah.body["email"], json!(["announcement"]));
 }
 
 #[tokio::test]

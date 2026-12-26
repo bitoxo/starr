@@ -26,6 +26,7 @@ use starr_db::notifications::{
 use starr_db::services::StoredCredential;
 use utoipa::{IntoParams, ToSchema};
 
+use super::announcements::AnnouncementTextDto;
 use super::common::{CategoryDto, OverQuotaDto};
 use super::error::{ApiError, ErrorBody};
 use super::privacy;
@@ -74,7 +75,8 @@ dto_enum!(
     /// the admin stream.
     NotificationKindDto as NotificationKind from NotificationKind {
         RequestApproved, RequestRejected, RequestRevoked, RequestPartiallyAvailable, RequestAvailable,
-        RequestFailed, FollowRequested, FollowCapped, AccountActivate, SpotifyReminder, ApprovalPending,
+        RequestFailed, FollowRequested, FollowCapped, AccountActivate, SpotifyReminder,
+        Announcement, ApprovalPending,
         AcquisitionFailed, ImportBlocked, AccountPrivileged, AccountLocked,
         ServiceFailing, ServiceRecovered,
     }
@@ -134,6 +136,8 @@ pub struct NotificationDto {
     /// Admin stream, `acquisition_failed`: it is an album on the wishlist
     /// (by now), not a download.
     wishlist: bool,
+    /// `announcement`: what an admin wrote (its title is `title` as well).
+    announcement: Option<AnnouncementTextDto>,
 }
 
 /// How a page shows notifications of the private category.
@@ -172,6 +176,7 @@ impl NotificationDto {
             label: n.payload.label,
             request_state: None,
             wishlist: false,
+            announcement: None,
         }
     }
 }
@@ -295,6 +300,11 @@ async fn page(
         Stream::Member(_) => Vec::new(),
     };
     let listed = state.db.on_wishlist(&failed).await?;
+    let announced: Vec<i64> = items
+        .iter()
+        .filter_map(|n| n.payload.announcement_id)
+        .collect();
+    let mut texts = state.db.announcement_texts(&announced).await?;
     Ok(NotificationPage {
         unread: state
             .db
@@ -303,17 +313,26 @@ async fn page(
         items: items
             .into_iter()
             .map(|n| {
+                let announcement: Option<AnnouncementTextDto> = n
+                    .payload
+                    .announcement_id
+                    .and_then(|id| texts.remove(&id))
+                    .map(Into::into);
                 let request_state = (n.kind == NotificationKind::ApprovalPending)
                     .then(|| n.payload.request_id.and_then(|id| states.get(&id)))
                     .flatten()
                     .map(|s| RequestStateDto::from(*s));
+                let wishlist = n
+                    .payload
+                    .acquisition_id
+                    .is_some_and(|id| listed.contains(&id));
+                let dto = NotificationDto::new(n, shown);
                 NotificationDto {
+                    title: announcement.as_ref().map_or(dto.title, |a| a.title.clone()),
                     request_state,
-                    wishlist: n
-                        .payload
-                        .acquisition_id
-                        .is_some_and(|id| listed.contains(&id)),
-                    ..NotificationDto::new(n, shown)
+                    wishlist,
+                    announcement,
+                    ..dto
                 }
             })
             .collect(),
@@ -424,7 +443,12 @@ pub struct NotificationPreferences {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateNotificationPreferences {
     /// Member kinds to send by email (opt-in); admin kinds are refused.
+    /// `announcement` changes nothing here, see `announcements`.
     email: Vec<NotificationKindDto>,
+    /// Whether announcements come by email, on unless switched off here.
+    /// Absent: as before, so a client that does not know them never
+    /// switches them off.
+    announcements: Option<bool>,
 }
 
 /// What applies to a member: the member kinds to offer and the
@@ -529,15 +553,17 @@ pub async fn put_notification_preferences(
     if kinds.iter().any(|k| !applicable.kinds.contains(k)) {
         return Err(ApiError::Validation("validation.notification_kind"));
     }
-    // Choices the member cannot see now are kept, not dropped.
-    kinds.extend(
-        state
-            .db
-            .email_preferences(session.subject.id)
-            .await?
-            .into_iter()
-            .filter(|k| !applicable.kinds.contains(k)),
-    );
+    kinds.retain(|k| *k != NotificationKind::Announcement);
+    if body.announcements == Some(true) {
+        kinds.push(NotificationKind::Announcement);
+    }
+    // Choices the member cannot see now, or did not make, are kept.
+    let kept = |k: &NotificationKind| {
+        !applicable.kinds.contains(k)
+            || (*k == NotificationKind::Announcement && body.announcements.is_none())
+    };
+    let before = state.db.email_preferences(session.subject.id).await?;
+    kinds.extend(before.into_iter().filter(kept));
     state
         .db
         .set_email_preferences(session.subject.id, &kinds)

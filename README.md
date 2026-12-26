@@ -221,9 +221,20 @@ Then use `image: starr:0.16.0`. Expect a few minutes and several GB of build cac
 | Audiobookshelf | podcast requests, podcast and audiobook libraries, accounts | 2.26 |
 | TMDB, MusicBrainz, StashDB, Apple Podcasts directory | catalogs | |
 | Deezer (public API, no account) | optional second music catalog on top of MusicBrainz, which music always needs (you set which catalog comes first; Deezer can also be the only catalog while MusicBrainz stays connected under Services): artists, albums and covers shown live, never stored; a "Charts" lane on Discover; a result MusicBrainz knows (by its Deezer link or barcode) opens as the MusicBrainz page and can be requested; private, non-commercial use under [Deezer's terms](https://developers.deezer.com/termsofuse) | |
-| Email, Discord, webhooks | notifications | |
+| Email, Discord, webhooks | notifications; admins' [announcements](#announcements) by email | |
 
 Newer versions are accepted too, including releases Starr has not been tested with yet. Below the minimum Starr keeps reading but stops writing to that service, and says so under Services. Several Jellyfin and Emby instances work side by side.
+
+</details>
+
+<details>
+<summary><a id="announcements"></a><b>Announcements to members</b></summary>
+
+Under People → Announcements an admin tells everybody, the members of some categories or picked members something: planned downtime, a new category, a house rule. It comes to their bell and stands on top of their pages until they close it or it ends (after 7 days unless you change that). It is plain text with one optional link, sent in the language you write it in, and kept for 180 days.
+
+- **Email** is a choice per announcement and needs an email server under System → Notifications. Unlike every other kind, members get these emails unless they switch them off in their profile under Notifications; each email says so.
+- **Taking back** removes an announcement from every page and bell and stops emails that still wait. Emails already sent stay sent, and an announcement cannot be changed: take it back and send it again as new.
+- The private category cannot be chosen: an announcement to it would tell who uses it. Emails leave Starr, so write nothing private in them.
 
 </details>
 

@@ -1,0 +1,1 @@
+- **Announcements**: admins tell everybody, a category or picked members something, in the bell, on top of their pages and by email if they like, and can take it back. (#10)

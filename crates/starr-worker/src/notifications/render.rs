@@ -39,6 +39,15 @@ pub struct Rendered {
     pub link: Option<Url>,
     /// The language of the words, which an email's own words follow.
     pub language: Language,
+    /// An announcement: written by an admin, not by Starr.
+    pub announced: Option<Announced>,
+}
+
+/// What only an announcement has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Announced {
+    /// The link the admin gave with it.
+    pub link: Option<String>,
 }
 
 /// An email: subject, plain text and a simple HTML alternative.
@@ -61,12 +70,17 @@ fn truncate(text: &str, max: usize) -> String {
 
 /// Control characters (newlines in a title) would break subject lines and
 /// layouts; they become spaces.
-fn clean(text: &str) -> String {
+fn flat(text: &str) -> String {
     let flat: String = text
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
-    truncate(flat.trim(), MAX_FIELD_CHARS)
+    flat.trim().to_owned()
+}
+
+/// [`flat`], and not too long.
+fn clean(text: &str) -> String {
+    truncate(&flat(text), MAX_FIELD_CHARS)
 }
 
 /// The title as channels outside Starr may show it.
@@ -102,6 +116,8 @@ fn link(public_url: Option<&Url>, kind: NotificationKind) -> Option<Url> {
         }
         NotificationKind::AccountActivate => "services",
         NotificationKind::SpotifyReminder => "for-you/listening",
+        // It is listed there, beside the switch for these emails.
+        NotificationKind::Announcement => "profile/notifications",
         _ => "requests",
     };
     public_url.and_then(|base| {
@@ -198,7 +214,39 @@ pub fn render(
         body,
         link: link(public_url, kind),
         language,
+        announced: None,
     }
+}
+
+/// An announcement in the admin's own words; only what is around them
+/// speaks `language`.
+#[must_use]
+pub fn announcement(
+    title: &str,
+    text: &str,
+    link_with_it: Option<&str>,
+    public_url: Option<&Url>,
+    language: Language,
+) -> Rendered {
+    // Checked when it was sent; a subject line takes no chances.
+    let body: Vec<String> = text.lines().map(flat).collect();
+    Rendered {
+        headline: clean(title),
+        body: body.join("\n"),
+        link: link(public_url, NotificationKind::Announcement),
+        language,
+        announced: Some(Announced {
+            link: link_with_it.map(str::to_owned),
+        }),
+    }
+}
+
+/// For an announcement without its text; emails carry it, see [`announcement`].
+fn news(title: &str) -> (String, String) {
+    (
+        "News from your admins".to_owned(),
+        format!("Read in Starr: {title}"),
+    )
 }
 
 /// Headline and body in English.
@@ -260,6 +308,7 @@ fn english(kind: NotificationKind, payload: &Payload) -> (String, String) {
                 "You asked {title} for your listening history. If the file has come, upload it in Starr. If not, give it a little longer: it can take up to 30 days."
             ),
         ),
+        NotificationKind::Announcement => news(&title),
         NotificationKind::RequestFailed => (
             "Request stuck".to_owned(),
             format!("Something went wrong with {title}. An admin has been told."),
@@ -357,6 +406,7 @@ pub fn test_message(public_url: Option<&Url>, language: Language) -> Rendered {
         body: body.to_owned(),
         link: public_url.cloned(),
         language,
+        announced: None,
     }
 }
 
@@ -368,14 +418,21 @@ struct EmailWords {
     html_footer: &'static str,
 }
 
-fn email_words(language: Language) -> EmailWords {
-    match language {
-        Language::English => EmailWords {
+fn email_words(language: Language, announced: bool) -> EmailWords {
+    match (language, announced) {
+        // The one kind that comes unasked: the footer says how to stop it.
+        (Language::English, true) => EmailWords {
+            open: "Open Starr",
+            text_footer: "Starr. An admin sent you this announcement. You can switch announcements by email off in your profile, under Notifications.",
+            html_footer: "An admin sent you this announcement. You can switch announcements by email off in your Starr profile, under Notifications.",
+        },
+        (Language::English, false) => EmailWords {
             open: "Open Starr",
             text_footer: "Starr. You can change which emails you get in your profile.",
             html_footer: "You can change which emails you get in your Starr profile.",
         },
-        Language::German => german::EMAIL_WORDS,
+        (Language::German, true) => german::ANNOUNCEMENT_WORDS,
+        (Language::German, false) => german::EMAIL_WORDS,
     }
 }
 
@@ -400,9 +457,13 @@ fn html_escape(text: &str) -> String {
 /// The link and footer speak the language of `rendered`.
 #[must_use]
 pub fn email(rendered: &Rendered) -> Email {
-    let words = email_words(rendered.language);
+    let words = email_words(rendered.language, rendered.announced.is_some());
+    let given = rendered.announced.as_ref().and_then(|a| a.link.as_deref());
     let subject = format!("Starr · {}", rendered.headline);
     let mut text = format!("{}\n\n{}\n", rendered.headline, rendered.body);
+    if let Some(given) = given {
+        let _ = writeln!(text, "\n{given}");
+    }
     if let Some(link) = &rendered.link {
         let _ = writeln!(text, "\n{}: {link}", words.open);
     }
@@ -414,14 +475,21 @@ pub fn email(rendered: &Rendered) -> Email {
             html_escape(words.open),
         )
     });
+    // The address itself, so everybody sees where it leads.
+    let given = given.map_or_else(String::new, |given| {
+        format!(
+            "<p style=\"margin:16px 0 0;overflow-wrap:anywhere\"><a href=\"{0}\" style=\"color:#E9EDF2\">{0}</a></p>",
+            html_escape(given),
+        )
+    });
     let html = format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>{subject}</title></head>\
 <body style=\"margin:0;padding:0;background:#0B0F15\">\
 <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#0B0F15\"><tr><td align=\"center\" style=\"padding:32px 16px\">\
 <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:520px;background:#121821;border:1px solid #263042;border-radius:16px\"><tr><td style=\"padding:28px 28px 32px;font-family:'Instrument Sans',Helvetica,Arial,sans-serif;color:#E9EDF2;font-size:15px;line-height:1.55\">\
 <p style=\"margin:0 0 20px;font-weight:800;font-size:18px;letter-spacing:-0.03em;color:#E9EDF2\">starr</p>\
-<h1 style=\"margin:0 0 12px;font-size:21px;line-height:1.3;font-weight:700;color:#E9EDF2\">{headline}</h1>\
-<p style=\"margin:0;color:#9AA6B8\">{body}</p>{button}\
+<h1 style=\"margin:0 0 12px;font-size:21px;line-height:1.3;font-weight:700;color:#E9EDF2;overflow-wrap:anywhere\">{headline}</h1>\
+<p style=\"margin:0;color:#9AA6B8;overflow-wrap:anywhere\">{body}</p>{given}{button}\
 </td></tr></table>\
 <p style=\"margin:20px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#7E8BA1\">{footer}</p>\
 </td></tr></table></body></html>",
@@ -750,6 +818,7 @@ mod tests {
                 error: Some("transient".into()),
                 since: Some("2026-12-25T14:05:00.000Z".into()),
             }],
+            announcement_id: None,
         };
         let markers = [
             "Service Q",
@@ -796,7 +865,8 @@ mod tests {
                     "/base/admin/requests",
                     "/base/services",
                     "/base/admin/media/services",
-                    "/base/for-you/listening"
+                    "/base/for-you/listening",
+                    "/base/profile/notifications"
                 ]
                 .contains(&link.path()),
                 "{kind:?}: {link}"
@@ -880,10 +950,52 @@ mod tests {
             body: long,
             link: None,
             language: Language::English,
+            announced: None,
         });
         let title = d["embeds"][0]["title"].as_str().unwrap();
         assert_eq!(title.chars().count(), DISCORD_TITLE_CHARS);
         assert!(title.ends_with('…'));
+    }
+
+    /// Whatever an admin writes stays text: escaped in HTML, one line in
+    /// the subject, and the link shows its own address.
+    #[test]
+    fn an_announcement_is_plain_text_in_the_readers_frame() {
+        let long = "x".repeat(400);
+        let rendered = |language| {
+            announcement(
+                "<b>Down</b>\r\nBcc: evil@example.org",
+                &format!("On <i>Sunday</i> & Monday.\n\n{long}"),
+                Some("https://example.org/?a=1&b=\"2\""),
+                Some(&public()),
+                language,
+            )
+        };
+        let mail = email(&rendered(Language::English));
+        assert_eq!(mail.subject, "Starr · <b>Down</b>  Bcc: evil@example.org");
+        assert!(!mail.html.contains("<b>") && !mail.html.contains("<i>"));
+        assert!(
+            mail.html
+                .contains("On &lt;i&gt;Sunday&lt;/i&gt; &amp; Monday.<br><br>xxx")
+        );
+        assert!(mail.html.contains(&long), "a long line is not cut");
+        let href = "https://example.org/?a=1&amp;b=&quot;2&quot;";
+        assert!(mail.html.contains(&format!("href=\"{href}\"")));
+        assert!(mail.html.contains(&format!(">{href}</a>")));
+        assert!(mail.text.contains("\nhttps://example.org/?a=1&b=\"2\"\n"));
+        assert!(
+            mail.text
+                .contains("Open Starr: https://starr.example.org/base/profile/notifications")
+        );
+        for body in [&mail.text, &mail.html] {
+            assert!(body.contains("switch announcements by email off"));
+        }
+        let german = email(&rendered(Language::German));
+        for body in [&german.text, &german.html] {
+            assert!(body.contains("On ") && body.contains("Monday."));
+            assert!(body.contains("Mitteilungen per E-Mail kannst du"));
+            assert!(body.contains("ausschalten"));
+        }
     }
 
     #[test]
