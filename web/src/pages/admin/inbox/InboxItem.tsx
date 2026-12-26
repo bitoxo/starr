@@ -116,7 +116,7 @@ function Technical({ children }: { children: ReactNode }) {
   const { t } = useTranslation('admin')
   return (
     <details className="mt-2 text-sm text-text-3">
-      <summary className="w-max cursor-pointer rounded-control text-text-2 hover:text-text">
+      <summary className="w-max cursor-pointer rounded-control text-text-2 transition-colors hover:text-text">
         {t('inbox.technicalDetails')}
       </summary>
       <pre className="type-data mt-2 max-h-48 overflow-auto rounded-control border border-line bg-night-0 p-3 text-xs whitespace-pre-wrap">
@@ -268,7 +268,7 @@ export function ItemBody({ item }: { item: AttentionItem }) {
             })}
           </p>
           <details className="mt-2">
-            <summary className="w-max cursor-pointer rounded-control text-text-2 hover:text-text">
+            <summary className="w-max cursor-pointer rounded-control text-text-2 transition-colors hover:text-text">
               {t('inbox.technicalDetails')}
             </summary>
             <p className="mt-2 max-w-prose">{t('needsYou.unlisted.hint')}</p>
@@ -1169,6 +1169,9 @@ function AccountsResume({
   const { t } = useTranslation('admin')
   const [open, setOpen] = useState(false)
   const plan = useAccountPlan(open ? writes.serviceId : null)
+  // The dialog outlives the query by its closing animation.
+  const [shown, setShown] = useState(plan.data)
+  if (plan.data && plan.data !== shown) setShown(plan.data)
   const confirm = useConfirmAccountPlan(writes.serviceId)
   const elevation = useElevation()
   const errorMessage = useApiErrorMessage()
@@ -1202,11 +1205,11 @@ function AccountsResume({
         </p>
       )}
       <RowError error={error ?? (plan.isError ? errorMessage(plan.error) : null)} />
-      {plan.data && (
+      {shown && (
         <ConfirmPlanDialog
-          plan={plan.data}
+          plan={shown}
           serviceName={writes.serviceName}
-          confirming={open ? 'resume' : null}
+          confirming={open && plan.data ? 'resume' : null}
           pending={confirm.isPending}
           onConfirm={() => void run()}
           onCancel={() => setOpen(false)}

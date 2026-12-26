@@ -50,26 +50,25 @@ export function AnnouncementBody({ text, link }: Pick<AnnouncementText, 'text' |
 /** The whole announcement. */
 export function AnnouncementDialog({
   announcement,
-  open,
-  onOpenChange,
+  onClose,
   children,
 }: {
-  announcement: AnnouncementText
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  /** Open while there is one. */
+  announcement: AnnouncementText | null
+  onClose: () => void
   /** Buttons below it. */
   children?: ReactNode
 }) {
   const { t } = useTranslation()
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={announcement !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle className="wrap-anywhere">{announcement.title}</DialogTitle>
+          <DialogTitle className="wrap-anywhere">{announcement?.title}</DialogTitle>
           <DialogDescription className="text-sm">{t('announcement.from')}</DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <AnnouncementBody text={announcement.text} link={announcement.link} />
+          {announcement && <AnnouncementBody text={announcement.text} link={announcement.link} />}
         </DialogBody>
         {children && <DialogFooter>{children}</DialogFooter>}
       </DialogContent>
@@ -144,23 +143,21 @@ export function AnnouncementStrip() {
         {announcement && t('announcement.announced', { title: announcement.title })}
       </p>
       {announcement && (
-        <>
-          <AnnouncementStripView
-            title={announcement.title}
-            onRead={() => setReading(announcement.id)}
-            onClose={() => close(announcement.id)}
-          />
-          <AnnouncementDialog
-            announcement={announcement}
-            open={reading === announcement.id}
-            onOpenChange={(open) => !open && setReading(null)}
-          >
-            <Button disabled={dismiss.isPending} onClick={() => close(announcement.id)}>
-              {t('announcement.done')}
-            </Button>
-          </AnnouncementDialog>
-        </>
+        <AnnouncementStripView
+          title={announcement.title}
+          onRead={() => setReading(announcement.id)}
+          onClose={() => close(announcement.id)}
+        />
       )}
+      {/* Beside the strip, not in it: the dialog still closes softly when the strip is gone. */}
+      <AnnouncementDialog
+        announcement={announcement?.id === reading ? announcement : null}
+        onClose={() => setReading(null)}
+      >
+        <Button disabled={dismiss.isPending} onClick={() => announcement && close(announcement.id)}>
+          {t('announcement.done')}
+        </Button>
+      </AnnouncementDialog>
     </>
   )
 }

@@ -299,7 +299,7 @@ function Frame({
   return (
     <div
       style={{ '--sidebar-width': column } as CSSProperties}
-      className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)] lg:motion-safe:transition-[grid-template-columns] lg:motion-safe:duration-[var(--dur-3,320ms)] lg:motion-safe:ease-[cubic-bezier(0.65,0,0.35,1)]"
+      className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)] lg:motion-safe:transition-[grid-template-columns] lg:motion-safe:duration-(--dur-3) lg:motion-safe:ease-in-out"
     >
       <a
         href="#main"

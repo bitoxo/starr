@@ -1,13 +1,20 @@
 import { XIcon } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import type { ComponentProps } from 'react'
+import { type ComponentProps, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { HeldContent } from '@/components/ui/held-content'
+import { LayerOpenContext, NO_ANSWER_WHILE_CLOSING } from '@/lib/closing'
+import { DIALOG_MOTION, VEIL_MOTION } from '@/lib/motion'
 import { useReturnFocus } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
 export function Dialog(props: ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+  return (
+    <LayerOpenContext.Provider value={props.open ?? true}>
+      <DialogPrimitive.Root data-slot="dialog" {...props} />
+    </LayerOpenContext.Provider>
+  )
 }
 
 export function DialogTrigger(props: ComponentProps<typeof DialogPrimitive.Trigger>) {
@@ -25,11 +32,7 @@ export function DialogOverlay({
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
-      className={cn(
-        'fixed inset-0 z-50 bg-night-0/80',
-        'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
-        className,
-      )}
+      className={cn('fixed inset-0 z-50 bg-night-0/80', VEIL_MOTION, className)}
       {...props}
     />
   )
@@ -42,6 +45,8 @@ export function DialogOverlay({
  * Always bounded by the viewport (24 px margin top and bottom): header and footer stay in place
  * and `DialogBody` scrolls; a form wrapping all three passes the bounds through. Content without
  * a `DialogBody` scrolls as a whole, so nothing is ever out of reach.
+ *
+ * On closing it stays for its animation, with the content it had (see `lib/closing.ts`).
  */
 export function DialogContent({
   className,
@@ -52,6 +57,7 @@ export function DialogContent({
 }: ComponentProps<typeof DialogPrimitive.Content>) {
   const { t } = useTranslation()
   const focus = useReturnFocus()
+  const open = useContext(LayerOpenContext)
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
@@ -60,10 +66,11 @@ export function DialogContent({
         className={cn(
           'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-48px)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto rounded-panel border border-line bg-night-2 p-6',
           '[&>form]:flex [&>form]:min-h-0 [&>form]:flex-col',
-          'data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95',
+          DIALOG_MOTION,
           className,
         )}
         {...props}
+        {...NO_ANSWER_WHILE_CLOSING}
         onOpenAutoFocus={(event) => {
           focus.capture()
           onOpenAutoFocus?.(event)
@@ -73,7 +80,7 @@ export function DialogContent({
           if (!event.defaultPrevented) focus.onCloseAutoFocus(event)
         }}
       >
-        {children}
+        <HeldContent open={open}>{children}</HeldContent>
         <DialogPrimitive.Close className="absolute top-4 right-4 cursor-pointer rounded-full p-1.5 text-text-3 transition-colors hover:bg-night-1 hover:text-text [&_svg]:size-4">
           <XIcon aria-hidden />
           <span className="sr-only">{t('actions.close')}</span>

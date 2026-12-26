@@ -71,7 +71,7 @@ export function PrivateSearchPill() {
         maxLength={200}
         enterKeyHint="search"
         autoComplete="off"
-        className="h-11 w-full rounded-full border border-line bg-night-1 pr-11 pl-11 text-base text-text placeholder:text-text-3 hover:border-text-3 focus-visible:border-transparent [&::-webkit-search-cancel-button]:hidden"
+        className="h-11 w-full rounded-full border border-line bg-night-1 pr-11 pl-11 text-base text-text placeholder:text-text-3 transition-colors hover:border-text-3 focus-visible:border-transparent [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
         <button
@@ -81,7 +81,7 @@ export function PrivateSearchPill() {
             if (onResults) go('')
             input.current?.focus()
           }}
-          className="absolute top-1/2 right-0 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-text-3 hover:bg-night-2 hover:text-text"
+          className="absolute top-1/2 right-0 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-text-3 transition-colors hover:bg-night-2 hover:text-text"
         >
           <XIcon aria-hidden className="size-4" />
           <span className="sr-only">{t('search.clear')}</span>

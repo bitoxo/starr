@@ -414,7 +414,7 @@ function ListTabs({
     el?.scrollBy?.({ left: direction * el.clientWidth * 0.6, behavior: scrollBehavior() })
   }
   const chevron =
-    'absolute top-1/2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-line bg-night-0 text-text-2 hover:text-text max-lg:size-11'
+    'absolute top-1/2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-line bg-night-0 text-text-2 transition-colors hover:text-text max-lg:size-11'
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return

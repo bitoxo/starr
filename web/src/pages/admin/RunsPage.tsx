@@ -366,7 +366,7 @@ function RunDetailPanel({ id }: { id: number }) {
           )}
 
           <details className="text-sm">
-            <summary className="type-label cursor-pointer rounded-control text-xs text-text-3 hover:text-text">
+            <summary className="type-label cursor-pointer rounded-control text-xs text-text-3 transition-colors hover:text-text">
               {t('runs.detail.report')}
             </summary>
             <pre className="type-data mt-2 max-h-80 overflow-auto rounded-card border border-line bg-night-0 p-3 text-xs leading-relaxed text-text-2">

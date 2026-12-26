@@ -15,6 +15,7 @@ import {
   stateLabel,
   stepState,
 } from '@/lib/states'
+import { LAYER_MOTION } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 export type { Journey, JourneyStep }
@@ -194,7 +195,8 @@ export function JourneyChip({
           onClick={(e) => e.stopPropagation()}
           className={cn(
             'z-50 w-[min(30rem,calc(100vw-2rem))] rounded-panel border border-line bg-night-2 p-4 text-text outline-hidden',
-            'data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
+            LAYER_MOTION,
+            'origin-(--radix-popover-content-transform-origin)',
           )}
         >
           <JourneyCard

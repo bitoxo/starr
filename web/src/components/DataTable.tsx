@@ -172,7 +172,7 @@ export function DataTable<T>({
             value={search.value}
             placeholder={search.label}
             onChange={(e) => search.onChange(e.target.value)}
-            className="h-9 w-full rounded-full border border-line bg-night-1 pr-3 pl-9 max-lg:h-11 text-sm text-text placeholder:text-text-3 hover:border-text-3"
+            className="h-9 w-full rounded-full border border-line bg-night-1 pr-3 pl-9 max-lg:h-11 text-sm text-text placeholder:text-text-3 transition-colors hover:border-text-3"
           />
         </div>
       )}
@@ -277,7 +277,7 @@ export function DataTable<T>({
                         type="button"
                         onClick={() => toggle(column.id)}
                         className={cn(
-                          'inline-flex cursor-pointer items-center gap-1 rounded-control uppercase hover:text-text',
+                          'inline-flex cursor-pointer items-center gap-1 rounded-control uppercase transition-colors hover:text-text',
                           sort?.column === column.id && 'text-text',
                         )}
                       >

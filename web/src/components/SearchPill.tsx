@@ -75,7 +75,7 @@ export function SearchPill() {
         placeholder={t('search.placeholder')}
         maxLength={200}
         enterKeyHint="search"
-        className="h-11 w-full rounded-full border border-line bg-night-1 pr-11 pl-11 text-base text-text placeholder:text-text-3 hover:border-text-3 focus-visible:border-transparent [&::-webkit-search-cancel-button]:hidden"
+        className="h-11 w-full rounded-full border border-line bg-night-1 pr-11 pl-11 text-base text-text placeholder:text-text-3 transition-colors hover:border-text-3 focus-visible:border-transparent [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
         <button
@@ -86,7 +86,7 @@ export function SearchPill() {
             // The clear button goes away: focus stays in the search.
             input.current?.focus()
           }}
-          className="absolute top-1/2 right-0 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-text-3 hover:bg-night-2 hover:text-text"
+          className="absolute top-1/2 right-0 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-text-3 transition-colors hover:bg-night-2 hover:text-text"
         >
           <XIcon aria-hidden className="size-4" />
           <span className="sr-only">{t('search.clear')}</span>

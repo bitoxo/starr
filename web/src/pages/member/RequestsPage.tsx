@@ -228,7 +228,7 @@ function LabelLink({ label, id }: { label: string; id: string | null }) {
     <Link
       to={target.to}
       onClick={target.onClick}
-      className="relative underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:text-text-2 hover:underline"
+      className="relative underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 transition-colors hover:text-text-2 hover:underline"
     >
       {text}
     </Link>
@@ -276,7 +276,7 @@ function TitleLink({
       to={target.to}
       onClick={target.onClick}
       className={cn(
-        'underline decoration-text-3 underline-offset-4 hover:text-text hover:decoration-text',
+        'underline decoration-text-3 underline-offset-4 transition-colors hover:text-text hover:decoration-text',
         pill && 'relative flex min-w-0 after:absolute after:-inset-x-1 after:-inset-y-3',
         className,
       )}

@@ -221,7 +221,7 @@ function Content({
               href={note.deezerUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="relative rounded-control text-text underline decoration-text-3 underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:decoration-text"
+              className="relative rounded-control text-text underline decoration-text-3 underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 transition-colors hover:decoration-text"
             >
               {t('albumNotes.deezer')}
             </a>

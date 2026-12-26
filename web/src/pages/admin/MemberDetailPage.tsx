@@ -60,7 +60,7 @@ export default function MemberDetailPage() {
     <>
       <Link
         to="/admin/people/members"
-        className="mb-4 inline-flex items-center gap-1.5 rounded-control text-sm text-text-2 hover:text-text"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-control text-sm text-text-2 transition-colors hover:text-text"
       >
         <ArrowLeftIcon aria-hidden className="size-4" />
         {t('memberDetail.back')}
@@ -669,7 +669,7 @@ function AccountsSection({ memberId, username }: { memberId: number; username: s
       </ul>
       <Link
         to="/admin/media/accounts"
-        className="text-sm text-text-2 hover:text-text hover:underline"
+        className="text-sm text-text-2 transition-colors hover:text-text hover:underline"
       >
         {t('memberDetail.accountsDecide')}
       </Link>

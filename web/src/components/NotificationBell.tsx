@@ -34,6 +34,7 @@ import {
   notificationTone,
   subjectLabel,
 } from '@/lib/notifications'
+import { prefersReducedMotion } from '@/lib/motion'
 import { focusElement } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
@@ -44,6 +45,31 @@ const TONE_DOT = {
   bad: 'bg-bad',
   neutral: 'bg-text-3',
 } as const
+
+/** Longer than the swing (two `--dur-3`). */
+const RING_MS = 700
+
+/**
+ * True for a moment after `latest` rose: something new arrived. Not on the first load, and
+ * `undefined` (not loaded) counts for nothing.
+ */
+function useArrival(latest: number | undefined): boolean {
+  const seen = useRef<number | undefined>(undefined)
+  const [ringing, setRinging] = useState(false)
+  useEffect(() => {
+    if (latest === undefined) return
+    const before = seen.current
+    seen.current = latest
+    if (before !== undefined && latest > before && !prefersReducedMotion()) setRinging(true)
+  }, [latest])
+  // Taken back afterwards, or the bell would swing again when the layout draws it anew.
+  useEffect(() => {
+    if (!ringing) return
+    const timer = window.setTimeout(() => setRinging(false), RING_MS)
+    return () => window.clearTimeout(timer)
+  }, [ringing])
+  return ringing
+}
 
 /**
  * The bell with the unread count; opens the stream as a popover. `icon` is the round button of the
@@ -63,6 +89,13 @@ export function NotificationBell({
   const attention = useAttention({ enabled: scope === 'admin' })
   const count = scope === 'admin' ? (attention.data?.total ?? 0) : (stream.data?.unread ?? 0)
   const badge = badgeText(count)
+  // Members: the newest unread one, so older ones that show up again (the private area opened)
+  // are nothing new. Admins: how much needs them.
+  const ringing = useArrival(
+    scope === 'admin'
+      ? attention.data?.total
+      : stream.data && Math.max(0, ...stream.data.items.filter((n) => !n.read).map((n) => n.id)),
+  )
   const label =
     count === 0
       ? t('notifications.bell')
@@ -80,10 +113,14 @@ export function NotificationBell({
       )}
       aria-label={label}
     >
-      <span className="relative grid place-items-center">
+      <span data-ringing={ringing || undefined} className="relative grid place-items-center">
         <BellIcon
           aria-hidden
-          className={layout === 'icon' ? 'size-5' : 'size-4'}
+          className={cn(
+            layout === 'icon' ? 'size-5' : 'size-4',
+            'origin-[50%_10%]',
+            ringing && 'motion-safe:animate-bell-swing',
+          )}
           strokeWidth={1.75}
         />
         {badge && layout !== 'row' && (
@@ -94,6 +131,7 @@ export function NotificationBell({
               layout === 'icon'
                 ? '-top-2.5 -right-3 min-w-5 px-1 text-[11px] leading-5'
                 : '-top-2.5 left-2.5 min-w-4 px-1 text-[10px] leading-4',
+              ringing && 'motion-safe:animate-badge-settle',
             )}
           >
             {badge}
@@ -108,7 +146,10 @@ export function NotificationBell({
           {badge && (
             <span
               aria-hidden
-              className="chip type-data rounded-full px-2 text-xs font-medium [--chip:var(--color-warn)]"
+              className={cn(
+                'chip type-data rounded-full px-2 text-xs font-medium [--chip:var(--color-warn)]',
+                ringing && 'motion-safe:animate-badge-settle',
+              )}
             >
               {badge}
             </span>
@@ -372,7 +413,7 @@ function AnnouncementItem({
             <ChevronDownIcon
               aria-hidden
               className={cn(
-                'size-4 shrink-0 text-text-3 transition-transform',
+                'size-4 shrink-0 text-text-3 motion-safe:transition-transform motion-safe:duration-(--dur-2)',
                 open && 'rotate-180',
               )}
             />

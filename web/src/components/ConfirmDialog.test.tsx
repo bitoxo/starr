@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { mockExitAnimations } from '@/test/exit'
 
 import { ConfirmDialog } from './ConfirmDialog'
 
@@ -79,5 +81,82 @@ describe('ConfirmDialog', () => {
     fireEvent.keyDown(await screen.findByRole('alertdialog'), { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(document.activeElement).toBe(opener)
+  })
+})
+
+describe('ConfirmDialog while it closes', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  /** Asks about `name`, whose data is gone as soon as it closes, like a removed row. */
+  function Ask({ onConfirm }: { onConfirm: () => void }) {
+    const [name, setName] = useState<string | null>(null)
+    return (
+      <main>
+        <h1>Services</h1>
+        <button type="button" onClick={() => setName('Kino')}>
+          Remove Kino
+        </button>
+        <input aria-label="Search" />
+        <ConfirmDialog
+          open={name !== null}
+          onOpenChange={(open) => !open && setName(null)}
+          title={name ? `Remove ${name}?` : ''}
+          confirmLabel="Remove"
+          onConfirm={() => {
+            onConfirm()
+            setName(null)
+          }}
+        >
+          {name && <p>{name} stops.</p>}
+        </ConfirmDialog>
+      </main>
+    )
+  }
+
+  async function confirmed() {
+    const exit = mockExitAnimations()
+    const onConfirm = vi.fn()
+    render(<Ask onConfirm={onConfirm} />)
+    const opener = screen.getByRole('button', { name: 'Remove Kino' })
+    act(() => opener.focus())
+    fireEvent.click(opener)
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(dialog.getAttribute('data-state')).toBe('closed')
+    return { exit, onConfirm, opener, dialog }
+  }
+
+  it('keeps what it said until it is gone', async () => {
+    const { exit, dialog } = await confirmed()
+    expect(dialog.isConnected).toBe(true)
+    expect(dialog.textContent).toContain('Remove Kino?')
+    expect(dialog.textContent).toContain('Kino stops.')
+    exit.finish(dialog)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('takes no second answer', async () => {
+    const { onConfirm } = await confirmed()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(onConfirm).toHaveBeenCalledOnce()
+  })
+
+  it('gives focus back to the opener at the end', async () => {
+    const { exit, dialog, opener } = await confirmed()
+    exit.finish(dialog)
+    await waitFor(() => expect(document.activeElement).toBe(opener))
+  })
+
+  it('leaves focus where the user has put it meanwhile', async () => {
+    const { exit, dialog } = await confirmed()
+    const search = screen.getByRole('textbox', { name: 'Search', hidden: true })
+    act(() => search.focus())
+    expect(document.activeElement).toBe(search)
+    exit.finish(dialog)
+    await act(() => new Promise((done) => setTimeout(done, 10)))
+    expect(document.activeElement).toBe(search)
   })
 })

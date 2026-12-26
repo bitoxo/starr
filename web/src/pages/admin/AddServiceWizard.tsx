@@ -246,7 +246,7 @@ export function AddServiceWizard({ onClose }: { onClose: () => void }) {
                   href={TMDB_API_PAGE}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-control text-text underline underline-offset-4 hover:text-text-2"
+                  className="inline-flex items-center gap-1 rounded-control text-text underline underline-offset-4 transition-colors hover:text-text-2"
                 >
                   {t('services.wizard.connect.tmdbLink')}
                   <ExternalLinkIcon aria-hidden className="size-3.5" />

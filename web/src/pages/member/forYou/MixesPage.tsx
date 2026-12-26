@@ -280,7 +280,7 @@ function Tile({ mix }: { mix: MyMix }) {
       </div>
       <MixCover
         mix={mix}
-        className="ring-polaris ring-offset-2 ring-offset-night-0 transition-transform duration-(--dur-2) ease-(--ease-out) group-hover:ring-2 group-has-focus-visible:ring-2 motion-safe:group-hover:-translate-y-[3px] motion-safe:group-hover:scale-[1.03] motion-safe:group-has-focus-visible:-translate-y-[3px] motion-safe:group-has-focus-visible:scale-[1.03]"
+        className="ring-polaris ring-offset-2 ring-offset-night-0 motion-safe:transition-transform motion-safe:duration-(--dur-2) group-hover:ring-2 group-has-focus-visible:ring-2 motion-safe:group-hover:-translate-y-[3px] motion-safe:group-hover:scale-[1.03] motion-safe:group-has-focus-visible:-translate-y-[3px] motion-safe:group-has-focus-visible:scale-[1.03]"
       />
     </li>
   )

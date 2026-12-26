@@ -10,7 +10,7 @@ export function TechnicalDetails({ text, className }: { text: string; className?
   const { t } = useTranslation()
   return (
     <details className={cn('max-w-full text-sm text-text-3', className)}>
-      <summary className="cursor-pointer rounded-control text-text-2 hover:text-text">
+      <summary className="cursor-pointer rounded-control text-text-2 transition-colors hover:text-text">
         {t('status.technicalDetails')}
       </summary>
       <pre className="type-data mt-2 max-h-48 overflow-auto rounded-control border border-line bg-night-0 p-3 text-xs break-words whitespace-pre-wrap">

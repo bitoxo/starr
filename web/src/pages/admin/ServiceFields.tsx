@@ -210,7 +210,7 @@ function TermsField({ url, control }: { url: string; control: Control<Connection
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-control text-text underline underline-offset-4 hover:text-text-2"
+              className="rounded-control text-text underline underline-offset-4 transition-colors hover:text-text-2"
             >
               {t('services.form.termsLink')}
             </a>

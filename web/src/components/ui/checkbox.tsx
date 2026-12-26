@@ -4,6 +4,9 @@ import type { ComponentProps } from 'react'
 
 import { cn } from '@/lib/utils'
 
+const MARK =
+  'col-start-1 row-start-1 size-3 opacity-0 transition-[opacity,scale] duration-(--dur-2) motion-safe:scale-40 motion-reduce:transition-opacity'
+
 // Neutral like the switch: checked is starlight, Polaris stays for the primary action.
 export function Checkbox({ className, ...props }: ComponentProps<typeof CheckboxPrimitive.Root>) {
   return (
@@ -17,12 +20,28 @@ export function Checkbox({ className, ...props }: ComponentProps<typeof Checkbox
       )}
       {...props}
     >
-      <CheckboxPrimitive.Indicator className="text-night-0">
-        {props.checked === 'indeterminate' ? (
-          <MinusIcon aria-hidden className="size-3" strokeWidth={3} />
-        ) : (
-          <CheckIcon aria-hidden className="size-3" strokeWidth={3} />
-        )}
+      {/* Always there, so the tick fades in and out; it does not play when a list appears. */}
+      <CheckboxPrimitive.Indicator
+        forceMount
+        data-slot="checkbox-indicator"
+        className="group/tick grid place-items-center text-night-0"
+      >
+        <CheckIcon
+          aria-hidden
+          className={cn(
+            MARK,
+            'group-data-[state=checked]/tick:scale-100 group-data-[state=checked]/tick:opacity-100',
+          )}
+          strokeWidth={3}
+        />
+        <MinusIcon
+          aria-hidden
+          className={cn(
+            MARK,
+            'group-data-[state=indeterminate]/tick:scale-100 group-data-[state=indeterminate]/tick:opacity-100',
+          )}
+          strokeWidth={3}
+        />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   )

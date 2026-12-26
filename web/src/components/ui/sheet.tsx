@@ -1,14 +1,21 @@
 import { XIcon } from 'lucide-react'
 import { Dialog as SheetPrimitive } from 'radix-ui'
-import type { ComponentProps } from 'react'
+import { type ComponentProps, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { HeldContent } from '@/components/ui/held-content'
+import { LayerOpenContext, NO_ANSWER_WHILE_CLOSING } from '@/lib/closing'
+import { VEIL_MOTION } from '@/lib/motion'
 import { useReturnFocus } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
 // Side drawer built on the dialog primitive (used for the mobile navigation).
 export function Sheet(props: ComponentProps<typeof SheetPrimitive.Root>) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+  return (
+    <LayerOpenContext.Provider value={props.open ?? true}>
+      <SheetPrimitive.Root data-slot="sheet" {...props} />
+    </LayerOpenContext.Provider>
+  )
 }
 
 export function SheetTrigger(props: ComponentProps<typeof SheetPrimitive.Trigger>) {
@@ -26,23 +33,27 @@ export function SheetContent({
   const { t } = useTranslation()
   // Focus back to the opener on close.
   const focus = useReturnFocus()
+  const open = useContext(LayerOpenContext)
   return (
     <SheetPrimitive.Portal>
       <SheetPrimitive.Overlay
         data-slot="sheet-overlay"
-        className="fixed inset-0 z-50 bg-night-0/80 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
+        className={cn('fixed inset-0 z-50 bg-night-0/80', VEIL_MOTION)}
       />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         className={cn(
           'fixed inset-y-0 z-50 flex h-full w-72 max-w-[85vw] flex-col border-line bg-night-1',
-          'data-[state=open]:animate-in data-[state=closed]:animate-out motion-reduce:animate-none',
+          // Slides; under reduced motion it fades like its veil.
+          VEIL_MOTION,
+          'motion-safe:fade-in-100 motion-safe:data-[state=closed]:fade-out-100',
           side === 'left'
-            ? 'left-0 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left'
-            : 'right-0 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
+            ? 'left-0 border-r motion-safe:slide-in-from-left motion-safe:data-[state=closed]:slide-out-to-left'
+            : 'right-0 border-l motion-safe:slide-in-from-right motion-safe:data-[state=closed]:slide-out-to-right',
           className,
         )}
         {...props}
+        {...NO_ANSWER_WHILE_CLOSING}
         onOpenAutoFocus={(event) => {
           focus.capture()
           onOpenAutoFocus?.(event)
@@ -52,7 +63,7 @@ export function SheetContent({
           if (!event.defaultPrevented) focus.onCloseAutoFocus(event)
         }}
       >
-        {children}
+        <HeldContent open={open}>{children}</HeldContent>
         <SheetPrimitive.Close className="absolute top-4 right-3 cursor-pointer rounded-full p-2 text-text-3 transition-colors hover:bg-night-2 hover:text-text [&_svg]:size-4">
           <XIcon aria-hidden />
           <span className="sr-only">{t('actions.close')}</span>

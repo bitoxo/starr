@@ -4,6 +4,7 @@ import { type ReactNode, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { NativeSelect } from '@/components/ui/native-select'
+import { LAYER_MOTION } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 export interface MultiOption<V extends string | number> {
@@ -70,7 +71,7 @@ export function MultiSelect<V extends string | number>({
               disabled={disabled}
               onClick={() => toggle(o.value)}
               aria-label={t('categories.multi.remove', { name: o.label })}
-              className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-text-3 hover:bg-night-1 hover:text-text"
+              className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-text-3 transition-colors hover:bg-night-1 hover:text-text"
             >
               <XIcon aria-hidden className="size-3.5" />
             </button>
@@ -82,7 +83,7 @@ export function MultiSelect<V extends string | number>({
               type="button"
               disabled={disabled}
               aria-labelledby={`${id}-label`}
-              className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-sm text-text-2 hover:bg-night-2 hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+              className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-sm text-text-2 transition-colors hover:bg-night-2 hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
             >
               {t('categories.multi.choose')}
               <ChevronDownIcon aria-hidden className="size-4" />
@@ -92,7 +93,11 @@ export function MultiSelect<V extends string | number>({
             <Popover.Content
               align="end"
               sideOffset={6}
-              className="z-50 w-72 rounded-card border border-line bg-night-2 p-1.5 text-text shadow-lg"
+              className={cn(
+                'z-50 w-72 rounded-card border border-line bg-night-2 p-1.5 text-text shadow-lg',
+                LAYER_MOTION,
+                'origin-(--radix-popover-content-transform-origin)',
+              )}
             >
               <label className="flex items-center gap-2 rounded-control border border-line bg-night-0 px-2.5">
                 <SearchIcon aria-hidden className="size-4 text-text-3" />
@@ -129,7 +134,7 @@ export function MultiSelect<V extends string | number>({
                         }
                       }}
                       className={cn(
-                        'flex cursor-pointer items-center gap-2 rounded-control px-2.5 py-1.5 text-sm outline-hidden',
+                        'flex cursor-pointer items-center gap-2 rounded-control px-2.5 py-1.5 text-sm outline-hidden transition-colors',
                         'hover:bg-night-1 focus-visible:bg-night-1 focus-visible:ring-2 focus-visible:ring-polaris/50',
                       )}
                     >

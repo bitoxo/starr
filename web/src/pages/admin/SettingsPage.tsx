@@ -64,7 +64,7 @@ function Licence({ href, children }: { href: string; children: string }) {
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="rounded-control text-text underline decoration-line underline-offset-2 hover:decoration-text"
+      className="rounded-control text-text underline decoration-line underline-offset-2 transition-colors hover:decoration-text"
     >
       {children}
     </a>

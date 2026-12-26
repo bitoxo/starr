@@ -58,3 +58,29 @@ export function cssTime(value: string, fallback: number): number {
   const amount = Number(match[1])
   return match[2]?.toLowerCase() === 's' ? amount * 1000 : amount
 }
+
+/**
+ * A pressed button gives way a little. Not while it is off, not under reduced motion, and not as
+ * the trigger of an open layer: the layer is placed on the trigger's box, which has to be at its
+ * full size by then. Goes with a transition that includes `scale`.
+ */
+export const PRESS =
+  'motion-safe:not-disabled:not-aria-disabled:not-data-[state=open]:active:scale-97 data-[state=open]:transition-none'
+
+/**
+ * Popovers, menus and tooltips: grow and fade from their trigger, `--dur-2`, back at 0.7×
+ * (the defaults of `animate-in` and `animate-out` in `index.css`). Add the layer's own
+ * `origin-(--radix-…-content-transform-origin)`.
+ */
+export const LAYER_MOTION =
+  'animate-in fade-in-0 motion-safe:zoom-in-94 data-[state=closed]:pointer-events-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-94'
+
+/**
+ * The veil behind a dialog: fades in over `--dur-3` and out at 0.7×. While it fades out the page
+ * can already be used; Radix sets `pointer-events` on the element, hence the `!`.
+ */
+export const VEIL_MOTION =
+  'animate-in fade-in-0 animation-duration-(--dur-3) data-[state=closed]:pointer-events-none! data-[state=closed]:outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:animation-duration-[calc(var(--dur-3)*0.7)]'
+
+/** A dialog: like its veil, and it rises a little on the way in and sinks on the way out. */
+export const DIALOG_MOTION = `${VEIL_MOTION} motion-safe:zoom-in-98 motion-safe:slide-in-from-bottom-[10px] motion-safe:data-[state=closed]:zoom-out-98 motion-safe:data-[state=closed]:slide-out-to-bottom-[10px]`
