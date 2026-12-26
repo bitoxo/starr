@@ -30,6 +30,7 @@ import {
 import { Ambient } from '@/components/Ambient'
 import { CategoryDot } from '@/components/CategoryDot'
 import { EmptyState } from '@/components/EmptyState'
+import { Marker } from '@/components/Marker'
 import { PrivateFollowControl } from '@/components/PrivateFollows'
 import { EntityShape, EntityTileBody, FollowingChip } from '@/components/private/EntityTile'
 import { type CaptionMode, SceneGrid, SelectionBar } from '@/components/private/SceneGrid'
@@ -85,7 +86,12 @@ function ListPills({
 }) {
   const { t } = useTranslation('member')
   return (
-    <div role="group" aria-label={t('private.listsLabel')} className="flex gap-1">
+    <div
+      role="group"
+      aria-label={t('private.listsLabel')}
+      data-marker-row
+      className="isolate flex gap-1"
+    >
       {lists.map((l) => (
         <button
           key={l}
@@ -93,10 +99,11 @@ function ListPills({
           aria-pressed={l === list}
           onClick={() => onChange(l)}
           className={cn(
-            'h-9 shrink-0 cursor-pointer rounded-full px-3.5 text-sm max-lg:h-11 font-medium whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text',
-            l === list ? 'bg-night-2 text-text' : 'hover:bg-night-1',
+            'relative h-9 shrink-0 cursor-pointer rounded-full px-3.5 text-sm max-lg:h-11 font-medium whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text',
+            l === list ? 'text-text' : 'hover:bg-night-1',
           )}
         >
+          {l === list && <Marker />}
           {t(`private.lists.${l}`)}
         </button>
       ))}

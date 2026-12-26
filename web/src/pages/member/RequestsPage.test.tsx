@@ -166,6 +166,36 @@ describe('Requests page', () => {
     }
   })
 
+  it('shows the way as a small still string of beads, filled to the known share', async () => {
+    const way = (id: number, title: string, item: ItemPatch) =>
+      request(id, title, { state: item.state, items: [item] })
+    serve([
+      way(1, 'Arrival', { state: 'submitted' }),
+      way(2, 'Dune', { state: 'in_progress', progress: 0.42 }),
+      way(3, 'Verity', { state: 'in_progress' }),
+      way(4, 'Tenet', { state: 'in_progress', stage: 'importing', progress: 1 }),
+    ])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /Arrival/ })
+    const beads = (title: string) => {
+      const string = row(title).querySelector('.beads') as HTMLElement
+      expect(string.closest('[aria-hidden]')).toBe(string)
+      // Nothing loops in a list.
+      expect(string.querySelector('[data-work]')).toBeNull()
+      return Array.from(string.children, (li) => [
+        li.getAttribute('data-status'),
+        (li as HTMLElement).style.getPropertyValue('--fill'),
+      ])
+    }
+    const passed = ['done', '1']
+    const ahead = ['upcoming', '0']
+    expect(beads('Arrival')).toEqual([passed, ['current', '0'], ahead, ahead])
+    expect(beads('Dune')).toEqual([passed, passed, ['current', '0.42'], ahead])
+    // No percentage known: none invented.
+    expect(beads('Verity')).toEqual([passed, passed, ['current', '0'], ahead])
+    expect(beads('Tenet')).toEqual([passed, passed, ['current', '1'], ahead])
+  })
+
   it('lays every row out alike: one thumb slot, chip over detail, one action column', async () => {
     serve([
       ...MINE,

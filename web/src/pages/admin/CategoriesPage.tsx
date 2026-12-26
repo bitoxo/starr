@@ -35,6 +35,7 @@ import { PageHeader } from '@/components/AppShell'
 import { CategoryDot } from '@/components/CategoryDot'
 import { ConfirmDialog, EffectList } from '@/components/ConfirmDialog'
 import { LastMusicServerNote } from '@/components/LastMusicServerNote'
+import { Marker } from '@/components/Marker'
 import { SelectField } from '@/components/MultiSelect'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
@@ -108,7 +109,8 @@ export default function CategoriesPage() {
         <div
           role="tablist"
           aria-label={t('categories.tabs')}
-          className="mb-6 inline-flex flex-wrap rounded-full border border-line bg-night-1 p-0.5"
+          data-marker-row
+          className="isolate mb-6 inline-flex flex-wrap rounded-full border border-line bg-night-1 p-0.5"
         >
           {list.map((c) => (
             <button
@@ -118,10 +120,11 @@ export default function CategoriesPage() {
               aria-selected={c.category === selected?.category}
               onClick={() => navigate(`/admin/media/categories/${c.category}`, { replace: true })}
               className={cn(
-                'inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
-                c.category === selected?.category && 'bg-night-2 text-text',
+                'relative inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
+                c.category === selected?.category && 'text-text',
               )}
             >
+              {c.category === selected?.category && <Marker />}
               <CategoryDot category={c.category} />
               {t(`common:categories.${c.category}`)}
             </button>
@@ -258,7 +261,8 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
           ref={switcher}
           role="tablist"
           aria-label={t('categories.sections.label', { name })}
-          className="inline-flex flex-wrap self-start rounded-full border border-line bg-night-1 p-0.5"
+          data-marker-row
+          className="isolate inline-flex flex-wrap self-start rounded-full border border-line bg-night-1 p-0.5"
         >
           {sections.map((value) => (
             <button
@@ -268,10 +272,11 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
               aria-selected={section === value}
               onClick={() => setSection(value)}
               className={cn(
-                'cursor-pointer rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
-                section === value && 'bg-night-2 text-text',
+                'relative cursor-pointer rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
+                section === value && 'text-text',
               )}
             >
+              {section === value && <Marker />}
               {t(`categories.sections.${value}`)}
             </button>
           ))}

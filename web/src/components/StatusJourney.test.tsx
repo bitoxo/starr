@@ -7,6 +7,7 @@ import {
   JourneyCard,
   JourneyChip,
   JourneyStatusChip,
+  SmallBeads,
   type Journey,
   type UnitJourney,
 } from './StatusJourney'
@@ -649,5 +650,28 @@ describe('the string of beads', () => {
     ])
     for (const part of Array.from(document.querySelectorAll('.beads-line, .beads-rail')))
       expect(part.getAttribute('aria-hidden')).toBe('true')
+  })
+})
+
+describe('SmallBeads', () => {
+  const at = (progress: number) => (
+    <SmallBeads
+      steps={[
+        { step: 'requested', status: 'done' },
+        { step: 'downloading', status: 'current', progress },
+        { step: 'ready', status: 'upcoming' },
+      ]}
+    />
+  )
+
+  it('glides forwards, and is there at once when the next season has less', () => {
+    const { container, rerender } = render(at(0.4))
+    const string = container.firstElementChild as HTMLElement
+    rerender(at(0.8))
+    expect(string.hasAttribute('data-fell')).toBe(false)
+    rerender(at(0.1))
+    expect(string.hasAttribute('data-fell')).toBe(true)
+    rerender(at(0.2))
+    expect(string.hasAttribute('data-fell')).toBe(false)
   })
 })

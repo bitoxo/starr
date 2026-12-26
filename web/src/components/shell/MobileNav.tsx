@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
 
 import { Logo } from '@/components/Logo'
+import { Marker } from '@/components/Marker'
 import { NotificationBell } from '@/components/NotificationBell'
 import {
   DropdownMenu,
@@ -92,12 +93,8 @@ function TabLink({ tab }: { tab: Tab }) {
         tab.active ? 'text-text' : 'text-text-3 hover:text-text',
       )}
     >
-      <span
-        className={cn(
-          'relative grid h-7 w-12 place-items-center rounded-full transition-colors',
-          tab.active && 'bg-night-2',
-        )}
-      >
+      <span className="relative grid h-7 w-12 place-items-center rounded-full">
+        {tab.active && <Marker />}
         <Icon aria-hidden className="size-5" strokeWidth={1.75} />
         {tab.badge && (
           <span
@@ -122,6 +119,7 @@ function TabBar({ label, children }: { label: string; children: ReactNode }) {
   return (
     <nav
       aria-label={label}
+      data-marker-row
       className="sticky bottom-0 z-40 flex gap-1 border-t border-line bg-night-1 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
     >
       {children}
@@ -235,12 +233,8 @@ export function AdminTabBar({ inbox, extras }: { inbox: number; extras: AdminExt
             moreActive ? 'text-text' : 'text-text-3 hover:text-text',
           )}
         >
-          <span
-            className={cn(
-              'grid h-7 w-12 place-items-center rounded-full transition-colors',
-              moreActive && 'bg-night-2',
-            )}
-          >
+          <span className="relative grid h-7 w-12 place-items-center rounded-full">
+            {moreActive && <Marker />}
             <EllipsisIcon aria-hidden className="size-5" strokeWidth={1.75} />
           </span>
           <span aria-hidden>{t('nav.more')}</span>

@@ -21,6 +21,7 @@ import { PageHeader } from '@/components/AppShell'
 import { type Column, DataTable } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
 import { FormField } from '@/components/FormField'
+import { Marker } from '@/components/Marker'
 import {
   CategoryList,
   CopyLink,
@@ -162,7 +163,8 @@ export default function MembersPage() {
               <div
                 role="radiogroup"
                 aria-label={t('members.filterLabel')}
-                className="inline-flex flex-wrap rounded-full border border-line bg-night-1 p-0.5"
+                data-marker-row
+                className="isolate inline-flex flex-wrap rounded-full border border-line bg-night-1 p-0.5"
               >
                 {(['', ...STATUSES] as const).map((value) => (
                   <button
@@ -172,10 +174,11 @@ export default function MembersPage() {
                     aria-checked={status === value}
                     onClick={() => setStatus(value)}
                     className={cn(
-                      'cursor-pointer rounded-full px-3 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
-                      status === value && 'bg-night-2 text-text',
+                      'relative cursor-pointer rounded-full px-3 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
+                      status === value && 'text-text',
                     )}
                   >
+                    {status === value && <Marker />}
                     {value ? t(`common:memberStatus.${value}`) : t('members.filterAll')}
                   </button>
                 ))}

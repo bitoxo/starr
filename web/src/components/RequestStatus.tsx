@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { Availability } from '@/api/discover'
 import type { AcquisitionState, DownloadStage, RequestState } from '@/api/requests'
+import { ProgressFill } from '@/components/ProgressFill'
 import { StateChip } from '@/components/StateChip'
 import { formatPercent } from '@/lib/format'
 import {
@@ -102,7 +103,7 @@ export function ProgressBar({ value, className }: { value: number; className?: s
         aria-label={t('requestProgress', { percent })}
         className="h-1 w-16 overflow-hidden rounded-full bg-night-2"
       >
-        <span className="block h-full rounded-full bg-info" style={{ width: `${percent}%` }} />
+        <ProgressFill value={percent / 100} />
       </span>
       <span className="type-data text-xs text-text-3">{formatPercent(fraction)}</span>
     </span>

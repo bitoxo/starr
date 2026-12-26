@@ -9,11 +9,14 @@ import type { Journey, JourneyStep } from '@/lib/states'
  * so waiting for a person, warnings and endings are still.
  */
 
+/** What a string of beads needs to know of a step. */
+export type BeadStep = Pick<JourneyStep, 'step' | 'status' | 'progress'>
+
 /** What loops at a step: a pulse on its dot, or that plus a bead flowing in the filled line. */
 export type BeadWork = 'pulse' | 'flow'
 
 /** The share (0–1) of the line from step `index` to the next one that is filled. */
-export function lineFill(steps: JourneyStep[], index: number): number {
+export function lineFill(steps: BeadStep[], index: number): number {
   const step = steps[index]
   const next = steps[index + 1]
   if (!step || !next) return 0

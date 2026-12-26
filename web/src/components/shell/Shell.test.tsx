@@ -17,7 +17,7 @@ function setWidth(width: number) {
   window.matchMedia = ((query: string) => {
     const min = Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0)
     return {
-      matches: width >= min,
+      matches: query.includes('min-width') && width >= min,
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -300,6 +300,45 @@ describe('the wishlist in the admin navigation', () => {
     renderWithProviders(<AppShell variant="admin" />, { path: '/admin/inbox' })
     await requests()
     expect(screen.queryByRole('link', { name: 'Wishlist' })).toBeNull()
+  })
+})
+
+describe('the marker of the current page', () => {
+  const animate = vi.fn()
+  beforeEach(() => {
+    animate.mockClear()
+    Object.assign(HTMLElement.prototype, { animate })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 10,
+      top: 10,
+      width: 80,
+      height: 40,
+    } as DOMRect)
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    Reflect.deleteProperty(HTMLElement.prototype, 'animate')
+  })
+  const marked = (nav: HTMLElement) => nav.querySelector('[data-marker]')?.closest('a, button')
+
+  it('glides to another page, but stays put when the sidebar collapses', async () => {
+    setWidth(1440)
+    renderWithProviders(<AppShell variant="member" />)
+    await screen.findAllByRole('button', { name: /Mia/ })
+    const sidebar = () => screen.getAllByRole('navigation', { name: 'Main' })[0] as HTMLElement
+    fireEvent.click(toggle())
+    fireEvent.click(toggle())
+    expect(animate).not.toHaveBeenCalled()
+    fireEvent.click(within(sidebar()).getByRole('link', { name: 'Requests' }))
+    await waitFor(() => expect(marked(sidebar())?.textContent).toContain('Requests'))
+    expect(animate).toHaveBeenCalled()
+  })
+
+  it('marks "More" in the admin tab bar for the pages in it', async () => {
+    serve(ADMIN)
+    renderWithProviders(<AppShell variant="admin" />, { path: '/admin/media/services' })
+    const more = await screen.findByRole('button', { name: 'More admin pages' })
+    expect(marked(more.closest('nav') as HTMLElement)).toBe(more)
   })
 })
 

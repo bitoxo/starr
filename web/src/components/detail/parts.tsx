@@ -19,6 +19,7 @@ import {
   useMyRequests,
   useWithdrawRequest,
 } from '@/api/discover'
+import { Marker } from '@/components/Marker'
 import { OpenInAnchor, OpenInMore, useOpenTargets } from '@/components/OpenIn'
 import type { UnitJourney } from '@/components/StatusJourney'
 import { useApiErrorMessage } from '@/api/errors'
@@ -259,7 +260,8 @@ export function DetailTabs({
         // Scrolls sideways on narrow screens, never up and down: `overflow-x: auto` alone makes
         // overflow-y `auto` too. The divider is an inset shadow inside the list's 44 px, so the
         // tabs fit it exactly and their underline covers it.
-        className="-mx-1 flex gap-1 overflow-x-auto overflow-y-hidden px-1 shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none] max-lg:pr-14"
+        data-marker-row
+        className="isolate -mx-1 flex gap-1 overflow-x-auto overflow-y-hidden px-1 shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none] max-lg:pr-14"
       >
         {tabs.map((tab) => (
           <TabsPrimitive.Trigger
@@ -268,9 +270,9 @@ export function DetailTabs({
             className={cn(
               'relative h-11 shrink-0 cursor-pointer rounded-t-control px-3.5 text-base whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text',
               'focus-visible:-outline-offset-2 data-[state=active]:text-text',
-              'after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-transparent data-[state=active]:after:bg-text',
             )}
           >
+            {tab.value === value && <Marker line className="inset-x-2.5" />}
             {tab.label}
           </TabsPrimitive.Trigger>
         ))}

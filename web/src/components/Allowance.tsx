@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { type MyQuota, useMyQuotas } from '@/api/me'
 import type { CategoryName } from '@/api/members'
 import { CategoryDot } from '@/components/CategoryDot'
+import { ProgressFill } from '@/components/ProgressFill'
 import { formatWeekday } from '@/lib/format'
 import { atLimit, quotaLine } from '@/lib/quota'
 import { cn } from '@/lib/utils'
@@ -88,10 +89,7 @@ export function AllowanceList({ quotas }: { quotas: MyQuota[] }) {
               <span className="text-sm text-text-2">{usage(q)}</span>
             </div>
             <div aria-hidden className="h-1 overflow-hidden rounded-full bg-night-2">
-              <div
-                className={cn('h-full rounded-full', full ? 'bg-warn' : 'bg-text-3')}
-                style={{ width: `${Math.min(100, (q.used / q.limit) * 100)}%` }}
-              />
+              <ProgressFill value={q.used / q.limit} className={full ? 'bg-warn' : 'bg-text-3'} />
             </div>
             {(full && q.nextFreeAt) || q.requestMode === 'approval' ? (
               <p className="text-sm text-text-3">

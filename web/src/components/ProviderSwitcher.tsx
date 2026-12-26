@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useRef } from 'react'
 
 import { tmdbImage } from '@/api/categories'
+import { Marker } from '@/components/Marker'
 import { cn } from '@/lib/utils'
 
 export interface SwitcherOption {
@@ -55,7 +56,8 @@ export function ProviderSwitcher({
       role={filter ? 'radiogroup' : 'tablist'}
       aria-label={label}
       onKeyDown={onKeyDown}
-      className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none]"
+      data-marker-row
+      className="isolate -mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none]"
     >
       {options.map((option, i) => {
         const selected = option.id === chosen
@@ -73,13 +75,13 @@ export function ProviderSwitcher({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChoose(option.id)}
             className={cn(
-              'inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full pr-3.5 text-sm font-medium whitespace-nowrap ring-1 transition-colors duration-(--dur-1) ring-inset max-lg:h-11',
+              'relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full pr-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-(--dur-1) max-lg:h-11',
               option.image ? 'pl-1.5' : 'pl-3.5',
-              selected
-                ? 'bg-night-2 text-text ring-text-3'
-                : 'text-text-2 ring-line hover:text-text',
+              // The chosen one's frame belongs to the marker.
+              selected ? 'text-text' : 'text-text-2 ring-1 ring-line ring-inset hover:text-text',
             )}
           >
+            {selected && <Marker className="ring-1 ring-text-3 ring-inset" />}
             {option.image}
             {option.name}
           </button>

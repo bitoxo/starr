@@ -12,6 +12,7 @@ import {
 } from '@/api/members'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { CategoryDot } from '@/components/CategoryDot'
+import { Marker } from '@/components/Marker'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -164,8 +165,9 @@ function ModeToggle({
     <div
       role="radiogroup"
       aria-label={label}
+      data-marker-row
       className={cn(
-        'inline-flex rounded-full border border-line bg-night-0 p-0.5',
+        'isolate inline-flex rounded-full border border-line bg-night-0 p-0.5',
         disabled && 'opacity-50',
       )}
     >
@@ -178,10 +180,11 @@ function ModeToggle({
           disabled={disabled}
           onClick={() => onChange(mode)}
           className={cn(
-            'cursor-pointer rounded-full px-3 py-1 text-sm text-text-3 transition-colors disabled:cursor-not-allowed',
-            value === mode && 'bg-night-2 text-text',
+            'relative cursor-pointer rounded-full px-3 py-1 text-sm text-text-3 transition-colors disabled:cursor-not-allowed',
+            value === mode && 'text-text',
           )}
         >
+          {value === mode && <Marker />}
           {t(`requestModes.${mode}`)}
         </button>
       ))}

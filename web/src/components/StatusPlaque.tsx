@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
 import { formatNumber } from '@/lib/format'
+import { useFell } from '@/lib/progress'
 import { STATES, stateLabel, type StateTone, type StateView } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
@@ -24,6 +25,7 @@ const TONE: Record<StateTone, string> = {
 /** A download's share as a ring, the number inside (the second line says it in words). */
 function ProgressRing({ value }: { value: number }) {
   const fraction = Math.min(1, Math.max(0, value))
+  const fell = useFell(fraction)
   const circumference = 2 * Math.PI * 16
   return (
     <span aria-hidden className="relative grid size-9 shrink-0 place-items-center">
@@ -37,18 +39,23 @@ function ProgressRing({ value }: { value: number }) {
           strokeWidth="3"
           className="stroke-[color-mix(in_oklab,var(--c)_22%,var(--color-night-0))]"
         />
-        {fraction > 0 && (
-          <circle
-            cx="18"
-            cy="18"
-            r="16"
-            fill="none"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeDasharray={`${fraction * circumference} ${circumference}`}
-            className="stroke-(--c)"
-          />
-        )}
+        {/* At zero its round end would still show as a dot. */}
+        <circle
+          cx="18"
+          cy="18"
+          r="16"
+          fill="none"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - fraction)}
+          className={cn(
+            'stroke-(--c)',
+            fraction === 0 && 'opacity-0',
+            !fell &&
+              'motion-safe:transition-[stroke-dashoffset] motion-safe:duration-(--dur-4) motion-safe:ease-in-out',
+          )}
+        />
       </svg>
       <span className="type-data relative text-xs font-semibold text-text">
         {formatNumber(Math.round(fraction * 100))}

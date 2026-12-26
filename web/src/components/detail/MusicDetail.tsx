@@ -26,6 +26,7 @@ import {
   MissingAlbums,
   NoteThisAlbum,
 } from '@/components/albumNotes/MissingAlbums'
+import { Marker } from '@/components/Marker'
 import type { UnitJourney } from '@/components/StatusJourney'
 import { useAdminBehind } from '@/auth/session'
 import { DetailLoad, MorphTarget } from '@/components/detail/states'
@@ -895,7 +896,8 @@ function OrderChoice({
     <div
       role="group"
       aria-label={t('music.order.label')}
-      className="flex gap-0.5 rounded-full p-0.5 ring-1 ring-line ring-inset"
+      data-marker-row
+      className="isolate flex gap-0.5 rounded-full p-0.5 ring-1 ring-line ring-inset"
     >
       {(['newest', 'played'] as const).map((o) => (
         <button
@@ -904,10 +906,11 @@ function OrderChoice({
           aria-pressed={o === value}
           onClick={() => onChange(o)}
           className={cn(
-            'flex h-7 shrink-0 cursor-pointer items-center rounded-full px-3 text-sm font-medium whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text max-lg:h-11 max-lg:px-4',
-            o === value ? 'bg-night-2 text-text' : 'hover:bg-night-1',
+            'relative flex h-7 shrink-0 cursor-pointer items-center rounded-full px-3 text-sm font-medium whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text max-lg:h-11 max-lg:px-4',
+            o === value ? 'text-text' : 'hover:bg-night-1',
           )}
         >
+          {o === value && <Marker />}
           {t(`music.order.${o}`)}
         </button>
       ))}
