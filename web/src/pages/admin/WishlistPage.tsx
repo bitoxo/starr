@@ -2,11 +2,12 @@ import { ExternalLinkIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { useCategories } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
-import { useWishlist, type WishlistAlbum } from '@/api/requests'
+import { useUnmarkArrived, useWishlist, type WishlistAlbum } from '@/api/requests'
 import { PageHeader } from '@/components/AppShell'
 import { type Column, DataTable } from '@/components/DataTable'
 import { PosterThumb } from '@/components/PosterThumb'
@@ -18,15 +19,23 @@ import { inboxLink } from '@/lib/attention'
 import { formatDateTime, formatReleaseDay, formatRelative } from '@/lib/format'
 import { useUrlSort, useUrlState } from '@/lib/urlState'
 
+import { MarkArrivedDialog } from './MarkArrivedDialog'
 import { ReasonDialog } from './ReasonDialog'
+import { WishlistExport } from './WishlistExport'
 
 /*
  * The wishlist: approved albums the music server does not have yet. Starr searches for nothing
- * here; the admin adds the files, and an album leaves the list once the server has it.
+ * here; the admin adds the files, and an album leaves the list once the server has it, or once
+ * the admin says so. Those marked by hand have a view of their own, to take that back.
  */
 
-const SHOW = ['all', 'released', 'upcoming'] as const
+const SHOW = ['all', 'released', 'upcoming', 'marked'] as const
 type Show = (typeof SHOW)[number]
+
+function shownIn(show: Show, album: WishlistAlbum): boolean {
+  if (show === 'marked' || album.marked) return show === 'marked' && album.marked != null
+  return show === 'all' || album.released === (show === 'released')
+}
 
 export default function WishlistPage() {
   const { t } = useTranslation(['admin', 'common', 'member'])
@@ -37,11 +46,34 @@ export default function WishlistPage() {
   const [sort, setSort] = useUrlSort()
   const [query, setQuery] = useUrlState('q', z.string(), '')
   const [revoking, setRevoking] = useState<WishlistAlbum | null>(null)
+  const [arrived, setArrived] = useState<WishlistAlbum | null>(null)
+  const unmark = useUnmarkArrived()
   const music = categories.data?.find((c) => c.category === 'music')
   const notChosen = music !== undefined && music.source?.adapterType !== 'wishlist'
-  const list = wishlist.data?.filter((a) => show === 'all' || a.released === (show === 'released'))
+  const list = wishlist.data?.filter((a) => shownIn(show, a))
+  const anyMarked = wishlist.data?.some((a) => a.marked) ?? false
+  const types = (a: Pick<WishlistAlbum, 'primaryType' | 'secondaryTypes'>) =>
+    [
+      a.primaryType && t(`member:music.types.${a.primaryType}`),
+      ...a.secondaryTypes.map((s) => t(`member:music.secondary.${s}`)),
+    ]
+      .filter(Boolean)
+      .join(' · ')
   const count = revoking?.requests.length ?? 1
   const others = revoking?.requests.some((r) => r.otherAlbums > 0)
+
+  const putBack = async (album: WishlistAlbum) => {
+    try {
+      await unmark.mutateAsync(album.id)
+      toast(
+        t(album.requests.length > 0 ? 'wishlist.backDone' : 'wishlist.backGone', {
+          title: album.title,
+        }),
+      )
+    } catch (error) {
+      toast.error(errorMessage(error))
+    }
+  }
 
   const columns: Column<WishlistAlbum>[] = [
     {
@@ -57,14 +89,7 @@ export default function WishlistPage() {
           <div className="flex min-w-0 flex-col leading-tight">
             <span className="font-semibold text-text">{a.title}</span>
             <span className="text-sm text-text-2">{a.artist}</span>
-            <span className="text-sm text-text-3">
-              {[
-                a.primaryType && t(`member:music.types.${a.primaryType}`),
-                ...a.secondaryTypes.map((s) => t(`member:music.secondary.${s}`)),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
+            <span className="text-sm text-text-3">{types(a)}</span>
           </div>
         </div>
       ),
@@ -129,6 +154,14 @@ export default function WishlistPage() {
       cell: (a) => (
         <StateCell>
           <AcquisitionStateChip state={a.state} wishlist />
+          {a.marked && (
+            <span className="text-sm text-text-2">
+              {t('wishlist.markedBy', {
+                name: a.marked.by,
+                when: formatDateTime(a.marked.at),
+              })}
+            </span>
+          )}
           {a.state === 'failed' && (
             <Link
               to={inboxLink(`failed:${a.id}`)}
@@ -144,10 +177,10 @@ export default function WishlistPage() {
       id: 'actions',
       header: t('wishlist.columns.actions'),
       align: 'end',
-      // Side by side where there is room, one above the other on a small desktop.
-      className: 'xl:w-56',
+      // Side by side where there is room; on a phone and a small desktop they wrap.
+      className: 'md:w-36 xl:w-64',
       cell: (a) => (
-        <div className="flex items-center justify-end gap-1 md:max-xl:flex-col md:max-xl:items-end md:max-xl:gap-0">
+        <div className="flex flex-wrap items-center justify-end gap-1 xl:flex-nowrap">
           {a.musicbrainzUrl && (
             <Button asChild size="sm" variant="ghost">
               <a
@@ -156,19 +189,39 @@ export default function WishlistPage() {
                 rel="noreferrer"
                 aria-label={t('wishlist.musicbrainzLabel', { title: a.title })}
               >
-                {t('wishlist.musicbrainz')}
+                <span className="md:sr-only">{t('wishlist.musicbrainz')}</span>
                 <ExternalLinkIcon aria-hidden />
               </a>
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={t('wishlist.withdrawLabel', { title: a.title })}
-            onClick={() => setRevoking(a)}
-          >
-            {t('wishlist.withdraw')}
-          </Button>
+          {a.marked ? (
+            <Button
+              size="sm"
+              disabled={unmark.isPending}
+              aria-label={t('wishlist.putBackLabel', { title: a.title })}
+              onClick={() => void putBack(a)}
+            >
+              {t('wishlist.putBack')}
+            </Button>
+          ) : (
+            <>
+              <Button
+                size="sm"
+                aria-label={t('wishlist.arrived.label', { title: a.title })}
+                onClick={() => setArrived(a)}
+              >
+                {t('wishlist.arrived.action')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={t('wishlist.withdrawLabel', { title: a.title })}
+                onClick={() => setRevoking(a)}
+              >
+                {t('wishlist.withdraw')}
+              </Button>
+            </>
+          )}
         </div>
       ),
     },
@@ -215,14 +268,23 @@ export default function WishlistPage() {
         filters={
           <Segmented<Show>
             label={t('wishlist.filters.label')}
-            options={SHOW}
+            // The marked ones only while there are any (or a link asks for them).
+            options={SHOW.filter((s) => s !== 'marked' || anyMarked || show === s)}
             value={show}
             onChange={setShow}
             render={(s) => t(`wishlist.filters.${s}`)}
           />
         }
-        empty={show !== 'all' || query ? t('requests.noMatchesDescription') : t('wishlist.empty')}
+        tools={(shown) => <WishlistExport albums={shown} types={types} />}
+        empty={
+          show === 'marked' && !query
+            ? t('wishlist.emptyMarked')
+            : show !== 'all' || query
+              ? t('requests.noMatchesDescription')
+              : t('wishlist.empty')
+        }
       />
+      <MarkArrivedDialog album={arrived} onClose={() => setArrived(null)} />
       <ReasonDialog
         action="revoke"
         requests={

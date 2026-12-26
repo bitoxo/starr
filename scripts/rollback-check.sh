@@ -12,7 +12,8 @@
 #    and a Lidarr (unreachable, nothing is contacted) as the music source, a
 #    Navidrome (unreachable, a login credential) as its consume service, then
 #    the wishlist (a source type releases before 0.17.0 do not know) as the
-#    music source instead, with an album on it, a
+#    music source instead, with an album on it and one marked as arrived by
+#    hand, a
 #    Whisparr (unreachable) as the adult source, the podcast directory
 #    (unreachable) as the podcasts catalog with a country, an Audiobookshelf
 #    (unreachable) as the podcasts source and, written straight into the
@@ -37,7 +38,8 @@
 #    adult source (and the podcasts source among the categories), members, invitations and the member's profile keeping
 #    what the previous release knows while podcasts are on and granted and
 #    audiobooks preset, the request lists with the adult scene requests
-#    and the podcast request present, and the member's notifications and
+#    and the podcast request present, the album marked by hand still
+#    available after a sync, and the member's notifications and
 #    email choices keeping `request_available` beside the Spotify reminder,
 #    their mixes keeping "On repeat" beside the unknown kind,
 #    and the admins' ones `acquisition_failed` beside the outage.
@@ -375,7 +377,8 @@ for n, (title, state) in enumerate([("Scene A", "pending_approval"), ("Scene B",
         " VALUES (?, ?, ?, 'member', ?)",
         (request, at, state, member),
     )
-# An album on the wishlist: approved, waiting for the music server.
+# Two albums on the wishlist: one waiting for the music server, one an admin
+# marked as arrived by hand (releases before 0.17.0 do not know the mark).
 cur.execute(
     "INSERT INTO catalog_item (kind, title, created_at, updated_at)"
     " VALUES ('artist', 'Artist W', ?, ?)",
@@ -383,36 +386,51 @@ cur.execute(
 )
 artist = cur.lastrowid
 cur.execute(
-    "INSERT INTO catalog_item (kind, parent_id, title, created_at, updated_at)"
-    " VALUES ('album', ?, 'Album W', ?, ?)",
-    (artist, at, at),
+    "INSERT INTO catalog_key (catalog_item_id, scheme, value) VALUES (?, 'mb_artist', ?)",
+    (artist, "a27e0000-0000-4000-8000-000000000001"),
 )
-album = cur.lastrowid
-cur.executemany(
-    "INSERT INTO catalog_key (catalog_item_id, scheme, value) VALUES (?, ?, ?)",
-    [
-        (artist, "mb_artist", "a27e0000-0000-4000-8000-000000000001"),
-        (album, "mb_release_group", "a1b00000-0000-4000-8000-000000000001"),
-    ],
-)
+for n, (title, state) in enumerate([("Album W", "submitted"), ("Album H", "available")], 1):
+    cur.execute(
+        "INSERT INTO catalog_item (kind, parent_id, title, created_at, updated_at)"
+        " VALUES ('album', ?, ?, ?, ?)",
+        (artist, title, at, at),
+    )
+    album = cur.lastrowid
+    cur.execute(
+        "INSERT INTO catalog_key (catalog_item_id, scheme, value)"
+        " VALUES (?, 'mb_release_group', ?)",
+        (album, f"a1b00000-0000-4000-8000-00000000000{n}"),
+    )
+    cur.execute(
+        "INSERT INTO request (member_id, catalog_item_id, category, state, created_at, updated_at)"
+        " VALUES (?, ?, 'music', ?, ?, ?)",
+        (member_id, artist, state, at, at),
+    )
+    request = cur.lastrowid
+    cur.execute(
+        "INSERT INTO acquisition (catalog_item_id, service_instance_id, category, state,"
+        " quality_profile_id, root_folder_path, submitted_at, available_at, starr_added,"
+        " starr_monitored, created_at, updated_at)"
+        " VALUES (?, ?, 'music', ?, 0, 'wishlist', ?, ?, 0, 0, ?, ?)",
+        (album, wishlist, state, at, at if state == "available" else None, at, at),
+    )
+    cur.execute(
+        "INSERT INTO request_item (request_id, member_id, catalog_item_id, decision,"
+        " acquisition_id, decided_at) VALUES (?, ?, ?, 'approved', ?, ?)",
+        (request, member_id, album, cur.lastrowid, at),
+    )
 cur.execute(
-    "INSERT INTO request (member_id, catalog_item_id, category, state, created_at, updated_at)"
-    " VALUES (?, ?, 'music', 'submitted', ?, ?)",
-    (member_id, artist, at, at),
+    "INSERT INTO album_match (catalog_item_id, marked_at, marked_by) VALUES (?, ?, 'admin')",
+    (album, at),
 )
-request = cur.lastrowid
+# An album on its way to the wishlist when the release was rolled back.
 cur.execute(
-    "INSERT INTO acquisition (catalog_item_id, service_instance_id, category, state,"
-    " quality_profile_id, root_folder_path, submitted_at, starr_added, starr_monitored,"
-    " created_at, updated_at)"
-    " VALUES (?, ?, 'music', 'submitted', 0, 'wishlist', ?, 0, 0, ?, ?)",
-    (album, wishlist, at, at, at),
+    "INSERT INTO acquisition_move (acquisition_id, requested_at, requested_by)"
+    " SELECT id, ?, 'admin' FROM acquisition WHERE root_folder_path = 'wishlist'"
+    " AND state = 'submitted'",
+    (at,),
 )
-cur.execute(
-    "INSERT INTO request_item (request_id, member_id, catalog_item_id, decision,"
-    " acquisition_id, decided_at) VALUES (?, ?, ?, 'approved', ?, ?)",
-    (request, member_id, album, cur.lastrowid, at),
-)
+assert cur.rowcount == 1, "no album to move"
 # A podcast as the current build records it from the directory: kind
 # `podcast`, keyed by its iTunes id and its feed hash (placeholders).
 cur.execute(
@@ -649,7 +667,7 @@ cur.execute(
 cur.execute("UPDATE service_instance SET outage_notice = 'sent' WHERE id = ?", (navidrome,))
 con.commit()
 con.close()
-print("two adult scene requests, an album on the wishlist, a podcast with its request, the podcast source's library, two Deezer mappings, a waiting import of past plays, a reminder about Spotify and an outage added")
+print("two adult scene requests, an album on the wishlist and one marked by hand, a podcast with its request, the podcast source's library, two Deezer mappings, a waiting import of past plays, a reminder about Spotify and an outage added")
 PY
 
 # --- 2. previous release on the migrated database --------------------------
@@ -755,6 +773,22 @@ for who_path in admin:/admin/requests admin:/admin/approvals admin:/admin/acquis
     ;;
   esac
 done
+
+# The album marked by hand is still there after the older release synced, and
+# nobody is told a second time.
+status=$(req POST /jobs/acquisitions.sync/trigger "$work/admin-old.jar" '{}')
+expect 202 "$status" "trigger acquisitions.sync"
+sleep 5
+status=$(req GET /requests "$work/member-old.jar")
+expect 200 "$status" "member GET /requests after a sync"
+jq -e 'any(.[]; .state == "available" and any(.items[]; .album.title == "Album H"))' \
+  "$work/body" >/dev/null 2>&1 ||
+  fail "GET /requests: the album marked by hand is not available: $(head -c 800 "$work/body")"
+status=$(req GET /notifications "$work/member-old.jar")
+expect 200 "$status" "member GET /notifications after a sync"
+jq -e 'all(.items[]; .title != "Artist W")' "$work/body" >/dev/null 2>&1 ||
+  fail "GET /notifications: told about the album marked by hand: $(head -c 800 "$work/body")"
+echo "ok   the album marked by hand stays available, without a notification"
 
 # Notifications and email choices with a kind beside `request_available`: the
 # previous release must answer and keep the kind it knows, whether or not it

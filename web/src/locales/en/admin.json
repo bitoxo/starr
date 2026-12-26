@@ -1045,9 +1045,49 @@
       "use": "Use the wishlist",
       "open": "Open wishlist",
       "needsServer": "First add the music server your members listen in, under “Open in” below. Starr sees there when an album has arrived.",
-      "switching": "If you switch, open requests stay with the source they started with; only new ones go to the other.",
+      "switching": "If you switch, open requests stay with the source they started with; only new ones go to the other. You can move the open ones afterwards.",
       "confirmTitle": "Switch music to the wishlist?",
       "chosen": "Newly approved albums now go on the wishlist."
+    },
+    "move": {
+      "title": "Open albums",
+      "removedSource": "a source that was removed",
+      "open_wishlist_one": "{{count}} open album still waits at {{service}}.",
+      "open_wishlist_other": "{{count}} open albums still wait at {{service}}.",
+      "open_service_one": "{{count}} open album is still on the wishlist.",
+      "open_service_other": "{{count}} open albums are still on the wishlist.",
+      "moving_one": "{{count}} album is moving to the wishlist. Starr first stops its search at {{service}}.",
+      "moving_other": "{{count}} albums are moving to the wishlist. Starr first stops their search at {{service}}.",
+      "rest": "All other open albums have moved.",
+      "staying_wishlist_one": "{{count}} more stays with {{service}} because it is loading there or partly in the library.",
+      "staying_wishlist_other": "{{count}} more stay with {{service}} because they are loading there or partly in the library.",
+      "staying_service_one": "{{count}} more stays on the list because your music server has a part of it.",
+      "staying_service_other": "{{count}} more stay on the list because your music server has a part of them.",
+      "notMoved_one": "{{count}} album stayed with {{service}}:",
+      "notMoved_other": "{{count}} albums stayed with {{service}}:",
+      "reasons": {
+        "in_progress": "Loading at {{service}}, or files are there already.",
+        "writes_paused": "Writes to {{service}} are paused. Resume them, then move again.",
+        "still_monitored": "{{service}} did not stop monitoring.",
+        "stop_unconfirmed": "{{service}} did not confirm that it stopped searching. Move again.",
+        "not_ours": "Monitored at {{service}}, but not switched on by Starr. Turn it off there, then move again.",
+        "no_music_server": "The wishlist has no music server. Add one under “Open in”, then move again.",
+        "no_natural_key": "No MusicBrainz ID that {{service}} could find it by.",
+        "other": "{{service}} did not answer."
+      },
+      "notReady_service": "First choose the quality profile, metadata profile and root folder under Source.",
+      "notReady_wishlist": "First add a music server under “Open in”.",
+      "confirmTitle_wishlist_one": "Move {{count}} open album to the wishlist?",
+      "confirmTitle_wishlist_other": "Move {{count}} open albums to the wishlist?",
+      "confirmTitle_service_one": "Move {{count}} open album to {{service}}?",
+      "confirmTitle_service_other": "Move {{count}} open albums to {{service}}?",
+      "confirmText_wishlist": "Starr stops monitoring them at {{service}} where it switched that on itself. Only then do they go on the list. What is loading, has files there, or was monitored there by someone else stays.",
+      "confirmText_service": "{{service}} searches for them with the category's current settings, as for newly approved albums. They leave the wishlist.",
+      "unchanged": "Requests and quotas stay as they are, and members are not notified.",
+      "confirm_one": "Move {{count}} album",
+      "confirm_other": "Move {{count}} albums",
+      "done_one": "{{count}} album goes to {{service}}.",
+      "done_other": "{{count}} albums go to {{service}}."
     }
   },
   "needsYou": {
@@ -1978,10 +2018,11 @@
     },
     "filters": {
       "search": "Search album, artist or member",
-      "label": "Release",
+      "label": "Show",
       "all": "All",
       "released": "Released",
-      "upcoming": "Not out yet"
+      "upcoming": "Not out yet",
+      "marked": "By hand"
     },
     "openRequest": "Open {{name}}'s request",
     "failed": "See why in the Inbox",
@@ -1993,6 +2034,38 @@
     "withdrawText_one": "“{{title}}” comes off the list. The member sees your reason and is notified; their next request for it needs your approval. Nothing is deleted.",
     "withdrawText_other": "“{{title}}” comes off the list. The members see your reason and are notified; their next request for it needs your approval. Nothing is deleted.",
     "withdrawOthers_one": "This request also covers other albums, which end with it.",
-    "withdrawOthers_other": "These requests also cover other albums, which end with them."
+    "withdrawOthers_other": "These requests also cover other albums, which end with them.",
+    "markedBy": "Marked by {{name}}, {{when}}",
+    "putBack": "Put back on the list",
+    "putBackLabel": "Put {{title}} back on the list",
+    "backDone": "“{{title}}” is on the list again.",
+    "backGone": "“{{title}}” is no longer marked. Nobody has a request for it any more.",
+    "emptyMarked": "No album is marked by hand.",
+    "lastServer": "Albums are still on the wishlist. Without a music server Starr can't see any more when they arrive: you can then only mark them by hand or revoke them.",
+    "arrived": {
+      "action": "Mark arrived",
+      "label": "Mark {{title}} as arrived",
+      "title": "Mark “{{title}}” as arrived?",
+      "text_one": "It counts as available from now on, and the member is notified.",
+      "text_other": "It counts as available from now on, and the {{count}} members are notified.",
+      "why": "Do this when the album is on your music server but Starr doesn't recognise it. The usual reasons:",
+      "edition": "It is another edition, with fewer tracks than MusicBrainz counts.",
+      "editionPartly": "It is another edition, with fewer tracks than MusicBrainz counts. That is likely here: your music server has some of its tracks.",
+      "tags": "The files have no MusicBrainz tags.",
+      "undo": "You can take this back under “By hand” as long as Starr doesn't recognise the album.",
+      "help": "Music without Lidarr: tagging your files",
+      "confirm": "Mark as arrived",
+      "done": "“{{title}}” is marked as arrived."
+    },
+    "export": {
+      "label": "Export",
+      "csv": "Save as CSV",
+      "text": "Save as text",
+      "copy": "Copy the list",
+      "file": "wishlist",
+      "copied_one": "{{count}} album copied.",
+      "copied_other": "{{count}} albums copied.",
+      "copyFailed": "The browser didn't allow copying. Save the list as text instead."
+    }
   }
 }

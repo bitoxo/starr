@@ -74,6 +74,7 @@ export function DataTable<T>({
   onSortChange,
   search,
   filters,
+  tools,
   loading = false,
   error,
   onRetry,
@@ -92,6 +93,8 @@ export function DataTable<T>({
   search?: TableSearch<T>
   /** Further filter controls beside the search (chips, selects), in the URL as well. */
   filters?: ReactNode
+  /** What to do with the rows shown now, in their order (export them). */
+  tools?: (shown: T[]) => ReactNode
   loading?: boolean
   /** A plain sentence; shown instead of the rows with `onRetry`. */
   error?: string | null
@@ -152,7 +155,7 @@ export function DataTable<T>({
         : { column, direction: 'asc' },
     )
 
-  const toolbar = (search || filters) && (
+  const toolbar = (search || filters || tools) && (
     <div className="flex flex-wrap items-center gap-3">
       {search && (
         <div className="relative w-full max-w-xs">
@@ -174,6 +177,7 @@ export function DataTable<T>({
         </div>
       )}
       {filters}
+      {tools?.(shown)}
     </div>
   )
 

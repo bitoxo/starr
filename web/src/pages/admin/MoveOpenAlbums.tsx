@@ -1,0 +1,132 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+
+import { type SourceMove, useMoveOpenAlbums, useSourceMove } from '@/api/categories'
+import { useApiErrorMessage } from '@/api/errors'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { Button } from '@/components/ui/button'
+
+/** Reasons Starr has a sentence for; the others show what the service said. */
+const REASONS = [
+  'in_progress',
+  'writes_paused',
+  'still_monitored',
+  'stop_unconfirmed',
+  'not_ours',
+  'no_music_server',
+  'no_natural_key',
+] as const
+
+function useReason() {
+  const { t } = useTranslation('admin')
+  return ({ code, detail }: SourceMove['notMoved'][number], service: string) => {
+    const known = REASONS.find((r) => r === code)
+    if (known) return t(`categories.move.reasons.${known}`, { service })
+    return detail ?? t('categories.move.reasons.other', { service })
+  }
+}
+
+/**
+ * After switching between Lidarr and the wishlist: the open albums that stayed with the source
+ * before, how many there are, and moving them. Shows nothing while there is nothing to move.
+ */
+export function MoveOpenAlbums() {
+  const { t } = useTranslation('admin')
+  const errorMessage = useApiErrorMessage()
+  const reason = useReason()
+  const offer = useSourceMove().data
+  const move = useMoveOpenAlbums()
+  const [asking, setAsking] = useState(false)
+  if (!offer?.to) return null
+  const { albums, staying, moving, notMoved, ready, to } = offer
+  if (albums === 0 && moving === 0 && notMoved.length === 0) return null
+  const context = to
+  // One reason mostly holds for many albums.
+  const stayed = new Map<string, string[]>()
+  const service = offer.service ?? t('categories.move.removedSource')
+  for (const album of notMoved) {
+    const why = reason(album, service)
+    stayed.set(why, [...(stayed.get(why) ?? []), `${album.artist} – ${album.title}`])
+  }
+
+  const start = async () => {
+    try {
+      await move.mutateAsync()
+      if (to === 'service') toast(t('categories.move.done', { count: albums, service }))
+    } catch (error) {
+      toast.error(errorMessage(error))
+    }
+    setAsking(false)
+  }
+
+  return (
+    <section
+      aria-label={t('categories.move.title')}
+      className="flex flex-col gap-3 rounded-card border border-line px-4 py-3"
+    >
+      <div className="flex flex-col gap-1">
+        <h4 className="font-medium text-text">{t('categories.move.title')}</h4>
+        <p role="status" className="max-w-prose text-sm text-text-2">
+          {moving > 0
+            ? t('categories.move.moving', { count: moving, service })
+            : albums > 0
+              ? t('categories.move.open', { count: albums, service, context })
+              : t('categories.move.rest', { service })}
+        </p>
+        {staying > 0 && (
+          <p className="max-w-prose text-sm text-text-3">
+            {t('categories.move.staying', { count: staying, service, context })}
+          </p>
+        )}
+      </div>
+      {moving === 0 && notMoved.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-sm text-warn">
+            {t('categories.move.notMoved', { count: notMoved.length, service })}
+          </p>
+          <ul className="flex flex-col gap-3 text-sm">
+            {[...stayed].map(([why, titles]) => (
+              <li key={why} className="flex flex-col gap-1">
+                <p className="max-w-prose text-text-2">{why}</p>
+                <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto text-text">
+                  {titles.map((title, index) => (
+                    <li key={index}>{title}</li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {albums > 0 && moving === 0 && (
+        <>
+          <Button
+            className="self-start"
+            disabled={!ready || move.isPending}
+            onClick={() => setAsking(true)}
+          >
+            {t('categories.move.confirm', { count: albums })}
+          </Button>
+          {!ready && (
+            <p className="text-sm text-text-3">
+              {t('categories.move.notReady', { service, context })}
+            </p>
+          )}
+        </>
+      )}
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={t('categories.move.confirmTitle', { count: albums, service, context })}
+        description={t('categories.move.confirmText', { service, context })}
+        confirmLabel={t('categories.move.confirm', { count: albums })}
+        tone="primary"
+        pending={move.isPending}
+        onConfirm={() => void start()}
+      >
+        <p className="text-sm text-text-2">{t('categories.move.unchanged')}</p>
+      </ConfirmDialog>
+    </section>
+  )
+}

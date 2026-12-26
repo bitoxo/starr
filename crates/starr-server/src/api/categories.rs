@@ -335,7 +335,7 @@ fn default_relevance(category: Category) -> Relevance {
     }
 }
 
-fn parse_category(raw: &str) -> Result<Category, ApiError> {
+pub(super) fn parse_category(raw: &str) -> Result<Category, ApiError> {
     Category::parse(raw).ok_or(ApiError::NotFound("categories.not_found"))
 }
 
@@ -441,7 +441,7 @@ async fn settings_of(state: &AppState, category: Category) -> Result<CategorySet
     })
 }
 
-async fn audit(
+pub(super) async fn audit(
     state: &AppState,
     admin: &AdminSession,
     action: &str,
@@ -804,6 +804,10 @@ pub async fn remove_role(
     if role.kind == RoleKind::Consume {
         super::service_accounts::accounts_changed(&state).await?;
     }
+    if role.kind == RoleKind::Source && category == Category::Music {
+        // Moves called off with it go back to their source.
+        super::requests::enqueue_submit(&state).await?;
+    }
     Ok(Ok(Json(settings_of(&state, category).await?)))
 }
 
@@ -940,6 +944,11 @@ pub async fn set_source(
     )
     .await?;
     super::catalog::enqueue_source_lists(&state, body.service_id).await?;
+    if category == Category::Music {
+        // This may have called off a move to the wishlist halfway: those
+        // albums are submitted again.
+        super::requests::enqueue_submit(&state).await?;
+    }
     Ok(Json(settings_of(&state, category).await?))
 }
 

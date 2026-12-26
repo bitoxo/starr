@@ -463,12 +463,39 @@ export interface paths {
      * The albums members wait for that the music server does not have (all
      *     of) yet, those waiting longest first. Empty while music has another
      *     source, except for albums that were on the list before: they stay until
-     *     they arrive or are withdrawn.
+     *     they arrive or are withdrawn. Albums an admin marked as arrived are
+     *     listed too, as `available`, until Starr recognises them.
      */
     get: operations['list_wishlist']
     put?: never
     post?: never
     delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/wishlist/{id}/arrived': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Mark an album as arrived by hand: the music server has it, but Starr does
+     *     not recognise it there (no `MusicBrainz` tags, or an edition with fewer
+     *     tracks). It counts as available from then on, whatever Starr reads from
+     *     the music server, and its members are told once.
+     */
+    post: operations['mark_arrived']
+    /**
+     * Take the mark of an album back: it stands on the wishlist again. Nobody
+     *     is told. Not once Starr recognises it on the music server.
+     */
+    delete: operations['unmark_arrived']
     options?: never
     head?: never
     patch?: never
@@ -1201,6 +1228,34 @@ export interface paths {
     get: operations['preview_source_switch']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/categories/{category}/source/move': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The open albums an admin can move to the current source of music after a
+     *     change between a service and the wishlist, and how the last move went.
+     */
+    get: operations['get_source_move']
+    put?: never
+    /**
+     * Move the open albums to the current source of music. To the wishlist the
+     *     worker moves them one artist at a time: it first stops what Starr
+     *     switched on in the service, and leaves an album where it is, with the
+     *     reason in `notMoved`, when that does not work or the album is loading
+     *     already. From the wishlist they are submitted like newly approved ones.
+     *     Requests, quotas and follows stay as they are; members are not told.
+     */
+    post: operations['move_open']
     delete?: never
     options?: never
     head?: never
@@ -5856,6 +5911,11 @@ export interface components {
       timeZone: string
     }
     /**
+     * @description Where open albums can move: to what is the source of music now.
+     * @enum {string}
+     */
+    MoveTo: 'wishlist' | 'service'
+    /**
      * @description Whether `MusicBrainz` knows a Deezer album or artist.
      * @enum {string}
      */
@@ -6446,6 +6506,23 @@ export interface components {
       searches: number
       stopped?: components['schemas']['SearchStopDto'] | null
     }
+    /** @description An album that stayed with its service when it should have moved. */
+    NotMovedAlbum: {
+      artist: string
+      /** Format: date-time */
+      at: string
+      /**
+       * @description `in_progress` (it is loading there or has files), `writes_paused`,
+       *     `not_ours` (monitored there, not switched on by Starr),
+       *     `still_monitored`, `stop_unconfirmed` (the service did not answer to
+       *     the stop), `no_music_server` (none for the wishlist),
+       *     `no_natural_key`, or a code of a service that does not answer.
+       */
+      code: string
+      /** @description The reason in the service's or Starr's words. */
+      detail?: string | null
+      title: string
+    }
     /**
      * @description Kind of a notification channel.
      * @enum {string}
@@ -6493,6 +6570,11 @@ export interface components {
       requestState?: components['schemas']['RequestState'] | null
       seasons: number[]
       title: string
+      /**
+       * @description Admin stream, `acquisition_failed`: it is an album on the wishlist
+       *     (by now), not a download.
+       */
+      wishlist: boolean
       /** Format: int64 */
       year?: number | null
     }
@@ -7970,6 +8052,34 @@ export interface components {
       qualityProfiles: components['schemas']['QualityProfileDto'][]
       rootFolders: components['schemas']['RootFolderDto'][]
     }
+    /** @description The open albums that stand somewhere else than at the source of music. */
+    SourceMove: {
+      /**
+       * Format: int32
+       * @description Albums that would move.
+       */
+      albums: number
+      /**
+       * Format: int32
+       * @description Albums the worker is moving to the wishlist now.
+       */
+      moving: number
+      /** @description Albums the last move left where they were, and why. */
+      notMoved: components['schemas']['NotMovedAlbum'][]
+      /** @description Everything the source needs to take them is set. */
+      ready: boolean
+      /**
+       * @description The service on the other side of the wishlist: where the albums
+       *     stand now, or go to. Absent when it was removed from Starr.
+       */
+      service?: string | null
+      /**
+       * Format: int32
+       * @description Albums that stay where they are: downloading, or partly there.
+       */
+      staying: number
+      to?: components['schemas']['MoveTo'] | null
+    }
     /** @description The category's source. */
     SourceRoleDto: {
       adapterType: string
@@ -8485,12 +8595,15 @@ export interface components {
       id: number
       /** @description Failed: why it could not be put on the list. */
       lastError?: string | null
+      marked?: components['schemas']['WishlistMark'] | null
       /** @description The album at `MusicBrainz`; absent when it is not known there. */
       musicbrainzUrl?: string | null
       primaryType?: components['schemas']['ReleaseType'] | null
       /** Format: date */
       releaseDate?: string | null
       releaseDatePrecision?: components['schemas']['DatePrecision'] | null
+      /** @description Its release-group ID at `MusicBrainz`. */
+      releaseGroup?: string | null
       /** @description `false` only when it is known to come out later. */
       released: boolean
       /**
@@ -8506,10 +8619,18 @@ export interface components {
       since: string
       /**
        * @description `pending`, `submitted` (on the list), `partially_available` (the
-       *     music server has some of its tracks) or `failed`.
+       *     music server has some of its tracks), `failed`, or `available` for
+       *     one marked as arrived (`marked`).
        */
       state: components['schemas']['AcquisitionState']
       title: string
+    }
+    /** @description Who marked an album as arrived, and when. */
+    WishlistMark: {
+      /** Format: date-time */
+      at: string
+      /** @description The admin's username. */
+      by: string
     }
     /** @description An open request for an album on the wishlist. */
     WishlistRequest: {
@@ -9850,6 +9971,127 @@ export interface operations {
       }
       /** @description `auth.forbidden` (not an admin) */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  mark_arrived: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of an album on the wishlist */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Available */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `wishlist.not_listed` (not on the wishlist, or arrived already) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  unmark_arrived: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of an album marked as arrived */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description On the wishlist again */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `wishlist.not_marked` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `wishlist.recognised` (the music server has it) */
+      409: {
         headers: {
           [name: string]: unknown
         }
@@ -12060,6 +12302,147 @@ export interface operations {
         }
       }
       /** @description `categories.no_request_flow`, `categories.capability_missing`, `categories.adapter_unsuited` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_source_move: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `music` */
+        category: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SourceMove']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `categories.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `categories.adapter_unsuited` (not music) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  move_open: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `music` */
+        category: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SourceMove']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `categories.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `requests.category_not_ready` (no source, or its profile or folder is not set) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `categories.adapter_unsuited` (not music) */
       422: {
         headers: {
           [name: string]: unknown

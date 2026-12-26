@@ -125,6 +125,36 @@ macro_rules! in_role_libraries {
     };
 }
 
+/// SQL: the most tracks a music server has of album `c`; 0 when none lists
+/// it by its release group. Gone rows do not count.
+macro_rules! tracks_there {
+    () => {
+        concat!(
+            "coalesce((SELECT max(coalesce(ti.tracks, 0)) FROM inventory ti
+                 JOIN service_role tr ON tr.service_instance_id = ti.service_instance_id
+                      AND tr.kind = 'consume' AND tr.category = 'music'
+                 WHERE ti.kind = 'album' AND ti.present_since IS NOT NULL
+                   AND ti.natural_key = 'album:mbrg:' || ",
+            mb_release_group_key!("c.id"),
+            " AND ",
+            in_role_libraries!("tr", "ti"),
+            "), 0)"
+        )
+    };
+}
+
+/// SQL: a music server has all of album `c` (any of it, when nobody told how
+/// many tracks it has): Starr recognises it there by itself.
+macro_rules! recognised {
+    () => {
+        concat!(
+            "(",
+            tracks_there!(),
+            " >= max(1, coalesce(json_extract(c.metadata, '$.trackCount'), 1)))"
+        )
+    };
+}
+
 /// The categories this binary knows, as an SQL list (`category IN …`):
 /// rows of a category a newer release added are neither counted nor
 /// changed by an older binary.
