@@ -18,6 +18,7 @@
 use chrono::{DateTime, Utc};
 
 use crate::requests::{AcquisitionState, Decision, DownloadStage, NotFound, SearchStop};
+use crate::service_report::{ReportStatus, ServiceReport};
 
 /// Who looks at the journey.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +53,8 @@ pub enum Step {
     /// The source has the files, the media server does not list them yet.
     Arriving,
     /// Music by the wishlist: on the list until the media server has it.
-    /// Nothing searches or downloads.
+    /// Nothing searches or downloads, unless a service the admin runs
+    /// reports so.
     Listed,
     Ready,
     /// The member cancelled after approval; for an acquisition on its own:
@@ -126,6 +128,9 @@ pub struct JourneyStep {
     /// Admins only, with [`Note::NotFoundYet`] and [`Note::NotFound`]: how
     /// often it was searched and when it is searched next.
     pub not_found: Option<NotFound>,
+    /// Admins only: the step is where a service the admin runs says the
+    /// album is, and when it said so; `detail` is its text.
+    pub reported: Option<(ReportStatus, DateTime<Utc>)>,
 }
 
 impl JourneyStep {
@@ -140,6 +145,7 @@ impl JourneyStep {
             actor: None,
             wait_day: None,
             not_found: None,
+            reported: None,
         }
     }
 
@@ -216,6 +222,9 @@ pub struct AcquisitionFacts<'a> {
     /// Submitted: what there is to say once an album was not found
     /// ([`crate::requests::AlbumSearch::not_found`]).
     pub not_found: Option<NotFound>,
+    /// On the wishlist: the last report of a service the admin runs, while
+    /// it counts ([`ServiceReport::counts`]).
+    pub report: Option<&'a ServiceReport>,
 }
 
 /// Everything the journey is derived from.
@@ -233,7 +242,8 @@ pub struct JourneyFacts<'a> {
     /// is no arriving in a media server after getting it.
     pub direct: bool,
     /// The source is the wishlist: the item stands on it until the media
-    /// server has it, with no search, download or import to tell of.
+    /// server has it, with no search, download or import to tell of but
+    /// what is reported ([`AcquisitionFacts::report`]).
     pub wishlist: bool,
 }
 
@@ -458,12 +468,10 @@ fn acquisition_steps(facts: &JourneyFacts<'_>, phase: &Phase, steps: &mut Vec<Jo
             }
             upcoming(steps, ahead(facts.wishlist));
         }
-        Phase::Searching if facts.wishlist => current(
-            steps,
-            JourneyStep::new(Step::Listed, StepStatus::Current)
-                .at(after(acquisition.and_then(|a| a.submitted_at))),
-            &[Step::Ready],
-        ),
+        Phase::Searching if facts.wishlist => {
+            let listed = after(acquisition.and_then(|a| a.submitted_at));
+            listed_steps(acquisition.and_then(|a| a.report), listed, admin, steps);
+        }
         Phase::Searching => {
             let mut step = JourneyStep::new(Step::Searching, StepStatus::Current)
                 .at(after(acquisition.and_then(|a| a.submitted_at)));
@@ -536,6 +544,47 @@ fn acquisition_steps(facts: &JourneyFacts<'_>, phase: &Phase, steps: &mut Vec<Jo
             });
         }
     }
+}
+
+/// An album on the wishlist: on the list since `listed`, or where a service
+/// the admin runs reports it to be. Members see that like the progress of
+/// any other source: without the service's words, and without a failure,
+/// since the album stays on the list.
+fn listed_steps(
+    report: Option<&ServiceReport>,
+    listed: Option<DateTime<Utc>>,
+    admin: bool,
+    steps: &mut Vec<JourneyStep>,
+) {
+    let on_the_list = |status| JourneyStep::new(Step::Listed, status).at(listed);
+    let Some(report) = report else {
+        current(steps, on_the_list(StepStatus::Current), &[Step::Ready]);
+        return;
+    };
+    let mut step = match report.status {
+        ReportStatus::Failed if admin => on_the_list(StepStatus::Warning),
+        ReportStatus::Accepted | ReportStatus::Failed => on_the_list(StepStatus::Current),
+        ReportStatus::Searching => JourneyStep::new(Step::Searching, StepStatus::Current),
+        ReportStatus::NotFound => {
+            JourneyStep::new(Step::Searching, StepStatus::Current).note(Note::NotFound)
+        }
+        ReportStatus::Downloading => JourneyStep::new(Step::Downloading, StepStatus::Current),
+        ReportStatus::Importing => JourneyStep::new(Step::Importing, StepStatus::Current),
+        ReportStatus::Delivered => {
+            steps.push(JourneyStep::new(Step::GettingIt, StepStatus::Done));
+            JourneyStep::new(Step::Arriving, StepStatus::Current)
+        }
+    };
+    step.progress = report.progress;
+    if admin {
+        step.detail.clone_from(&report.text);
+        step.reported = Some((report.status, report.at));
+    }
+    let next: &[Step] = match step.step {
+        Step::Listed | Step::Arriving => &[Step::Ready],
+        _ => &[Step::Arriving, Step::Ready],
+    };
+    current(steps, step, next);
 }
 
 /// The current step and what follows it.
@@ -677,6 +726,74 @@ mod tests {
             stage_since: None,
             metadata_wait_day: None,
             not_found: None,
+            report: None,
+        }
+    }
+
+    #[test]
+    fn a_report_shows_on_the_wishlist_with_its_words_to_admins_only() {
+        use ReportStatus as R;
+        use Step::Listed;
+        for (status, member, admin) in [
+            (R::Accepted, vec![(Listed, Current)], None),
+            (R::Searching, vec![(Searching, Current)], None),
+            (R::Downloading, vec![(Downloading, Current)], None),
+            (R::Importing, vec![(Importing, Current)], None),
+            (
+                R::Delivered,
+                vec![(GettingIt, Done), (Arriving, Current)],
+                None,
+            ),
+            (R::NotFound, vec![(Searching, Current)], None),
+            (
+                R::Failed,
+                vec![(Listed, Current)],
+                Some(vec![(Listed, Warning)]),
+            ),
+        ] {
+            let report = ServiceReport {
+                status,
+                progress: (status == R::Downloading).then_some(0.6),
+                text: Some("no source".to_owned()),
+                at: t(50),
+            };
+            let mut listed = acquisition(A::Submitted);
+            listed.report = Some(&report);
+            let reached = |j: &Journey| -> Vec<_> {
+                let steps = shape(j).into_iter().skip(2);
+                steps.filter(|(_, s)| *s != Upcoming).collect()
+            };
+            let told = |j: &Journey| {
+                let step = j.steps.iter().rfind(|s| s.status != Upcoming).cloned();
+                step.unwrap()
+            };
+
+            let mut f = facts(Audience::Member, Some(auto()), Some(listed));
+            f.wishlist = true;
+            let j = journey(&f);
+            assert_eq!(reached(&j), member);
+            let step = told(&j);
+            assert_eq!((step.detail, step.reported), (None, None));
+            assert_eq!(step.progress, report.progress);
+            assert_eq!(step.note, (status == R::NotFound).then_some(Note::NotFound));
+
+            f.audience = Audience::Admin;
+            let j = journey(&f);
+            assert_eq!(reached(&j), admin.unwrap_or(member));
+            let step = told(&j);
+            assert_eq!(step.detail.as_deref(), Some("no source"));
+            assert_eq!(step.reported, Some((status, t(50))));
+
+            // Only while it waits there: not once the server has some of it,
+            // and not at another source.
+            f.acquisition = Some(AcquisitionFacts {
+                state: A::PartiallyAvailable,
+                ..listed
+            });
+            assert_eq!(reached(&journey(&f)), [(Listed, Done), (Ready, Current)]);
+            f.acquisition = Some(listed);
+            f.wishlist = false;
+            assert_eq!(told(&journey(&f)).reported, None);
         }
     }
 

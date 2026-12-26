@@ -357,6 +357,28 @@ export function acquisitionState(
   return { key: ACQUISITION[state] }
 }
 
+/**
+ * What a service the admin runs reported about an album on the wishlist (admins); the same state as
+ * the journey shows for it.
+ */
+export function reportState(report: components['schemas']['WishlistReport']): StateView {
+  switch (report.status) {
+    case 'accepted':
+      return { key: 'onList' }
+    case 'searching':
+    case 'not_found':
+      return { key: 'searching' }
+    case 'downloading':
+      return { key: 'downloading', percent: report.progress }
+    case 'importing':
+      return { key: 'importing' }
+    case 'delivered':
+      return { key: 'arriving' }
+    case 'failed':
+      return { key: 'needsAttention' }
+  }
+}
+
 /** The state a notification reports, for its dot; null for kinds that are not a request state. */
 export function notificationState(kind: NotificationKind): StateKey | null {
   switch (kind) {

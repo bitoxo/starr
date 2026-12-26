@@ -212,4 +212,28 @@ describe('WishlistPage', () => {
       'The Placeholders – Another Light (Album, 1997-05-21, aaaaaaaa-0000-4000-8000-000000000003) https://musicbrainz.org/release-group/3\n',
     )
   })
+
+  it('shows what a service of the admin reported, its words as plain text', async () => {
+    const at = '2026-11-02T12:00:00Z'
+    serve([
+      album(1, 'On Its Way', {
+        report: { status: 'downloading', progress: 0.6, message: '<b>slow</b> source', at },
+      }),
+      album(2, 'Nowhere', { report: { status: 'not_found', at } }),
+      album(3, 'Stuck', { report: { status: 'failed', message: 'disk full', at } }),
+      // What the music server has says more.
+      album(4, 'Partly', { state: 'partially_available', report: { status: 'searching', at } }),
+    ])
+    render()
+    await screen.findByText('On Its Way')
+    const first = row('On Its Way')
+    expect(first.getByText('Downloading 60%')).toBeTruthy()
+    expect(first.getByText('<b>slow</b> source')).toBeTruthy()
+    expect(first.getByText(/^Reported /)).toBeTruthy()
+    expect(row('Nowhere').getByText('Nothing found')).toBeTruthy()
+    expect(row('Stuck').getByText('Needs attention')).toBeTruthy()
+    expect(row('Stuck').getByText('disk full')).toBeTruthy()
+    expect(row('Partly').getByText('Partly available')).toBeTruthy()
+    expect(row('Partly').queryByText(/^Reported /)).toBeNull()
+  })
 })

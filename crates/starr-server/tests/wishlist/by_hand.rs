@@ -36,7 +36,7 @@ impl Setup {
         .await
     }
 
-    async fn unmark(&self, title: &str) -> TestResponse {
+    pub async fn unmark(&self, title: &str) -> TestResponse {
         let id = self.entry(title).await["id"].as_i64().unwrap();
         self.admin(delete(&format!("/api/v1/admin/wishlist/{id}/arrived")))
             .await

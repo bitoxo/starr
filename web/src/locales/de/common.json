@@ -587,6 +587,17 @@
       "search_unmonitored": "{{source}} überwacht das Album oder seinen Interpreten nicht, deshalb sucht Starr nicht noch einmal danach.",
       "search_writes_paused": "Schreibzugriffe bei {{source}} sind pausiert. Starr sucht wieder, sobald sie fortgesetzt werden."
     },
+    "reported": {
+      "accepted": "Dein Dienst hat es übernommen.",
+      "searching": "Dein Dienst sucht danach.",
+      "downloading": "Dein Dienst lädt es herunter.",
+      "downloadingPercent": "Dein Dienst lädt es herunter, {{percent}}\u00a0% fertig.",
+      "importing": "Dein Dienst importiert es.",
+      "delivered": "Dein Dienst hat es geliefert. Angekommen ist es, sobald es in {{library}} ist.",
+      "not_found": "Dein Dienst hat nichts gefunden. Das Album bleibt auf der Wunschliste.",
+      "failed": "Dein Dienst meldet ein Problem. Das Album bleibt auf der Wunschliste.",
+      "at": "Gemeldet am {{when}}."
+    },
     "note": {
       "can_withdraw": "Bis zur Freigabe kannst du die Anfrage zurückziehen.",
       "admin_told": "Der Admin weiß Bescheid.",
