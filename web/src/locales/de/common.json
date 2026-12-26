@@ -732,5 +732,10 @@
       "all": "Handy und Computer"
     },
     "hint": "Gilt für dieses Gerät. Ob eine App installiert ist, kann Starr nicht erkennen."
+  },
+  "youtube": {
+    "name": "YouTube",
+    "terms": "Nutzungsbedingungen von YouTube",
+    "privacy": "Datenschutzerklärung von Google"
   }
 }

@@ -9,6 +9,7 @@ pub mod recovery;
 mod api;
 mod listenbrainz;
 mod rate;
+mod trailers;
 mod web;
 
 use std::net::SocketAddr;
@@ -16,7 +17,7 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::middleware::{from_fn_with_state, map_response};
+use axum::middleware::{from_fn_with_state, map_response_with_state};
 use axum::routing::get;
 use secrecy::SecretString;
 use starr_db::{Database, DbError};
@@ -110,6 +111,8 @@ pub struct AppState {
     pub(crate) chart_mapping: Arc<std::sync::Mutex<Option<chrono::DateTime<chrono::Utc>>>>,
     /// What Deezer's genres make the charts' albums, in memory only.
     pub(crate) chart_kinds: Arc<api::ChartKinds>,
+    /// Whether trailers play in the detail view (an admin's choice).
+    pub(crate) trailers: Arc<trailers::TrailerPlayer>,
     /// How much each member's music server sent within the last minute.
     pub(crate) play_limits: Arc<listenbrainz::PlayLimits>,
     /// How often a service the admin runs called lately, and how often
@@ -146,6 +149,7 @@ impl AppState {
             login_art: Arc::default(),
             chart_mapping: Arc::default(),
             chart_kinds: Arc::default(),
+            trailers: Arc::default(),
             play_limits: Arc::default(),
             service_key_limits: Arc::default(),
             play_login_limits: Arc::default(),
@@ -315,7 +319,7 @@ pub fn app(state: AppState) -> Router {
             state.clone(),
             auth::trust_forwarded_from_proxy,
         ))
-        .layer(map_response(security_headers))
+        .layer(map_response_with_state(state.clone(), security_headers))
         .layer(axum::middleware::from_fn(no_store_api))
         .layer(CompressionLayer::new())
         .layer(
@@ -335,17 +339,33 @@ pub fn app(state: AppState) -> Router {
 /// come through Starr's image proxy); the TOTP QR code is a `data:` image.
 /// Inline styles stay allowed: Radix and sonner set them at runtime. No
 /// framing at all (clickjacking of admin actions).
-const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'; \
-style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; \
-connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; \
-frame-ancestors 'none'";
+macro_rules! content_security_policy {
+    ($more:literal) => {
+        concat!(
+            "default-src 'self'; script-src 'self'; ",
+            "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; ",
+            "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; ",
+            "frame-ancestors 'none'",
+            $more
+        )
+    };
+}
+
+const CONTENT_SECURITY_POLICY: &str = content_security_policy!("");
+
+/// While trailers play in the detail view, a page may also hold
+/// `YouTube`'s player in a frame.
+const CONTENT_SECURITY_POLICY_WITH_TRAILERS: &str =
+    content_security_policy!("; frame-src https://www.youtube-nocookie.com");
 
 /// Browser security headers on every response (UI and API). HSTS is left to
 /// the TLS proxy: Starr itself speaks plain http.
-async fn security_headers(mut res: axum::response::Response) -> axum::response::Response {
+async fn security_headers(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    mut res: axum::response::Response,
+) -> axum::response::Response {
     use axum::http::{HeaderName, HeaderValue, header};
-    const HEADERS: [(HeaderName, &str); 6] = [
-        (header::CONTENT_SECURITY_POLICY, CONTENT_SECURITY_POLICY),
+    const HEADERS: [(HeaderName, &str); 5] = [
         (header::X_FRAME_OPTIONS, "DENY"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         // Token pages (/invite/<token>, /set-password/<token>) must not leak
@@ -362,7 +382,16 @@ async fn security_headers(mut res: axum::response::Response) -> axum::response::
             "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
         ),
     ];
+    let policy = if state.trailers.is_on(&state.db).await {
+        CONTENT_SECURITY_POLICY_WITH_TRAILERS
+    } else {
+        CONTENT_SECURITY_POLICY
+    };
     let headers = res.headers_mut();
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(policy),
+    );
     for (name, value) in HEADERS {
         headers.insert(name, HeaderValue::from_static(value));
     }

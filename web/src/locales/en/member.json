@@ -540,8 +540,6 @@
     "rating": "Rating",
     "votes_one": "{{count}} vote",
     "votes_other": "{{count}} votes",
-    "trailer": "Trailer",
-    "trailerHint": "Opens YouTube in a new tab",
     "openIn": "Open in {{service}}",
     "openInHint": "Opens {{name}} in a new tab",
     "noOverview": "No overview yet.",
@@ -574,6 +572,14 @@
     "isRequestedByOthers": "Someone asked for this already. Request it too to follow it under Requests.",
     "seasonLabel": "Season {{number}}",
     "movieUnit": "the movie"
+  },
+  "trailer": {
+    "play": "Trailer",
+    "end": "End trailer",
+    "linkHint": "Opens YouTube in a new tab",
+    "frame": "Trailer: {{title}}",
+    "reloadHint": "This page was open before trailers could play here. Reload it, then start the trailer again. If it still doesn't play, open it on YouTube.",
+    "note": "Trailers play right here, in YouTube's player. Your browser contacts YouTube and Google only when you start one. They then see your IP address and the address of this site."
   },
   "requests": {
     "title": "Requests",
@@ -893,7 +899,6 @@
     "withdrawSeasons_one": "Withdraw request for season {{seasons}}",
     "withdrawSeasons_other": "Withdraw request for seasons {{seasons}}",
     "withdrawAlbums": "Withdraw request for {{albums}}",
-    "trailer": "Watch trailer",
     "seriesEnded": "This series has ended: no new seasons are expected.",
     "perEpisode": "{{runtime}} per episode",
     "releases_one": "{{count}} release",

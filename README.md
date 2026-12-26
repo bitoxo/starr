@@ -249,6 +249,23 @@ The official Jellyfin and Audiobookshelf apps, Symfonium and Arpeggi had no link
 </details>
 
 <details>
+<summary><a id="trailers"></a><b>Trailers in the detail view</b></summary>
+
+"Trailer" on a movie or series is a link to YouTube. Turn on "Play trailers in the detail view" under Media → Categories → Movies or Series → Discover, and it plays right there, in YouTube's player. Off by default. Pages that were already open need a reload. If your reverse proxy sets a `Content-Security-Policy` of its own, it must allow `frame-src https://www.youtube-nocookie.com` too.
+
+What it means:
+
+- Nothing is loaded from YouTube before a member taps "Trailer". From then on their browser contacts YouTube and Google, which see the member's IP address and the address of your Starr.
+- Starr uses YouTube's privacy-enhanced address (`www.youtube-nocookie.com`). By YouTube's description the view then isn't used to personalise what someone sees there. It does not mean that nothing is collected.
+- Informing your members is up to you. While it is on, their profile has a short note under Preferences.
+- [YouTube's rules](https://developers.google.com/youtube/terms/developer-policies) also ask that users agree before they use the player, and that every video is looked up for whether it is made for kids. Starr does neither.
+- [YouTube's Terms of Service](https://www.youtube.com/t/terms) and [Google's Privacy Policy](https://policies.google.com/privacy) apply.
+
+Some videos don't play on other sites, for example those with an age limit; the link to YouTube is beside the player. Starr picks the trailer in the language of your movie and series data, else an English one.
+
+</details>
+
+<details>
 <summary><a id="announcements"></a><b>Announcements to members</b></summary>
 
 Under People → Announcements an admin tells everybody, the members of some categories or picked members something: planned downtime, a new category, a house rule. It comes to their bell and stands on top of their pages until they close it or it ends (after 7 days unless you change that). It is plain text with one optional link, sent in the language you write it in, and kept for 180 days.
@@ -359,7 +376,7 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 
 **What if I stop using Starr?** Nothing breaks. Accounts, passwords and library access stay as they are, Radarr and Sonarr keep what they have. Remove Starr's API keys and you're done.
 
-**Does it phone home?** No telemetry, no update check, no analytics. Starr talks to your services and the catalogs you use; browsers only talk to Starr. Full host list in [SECURITY.md](SECURITY.md#what-starr-connects-to).
+**Does it phone home?** No telemetry, no update check, no analytics. Starr talks to your services and the catalogs you use; browsers only talk to Starr, unless you let [trailers](#trailers) play in it. Full host list in [SECURITY.md](SECURITY.md#what-starr-connects-to).
 
 **AI?** No AI features today, and nothing goes to AI services. Anything AI later will be opt-in, off by default, and work with a model you host yourself.
 

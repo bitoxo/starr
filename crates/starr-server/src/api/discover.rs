@@ -299,6 +299,19 @@ pub struct SeasonDetails {
     stage: Option<DownloadStageDto>,
 }
 
+/// A title's trailer on `YouTube`.
+#[derive(Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrailerDto {
+    /// The video's key: letters, digits, `-` and `_` only.
+    key: String,
+    /// The video's page on `YouTube`.
+    url: String,
+    /// An admin lets trailers play in the detail view; otherwise it is a
+    /// link.
+    plays_here: bool,
+}
+
 /// Everything the detail view shows.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -318,8 +331,8 @@ pub struct TitleDetails {
     /// TMDB rating 0–10.
     rating: Option<f32>,
     vote_count: u64,
-    /// The first `YouTube` trailer, as a link to open there.
-    trailer_url: Option<String>,
+    /// The trailer in the content language, else an English one.
+    trailer: Option<TrailerDto>,
     status: AvailabilityDto,
     requested_by_me: bool,
     /// Movies: requested and downloading, importing or arriving in the
@@ -1799,17 +1812,19 @@ async fn deezer_beside(state: &AppState, kinds: &[MediaKind]) -> Option<AnyCatal
     }
 }
 
-/// `YouTube` link of a trailer; other sites and odd keys give none.
-fn trailer_url(trailer: Option<Trailer>) -> Option<String> {
-    let trailer = trailer?;
+/// A trailer on `YouTube`; other sites and odd keys give none.
+fn trailer_dto(trailer: Trailer, plays_here: bool) -> Option<TrailerDto> {
     let key_ok = !trailer.key.is_empty()
         && trailer.key.len() <= 32
         && trailer
             .key
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-    (trailer.site.eq_ignore_ascii_case("youtube") && key_ok)
-        .then(|| format!("https://www.youtube.com/watch?v={}", trailer.key))
+    (trailer.site.eq_ignore_ascii_case("youtube") && key_ok).then(|| TrailerDto {
+        url: format!("https://www.youtube.com/watch?v={}", trailer.key),
+        key: trailer.key,
+        plays_here,
+    })
 }
 
 /// "Open in" links for a title in the consume services of its category.
@@ -1925,6 +1940,7 @@ pub async fn title_details(
     let release_in = release_region(&catalog.relevance);
     let (watch_providers, attributions) = region_offers(details.watch_offers, &catalog.relevance);
     let series = facts.series.unwrap_or_default();
+    let trailers_play = state.trailers.is_on(&state.db).await;
     Ok(Json(TitleDetails {
         kind: api_kind,
         id: title.id,
@@ -1938,7 +1954,7 @@ pub async fn title_details(
         genres: details.genres.into_iter().map(|g| g.name).collect(),
         rating: entry.rating,
         vote_count: entry.vote_count,
-        trailer_url: trailer_url(details.trailer),
+        trailer: details.trailer.and_then(|t| trailer_dto(t, trailers_play)),
         status: status.into(),
         requested_by_me,
         stage: stage.map(Into::into),
@@ -2041,25 +2057,29 @@ pub async fn season_episodes(
 mod tests {
     use super::*;
 
-    fn trailer(site: &str, key: &str) -> Option<Trailer> {
+    fn trailer(site: &str, key: &str) -> Option<TrailerDto> {
         let trailer = Trailer {
             site: site.to_owned(),
             key: key.to_owned(),
             name: "Trailer".to_owned(),
         };
-        (!site.is_empty()).then_some(trailer)
+        trailer_dto(trailer, true)
     }
 
     #[test]
-    fn only_plain_youtube_keys_become_links() {
+    fn only_plain_youtube_keys_become_trailers() {
         assert_eq!(
-            trailer_url(trailer("YouTube", "YoHD9XEInc0")).as_deref(),
-            Some("https://www.youtube.com/watch?v=YoHD9XEInc0")
+            trailer("YouTube", "YoHD9XEInc0"),
+            Some(TrailerDto {
+                key: "YoHD9XEInc0".to_owned(),
+                url: "https://www.youtube.com/watch?v=YoHD9XEInc0".to_owned(),
+                plays_here: true,
+            })
         );
-        assert_eq!(trailer_url(trailer("Vimeo", "123")), None);
-        assert_eq!(trailer_url(trailer("YouTube", "a&b=c")), None);
-        assert_eq!(trailer_url(trailer("YouTube", "")), None);
-        assert_eq!(trailer_url(None), None);
+        assert_eq!(trailer("Vimeo", "123"), None);
+        for odd in ["a&b=c", "a/../b", "a?b", ""] {
+            assert_eq!(trailer("YouTube", odd), None, "{odd}");
+        }
     }
 
     fn catalog(descriptor: &'static AdapterDescriptor, relevance: Relevance) -> BrowsableCatalog {

@@ -398,7 +398,7 @@ pub struct Episode {
     pub runtime_minutes: Option<u32>,
 }
 
-/// A trailer on a video site (the first `YouTube` trailer).
+/// A trailer on a video site (`YouTube`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trailer {
     /// e.g. `YouTube`.

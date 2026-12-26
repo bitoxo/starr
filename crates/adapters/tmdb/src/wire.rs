@@ -152,6 +152,9 @@ pub struct ExternalIdsWire {
 
 #[derive(Debug, Deserialize)]
 pub struct VideoWire {
+    /// The video's language; `null` for one without.
+    #[serde(default)]
+    pub iso_639_1: Option<String>,
     pub site: String,
     pub key: String,
     #[serde(default)]
@@ -544,18 +547,19 @@ pub fn external_ids(tmdb_id: u64, wire: Option<ExternalIdsWire>) -> Vec<External
     ids
 }
 
-/// The first official `YouTube` trailer, else the first `YouTube` trailer.
-/// `site` is free text at TMDB; only `YouTube` is linked.
-pub fn trailer(videos: Vec<VideoWire>) -> Option<Trailer> {
-    let mut trailers: Vec<VideoWire> = videos
+/// The `YouTube` trailer in `language` (ISO 639-1), else an English one,
+/// else any other (one without a language); among equals an official one,
+/// then TMDB's order. `site` is free text at TMDB; only `YouTube` is linked.
+pub fn trailer(videos: Vec<VideoWire>, language: &str) -> Option<Trailer> {
+    let distance = |v: &VideoWire| match v.iso_639_1.as_deref() {
+        Some(own) if own == language => 0,
+        Some("en") => 1,
+        _ => 2,
+    };
+    let v = videos
         .into_iter()
         .filter(|v| v.site == "YouTube" && v.kind == "Trailer" && youtube_key(&v.key))
-        .collect();
-    let index = trailers.iter().position(|v| v.official).unwrap_or(0);
-    if trailers.is_empty() {
-        return None;
-    }
-    let v = trailers.swap_remove(index);
+        .min_by_key(|v| (distance(v), !v.official))?;
     Some(Trailer {
         site: v.site,
         key: v.key,
@@ -963,32 +967,86 @@ mod tests {
     }
 
     #[test]
-    fn trailer_prefers_official_youtube_trailers() {
+    fn only_youtube_trailers_with_a_plain_key_count() {
         let v = |site: &str, kind: &str, key: &str, official: bool| VideoWire {
+            iso_639_1: Some("en".into()),
             site: site.into(),
             key: key.into(),
             name: key.into(),
             kind: kind.into(),
             official,
         };
-        let t = trailer(vec![
-            v("Vimeo", "Trailer", "aaaaaaaaaaa", true),
-            v("YouTube", "Teaser", "bbbbbbbbbbb", true),
-            v("YouTube", "Trailer", "ccccccccccc", false),
-            v("YouTube", "Trailer", "ddddddddd-_", true),
-        ]);
+        let t = trailer(
+            vec![
+                v("Vimeo", "Trailer", "aaaaaaaaaaa", true),
+                v("YouTube", "Teaser", "bbbbbbbbbbb", true),
+                v("YouTube", "Trailer", "ccccccccccc", false),
+                v("YouTube", "Trailer", "ddddddddd-_", true),
+            ],
+            "en",
+        );
         assert_eq!(t.map(|t| t.key), Some("ddddddddd-_".to_owned()));
-        let t = trailer(vec![v("YouTube", "Trailer", "ccccccccccc", false)]);
+        let t = trailer(vec![v("YouTube", "Trailer", "ccccccccccc", false)], "en");
         assert_eq!(t.map(|t| t.key), Some("ccccccccccc".to_owned()));
         assert_eq!(
-            trailer(vec![v("YouTube", "Clip", "xxxxxxxxxxx", true)]),
+            trailer(vec![v("YouTube", "Clip", "xxxxxxxxxxx", true)], "en"),
             None
         );
         // Keys that are not YouTube ids are never linked.
         assert_eq!(
-            trailer(vec![v("YouTube", "Trailer", "javascript:", true)]),
+            trailer(vec![v("YouTube", "Trailer", "javascript:", true)], "en"),
             None
         );
+    }
+
+    #[test]
+    fn a_trailer_in_the_content_language_wins_then_english_then_none() {
+        let pick = |language: &str, videos: &[(Option<&str>, bool, &str)]| {
+            let videos = videos
+                .iter()
+                .map(|(own, official, key)| VideoWire {
+                    iso_639_1: own.map(Into::into),
+                    site: "YouTube".into(),
+                    key: (*key).into(),
+                    name: (*key).into(),
+                    kind: "Trailer".into(),
+                    official: *official,
+                })
+                .collect();
+            trailer(videos, language).map(|t| t.key)
+        };
+        let all = [
+            (None, true, "none_______"),
+            (Some("en"), false, "en_fan_____"),
+            (Some("en"), true, "en_official"),
+            (Some("de"), false, "de_fan_____"),
+            (Some("de"), true, "de_official"),
+            (Some("de"), true, "de_second__"),
+        ];
+        let without = |keys: &[&str]| -> Vec<_> {
+            all.into_iter().filter(|v| !keys.contains(&v.2)).collect()
+        };
+        for (language, videos, expected) in [
+            ("de", all.to_vec(), Some("de_official")),
+            // An unofficial German one still beats an official English one.
+            (
+                "de",
+                without(&["de_official", "de_second__"]),
+                Some("de_fan_____"),
+            ),
+            ("de", all[..3].to_vec(), Some("en_official")),
+            ("de", all[..2].to_vec(), Some("en_fan_____")),
+            ("de", all[..1].to_vec(), Some("none_______")),
+            ("en", all.to_vec(), Some("en_official")),
+            ("fr", all.to_vec(), Some("en_official")),
+            ("de", Vec::new(), None),
+        ] {
+            assert_eq!(
+                pick(language, &videos).as_deref(),
+                expected,
+                "{language} of {videos:?}"
+            );
+        }
     }
 
     #[test]

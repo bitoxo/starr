@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/AppShell'
 import { StatusChip } from '@/components/StatusChip'
 import { Card, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
+import { YouTubeTerms } from '@/components/YouTubeTerms'
 
 export default function SettingsPage() {
   const { t } = useTranslation(['admin', 'common'])
@@ -75,10 +76,10 @@ function Licence({ href, children }: { href: string; children: string }) {
  * Where Starr's catalog data comes from and under which terms: TMDB's notice and logo (less
  * prominent than Starr's own), JustWatch for streaming offers, MusicBrainz core data (CC0) and
  * genres (CC BY-NC-SA, displayed and cached only), ListenBrainz listens, Apple's podcast
- * directory, Deezer's search results (shown live, never stored).
+ * directory, Deezer's search results (shown live, never stored), trailers on YouTube.
  */
 function Attribution() {
-  const { t } = useTranslation('admin')
+  const { t } = useTranslation(['admin', 'common'])
   return (
     <Card className="mt-6 max-w-xl gap-0 p-0">
       <CardHeader className="px-5 py-4">
@@ -123,6 +124,11 @@ function Attribution() {
             {t('settings.attribution.deezerText')}{' '}
             <Licence href={DEEZER_TERMS}>{t('settings.attribution.deezerTerms')}</Licence>
           </p>
+        </li>
+        <li className="flex flex-col gap-1.5 px-5 py-4">
+          <p className="font-medium text-text">{t('common:youtube.name')}</p>
+          <p>{t('settings.attribution.youtubeText')}</p>
+          <YouTubeTerms />
         </li>
       </ul>
     </Card>

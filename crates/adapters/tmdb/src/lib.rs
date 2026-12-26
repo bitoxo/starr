@@ -511,7 +511,8 @@ impl Catalog for Tmdb {
         let tmdb_lang = tmdb_language(language);
         // Videos follow `language` strictly; add English (and
         // language-less) trailers as fallback.
-        let video_lang = match tmdb_lang.split('-').next().unwrap_or("en") {
+        let trailer_lang = tmdb_lang.split('-').next().unwrap_or("en").to_owned();
+        let video_lang = match trailer_lang.as_str() {
             "en" => "en,null".to_owned(),
             other => format!("{other},en,null"),
         };
@@ -553,7 +554,9 @@ impl Catalog for Tmdb {
             entry,
             external_ids: wire::external_ids(id, wire.external_ids),
             genres,
-            trailer: wire.videos.and_then(|v| wire::trailer(v.results)),
+            trailer: wire
+                .videos
+                .and_then(|v| wire::trailer(v.results, &trailer_lang)),
             certifications,
             watch_offers: wire::watch_offers(wire.watch_providers.map_or_default(|w| w.results)),
             children: if series {

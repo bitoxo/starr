@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { type CategorySettings, useCategories } from '@/api/categories'
@@ -6,6 +7,7 @@ import { fail, ok, renderWithProviders } from '@/test/render'
 
 import {
   ContentLanguageForm,
+  TrailerPlayerSwitch,
   MusicRelevanceEditor,
   PodcastRelevanceEditor,
   RelevanceEditor,
@@ -850,5 +852,57 @@ describe('ContentLanguageForm', () => {
     fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'de-DE' } })
     fireEvent.click(await enabledButton('Save'))
     expect(await screen.findByText('The language must be one of those offered.')).toBeTruthy()
+  })
+})
+
+describe('TrailerPlayerSwitch', () => {
+  beforeEach(() => {
+    api.PUT.mockReset()
+  })
+
+  it('says what it means before it is turned on, and turns it on and off', async () => {
+    api.PUT.mockImplementation((_: string, { body }: { body: { on: boolean } }) =>
+      Promise.resolve(ok(body)),
+    )
+    const { unmount } = renderWithProviders(<TrailerPlayerSwitch on={false} />)
+    const off = screen.getByRole('switch', { name: 'Play trailers in the detail view' })
+    expect(off.getAttribute('aria-checked')).toBe('false')
+    for (const text of [
+      /browser contacts YouTube and Google, and YouTube learns the address of this Starr/,
+      /Informing your members is up to you/,
+      /users agree .* made for kids\. Starr does neither/,
+    ]) {
+      expect(screen.getByText(text)).toBeTruthy()
+    }
+    expect(
+      screen.getByRole('link', { name: "YouTube's Terms of Service" }).getAttribute('href'),
+    ).toBe('https://www.youtube.com/t/terms')
+    expect(screen.getByRole('link', { name: "Google's Privacy Policy" }).getAttribute('href')).toBe(
+      'https://policies.google.com/privacy',
+    )
+    fireEvent.click(off)
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/catalog/trailer-player', {
+        body: { on: true },
+      }),
+    )
+    unmount()
+
+    renderWithProviders(<TrailerPlayerSwitch on />)
+    fireEvent.click(screen.getByRole('switch', { checked: true }))
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenLastCalledWith('/api/v1/catalog/trailer-player', {
+        body: { on: false },
+      }),
+    )
+  })
+
+  it('says why a change failed and stays as it was', async () => {
+    const error = vi.spyOn(toast, 'error')
+    api.PUT.mockResolvedValueOnce(fail('auth.forbidden', 403))
+    renderWithProviders(<TrailerPlayerSwitch on={false} />)
+    fireEvent.click(screen.getByRole('switch'))
+    await waitFor(() => expect(error).toHaveBeenCalled())
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
   })
 })

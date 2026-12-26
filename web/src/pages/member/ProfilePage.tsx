@@ -35,6 +35,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
+import { YouTubeTerms } from '@/components/YouTubeTerms'
 import { deviceLabel, formatRelative } from '@/lib/format'
 import { type AppId, appOf, APPS, type AppUse, sortedApps } from '@/lib/openIn'
 import { cn } from '@/lib/utils'
@@ -241,7 +242,22 @@ export function ProfilePreferences() {
         </div>
       </Panel>
       <OwnApps />
+      <TrailerNote />
     </>
+  )
+}
+
+/** Whom the browser contacts when a trailer plays, while an admin lets them play here. */
+function TrailerNote() {
+  const { t } = useTranslation('member')
+  if (!useProfile().data?.trailersPlayHere) return null
+  return (
+    <Panel title={t('trailer.play')}>
+      <div className="flex max-w-prose flex-col gap-2 text-base text-text-2">
+        <p>{t('trailer.note')}</p>
+        <YouTubeTerms />
+      </div>
+    </Panel>
   )
 }
 

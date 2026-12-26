@@ -566,7 +566,8 @@
       "apple": "Daten und Artwork des Podcast-Verzeichnisses von Apple.",
       "deezer": "Deezer",
       "deezerText": "Mit einem Deezer-Dienst zeigen die Musiksuche und Album- und Künstlerseiten Künstler und Alben samt Covern aus Deezers API; Mitglieder sehen nicht, von welchem Dienst ein Ergebnis kommt. Starr zeigt sie live und speichert nichts davon, gemäß",
-      "deezerTerms": "Deezers Nutzungsbedingungen"
+      "deezerTerms": "Deezers Nutzungsbedingungen",
+      "youtubeText": "Trailer sind Videos auf YouTube. Sie öffnen sich dort oder laufen in Starr, wenn du das unter Medien → Kategorien einschaltest: Der Browser eines Mitglieds verbindet sich dann mit YouTube und Google, sobald es einen startet."
     }
   },
   "memberDetail": {
@@ -831,6 +832,18 @@
       "save": "Speichern",
       "saved": "Sprache der Film- und Seriendaten gespeichert",
       "unavailable": "Die Spracheinstellung konnte nicht geladen werden."
+    },
+    "trailers": {
+      "title": "Trailer",
+      "description": "Wie sich Trailer von Filmen und Serien öffnen. Gilt für beide Kategorien und alle Mitglieder.",
+      "label": "Trailer in der Detailansicht abspielen",
+      "off": "Im Player von YouTube. Solange das aus ist, ist ein Trailer ein Link, der YouTube in einem neuen Tab öffnet.",
+      "contact": "Sobald ein Mitglied auf „Trailer“ tippt, verbindet sich sein Browser mit YouTube und Google, und YouTube erfährt die Adresse dieses Starr. Vorher wird von dort nichts geladen.",
+      "inform": "Deine Mitglieder zu informieren ist deine Sache. Solange es an ist, steht in ihrem Profil ein kurzer Hinweis dazu.",
+      "rules": "Die Regeln von YouTube verlangen außerdem, dass Nutzer zustimmen, bevor sie den Player verwenden, und dass für jedes Video nachgesehen wird, ob es als Kindervideo gekennzeichnet ist. Starr tut beides nicht.",
+      "onToast": "Trailer laufen jetzt in der Detailansicht",
+      "offToast": "Trailer öffnen sich wieder auf YouTube",
+      "unavailable": "Die Trailer-Einstellung konnte nicht geladen werden."
     },
     "relevance": {
       "title": "Relevanz",
