@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
+import { useApiErrorCodeMessage } from '@/api/errors'
 import type { components } from '@/api/schema'
 import { AuthError, setUpAdmin, type AuthErrorCode } from '@/auth/session'
 import { AuthLayout } from '@/components/AuthLayout'
@@ -26,9 +27,9 @@ type SetupErrorKey =
   | 'errors.setupCompleted'
   | 'errors.setupPublicUrl'
   | 'errors.usernameTaken'
-  | 'errors.unavailable'
 
-const ERROR_KEY: Record<string, SetupErrorKey> = {
+/** What this page words itself; every other code reads as in the rest of the app. */
+const ERROR_KEY: Partial<Record<string, SetupErrorKey>> = {
   'setup.invalid_token': 'errors.setupInvalidToken',
   'setup.already_completed': 'errors.setupCompleted',
   'setup.public_url_required': 'errors.setupPublicUrl',
@@ -45,6 +46,7 @@ const NEXT_STEPS: components['schemas']['SetupStepKind'][] = [
 
 export default function SetupPage() {
   const { t } = useTranslation(['auth', 'admin'])
+  const sharedMessage = useApiErrorCodeMessage()
   const [failure, setFailure] = useState<AuthErrorCode | null>(null)
   const {
     register,
@@ -68,6 +70,7 @@ export default function SetupPage() {
       setFailure(error instanceof AuthError ? error.code : 'unavailable')
     }
   })
+  const failureKey = failure ? ERROR_KEY[failure] : undefined
 
   return (
     <AuthLayout
@@ -77,7 +80,7 @@ export default function SetupPage() {
     >
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         {failure && (
-          <ErrorNotice focus>{t(ERROR_KEY[failure] ?? 'errors.unavailable')}</ErrorNotice>
+          <ErrorNotice focus>{failureKey ? t(failureKey) : sharedMessage(failure)}</ErrorNotice>
         )}
         <FormField
           label={t('setup.token')}

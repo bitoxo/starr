@@ -143,6 +143,7 @@
       "password_too_long": "Password is too long.",
       "current_password_invalid": "Current password is wrong.",
       "forbidden": "You don't have access to this.",
+      "origin_mismatch": "This Starr is set up for another address. Open it there. If you run it and this address should work too, correct STARR_PUBLIC_URL or add the address to STARR_ADDITIONAL_ORIGINS, then restart Starr.",
       "unauthenticated": "Your session ended. Sign in again.",
       "invalid_code": "That code didn't work. Codes change every 30 seconds and work once.",
       "code_required": "Enter a code from your authenticator app.",

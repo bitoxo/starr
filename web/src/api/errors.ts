@@ -66,16 +66,22 @@ export function errorCode(error: unknown): string {
 }
 
 /**
- * Translate an API error into a sentence (`common:apiErrors.<code>`). Members read a neutral
+ * Translate an API error code into a sentence (`common:apiErrors.<code>`). Members read a neutral
  * sentence; an admin, also in member view, reads the `_admin` variant where one exists: which
  * service failed and where to fix it.
  */
-export function useApiErrorMessage() {
+export function useApiErrorCodeMessage() {
   const { t, i18n } = useTranslation()
   const admin = useAdminBehind()
-  return (error: unknown): string => {
-    const key = `apiErrors.${errorCode(error)}`
+  return (code: string): string => {
+    const key = `apiErrors.${code}`
     if (admin && i18n.exists(`${key}_admin`)) return t(`${key}_admin` as 'apiErrors.unavailable')
     return i18n.exists(key) ? t(key as 'apiErrors.unavailable') : t('apiErrors.unavailable')
   }
+}
+
+/** Translate anything thrown by an API call, see [`useApiErrorCodeMessage`]. */
+export function useApiErrorMessage() {
+  const message = useApiErrorCodeMessage()
+  return (error: unknown): string => message(errorCode(error))
 }
