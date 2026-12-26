@@ -272,6 +272,8 @@ export function ItemBody({ item }: { item: AttentionItem }) {
         </div>
       )
     }
+    case 'albums_not_found':
+      return <p className="text-sm text-text-2">{t('inbox.notFound.text')}</p>
     case 'held':
     case 'writes_paused':
       return item.writes ? <WritesBody writes={item.writes} /> : null
@@ -508,6 +510,17 @@ export function ItemActions({
       )
     case 'album_unlisted':
       return openLink ? <Actions>{openLink}</Actions> : null
+    case 'albums_not_found':
+      return (
+        <Actions>
+          <LinkButton
+            to="/admin/downloads?show=not_found"
+            variant={main}
+            label="inbox.notFound.open"
+          />
+          {openLink}
+        </Actions>
+      )
     case 'held':
     case 'writes_paused':
       return item.writes ? (
@@ -582,6 +595,7 @@ function LinkButton({
     | 'inbox.conflict.openMember'
     | 'inbox.service.open'
     | 'inbox.stale.remap'
+    | 'inbox.notFound.open'
     | 'inbox.plan.review'
 }) {
   const { t } = useTranslation('admin')

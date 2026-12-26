@@ -29,6 +29,11 @@
 //! other write while writes are paused. Sync also looks at available
 //! titles the consume services list only as gone: without a file in the
 //! source they end as removed and can be requested again.
+//!
+//! An album its source did not find (Lidarr searches it once, when it is
+//! added) is searched again on the days of
+//! `starr_core::requests::AlbumSearch`: at the end of a sync, a few per
+//! run, only while the source monitors it, and held like every other write.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -1322,6 +1327,17 @@ fn unit_files<'a>(
     }
 }
 
+/// Whether the source monitors the season or album `unit` of a title.
+fn unit_monitored(files: &Files, unit: &SyncUnit) -> bool {
+    match files {
+        Files::Movie { .. } => false,
+        Files::Units(listing) => listing
+            .items
+            .iter()
+            .any(|u| Some(u.unit) == unit.keys().unit() && u.monitored),
+    }
+}
+
 /// Sync one title (all followed units of one title at one instance).
 async fn sync_title(
     ctx: &JobContext,
@@ -1462,6 +1478,20 @@ async fn record_units(
             .record_observed(unit.acquisition_id, &observed, SYNC, now)
             .await?;
         counts.add(change, &observed, unit.arriving_since, now);
+        if let Some(search) = unit.search
+            && change.is_none()
+            && observed.state == AcquisitionState::Submitted
+        {
+            let monitored = progress.item.monitored && unit_monitored(&progress.files, unit);
+            if monitored == search.unmonitored {
+                ctx.db
+                    .record_source_unmonitored(unit.acquisition_id, !monitored)
+                    .await?;
+            }
+            if monitored && !search.writes_paused && search.due(now) {
+                counts.searches_due.push((search.next_at(), unit.clone()));
+            }
+        }
         let detail = match change {
             Some((from, to)) => format!("{} → {}", from.as_str(), to.as_str()),
             None => observed.state.as_str().to_owned(),
@@ -1753,6 +1783,8 @@ struct SyncCounts {
     arriving: u64,
     /// Of those, units that started arriving within the refresh window.
     arriving_recently: u64,
+    /// Albums due to be searched again, with when they were due.
+    searches_due: Vec<(DateTime<Utc>, SyncUnit)>,
 }
 
 impl SyncCounts {
@@ -1804,6 +1836,155 @@ async fn refresh_library(ctx: &JobContext, now: DateTime<Utc>) -> Result<(), Job
         )
         .await?;
     Ok(())
+}
+
+/// Have the albums sync found due searched again, the longest due first and
+/// [`rules::SEARCHES_PER_RUN`] at most; the rest waits for the next run. A
+/// source in trouble gets no further search in this run.
+async fn search_again(
+    ctx: &JobContext,
+    openers: Openers<'_>,
+    mut due: Vec<(DateTime<Utc>, SyncUnit)>,
+) -> Result<Tally, JobError> {
+    let mut tally = Tally::default();
+    due.sort_by_key(|(at, unit)| (*at, unit.acquisition_id));
+    let mut failing = HashSet::new();
+    let mut tried = 0;
+    for (_, unit) in due {
+        if ctx.cancel.is_cancelled() {
+            return Err(JobError::Cancelled);
+        }
+        if failing.contains(&unit.service_instance_id) {
+            continue;
+        }
+        if tried == rules::SEARCHES_PER_RUN {
+            break;
+        }
+        per_title(
+            &mut tally,
+            vec![unit.target()],
+            async |tally: &mut Tally| {
+                // Paused or cancelled while sync ran: nothing is sent.
+                if writes_stopped(ctx, unit.service_instance_id, unit.category).await?
+                    || !ctx.db.search_wanted(unit.acquisition_id).await?
+                {
+                    tally.push(
+                        unit.target(),
+                        ItemOutcome::Skipped,
+                        None,
+                        "paused or no longer wanted: not searched again".to_owned(),
+                    );
+                    return Ok(());
+                }
+                tried += 1;
+                match search_album(ctx, openers, &unit).await? {
+                    Searched::Sent => {
+                        ctx.db
+                            .record_searched_again(unit.acquisition_id, Utc::now())
+                            .await?;
+                        tally.push(
+                            unit.target(),
+                            ItemOutcome::Succeeded,
+                            None,
+                            "not found so far: searched again".to_owned(),
+                        );
+                    }
+                    Searched::NotLooking => tally.push(
+                        unit.target(),
+                        ItemOutcome::Skipped,
+                        None,
+                        "the source no longer looks for it: not searched again".to_owned(),
+                    ),
+                    Searched::Failed {
+                        code,
+                        reason,
+                        source,
+                    } => {
+                        if source {
+                            failing.insert(unit.service_instance_id);
+                        }
+                        tracing::warn!(
+                            title = %unit.log_title(),
+                            code,
+                            reason = %LogTitle::new(unit.category, &reason),
+                            "searching an album again failed"
+                        );
+                        ctx.db
+                            .record_search_failed(unit.acquisition_id, Utc::now())
+                            .await?;
+                        tally.push(
+                            unit.target(),
+                            ItemOutcome::Failed,
+                            Some(code),
+                            unit.report_detail(&format!("searching again failed: {reason}")),
+                        );
+                    }
+                }
+                Ok(())
+            },
+        )
+        .await?;
+    }
+    Ok(tally)
+}
+
+/// What came of asking the source to search one album again.
+enum Searched {
+    Sent,
+    /// The source has it turned off, or found it, since sync read it.
+    NotLooking,
+    /// `source`: the trouble is the source's, not this album's.
+    Failed {
+        code: &'static str,
+        reason: String,
+        source: bool,
+    },
+}
+
+/// Ask the source of `unit` to search it again.
+async fn search_album(
+    ctx: &JobContext,
+    openers: Openers<'_>,
+    unit: &SyncUnit,
+) -> Result<Searched, JobError> {
+    let (Some(artist), Some(release_group)) = (unit.mb_artist, unit.release_group) else {
+        return Ok(Searched::Failed {
+            code: CODE_NO_NATURAL_KEY,
+            reason: "no MusicBrainz ID".to_owned(),
+            source: false,
+        });
+    };
+    let trouble = |code, reason| {
+        Ok(Searched::Failed {
+            code,
+            reason,
+            source: true,
+        })
+    };
+    let Some(conn) = ctx.db.service_connection(unit.service_instance_id).await? else {
+        return Ok(Searched::NotLooking);
+    };
+    let client = match instance_client(openers, &conn) {
+        Ok((_, client)) => client,
+        Err(failure) => return trouble(failure.code, failure.detail),
+    };
+    let source = match open_source(ctx, &conn, client, unit).await? {
+        Ok(source) => source,
+        Err((code, reason)) => return trouble(code, reason),
+    };
+    let result = tokio::select! {
+        result = source.search_album_again(artist, release_group) => result,
+        () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
+    };
+    Ok(match result {
+        Ok(true) => Searched::Sent,
+        Ok(false) => Searched::NotLooking,
+        Err(err) => Searched::Failed {
+            code: err.code(),
+            source: !matches!(err, AdapterError::Rejected(_) | AdapterError::NotFound(_)),
+            reason: err.to_string(),
+        },
+    })
 }
 
 pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Report, JobError> {
@@ -1862,8 +2043,15 @@ pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Repor
         tracing::warn!(error = %err, "asking for an early inventory.sync failed");
         refresh_failed = 1;
     }
+    // Last, and in a tally of its own: "synced" stays what was read.
+    let searches = search_again(ctx, openers, std::mem::take(&mut counts.searches_due)).await?;
     let total = tally.input;
-    let expectation = if total == tally.skipped {
+    let expectation = if searches.failed > 0 {
+        Expectation::Unmet(format!(
+            "synced {} of {total}; {} failed; {} searches failed",
+            tally.ok, tally.failed, searches.failed
+        ))
+    } else if total == tally.skipped {
         Expectation::NotApplicable
     } else if tally.failed == 0 {
         Expectation::Met(format!("synced {} of {total}", tally.ok))
@@ -1879,8 +2067,10 @@ pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Repor
         .with_counter("became_available", counts.available)
         .with_counter("removed", counts.removed)
         .with_counter("arriving", counts.arriving)
+        .with_counter("searched_again", searches.ok)
+        .with_counter("search_failed", searches.failed)
         .with_counter("library_refresh_failed", refresh_failed);
-    for item in tally.items {
+    for item in tally.items.into_iter().chain(searches.items) {
         report = report.with_item(item);
     }
     Ok(report)

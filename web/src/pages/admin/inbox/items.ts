@@ -11,6 +11,7 @@ import {
   type LucideIcon,
   OctagonXIcon,
   PauseIcon,
+  SearchXIcon,
   ShieldAlertIcon,
   UnplugIcon,
   Undo2Icon,
@@ -38,6 +39,7 @@ export const KIND: Record<AttentionKind, { icon: LucideIcon; tone: StatusTone }>
   library_unmapped: { icon: LibraryIcon, tone: 'warn' },
   library_stale: { icon: LibraryIcon, tone: 'warn' },
   album_unlisted: { icon: DiscIcon, tone: 'warn' },
+  albums_not_found: { icon: SearchXIcon, tone: 'warn' },
   writes_paused: { icon: PauseIcon, tone: 'warn' },
   held: { icon: PauseIcon, tone: 'warn' },
   account_plan_held: { icon: ContactIcon, tone: 'warn' },
@@ -105,6 +107,8 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
       })
     case 'album_unlisted':
       return t('inbox.album.title', { artist: item.album?.artist, album: item.album?.album })
+    case 'albums_not_found':
+      return t('inbox.notFound.title', { count: item.count ?? 0 })
     case 'held':
     case 'writes_paused':
       return t(`inbox.writes.${w?.kind ?? 'source'}Title`, { service: w?.serviceName })

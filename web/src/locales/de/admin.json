@@ -1256,6 +1256,8 @@
     "shared_other": "von {{count}} Anfragen geteilt",
     "retrying": "Neuer Versuch {{when}}",
     "awaitingMetadata": "Wartet auf die Metadaten von {{name}} (Tag {{day}} von 30)",
+    "notFound_one": "Bisher nichts gefunden, einmal gesucht",
+    "notFound_other": "Bisher nichts gefunden, {{count}}-mal gesucht",
     "retry": "Erneut einreichen",
     "retried": "Erneut eingereicht",
     "detail": {
@@ -1284,7 +1286,8 @@
       "all": "Alle",
       "held": "Angehalten",
       "failed": "Fehlgeschlagen",
-      "stuck": "Hängt fest"
+      "stuck": "Hängt fest",
+      "not_found": "Nicht gefunden"
     },
     "openDetails": "{{title}} öffnen",
     "openRequest": "Anfrage öffnen"
@@ -1679,6 +1682,7 @@
       "library_unmapped": "Bibliothek ohne Kategorie",
       "library_stale": "Bibliothek verschwunden",
       "album_unlisted": "Album nicht aufgeführt",
+      "albums_not_found": "Nicht gefunden",
       "writes_paused": "Schreibzugriffe pausiert",
       "held": "Angehalten",
       "account_plan_held": "Plan wartet",
@@ -1810,6 +1814,12 @@
     },
     "album": {
       "title": "{{artist}} – {{album}}"
+    },
+    "notFound": {
+      "title_one": "{{count}} Album seit einer Woche oder länger nicht gefunden",
+      "title_other": "{{count}} Alben seit einer Woche oder länger nicht gefunden",
+      "text": "Öffne ein Album, um zu sehen, wie oft danach gesucht wurde und wann Starr das nächste Mal sucht.",
+      "open": "Alben anzeigen"
     },
     "writes": {
       "sourceTitle": "Schreibzugriffe bei {{service}} pausiert",

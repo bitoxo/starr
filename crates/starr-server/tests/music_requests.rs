@@ -10,6 +10,7 @@
 mod common;
 
 use axum::http::StatusCode;
+use chrono::{DateTime, TimeDelta, Utc};
 use common::lidarr::{
     ARTIST_ID, FakeLidarr, MOON_SHAPED_POOL, OK_COMPUTER, RADIOHEAD, fake_lidarr,
 };
@@ -1115,4 +1116,88 @@ async fn deezer_first_requests_read_the_musicbrainz_catalog() {
         (source.as_deref(), instance),
         (Some("musicbrainz"), Some(mb_service))
     );
+}
+
+/// An album Lidarr did not find: the member reads that nothing was found
+/// yet, the admin how often it was searched and when next, and after a week
+/// the Inbox has one row for all of them until they are found or cancelled.
+#[tokio::test]
+async fn albums_not_found_are_said_to_the_member_and_the_admin() {
+    let s = setup().await;
+    s.request(&s.noah, &[OK_COMPUTER, MOON_SHAPED_POOL]).await;
+    s.run("requests.submit").await;
+    let pool = s.m.env.app.state.db.pool();
+    let submitted = async |days: i64, searched: Option<i64>| {
+        let at = |days| (Utc::now() - TimeDelta::days(days)).to_rfc3339();
+        sqlx::query(
+            "UPDATE acquisition SET submitted_at = ?1, last_searched_at = ?2, search_count = ?3",
+        )
+        .bind(at(days))
+        .bind(searched.map(at))
+        .bind(i64::from(searched.is_some()))
+        .execute(pool)
+        .await
+        .unwrap();
+    };
+    let step = |request: &Value| {
+        request["items"][0]["journey"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["step"] == "searching")
+            .unwrap()
+            .clone()
+    };
+    let row = async || {
+        let res = s.admin(get("/api/v1/admin/attention")).await;
+        let items = res.body["items"].as_array().unwrap().clone();
+        items
+            .into_iter()
+            .find(|i| i["kind"] == "albums_not_found")
+            .unwrap_or(Value::Null)
+    };
+
+    // The first day: searching, as ever.
+    let mine = s.my_requests(&s.noah).await;
+    assert_eq!(step(&mine[0])["note"], Value::Null);
+
+    submitted(5, Some(2)).await;
+    let mine = s.my_requests(&s.noah).await;
+    let searching = step(&mine[0]);
+    assert_eq!(searching["note"], "not_found_yet");
+    assert_eq!(searching["notFound"], Value::Null, "admins only");
+    let admin = s.admin(get("/api/v1/admin/requests")).await;
+    let searching = step(&admin.body[0]);
+    assert_eq!(searching["note"], "not_found_yet");
+    assert_eq!(searching["notFound"]["searches"], 2);
+    assert_eq!(searching["notFound"]["overdue"], false);
+    let next: DateTime<Utc> = searching["notFound"]["nextAt"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let hours = (next - Utc::now()).num_hours();
+    assert!((46..=48).contains(&hours), "day 7: {hours} h");
+    assert_eq!(row().await, Value::Null);
+
+    submitted(8, Some(1)).await;
+    let item = row().await;
+    assert_eq!(item["id"], "albums-not-found");
+    assert_eq!(item["section"], "fix");
+    assert_eq!(item["count"], 2);
+    assert!(item["since"].is_string());
+
+    // Found one: one is left; cancelled: none.
+    s.lidarr.state().complete(MOON_SHAPED_POOL, 11);
+    s.run("acquisitions.sync").await;
+    assert_eq!(row().await["count"], 1);
+    let id = mine[0]["id"].as_i64().unwrap();
+    let res = s
+        .as_member(
+            &s.noah,
+            post(&format!("/api/v1/requests/{id}/cancel"), json!({})),
+        )
+        .await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    assert_eq!(row().await, Value::Null);
 }

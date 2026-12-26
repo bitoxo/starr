@@ -516,7 +516,9 @@
       "revoked": "An admin revoked this request.",
       "removed": "It was in the library and is gone now.",
       "failed": "Something went wrong on the way.",
-      "awaiting_metadata": "Waiting until this album is known in the music data (day {{day}} of 30). Starr tries again every day."
+      "awaiting_metadata": "Waiting until this album is known in the music data (day {{day}} of 30). Starr tries again every day.",
+      "not_found_yet": "Nothing has been found yet. Starr keeps looking.",
+      "not_found": "Nothing has been found yet."
     },
     "adminExplain": {
       "awaiting_approval": "Waiting in Needs you.",
@@ -542,7 +544,14 @@
       "revoked": "Revoked.",
       "removed": "Gone from {{library}} and without a file in {{source}}: requestable again.",
       "failed": "Submitting to {{source}} failed.",
-      "awaiting_metadata": "Waiting for {{source}}'s metadata to know this album (day {{day}} of 30). Starr tries again daily and tells you only if it still fails after 30 days."
+      "awaiting_metadata": "Waiting for {{source}}'s metadata to know this album (day {{day}} of 30). Starr tries again daily and tells you only if it still fails after 30 days.",
+      "not_found_one": "Nothing found so far. Searched once, on {{last}}.",
+      "not_found_other": "Nothing found so far. Searched {{count}} times, last on {{last}}.",
+      "search_next": "Next search: {{next}}.",
+      "search_due": "The next search is due now.",
+      "search_failing": "The last search could not be sent to {{source}}.",
+      "search_unmonitored": "{{source}} doesn't monitor the album or its artist, so Starr doesn't search for it again.",
+      "search_writes_paused": "Writes to {{source}} are paused. Starr searches again once they are resumed."
     },
     "note": {
       "can_withdraw": "You can withdraw until it's approved.",

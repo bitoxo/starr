@@ -4063,6 +4063,11 @@ export interface components {
       album?: components['schemas']['UnlistedAlbumDto'] | null
       category?: components['schemas']['ClosedCategory'] | null
       conflict?: components['schemas']['AccountConflict'] | null
+      /**
+       * Format: int32
+       * @description How many `albums_not_found` stands for.
+       */
+      count?: number | null
       deviation?: components['schemas']['AccountDeviation'] | null
       /**
        * @description Stable within its subject, e.g. `approval:12`: the Inbox's
@@ -4108,6 +4113,7 @@ export interface components {
       | 'library_unmapped'
       | 'library_stale'
       | 'album_unlisted'
+      | 'albums_not_found'
       | 'writes_paused'
       | 'held'
       | 'account_plan_held'
@@ -5176,6 +5182,8 @@ export interface components {
       | 'partly_ready'
       | 'request_again'
       | 'awaiting_metadata'
+      | 'not_found_yet'
+      | 'not_found'
     /** @description One point of a status journey. */
     JourneyStepDto: {
       /** @description Admins only: who approved, declined, cancelled or revoked. */
@@ -5190,6 +5198,7 @@ export interface components {
        *     the label's name; for admins also the source's message or error.
        */
       detail?: string | null
+      notFound?: components['schemas']['NotFoundDto'] | null
       note?: components['schemas']['JourneyNote'] | null
       /**
        * Format: double
@@ -6335,6 +6344,30 @@ export interface components {
       /** Format: int32 */
       season: number
     }
+    /** @description The searches for an album that was not found so far. */
+    NotFoundDto: {
+      /** @description The source did not take the last command to search it. */
+      failing: boolean
+      /** Format: date-time */
+      lastAt: string
+      /**
+       * Format: date-time
+       * @description The next search, in the past when it is due and goes out with one of
+       *     the next runs; absent while `stopped`.
+       */
+      nextAt?: string | null
+      /**
+       * @description Not found for a week or longer: counted in the Inbox
+       *     (`albums_not_found`).
+       */
+      overdue: boolean
+      /**
+       * Format: int32
+       * @description How often it was searched, the search at its submission included.
+       */
+      searches: number
+      stopped?: components['schemas']['SearchStopDto'] | null
+    }
     /**
      * @description Kind of a notification channel.
      * @enum {string}
@@ -7420,6 +7453,13 @@ export interface components {
       next?: number | null
       unavailable: components['schemas']['Category'][]
     }
+    /**
+     * @description Why an album that was not found is not searched again for now:
+     *     the source does not monitor it (or its artist), or its writes are
+     *     paused.
+     * @enum {string}
+     */
+    SearchStopDto: 'unmonitored' | 'writes_paused'
     /** @description A season with the member's view of it. */
     SeasonDetails: {
       /** Format: date */

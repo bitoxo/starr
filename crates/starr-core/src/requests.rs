@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Utc};
 
 use crate::adapters::AdapterError;
 use crate::members::RequestMode;
@@ -908,6 +908,144 @@ pub fn metadata_wait(
     })
 }
 
+/// Days after its start on which an album that was not found is searched
+/// again; after the last one it is searched every [`SEARCH_EVERY_DAYS`].
+pub const SEARCH_AGAIN_DAYS: [i64; 5] = [1, 3, 7, 14, 30];
+/// Days between two searches once [`SEARCH_AGAIN_DAYS`] are over.
+pub const SEARCH_EVERY_DAYS: i64 = 30;
+/// Most albums searched again in one run.
+pub const SEARCHES_PER_RUN: usize = 10;
+/// Days after its start from which on the admins are told that an album
+/// was not found.
+pub const NOT_FOUND_DAYS: i64 = 7;
+/// How long the first repeated search may take before its silence counts
+/// as "nothing found".
+const SEARCH_ANSWER: TimeDelta = TimeDelta::hours(1);
+
+/// An album its source searches without having found anything yet: neither
+/// a download nor a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AlbumSearch {
+    /// When it went to the source, which searched it then.
+    pub submitted_at: DateTime<Utc>,
+    /// As the catalog knows it. A date known only to the month or the year
+    /// counts as its first day, and an unknown one as past: searching too
+    /// early costs a few searches, never searching costs the album.
+    pub release_date: Option<NaiveDate>,
+    /// The last time Starr had it searched again.
+    pub last_repeat_at: Option<DateTime<Utc>>,
+    /// How often Starr had it searched again.
+    pub repeats: u32,
+    /// How often in a row the source did not take the command to search it
+    /// again, and when last.
+    pub failures: u32,
+    pub failed_at: Option<DateTime<Utc>>,
+    /// The source does not monitor the album or its artist: an admin's
+    /// choice, so Starr leaves it alone.
+    pub unmonitored: bool,
+    /// Writes to the source are paused.
+    pub writes_paused: bool,
+}
+
+/// Why an album that was not found is not searched again for now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchStop {
+    Unmonitored,
+    WritesPaused,
+}
+
+/// What there is to say about an album that was not found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotFound {
+    /// Searches so far, the one at its submission included.
+    pub searches: u32,
+    pub last_at: DateTime<Utc>,
+    /// `None` while [`Self::stopped`]; in the past when it goes out with
+    /// one of the next runs.
+    pub next_at: Option<DateTime<Utc>>,
+    pub stopped: Option<SearchStop>,
+    /// The source did not take the last command to search it.
+    pub failing: bool,
+    /// For [`NOT_FOUND_DAYS`] or longer: the admins are told.
+    pub overdue: bool,
+}
+
+impl AlbumSearch {
+    /// What the days are counted from: its submission or its release,
+    /// whichever is later.
+    #[must_use]
+    pub fn start(&self) -> DateTime<Utc> {
+        self.release_date
+            .map(|day| day.and_time(NaiveTime::MIN).and_utc())
+            .map_or(self.submitted_at, |day| day.max(self.submitted_at))
+    }
+
+    /// When it is searched again: on the first day of the schedule at least
+    /// a day after the last repeat. Days missed (an album from before Starr
+    /// searched again, a pause) are not made up for.
+    #[must_use]
+    pub fn next_at(&self) -> DateTime<Utc> {
+        let start = self.start();
+        let Some(last) = self.last_repeat_at else {
+            return start + TimeDelta::days(SEARCH_AGAIN_DAYS[0]);
+        };
+        let earliest = last + TimeDelta::days(1);
+        let monthly = (2..=1200).map(|n| n * SEARCH_EVERY_DAYS);
+        SEARCH_AGAIN_DAYS
+            .into_iter()
+            .chain(monthly)
+            .map(|day| start + TimeDelta::days(day))
+            .find(|at| *at >= earliest)
+            .unwrap_or(earliest)
+    }
+
+    /// When the search of [`Self::next_at`] is sent: right then, and after
+    /// a failure with the next run; from the second failure in a row on
+    /// Starr waits an hour, then twice as long each time, a day at most.
+    #[must_use]
+    pub fn send_at(&self) -> DateTime<Utc> {
+        let next = self.next_at();
+        match self.failed_at {
+            Some(failed) if self.failures > 1 => {
+                let hours = 1_i64 << (self.failures - 2).min(5);
+                next.max(failed + TimeDelta::hours(hours.min(24)))
+            }
+            _ => next,
+        }
+    }
+
+    /// Whether it is searched again now, if nothing holds that back.
+    #[must_use]
+    pub fn due(&self, now: DateTime<Utc>) -> bool {
+        self.send_at() <= now
+    }
+
+    /// What to say once the first repeat had its time and nothing came;
+    /// `None` before that.
+    #[must_use]
+    pub fn not_found(&self, now: DateTime<Utc>) -> Option<NotFound> {
+        let start = self.start();
+        if now < start + TimeDelta::days(SEARCH_AGAIN_DAYS[0]) + SEARCH_ANSWER {
+            return None;
+        }
+        let stopped = if self.unmonitored {
+            Some(SearchStop::Unmonitored)
+        } else if self.writes_paused {
+            Some(SearchStop::WritesPaused)
+        } else {
+            None
+        };
+        Some(NotFound {
+            searches: self.repeats.saturating_add(1),
+            last_at: self.last_repeat_at.unwrap_or(self.submitted_at),
+            next_at: stopped.is_none().then(|| self.send_at()),
+            stopped,
+            failing: self.failures > 0,
+            overdue: now >= start + TimeDelta::days(NOT_FOUND_DAYS),
+        })
+    }
+}
+
 /// A reject reason as stored: trimmed, non-empty, at most
 /// [`REJECT_REASON_MAX_CHARS`] characters.
 #[must_use]
@@ -922,6 +1060,145 @@ mod tests {
 
     use AcquisitionState as A;
     use RequestState as S;
+
+    fn album_search(released: Option<&str>) -> AlbumSearch {
+        AlbumSearch {
+            submitted_at: utc("2026-11-10T15:00:00Z"),
+            release_date: released.map(|d| d.parse().unwrap()),
+            last_repeat_at: None,
+            repeats: 0,
+            failures: 0,
+            failed_at: None,
+            unmonitored: false,
+            writes_paused: false,
+        }
+    }
+
+    fn utc(at: &str) -> DateTime<Utc> {
+        at.parse().unwrap()
+    }
+
+    /// The days after `search`'s start on which it is searched, when a run
+    /// comes `late` after each is due.
+    fn search_days(mut search: AlbumSearch, late: TimeDelta, count: usize) -> Vec<i64> {
+        let mut days = Vec::new();
+        for _ in 0..count {
+            let next = search.next_at();
+            assert!(!search.due(next - TimeDelta::seconds(1)) && search.due(next));
+            days.push((next - search.start()).num_days());
+            search.last_repeat_at = Some(next + late);
+        }
+        days
+    }
+
+    #[test]
+    fn an_album_is_searched_again_at_growing_intervals_then_monthly() {
+        let days = vec![1, 3, 7, 14, 30, 60, 90, 120];
+        for late in [
+            TimeDelta::zero(),
+            TimeDelta::minutes(5),
+            TimeDelta::hours(5),
+        ] {
+            assert_eq!(search_days(album_search(None), late, 8), days, "{late}");
+        }
+    }
+
+    #[test]
+    fn the_days_count_from_submission_or_release_whichever_is_later() {
+        let submitted = utc("2026-11-10T15:00:00Z");
+        for (released, start) in [
+            (None, submitted),
+            (Some("1997-05-21"), submitted),
+            (Some("2026-11-10"), submitted),
+            (Some("2026-12-04"), utc("2026-12-04T00:00:00Z")),
+        ] {
+            let search = album_search(released);
+            assert_eq!(search.start(), start, "{released:?}");
+            assert_eq!(search.next_at(), start + TimeDelta::days(1));
+        }
+        // A release put off after a repeat starts over.
+        let mut later = album_search(Some("2026-12-04"));
+        later.last_repeat_at = Some(utc("2026-11-20T00:00:00Z"));
+        assert_eq!(later.next_at(), utc("2026-12-05T00:00:00Z"));
+    }
+
+    #[test]
+    fn missed_days_are_one_search_not_several() {
+        let mut old = album_search(None);
+        let now = old.start() + TimeDelta::days(40);
+        assert!(old.due(now));
+        old.last_repeat_at = Some(now);
+        old.repeats = 1;
+        assert_eq!(old.next_at(), old.start() + TimeDelta::days(60));
+        // Never two within a day: a repeat late on day 6 skips day 7.
+        old.last_repeat_at = Some(old.start() + TimeDelta::days(6) + TimeDelta::hours(20));
+        assert_eq!(old.next_at(), old.start() + TimeDelta::days(14));
+    }
+
+    #[test]
+    fn a_failed_search_is_sent_with_the_next_run_and_then_less_and_less_often() {
+        let mut search = album_search(None);
+        let failed = search.start() + TimeDelta::days(2);
+        search.failed_at = Some(failed);
+        for (failures, hours) in [(2, 1), (3, 2), (4, 4), (6, 16), (7, 24), (900, 24)] {
+            search.failures = failures;
+            assert_eq!(search.send_at(), failed + TimeDelta::hours(hours));
+        }
+        search.failures = 1;
+        assert!(search.due(failed), "the next run");
+        let told = search.not_found(failed).unwrap();
+        assert!(told.failing);
+        assert_eq!(told.searches, 1, "a failure is no search");
+        // A wait never brings a search forward.
+        search.failures = 2;
+        search.last_repeat_at = Some(failed);
+        assert_eq!(search.send_at(), search.start() + TimeDelta::days(3));
+    }
+
+    #[test]
+    fn not_found_is_said_after_the_first_repeat_and_to_admins_after_a_week() {
+        let mut search = album_search(None);
+        let start = search.start();
+        let day = |n| start + TimeDelta::days(n);
+        let (first, week) = (day(1), day(7));
+        assert_eq!(search.not_found(first), None);
+        search.last_repeat_at = Some(first);
+        search.repeats = 1;
+        let told = search.not_found(first + TimeDelta::hours(1)).unwrap();
+        assert_eq!(
+            told,
+            NotFound {
+                searches: 2,
+                last_at: first,
+                next_at: Some(search.start() + TimeDelta::days(3)),
+                stopped: None,
+                failing: false,
+                overdue: false,
+            }
+        );
+        assert!(
+            !search
+                .not_found(week - TimeDelta::seconds(1))
+                .unwrap()
+                .overdue
+        );
+        assert!(search.not_found(week).unwrap().overdue);
+        // Waiting for a run: the time it was due, not one that moves on.
+        assert_eq!(search.not_found(week).unwrap().next_at, Some(day(3)));
+
+        // Nothing is promised while Starr does not search.
+        search.writes_paused = true;
+        let told = search.not_found(week).unwrap();
+        assert_eq!(
+            (told.stopped, told.next_at),
+            (Some(SearchStop::WritesPaused), None)
+        );
+        search.unmonitored = true;
+        let told = search.not_found(week).unwrap();
+        assert_eq!(told.stopped, Some(SearchStop::Unmonitored));
+        // Before its release an album is not "not found".
+        assert_eq!(album_search(Some("2027-01-01")).not_found(week), None);
+    }
 
     #[test]
     fn names_round_trip() {

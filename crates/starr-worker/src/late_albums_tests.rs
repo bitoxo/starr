@@ -32,6 +32,21 @@ struct LidarrState {
     posted: Vec<String>,
     /// Answer everything but the status with this.
     fail_with: Option<u16>,
+    /// Other albums Lidarr's metadata knows.
+    known: Vec<String>,
+    /// Entries of the queue.
+    queue: Vec<Value>,
+    /// Commands (searches) posted, the refused ones included.
+    commands: Vec<Value>,
+    /// Answer commands with this.
+    fail_commands: Option<u16>,
+    /// Refuse the commands for these albums with a 400.
+    refuse: Vec<i64>,
+    /// Another version than the recorded one.
+    version: Option<&'static str>,
+    /// Switch the album off once its queue was read, as an admin might
+    /// between a sync's look at it and the search.
+    switch_off_after_queue: bool,
 }
 
 /// A small stateful Lidarr: the add creates the embedded artist, album
@@ -88,13 +103,22 @@ impl Respond for FakeLidarr {
         }
         let body: Value = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
         match (request.method.as_str(), request.url.path()) {
-            ("GET", "/api/v1/system/status") => ok(lidarr("recorded/system_status.json")),
+            ("GET", "/api/v1/system/status") => {
+                let mut status = lidarr("recorded/system_status.json");
+                if let Some(version) = state.version {
+                    status["version"] = json!(version);
+                }
+                ok(status)
+            }
             ("GET", "/api/v1/artist") => ok(json!(state.artist.iter().collect::<Vec<_>>())),
             ("GET", "/api/v1/album") => ok(json!(state.albums)),
             ("GET", "/api/v1/album/lookup") => {
                 let term = query("term").unwrap_or_default();
                 let rg = term.trim_start_matches("lidarr:");
-                if rg == OK_COMPUTER || (rg == LATE && state.late_known) {
+                if rg == OK_COMPUTER
+                    || (rg == LATE && state.late_known)
+                    || state.known.iter().any(|k| k == rg)
+                {
                     ok(lookup(rg))
                 } else {
                     ok(json!([]))
@@ -120,7 +144,23 @@ impl Respond for FakeLidarr {
                 state.posted.push(rg);
                 ok(json!({ "id": id }))
             }
-            ("POST", "/api/v1/command") => ok(json!({ "id": 1 })),
+            ("GET", "/api/v1/queue/details") => {
+                if state.switch_off_after_queue {
+                    state.albums[0]["monitored"] = json!(false);
+                }
+                ok(json!(state.queue))
+            }
+            ("POST", "/api/v1/command") => {
+                let refused = state.refuse.iter().any(|id| body["albumIds"][0] == *id);
+                state.commands.push(body);
+                if refused {
+                    return ResponseTemplate::new(400);
+                }
+                match state.fail_commands {
+                    Some(status) => ResponseTemplate::new(status),
+                    None => ok(json!({ "id": 1 })),
+                }
+            }
             _ => ResponseTemplate::new(404),
         }
     }
@@ -391,3 +431,6 @@ async fn only_albums_wait_for_metadata() {
     assert_eq!(failed.state, AcquisitionState::Failed);
     assert_eq!(failed.metadata_wait_since, None);
 }
+
+#[path = "album_search_tests.rs"]
+mod album_search;

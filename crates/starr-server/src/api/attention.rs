@@ -76,6 +76,9 @@ pub enum AttentionKind {
     LibraryStale,
     /// An album the music source has that no library lists (`album`).
     AlbumUnlisted,
+    /// Albums the music source has not found for a week or longer (`count`
+    /// says how many; `since`: the first of them). One item for all.
+    AlbumsNotFound,
     /// Writes to a service are paused (`writes`), with nothing held back
     /// (sources) or with account changes waiting (media servers).
     WritesPaused,
@@ -114,7 +117,8 @@ impl AttentionKind {
             | Self::AccountWithoutPassword
             | Self::LibraryUnmapped
             | Self::LibraryStale
-            | Self::AlbumUnlisted => AttentionSection::Fix,
+            | Self::AlbumUnlisted
+            | Self::AlbumsNotFound => AttentionSection::Fix,
             Self::WritesPaused | Self::Held | Self::AccountPlanHeld => AttentionSection::Paused,
             Self::Setup => AttentionSection::Setup,
         }
@@ -238,6 +242,9 @@ pub struct AttentionItem {
     stale_library: Option<StaleLibrary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     album: Option<UnlistedAlbumDto>,
+    /// How many `albums_not_found` stands for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    count: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     writes: Option<PausedWrites>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -265,6 +272,7 @@ impl AttentionItem {
             library: None,
             stale_library: None,
             album: None,
+            count: None,
             writes: None,
             plan: None,
             setup: None,
@@ -398,16 +406,25 @@ async fn approvals(
 }
 
 /// Downloads someone still wants that failed at the source, or that the
-/// source reports stuck (a blocked import, a stalled download).
+/// source reports stuck (a blocked import, a stalled download), and one
+/// item for all albums it has not found for a week.
 async fn downloads(
     state: &AppState,
     session: &Session,
     items: &mut Vec<AttentionItem>,
 ) -> Result<(), ApiError> {
     let adult = privacy::adult_open(state, session).await?;
+    // The same clock as the journeys, which say the same about each album.
+    let now = Utc::now();
+    let mut not_found: Vec<DateTime<Utc>> = Vec::new();
     for a in state.db.list_acquisitions(None, None).await? {
         if a.requests == 0 {
             continue;
+        }
+        if let Some(search) = a.search
+            && search.not_found(now).is_some_and(|n| n.overdue)
+        {
+            not_found.push(search.start());
         }
         let kind = match a.state {
             AcquisitionState::Failed => AttentionKind::Failed,
@@ -428,6 +445,15 @@ async fn downloads(
         let mut item = AttentionItem::new(format!("{prefix}:{}", dto.id), kind, Some(since));
         item.redacted = dto.redacted;
         item.acquisition = Some(dto);
+        items.push(item);
+    }
+    if let Some(first) = not_found.iter().min() {
+        let mut item = AttentionItem::new(
+            "albums-not-found".to_owned(),
+            AttentionKind::AlbumsNotFound,
+            Some(*first),
+        );
+        item.count = Some(u32::try_from(not_found.len()).unwrap_or(u32::MAX));
         items.push(item);
     }
     Ok(())

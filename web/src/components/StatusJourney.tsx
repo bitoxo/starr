@@ -1,10 +1,11 @@
+import type { TFunction } from 'i18next'
 import { Popover as PopoverPrimitive } from 'radix-ui'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { components } from '@/api/schema'
 import { StateChip } from '@/components/StateChip'
-import { formatDayMonth, formatTime } from '@/lib/format'
+import { formatDateTime, formatDayMonth, formatTime } from '@/lib/format'
 import {
   focusStep,
   type Journey,
@@ -510,6 +511,29 @@ function TrackColumn({ journey, admin }: { journey: Journey; admin: boolean }) {
   )
 }
 
+/** Admins: how often an album was searched without a result, and when next or why not. */
+function notFoundText(
+  { searches, lastAt, nextAt, stopped, failing }: NonNullable<JourneyStep['notFound']>,
+  source: string,
+  t: TFunction,
+): string {
+  const soFar = t('journey.adminExplain.not_found', {
+    count: searches,
+    last: formatDateTime(lastAt),
+  })
+  if (stopped) return `${soFar} ${t(`journey.adminExplain.search_${stopped}`, { source })}`
+  const sentences = [soFar]
+  if (failing) sentences.push(t('journey.adminExplain.search_failing', { source }))
+  if (nextAt) {
+    sentences.push(
+      new Date(nextAt).getTime() > Date.now()
+        ? t('journey.adminExplain.search_next', { next: formatDateTime(nextAt) })
+        : t('journey.adminExplain.search_due'),
+    )
+  }
+  return sentences.join(' ')
+}
+
 /** One sentence on what happens now, plus the step's note, reason or source message. */
 function Now({
   journey,
@@ -552,6 +576,12 @@ function Now({
     sentence = null
   } else if (step.note === 'awaiting_metadata') {
     sentence = t(`journey.${ns}.awaiting_metadata`, { ...names, day: step.waitDay ?? 1 })
+  } else if (step.note === 'not_found_yet' || step.note === 'not_found') {
+    sentence = admin
+      ? step.notFound
+        ? notFoundText(step.notFound, names.source, t)
+        : null
+      : t(`journey.explain.${step.note}`)
   } else {
     sentence = t(`journey.${ns}.${step.step}`, names)
   }
@@ -560,7 +590,9 @@ function Now({
     step.note !== 'by_follow' &&
     step.note !== 'new_on_label' &&
     step.note !== 'partly_ready' &&
-    step.note !== 'awaiting_metadata'
+    step.note !== 'awaiting_metadata' &&
+    step.note !== 'not_found_yet' &&
+    step.note !== 'not_found'
       ? step.note
       : null
   return (
