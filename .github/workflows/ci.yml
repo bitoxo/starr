@@ -1,8 +1,9 @@
 name: CI
 
 # Pull requests: the job `changes` decides which jobs a change needs
-# (scripts/ci-areas.sh). Pushes to main run all jobs, except when only text
-# changed: such a push must not start (and cancel) anything. A later pattern
+# (scripts/ci-areas.sh). Pushes to main run all jobs, except when only text or
+# the documentation site changed (docs.yml checks that one): such a push must
+# not start (and cancel) anything. A later pattern
 # overrides an earlier one: a test compares docs/configuration.md, and
 # Prettier checks the Markdown in web/src. Any other Markdown a check reads
 # must be re-included here and in scripts/ci-areas.sh.
@@ -13,6 +14,8 @@ on:
       - '**'
       - '!**.md'
       - '!docs/images/**'
+      - '!docs/site/**'
+      - '!docs/own-service-example.py'
       - 'docs/configuration.md'
       - 'web/src/**.md'
   pull_request:

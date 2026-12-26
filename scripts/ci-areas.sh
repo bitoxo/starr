@@ -6,7 +6,8 @@
 #   scripts/ci-areas.sh --test
 #
 # Reads changed paths, prints `rust=true|false` and `web=true|false`; both
-# false: only text changed. Only paths known to be harmless for an area skip
+# false: only text or the documentation site changed (which has a workflow of
+# its own, docs.yml). Only paths known to be harmless for an area skip
 # it, everything else (workflows, justfile, scripts, new top-level files)
 # runs all.
 #   rust  format, clippy, tests, API types, rollback check
@@ -22,6 +23,8 @@ area() { # path -> none, rust, web or all
     # Prettier checks the Markdown beside the web sources too.
     web/src/*.md) echo web ;;
     *.md | docs/images/*) echo none ;;
+    # The documentation site, and an example no job runs.
+    docs/site/* | docs/own-service-example.py) echo none ;;
     # The API types check (in the rust job) reads the generated types and
     # uses the generator pinned in package.json and the lock file; a Rust
     # test reads the list of languages.
@@ -65,7 +68,10 @@ self_test() {
     [ "$got" = "$want" ] || { echo "$paths: $got, expected $want"; failed=1; }
   done <<'CASES'
 none README.md changelog.d/x.fixed.md docs/images/a/b.png
+none docs/site/astro.config.mjs docs/site/pnpm-lock.yaml docs/site/src/content/docs/index.md
+none docs/own-service-example.py docs/own-service.md
 rust docs/configuration.md
+rust docs/configuration.md docs/site/package.json
 rust crates/starr-db/migrations/1_x.sql README.md
 rust Cargo.lock
 web web/src/pages/Home.tsx CHANGELOG.md
@@ -79,6 +85,8 @@ all web/vite.config.ts
 all .github/workflows/ci.yml
 all justfile
 all scripts/rollback-check.sh
+all .github/workflows/docs.yml
+all docs/something-new.py
 all something-new
 CASES
   [ "$failed" = 0 ] && echo "ci-areas: ok"

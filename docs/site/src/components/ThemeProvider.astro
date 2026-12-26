@@ -1,0 +1,13 @@
+---
+// Starlight follows the system's color scheme on a first visit. Starr is dark
+// first, so without a choice the choice is "dark"; "light" and "auto" stay in
+// the menu.
+import Default from '@astrojs/starlight/components/ThemeProvider.astro'
+---
+
+<script is:inline>
+  if (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme') === null) {
+    localStorage.setItem('starlight-theme', 'dark')
+  }
+</script>
+<Default />

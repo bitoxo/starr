@@ -70,6 +70,19 @@ web-check:
 web-build:
     cd web && pnpm build
 
+# The documentation site (docs/site) with live reload, on the first free port
+# from 4321.
+docs: docs-install
+    cd docs/site && pnpm dev
+
+# What CI checks of the documentation site: variable names, links and anchors.
+docs-check: docs-install
+    cd docs/site && pnpm run check
+
+[private]
+docs-install:
+    cd docs/site && pnpm install --frozen-lockfile
+
 # Run the server (API + embedded UI) with local data in ./data.
 run *ARGS:
     STARR_LOG=${STARR_LOG:-info,starr=debug} cargo run -p starr-server -- {{ARGS}}

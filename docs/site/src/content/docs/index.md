@@ -1,0 +1,40 @@
+---
+title: Starr
+description: What Starr is, who it is for, and where to start.
+---
+
+Starr is one front door for your media stack. Your people request movies, series, music and podcasts in one place. You manage who gets in, on every server, from the same screen.
+
+You run it yourself: one container that sits next to the services you already have, such as Radarr, Sonarr, Lidarr, Jellyfin, Emby, Navidrome and Audiobookshelf.
+
+## Who it is for
+
+Starr fits if you run media servers for family or friends and want
+
+- one page where they ask for things and see what became of their request,
+- to approve requests yourself, or set how much each member may request,
+- one invitation that creates a member's accounts on your servers, and one place to suspend or remove them. Starr only plans these changes until you let it write to a server.
+
+It is not the right tool if you
+
+- use Plex: Starr creates and manages accounts, and Plex accounts belong to plex.tv,
+- look for something that downloads, indexes or streams: Starr leaves that to the services you connect, and never deletes media files,
+- need software that has settled: Starr is younger than 1.0 and has one maintainer.
+
+An optional category for adult content is off until you turn it on, and only members you allow can see it.
+
+## Where to start
+
+- **Try it.** The [quick start](https://github.com/bitoxo/starr#quick-start) has the Compose file and the steps to your first login. You need Docker and a free TMDB account.
+- **Run it.** [Configuration](/configuration/) lists every environment variable with its default.
+- **Use it.** Somebody sent you an invitation link? Open it and choose a password, and a username if none is set yet. There is nothing to install.
+- **Ask or help.** Questions go to [Discussions](https://github.com/bitoxo/starr/discussions/categories/q-a), and [Contributing](https://github.com/bitoxo/starr/blob/main/CONTRIBUTING.md) says where help is wanted.
+
+## Which release these pages describe
+
+The latest one. Its number stands beside the logo on every page, and your own is under **System → About** in Starr.
+
+- **From the next release** marks what is finished but not in a release yet. You don't have it, even on `latest`.
+- **From 0.17.0**, or another number, marks what came with that release. If yours is older, you don't have it.
+
+The changes of each release are in the [changelog](https://github.com/bitoxo/starr/blob/main/CHANGELOG.md).
