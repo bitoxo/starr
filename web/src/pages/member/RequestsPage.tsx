@@ -38,6 +38,7 @@ import { followCutoff, useFollows, useUnfollow, type Follow } from '@/api/follow
 import { unitsLabel } from '@/api/requests'
 import { useApiErrorMessage } from '@/api/errors'
 import { PageHeader } from '@/components/AppShell'
+import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
 import { MissingAlbums } from '@/components/albumNotes/MissingAlbums'
 import { CategoryDot } from '@/components/CategoryDot'
 import { EmptyState } from '@/components/EmptyState'
@@ -675,7 +676,11 @@ function RequestRow({
   // All units where the request is: the units line in the meta says it all.
   const uniform = request.items.every((i) => i.state === request.state && i.progress == null)
   // Where it can be watched or listened to: the request's link, else a music album's.
-  const openIn = request.openIn[0] ?? request.items.flatMap((i) => i.openIn ?? [])[0]
+  const [openIn] = useOpenTargets(
+    request.openIn.length > 0
+      ? request.openIn
+      : (request.items.find((i) => i.openIn?.length)?.openIn ?? []),
+  )
   // Waiting for approval only: withdraw. Approved and not downloading: cancel (the whole request).
   const withdrawable = waitingForApproval(request)
   const hasControls =
@@ -841,11 +846,14 @@ function RequestRow({
         {group === 'ready' && openIn && (
           // A long server name truncates rather than pushing the column wider.
           <RowAction asChild className="max-w-full shrink">
-            <a href={openIn.url} target="_blank" rel="noreferrer">
+            <OpenInAnchor to={openIn}>
               <PlayIcon aria-hidden className="fill-current" />
               <span className="truncate">{t('title.openIn', { service: openIn.name })}</span>
-            </a>
+            </OpenInAnchor>
           </RowAction>
+        )}
+        {group === 'ready' && openIn && (
+          <InBrowser targets={[openIn]} className="px-2 max-lg:min-h-11" />
         )}
         {withdrawable ? (
           <RowAction

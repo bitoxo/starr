@@ -11,6 +11,7 @@ const keys = {
   profile: ['me', 'profile'] as const,
   sessions: ['me', 'sessions'] as const,
   services: ['me', 'services'] as const,
+  apps: ['me', 'apps'] as const,
 }
 
 /** The member's quotas: refetched after every request, withdrawal or cancellation. */
@@ -32,6 +33,14 @@ export function useMyQuotas() {
 
 export function useProfile() {
   return useQuery({ queryKey: keys.profile, queryFn: () => unwrap(api.GET('/api/v1/me')) })
+}
+
+/** The apps the member could open titles in: those that work with a server they may use. */
+export function useMyApps() {
+  return useQuery({
+    queryKey: keys.apps,
+    queryFn: async () => (await unwrap(api.GET('/api/v1/me/apps'))).apps,
+  })
 }
 
 export function useUpdateProfile() {

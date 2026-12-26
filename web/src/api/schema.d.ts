@@ -2032,6 +2032,29 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/me/apps': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The apps the logged-in member could open titles in: those that work with
+     *     a service with a public URL in a category they may use. An app whose
+     *     links name the member's user on the service needs a linked account there.
+     *     The private category offers none. Which app a device uses is its own
+     *     choice and not stored here.
+     */
+    get: operations['get_apps']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me/mixes': {
     parameters: {
       query?: never
@@ -4664,6 +4687,30 @@ export interface components {
       text: string
       title: string
     }
+    /**
+     * @description An app titles can be opened in. Emby's links differ between iPhone or
+     *     iPad and Android.
+     * @enum {string}
+     */
+    App:
+      | 'infuse'
+      | 'emby_ios'
+      | 'emby_android'
+      | 'moonfin'
+      | 'fladder'
+      | 'swiftfin'
+      | 'finamp'
+      | 'tempus'
+    /** @description A link that opens a title in an app. */
+    AppLink: {
+      /**
+       * @description The same for browsers on Android: they open the title's web page when
+       *     the app is missing. Absent for apps that do not run there.
+       */
+      androidUrl?: string | null
+      app: components['schemas']['App']
+      url: string
+    }
     ApproveRequests: {
       requests: components['schemas']['RequestRef'][]
     }
@@ -6557,6 +6604,11 @@ export interface components {
      * @enum {string}
      */
     MyAlbumNoteState: 'looking' | 'found' | 'over_quota' | 'available' | 'closed'
+    /** @description The apps "open in" can lead to for the member. */
+    MyApps: {
+      /** @description In the order they are offered. */
+      apps: components['schemas']['App'][]
+    }
     /** @description An artist's time by year. */
     MyArtistYears: {
       /**
@@ -7319,6 +7371,11 @@ export interface components {
     OfferKind: 'flatrate' | 'free' | 'ads' | 'rent' | 'buy'
     /** @description Where an available title can be watched. */
     OpenInLink: {
+      /**
+       * @description The title in apps for the member's own devices; absent when none can
+       *     open it. Whether an app is installed is not known.
+       */
+      apps?: components['schemas']['AppLink'][]
       /** @description The instance's name as the admin set it. */
       name: string
       /** @description Adapter type, e.g. `jellyfin` or `emby`. */
@@ -16013,6 +16070,43 @@ export interface operations {
         }
       }
       500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_apps: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyApps']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
         headers: {
           [name: string]: unknown
         }

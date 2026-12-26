@@ -11,6 +11,7 @@ import {
   useTitle,
 } from '@/api/discover'
 import { type Category, CategoryDot } from '@/components/CategoryDot'
+import { OpenInAnchor, OpenInMore, useOpenTargets } from '@/components/OpenIn'
 import { QueryError } from '@/components/QueryError'
 import { QuickRequest } from '@/components/QuickRequest'
 import { Skeleton } from '@/components/Skeleton'
@@ -104,7 +105,9 @@ function Stage({
   const { t } = useTranslation('member')
   const reduced = useReducedMotion()
   // A detail view over the page holds the hero, so focus can come back to where it was.
-  const held = useTitleSheet().ref !== null
+  // So does the open menu of apps, which would go away with its slide.
+  const [menuOpen, setMenuOpen] = useState(false)
+  const held = useTitleSheet().ref !== null || menuOpen
   const carousel = useCarousel(items.length, { reduced, held })
   const { index, go } = carousel
   const active = items[index]
@@ -238,6 +241,7 @@ function Stage({
             requestable={requestable(item)}
             reduced={reduced}
             onOpen={onOpen}
+            onMenuChange={setMenuOpen}
           />
         ))}
       </div>
@@ -352,6 +356,7 @@ function Slide({
   requestable,
   reduced,
   onOpen,
+  onMenuChange,
 }: {
   item: Highlight
   position: number
@@ -362,6 +367,7 @@ function Slide({
   requestable: boolean
   reduced: boolean
   onOpen: (card: TitleCard) => void
+  onMenuChange: (open: boolean) => void
 }) {
   const { t } = useTranslation('member')
   const detailsButton = useRef<HTMLButtonElement>(null)
@@ -369,7 +375,8 @@ function Slide({
   // Available or partly available: the hero offers no request then (further seasons are chosen in
   // the detail view), so opening it is the slide's one gold action (A4).
   const ready = state?.key === 'available' || state?.key === 'partlyAvailable'
-  const openIn = ready ? details?.openIn[0] : undefined
+  const links = (ready && details?.openIn) || []
+  const [openIn] = useOpenTargets(links)
   return (
     <div
       id={`hero-slide-${position}`}
@@ -443,7 +450,7 @@ function Slide({
               <>
                 <StatusPlaque
                   state={shown}
-                  detail={plaqueDetail(shown, item.journeys, openIn?.name)}
+                  detail={plaqueDetail(shown, item.journeys, openIn?.server)}
                   // On a phone the buttons wrap under the plaque.
                   className="max-sm:basis-full"
                 />
@@ -453,10 +460,10 @@ function Slide({
           />
           {openIn && (
             <Button asChild variant="primary" className="h-11 px-5.5">
-              <a href={openIn.url} target="_blank" rel="noreferrer">
+              <OpenInAnchor to={openIn}>
                 <PlayIcon aria-hidden className="fill-current" />
                 {t('title.openIn', { service: openIn.name })}
-              </a>
+              </OpenInAnchor>
             </Button>
           )}
           <Button
@@ -467,6 +474,14 @@ function Slide({
           >
             {t('discover.card.details')}
           </Button>
+          {openIn && (
+            <OpenInMore
+              links={links}
+              targets={[openIn]}
+              onOpenChange={onMenuChange}
+              className="ml-2"
+            />
+          )}
         </div>
       </div>
     </div>

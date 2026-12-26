@@ -1,3 +1,4 @@
+import { CheckIcon } from 'lucide-react'
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
 import type { ComponentProps } from 'react'
 
@@ -51,6 +52,36 @@ export function DropdownMenuItem({
       )}
       {...props}
     />
+  )
+}
+
+export function DropdownMenuRadioGroup(
+  props: ComponentProps<typeof DropdownMenuPrimitive.RadioGroup>,
+) {
+  return <DropdownMenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />
+}
+
+/** One of several choices; the current one has the check. */
+export function DropdownMenuRadioItem({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof DropdownMenuPrimitive.RadioItem>) {
+  return (
+    <DropdownMenuPrimitive.RadioItem
+      data-slot="dropdown-menu-radio-item"
+      className={cn(
+        'relative flex cursor-pointer items-center rounded-control py-2 pr-2.5 pl-9 text-base text-text-2 outline-none select-none',
+        'data-[highlighted]:bg-night-1 data-[highlighted]:text-text data-[state=checked]:text-text',
+        className,
+      )}
+      {...props}
+    >
+      <DropdownMenuPrimitive.ItemIndicator className="absolute left-2.5">
+        <CheckIcon aria-hidden className="size-4" strokeWidth={1.75} />
+      </DropdownMenuPrimitive.ItemIndicator>
+      {children}
+    </DropdownMenuPrimitive.RadioItem>
   )
 }
 

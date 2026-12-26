@@ -293,7 +293,15 @@
       "shortcuts": "Single-key shortcuts",
       "shortcutsHint": "Turn them off if single keys get in your way, for example with speech input. They never act while you type in a field.",
       "keySidebar": "Collapse or expand the sidebar",
-      "keySearch": "Jump to search"
+      "keySearch": "Jump to search",
+      "apps": {
+        "title": "Your own apps",
+        "hint": "\"Open in\" then leads to your app instead of the web page, on this device only. Starr can't tell whether an app is installed; \"In the browser\" stays right beside it.",
+        "watch": "Movies and series",
+        "listen": "Music",
+        "untested": "Nobody has tried this app with Starr on a real device yet. If its link does nothing, go back to the browser.",
+        "infuse": "Infuse shows a title only from its library. If you connected the server in direct mode, you see a search page instead."
+      }
     }
   },
   "search": {

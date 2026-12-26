@@ -719,5 +719,18 @@
     "done": "Erledigt:",
     "back": "Zurück",
     "newTab": "(öffnet in einem neuen Tab)"
+  },
+  "openApp": {
+    "browser": "Im Browser",
+    "browserNamed": "{{name}} im Browser",
+    "more": "Andere App verwenden",
+    "untested": "noch nicht getestet",
+    "platform": {
+      "apple": "iPhone, iPad, Mac",
+      "ios": "iPhone, iPad",
+      "android": "Android",
+      "all": "Handy und Computer"
+    },
+    "hint": "Gilt für dieses Gerät. Ob eine App installiert ist, kann Starr nicht erkennen."
   }
 }

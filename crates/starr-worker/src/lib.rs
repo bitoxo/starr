@@ -20,6 +20,7 @@ mod account_writes;
 mod accounts;
 pub mod adapters;
 pub mod album_notes;
+pub mod apps;
 #[cfg(unix)]
 pub mod audio;
 pub mod audio_analysis;

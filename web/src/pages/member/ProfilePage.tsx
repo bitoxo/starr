@@ -12,6 +12,7 @@ import { useNotificationHistory } from '@/api/notifications'
 import {
   useChangePassword,
   useLogOutEverywhere,
+  useMyApps,
   useMyQuotas,
   useMyServices,
   useProfile,
@@ -25,10 +26,17 @@ import { FormField } from '@/components/FormField'
 import { canChooseLanguage, LanguageSetting } from '@/components/LanguageSetting'
 import { CategoryList, ErrorNotice } from '@/components/members'
 import { NotificationHistory } from '@/components/NotificationBell'
-import { setShortcutsEnabled, useShortcutsEnabled } from '@/components/shell/prefs'
+import {
+  setAppChoice,
+  setShortcutsEnabled,
+  useAppChoice,
+  useShortcutsEnabled,
+} from '@/components/shell/prefs'
 import { Button } from '@/components/ui/button'
+import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { deviceLabel, formatRelative } from '@/lib/format'
+import { type AppId, appOf, APPS, type AppUse, sortedApps } from '@/lib/openIn'
 import { cn } from '@/lib/utils'
 import { changePasswordSchema, PASSWORD_MIN, profileSchema } from '@/lib/validation'
 
@@ -199,38 +207,95 @@ export function ProfilePreferences() {
   const shortcuts = useShortcutsEnabled()
   const id = useId()
   return (
-    <Panel
-      title={t('profile.preferences.title')}
-      description={t('profile.preferences.description')}
-    >
-      <div className="flex items-start gap-3">
-        <Switch
-          id={id}
-          checked={shortcuts}
-          onCheckedChange={setShortcutsEnabled}
-          aria-describedby={`${id}-hint`}
-          className="mt-1"
-        />
-        <div className="flex flex-col gap-1">
-          <label htmlFor={id} className="text-base font-medium text-text">
-            {t('profile.preferences.shortcuts')}
-          </label>
-          <p id={`${id}-hint`} className="text-sm text-text-2">
-            {t('profile.preferences.shortcutsHint')}
-          </p>
-          <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm text-text-2">
-            <dt>
-              <kbd className="rounded-[4px] border border-line px-1.5 text-text">[</kbd>
-            </dt>
-            <dd>{t('profile.preferences.keySidebar')}</dd>
-            <dt>
-              <kbd className="rounded-[4px] border border-line px-1.5 text-text">/</kbd>
-            </dt>
-            <dd>{t('profile.preferences.keySearch')}</dd>
-          </dl>
+    <>
+      <Panel
+        title={t('profile.preferences.title')}
+        description={t('profile.preferences.description')}
+      >
+        <div className="flex items-start gap-3">
+          <Switch
+            id={id}
+            checked={shortcuts}
+            onCheckedChange={setShortcutsEnabled}
+            aria-describedby={`${id}-hint`}
+            className="mt-1"
+          />
+          <div className="flex flex-col gap-1">
+            <label htmlFor={id} className="text-base font-medium text-text">
+              {t('profile.preferences.shortcuts')}
+            </label>
+            <p id={`${id}-hint`} className="text-sm text-text-2">
+              {t('profile.preferences.shortcutsHint')}
+            </p>
+            <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm text-text-2">
+              <dt>
+                <kbd className="rounded-[4px] border border-line px-1.5 text-text">[</kbd>
+              </dt>
+              <dd>{t('profile.preferences.keySidebar')}</dd>
+              <dt>
+                <kbd className="rounded-[4px] border border-line px-1.5 text-text">/</kbd>
+              </dt>
+              <dd>{t('profile.preferences.keySearch')}</dd>
+            </dl>
+          </div>
         </div>
-      </div>
+      </Panel>
+      <OwnApps />
+    </>
+  )
+}
+
+/**
+ * The apps "Open in" leads to on this device, for watching and for listening. Absent where no app
+ * works with the member's servers.
+ */
+function OwnApps() {
+  const { t } = useTranslation('member')
+  const apps = sortedApps(useMyApps().data ?? [])
+  if (apps.length === 0) return null
+  return (
+    <Panel
+      title={t('profile.preferences.apps.title')}
+      description={t('profile.preferences.apps.hint')}
+    >
+      <AppSelect use="watch" apps={apps} />
+      <AppSelect use="listen" apps={apps} />
     </Panel>
+  )
+}
+
+function AppSelect({ use, apps }: { use: AppUse; apps: AppId[] }) {
+  const { t } = useTranslation(['member', 'common'])
+  const id = useId()
+  const offered = apps.filter((app) => APPS[app].use === use)
+  // A chosen app that no server needs any more: titles open in the browser, so that is shown.
+  const choice = useAppChoice()[use]
+  const chosen = choice && offered.includes(choice) ? choice : null
+  if (offered.length === 0) return null
+  return (
+    <div className="flex flex-col gap-1.5 sm:max-w-sm">
+      <label htmlFor={id} className="text-base font-medium text-text">
+        {t(`profile.preferences.apps.${use}`)}
+      </label>
+      <NativeSelect
+        id={id}
+        value={chosen ?? ''}
+        onChange={(event) => setAppChoice(use, appOf(event.target.value, use))}
+        aria-describedby={`${id}-hint`}
+      >
+        <option value="">{t('common:openApp.browser')}</option>
+        {offered.map((app) => (
+          <option key={app} value={app}>
+            {APPS[app].name} ({t(`common:openApp.platform.${APPS[app].platform}`)})
+            {!APPS[app].tested && `, ${t('common:openApp.untested')}`}
+          </option>
+        ))}
+      </NativeSelect>
+      <div id={`${id}-hint`} className="flex flex-col gap-1 text-sm text-text-2">
+        {chosen === 'infuse' && <p>{t('profile.preferences.apps.infuse')}</p>}
+        {chosen && !APPS[chosen].tested && <p>{t('profile.preferences.apps.untested')}</p>}
+      </div>
+    </div>
   )
 }
 

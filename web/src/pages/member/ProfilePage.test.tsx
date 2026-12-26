@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 
 import { Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -57,6 +57,40 @@ describe('Profile', () => {
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     expect(localStorage.getItem('starr.shortcuts')).toBe('off')
+  })
+
+  it('keeps the chosen app on this device, apart for watching and listening', async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) =>
+      path === '/api/v1/me/apps'
+        ? Promise.resolve(ok({ apps: ['tempus', 'infuse', 'emby_android'] }))
+        : new Promise(() => {})) as unknown as typeof api.GET)
+    renderAt('/profile/preferences')
+    const watch = await screen.findByRole<HTMLSelectElement>('combobox', {
+      name: 'Movies and series',
+    })
+    expect(watch.value).toBe('')
+    expect(Array.from(watch.options).map((o) => o.text)).toEqual([
+      'In the browser',
+      'Infuse (iPhone, iPad, Mac)',
+      'Emby (Android), not tested yet',
+    ])
+    fireEvent.change(watch, { target: { value: 'infuse' } })
+    expect(watch.value).toBe('infuse')
+    expect(localStorage.getItem('starr.app.watch')).toBe('infuse')
+    // Infuse opens titles from its library only; that is said where it is chosen.
+    expect(screen.getByText(/direct mode/)).toBeTruthy()
+    const listen = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Music' })
+    expect(listen.value).toBe('')
+    fireEvent.change(watch, { target: { value: '' } })
+    expect(localStorage.getItem('starr.app.watch')).toBeNull()
+  })
+
+  it('offers no app where none works with the servers', async () => {
+    vi.mocked(api.GET).mockImplementation((() =>
+      Promise.resolve(ok({ apps: [] }))) as unknown as typeof api.GET)
+    renderAt('/profile/preferences')
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/me/apps'))
+    expect(screen.queryByRole('heading', { name: 'Your own apps' })).toBeNull()
   })
 
   it('adds the email choices only once the list above is there (no layout shift)', () => {

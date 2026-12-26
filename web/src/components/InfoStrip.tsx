@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { categoryOfKind, isSquare, squareImage, tmdbImage } from '@/api/categories'
 import { type TitleCard, useOpenIn } from '@/api/discover'
 import { CoverFallback } from '@/components/CoverFallback'
+import { OpenInAnchor, OpenInMore, useOpenTargets } from '@/components/OpenIn'
 import { QuickRequest } from '@/components/QuickRequest'
 import { TitleFacts } from '@/components/TitleFacts'
 import { Button } from '@/components/ui/button'
@@ -30,6 +31,7 @@ export function InfoStrip({
   const details = useRef<HTMLButtonElement>(null)
   const state = cardState(card)
   const openIn = useOpenIn(card, state?.key === 'available' || state?.key === 'partlyAvailable')
+  const [target] = useOpenTargets(openIn.links)
   const image = card.backdrop
     ? tmdbImage(card.backdrop, 'w300')
     : card.poster
@@ -77,12 +79,12 @@ export function InfoStrip({
           className="max-lg:h-11 max-lg:px-5"
           focusAfter={details}
         />
-        {openIn.link && (
+        {target && (
           <Button asChild variant="primary" size="sm" className="max-lg:h-11 max-lg:px-5">
-            <a href={openIn.link.url} target="_blank" rel="noreferrer">
+            <OpenInAnchor to={target}>
               <PlayIcon aria-hidden className="fill-current" />
-              {t('title.openIn', { service: openIn.link.name })}
-            </a>
+              {t('title.openIn', { service: target.name })}
+            </OpenInAnchor>
           </Button>
         )}
         <Button
@@ -94,6 +96,7 @@ export function InfoStrip({
         >
           {t('discover.card.details')}
         </Button>
+        {target && <OpenInMore links={openIn.links} targets={[target]} className="basis-full" />}
       </div>
     </div>
   )

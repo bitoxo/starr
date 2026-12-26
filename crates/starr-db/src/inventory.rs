@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
+use starr_core::library::ItemKind;
 use starr_core::members::Category;
 use uuid::Uuid;
 
@@ -217,27 +218,61 @@ pub struct TitleLink {
     pub web_url: String,
     pub server_id: Option<String>,
     pub remote_id: String,
+    /// `None`: a library, not a title.
+    pub kind: Option<ItemKind>,
+    /// Movies and series, when known.
+    pub tmdb_id: Option<u64>,
 }
 
-/// Instance id, adapter type, name, web URL, server id, remote id, and the
-/// natural key that picked the row.
-type LinkRow = (i64, String, String, String, Option<String>, String, String);
+/// A consume instance with a public URL: "open in" links can lead there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenInInstance {
+    pub category: Category,
+    pub service_instance_id: i64,
+    pub adapter_type: String,
+}
 
-/// The album's natural key, then instance id, adapter type, name, web URL,
-/// server id and remote id.
-type AlbumLinkRow = (String, i64, String, String, String, Option<String>, String);
-
-/// Catalog item id, then the columns of a [`LinkRow`].
-type TitlesLinkRow = (
-    i64,
+/// Instance id, adapter type, name, web URL, server id, remote id, TMDB id,
+/// and the natural key that picked the row.
+type LinkRow = (
     i64,
     String,
     String,
     String,
     Option<String>,
     String,
+    Option<i64>,
     String,
 );
+
+/// The album's natural key, then instance id, adapter type, name, web URL,
+/// server id and remote id.
+type AlbumLinkRow = (String, i64, String, String, String, Option<String>, String);
+
+/// Catalog item id and kind, then the columns of a [`LinkRow`].
+type TitlesLinkRow = (
+    i64,
+    String,
+    i64,
+    String,
+    String,
+    String,
+    Option<String>,
+    String,
+    Option<i64>,
+    String,
+);
+
+/// The kinds with a TMDB id.
+fn video_kind(kind: &str) -> Option<ItemKind> {
+    [ItemKind::Movie, ItemKind::Series]
+        .into_iter()
+        .find(|k| k.as_str() == kind)
+}
+
+fn tmdb(id: Option<i64>) -> Option<u64> {
+    id.and_then(|id| u64::try_from(id).ok())
+}
 
 impl Database {
     /// Present rows of a title (by any natural key) in the consume
@@ -258,7 +293,7 @@ impl Database {
             // the smallest natural key (SQLite's min() aggregate rule), so
             // server and remote id always belong together.
             "SELECT s.id, s.adapter_type, s.name, s.public_url,
-                    i.server_id, i.remote_id, min(i.natural_key)
+                    i.server_id, i.remote_id, coalesce(?3, i.tmdb_id), min(i.natural_key)
              FROM inventory i
              JOIN service_role r ON r.service_instance_id = i.service_instance_id
                   AND r.kind = 'consume' AND r.category = ?1
@@ -287,6 +322,7 @@ impl Database {
                     web_url,
                     server_id,
                     remote_id,
+                    tmdb_id,
                     _,
                 )| {
                     TitleLink {
@@ -296,6 +332,8 @@ impl Database {
                         web_url,
                         server_id,
                         remote_id,
+                        kind: video_kind(kind),
+                        tmdb_id: tmdb(tmdb_id),
                     }
                 },
             )
@@ -341,6 +379,8 @@ impl Database {
                         web_url,
                         server_id: None,
                         remote_id,
+                        kind: None,
+                        tmdb_id: None,
                     }
                 },
             )
@@ -363,8 +403,10 @@ impl Database {
             .collect();
         let rows: Vec<TitlesLinkRow> = sqlx::query_as(concat!(
             // As in `title_links`, per title and instance.
-            "SELECT c.id, s.id, s.adapter_type, s.name, s.public_url,
-                        i.server_id, i.remote_id, min(i.natural_key)
+            "SELECT c.id, c.kind, s.id, s.adapter_type, s.name, s.public_url,
+                        i.server_id, i.remote_id, coalesce(",
+            tmdb_key!("c.id"),
+            ", i.tmdb_id), min(i.natural_key)
                  FROM json_each(?1) w
                  JOIN catalog_item c ON c.id = json_extract(w.value, '$.id')
                  JOIN service_role r ON r.kind = 'consume'
@@ -390,12 +432,14 @@ impl Database {
         let mut out: BTreeMap<i64, Vec<TitleLink>> = BTreeMap::new();
         for (
             title,
+            kind,
             service_instance_id,
             adapter_type,
             service_name,
             web_url,
             server_id,
             remote_id,
+            tmdb_id,
             _,
         ) in rows
         {
@@ -406,6 +450,8 @@ impl Database {
                 web_url,
                 server_id,
                 remote_id,
+                kind: video_kind(&kind),
+                tmdb_id: tmdb(tmdb_id),
             });
         }
         Ok(out)
@@ -454,9 +500,36 @@ impl Database {
                 web_url,
                 server_id,
                 remote_id,
+                kind: Some(ItemKind::Album),
+                tmdb_id: None,
             });
         }
         Ok(out)
+    }
+
+    /// The consume instances with a public URL, per category: where "open
+    /// in" links can lead at all.
+    pub async fn open_in_instances(&self) -> Result<Vec<OpenInInstance>, DbError> {
+        let rows: Vec<(String, i64, String)> = sqlx::query_as(
+            "SELECT DISTINCT r.category, s.id, s.adapter_type
+             FROM service_role r
+             JOIN service_instance s ON s.id = r.service_instance_id
+             WHERE r.kind = 'consume' AND s.public_url IS NOT NULL
+             ORDER BY r.category, s.id",
+        )
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            // A category a newer release wrote is none this one opens.
+            .filter_map(|(category, service_instance_id, adapter_type)| {
+                Some(OpenInInstance {
+                    category: Category::parse(&category)?,
+                    service_instance_id,
+                    adapter_type,
+                })
+            })
+            .collect())
     }
 
     /// Which of the podcast inventory keys `keys` ([`podcast_keys`]) are
@@ -490,7 +563,7 @@ impl Database {
         }
         let rows: Vec<LinkRow> = sqlx::query_as(concat!(
             "SELECT s.id, s.adapter_type, s.name, s.public_url,
-                    i.server_id, i.remote_id, min(i.natural_key)
+                    i.server_id, i.remote_id, NULL, min(i.natural_key)
              FROM inventory i
              JOIN service_role r ON r.service_instance_id = i.service_instance_id
                   AND r.kind = 'consume' AND r.category = 'podcasts'
@@ -516,6 +589,7 @@ impl Database {
                     server_id,
                     remote_id,
                     _,
+                    _,
                 )| {
                     TitleLink {
                         service_instance_id,
@@ -524,6 +598,8 @@ impl Database {
                         web_url,
                         server_id,
                         remote_id,
+                        kind: Some(ItemKind::Podcast),
+                        tmdb_id: None,
                     }
                 },
             )
@@ -847,6 +923,40 @@ mod tests {
         assert_eq!(db.inventory(id).await.unwrap(), vec![]);
     }
 
+    /// A title the catalog knows by its TVDB id only links with the TMDB id
+    /// the library reports.
+    #[tokio::test]
+    async fn links_of_many_titles_take_the_librarys_tmdb_id() {
+        let db = Database::open_in_memory().await.unwrap();
+        let id = instance(&db).await;
+        db.store_inventory(id, &[row("series:tvdb:81189")])
+            .await
+            .unwrap();
+        sqlx::query("UPDATE service_instance SET public_url = 'https://watch.example.com'")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO service_role (category, kind, service_instance_id, created_at, updated_at)
+             VALUES ('series', 'consume', ?, '2026-11-01', '2026-11-01')",
+        )
+        .bind(id)
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let (title,): (i64,) = sqlx::query_as(
+            "INSERT INTO catalog_item (kind, tvdb_id, title, created_at, updated_at)
+             VALUES ('series', 81189, 'Breaking Bad', '2026-11-01', '2026-11-01') RETURNING id",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        crate::test_support::keys_from_columns(&db).await;
+        let links = db.titles_links(&[(title, Category::Series)]).await.unwrap();
+        assert_eq!(links[&title][0].tmdb_id, Some(1396));
+        assert_eq!(links[&title][0].kind, Some(ItemKind::Series));
+    }
+
     #[tokio::test]
     async fn links_come_from_present_rows_of_the_category_consume_instances() {
         use crate::categories::NewRole;
@@ -902,6 +1012,8 @@ mod tests {
                 web_url: "https://watch.example.com".to_owned(),
                 server_id: Some("srv".to_owned()),
                 remote_id: "abc".to_owned(),
+                kind: Some(ItemKind::Series),
+                tmdb_id: Some(1396),
             }]
         );
         // Another category or kind, or another title: nothing.
@@ -940,13 +1052,13 @@ mod tests {
                 .is_empty()
         );
         assert!(db.titles_links(&[]).await.unwrap().is_empty());
-        // Matched by any natural key; gone rows link nowhere.
+        // Matched by any natural key, with the TMDB id the library knows;
+        // gone rows link nowhere.
         assert_eq!(
             db.title_links(Category::Series, "series", None, None, Some("tt0903747"))
                 .await
-                .unwrap()
-                .len(),
-            1
+                .unwrap(),
+            find(db.clone()).await
         );
         let gone = InventoryRow {
             present_since: None,

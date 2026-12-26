@@ -34,7 +34,7 @@ use super::catalog::{
     MediaKindDto, ProviderDto, ReleaseTypeDto, SecondaryTypeDto, adapter_error, file_name,
     open_catalog,
 };
-use super::common::{CategoryDto, OpenInLink, open_in_links};
+use super::common::{CategoryDto, OpenInLink, OwnUserIds, open_in_links};
 use super::error::{ApiError, ErrorBody};
 use super::journey::{MemberRequests, UnitJourney};
 use super::requests::{
@@ -1815,6 +1815,7 @@ fn trailer_url(trailer: Option<Trailer>) -> Option<String> {
 /// "Open in" links for a title in the consume services of its category.
 async fn open_in(
     state: &AppState,
+    member_id: i64,
     category: Category,
     kind: MediaKind,
     item: &starr_db::catalog::CatalogItem,
@@ -1829,7 +1830,8 @@ async fn open_in(
             item.imdb_id.as_deref(),
         )
         .await?;
-    Ok(open_in_links(links))
+    let users = OwnUserIds::load(state, member_id).await?;
+    Ok(open_in_links(links, &users))
 }
 
 /// Whether this view shows the kind: artists, albums, labels and podcasts
@@ -1917,7 +1919,7 @@ pub async fn title_details(
             }
         })
         .collect();
-    let open_in = open_in(&state, category, kind, &item).await?;
+    let open_in = open_in(&state, member_id, category, kind, &item).await?;
     let requestable = source_target(&state, category).await?.is_some();
     let (entry, facts) = (details.entry, details.facts);
     let release_in = release_region(&catalog.relevance);

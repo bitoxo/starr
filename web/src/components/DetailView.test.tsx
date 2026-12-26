@@ -515,6 +515,44 @@ describe('DetailView: movie', () => {
     const openIn = within(dialog).getByRole('link', { name: 'Open in Jellyfin' })
     expect(openIn.className).toContain('bg-polaris')
   })
+
+  it('opens it in the app chosen there, with the web page beside it', async () => {
+    serve({
+      title: movie({
+        status: 'available',
+        openIn: [
+          {
+            service: 'jellyfin',
+            name: 'Kino',
+            url: 'https://watch.example.com/x',
+            apps: [{ app: 'infuse', url: 'infuse://movie/27205' }],
+          },
+        ],
+      }),
+    })
+    host('/?title=movie-27205')
+    const dialog = await screen.findByRole('dialog', { name: 'Inception' })
+    // Nothing chosen: the web page as ever.
+    const web = within(dialog).getByRole('link', { name: 'Open in Jellyfin' })
+    expect(web.getAttribute('target')).toBe('_blank')
+    expect(within(dialog).queryByRole('link', { name: /In the browser/ })).toBeNull()
+
+    fireEvent.pointerDown(within(dialog).getByRole('button', { name: 'Use another app' }), {
+      button: 0,
+      ctrlKey: false,
+    })
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Infuse/ }))
+    const app = await within(dialog).findByRole('link', { name: 'Open in Infuse' })
+    expect(app.getAttribute('href')).toBe('infuse://movie/27205')
+    // The same tab: a new one would stay behind empty.
+    expect(app.getAttribute('target')).toBeNull()
+    expect(
+      within(dialog)
+        .getByRole('link', { name: /^In the browser/ })
+        .getAttribute('href'),
+    ).toBe('https://watch.example.com/x')
+    localStorage.removeItem('starr.app.watch')
+  })
 })
 
 describe('DetailView: series', () => {

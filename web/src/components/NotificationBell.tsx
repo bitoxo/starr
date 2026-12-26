@@ -15,6 +15,7 @@ import {
   useNotifications,
 } from '@/api/notifications'
 import { AnnouncementBody } from '@/components/Announcement'
+import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
 import { Cover } from '@/components/Poster'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
@@ -404,7 +405,9 @@ function MemberNotificationItem({
   onOpen: (n: Notification) => void
 }) {
   const { t } = useTranslation(['common', 'member'])
-  const openIn = notificationOpenIn(n.kind, request)
+  const targets = useOpenTargets(notificationOpenIn(n.kind, request))
+  // With an app, one link and its web page: more would crowd the row (an album each).
+  const openIn = targets[0]?.app ? targets.slice(0, 1) : targets
   return (
     <li className="relative flex gap-3 px-4 py-3 transition-colors hover:bg-night-1">
       {request ? (
@@ -470,18 +473,17 @@ function MemberNotificationItem({
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="type-data text-xs text-text-3">{formatRelative(n.createdAt)}</span>
           {openIn.map((link) => (
-            <a
+            <OpenInAnchor
               key={link.url}
-              href={link.url}
-              target="_blank"
-              rel="noreferrer"
+              to={link}
               className="relative z-10 inline-flex min-h-6 items-center gap-1 text-xs font-medium text-text underline-offset-4 hover:underline"
             >
               {t('member:title.openIn', { service: link.name })}
               <ExternalLinkIcon aria-hidden className="size-3 text-text-3" />
-              <span className="sr-only">{t('notifications.newTab')}</span>
-            </a>
+              {!link.app && <span className="sr-only">{t('notifications.newTab')}</span>}
+            </OpenInAnchor>
           ))}
+          <InBrowser targets={openIn} className="z-10 min-h-6 text-xs" />
         </span>
       </span>
     </li>

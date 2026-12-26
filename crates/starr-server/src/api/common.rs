@@ -2,6 +2,8 @@
 //! entitlements and sessions, input validation mapped to error codes, audit
 //! helpers and throttling of token endpoints.
 
+use std::collections::BTreeMap;
+
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use secrecy::{ExposeSecret, SecretString};
@@ -12,10 +14,12 @@ use starr_core::auth::{
 };
 use starr_core::language::Language;
 use starr_core::members::{Category, Entitlement, RequestMode, parse_email};
+use starr_core::provisioning::Decision;
 use starr_core::quotas::{OverQuota, Quota};
 use starr_db::audit::AuditEntry;
 use starr_db::auth::{AttemptKey, LoginAttempt};
 use starr_db::members::SessionInfo;
+use starr_worker::apps::{self, App};
 use utoipa::ToSchema;
 
 use super::auth::actor_kind;
@@ -538,11 +542,89 @@ pub struct OpenInLink {
     name: String,
     /// The title's page in the service's web client.
     url: String,
+    /// The title in apps for the member's own devices; absent when none can
+    /// open it. Whether an app is installed is not known.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    apps: Vec<AppLinkDto>,
 }
 
-/// "Open in" links from a title's present inventory rows; services whose
-/// adapter builds no URL give none.
-pub fn open_in_links(links: Vec<starr_db::inventory::TitleLink>) -> Vec<OpenInLink> {
+/// An app titles can be opened in. Emby's links differ between iPhone or
+/// iPad and Android.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = App)]
+pub enum AppDto {
+    Infuse,
+    EmbyIos,
+    EmbyAndroid,
+    Moonfin,
+    Fladder,
+    Swiftfin,
+    Finamp,
+    Tempus,
+}
+
+impl From<App> for AppDto {
+    fn from(app: App) -> Self {
+        match app {
+            App::Infuse => Self::Infuse,
+            App::EmbyIos => Self::EmbyIos,
+            App::EmbyAndroid => Self::EmbyAndroid,
+            App::Moonfin => Self::Moonfin,
+            App::Fladder => Self::Fladder,
+            App::Swiftfin => Self::Swiftfin,
+            App::Finamp => Self::Finamp,
+            App::Tempus => Self::Tempus,
+        }
+    }
+}
+
+/// A link that opens a title in an app.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AppLink)]
+pub struct AppLinkDto {
+    app: AppDto,
+    url: String,
+    /// The same for browsers on Android: they open the title's web page when
+    /// the app is missing. Absent for apps that do not run there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    android_url: Option<String>,
+}
+
+/// The user ids of one member on the services where they have an account.
+/// Loaded for the member who asks; their links go to nobody else. The
+/// default knows none, for links no app opens.
+#[derive(Default)]
+pub struct OwnUserIds(BTreeMap<i64, String>);
+
+impl OwnUserIds {
+    pub async fn load(state: &AppState, member_id: i64) -> Result<Self, ApiError> {
+        Ok(Self(
+            state
+                .db
+                .member_service_accounts(member_id)
+                .await?
+                .into_iter()
+                .filter(|a| matches!(a.decision, Decision::Create | Decision::Linked))
+                .filter_map(|a| Some((a.service_instance_id, a.remote_id?)))
+                .collect(),
+        ))
+    }
+
+    /// The member's user id on service `instance_id`.
+    pub fn on(&self, instance_id: i64) -> Option<&str> {
+        self.0.get(&instance_id).map(String::as_str)
+    }
+}
+
+/// "Open in" links from a title's present inventory rows for the member
+/// with these user ids; services whose adapter builds no URL give none.
+pub fn open_in_links(
+    links: Vec<starr_db::inventory::TitleLink>,
+    users: &OwnUserIds,
+) -> Vec<OpenInLink> {
     links
         .into_iter()
         .filter_map(|link| {
@@ -554,10 +636,29 @@ pub fn open_in_links(links: Vec<starr_db::inventory::TitleLink>) -> Vec<OpenInLi
                     remote_id: &link.remote_id,
                 },
             )?;
+            // A library is no title: no app is known to open one.
+            let apps = link.kind.map_or_default(|kind| {
+                let item = apps::AppItem {
+                    kind,
+                    remote_id: &link.remote_id,
+                    server_id: link.server_id.as_deref(),
+                    tmdb_id: link.tmdb_id,
+                    user_id: users.on(link.service_instance_id),
+                };
+                apps::links(&link.adapter_type, &item, &url)
+            });
             Some(OpenInLink {
                 service: link.adapter_type,
                 name: link.service_name,
                 url,
+                apps: apps
+                    .into_iter()
+                    .map(|a| AppLinkDto {
+                        app: a.app.into(),
+                        url: a.url,
+                        android_url: a.android_url,
+                    })
+                    .collect(),
             })
         })
         .collect()

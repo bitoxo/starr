@@ -46,7 +46,9 @@ use starr_db::requests::{
 use utoipa::{IntoParams, ToSchema};
 
 use super::catalog::{MediaKindDto, adapter_error, file_name, open_catalog};
-use super::common::{CategoryDto, OpenInLink, OverQuotaDto, audit, audit_session, open_in_links};
+use super::common::{
+    CategoryDto, OpenInLink, OverQuotaDto, OwnUserIds, audit, audit_session, open_in_links,
+};
 use super::error::{ApiError, ErrorBody};
 use super::follows::follow_series;
 use super::journey::{JourneyDto, acquisition_journey, item_journey, metadata_wait_day};
@@ -323,12 +325,13 @@ fn request_poster(r: &RequestRecord) -> Option<String> {
 
 impl MyRequest {
     /// `open_in`: the title's links (movies, series); `albums`: the albums'
-    /// links by release group (music).
+    /// links by release group (music); `users`: the member's own ids.
     fn new(
         r: RequestRecord,
         events: &[RequestEvent],
         open_in: Vec<OpenInLink>,
         albums: &BTreeMap<uuid::Uuid, Vec<starr_db::inventory::TitleLink>>,
+        users: &OwnUserIds,
     ) -> Option<Self> {
         let kind = media(r.kind)?;
         let album_links = |item: &RequestItemRecord| -> Vec<OpenInLink> {
@@ -336,7 +339,7 @@ impl MyRequest {
                 Some(album) if listenable(item) => albums
                     .get(&album.release_group)
                     .cloned()
-                    .map_or_default(open_in_links),
+                    .map_or_default(|links| open_in_links(links, users)),
                 _ => Vec::new(),
             }
         };
@@ -927,7 +930,7 @@ pub(crate) async fn my_request(
         .await?
         .filter(|r| r.member_id == member_id)
         .ok_or(ApiError::NotFound("requests.not_found"))?;
-    my_requests(state, vec![request])
+    my_requests(state, member_id, vec![request])
         .await?
         .pop()
         .ok_or(ApiError::NotFound("requests.not_found"))
@@ -947,11 +950,12 @@ fn listenable(item: &RequestItemRecord) -> bool {
     )
 }
 
-/// The member's requests as DTOs, with journeys and watch links (both
+/// Requests of the member `member_id` as DTOs, with journeys and watch links (both
 /// loaded for all requests at once). A watchable scene opens the private
 /// category's libraries, not the item.
 pub(crate) async fn my_requests(
     state: &AppState,
+    member_id: i64,
     requests: Vec<RequestRecord>,
 ) -> Result<Vec<MyRequest>, ApiError> {
     let ids: Vec<i64> = requests.iter().map(|r| r.id).collect();
@@ -962,11 +966,15 @@ pub(crate) async fn my_requests(
         .map(|r| (r.catalog_item_id, r.category))
         .collect();
     let links = state.db.titles_links(&titles).await?;
+    let users = OwnUserIds::load(state, member_id).await?;
     let scene_links = if requests
         .iter()
         .any(|r| watchable(r) && r.kind == ItemKind::Scene)
     {
-        open_in_links(state.db.category_library_links(Category::Adult).await?)
+        open_in_links(
+            state.db.category_library_links(Category::Adult).await?,
+            &OwnUserIds::default(),
+        )
     } else {
         Vec::new()
     };
@@ -988,11 +996,11 @@ pub(crate) async fn my_requests(
                 links
                     .get(&request.catalog_item_id)
                     .cloned()
-                    .map_or_default(open_in_links)
+                    .map_or_default(|links| open_in_links(links, &users))
             } else {
                 Vec::new()
             };
-            MyRequest::new(request, &history, open_in, &albums)
+            MyRequest::new(request, &history, open_in, &albums, &users)
         })
         .collect())
 }
@@ -1186,7 +1194,9 @@ pub async fn list_my_requests(
             ..RequestFilter::default()
         })
         .await?;
-    Ok(Json(my_requests(&state, requests).await?))
+    Ok(Json(
+        my_requests(&state, session.subject.id, requests).await?,
+    ))
 }
 
 /// The member's own request `id` exists and the privacy gate lets

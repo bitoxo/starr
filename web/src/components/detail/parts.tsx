@@ -19,6 +19,7 @@ import {
   useMyRequests,
   useWithdrawRequest,
 } from '@/api/discover'
+import { OpenInAnchor, OpenInMore, useOpenTargets } from '@/components/OpenIn'
 import type { UnitJourney } from '@/components/StatusJourney'
 import { useApiErrorMessage } from '@/api/errors'
 import {
@@ -406,6 +407,7 @@ export function RequestCard({
 }) {
   const { t } = useTranslation('member')
   const headingId = useId()
+  const targets = useOpenTargets(openIn)
   return (
     <section
       ref={cardRef}
@@ -427,24 +429,25 @@ export function RequestCard({
         <div className="flex flex-col gap-2">
           {action}
           {action && quota}
-          {openIn.map((link, i) => (
+          {targets.map((target, i) => (
             <Button
-              key={link.url}
+              key={target.url}
               asChild
               variant={openInPrimary && i === 0 ? 'primary' : 'secondary'}
               className="w-full"
             >
-              <a
-                href={link.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={t('title.openInHint', { name: link.name })}
+              <OpenInAnchor
+                to={target}
+                title={target.app ? undefined : t('title.openInHint', { name: target.name })}
               >
                 <ExternalLinkIcon aria-hidden />
-                {t('title.openIn', { service: serviceName(link.service) })}
-              </a>
+                {t('title.openIn', {
+                  service: target.app ? target.name : serviceName(target.service),
+                })}
+              </OpenInAnchor>
             </Button>
           ))}
+          <OpenInMore links={openIn} targets={targets} className="mt-1 justify-center" />
         </div>
       )}
       <div aria-live="polite" className="empty:hidden">

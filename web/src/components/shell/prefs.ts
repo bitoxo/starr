@@ -1,4 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
+
+import { type AppChoice, type AppId, appOf, type AppUse } from '@/lib/openIn'
 
 /*
  * Per-browser shell preferences. They live in localStorage only, never on the server; every access
@@ -10,6 +12,10 @@ export type SidebarMode = 'expanded' | 'rail'
 
 const SIDEBAR_KEY = 'starr.sidebar'
 const SHORTCUTS_KEY = 'starr.shortcuts'
+const APP_KEYS: Record<AppUse, string> = {
+  watch: 'starr.app.watch',
+  listen: 'starr.app.listen',
+}
 
 function read(key: string): string | null {
   try {
@@ -42,13 +48,11 @@ const listeners = new Set<() => void>()
 
 function subscribe(listener: () => void) {
   listeners.add(listener)
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === SHORTCUTS_KEY || event.key === null) listener()
-  }
-  window.addEventListener('storage', onStorage)
+  // Another tab changed something; whoever reads the same as before does not render again.
+  window.addEventListener('storage', listener)
   return () => {
     listeners.delete(listener)
-    window.removeEventListener('storage', onStorage)
+    window.removeEventListener('storage', listener)
   }
 }
 
@@ -61,6 +65,24 @@ export function useShortcutsEnabled(): boolean {
 
 export function setShortcutsEnabled(enabled: boolean) {
   write(SHORTCUTS_KEY, enabled ? null : 'off')
+  for (const listener of listeners) listener()
+}
+
+const watchApp = () => appOf(read(APP_KEYS.watch), 'watch')
+const listenApp = () => appOf(read(APP_KEYS.listen), 'listen')
+
+/**
+ * The apps the member opens titles in on this device, for watching and for listening; `null`: in
+ * the browser, also for an app this release does not know.
+ */
+export function useAppChoice(): AppChoice {
+  const watch = useSyncExternalStore(subscribe, watchApp, () => null)
+  const listen = useSyncExternalStore(subscribe, listenApp, () => null)
+  return useMemo(() => ({ watch, listen }), [watch, listen])
+}
+
+export function setAppChoice(use: AppUse, app: AppId | null) {
+  write(APP_KEYS[use], app)
   for (const listener of listeners) listener()
 }
 

@@ -288,6 +288,33 @@ describe('NotificationBell', () => {
   })
 })
 
+describe('NotificationBell with an app', () => {
+  it('offers the chosen app and the web page beside it', async () => {
+    localStorage.setItem('starr.app.watch', 'infuse')
+    serveMember(PAGE)
+    const get = api.GET.getMockImplementation() as (path: string) => Promise<unknown>
+    api.GET.mockImplementation(async (path: string) => {
+      const { data, ...rest } = (await get(path)) as { data?: unknown }
+      const copy = structuredClone(data)
+      if (Array.isArray(copy)) {
+        for (const link of copy.flatMap((r) => r.openIn ?? [])) {
+          link.apps = [{ app: 'infuse', url: 'infuse://movie/27205' }]
+        }
+      }
+      return { ...rest, data: copy }
+    })
+    renderWithProviders(<NotificationBell scope="member" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 2 unread' }))
+    const app = await screen.findByRole('link', { name: 'Open in Infuse' })
+    expect(app.getAttribute('href')).toBe('infuse://movie/27205')
+    expect(app.getAttribute('target')).toBeNull()
+    expect(screen.getByRole('link', { name: /^In the browser/ }).getAttribute('href')).toBe(
+      'https://kino.example.org/x',
+    )
+    localStorage.removeItem('starr.app.watch')
+  })
+})
+
 describe('NotificationBell focus', () => {
   it('keeps focus on "Mark all read" after pressing it', async () => {
     serveMember(PAGE)

@@ -1,5 +1,7 @@
 //! Member self-service: `/api/v1/me` (profile), `/me/password`, `/me/sessions`,
-//! `/me/quotas`, `/me/welcome`.
+//! `/me/quotas`, `/me/apps`, `/me/welcome`.
+
+use std::collections::BTreeSet;
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -11,9 +13,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use starr_core::auth::SubjectKind;
 use starr_core::jobs::Trigger;
+use starr_core::library::ItemKind;
+use starr_core::members::Category;
+use starr_worker::apps::App;
 use utoipa::ToSchema;
 
-use super::common::{self, CategoryDto, EntitlementDto, RequestModeDto, SessionDto, to_dtos};
+use super::common::{
+    self, AppDto, CategoryDto, EntitlementDto, OwnUserIds, RequestModeDto, SessionDto, to_dtos,
+};
 use super::error::{ApiError, ErrorBody};
 use crate::AppState;
 use crate::auth::{Client, CookieScheme, MemberSession, Session, end_session};
@@ -166,6 +173,56 @@ pub async fn get_quotas(
         });
     }
     Ok(Json(MyQuotas { quotas }))
+}
+
+/// The apps "open in" can lead to for the member.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyApps {
+    /// In the order they are offered.
+    apps: Vec<AppDto>,
+}
+
+/// The apps the logged-in member could open titles in: those that work with
+/// a service with a public URL in a category they may use. An app whose
+/// links name the member's user on the service needs a linked account there.
+/// The private category offers none. Which app a device uses is its own
+/// choice and not stored here.
+#[utoipa::path(get, path = "/api/v1/me/apps", tag = "me",
+    responses(
+        (status = 200, body = MyApps),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (admin session)", body = ErrorBody),
+    ))]
+pub async fn get_apps(
+    MemberSession(session): MemberSession,
+    State(state): State<AppState>,
+) -> Result<Json<MyApps>, ApiError> {
+    let member_id = session.subject.id;
+    let users = OwnUserIds::load(&state, member_id).await?;
+    let entitlements = state.db.entitlements(member_id).await?;
+    let mut offered = BTreeSet::new();
+    for instance in state.db.open_in_instances().await? {
+        let kind = match instance.category {
+            Category::Movies => ItemKind::Movie,
+            Category::Series => ItemKind::Series,
+            Category::Music => ItemKind::Album,
+            Category::Podcasts | Category::Audiobooks | Category::Adult => continue,
+        };
+        let entitled = entitlements
+            .iter()
+            .any(|e| e.category == instance.category && e.enabled);
+        if !entitled || !state.db.category_state(instance.category).await?.enabled {
+            continue;
+        }
+        let has_account = users.on(instance.service_instance_id).is_some();
+        offered.extend(App::ALL.into_iter().filter(|app| {
+            app.serves(&instance.adapter_type, kind) && (has_account || !app.needs_account())
+        }));
+    }
+    Ok(Json(MyApps {
+        apps: offered.into_iter().map(Into::into).collect(),
+    }))
 }
 
 /// Change the display name and/or the UI language.

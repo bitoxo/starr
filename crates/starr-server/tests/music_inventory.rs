@@ -223,6 +223,11 @@ async fn albums_arrive_until_navidrome_lists_their_release_group() {
     let link = format!("{PUBLIC}/app/#/album/{ND_OK_COMPUTER}/show");
     assert_eq!(request["items"][0]["openIn"][0]["url"], link.as_str());
     assert_eq!(request["items"][0]["openIn"][0]["service"], "navidrome");
+    // Each album opens in the member's own app too.
+    let app = &request["items"][0]["openIn"][0]["apps"][0];
+    assert_eq!(app["app"], "tempus", "{request}");
+    assert_eq!(app["url"], format!("tempus://asset/album/{ND_OK_COMPUTER}"));
+    assert_eq!(request["items"][0]["openIn"][0]["apps"][1], Value::Null);
     assert_eq!(
         request["items"][1]["openIn"][0]["url"],
         format!("{PUBLIC}/app/#/album/pool/show")
@@ -243,6 +248,9 @@ async fn albums_arrive_until_navidrome_lists_their_release_group() {
     let album = s.album(&s.m.mia, OK_COMPUTER).await;
     assert_eq!(album["status"], "available", "{album}");
     assert_eq!(album["openIn"][0]["url"], link.as_str());
+    assert_eq!(&album["openIn"][0]["apps"][0], app);
+    let offered = s.as_member(&s.m.mia, get("/api/v1/me/apps")).await;
+    assert_eq!(offered.body, json!({ "apps": ["tempus"] }));
     assert_eq!(album["requestedByMe"], false);
     let artist = s
         .as_member(&s.m.mia, get(&format!("/api/v1/artists/{RADIOHEAD}")))

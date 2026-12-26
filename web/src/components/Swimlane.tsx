@@ -147,6 +147,8 @@ export function CoverLane({
     }
   }
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
+    // Focus went into a menu of the strip, which lives elsewhere in the page: it comes back.
+    if (event.currentTarget.querySelector('[aria-haspopup="menu"][aria-expanded="true"]')) return
     const next = event.relatedTarget
     if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
       setKeyboard(false)
