@@ -15,8 +15,10 @@ use starr_core::catalog::{DatePrecision, ReleaseType, SecondaryType};
 use starr_core::categories::WISHLIST;
 use starr_core::members::Category;
 use starr_core::requests::AcquisitionState;
+use starr_core::service_report::ServiceReport;
 use uuid::Uuid;
 
+use crate::acquisition_interface::ReportRow;
 use crate::categories::{ServiceRole, keep_source_settings};
 use crate::requests::{acquisition_state, mbid};
 use crate::{Database, DbError, ts};
@@ -30,7 +32,7 @@ const NO_ADDRESS: &str = "http://wishlist.invalid";
 pub(crate) const NO_FOLDER: &str = "wishlist";
 
 /// An album on the wishlist.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct WishlistEntry {
     /// Its acquisition.
     pub id: i64,
@@ -52,6 +54,9 @@ pub struct WishlistEntry {
     pub since: DateTime<Utc>,
     /// The open requests for it, oldest first.
     pub requests: Vec<WishlistRequest>,
+    /// The last report of a service the admin runs, whether or not it still
+    /// counts.
+    pub report: Option<ServiceReport>,
 }
 
 /// Which admin marked an album as arrived, and when.
@@ -91,16 +96,8 @@ struct EntryRow {
     marked_at: Option<DateTime<Utc>>,
     since: DateTime<Utc>,
     requests: String,
-}
-
-/// SQL: acquisition `a` at service `s` stands on the wishlist for someone.
-macro_rules! on_the_list {
-    () => {
-        "s.adapter_type = 'wishlist'
-         AND a.state NOT IN ('available', 'cancelled')
-         AND EXISTS (SELECT 1 FROM request_item o
-                     WHERE o.acquisition_id = a.id AND o.decision = 'approved')"
-    };
+    #[sqlx(flatten)]
+    report: ReportRow,
 }
 
 /// SQL: album `c` was marked as arrived by hand at its place `a` on the
@@ -229,9 +226,12 @@ impl Database {
                                 ORDER BY r.created_at, r.id)
                      FROM request_item i JOIN request r ON r.id = i.request_id
                      JOIN member m ON m.id = r.member_id
-                     WHERE i.acquisition_id = a.id AND i.decision = 'approved') AS requests
+                     WHERE i.acquisition_id = a.id AND i.decision = 'approved') AS requests, ",
+            report_columns!(),
+            "
              FROM service_instance s
              JOIN acquisition a ON a.service_instance_id = s.id
+             LEFT JOIN acquisition_offer offer ON offer.acquisition_id = a.id
              JOIN catalog_item c ON c.id = a.catalog_item_id
              LEFT JOIN catalog_item p ON p.id = c.parent_id
              LEFT JOIN album_match k ON k.catalog_item_id = c.id
@@ -371,6 +371,7 @@ fn entry(row: EntryRow) -> Result<WishlistEntry, DbError> {
             .map(|(by, at)| Marked { by, at }),
         since: row.since,
         requests: serde_json::from_str(&row.requests)?,
+        report: row.report.read(),
     })
 }
 

@@ -29,9 +29,11 @@ use starr_core::requests::{
     self as rules, AcquisitionState, Admission, AlbumSearch, ConsumePresence, Decision,
     DecisionAction, DownloadStage, MetadataWait, Observed, RequestState, Unwanted,
 };
+use starr_core::service_report::ServiceReport;
 
 use uuid::Uuid;
 
+use crate::acquisition_interface::ReportRow;
 use crate::catalog::ItemKind;
 use crate::follows::Cutoff;
 use crate::{Database, DbError, album_notes, follows, notifications, quotas, ts};
@@ -249,6 +251,9 @@ pub struct AcquisitionBrief {
     pub metadata_wait_since: Option<DateTime<Utc>>,
     /// Submitted, without anything found so far: its search (albums).
     pub search: Option<AlbumSearch>,
+    /// On the wishlist: the last report of a service the admin runs,
+    /// whether or not it still counts.
+    pub report: Option<ServiceReport>,
 }
 
 /// The album a music request item asks for.
@@ -1606,6 +1611,8 @@ struct ItemRow {
     metadata_wait_since: Option<DateTime<Utc>>,
     #[sqlx(flatten)]
     search: SearchRow,
+    #[sqlx(flatten)]
+    report: ReportRow,
     quota_used: Option<i64>,
     quota_limit: Option<i64>,
     quota_days: Option<i64>,
@@ -1640,6 +1647,7 @@ impl ItemRow {
                         .metadata_wait_since
                         .filter(|_| state == AcquisitionState::Pending),
                     search: self.search.read(state),
+                    report: self.report.read(),
                 })
             }
             _ => None,
@@ -2594,8 +2602,11 @@ impl Database {
             media_servers!("a.category"),
             " AS library_name, ",
             search_columns!("u"),
+            ", ",
+            report_columns!(),
             " FROM request_item i JOIN catalog_item u ON u.id = i.catalog_item_id
              LEFT JOIN acquisition a ON a.id = i.acquisition_id
+             LEFT JOIN acquisition_offer offer ON offer.acquisition_id = a.id
              LEFT JOIN service_instance s ON s.id = a.service_instance_id
              WHERE i.request_id IN (SELECT value FROM json_each(?))
              ORDER BY i.season_number, i.id"

@@ -8,6 +8,7 @@ pub mod recovery;
 
 mod api;
 mod listenbrainz;
+mod rate;
 mod web;
 
 use std::net::SocketAddr;
@@ -111,6 +112,9 @@ pub struct AppState {
     pub(crate) chart_kinds: Arc<api::ChartKinds>,
     /// How much each member's music server sent within the last minute.
     pub(crate) play_limits: Arc<listenbrainz::PlayLimits>,
+    /// How often a service the admin runs called lately, and how often
+    /// someone without its key.
+    pub(crate) service_key_limits: Arc<auth::service_key::KeyLimits>,
     /// How often members had Starr log in to their music server lately.
     pub(crate) play_login_limits: Arc<api::PlayLoginLimits>,
     /// Members whose export of plays is being sent: one at a time each.
@@ -143,6 +147,7 @@ impl AppState {
             chart_mapping: Arc::default(),
             chart_kinds: Arc::default(),
             play_limits: Arc::default(),
+            service_key_limits: Arc::default(),
             play_login_limits: Arc::default(),
             play_exports: Arc::default(),
             play_imports: None,
@@ -293,9 +298,10 @@ pub fn app(state: AppState) -> Router {
     // The guards wrap the whole router, not individual routes: every path
     // under /api/ is closed by default (auth::require_session), documented or
     // not, and mutating requests must come from our own origin
-    // (auth::check_origin). Outside /api/ are the web UI and the address
-    // music servers send plays to, which reads no cookie and checks its own
-    // token (listenbrainz).
+    // (auth::check_origin). The endpoints for a service the admin runs take
+    // its key instead of both (auth::service_key). Outside /api/ are the web
+    // UI and the address music servers send plays to, which reads no cookie
+    // and checks its own token (listenbrainz).
     Router::new()
         .merge(api)
         .route("/api/openapi.json", get(|| async move { openapi_json }))

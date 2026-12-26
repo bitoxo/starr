@@ -63,6 +63,7 @@ import {
 import { RoleLibraries } from './LibraryPicker'
 import { MixesSection } from './MixesSection'
 import { MoveOpenAlbums } from './MoveOpenAlbums'
+import { OwnService } from './OwnService'
 import { WritesControl } from './WritesControl'
 
 const SECTIONS = ['services', 'discover', 'source', 'quota', 'follows', 'mixes'] as const
@@ -866,6 +867,7 @@ function MusicSource({
             )}
           </>
         )}
+        <OwnService wishlist={wishlist} />
       </SourceOption>
       <p className="text-sm text-text-3">{t('categories.wishlist.switching')}</p>
       <MoveOpenAlbums />

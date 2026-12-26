@@ -19,7 +19,7 @@ impl Setup {
         res.body
     }
 
-    async fn move_all(&self) -> Value {
+    pub async fn move_all(&self) -> Value {
         self.ask_to_move().await;
         self.m.env.drain().await;
         self.offer().await

@@ -3,6 +3,7 @@
 
 mod account_writes;
 mod accounts;
+mod acquisition;
 mod admins;
 mod album_notes;
 mod album_notes_admin;
@@ -85,6 +86,7 @@ use crate::AppState;
         (name = "categories", description = "Categories, their service roles and settings"),
         (name = "catalog", description = "Catalog reference data and previews; source lists"),
         (name = "requests", description = "Requests, approvals and acquisitions"),
+        (name = "acquisition", description = "EXPERIMENTAL. For a service you run: read the albums on the wishlist and report how far it is, with its own key; and that key for admins"),
         (name = "album notes", description = "Albums members miss that MusicBrainz does not have yet"),
         (name = "admin", description = "What needs an admin: the Inbox's attention model"),
         (name = "discover", description = "Browsing, search and title details for members"),
@@ -184,6 +186,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(requests::list_unlisted_albums))
         .routes(routes!(wishlist::list_wishlist))
         .routes(routes!(wishlist::mark_arrived, wishlist::unmark_arrived))
+        .merge(acquisition::routes())
         .routes(routes!(requests::retry_acquisition))
         .merge(album_note_routes())
         .routes(routes!(follows::list_follows, follows::create_follow))

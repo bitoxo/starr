@@ -1091,6 +1091,36 @@
       "done_other": "{{count}} Alben gehen zu {{service}}."
     }
   },
+  "ownService": {
+    "title": "Ein Dienst, den du betreibst",
+    "experimental": "Experimentell",
+    "text": "Ein eigenes Programm kann diese Liste lesen und melden, wie weit es mit jedem Album ist. Es meldet sich mit diesem Schlüssel an, der sonst nichts in Starr öffnet. Angekommen ist ein Album weiterhin erst, wenn dein Musikserver es hat.",
+    "textLeft": "Dieser Schlüssel gilt noch für die Alben, die auf der Wunschliste geblieben sind.",
+    "docs": "So bindest du einen an (Englisch)",
+    "unavailable": "Starr kann gerade nicht sagen, ob ein Dienst von dir einen Schlüssel hat.",
+    "since": "Schlüssel erstellt am {{when}}.",
+    "lastUsed": "Zuletzt benutzt {{when}}.",
+    "unused": "Noch nicht benutzt.",
+    "create": "Schlüssel erstellen",
+    "replace": "Schlüssel ersetzen",
+    "revoke": "Schlüssel widerrufen",
+    "replaceTitle": "Schlüssel ersetzen?",
+    "replaceText": "Der jetzige Schlüssel gilt sofort nicht mehr. Dein Dienst braucht den neuen, um weiterzumachen.",
+    "revokeTitle": "Schlüssel widerrufen?",
+    "revokeText": "Dein Dienst kann die Liste nicht mehr lesen und nichts mehr melden. Die Alben bleiben auf der Wunschliste.",
+    "revoked": "Der Schlüssel ist widerrufen.",
+    "dialog": {
+      "title": "Der Schlüssel für deinen Dienst",
+      "text": "Trag beides in deinem Dienst ein.",
+      "key": "Schlüssel",
+      "copyKey": "Schlüssel kopieren",
+      "once": "Starr zeigt ihn nur jetzt. Verloren? Dann ersetze ihn durch einen neuen.",
+      "address": "Adresse der Liste",
+      "copyAddress": "Adresse kopieren",
+      "addressHint": "Wenn dein Dienst Starr anders erreicht, ändere den Teil vor /api.",
+      "done": "Fertig"
+    }
+  },
   "needsYou": {
     "title": "Wartet auf dich",
     "description": "Anfragen, die auf deine Freigabe warten (älteste zuerst), Bibliotheken ohne Kategorie, Alben, die keine Musikbibliothek aufführt, und Kontoänderungen, die auf dich warten oder fehlgeschlagen sind.",
@@ -2045,6 +2075,11 @@
     "withdrawOthers_one": "Diese Anfrage umfasst noch andere Alben, die mit ihr enden.",
     "withdrawOthers_other": "Diese Anfragen umfassen noch andere Alben, die mit ihnen enden.",
     "markedBy": "Markiert von {{name}}, {{when}}",
+    "report": {
+      "at": "Gemeldet {{when}}",
+      "not_found": "Nichts gefunden",
+      "failed": "Dein Dienst hat ein Problem"
+    },
     "putBack": "Zurück auf die Liste",
     "putBackLabel": "{{title}} zurück auf die Liste setzen",
     "backDone": "„{{title}}“ steht wieder auf der Liste.",

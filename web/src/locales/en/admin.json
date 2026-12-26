@@ -1091,6 +1091,36 @@
       "done_other": "{{count}} albums go to {{service}}."
     }
   },
+  "ownService": {
+    "title": "A service you run",
+    "experimental": "Experimental",
+    "text": "A program of your own can read this list and report how far it is with each album. It signs in with this key, which opens nothing else in Starr. An album still arrives only when your music server has it.",
+    "textLeft": "This key still works for the albums left on the wishlist.",
+    "docs": "How to connect one",
+    "unavailable": "Starr can't say right now whether a service you run has a key.",
+    "since": "Key created on {{when}}.",
+    "lastUsed": "Last used {{when}}.",
+    "unused": "Not used yet.",
+    "create": "Create key",
+    "replace": "Replace key",
+    "revoke": "Revoke key",
+    "replaceTitle": "Replace the key?",
+    "replaceText": "The current key stops working at once. Your service needs the new one to go on.",
+    "revokeTitle": "Revoke the key?",
+    "revokeText": "Your service can no longer read the list or report anything. The albums stay on the wishlist.",
+    "revoked": "The key is revoked.",
+    "dialog": {
+      "title": "The key for your service",
+      "text": "Enter both in your service.",
+      "key": "Key",
+      "copyKey": "Copy the key",
+      "once": "Starr shows it only now. Lost it? Replace it with a new one.",
+      "address": "Address of the list",
+      "copyAddress": "Copy the address",
+      "addressHint": "If your service reaches Starr another way, change the part before /api.",
+      "done": "Done"
+    }
+  },
   "needsYou": {
     "title": "Needs you",
     "description": "Requests waiting for your approval, oldest first, libraries without a category, albums no music library lists, and account changes that wait for you or failed.",
@@ -2045,6 +2075,11 @@
     "withdrawOthers_one": "This request also covers other albums, which end with it.",
     "withdrawOthers_other": "These requests also cover other albums, which end with them.",
     "markedBy": "Marked by {{name}}, {{when}}",
+    "report": {
+      "at": "Reported {{when}}",
+      "not_found": "Nothing found",
+      "failed": "Your service has a problem"
+    },
     "putBack": "Put back on the list",
     "putBackLabel": "Put {{title}} back on the list",
     "backDone": "“{{title}}” is on the list again.",

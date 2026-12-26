@@ -44,6 +44,79 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/acquisition/wanted': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * EXPERIMENTAL. The albums on the wishlist, for a service you run: with
+     *     `since` those that came on it since that answer and those without news
+     *     for 24 hours after a report, without it all. Needs the service's key
+     *     (`Authorization: Bearer`), not a session; at most 120 calls a minute.
+     */
+    get: operations['list_wanted']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/acquisition/wanted/{id}/status': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * EXPERIMENTAL. Report how far a service you run is with an album. The
+     *     last report counts, in whatever order they come; without one for 24
+     *     hours the album counts as open again. A report never finishes a request:
+     *     the music server does. Needs the service's key (`Authorization:
+     *     Bearer`), not a session; at most 120 calls a minute.
+     */
+    post: operations['report_status']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/acquisition-key': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Whether a service the admin runs has a key, since when, and when it was
+     *     used last.
+     */
+    get: operations['get_key']
+    put?: never
+    /**
+     * Create the key (needs a fresh elevation). It replaces an earlier one,
+     *     which stops working at once.
+     */
+    post: operations['create_key']
+    /**
+     * Revoke the key: it stops working at once. Revoking it again changes
+     *     nothing.
+     */
+    delete: operations['revoke_key']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/admin/acquisitions': {
     parameters: {
       query?: never
@@ -4100,6 +4173,24 @@ export interface components {
       /** Format: int32 */
       year?: number | null
     }
+    /** @description The key, without the key itself. */
+    AcquisitionKey: {
+      /** Format: date-time */
+      createdAt: string
+      /**
+       * Format: date-time
+       * @description To the minute; absent until its first use.
+       */
+      lastUsedAt?: string | null
+    }
+    /** @description The new key, shown only in this answer. */
+    AcquisitionKeyCreated: {
+      key: string
+    }
+    /** @description The key of the service, if there is one. */
+    AcquisitionKeyInfo: {
+      key?: components['schemas']['AcquisitionKey'] | null
+    }
     /**
      * @description State of a shared acquisition at a source. `cancelled`: nobody wants
      *     it any more; nothing is sent for it.
@@ -5656,6 +5747,7 @@ export interface components {
        * @description Downloading: downloaded fraction 0–1.
        */
       progress?: number | null
+      reported?: components['schemas']['Reported'] | null
       status: components['schemas']['JourneyStepStatus']
       step: components['schemas']['JourneyStepKind']
       /**
@@ -7067,6 +7159,11 @@ export interface components {
       by: string
     }
     /**
+     * @description Where the order stands in Starr, whatever was reported.
+     * @enum {string}
+     */
+    OrderState: 'open' | 'arrived' | 'withdrawn'
+    /**
      * @description Why an item waits for an admin: request mode `auto` would have approved
      *     it, but the member had used `used` of `limit` units in the last `days`
      *     days when they asked ("over quota: 5 of 5 in 7 days"). As it was then.
@@ -7830,6 +7927,22 @@ export interface components {
       /** @description Must equal the admin's username. */
       username: string
     }
+    /**
+     * @description How far the service is with an album. `not_found` and `failed` end
+     *     nothing: the album stays on the wishlist.
+     * @enum {string}
+     */
+    ReportStatus:
+      'accepted' | 'searching' | 'downloading' | 'importing' | 'delivered' | 'not_found' | 'failed'
+    ReportTaken: {
+      order: components['schemas']['OrderState']
+    }
+    /** @description What a service the admin runs reported about an album, and when. */
+    Reported: {
+      /** Format: date-time */
+      at: string
+      status: components['schemas']['ReportStatus']
+    }
     /** @description The album a music request item asks for. */
     RequestAlbum: {
       /** @description Release-group MBID for `/api/v1/images/caa/{size}/{ref}`. */
@@ -8590,6 +8703,19 @@ export interface components {
        */
       track: number
     }
+    StatusReport: {
+      /**
+       * @description A short text for admins, shown as one line of plain text; at most
+       *     200 characters. Members never see it.
+       */
+      message?: string | null
+      /**
+       * Format: double
+       * @description Fraction 0–1; read with `downloading` only.
+       */
+      progress?: number | null
+      status: components['schemas']['ReportStatus']
+    }
     StatusResponse: {
       app: string
       /** @example ok */
@@ -9016,6 +9142,54 @@ export interface components {
      */
     WaitingReason: 'held' | 'planHeld' | 'writeFailed'
     /**
+     * @description An album that is wanted. It says what the album is, and never who wants
+     *     it.
+     */
+    WantedOrder: {
+      artist: string
+      /**
+       * @description Barcodes (EAN/UPC) of its editions as far as Starr knows them; may
+       *     be empty.
+       */
+      barcodes: string[]
+      /**
+       * Format: int64
+       * @description Starr's ID of the order: the same as long as Starr knows the album.
+       */
+      id: number
+      primaryType?: components['schemas']['ReleaseType'] | null
+      /**
+       * Format: date
+       * @description May be in the future.
+       */
+      releaseDate?: string | null
+      releaseDatePrecision?: components['schemas']['DatePrecision'] | null
+      /**
+       * @description Its release-group ID at `MusicBrainz`; absent when it is not known
+       *     there.
+       */
+      releaseGroup?: string | null
+      secondaryTypes: components['schemas']['SecondaryType'][]
+      title: string
+    }
+    /** @description Albums on the wishlist, up to 100. */
+    WantedPage: {
+      /** @description There are more right now: ask again at once. */
+      more: boolean
+      /**
+       * @description Pass this as `since` to continue here. Opaque: do not compute with
+       *     it.
+       */
+      next: string
+      orders: components['schemas']['WantedOrder'][]
+      /**
+       * Format: int32
+       * @description The version of this interface.
+       * @example 1
+       */
+      version: number
+    }
+    /**
      * @description Where to watch a title in the category's provider region (data from
      *     `JustWatch`, credited through the details' attributions).
      */
@@ -9048,6 +9222,7 @@ export interface components {
       releaseGroup?: string | null
       /** @description `false` only when it is known to come out later. */
       released: boolean
+      report?: components['schemas']['WishlistReport'] | null
       /**
        * @description The open requests for it, oldest first; what `POST
        *     /api/v1/admin/requests/revoke` takes to withdraw it.
@@ -9073,6 +9248,19 @@ export interface components {
       at: string
       /** @description The admin's username. */
       by: string
+    }
+    /** @description The last report of a service the admin runs. */
+    WishlistReport: {
+      /** Format: date-time */
+      at: string
+      /** @description The service's own words, one line of plain text. */
+      message?: string | null
+      /**
+       * Format: double
+       * @description Downloading: fraction 0–1, if reported.
+       */
+      progress?: number | null
+      status: components['schemas']['ReportStatus']
     }
     /** @description An open request for an album on the wishlist. */
     WishlistRequest: {
@@ -9175,6 +9363,279 @@ export interface operations {
         content: {
           'application/json': components['schemas']['AccountMatrix']
         }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  list_wanted: {
+    parameters: {
+      query?: {
+        /**
+         * @description `next` of the last answer, to get only what came since. Without it
+         *     the whole list.
+         */
+        since?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WantedPage']
+        }
+      }
+      /** @description `auth.unauthenticated` (no key, or not the current one) */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.since_invalid` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.too_many_requests`; `Retry-After` says when to go on */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  report_status: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description ID of an order from the list */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StatusReport']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReportTaken']
+        }
+      }
+      /** @description `auth.unauthenticated` (no key, or not the current one) */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.order_not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.report_too_large` */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.report_invalid` (not a report: unknown status or field, no JSON), `acquisition.progress_invalid`, `acquisition.message_too_long` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.too_many_requests`; `Retry-After` says when to go on */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_key: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AcquisitionKeyInfo']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  create_key: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AcquisitionKeyCreated']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin), `auth.elevation_required` */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  revoke_key: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description No key works any more */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       /** @description `auth.unauthenticated` */
       401: {

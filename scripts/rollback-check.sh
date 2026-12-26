@@ -12,8 +12,8 @@
 #    and a Lidarr (unreachable, nothing is contacted) as the music source, a
 #    Navidrome (unreachable, a login credential) as its consume service, then
 #    the wishlist (a source type releases before 0.17.0 do not know) as the
-#    music source instead, with an album on it and one marked as arrived by
-#    hand, a
+#    music source instead, with an album on it, a key and a report of a
+#    service the admin runs, and one marked as arrived by hand, a
 #    Whisparr (unreachable) as the adult source, the podcast directory
 #    (unreachable) as the podcasts catalog with a country, an Audiobookshelf
 #    (unreachable) as the podcasts source and, written straight into the
@@ -425,6 +425,19 @@ cur.execute(
     "INSERT INTO album_match (catalog_item_id, marked_at, marked_by) VALUES (?, ?, 'admin')",
     (album, at),
 )
+# A service the admin runs: its key, and its report on the waiting album
+# (releases before 0.17.0 know neither).
+cur.execute(
+    "INSERT INTO acquisition_key (id, key_hash, created_at) VALUES (1, zeroblob(32), ?)",
+    (at,),
+)
+cur.execute(
+    "INSERT INTO acquisition_offer (acquisition_id, status, progress, message, reported_at)"
+    " SELECT id, 'downloading', 0.6, 'text', ? FROM acquisition"
+    " WHERE root_folder_path = 'wishlist' AND state = 'submitted'",
+    (at,),
+)
+assert cur.rowcount == 1, "no album to report on"
 # An album on its way to the wishlist when the release was rolled back.
 cur.execute(
     "INSERT INTO acquisition_move (acquisition_id, requested_at, requested_by)"

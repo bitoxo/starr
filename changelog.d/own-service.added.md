@@ -1,0 +1,1 @@
+- **A service you run**: a program of your own can read the wishlist and report progress, with its own key. Experimental. [How to connect one](https://github.com/bitoxo/starr/blob/main/docs/own-service.md).

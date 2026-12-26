@@ -11,6 +11,7 @@ use starr_db::requests::by_hand::Unmarked;
 use starr_db::wishlist::WishlistEntry;
 use utoipa::ToSchema;
 
+use super::acquisition::ReportStatusDto;
 use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, file_name};
 use super::common::audit;
 use super::discover::DatePrecisionDto;
@@ -50,10 +51,25 @@ pub struct WishlistAlbum {
     /// The open requests for it, oldest first; what `POST
     /// /api/v1/admin/requests/revoke` takes to withdraw it.
     requests: Vec<WishlistRequestDto>,
+    /// What a service the admin runs reported last, for 24 hours. It says
+    /// nothing about `state`.
+    report: Option<WishlistReport>,
     /// Its release-group ID at `MusicBrainz`.
     release_group: Option<String>,
     /// The album at `MusicBrainz`; absent when it is not known there.
     musicbrainz_url: Option<String>,
+}
+
+/// The last report of a service the admin runs.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WishlistReport {
+    status: ReportStatusDto,
+    /// Downloading: fraction 0–1, if reported.
+    progress: Option<f64>,
+    /// The service's own words, one line of plain text.
+    message: Option<String>,
+    at: DateTime<Utc>,
 }
 
 /// Who marked an album as arrived, and when.
@@ -79,7 +95,7 @@ pub struct WishlistRequestDto {
 }
 
 impl WishlistAlbum {
-    fn new(e: WishlistEntry, today: NaiveDate) -> Self {
+    fn new(e: WishlistEntry, now: DateTime<Utc>) -> Self {
         Self {
             id: e.id,
             artist: e.artist,
@@ -89,7 +105,7 @@ impl WishlistAlbum {
             secondary_types: e.secondary_types.into_iter().map(Into::into).collect(),
             release_date: e.release_date,
             release_date_precision: DatePrecisionDto::of(e.date_precision),
-            released: e.release_date.is_none_or(|d| d <= today),
+            released: e.release_date.is_none_or(|d| d <= now.date_naive()),
             state: e.state.into(),
             last_error: e.last_error,
             marked: e.marked.map(|m| MarkedDto { by: m.by, at: m.at }),
@@ -107,6 +123,12 @@ impl WishlistAlbum {
                     },
                 })
                 .collect(),
+            report: e.report.filter(|r| r.counts(now)).map(|r| WishlistReport {
+                status: r.status.into(),
+                progress: r.progress,
+                message: r.text,
+                at: r.at,
+            }),
             release_group: e.release_group.map(|rg| rg.to_string()),
             musicbrainz_url: e
                 .release_group
@@ -131,14 +153,14 @@ pub async fn list_wishlist(
     _admin: AdminSession,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<WishlistAlbum>>, ApiError> {
-    let today = state.clock.now().date_naive();
+    let now = state.clock.now();
     Ok(Json(
         state
             .db
             .wishlist()
             .await?
             .into_iter()
-            .map(|e| WishlistAlbum::new(e, today))
+            .map(|e| WishlistAlbum::new(e, now))
             .collect(),
     ))
 }

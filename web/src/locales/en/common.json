@@ -587,6 +587,17 @@
       "search_unmonitored": "{{source}} doesn't monitor the album or its artist, so Starr doesn't search for it again.",
       "search_writes_paused": "Writes to {{source}} are paused. Starr searches again once they are resumed."
     },
+    "reported": {
+      "accepted": "Your service has taken it on.",
+      "searching": "Your service is searching for it.",
+      "downloading": "Your service is downloading it.",
+      "downloadingPercent": "Your service is downloading it, {{percent}}% done.",
+      "importing": "Your service is importing it.",
+      "delivered": "Your service has delivered it. It has arrived once it is in {{library}}.",
+      "not_found": "Your service found nothing. The album stays on the wishlist.",
+      "failed": "Your service reports a problem. The album stays on the wishlist.",
+      "at": "Reported on {{when}}."
+    },
     "note": {
       "can_withdraw": "You can withdraw until it's approved.",
       "admin_told": "The admin has been told.",

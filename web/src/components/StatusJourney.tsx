@@ -362,7 +362,8 @@ function useStepLabel(journey: Journey, admin: boolean) {
     // Where the journey stands reads exactly like the chip.
     if (LIVE.includes(s.status)) return stateLabel(stepState(s, journey, admin))
     if (s.step === 'getting_it' && s.status === 'done') return t('journey.step.getting_it_done')
-    if (admin && (s.step === 'searching' || s.step === 'arriving')) {
+    // On the wishlist no source is named: a service the admin runs only reports.
+    if (admin && !journey.wishlist && (s.step === 'searching' || s.step === 'arriving')) {
       return t(`journey.adminStep.${s.step}`, names)
     }
     return t(`journey.step.${s.step}`)
@@ -556,7 +557,13 @@ function Now({
   let sentence: string | null
   // Declined and revoked end red with a reason, not as "something went wrong".
   const refused = step.step === 'declined' || step.step === 'revoked'
-  if (step.status === 'failed' && !refused) {
+  if (admin && step.reported) {
+    // Admins only: a service of theirs said so, not Starr.
+    sentence =
+      step.reported.status === 'downloading' && percent != null
+        ? t('journey.reported.downloadingPercent', { percent })
+        : t(`journey.reported.${step.reported.status}`, names)
+  } else if (step.status === 'failed' && !refused) {
     sentence = t(`journey.${ns}.failed`, names)
   } else if (step.step === 'importing' && step.status === 'warning') {
     sentence = admin ? t('journey.adminExplain.importingStuck', names) : null
@@ -614,6 +621,11 @@ function Now({
           )}
         >
           {refused ? t('journey.reason', { reason: step.detail }) : step.detail}
+        </p>
+      )}
+      {admin && step.reported && (
+        <p className="text-text-3">
+          {t('journey.reported.at', { when: formatDateTime(step.reported.at) })}
         </p>
       )}
     </div>

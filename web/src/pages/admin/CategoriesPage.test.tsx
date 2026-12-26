@@ -844,6 +844,86 @@ describe('how music gets its albums', () => {
     )
   })
 
+  describe('a service the admin runs', () => {
+    const KEY = '/api/v1/admin/acquisition-key'
+    const USED = { createdAt: '2026-12-01T10:00:00Z', lastUsedAt: '2026-12-02T10:00:00Z' }
+    const serveKey = (source: unknown, key: unknown) =>
+      api.GET.mockImplementation((path: string) =>
+        Promise.resolve(
+          ok(
+            path === KEY
+              ? { key }
+              : path === '/api/v1/categories'
+                ? [music({ consumers: [NAVIDROME], source } as Partial<CategorySettings>)]
+                : [],
+          ),
+        ),
+      )
+    const service = async () =>
+      within(await screen.findByRole('region', { name: 'A service you run' }))
+
+    it('gets a key that is shown once', async () => {
+      serveKey(WISHLIST_SOURCE, null)
+      api.POST.mockResolvedValue(ok({ key: 'one-time-key' }))
+      renderCategories('music')
+      fireEvent.click((await service()).getByRole('button', { name: 'Create key' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(api.POST).toHaveBeenCalledWith(KEY)
+      expect(dialog.getByText('one-time-key')).toBeTruthy()
+      expect(dialog.getByText(/\/api\/v1\/acquisition\/wanted$/)).toBeTruthy()
+      fireEvent.click(dialog.getByRole('button', { name: 'Done' }))
+      await waitFor(() => expect(document.body.textContent).not.toContain('one-time-key'))
+    })
+
+    it('says when the key was used, and asks before it revokes it', async () => {
+      serveKey(WISHLIST_SOURCE, USED)
+      api.DELETE.mockResolvedValue(ok(undefined))
+      renderCategories('music')
+      const section = await service()
+      expect(section.getByText(/Key created on .* Last used /)).toBeTruthy()
+      expect(section.getByRole('button', { name: 'Replace key' })).toBeTruthy()
+      fireEvent.click(section.getByRole('button', { name: 'Revoke key' }))
+      const confirm = within(await screen.findByRole('alertdialog'))
+      expect(api.DELETE).not.toHaveBeenCalledWith(KEY)
+      fireEvent.click(confirm.getByRole('button', { name: 'Revoke key' }))
+      await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith(KEY))
+    })
+
+    it('says so when it cannot tell whether there is a key', async () => {
+      serveKey(WISHLIST_SOURCE, USED)
+      const answer = api.GET.getMockImplementation() as (path: string) => Promise<unknown>
+      api.GET.mockImplementation((path: string) =>
+        path === KEY
+          ? Promise.resolve({
+              data: undefined,
+              error: { code: 'internal' },
+              response: { status: 500 },
+            })
+          : answer(path),
+      )
+      renderCategories('music')
+      expect(await screen.findByText(/can't say right now/)).toBeTruthy()
+      serveKey(WISHLIST_SOURCE, USED)
+      fireEvent.click(option('Wishlist').getByRole('button', { name: 'Try again' }))
+      expect((await service()).getByRole('button', { name: 'Revoke key' })).toBeTruthy()
+    })
+
+    it('is offered with the wishlist only, but a key stays revocable after it', async () => {
+      serveKey(LIDARR_SOURCE, null)
+      const first = renderCategories('music')
+      await screen.findByRole('region', { name: 'Wishlist' })
+      await waitFor(() => expect(api.GET).toHaveBeenCalledWith(KEY))
+      expect(screen.queryByRole('region', { name: 'A service you run' })).toBeNull()
+      first.unmount()
+
+      serveKey(LIDARR_SOURCE, USED)
+      renderCategories('music')
+      const section = await service()
+      expect(section.getByText(/still works for the albums left/)).toBeTruthy()
+      expect(section.getByRole('button', { name: 'Revoke key' })).toBeTruthy()
+    })
+  })
+
   it('names what happens to open requests before it replaces Lidarr', async () => {
     serve(music({ consumers: [NAVIDROME], source: LIDARR_SOURCE }))
     api.PUT.mockResolvedValueOnce({

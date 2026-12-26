@@ -2557,6 +2557,7 @@ mod tests {
                 stage_since: None,
                 metadata_wait_since: None,
                 search: None,
+                report: None,
             }),
             over_quota: None,
         }

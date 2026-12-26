@@ -9,6 +9,8 @@ mod common;
 
 #[path = "wishlist/by_hand.rs"]
 mod by_hand;
+#[path = "wishlist/interface.rs"]
+mod interface;
 #[path = "wishlist/moves.rs"]
 mod moves;
 
@@ -156,7 +158,10 @@ impl Setup {
 /// No source, and never a Lidarr. Mia requests with approval, Noah
 /// automatically.
 async fn without_source() -> Setup {
-    let m = music(Some(json!({}))).await;
+    without_source_in(music(Some(json!({}))).await).await
+}
+
+async fn without_source_in(m: Music) -> Setup {
     let (navidrome, server) = fake_navidrome().await;
     let res = m
         .admin(post(
@@ -194,7 +199,10 @@ async fn without_source() -> Setup {
 
 /// [`without_source`] with the wishlist chosen.
 async fn setup() -> Setup {
-    let s = without_source().await;
+    with_wishlist(without_source().await).await
+}
+
+async fn with_wishlist(s: Setup) -> Setup {
     let res = s.admin(put(WISHLIST, json!({}))).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     s

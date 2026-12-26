@@ -22,6 +22,7 @@ use starr_db::requests::{
 };
 use utoipa::ToSchema;
 
+use super::acquisition::ReportStatusDto;
 use super::catalog::MediaKindDto;
 use super::error::ApiError;
 use crate::AppState;
@@ -131,6 +132,18 @@ pub struct JourneyStepDto {
     wait_day: Option<u32>,
     /// Admins only, with notes `not_found_yet` and `not_found`.
     not_found: Option<NotFoundDto>,
+    /// Admins only, on the wishlist: the service the admin runs that said so
+    /// last; `detail` is its text.
+    reported: Option<ReportedDto>,
+}
+
+/// What a service the admin runs reported about an album, and when.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = Reported)]
+pub struct ReportedDto {
+    status: ReportStatusDto,
+    at: DateTime<Utc>,
 }
 
 /// The steps behind a status chip, left to right.
@@ -175,6 +188,10 @@ impl From<JourneyStep> for JourneyStepDto {
             actor: s.actor,
             wait_day: s.wait_day,
             not_found: s.not_found.map(Into::into),
+            reported: s.reported.map(|(status, at)| ReportedDto {
+                status: status.into(),
+                at,
+            }),
         }
     }
 }
@@ -277,6 +294,7 @@ pub(crate) fn item_journey(
             stage_since: a.stage_since,
             metadata_wait_day: metadata_wait_day(a.metadata_wait_since),
             not_found: a.search.and_then(|s| s.not_found(Utc::now())),
+            report: a.report.as_ref().filter(|r| r.counts(Utc::now())),
         }),
         source: acquisition.and_then(|a| a.service_name.as_deref()),
         library: acquisition.and_then(|a| a.library_name.as_deref()),
@@ -305,6 +323,8 @@ pub(crate) fn acquisition_journey(a: &AcquisitionRecord) -> JourneyDto {
             stage_since: a.stage_since,
             metadata_wait_day: metadata_wait_day(a.metadata_wait_since),
             not_found: a.search.and_then(|s| s.not_found(Utc::now())),
+            // The list of acquisitions leaves the wishlist out.
+            report: None,
         }),
         source: a.service_name.as_deref(),
         library: a.library_name.as_deref(),

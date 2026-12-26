@@ -244,6 +244,8 @@ The admin page "Wishlist" then shows each album with its release date, who asked
 
 You can switch between Lidarr and the wishlist at any time. Open requests stay with the source they started with; only new ones go to the other. To take the open ones along, choose "Move" under "Source" after switching. Starr first stops Lidarr from looking for them; albums that are loading there, already have files or are monitored there without Starr having switched it on stay with Lidarr. While the wishlist is in use, the last music server of the category can't be removed.
 
+**A service you run** (experimental) can read the wishlist and report how far it is with each album, with a key from Media → Categories → Music: [how to connect one](docs/own-service.md). An album still arrives only when your music server has it.
+
 </details>
 
 <details>

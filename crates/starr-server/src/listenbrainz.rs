@@ -12,16 +12,13 @@
 //! Errors have the protocol's shape (`{"code": 400, "error": "…"}`) and, like
 //! the logs, never repeat what was sent.
 
-use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
-
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, FromRequest, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
 use axum::{Json, Router};
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use starr_core::plays::{SongDescription, UnusableSong, play_time};
@@ -30,6 +27,7 @@ use starr_db::plays::{Play, PlayTokenOwner, Recorded};
 
 use crate::AppState;
 use crate::auth::crypto::{TokenHash, hash_token};
+use crate::rate::RateLimits;
 
 /// The path of the address a member enters in their music server, which
 /// appends `validate-token` and `submit-listens`.
@@ -40,12 +38,10 @@ const MAX_BODY_BYTES: usize = 256 * 1024;
 
 const MAX_LISTENS: usize = 100;
 
-/// What a member may send per [`RATE_WINDOW`]: each request and each listen
-/// of an import counts. Nobody plays that much; it leaves room for a music
-/// server that catches up after Starr was away.
+/// What a member may send per minute ([`RateLimits`]): each request and each
+/// listen of an import counts. Nobody plays that much; it leaves room for a
+/// music server that catches up after Starr was away.
 const RATE_LIMIT: usize = 300;
-
-const RATE_WINDOW: TimeDelta = TimeDelta::minutes(1);
 
 /// Seconds until the limit starts over (the protocol's own header).
 const RESET_IN: &str = "x-ratelimit-reset-in";
@@ -119,36 +115,15 @@ async fn method_not_allowed() -> Response {
 /// How much each member sent in their current window. In memory: one web
 /// process serves this address, and a restart may start over.
 #[derive(Debug, Default)]
-pub struct PlayLimits(Mutex<HashMap<i64, Window>>);
-
-#[derive(Debug)]
-struct Window {
-    since: DateTime<Utc>,
-    used: usize,
-}
+pub struct PlayLimits(RateLimits<i64>);
 
 impl PlayLimits {
     fn spend(&self, member_id: i64, amount: usize, now: DateTime<Utc>) -> Result<(), Refusal> {
-        let mut windows = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let window = windows.entry(member_id).or_insert(Window {
-            since: now,
-            used: 0,
-        });
-        // Also starts over when the clock was set back.
-        if !(TimeDelta::zero()..RATE_WINDOW).contains(&(now - window.since)) {
-            *window = Window {
-                since: now,
-                used: 0,
-            };
-        }
-        if window.used + amount > RATE_LIMIT {
-            let left = RATE_WINDOW - (now - window.since);
-            return Err(Refusal::RateLimited {
-                reset_in: left.num_seconds().max(1),
-            });
-        }
-        window.used += amount;
-        Ok(())
+        self.0
+            .spend(member_id, amount, RATE_LIMIT, now)
+            .map_err(|reset_in| Refusal::RateLimited {
+                reset_in: reset_in.into(),
+            })
     }
 }
 
@@ -354,27 +329,4 @@ fn texts(value: &Value) -> Vec<Option<String>> {
     value
         .as_array()
         .map_or_default(|entries| entries.iter().map(text).collect())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_limit_starts_over_after_a_minute_or_when_the_clock_was_set_back() {
-        let limits = PlayLimits::default();
-        let start = DateTime::UNIX_EPOCH + TimeDelta::days(20_000);
-        let reset_in = |at| match limits.spend(1, 1, at) {
-            Err(Refusal::RateLimited { reset_in }) => Some(reset_in),
-            _ => None,
-        };
-        assert!(limits.spend(1, RATE_LIMIT, start).is_ok());
-        assert_eq!(reset_in(start), Some(60));
-        assert_eq!(reset_in(start + TimeDelta::milliseconds(59_900)), Some(1));
-        assert!(limits.spend(2, 1, start).is_ok(), "per member");
-        assert_eq!(reset_in(start + RATE_WINDOW), None);
-
-        assert!(limits.spend(3, RATE_LIMIT, start).is_ok());
-        assert!(limits.spend(3, 1, start - TimeDelta::hours(1)).is_ok());
-    }
 }

@@ -3,14 +3,16 @@
 //! Everything under `/api/` is **closed by default**: [`require_session`]
 //! wraps the whole application router (not individual routes), so even a
 //! route missing from the `OpenAPI` document is protected. A request passes
-//! only if its method and path are in [`PUBLIC_ENDPOINTS`] or it carries a
-//! valid session. Handlers then pick the account kind they need with the
+//! only if its method and path are in [`PUBLIC_ENDPOINTS`], it carries a
+//! valid session, or it goes to one of the few [`service_key::ENDPOINTS`]
+//! with their key. Handlers then pick the account kind they need with the
 //! [`AnySession`], [`AdminSession`] or [`MemberSession`] extractors.
 //! [`check_origin`] rejects cross-site mutating requests (CSRF).
 
 pub mod crypto;
 pub mod device;
 pub mod request;
+pub mod service_key;
 pub mod totp;
 
 use std::net::{IpAddr, SocketAddr};
@@ -120,15 +122,19 @@ pub const PUBLIC_ENDPOINTS: &[PublicEndpoint] = &[
 /// non-empty segment, everything else must be equal. Any variant that does not
 /// match (trailing slash, double slash, extra segment) stays closed.
 fn is_public(method: &Method, path: &str) -> bool {
-    // HEAD is served by GET handlers.
-    let method = if method == Method::HEAD {
-        "GET"
-    } else {
-        method.as_str()
-    };
+    let method = method_name(method);
     PUBLIC_ENDPOINTS
         .iter()
         .any(|e| e.method == method && path_matches(e.path, path))
+}
+
+/// The method an endpoint is listed under: HEAD is served by GET handlers.
+fn method_name(method: &Method) -> &str {
+    if method == Method::HEAD {
+        "GET"
+    } else {
+        method.as_str()
+    }
 }
 
 fn path_matches(template: &str, path: &str) -> bool {
@@ -159,11 +165,7 @@ const TOTP_ENROLLMENT_ENDPOINTS: &[(&str, &str)] = &[
 ];
 
 fn allowed_during_enrollment(method: &Method, path: &str) -> bool {
-    let method = if method == Method::HEAD {
-        "GET"
-    } else {
-        method.as_str()
-    };
+    let method = method_name(method);
     TOTP_ENROLLMENT_ENDPOINTS
         .iter()
         .any(|(m, p)| *m == method && *p == path)
@@ -265,8 +267,9 @@ pub async fn trust_forwarded_from_proxy(
 
 /// Middleware on the whole application: under `/api/`, public endpoints pass,
 /// everything else needs a valid session, which is then available to the
-/// session extractors. Paths outside `/api/` are untouched: the web UI and
-/// the address for plays, which checks its own token.
+/// session extractors. The endpoints for a service the admin runs need its
+/// key instead ([`service_key`]). Paths outside `/api/` are untouched: the
+/// web UI and the address for plays, which checks its own token.
 pub async fn require_session(
     State(state): State<AppState>,
     mut req: Request,
@@ -275,6 +278,15 @@ pub async fn require_session(
     let path = req.uri().path();
     if !is_api(path) || is_public(req.method(), path) {
         return next.run(req).await;
+    }
+    if service_key::is_endpoint(req.method(), path) {
+        return match service_key::check(&state, req.headers()).await {
+            Ok(key) => {
+                req.extensions_mut().insert(key);
+                next.run(req).await
+            }
+            Err(err) => err.into_response(),
+        };
     }
     let scheme = CookieScheme::for_request(req.headers(), state.settings.behind_proxy);
     match load_session(&state, req.headers(), scheme).await {
@@ -334,11 +346,13 @@ pub(crate) async fn load_session(
 }
 
 /// CSRF defence for everything under `/api/`: mutating methods need an
-/// allowed `Origin` (see [`request::origin_allowed`]).
+/// allowed `Origin` (see [`request::origin_allowed`]). Endpoints that take
+/// a key read no cookie, so there is nothing to forge.
 pub async fn check_origin(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let safe = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     if safe
         || !is_api(req.uri().path())
+        || service_key::is_endpoint(req.method(), req.uri().path())
         || request::origin_allowed(
             req.headers(),
             state.settings.public_url.as_ref(),
