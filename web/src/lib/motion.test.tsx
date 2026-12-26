@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   coverLift,
   cssTime,
+  glideHeight,
   prefersReducedMotion,
   scrollBehavior,
   useReducedMotion,
@@ -64,5 +65,39 @@ describe('cssTime', () => {
     expect(cssTime('320', 200)).toBe(200)
     // A negative duration would make `animate()` throw.
     expect(cssTime('-1s', 200)).toBe(200)
+  })
+})
+
+describe('glideHeight', () => {
+  /** A list whose height is `now.height`, unless an animation holds it. */
+  function list() {
+    const el = document.createElement('ul')
+    const now = { height: 100, held: null as number | null }
+    Object.defineProperty(el, 'offsetHeight', { get: () => now.held ?? now.height })
+    const cancel = vi.fn(() => void (now.held = null))
+    const animate = vi.fn((_frames: Keyframe[]) => ({ cancel }))
+    Object.assign(el, { animate })
+    const heights = () => animate.mock.calls.map(([frames]) => frames.map(({ height }) => height))
+    return { el, now, cancel, animate, heights }
+  }
+
+  it('glides from the old height to the new, and turns back from where it is', () => {
+    const { el, now, cancel, heights } = list()
+    glideHeight(el, () => void (now.height = 300))
+    now.held = 180
+    glideHeight(el, () => void (now.height = 100))
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(heights()).toEqual([
+      ['100px', '300px'],
+      ['180px', '100px'],
+    ])
+  })
+
+  it('only changes with reduced motion', () => {
+    mockReducedMotion(true)
+    const { el, now, animate } = list()
+    glideHeight(el, () => void (now.height = 300))
+    expect(now.height).toBe(300)
+    expect(animate).not.toHaveBeenCalled()
   })
 })

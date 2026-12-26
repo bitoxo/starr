@@ -6,6 +6,7 @@ import type { SongCard, TitleRef } from '@/api/discover'
 import { Cover } from '@/components/Poster'
 import { StateChip } from '@/components/StateChip'
 import { Button } from '@/components/ui/button'
+import { glideHeight } from '@/lib/motion'
 import { cardState } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
@@ -64,7 +65,7 @@ export function SongResults({
             className={cn('max-lg:h-11', songs.length <= FIRST && 'lg:hidden')}
             aria-expanded={all}
             aria-controls={list}
-            onClick={() => setAll(!all)}
+            onClick={() => glideHeight(document.getElementById(list), () => setAll(!all))}
           >
             {all ? t('search.songs.fewer') : t('search.songs.all', { count: songs.length })}
           </Button>

@@ -360,6 +360,20 @@ describe('telling the mixes about an artist', () => {
     expect(row(1)).toBeNull()
   })
 
+  it('takes it back also while the tracks are still fading out', async () => {
+    accept('notThisArtist')
+    open('onRepeat')
+    fireEvent.click(item(await openMenu(1), /Not this artist/))
+    await waitFor(() => expect(row(1)?.hasAttribute('inert')).toBe(true))
+    // Its menu went at once, and the focus on to the next track's.
+    expect(within(row(1) as HTMLElement).queryByRole('button', { hidden: true })).toBeNull()
+    await waitFor(async () => expect(document.activeElement).toBe(await menuOf(3)))
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(row(1)?.hasAttribute('inert')).toBe(false))
+    expect(await menuOf(1)).toBeTruthy()
+    expectFocusNotOnBody()
+  })
+
   it('brings them back and says why when it did not work', async () => {
     readOnce()
     api.POST.mockImplementation(() => Promise.resolve(fail('mixes.track_not_found', 404)))

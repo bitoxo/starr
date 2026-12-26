@@ -368,7 +368,8 @@ describe('Inbox', () => {
       }),
     )
     await waitFor(() => expect(screen.getByText('1 thing needs you')).toBeTruthy())
-    expect(screen.queryByText('Inception')).toBeNull()
+    expect(button.closest('[inert]')).not.toBeNull()
+    await waitFor(() => expect(screen.queryByText('Inception')).toBeNull())
     const [shown] = undo.showUndoToast.mock.calls[0] as [{ message: string; onUndo: () => void }]
     expect(shown.message).toBe('Approved: Inception – held until Radarr resumes')
     expectFocusNotOnBody()
@@ -379,6 +380,43 @@ describe('Inbox', () => {
     expect(api.POST).toHaveBeenLastCalledWith('/api/v1/admin/approvals/undo', {
       body: { requests: [{ id: 1, memberId: 7 }] },
     })
+  })
+
+  it('undoes an approval whose row is still leaving', async () => {
+    const inbox = serve([approval(INCEPTION), approval(THRONES)])
+    api.POST.mockResolvedValue(ok({ decided: [1], skipped: [], undoable: true, held: [] }))
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const button = await screen.findByRole('button', { name: 'Approve Inception' })
+    const row = button.closest('li') as HTMLElement
+    inbox.set([approval(THRONES)])
+    fireEvent.click(button)
+    await waitFor(() => expect(row.hasAttribute('inert')).toBe(true))
+    const [shown] = undo.showUndoToast.mock.calls[0] as [{ onUndo: () => void }]
+    inbox.set([approval(INCEPTION), approval(THRONES)])
+    await act(async () => shown.onUndo())
+    await waitFor(() => expect(row.hasAttribute('inert')).toBe(false))
+    expect(row.isConnected).toBe(true)
+    expect(screen.getByRole('button', { name: 'Approve Inception' })).toBeTruthy()
+  })
+
+  it('gives a section its place back when its only item returns on the way', async () => {
+    const inbox = serve([approval(INCEPTION)])
+    api.POST.mockResolvedValue(ok({ decided: [1], skipped: [], undoable: true, held: [] }))
+    inbox.set([approval(INCEPTION), CONFLICT])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const button = await screen.findByRole('button', { name: 'Approve Inception' })
+    const section = button.closest('section') as HTMLElement
+    inbox.set([CONFLICT])
+    fireEvent.click(button)
+    await waitFor(() => expect(section.hasAttribute('inert')).toBe(true))
+    expect(within(decide()).getByText(/Nothing waiting/i)).toBeTruthy()
+    const [shown] = undo.showUndoToast.mock.calls[0] as [{ onUndo: () => void }]
+    inbox.set([approval(INCEPTION), CONFLICT])
+    await act(async () => shown.onUndo())
+    await waitFor(() => expect(section.hasAttribute('inert')).toBe(false))
+    expect(decide()).toBe(section)
+    const lines = screen.getAllByText(/Nothing waiting/i)
+    expect(lines.filter((line) => line.closest('[inert]'))).toHaveLength(1)
   })
 
   it('offers no undo once the approval went to the source', async () => {
