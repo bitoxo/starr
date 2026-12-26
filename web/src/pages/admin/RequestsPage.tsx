@@ -48,7 +48,7 @@ import { inboxLink } from '@/lib/attention'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import { albumTitles, useJourneyTitle } from '@/lib/journey'
 import { overQuotaOf } from '@/lib/quota'
-import { acquisitionState, requestState, stateLabel, unitsState } from '@/lib/states'
+import { acquisitionState, focusStep, requestState, stateLabel, unitsState } from '@/lib/states'
 import { useUrlSort, useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
@@ -889,12 +889,17 @@ function RequestDetailPanel({
   )
 }
 
-/** Downloads that need someone: held at a paused source, failed, or stuck. */
-const SHOW = ['all', 'attention', 'held', 'failed', 'stuck'] as const
+/** Downloads that need someone: held at a paused source, failed, stuck, or not found for a week. */
+const SHOW = ['all', 'attention', 'held', 'failed', 'stuck', 'not_found'] as const
 type Show = (typeof SHOW)[number]
 
 function isStuck(a: Acquisition): boolean {
   return a.sourceMessage != null && (a.state === 'downloading' || a.state === 'submitted')
+}
+
+/** An album nothing was found for so far: how often and when it is searched. */
+function notFoundOf(a: Acquisition) {
+  return focusStep(a.journey)?.notFound
 }
 
 function shows(a: Acquisition, show: Show): boolean {
@@ -908,7 +913,9 @@ function shows(a: Acquisition, show: Show): boolean {
     case 'stuck':
       return isStuck(a)
     case 'attention':
-      return a.held || a.state === 'failed' || isStuck(a)
+      return a.held || a.state === 'failed' || isStuck(a) || notFoundOf(a)?.overdue === true
+    case 'not_found':
+      return notFoundOf(a)?.overdue === true
   }
 }
 
@@ -1100,6 +1107,14 @@ function AcquisitionNote({ acquisition }: { acquisition: Acquisition }) {
   }
   if (acquisition.sourceMessage) {
     return <span className="line-clamp-2 text-warn">{acquisition.sourceMessage}</span>
+  }
+  const notFound = notFoundOf(acquisition)
+  if (notFound) {
+    return (
+      <span className="line-clamp-2 text-text-2">
+        {t('acquisitions.notFound', { count: notFound.searches })}
+      </span>
+    )
   }
   return <span className="text-text-3">—</span>
 }

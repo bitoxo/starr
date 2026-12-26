@@ -1,0 +1,2 @@
+- **Search again for albums**: an album Lidarr did not find is searched again after 1, 3, 7, 14 and 30 days, then monthly. The request says so.
+- **Albums not found in the Inbox**: one row counts the albums not found for a week and leads to them, with past and next searches.

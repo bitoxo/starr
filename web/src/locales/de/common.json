@@ -516,7 +516,9 @@
       "revoked": "Ein Admin hat diese Anfrage widerrufen.",
       "removed": "Es war in der Bibliothek und ist jetzt weg.",
       "failed": "Unterwegs ist etwas schiefgelaufen.",
-      "awaiting_metadata": "Wartet, bis das Album in den Musikdaten bekannt ist (Tag {{day}} von 30). Starr versucht es jeden Tag erneut."
+      "awaiting_metadata": "Wartet, bis das Album in den Musikdaten bekannt ist (Tag {{day}} von 30). Starr versucht es jeden Tag erneut.",
+      "not_found_yet": "Bisher wurde nichts gefunden. Starr sucht weiter.",
+      "not_found": "Bisher wurde nichts gefunden."
     },
     "adminExplain": {
       "awaiting_approval": "Wartet unter „Wartet auf dich“.",
@@ -542,7 +544,14 @@
       "revoked": "Widerrufen.",
       "removed": "Nicht mehr in {{library}} und ohne Datei in {{source}}: wieder anfragbar.",
       "failed": "Einreichen bei {{source}} ist fehlgeschlagen.",
-      "awaiting_metadata": "Wartet, bis die Metadaten von {{source}} dieses Album kennen (Tag {{day}} von 30). Starr versucht es täglich erneut und sagt dir nur Bescheid, wenn es nach 30 Tagen noch nicht klappt."
+      "awaiting_metadata": "Wartet, bis die Metadaten von {{source}} dieses Album kennen (Tag {{day}} von 30). Starr versucht es täglich erneut und sagt dir nur Bescheid, wenn es nach 30 Tagen noch nicht klappt.",
+      "not_found_one": "Bisher nichts gefunden. Einmal gesucht, am {{last}}.",
+      "not_found_other": "Bisher nichts gefunden. {{count}}-mal gesucht, zuletzt am {{last}}.",
+      "search_next": "Nächste Suche: {{next}}.",
+      "search_due": "Die nächste Suche steht jetzt an.",
+      "search_failing": "Die letzte Suche konnte nicht an {{source}} geschickt werden.",
+      "search_unmonitored": "{{source}} überwacht das Album oder seinen Interpreten nicht, deshalb sucht Starr nicht noch einmal danach.",
+      "search_writes_paused": "Schreibzugriffe bei {{source}} sind pausiert. Starr sucht wieder, sobald sie fortgesetzt werden."
     },
     "note": {
       "can_withdraw": "Bis zur Freigabe kannst du die Anfrage zurückziehen.",

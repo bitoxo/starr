@@ -1060,6 +1060,87 @@ async fn complete_albums_get_no_search() {
     assert!(state.commands.is_empty(), "{:?}", state.commands);
 }
 
+/// Searching again sends the search and nothing else, and only for an album
+/// Lidarr still wants: what an admin turned off there stays off.
+#[tokio::test]
+async fn searching_again_never_switches_monitoring_on() {
+    let fake = start_monitored_coldplay().await;
+    let lidarr = adapter(&fake);
+    let again = |rg| lidarr.search_again(COLDPLAY, rg);
+    // Unmonitored, and one Lidarr does not list.
+    assert!(!again(GHOST_STORIES).await.unwrap());
+    assert!(!again(PARACHUTES).await.unwrap());
+    // An artist Lidarr does not have.
+    assert!(!lidarr.search_again(RADIOHEAD, KID_A).await.unwrap());
+    assert_eq!(lock(&fake.state).writes(), 0);
+
+    {
+        let mut state = lock(&fake.state);
+        let album = state.album_mut_by_release_group(GHOST_STORIES);
+        album.insert("monitored".into(), json!(true));
+    }
+    assert!(again(GHOST_STORIES).await.unwrap());
+    {
+        let mut state = lock(&fake.state);
+        assert_eq!(
+            state.commands,
+            vec![json!({ "name": "AlbumSearch", "albumIds": [2] })]
+        );
+        assert!(state.monitor_puts.is_empty() && state.album_posts.is_empty());
+        // The artist turned off, the album still on.
+        state.artist_mut()["monitored"] = json!(false);
+    }
+    assert!(!again(GHOST_STORIES).await.unwrap());
+
+    // In the queue meanwhile.
+    {
+        let mut state = lock(&fake.state);
+        state.artist_mut()["monitored"] = json!(true);
+        let recorded: Value = serde_json::from_str(&derived("queue_details.json")).unwrap();
+        let mut entry = recorded[0].clone();
+        entry["albumId"] = json!(2);
+        state.queue = vec![entry];
+    }
+    assert!(!again(GHOST_STORIES).await.unwrap());
+
+    // Some tracks there meanwhile.
+    {
+        let mut state = lock(&fake.state);
+        state.queue.clear();
+        state.album_mut_by_release_group(GHOST_STORIES).insert(
+            "statistics".into(),
+            json!({ "trackFileCount": 3, "trackCount": 14, "totalTrackCount": 14 }),
+        );
+    }
+    assert!(!again(GHOST_STORIES).await.unwrap());
+    assert_eq!(lock(&fake.state).commands.len(), 1);
+}
+
+#[tokio::test]
+async fn searching_again_needs_a_supported_version_and_reports_a_failure() {
+    let old = start_fake(true, UNSUPPORTED).await;
+    let refused = adapter(&old).search_again(COLDPLAY, GHOST_STORIES).await;
+    assert!(
+        matches!(refused, Err(AdapterError::VersionUnsupported { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(lock(&old.state).writes(), 0);
+
+    let fake = start_monitored_coldplay().await;
+    {
+        let mut state = lock(&fake.state);
+        state.failing_commands = 1;
+        state
+            .album_mut_by_release_group(GHOST_STORIES)
+            .insert("monitored".into(), json!(true));
+    }
+    let failed = adapter(&fake).search_again(COLDPLAY, GHOST_STORIES).await;
+    assert!(
+        matches!(failed, Err(AdapterError::Transient(_))),
+        "{failed:?}"
+    );
+}
+
 #[tokio::test]
 async fn a_failed_search_is_repeated_on_retry() {
     let fake = start_monitored_coldplay().await;

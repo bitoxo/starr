@@ -1917,3 +1917,124 @@ async fn undo_approval_is_refused_for_ready_titles_and_automatic_approvals() {
 
 #[path = "podcast_requests_tests.rs"]
 mod podcasts;
+
+/// An album submitted to Lidarr as the previous release wrote it, without
+/// the search columns: `(artist, album, acquisition)`.
+async fn submitted_album(f: &Fixture) -> (i64, i64, i64) {
+    let lidarr = instance(&f.db, "lidarr").await;
+    let artist = item(
+        &f.db,
+        "INSERT INTO catalog_item (kind, title, created_at, updated_at)
+         VALUES ('artist', 'Mira Okafor', ?1, ?1)
+         RETURNING id",
+    )
+    .await;
+    let album = item(
+        &f.db,
+        &format!(
+            "INSERT INTO catalog_item (kind, parent_id, title, metadata,
+                 metadata_source, metadata_fetched_at, metadata_expires_at, created_at, updated_at)
+             VALUES ('album', {artist}, 'Sundial',
+                 '{{\"releaseDate\": \"2026-01-02\"}}', 'musicbrainz', ?1, ?1, ?1, ?1)
+             RETURNING id"
+        ),
+    )
+    .await;
+    let id = item(
+        &f.db,
+        &format!(
+            "INSERT INTO acquisition (catalog_item_id, category, service_instance_id, state,
+                 quality_profile_id, root_folder_path, metadata_profile_id,
+                 submitted_at, created_at, updated_at)
+             VALUES ({album}, 'music', {lidarr}, 'submitted', 4, '/music', 1, ?1, ?1, ?1) RETURNING id"
+        ),
+    )
+    .await;
+    (artist, album, id)
+}
+
+/// An album's search: counted from its submission, only while it is
+/// searched and nobody stopped it, and from the start again after a new
+/// submission. Rows from before the columns read as never searched again.
+#[tokio::test]
+async fn an_albums_search_is_kept_until_something_is_found_or_it_is_stopped() {
+    let f = fixture().await;
+    let (artist, album, id) = submitted_album(&f).await;
+    let set = async |sql: String| {
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(f.db.pool())
+            .await
+            .unwrap();
+    };
+    let search = async || f.acquisitions().await[0].search;
+    let fresh = AlbumSearch {
+        submitted_at: t0(),
+        release_date: "2026-01-02".parse().ok(),
+        last_repeat_at: None,
+        repeats: 0,
+        failures: 0,
+        failed_at: None,
+        unmonitored: false,
+        writes_paused: false,
+    };
+    // Nobody wants it (any more): not searched again, nothing to tell.
+    assert_eq!(search().await, None);
+    assert!(!f.db.search_wanted(id).await.unwrap());
+    let request = item(
+        &f.db,
+        &format!(
+            "INSERT INTO request (member_id, catalog_item_id, category, state, created_at,
+                 updated_at)
+             VALUES ({}, {artist}, 'music', 'submitted', ?1, ?1) RETURNING id",
+            f.mia
+        ),
+    )
+    .await;
+    set(format!(
+        "INSERT INTO request_item (request_id, member_id, catalog_item_id, acquisition_id, decision)
+         VALUES ({request}, {}, {album}, {id}, 'approved')",
+        f.mia
+    ))
+    .await;
+    assert_eq!(search().await, Some(fresh));
+    assert!(f.db.search_wanted(id).await.unwrap());
+
+    let later = t0() + TimeDelta::days(1);
+    f.db.record_search_failed(id, later).await.unwrap();
+    f.db.record_search_failed(id, later).await.unwrap();
+    assert_eq!(
+        search().await,
+        Some(AlbumSearch {
+            failures: 2,
+            failed_at: Some(later),
+            ..fresh
+        })
+    );
+    f.db.record_searched_again(id, later).await.unwrap();
+    f.db.record_source_unmonitored(id, true).await.unwrap();
+    assert_eq!(
+        search().await,
+        Some(AlbumSearch {
+            last_repeat_at: Some(later),
+            repeats: 1,
+            unmonitored: true,
+            ..fresh
+        })
+    );
+    set("UPDATE acquisition SET stop_requested_at = submitted_at".to_owned()).await;
+    assert_eq!(search().await, None, "being stopped");
+    set("UPDATE acquisition SET stop_requested_at = NULL, state = 'downloading'".to_owned()).await;
+    assert_eq!(search().await, None, "found");
+
+    set("UPDATE acquisition SET state = 'pending', submitted_at = NULL".to_owned()).await;
+    f.db.record_submitted(id, None, SourceChange::default(), SYSTEM, later)
+        .await
+        .unwrap();
+    assert_eq!(
+        search().await,
+        Some(AlbumSearch {
+            submitted_at: later,
+            ..fresh
+        })
+    );
+}

@@ -12,7 +12,8 @@
 //!   using it, its settings stay untouched);
 //! - `PUT /album/monitor` with `monitored: true` for albums Lidarr has but
 //!   does not monitor, and `monitored: false` to stop exactly those again;
-//! - `POST /command` `AlbumSearch` for the requested albums.
+//! - `POST /command` `AlbumSearch` for the requested albums, right away and
+//!   again later for one that was not found ([`Lidarr::search_again`]).
 //!
 //! The artist itself is never written (no `PUT`/`DELETE /artist`), nothing
 //! is deleted. Endpoints and their evidence: `docs/concept/capabilities.md`,
@@ -79,6 +80,12 @@ impl Album {
         self.statistics
             .as_ref()
             .is_some_and(|s| s.track_count > 0 && s.track_file_count >= s.track_count)
+    }
+
+    fn has_files(&self) -> bool {
+        self.statistics
+            .as_ref()
+            .is_some_and(|s| s.track_file_count > 0)
     }
 }
 
@@ -253,6 +260,13 @@ impl Lidarr {
         }))
     }
 
+    /// Lidarr's queue entries of the artist with Lidarr ID `artist`.
+    async fn queue(&self, artist: i64) -> Result<Vec<QueueRecord>, AdapterError> {
+        self.client
+            .get_json(&format!("api/v1/queue/details?artistId={artist}"))
+            .await
+    }
+
     async fn find_required(&self, mbid: Uuid) -> Result<InLidarr, AdapterError> {
         self.find(mbid)
             .await?
@@ -347,6 +361,39 @@ impl Lidarr {
             .await
             .map_err(not_an_unknown_album)?;
         Ok(())
+    }
+
+    /// Search album `release_group` of artist `artist` once more, if Lidarr
+    /// still wants it: album and artist monitored, no file and nothing in
+    /// the queue. Unlike
+    /// [`Source::extend_monitoring`] this never switches monitoring on nor
+    /// adds anything, whatever changed in Lidarr since the caller looked:
+    /// the only write is the search. `false` if there was nothing to search.
+    pub async fn search_again(
+        &self,
+        artist: Uuid,
+        release_group: Uuid,
+    ) -> Result<bool, AdapterError> {
+        self.probe().await?;
+        let _serial = self
+            .client
+            .serialize(&NaturalKey::MbArtist(artist).to_string())
+            .await;
+        let Some(found) = self.find(artist).await? else {
+            return Ok(false);
+        };
+        let wanted = found
+            .album(release_group)
+            .filter(|album| found.artist.monitored && album.monitored && !album.has_files());
+        let Some(album) = wanted else {
+            return Ok(false);
+        };
+        let queue = self.queue(found.artist.id).await?;
+        if queue.iter().any(|entry| entry.album_id() == Some(album.id)) {
+            return Ok(false);
+        }
+        self.search(vec![album.id]).await?;
+        Ok(true)
     }
 
     /// Monitor `wanted` under the artist as `found`: albums Lidarr has but
@@ -630,13 +677,7 @@ impl Source for Lidarr {
     async fn progress(&self, key: NaturalKey) -> Result<Progress, AdapterError> {
         let mbid = mb_artist(key)?;
         let found = self.find_required(mbid).await?;
-        let records: Vec<QueueRecord> = self
-            .client
-            .get_json(&format!(
-                "api/v1/queue/details?artistId={}",
-                found.artist.id
-            ))
-            .await?;
+        let records = self.queue(found.artist.id).await?;
         let units: Vec<UnitProgress> = found
             .albums
             .iter()

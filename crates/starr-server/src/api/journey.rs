@@ -13,7 +13,7 @@ use starr_core::journey::{
     RequestFacts, Step, StepStatus,
 };
 use starr_core::members::Category;
-use starr_core::requests::Decision;
+use starr_core::requests::{Decision, NotFound, SearchStop};
 use starr_db::requests::{
     AcquisitionRecord, EventTrigger, FOUND_BY_ARTIST_FOLLOW, FOUND_BY_FOLLOW,
     FOUND_BY_LABEL_FOLLOW, FOUND_BY_PRIVATE_FOLLOW, RequestEvent, RequestFilter, RequestItemRecord,
@@ -66,9 +66,49 @@ from_core!(
     /// A sentence shown with a step.
     JourneyNote from Note {
         ByFollow, NewOnLabel, CanWithdraw, AdminTold, StuckAtImport, PartlyReady,
-        RequestAgain, AwaitingMetadata,
+        RequestAgain, AwaitingMetadata, NotFoundYet, NotFound,
     }
 );
+
+from_core!(
+    /// Why an album that was not found is not searched again for now:
+    /// the source does not monitor it (or its artist), or its writes are
+    /// paused.
+    SearchStopDto from SearchStop {
+        Unmonitored, WritesPaused,
+    }
+);
+
+/// The searches for an album that was not found so far.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NotFoundDto {
+    /// How often it was searched, the search at its submission included.
+    searches: u32,
+    last_at: DateTime<Utc>,
+    /// The next search, in the past when it is due and goes out with one of
+    /// the next runs; absent while `stopped`.
+    next_at: Option<DateTime<Utc>>,
+    stopped: Option<SearchStopDto>,
+    /// The source did not take the last command to search it.
+    failing: bool,
+    /// Not found for a week or longer: counted in the Inbox
+    /// (`albums_not_found`).
+    overdue: bool,
+}
+
+impl From<NotFound> for NotFoundDto {
+    fn from(n: NotFound) -> Self {
+        Self {
+            searches: n.searches,
+            last_at: n.last_at,
+            next_at: n.next_at,
+            stopped: n.stopped.map(Into::into),
+            failing: n.failing,
+            overdue: n.overdue,
+        }
+    }
+}
 
 /// One point of a status journey.
 #[derive(Debug, Serialize, ToSchema)]
@@ -88,6 +128,8 @@ pub struct JourneyStepDto {
     actor: Option<String>,
     /// With note `awaiting_metadata`: the day of the wait, from 1.
     wait_day: Option<u32>,
+    /// Admins only, with notes `not_found_yet` and `not_found`.
+    not_found: Option<NotFoundDto>,
 }
 
 /// The steps behind a status chip, left to right.
@@ -125,6 +167,7 @@ impl From<JourneyStep> for JourneyStepDto {
             detail: s.detail,
             actor: s.actor,
             wait_day: s.wait_day,
+            not_found: s.not_found.map(Into::into),
         }
     }
 }
@@ -225,6 +268,7 @@ pub(crate) fn item_journey(
             available_at: a.available_at,
             stage_since: a.stage_since,
             metadata_wait_day: metadata_wait_day(a.metadata_wait_since),
+            not_found: a.search.and_then(|s| s.not_found(Utc::now())),
         }),
         source: acquisition.and_then(|a| a.service_name.as_deref()),
         library: acquisition.and_then(|a| a.library_name.as_deref()),
@@ -250,6 +294,7 @@ pub(crate) fn acquisition_journey(a: &AcquisitionRecord) -> JourneyDto {
             available_at: a.available_at,
             stage_since: a.stage_since,
             metadata_wait_day: metadata_wait_day(a.metadata_wait_since),
+            not_found: a.search.and_then(|s| s.not_found(Utc::now())),
         }),
         source: a.service_name.as_deref(),
         library: a.library_name.as_deref(),

@@ -265,6 +265,22 @@ describe('Inbox', () => {
     expect(screen.getByText('Navidrome is not reachable')).toBeTruthy()
   })
 
+  it('collects the albums not found in one row that leads to them', async () => {
+    const row: AttentionItem = {
+      id: 'albums-not-found',
+      kind: 'albums_not_found',
+      section: 'fix',
+      since: '2026-11-04T10:00:00Z',
+      redacted: false,
+      count: 5,
+    }
+    serve([row])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const title = await screen.findByText('5 albums not found for a week or longer')
+    const link = within(title.closest('li')!).getByRole('link', { name: 'Show albums' })
+    expect(link.getAttribute('href')).toBe('/admin/downloads?show=not_found')
+  })
+
   it('says when a request waits because of the member’s quota', async () => {
     const over = request(7, 2, 'Dark', [1, 2])
     over.items = over.items.map((item, i) => ({

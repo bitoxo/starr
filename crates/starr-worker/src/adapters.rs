@@ -19,6 +19,7 @@ use starr_core::source::{
 use starr_core::tracks::TrackInventory;
 
 use url::Url;
+use uuid::Uuid;
 
 use crate::services::Failure;
 
@@ -345,6 +346,22 @@ impl AnySource {
             Self::Lidarr(s) => s.stop_monitoring(key, scope).await,
             Self::Whisparr(s) => s.stop_monitoring(key, scope).await,
             Self::Audiobookshelf(s) => s.stop_monitoring(key, scope).await,
+        }
+    }
+
+    /// Have the source search one album of `artist` again, if it still
+    /// monitors it ([`starr_adapter_lidarr::Lidarr::search_again`]);
+    /// `false` if nothing was sent, as by every source but Lidarr.
+    pub(crate) async fn search_album_again(
+        &self,
+        artist: Uuid,
+        release_group: Uuid,
+    ) -> Result<bool, AdapterError> {
+        match self {
+            Self::Lidarr(s) => s.search_again(artist, release_group).await,
+            Self::Radarr(_) | Self::Sonarr(_) | Self::Whisparr(_) | Self::Audiobookshelf(_) => {
+                Ok(false)
+            }
         }
     }
 

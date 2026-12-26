@@ -439,6 +439,36 @@ describe('Downloads (held, failed, stuck filters)', () => {
     await waitFor(() => expect(screen.getByText('1 entry')).toBeTruthy())
   })
 
+  it('lists the albums not found for a week, as the Inbox counts them', async () => {
+    const searching = (id: number, searches: number, overdue: boolean) =>
+      acquisition(id, {
+        state: 'submitted',
+        category: 'music',
+        serviceName: 'Lidarr',
+        journey: {
+          steps: [
+            {
+              step: 'searching',
+              status: 'current',
+              note: 'not_found_yet',
+              notFound: { searches, lastAt: '2026-11-01T12:00:00Z', failing: false, overdue },
+            },
+          ],
+        },
+      })
+    const list = [searching(6, 2, false), searching(7, 4, true), acquisition(8, {})]
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/admin/acquisitions' ? list : null)),
+    )
+    page('/admin/downloads?show=not_found')
+    expect(await screen.findByText('1 entry')).toBeTruthy()
+    expect(screen.getByText('Nothing found so far, searched 4 times')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Needs attention' }))
+    await waitFor(() => expect(screen.getByText('1 entry')).toBeTruthy())
+    fireEvent.click(screen.getByRole('radio', { name: 'All' }))
+    expect(await screen.findByText('Nothing found so far, searched 2 times')).toBeTruthy()
+  })
+
   it('shows an album waiting for the metadata as waiting, not as needing attention', async () => {
     const list = [
       acquisition(5, {

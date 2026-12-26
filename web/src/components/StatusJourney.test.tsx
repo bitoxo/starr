@@ -200,6 +200,56 @@ describe('JourneyChip', () => {
     ).toBeTruthy()
   })
 
+  it('says that an album was not found: plainly to members, with the searches to admins', () => {
+    const at = (day: number) => `2026-11-${String(day).padStart(2, '0')}T12:00:00Z`
+    const searching = (step: Partial<Journey['steps'][number]>, source?: string): Journey => ({
+      source,
+      steps: [
+        { step: 'requested', status: 'done' },
+        { step: 'searching', status: 'current', ...step },
+        { step: 'ready', status: 'upcoming' },
+      ],
+    })
+    const said = (journey: Journey, admin: boolean) => {
+      const { unmount } = chip([{ album: 'a', journey }], admin)
+      keyboardFocus()
+      const text = screen.getByRole('dialog').textContent
+      unmount()
+      return text
+    }
+    const member = said(searching({ note: 'not_found_yet' }), false)
+    expect(member).toContain('Nothing has been found yet. Starr keeps looking.')
+    expect(member).not.toContain('good release')
+    expect(said(searching({ note: 'not_found' }), false)).not.toContain('keeps looking')
+
+    const notFound = {
+      searches: 3,
+      lastAt: at(4),
+      nextAt: '2099-11-08T12:00:00Z',
+      failing: false,
+      overdue: false,
+    }
+    const admin = (patch: object) =>
+      said(
+        searching({ note: 'not_found_yet', notFound: { ...notFound, ...patch } }, 'Lidarr'),
+        true,
+      )
+    expect(admin({})).toMatch(
+      /Nothing found so far\. Searched 3 times, last on Nov 4, 2026.*Next search: Nov 8, 2099/,
+    )
+    expect(admin({ searches: 1 })).toContain('Searched once, on Nov 4, 2026')
+    expect(admin({ failing: true })).toMatch(
+      /The last search could not be sent to Lidarr\. Next search: Nov 8, 2099/,
+    )
+    expect(admin({ nextAt: at(8) })).toContain('The next search is due now.')
+    const off = admin({ nextAt: null, stopped: 'unmonitored' })
+    expect(off).toContain("Lidarr doesn't monitor the album or its artist")
+    expect(off).not.toContain('Next search')
+    expect(admin({ nextAt: null, stopped: 'writes_paused' })).toContain(
+      'Writes to Lidarr are paused.',
+    )
+  })
+
   it('heads each album with its title and says music is ready to listen to', () => {
     const ready: Journey = {
       steps: [

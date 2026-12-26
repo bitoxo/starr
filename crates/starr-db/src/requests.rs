@@ -26,8 +26,8 @@ use starr_core::categories::{MinimumAvailability, is_private};
 use starr_core::members::{Category, RequestMode};
 use starr_core::quotas::{self as quota_rules, OverQuota, Quota};
 use starr_core::requests::{
-    self as rules, AcquisitionState, Admission, ConsumePresence, Decision, DecisionAction,
-    DownloadStage, MetadataWait, Observed, RequestState, Unwanted,
+    self as rules, AcquisitionState, Admission, AlbumSearch, ConsumePresence, Decision,
+    DecisionAction, DownloadStage, MetadataWait, Observed, RequestState, Unwanted,
 };
 
 use uuid::Uuid;
@@ -239,6 +239,8 @@ pub struct AcquisitionBrief {
     /// Pending: since when it waits for the source's metadata to know the
     /// album (tried again daily).
     pub metadata_wait_since: Option<DateTime<Utc>>,
+    /// Submitted, without anything found so far: its search (albums).
+    pub search: Option<AlbumSearch>,
 }
 
 /// The album a music request item asks for.
@@ -396,6 +398,8 @@ pub struct AcquisitionRecord {
     /// Pending: since when it waits for the source's metadata to know the
     /// album (tried again daily).
     pub metadata_wait_since: Option<DateTime<Utc>>,
+    /// Submitted, without anything found so far: its search (albums).
+    pub search: Option<AlbumSearch>,
 }
 
 /// An acquisition due for submission, with what the source needs.
@@ -502,6 +506,9 @@ pub struct SyncUnit {
     pub state: AcquisitionState,
     /// Downloading and arriving since then (the last sync's observation).
     pub arriving_since: Option<DateTime<Utc>>,
+    /// Submitted, without anything found as of the last sync: its search
+    /// (albums someone wants).
+    pub search: Option<AlbumSearch>,
 }
 
 /// What consume services have of a title.
@@ -1423,6 +1430,49 @@ struct RequestRow {
     updated_at: DateTime<Utc>,
 }
 
+/// What an acquisition's [`AlbumSearch`] is read from
+/// ([`search_columns`]); queries without the columns read none.
+#[derive(sqlx::FromRow)]
+struct SearchRow {
+    #[sqlx(default)]
+    search_since: Option<DateTime<Utc>>,
+    #[sqlx(default)]
+    release_date: Option<String>,
+    #[sqlx(default)]
+    last_searched_at: Option<DateTime<Utc>>,
+    #[sqlx(default)]
+    search_count: Option<i64>,
+    #[sqlx(default)]
+    search_failures: Option<i64>,
+    #[sqlx(default)]
+    search_failed_at: Option<DateTime<Utc>>,
+    #[sqlx(default)]
+    source_unmonitored: Option<bool>,
+    #[sqlx(default)]
+    search_paused: Option<bool>,
+}
+
+impl SearchRow {
+    /// The search of an acquisition in `state`; `None` unless it is an
+    /// album that is searched.
+    fn read(&self, state: AcquisitionState) -> Option<AlbumSearch> {
+        let count = |n: Option<i64>| n.and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+        let submitted_at = self
+            .search_since
+            .filter(|_| state == AcquisitionState::Submitted)?;
+        Some(AlbumSearch {
+            submitted_at,
+            release_date: self.release_date.as_deref().and_then(|d| d.parse().ok()),
+            last_repeat_at: self.last_searched_at,
+            repeats: count(self.search_count),
+            failures: count(self.search_failures),
+            failed_at: self.search_failed_at,
+            unmonitored: self.source_unmonitored.unwrap_or(false),
+            writes_paused: self.search_paused.unwrap_or(false),
+        })
+    }
+}
+
 #[derive(sqlx::FromRow)]
 struct ItemRow {
     id: i64,
@@ -1451,6 +1501,8 @@ struct ItemRow {
     available_at: Option<DateTime<Utc>>,
     download_stage_since: Option<DateTime<Utc>>,
     metadata_wait_since: Option<DateTime<Utc>>,
+    #[sqlx(flatten)]
+    search: SearchRow,
     quota_used: Option<i64>,
     quota_limit: Option<i64>,
     quota_days: Option<i64>,
@@ -1483,6 +1535,7 @@ impl ItemRow {
                     metadata_wait_since: self
                         .metadata_wait_since
                         .filter(|_| state == AcquisitionState::Pending),
+                    search: self.search.read(state),
                 })
             }
             _ => None,
@@ -1563,6 +1616,8 @@ struct AcquisitionRow {
     stop_requested_at: Option<DateTime<Utc>>,
     stopped_at: Option<DateTime<Utc>>,
     metadata_wait_since: Option<DateTime<Utc>>,
+    #[sqlx(flatten)]
+    search: SearchRow,
 }
 
 impl TryFrom<AcquisitionRow> for AcquisitionRecord {
@@ -1615,6 +1670,7 @@ impl TryFrom<AcquisitionRow> for AcquisitionRecord {
             metadata_wait_since: row
                 .metadata_wait_since
                 .filter(|_| state == AcquisitionState::Pending),
+            search: row.search.read(state),
         })
     }
 }
@@ -1629,6 +1685,26 @@ macro_rules! media_servers {
               WHERE sr.category = ",
             $category,
             " AND sr.kind = 'consume')"
+        )
+    };
+}
+
+/// The columns of a [`SearchRow`]: acquisition `a` of catalog item `$item`.
+/// `search_since` is set only for an album someone wants and nobody stopped.
+macro_rules! search_columns {
+    ($item:literal) => {
+        concat!(
+            "iif(",
+            $item,
+            ".kind = 'album' AND a.stop_requested_at IS NULL AND a.stopped_at IS NULL
+                     AND EXISTS (SELECT 1 FROM request_item w
+                                 WHERE w.acquisition_id = a.id AND w.decision = 'approved'),
+                 coalesce(a.submitted_at, a.created_at), NULL) AS search_since, ",
+            $item,
+            ".metadata ->> 'releaseDate' AS release_date, a.last_searched_at, a.search_count,
+             a.search_failures, a.search_failed_at, a.source_unmonitored,
+             (SELECT w.writes_paused_at IS NOT NULL FROM service_instance w
+              WHERE w.id = a.service_instance_id) AS search_paused"
         )
     };
 }
@@ -1672,7 +1748,7 @@ macro_rules! request_select {
 /// The unit columns of an acquisition joined with its title: the movie
 /// itself, the season's series, or the album's artist.
 macro_rules! unit_select {
-    ($columns:literal) => {
+    ($($columns:expr),+) => {
         concat!(
             "SELECT a.id AS acquisition_id, coalesce(p.id, c.id) AS title_item_id,
                     coalesce(p.title, c.title) AS title, c.title AS unit_title,
@@ -1693,7 +1769,7 @@ macro_rules! unit_select {
             " AS itunes_podcast, ",
             podcast_feed_key!("c.id"),
             " AS podcast_feed, ",
-            $columns,
+            $($columns,)+
             " FROM acquisition a
               JOIN catalog_item c ON c.id = a.catalog_item_id
               LEFT JOIN catalog_item p ON p.id = c.parent_id"
@@ -1746,6 +1822,8 @@ struct SyncRow {
     state: String,
     download_stage: Option<String>,
     download_stage_since: Option<DateTime<Utc>>,
+    #[sqlx(flatten)]
+    search: SearchRow,
 }
 
 /// One unit as [`Database::create_request`] admitted it, with the
@@ -2377,8 +2455,9 @@ impl Database {
                     a.download_stage_since, a.metadata_wait_since, i.quota_used, i.quota_limit,
                     i.quota_days, ",
             media_servers!("a.category"),
-            " AS library_name
-             FROM request_item i JOIN catalog_item u ON u.id = i.catalog_item_id
+            " AS library_name, ",
+            search_columns!("u"),
+            " FROM request_item i JOIN catalog_item u ON u.id = i.catalog_item_id
              LEFT JOIN acquisition a ON a.id = i.acquisition_id
              LEFT JOIN service_instance s ON s.id = a.service_instance_id
              WHERE i.request_id IN (SELECT value FROM json_each(?))
@@ -2521,8 +2600,9 @@ impl Database {
                     (SELECT count(*) FROM request_item i
                      WHERE i.acquisition_id = a.id AND i.decision = 'approved') AS requests,
                     s.writes_paused_at IS NOT NULL AS writes_paused, a.stop_requested_at,
-                    a.stopped_at, a.metadata_wait_since
-             FROM acquisition a
+                    a.stopped_at, a.metadata_wait_since, ",
+            search_columns!("c"),
+            " FROM acquisition a
              JOIN catalog_item c ON c.id = a.catalog_item_id
              LEFT JOIN catalog_item p ON p.id = c.parent_id
              LEFT JOIN service_instance s ON s.id = a.service_instance_id
@@ -2955,7 +3035,8 @@ impl Database {
         let rows: Vec<SyncRow> = sqlx::query_as(concat!(
             unit_select!(
                 "a.category, a.service_instance_id, a.state, a.download_stage,
-                 a.download_stage_since"
+                 a.download_stage_since, ",
+                search_columns!("c")
             ),
             " WHERE a.state IN ('submitted', 'downloading', 'partially_available')
                 AND a.service_instance_id IS NOT NULL
@@ -2984,6 +3065,7 @@ impl Database {
                 podcast_feed: r.podcast_feed,
                 category: category(&r.category)?,
                 service_instance_id: r.service_instance_id,
+                search: r.search.read(state),
                 state,
             })
         }))
@@ -3020,7 +3102,9 @@ impl Database {
                  submit_attempts = submit_attempts + 1, next_attempt_at = NULL,
                  metadata_wait_since = NULL,
                  error_code = NULL, last_error = NULL, remote_id = coalesce(?2, remote_id),
-                 starr_added = ?4, starr_monitored = ?5, stopped_at = NULL
+                 starr_added = ?4, starr_monitored = ?5, stopped_at = NULL,
+                 last_searched_at = NULL, search_count = 0, source_unmonitored = 0,
+                 search_failures = 0, search_failed_at = NULL
              WHERE id = ?3 AND state = 'pending'",
         )
         .bind(ts(now))
@@ -3037,7 +3121,9 @@ impl Database {
             let late = sqlx::query(
                 "UPDATE acquisition SET state = 'submitted', submitted_at = ?1, updated_at = ?1,
                      next_attempt_at = NULL, remote_id = coalesce(?2, remote_id),
-                     starr_added = ?4, starr_monitored = ?5, stopped_at = NULL
+                     starr_added = ?4, starr_monitored = ?5, stopped_at = NULL,
+                     last_searched_at = NULL, search_count = 0, source_unmonitored = 0,
+                     search_failures = 0, search_failed_at = NULL
                  WHERE id = ?3 AND state = 'cancelled' AND ?5",
             )
             .bind(ts(now))
@@ -3224,6 +3310,63 @@ impl Database {
         Ok(change)
     }
 
+    /// Whether acquisition `id` is still searched and wanted, with no stop
+    /// waiting: checked right before it is searched again.
+    pub async fn search_wanted(&self, id: i64) -> Result<bool, DbError> {
+        let (searching,): (bool,) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM acquisition a
+                 WHERE a.id = ? AND a.state = 'submitted' AND a.stop_requested_at IS NULL
+                     AND EXISTS (SELECT 1 FROM request_item i
+                                 WHERE i.acquisition_id = a.id AND i.decision = 'approved'))",
+        )
+        .bind(id)
+        .fetch_one(self.pool())
+        .await?;
+        Ok(searching)
+    }
+
+    /// The source took the command to search acquisition `id` again.
+    pub async fn record_searched_again(&self, id: i64, now: DateTime<Utc>) -> Result<(), DbError> {
+        sqlx::query(
+            "UPDATE acquisition SET last_searched_at = ?, search_count = search_count + 1,
+                 search_failures = 0, search_failed_at = NULL
+             WHERE id = ? AND state = 'submitted'",
+        )
+        .bind(ts(now))
+        .bind(id)
+        .execute(self.pool())
+        .await?;
+        Ok(())
+    }
+
+    /// The source did not take the command to search acquisition `id` again.
+    pub async fn record_search_failed(&self, id: i64, now: DateTime<Utc>) -> Result<(), DbError> {
+        sqlx::query(
+            "UPDATE acquisition SET search_failures = search_failures + 1, search_failed_at = ?
+             WHERE id = ? AND state = 'submitted'",
+        )
+        .bind(ts(now))
+        .bind(id)
+        .execute(self.pool())
+        .await?;
+        Ok(())
+    }
+
+    /// Whether the source does not monitor the album of acquisition `id`
+    /// (or its artist), as sync just read it.
+    pub async fn record_source_unmonitored(
+        &self,
+        id: i64,
+        unmonitored: bool,
+    ) -> Result<(), DbError> {
+        sqlx::query("UPDATE acquisition SET source_unmonitored = ? WHERE id = ?")
+            .bind(unmonitored)
+            .bind(id)
+            .execute(self.pool())
+            .await?;
+        Ok(())
+    }
+
     /// A followed acquisition failed for good (the title left the source):
     /// failed with `reason`, or cancelled without telling anyone if nobody
     /// wants it any more. `false` if it was not followed.
@@ -3303,6 +3446,7 @@ impl Database {
         crate::readable(rows.into_iter().map(|r| {
             Ok(SyncUnit {
                 arriving_since: None,
+                search: None,
                 acquisition_id: r.acquisition_id,
                 title_item_id: r.title_item_id,
                 title: r.title,
@@ -3378,6 +3522,7 @@ impl Database {
         crate::readable(rows.into_iter().map(|r| {
             Ok(SyncUnit {
                 arriving_since: None,
+                search: None,
                 acquisition_id: r.acquisition_id,
                 title_item_id: r.title_item_id,
                 title: r.title,
@@ -3464,6 +3609,7 @@ impl Database {
         crate::readable(rows.into_iter().map(|r| {
             Ok(SyncUnit {
                 arriving_since: None,
+                search: None,
                 acquisition_id: r.acquisition_id,
                 title_item_id: r.title_item_id,
                 title: r.title,

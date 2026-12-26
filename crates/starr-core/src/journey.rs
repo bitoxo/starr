@@ -17,7 +17,7 @@
 
 use chrono::{DateTime, Utc};
 
-use crate::requests::{AcquisitionState, Decision, DownloadStage};
+use crate::requests::{AcquisitionState, Decision, DownloadStage, NotFound, SearchStop};
 
 /// Who looks at the journey.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +96,11 @@ pub enum Note {
     /// An album the source's metadata does not know yet: tried again daily
     /// ([`JourneyStep::wait_day`] says which day).
     AwaitingMetadata,
+    /// Nothing was found so far, and Starr keeps looking
+    /// ([`JourneyStep::not_found`] has the admins' details).
+    NotFoundYet,
+    /// Nothing was found so far, and the source no longer looks for it.
+    NotFound,
 }
 
 /// One point with its status.
@@ -115,6 +120,9 @@ pub struct JourneyStep {
     pub actor: Option<String>,
     /// With [`Note::AwaitingMetadata`]: the day of the wait, from 1.
     pub wait_day: Option<u32>,
+    /// Admins only, with [`Note::NotFoundYet`] and [`Note::NotFound`]: how
+    /// often it was searched and when it is searched next.
+    pub not_found: Option<NotFound>,
 }
 
 impl JourneyStep {
@@ -128,6 +136,7 @@ impl JourneyStep {
             detail: None,
             actor: None,
             wait_day: None,
+            not_found: None,
         }
     }
 
@@ -199,6 +208,9 @@ pub struct AcquisitionFacts<'a> {
     /// Pending: the day of its wait for the source's metadata, if it waits
     /// ([`crate::requests::metadata_wait_day`]).
     pub metadata_wait_day: Option<u32>,
+    /// Submitted: what there is to say once an album was not found
+    /// ([`crate::requests::AlbumSearch::not_found`]).
+    pub not_found: Option<NotFound>,
 }
 
 /// Everything the journey is derived from.
@@ -422,12 +434,21 @@ fn acquisition_steps(facts: &JourneyFacts<'_>, phase: &Phase, steps: &mut Vec<Jo
             }
             upcoming(steps, &[Step::GettingIt, Step::Arriving, Step::Ready]);
         }
-        Phase::Searching => current(
-            steps,
-            JourneyStep::new(Step::Searching, StepStatus::Current)
-                .at(after(acquisition.and_then(|a| a.submitted_at))),
-            &[Step::Arriving, Step::Ready],
-        ),
+        Phase::Searching => {
+            let mut step = JourneyStep::new(Step::Searching, StepStatus::Current)
+                .at(after(acquisition.and_then(|a| a.submitted_at)));
+            if let Some(not_found) = acquisition.and_then(|a| a.not_found) {
+                // While writes are paused the source goes on looking at new
+                // releases itself; unmonitored, nobody looks.
+                step = step.note(if not_found.stopped == Some(SearchStop::Unmonitored) {
+                    Note::NotFound
+                } else {
+                    Note::NotFoundYet
+                });
+                step.not_found = admin.then_some(not_found);
+            }
+            current(steps, step, &[Step::Arriving, Step::Ready]);
+        }
         Phase::Downloading => {
             let status = if message.is_some() {
                 StepStatus::Warning
@@ -625,6 +646,45 @@ mod tests {
             available_at: None,
             stage_since: None,
             metadata_wait_day: None,
+            not_found: None,
+        }
+    }
+
+    #[test]
+    fn an_album_not_found_says_so_and_details_only_to_admins() {
+        let mut searching = acquisition(A::Submitted);
+        let told = NotFound {
+            searches: 3,
+            last_at: t(30),
+            next_at: Some(t(40)),
+            stopped: None,
+            failing: false,
+            overdue: false,
+        };
+        let step = |a: AcquisitionFacts<'static>, audience| {
+            let j = journey(&facts(audience, Some(auto()), Some(a)));
+            j.steps.into_iter().find(|s| s.step == Searching).unwrap()
+        };
+        assert_eq!(step(searching, Audience::Member).note, None);
+        searching.not_found = Some(told);
+        let member = step(searching, Audience::Member);
+        assert_eq!(member.status, Current);
+        assert_eq!(member.note, Some(Note::NotFoundYet));
+        assert_eq!(member.not_found, None);
+        let admin = step(searching, Audience::Admin);
+        assert_eq!(admin.note, Some(Note::NotFoundYet));
+        assert_eq!(admin.not_found, Some(told));
+        // "Keeps looking" is not said where nobody looks.
+        for (stopped, note) in [
+            (SearchStop::Unmonitored, Note::NotFound),
+            (SearchStop::WritesPaused, Note::NotFoundYet),
+        ] {
+            searching.not_found = Some(NotFound {
+                next_at: None,
+                stopped: Some(stopped),
+                ..told
+            });
+            assert_eq!(step(searching, Audience::Member).note, Some(note));
         }
     }
 
