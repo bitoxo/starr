@@ -30,6 +30,9 @@
 //! titles the consume services list only as gone: without a file in the
 //! source they end as removed and can be requested again.
 //!
+//! Albums an admin moves to the wishlist leave their source here too (see
+//! `moves`), so that a move never runs next to a submission.
+//!
 //! An album its source did not find (Lidarr searches it once, when it is
 //! added) is searched again on the days of
 //! `starr_core::requests::AlbumSearch`: at the end of a sync, a few per
@@ -65,6 +68,8 @@ use crate::catalog::{AnyCatalog, CODE_CATALOG_KEY_UNAVAILABLE, CatalogOpenError,
 use crate::services::{CODE_ADAPTER_UNKNOWN, Openers, instance_client};
 use crate::wishlist::Wishlist;
 use crate::{JobContext, JobError};
+
+mod moves;
 
 const SUBMIT: Actor<'static> = Actor {
     trigger: EventTrigger::System,
@@ -338,6 +343,8 @@ pub(crate) struct Tally {
     retrying: u64,
     /// Of `ok`: stops that went out (or had nothing left to stop).
     stopped: u64,
+    /// Of `ok`: albums that moved to the wishlist.
+    moved: u64,
     items: Vec<ReportItem>,
 }
 
@@ -1270,6 +1277,25 @@ pub(crate) async fn stop_title(
     record_stops(ctx, &conn.name, &units, report.as_ref(), tally).await
 }
 
+/// Whether a stop's read-back still shows `unit` as monitored.
+fn still_on(report: &WriteReport, unit: &StopUnit) -> bool {
+    report
+        .deviations
+        .iter()
+        .any(|d| match (d, unit.keys().unit()) {
+            (Deviation::ItemStillMonitored, None) => true,
+            (Deviation::UnitUnexpectedlyMonitored(on), Some(unit)) => *on == unit,
+            _ => false,
+        })
+}
+
+fn still_on_reason(source_name: &str, unit: &StopUnit) -> String {
+    format!(
+        "{source_name} still shows {} as monitored after the write",
+        unit.described()
+    )
+}
+
 /// Record a stop's read-back (`None`: the title is no longer in the
 /// source): units still shown as monitored fail, the others are stopped.
 async fn record_stops(
@@ -1282,18 +1308,8 @@ async fn record_stops(
     let now = Utc::now();
     for unit in units {
         let target = unit.target();
-        let still_on = report.is_some_and(|r| {
-            r.deviations.iter().any(|d| match (d, unit.keys().unit()) {
-                (Deviation::ItemStillMonitored, None) => true,
-                (Deviation::UnitUnexpectedlyMonitored(on), Some(unit)) => *on == unit,
-                _ => false,
-            })
-        });
-        if still_on {
-            let reason = format!(
-                "{source_name} still shows {} as monitored after the write",
-                unit.described()
-            );
+        if report.is_some_and(|r| still_on(r, unit)) {
+            let reason = still_on_reason(source_name, unit);
             stop_failed(
                 ctx,
                 std::slice::from_ref(unit),
@@ -1340,6 +1356,8 @@ pub(crate) async fn submit(ctx: &JobContext, openers: Openers<'_>) -> Result<Rep
         .enabled_with_statement();
     let held_private = |category: Category| is_private(category) && !private_open;
     for _ in 0..MAX_ROUNDS {
+        // An album on its way to the wishlist is not submitted any more.
+        let any_move = moves::run(ctx, openers, &mut tally).await?;
         // Stops first: an acquisition nobody wants goes before new ones.
         let mut stops: Vec<StopUnit> = ctx
             .db
@@ -1372,7 +1390,7 @@ pub(crate) async fn submit(ctx: &JobContext, openers: Openers<'_>) -> Result<Rep
             .into_iter()
             .filter(|u| seen.insert((u.acquisition_id, u.updated_at)))
             .collect();
-        if due.is_empty() && !any_stop {
+        if due.is_empty() && !any_stop && !any_move {
             break;
         }
         let mut sorted = due;
@@ -1402,13 +1420,20 @@ pub(crate) async fn submit(ctx: &JobContext, openers: Openers<'_>) -> Result<Rep
             .await?;
         }
     }
+    submit_report(tally)
+}
+
+/// The report of one `requests.submit` run.
+fn submit_report(tally: Tally) -> Result<Report, JobError> {
     let total = tally.input;
-    let submitted = tally.ok - tally.stopped;
-    let stopped = if tally.stopped > 0 {
-        format!("; stopped monitoring for {}", tally.stopped)
-    } else {
-        String::new()
-    };
+    let submitted = tally.ok - tally.stopped - tally.moved;
+    let mut stopped = String::new();
+    if tally.stopped > 0 {
+        stopped = format!("; stopped monitoring for {}", tally.stopped);
+    }
+    if tally.moved > 0 {
+        stopped = format!("{stopped}; moved {} to the wishlist", tally.moved);
+    }
     let expectation = if total == tally.skipped {
         Expectation::NotApplicable
     } else if tally.failed == 0 {
@@ -1422,6 +1447,7 @@ pub(crate) async fn submit(ctx: &JobContext, openers: Openers<'_>) -> Result<Rep
     let mut report = Report::new(total, tally.ok, tally.failed, tally.skipped, expectation)?
         .with_counter("submitted", submitted)
         .with_counter("stopped", tally.stopped)
+        .with_counter("moved", tally.moved)
         .with_counter("failed", tally.failed)
         .with_counter("retrying", tally.retrying);
     for item in tally.items {

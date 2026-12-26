@@ -17,6 +17,7 @@ import {
   useUpdateService,
 } from '@/api/services'
 import { ConfirmDialog, EffectList } from '@/components/ConfirmDialog'
+import { LastMusicServerNote } from '@/components/LastMusicServerNote'
 import {
   ServiceNotices,
   ServiceStatusChip,
@@ -475,6 +476,7 @@ export function DeleteServiceDialog({
             ))}
             {musicNeedsIt && <li>{t('services.delete.musicNeedsIt')}</li>}
           </ul>
+          <LastMusicServerNote serviceId={service?.id} />
         </div>
       )}
       {categories.isError && (

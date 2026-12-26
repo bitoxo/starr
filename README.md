@@ -238,7 +238,11 @@ If you buy or rip your music yourself, use Starr's wishlist instead of Lidarr. M
 
 The admin page "Wishlist" then shows each album with its release date, who asked for it and a link to MusicBrainz. **Your files need MusicBrainz tags**, above all the release group ID: Starr recognises an album by it, not by its name. A tagger that uses MusicBrainz writes them. Once your music server has scanned the files, Starr's next library sync takes the album off the list and tells whoever asked for it. If only some tracks are there, it stays on the list as partly available.
 
-You can switch between Lidarr and the wishlist at any time. Open requests stay with the source they started with; only new ones go to the other. While the wishlist is in use, the last music server of the category can't be removed.
+**When Starr doesn't recognise an album** that is on your music server, its files usually have no MusicBrainz tags, or it is an edition with fewer tracks than MusicBrainz counts. Tag the files, or choose "Mark arrived" on the wishlist: the album then counts as available for good, and whoever asked for it is told. Under "By hand" you can put it back on the list as long as Starr doesn't recognise it.
+
+"Export" saves the albums the page shows as a CSV or text file, or copies them. The names of members are not included.
+
+You can switch between Lidarr and the wishlist at any time. Open requests stay with the source they started with; only new ones go to the other. To take the open ones along, choose "Move" under "Source" after switching. Starr first stops Lidarr from looking for them; albums that are loading there, already have files or are monitored there without Starr having switched it on stay with Lidarr. While the wishlist is in use, the last music server of the category can't be removed.
 
 </details>
 

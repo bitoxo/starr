@@ -404,6 +404,11 @@
       "track_not_found": "This track is no longer in any of your mixes.",
       "artist_unclear": "Starr can't tell which artist you mean. Reload the page and try again.",
       "statement_not_found": "You've already taken that back."
+    },
+    "wishlist": {
+      "not_listed": "This album is no longer on the wishlist.",
+      "not_marked": "This album isn't marked as arrived any more.",
+      "recognised": "Your music server has this album by now, so there is nothing to put back."
     }
   },
   "backToAdmin": {

@@ -182,6 +182,7 @@ function bellLink(n: Notification, subject: string | null, open: boolean | null)
     return `/admin/requests?open=${n.requestId}`
   }
   if (isServiceKind(n.kind)) return '/admin/media/services'
+  if (n.wishlist) return '/admin/wishlist'
   if (n.acquisitionId != null) return `/admin/downloads?open=${n.acquisitionId}`
   return '/admin/inbox'
 }
