@@ -528,7 +528,17 @@ export function ItemActions({
             primary={primary}
             onSettled={() => onResolved(item.id)}
           />
-          <Actions>{openLink}</Actions>
+          <Actions>
+            {/* A row's "Open" leads to the panel, which has this link. */}
+            {primary && (
+              <LinkButton
+                to={`/admin/album-notes?open=${item.albumNote.id}`}
+                variant="ghost"
+                label="inbox.missing.open"
+              />
+            )}
+            {openLink}
+          </Actions>
         </>
       ) : null
     case 'albums_not_found':
@@ -617,6 +627,7 @@ function LinkButton({
     | 'inbox.service.open'
     | 'inbox.stale.remap'
     | 'inbox.notFound.open'
+    | 'inbox.missing.open'
     | 'inbox.plan.review'
 }) {
   const { t } = useTranslation('admin')

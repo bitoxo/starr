@@ -3,6 +3,7 @@ import {
   ClapperboardIcon,
   CompassIcon,
   ContactIcon,
+  DiscAlbumIcon,
   DownloadIcon,
   FilmIcon,
   HeadphonesIcon,
@@ -170,15 +171,25 @@ const ADMIN_NAV: NavGroup[] = [
 ]
 
 const WISHLIST: NavEntry = { to: '/admin/wishlist', icon: ListMusicIcon, label: 'nav.wishlist' }
+const ALBUM_NOTES: NavEntry = {
+  to: '/admin/album-notes',
+  icon: DiscAlbumIcon,
+  label: 'nav.albumNotes',
+}
+
+/** Admin pages that are there only while they have something to show. */
+export type AdminExtras = { wishlist: boolean; albumNotes: boolean }
 
 /**
  * The admin navigation. The wishlist stands beside Downloads, both what approved requests wait
- * for, and only while music uses it or albums are still on it.
+ * for, and only while music uses it or albums are still on it; the albums members miss follow once
+ * somebody noted one.
  */
-export function adminNav({ wishlist }: { wishlist: boolean }): NavGroup[] {
-  if (!wishlist) return ADMIN_NAV
+export function adminNav({ wishlist, albumNotes }: AdminExtras): NavGroup[] {
+  const extras = [...(wishlist ? [WISHLIST] : []), ...(albumNotes ? [ALBUM_NOTES] : [])]
+  if (extras.length === 0) return ADMIN_NAV
   return ADMIN_NAV.map((group) =>
-    group.id === 'requests' ? { ...group, items: [...group.items, WISHLIST] } : group,
+    group.id === 'requests' ? { ...group, items: [...group.items, ...extras] } : group,
   )
 }
 

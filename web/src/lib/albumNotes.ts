@@ -7,7 +7,7 @@ import {
   SearchIcon,
 } from 'lucide-react'
 
-import type { MyAlbumNote } from '@/api/albumNotes'
+import type { AdminAlbumNote, MyAlbumNote } from '@/api/albumNotes'
 import { formatReleaseDay } from '@/lib/format'
 import type { StateTone } from '@/lib/states'
 
@@ -23,6 +23,12 @@ export const MY_NOTE: Record<MyAlbumNote['state'], Look> = {
   found: { tone: 'info', icon: HourglassIcon },
   over_quota: { tone: 'warn', icon: GaugeIcon },
   available: { tone: 'ok', icon: CircleCheckIcon },
+  closed: { tone: 'neutral', icon: CircleSlashIcon },
+}
+
+export const NOTE: Record<AdminAlbumNote['state'], Look> = {
+  open: { tone: 'info', icon: SearchIcon },
+  found: { tone: 'ok', icon: CircleCheckIcon },
   closed: { tone: 'neutral', icon: CircleSlashIcon },
 }
 

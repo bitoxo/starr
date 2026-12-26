@@ -26,7 +26,7 @@ import {
 import { cn } from '@/lib/utils'
 
 import { AccountMenu, type ShellVariant } from './AccountMenu'
-import { adminNav, FOCUS_SEARCH, FOR_YOU, isActive, type NavEntry } from './nav'
+import { type AdminExtras, adminNav, FOCUS_SEARCH, FOR_YOU, isActive, type NavEntry } from './nav'
 
 /** Below 1024 px: wordmark, search (members), bell and the account menu. No drawer. */
 export function MobileTopBar({
@@ -193,7 +193,7 @@ const inMore = (entry: NavEntry) => !TABBED.includes(entry.to)
  * The admin tab bar below 1024 px: Inbox with its count, Requests, People, and More, a menu
  * with every other admin page.
  */
-export function AdminTabBar({ inbox, wishlist }: { inbox: number; wishlist: boolean }) {
+export function AdminTabBar({ inbox, extras }: { inbox: number; extras: AdminExtras }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
   const tabs: Tab[] = [
@@ -218,7 +218,7 @@ export function AdminTabBar({ inbox, wishlist }: { inbox: number; wishlist: bool
       active: pathname.startsWith('/admin/people/members'),
     },
   ]
-  const groups = adminNav({ wishlist })
+  const groups = adminNav(extras)
     .map((group) => ({ ...group, items: group.items.filter(inMore) }))
     .filter((group) => group.items.length > 0)
   const moreActive = groups.some((g) => g.items.some((entry) => isActive(entry, pathname)))
