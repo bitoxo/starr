@@ -142,7 +142,7 @@ const CODE_DATABASE: &str = "database";
 
 /// What a category needs for follows: switched on, a default catalog and a
 /// complete source.
-struct Ready {
+pub(crate) struct Ready {
     /// Where titles are read from.
     metadata: Metadata,
     /// The adapter type of what `metadata` reads (recorded as the facts'
@@ -159,10 +159,10 @@ struct Ready {
     /// Label, performer and studio follows: automatic requests per follow
     /// and week, read anew every run.
     cap: u32,
-    source: SourceTarget,
+    pub(crate) source: SourceTarget,
 }
 
-async fn ready(db: &Database, category: Category) -> Result<Option<Ready>, DbError> {
+pub(crate) async fn ready(db: &Database, category: Category) -> Result<Option<Ready>, DbError> {
     // The private category takes requests only with its operator
     // statement.
     let enabled = db.list_categories().await?.into_iter().any(|c| {
@@ -728,6 +728,8 @@ async fn check_artist(
             tally.requests += 1;
             tally.albums_requested += units.len() as u64;
             tally.submit |= submit;
+            // One of them may be an album somebody noted as missing.
+            db.recheck_album_notes(mbid, now).await?;
             Outcome::Checked {
                 new: fresh.len(),
                 requested: units.len(),
@@ -888,7 +890,12 @@ async fn request_album(
         )
         .await?
         {
-            Ok(submit) => Ok(Some(submit)),
+            Ok(submit) => {
+                if let Some(artist) = album.album.as_ref().and_then(|f| f.artist) {
+                    db.recheck_album_notes(artist, now).await?;
+                }
+                Ok(Some(submit))
+            }
             Err(
                 outcome @ Outcome::Skipped {
                     code: CODE_UNFOLLOWED,
@@ -1409,7 +1416,7 @@ async fn request_mode(
 
 /// Enqueue `requests.submit` for what was approved right away
 /// (deduplicated with a pending one).
-async fn enqueue_submit(db: &Database) -> Result<(), DbError> {
+pub(crate) async fn enqueue_submit(db: &Database) -> Result<(), DbError> {
     let now = Utc::now();
     let kind = JobKind::RequestsSubmit;
     let key = kind.unique_key();

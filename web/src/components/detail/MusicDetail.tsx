@@ -21,6 +21,11 @@ import {
 } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
 import { ArtistLane } from '@/components/ArtistLane'
+import {
+  MissingAlbumButton,
+  MissingAlbums,
+  NoteThisAlbum,
+} from '@/components/albumNotes/MissingAlbums'
 import type { UnitJourney } from '@/components/StatusJourney'
 import { useAdminBehind } from '@/auth/session'
 import { DetailLoad, MorphTarget } from '@/components/detail/states'
@@ -51,6 +56,7 @@ import { AvailabilityChip } from '@/components/RequestStatus'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { deezerNumber } from '@/lib/albumNotes'
 import { discs } from '@/lib/detail'
 import { followBrings } from '@/lib/follows'
 import { formatDay, formatNumber, formatRegion, formatSeconds } from '@/lib/format'
@@ -187,6 +193,7 @@ function AlbumView({ album }: { album: AlbumDetails }) {
   const requestable = album.requestable && canRequest(album.status, album.requestedByMe)
   const state = cardState(album)
   const deezerNote = useDeezerNote('album', album.musicbrainzMatch)
+  const deezerId = deezerNumber(album.id)
   const note =
     deezerNote ??
     (!album.requestable
@@ -352,7 +359,10 @@ function AlbumView({ album }: { album: AlbumDetails }) {
               }
             >
               {album.musicbrainzMatch === 'notFound' && (
-                <AddToMusicBrainz kind="album" id={album.id} />
+                <>
+                  {deezerId !== null && <NoteThisAlbum deezerId={deezerId} />}
+                  <AddToMusicBrainz kind="album" id={album.id} />
+                </>
               )}
             </RequestCard>
           </>
@@ -688,6 +698,16 @@ function ArtistView({
                       </div>
                     )
                   })}
+                  {/* Only an artist known by MBID: what is noted is looked for there. */}
+                  {artist.requestable && !isDeezerId(artist.id) && (
+                    <>
+                      <MissingAlbums artistId={artist.id} />
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                        <p className="text-sm text-text-2">{t('missing.artistHint')}</p>
+                        <MissingAlbumButton artist={{ id: artist.id, name: artist.name }} />
+                      </div>
+                    </>
+                  )}
                   {artist.requestable && !stored && (
                     <SelectionBar
                       quota={anyChoosable && quotaNote}

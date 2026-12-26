@@ -5,6 +5,7 @@
 pub mod heard_artists;
 pub mod lidarr;
 pub mod media;
+pub mod missing_albums;
 pub mod music;
 pub mod navidrome;
 pub mod privacy;

@@ -34,7 +34,7 @@ use uuid::Uuid;
 
 use crate::catalog::ItemKind;
 use crate::follows::Cutoff;
-use crate::{Database, DbError, follows, notifications, quotas, ts};
+use crate::{Database, DbError, album_notes, follows, notifications, quotas, ts};
 
 /// Who caused a change of a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +105,12 @@ pub enum RequestFollow {
     /// seasons cutoff moves up to `cutoff` with the request, a date stays.
     /// Refused with [`DbError::FollowEnded`] if the follow ended meanwhile.
     Found { follow_id: i64, cutoff: Cutoff },
+    /// Nothing: made from the note of an album the member misses
+    /// ([`crate::album_notes`]), which ends with the request. Refused with
+    /// [`DbError::NoteEnded`] if they no longer miss it, and with
+    /// [`DbError::QuotaUsed`] instead of waiting for an admin only because
+    /// of the quota.
+    Noted { note_id: i64 },
 }
 
 /// A request to create.
@@ -731,6 +737,8 @@ pub const FOUND_BY_ARTIST_FOLLOW: &str = "new album of a followed artist";
 pub const FOUND_BY_LABEL_FOLLOW: &str = "new album on a followed label";
 /// The same for a performer or studio follow; names neither.
 pub const FOUND_BY_PRIVATE_FOLLOW: &str = "new scene of a followed performer or studio";
+/// [`FOUND_BY_FOLLOW`] for an album the member had noted as missing.
+pub const FOUND_BY_NOTE: &str = "an album they had noted as missing";
 
 /// Error code of acquisitions failed because their source was removed.
 pub const CODE_SOURCE_REMOVED: &str = "source_removed";
@@ -1884,6 +1892,9 @@ async fn admit_units<'a>(
         let marker = quota
             .filter(|_| rules::held_by_quota(new.mode, existing, refused, over))
             .map(|q| OverQuota::new(used, q));
+        if marker.is_some() && matches!(new.follow, RequestFollow::Noted { .. }) {
+            return Err(DbError::QuotaUsed);
+        }
         used += usize::from(admission.counts());
         admitted.push((unit, admission, decision, marker));
     }
@@ -1918,6 +1929,7 @@ async fn found_by(
                 FOUND_BY_ARTIST_FOLLOW
             })
         }
+        RequestFollow::Noted { .. } => Some(FOUND_BY_NOTE),
         RequestFollow::No | RequestFollow::Start { .. } => None,
     })
 }
@@ -1950,17 +1962,23 @@ impl Database {
         .bind(new.member_id)
         .bind(new.catalog_item_id)
         .bind(new.source.category.as_str())
-        .bind(new.follow != RequestFollow::No)
+        .bind(matches!(
+            new.follow,
+            RequestFollow::Start { .. } | RequestFollow::Found { .. }
+        ))
         // The follow that created it: what its weekly cap counts.
         .bind(match new.follow {
             RequestFollow::Found { follow_id, .. } => Some(follow_id),
-            RequestFollow::No | RequestFollow::Start { .. } => None,
+            RequestFollow::No | RequestFollow::Start { .. } | RequestFollow::Noted { .. } => None,
         })
         .bind(ts(now))
         .bind(ts(now))
         .fetch_one(&mut *tx)
         .await?;
         follows::link(&mut tx, new, now).await?;
+        if let RequestFollow::Noted { note_id } = new.follow {
+            album_notes::requested(&mut tx, note_id, new.member_id, request_id).await?;
+        }
 
         let mut submit = false;
         let mut attached = 0usize;

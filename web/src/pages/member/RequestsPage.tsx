@@ -38,6 +38,7 @@ import { followCutoff, useFollows, useUnfollow, type Follow } from '@/api/follow
 import { unitsLabel } from '@/api/requests'
 import { useApiErrorMessage } from '@/api/errors'
 import { PageHeader } from '@/components/AppShell'
+import { MissingAlbums } from '@/components/albumNotes/MissingAlbums'
 import { CategoryDot } from '@/components/CategoryDot'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorNotice } from '@/components/members'
@@ -1083,7 +1084,12 @@ export default function RequestsPage() {
       />
       <CancelDialog request={cancelling} onClose={() => setCancelling(null)} />
       {/* Below the list: added once the list is there, so it never pushes it down (CLS). */}
-      {!requests.isPending && <FollowingSection />}
+      {!requests.isPending && (
+        <>
+          <MissingAlbums className="mt-12" />
+          <FollowingSection />
+        </>
+      )}
     </div>
   )
 }

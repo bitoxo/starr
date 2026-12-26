@@ -478,6 +478,7 @@
       "listeningImport": "Import of past plays",
       "listeningRemind": "Reminder about Spotify files",
       "artistsMatch": "Matching played artists",
+      "albumNotesCheck": "Missing albums at MusicBrainz",
       "tracksSync": "Music tracks and matching",
       "mixesBuild": "Mixes from listening",
       "playlistsWrite": "Mixes as playlists on the music server",
@@ -1684,7 +1685,7 @@
       "setup": "Setup"
     },
     "sectionHint": {
-      "decide": "Requests waiting for your approval",
+      "decide": "Requests and albums that wait for your decision",
       "fix": "Something failed and needs a hand",
       "paused": "Writes are paused, so requests, account changes or playlists wait",
       "setup": "Finish setting up Starr"
@@ -1693,6 +1694,7 @@
     "sectionCount_other": "{{count}} items",
     "kind": {
       "approval": "Approval",
+      "album_suggested": "Missing album",
       "failed": "Failed",
       "stuck": "Stuck",
       "category_closed": "Category closed",
@@ -1847,6 +1849,12 @@
       "text": "Open an album to see how often it was searched and when Starr searches next.",
       "open": "Show albums"
     },
+    "missing": {
+      "title": "{{artist}} – {{album}}",
+      "untitled": "Missing album by {{artist}}",
+      "text_one": "{{count}} member misses this album. MusicBrainz has one that may be it. If you confirm it, Starr requests it for them.",
+      "text_other": "{{count}} members miss this album. MusicBrainz has one that may be it. If you confirm it, Starr requests it for them."
+    },
     "writes": {
       "sourceTitle": "{{service}} writes paused",
       "accountsTitle": "{{service}} account writes paused",
@@ -1994,5 +2002,13 @@
     "withdrawText_other": "“{{title}}” comes off the list. The members see your reason and are notified; their next request for it needs your approval. Nothing is deleted.",
     "withdrawOthers_one": "This request also covers other albums, which end with it.",
     "withdrawOthers_other": "These requests also cover other albums, which end with them."
+  },
+  "albumNotes": {
+    "confirm": "That's it",
+    "confirmLabel": "{{title}} is the album",
+    "refuse": "Not this one",
+    "refuseLabel": "{{title}} is not the album",
+    "matched": "“{{title}}” found. Starr requests it for those who miss it.",
+    "refused": "“{{title}}” isn't suggested again."
   }
 }

@@ -28,6 +28,7 @@ const DATA: AdminAttention = {
   items: ITEMS,
   soundAnalysisHint: true,
   wishlist: false,
+  albumNotes: false,
 }
 
 const NOW = new Date('2026-11-07T12:00:00Z')

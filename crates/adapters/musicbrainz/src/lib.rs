@@ -22,6 +22,7 @@ pub mod covers;
 mod mapping;
 mod similar;
 mod songs;
+mod titled;
 mod wire;
 
 pub use mapping::{BARCODE_BATCH, URL_BATCH, UrlLinks};

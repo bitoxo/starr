@@ -57,6 +57,7 @@ const JOB_KINDS = {
   'listening.import': 'listeningImport',
   'listening.remind': 'listeningRemind',
   'artists.match': 'artistsMatch',
+  'album-notes.check': 'albumNotesCheck',
   'tracks.sync': 'tracksSync',
   'mixes.build': 'mixesBuild',
   'playlists.write': 'playlistsWrite',

@@ -28,6 +28,7 @@ use super::account_writes::{
     AccountConflict, AccountDeviation, AccountWithoutPassword, FailedAccountWrite, HeldPlan,
     StaleLibrary, account_attention,
 };
+use super::album_notes_admin::AdminAlbumNote;
 use super::common::CategoryDto;
 use super::error::{ApiError, ErrorBody};
 use super::libraries::{UnmappedLibrary, unmapped_libraries};
@@ -46,6 +47,9 @@ use crate::auth::{AdminSession, Session};
 pub enum AttentionKind {
     /// A request waits for approval (`request`).
     Approval,
+    /// An album members noted as missing may be one `MusicBrainz` has
+    /// (`albumNote`, with its `suggestions`): confirm or refuse it.
+    AlbumSuggested,
     /// A download failed at the source (`acquisition`): submit it again.
     Failed,
     /// A download is stuck, e.g. its import is blocked (`acquisition`).
@@ -105,7 +109,7 @@ impl AttentionKind {
     #[must_use]
     pub const fn section(self) -> AttentionSection {
         match self {
-            Self::Approval => AttentionSection::Decide,
+            Self::Approval | Self::AlbumSuggested => AttentionSection::Decide,
             Self::Failed
             | Self::Stuck
             | Self::CategoryClosed
@@ -242,6 +246,9 @@ pub struct AttentionItem {
     stale_library: Option<StaleLibrary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     album: Option<UnlistedAlbumDto>,
+    /// Without a title when it would have to be read from Deezer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    album_note: Option<AdminAlbumNote>,
     /// How many `albums_not_found` stands for.
     #[serde(skip_serializing_if = "Option::is_none")]
     count: Option<u32>,
@@ -272,6 +279,7 @@ impl AttentionItem {
             library: None,
             stale_library: None,
             album: None,
+            album_note: None,
             count: None,
             writes: None,
             plan: None,
@@ -308,6 +316,8 @@ pub struct AdminAttention {
     /// There is a wishlist to show: it is the source of music, or albums
     /// still wait on it after a switch. Nothing that needs an admin either.
     wishlist: bool,
+    /// Members noted albums they miss. Nothing that needs an admin either.
+    album_notes: bool,
 }
 
 /// Everything that needs an admin, by section and oldest first: approvals,
@@ -350,6 +360,16 @@ pub async fn admin_attention(
         item.album = Some(album);
         items.push(item);
     }
+    for record in state.db.suggested_album_notes().await? {
+        let note = AdminAlbumNote::unread(record);
+        let mut item = AttentionItem::new(
+            format!("album-note:{}", note.id()),
+            AttentionKind::AlbumSuggested,
+            Some(note.since()),
+        );
+        item.album_note = Some(note);
+        items.push(item);
+    }
     paused_writes(&state, &session, &mut items).await?;
     setup(&state, &session, &mut items).await?;
 
@@ -379,6 +399,7 @@ pub async fn admin_attention(
         items,
         sound_analysis_hint: super::audio_analysis::hint(&state).await?,
         wishlist: state.db.wishlist_in_use().await?,
+        album_notes: state.db.album_note_numbers().await?.made > 0,
     }))
 }
 

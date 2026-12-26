@@ -4,6 +4,8 @@
 mod account_writes;
 mod accounts;
 mod admins;
+mod album_notes;
+mod album_notes_admin;
 mod artist_pictures;
 mod attention;
 mod audio_analysis;
@@ -13,7 +15,6 @@ mod categories;
 mod chart_filter;
 pub(crate) use chart_filter::ChartKinds;
 pub(crate) mod common;
-mod deezer_mapping;
 mod discover;
 pub mod error;
 mod follows;
@@ -83,6 +84,7 @@ use crate::AppState;
         (name = "categories", description = "Categories, their service roles and settings"),
         (name = "catalog", description = "Catalog reference data and previews; source lists"),
         (name = "requests", description = "Requests, approvals and acquisitions"),
+        (name = "album notes", description = "Albums members miss that MusicBrainz does not have yet"),
         (name = "admin", description = "What needs an admin: the Inbox's attention model"),
         (name = "discover", description = "Browsing, search and title details for members"),
         (name = "notifications", description = "Notification streams, preferences and channels"),
@@ -177,6 +179,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(requests::list_unlisted_albums))
         .routes(routes!(wishlist::list_wishlist))
         .routes(routes!(requests::retry_acquisition))
+        .merge(album_note_routes())
         .routes(routes!(follows::list_follows, follows::create_follow))
         .routes(routes!(follows::delete_follow))
         .merge(my_plays_routes())
@@ -311,6 +314,25 @@ fn private_routes() -> OpenApiRouter<AppState> {
             private_follows::create_private_follow
         ))
         .routes(routes!(private_follows::restore_private_follow))
+}
+
+/// Albums members miss that `MusicBrainz` does not have yet.
+fn album_note_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(
+            album_notes::list_my_album_notes,
+            album_notes::note_album
+        ))
+        .routes(routes!(album_notes::similar_albums))
+        .routes(routes!(album_notes::note_artists))
+        .routes(routes!(album_notes::withdraw_album_note))
+        .routes(routes!(album_notes_admin::list_album_notes))
+        .routes(routes!(album_notes_admin::correct_album_note))
+        .routes(routes!(album_notes_admin::join_album_notes))
+        .routes(routes!(album_notes_admin::close_album_note))
+        .routes(routes!(album_notes_admin::match_album_note))
+        .routes(routes!(album_notes_admin::refuse_suggested_album))
+        .routes(routes!(album_notes_admin::reopen_album_note))
 }
 
 /// Connected services and what reads all of a music server (`services`).

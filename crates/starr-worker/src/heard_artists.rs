@@ -151,20 +151,9 @@ async fn open(
         Err(CatalogOpenError::Db(err)) => return Err(err.into()),
         Err(err) => return Ok(Err(open_error_code(&err))),
     };
-    let public = ctx
-        .db
-        .get_service(service.instance_id)
-        .await?
-        .and_then(|service| Url::parse(&service.base_url).ok())
-        .is_none_or(|base| is_public_host(&base));
-    let now = Instant::now();
     Ok(Ok(Search {
         catalog: service.catalog,
-        turns: Turns {
-            pace: if public { PACE } else { Duration::ZERO },
-            next: now,
-            until: now + RUN_FOR,
-        },
+        turns: Turns::of(&ctx.db, service.instance_id).await?,
         refused_in_a_row: 0,
     }))
 }
@@ -264,7 +253,7 @@ async fn match_for(
     Ok(Ended::Done)
 }
 
-fn is_down(err: &AdapterError) -> bool {
+pub(crate) fn is_down(err: &AdapterError) -> bool {
     match err {
         AdapterError::Transient(_)
         | AdapterError::Throttled { .. }
@@ -274,16 +263,33 @@ fn is_down(err: &AdapterError) -> bool {
     }
 }
 
-/// When names may go out.
-struct Turns {
+/// When a job may ask `MusicBrainz`, for [`RUN_FOR`]: at half the pace of
+/// the public server, so that members' pages get theirs.
+pub(crate) struct Turns {
     pace: Duration,
     next: Instant,
     until: Instant,
 }
 
 impl Turns {
-    /// Wait until the next name may go out; false if the run ends before.
-    async fn take(&mut self, cancel: &CancellationToken) -> Result<bool, JobError> {
+    /// The turns of a run that begins now and asks `MusicBrainz` service
+    /// `instance_id`.
+    pub(crate) async fn of(db: &Database, instance_id: i64) -> Result<Self, DbError> {
+        let public = db
+            .get_service(instance_id)
+            .await?
+            .and_then(|service| Url::parse(&service.base_url).ok())
+            .is_none_or(|base| is_public_host(&base));
+        let now = Instant::now();
+        Ok(Self {
+            pace: if public { PACE } else { Duration::ZERO },
+            next: now,
+            until: now + RUN_FOR,
+        })
+    }
+
+    /// Wait for the next turn; false if the run ends before.
+    pub(crate) async fn take(&mut self, cancel: &CancellationToken) -> Result<bool, JobError> {
         let Some(turn) = self.next(Instant::now()) else {
             return Ok(false);
         };

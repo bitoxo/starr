@@ -11,7 +11,7 @@
 //! they need; the barcode search gives up fast and the mapping stays
 //! unknown (nothing is stored) when a step could not be asked.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -24,10 +24,12 @@ use starr_db::deezer::{DeezerKind, DeezerMapping, MappingMethod};
 use starr_db::{Database, DbError};
 use uuid::Uuid;
 
+use crate::heard_artists::is_down;
+
 /// Longest the barcode search may take: `MusicBrainz` search is the first
 /// thing to fail under load (503 after some seconds), so the member does
 /// not wait for it.
-pub(crate) const BARCODE_WAIT: Duration = Duration::from_secs(4);
+pub const BARCODE_WAIT: Duration = Duration::from_secs(4);
 
 /// How long a "not found" holds for an album Deezer dates within the last
 /// [`NEW_ALBUM_DAYS`] days, and for everything else.
@@ -44,7 +46,7 @@ const RELEASE_LOOKUPS: usize = 3;
 
 /// Whether `MusicBrainz` knows a Deezer title.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Match {
+pub enum Match {
     /// The release group or artist it is.
     Found(Uuid),
     /// Not (yet): tried again later.
@@ -56,7 +58,8 @@ pub(crate) enum Match {
 /// When to try a "not found" again: a day for an album Deezer dates within
 /// the last 60 days (or in the future), 14 days for older albums, undated
 /// ones and artists.
-pub(crate) fn retry_after(
+#[must_use]
+pub fn retry_after(
     now: DateTime<Utc>,
     kind: DeezerKind,
     released: Option<NaiveDate>,
@@ -67,7 +70,8 @@ pub(crate) fn retry_after(
 }
 
 /// The Deezer page `MusicBrainz` links: `https://www.deezer.com/<kind>/<id>`.
-pub(crate) fn deezer_url(kind: DeezerKind, id: u64) -> String {
+#[must_use]
+pub fn deezer_url(kind: DeezerKind, id: u64) -> String {
     let path = match kind {
         DeezerKind::Album => "album",
         DeezerKind::Artist => "artist",
@@ -169,24 +173,44 @@ async fn sole_artist(mb: &MusicBrainz, group: Uuid) -> Result<Option<Uuid>, Adap
 
 /// Release lookups one background mapping of the charts makes at most, so
 /// it costs `MusicBrainz` a few requests, not one per album.
-pub(crate) const CHART_RELEASE_LOOKUPS: usize = 5;
+pub const CHART_RELEASE_LOOKUPS: usize = 5;
 
 /// How often the charts' albums are mapped in the background at most:
 /// every Discover view reads the charts, but only the first view in this
 /// time asks `MusicBrainz` (the web process's budget is for pages).
-pub(crate) const CHART_MAPPING_EVERY: TimeDelta = TimeDelta::minutes(10);
+pub const CHART_MAPPING_EVERY: TimeDelta = TimeDelta::minutes(10);
 
 /// Longest a member waits for a mapping when opening a Deezer title:
 /// a URL lookup and a release lookup at 7–9 s each under load, plus the
 /// barcode search. Past it the mapping is unknown for now.
-pub(crate) const RESOLVE_WAIT: Duration = Duration::from_secs(20);
+pub const RESOLVE_WAIT: Duration = Duration::from_secs(20);
+
+/// The release groups `MusicBrainz` links a Deezer album to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkedGroups {
+    pub groups: BTreeSet<Uuid>,
+    /// Not every linked release was read: there may be others.
+    pub partial: bool,
+}
+
+impl LinkedGroups {
+    /// The one group a stored mapping names.
+    #[must_use]
+    pub fn one(group: Uuid) -> Self {
+        Self {
+            groups: BTreeSet::from([group]),
+            partial: false,
+        }
+    }
+}
 
 /// Maps Deezer titles over the music category's `MusicBrainz`, storing
 /// what it finds at `now`.
-pub(crate) struct Resolver<'a> {
-    pub(crate) db: &'a Database,
-    pub(crate) mb: &'a MusicBrainz,
-    pub(crate) now: DateTime<Utc>,
+#[derive(Debug)]
+pub struct Resolver<'a> {
+    pub db: &'a Database,
+    pub mb: &'a MusicBrainz,
+    pub now: DateTime<Utc>,
 }
 
 impl Resolver<'_> {
@@ -201,7 +225,8 @@ impl Resolver<'_> {
             .map(|m| m.mbid.map_or(Match::NotFound, Match::Found)))
     }
 
-    async fn found(
+    /// Store that `id` is `mbid`, found by `method`.
+    pub async fn found(
         &self,
         kind: DeezerKind,
         id: u64,
@@ -214,6 +239,8 @@ impl Resolver<'_> {
         Ok(Match::Found(mbid))
     }
 
+    /// Store that `MusicBrainz` does not have `id`, as far as `method`
+    /// can tell.
     async fn not_found(
         &self,
         kind: DeezerKind,
@@ -229,19 +256,14 @@ impl Resolver<'_> {
     }
 
     /// [`Self::album_now`] within [`RESOLVE_WAIT`].
-    pub(crate) async fn album(&self, id: u64, album: &DeezerAlbum) -> Result<Match, DbError> {
+    pub async fn album(&self, id: u64, album: &DeezerAlbum) -> Result<Match, DbError> {
         tokio::time::timeout(RESOLVE_WAIT, self.album_now(id, album))
             .await
             .unwrap_or(Ok(Match::Unknown))
     }
 
     /// [`Self::artist_now`] within [`RESOLVE_WAIT`].
-    pub(crate) async fn artist(
-        &self,
-        deezer: &Deezer,
-        id: u64,
-        albums: &[u64],
-    ) -> Result<Match, DbError> {
+    pub async fn artist(&self, deezer: &Deezer, id: u64, albums: &[u64]) -> Result<Match, DbError> {
         tokio::time::timeout(RESOLVE_WAIT, self.artist_now(deezer, id, albums))
             .await
             .unwrap_or(Ok(Match::Unknown))
@@ -359,11 +381,7 @@ impl Resolver<'_> {
     /// stored.
     /// Nothing is stored for the others (their barcode was not asked), and
     /// nothing is asked while `MusicBrainz` pauses Starr.
-    pub(crate) async fn albums_by_url(
-        &self,
-        ids: &[u64],
-        release_lookups: usize,
-    ) -> Result<(), DbError> {
+    pub async fn albums_by_url(&self, ids: &[u64], release_lookups: usize) -> Result<(), DbError> {
         if self.mb.paused() {
             return Ok(());
         }
@@ -419,15 +437,57 @@ impl Resolver<'_> {
         Ok(())
     }
 
+    /// The release groups `MusicBrainz` links the Deezer pages of albums
+    /// `ids` to (at most [`URL_BATCH`]), each by one URL lookup for all and
+    /// a few release lookups. Asked anew whatever is stored, and nothing is
+    /// stored: whoever misses an album looks more often than a page opened
+    /// by chance. Albums without a link are left out.
+    pub async fn groups_by_url(
+        &self,
+        ids: &[u64],
+    ) -> Result<HashMap<u64, LinkedGroups>, AdapterError> {
+        let mut found = HashMap::new();
+        if ids.is_empty() {
+            return Ok(found);
+        }
+        let urls: Vec<String> = ids
+            .iter()
+            .map(|id| deezer_url(DeezerKind::Album, *id))
+            .collect();
+        let links = self.mb.url_links(&urls).await?;
+        for (id, url) in ids.iter().zip(&urls) {
+            let Some(links) = links_of(&links, url) else {
+                continue;
+            };
+            let mut groups = links.release_groups.clone();
+            let mut partial = false;
+            if groups.is_empty() {
+                partial = links.releases.len() > RELEASE_LOOKUPS;
+                for release in links.releases.iter().take(RELEASE_LOOKUPS) {
+                    match self.mb.release_group_of(*release).await {
+                        Ok(group) => {
+                            groups.insert(group);
+                        }
+                        Err(err) if is_down(&err) => return Err(err),
+                        // One unreadable release does not cost the others.
+                        Err(err) => {
+                            tracing::debug!(code = err.code(), "a linked release cannot be read");
+                            partial = true;
+                        }
+                    }
+                }
+            }
+            if !groups.is_empty() {
+                found.insert(*id, LinkedGroups { groups, partial });
+            }
+        }
+        Ok(found)
+    }
+
     /// [`Self::albums_by_url`] (URL relations only) in the background:
     /// the page that asks does not wait for `MusicBrainz` (which may be
     /// slow just then); the albums found show mapped from the next read on.
-    pub(crate) fn albums_by_url_later(
-        db: Database,
-        mb: MusicBrainz,
-        now: DateTime<Utc>,
-        ids: Vec<u64>,
-    ) {
+    pub fn albums_by_url_later(db: Database, mb: MusicBrainz, now: DateTime<Utc>, ids: Vec<u64>) {
         tokio::spawn(albums_by_url_owned(db, mb, now, ids, 0));
     }
 
@@ -436,7 +496,7 @@ impl Resolver<'_> {
     /// release lookups, unless the last run started through `last` (its
     /// start) is less than [`CHART_MAPPING_EVERY`] ago: then nothing is
     /// asked.
-    pub(crate) fn chart_albums_later(
+    pub fn chart_albums_later(
         last: &Mutex<Option<DateTime<Utc>>>,
         db: Database,
         mb: MusicBrainz,
@@ -581,10 +641,7 @@ async fn albums_by_url_owned(
 /// MBID (one read for all), so it behaves like a `MusicBrainz` title;
 /// a title that appears twice that way (two Deezer editions of one
 /// release group) is kept once, where it first appears.
-pub(crate) async fn swap_in_mbids(
-    db: &Database,
-    entries: &mut Vec<CatalogEntry>,
-) -> Result<(), DbError> {
+pub async fn swap_in_mbids(db: &Database, entries: &mut Vec<CatalogEntry>) -> Result<(), DbError> {
     let ids = |kind: MediaKind| -> Vec<u64> {
         entries
             .iter()

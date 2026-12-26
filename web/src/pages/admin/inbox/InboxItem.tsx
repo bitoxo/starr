@@ -38,6 +38,7 @@ import { serviceErrorKey } from '@/lib/services'
 import { cn } from '@/lib/utils'
 import { heldLabel } from '@/lib/writes'
 
+import { AlbumSuggestions } from '../AlbumSuggestions'
 import { ConfirmPlanDialog } from '../AccountWrites'
 import { requestLabel, useApprovalFeedback } from '../approvals'
 import { ResumeWritesDialog, WritesControl } from '../WritesControl'
@@ -275,6 +276,12 @@ export function ItemBody({ item }: { item: AttentionItem }) {
         </div>
       )
     }
+    case 'album_suggested':
+      return (
+        <p className="text-sm text-text-2">
+          {t('inbox.missing.text', { count: item.albumNote?.members.length ?? 1 })}
+        </p>
+      )
     case 'albums_not_found':
       return <p className="text-sm text-text-2">{t('inbox.notFound.text')}</p>
     case 'held':
@@ -513,6 +520,17 @@ export function ItemActions({
       )
     case 'album_unlisted':
       return openLink ? <Actions>{openLink}</Actions> : null
+    case 'album_suggested':
+      return item.albumNote ? (
+        <>
+          <AlbumSuggestions
+            note={item.albumNote}
+            primary={primary}
+            onSettled={() => onResolved(item.id)}
+          />
+          <Actions>{openLink}</Actions>
+        </>
+      ) : null
     case 'albums_not_found':
       return (
         <Actions>

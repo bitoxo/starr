@@ -197,6 +197,12 @@ async fn deezer_rows(m: &Music, deezer: i64) -> i64 {
             "SELECT count(*) FROM catalog_key WHERE value LIKE 'deezer:%'",
             false,
         ),
+        // A note made from a Deezer page has nothing but the ID.
+        (
+            "SELECT count(*) FROM album_entry WHERE deezer_id IS NOT NULL AND coalesce(title,
+                 release_type, released, track_count, barcode) IS NOT NULL",
+            false,
+        ),
     ] {
         let query = sqlx::query_as::<_, (i64,)>(sql);
         let query = if bind { query.bind(deezer) } else { query };

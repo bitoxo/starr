@@ -88,7 +88,9 @@ const FOLLOWS: Follow[] = [
 /** Answer each GET by path, as the API would. */
 function serve(requests: MyRequest[], follows: Follow[] = FOLLOWS) {
   api.GET.mockImplementation((path: string) =>
-    Promise.resolve(ok(path === '/api/v1/follows' ? follows : requests)),
+    Promise.resolve(
+      ok(path === '/api/v1/follows' ? follows : path === '/api/v1/album-notes' ? [] : requests),
+    ),
   )
 }
 
@@ -590,7 +592,11 @@ describe('Requests page', () => {
     api.GET.mockImplementation((path: string) =>
       Promise.resolve(
         ok(
-          path === '/api/v1/follows' ? [] : path === '/api/v1/titles/{kind}/{id}' ? details : MINE,
+          path === '/api/v1/follows' || path === '/api/v1/album-notes'
+            ? []
+            : path === '/api/v1/titles/{kind}/{id}'
+              ? details
+              : MINE,
         ),
       ),
     )
@@ -740,7 +746,7 @@ describe('Requests page', () => {
         ? new Promise((resolve) => {
             release = resolve
           })
-        : Promise.resolve(ok(FOLLOWS)),
+        : Promise.resolve(ok(path === '/api/v1/album-notes' ? [] : FOLLOWS)),
     )
     renderWithProviders(<RequestsPage />)
     await screen.findByRole('list', { name: /Loading/ })
@@ -839,7 +845,9 @@ describe('Requests page', () => {
               ? { kind: 'member', displayName: 'Ada', privateCategory: { unlocked } }
               : path === '/api/v1/follows'
                 ? FOLLOWS
-                : MINE,
+                : path === '/api/v1/album-notes'
+                  ? []
+                  : MINE,
           ),
         ),
       )

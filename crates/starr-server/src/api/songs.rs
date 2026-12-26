@@ -95,7 +95,7 @@ pub async fn search_songs(
     let deezer = mapped_albums(&state, &songs).await?;
     for song in &mut songs {
         // Deezer albums MusicBrainz is known to have behave as MusicBrainz's.
-        super::deezer_mapping::swap_in_mbids(&state.db, &mut song.releases).await?;
+        starr_worker::deezer_mapping::swap_in_mbids(&state.db, &mut song.releases).await?;
     }
     let release_groups: Vec<Uuid> = songs
         .iter()
