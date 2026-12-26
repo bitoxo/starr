@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { coverImage, itunesImage, tmdbImage } from '@/api/categories'
 import { privateImage } from '@/api/private'
 import type { CategoryName } from '@/api/requests'
+import { FramedImage } from '@/components/FadeImage'
 import { cn } from '@/lib/utils'
 
 /**
@@ -71,12 +72,12 @@ export function PosterThumb({
         ? coverImage(file, '250')
         : tmdbImage(file, 'w92')
   return (
-    <img
+    <FramedImage
       src={src}
       alt=""
       loading="lazy"
       onError={() => setFailed(file)}
-      className={cn(shape, 'shrink-0 rounded-[6px] bg-night-2 object-cover', className)}
+      className={cn(shape, 'shrink-0 rounded-[6px]', className)}
     />
   )
 }

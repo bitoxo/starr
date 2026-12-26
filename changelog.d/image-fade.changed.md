@@ -1,0 +1,1 @@
+- **Covers**: images fade in instead of popping in, and changing a lane's list keeps the old covers, dimmed, until the new ones arrive. (#80)

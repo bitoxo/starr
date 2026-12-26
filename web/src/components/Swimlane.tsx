@@ -5,6 +5,7 @@ import {
   type MouseEvent,
   type PointerEvent,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -13,7 +14,7 @@ import { Link } from 'react-router'
 import { z } from 'zod'
 
 import type { DiscoverCategory, DiscoverList, TitleCard } from '@/api/discover'
-import { useDiscoverList } from '@/api/discover'
+import { uniqueCards, useDiscoverList } from '@/api/discover'
 import { isSquare } from '@/api/categories'
 import { CategoryDot } from '@/components/CategoryDot'
 import { DatedCard } from '@/components/DatedCard'
@@ -22,7 +23,7 @@ import { Poster } from '@/components/Poster'
 import { PreviewCard } from '@/components/PreviewCard'
 import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
-import { datedWidth, type LaneSource, listSource } from '@/lib/laneSource'
+import { datedWidth, fixedSource, type LaneSource, listSource } from '@/lib/laneSource'
 import { useListName } from '@/lib/listName'
 import { isKeyboardFocus } from '@/lib/media'
 import { usePreview } from '@/lib/preview'
@@ -75,6 +76,7 @@ export function CoverLane({
   look = 'cover',
   ranks,
   announce = false,
+  held = false,
 }: {
   /** The lane's name, for its list and its buttons. */
   label: string
@@ -88,6 +90,8 @@ export function CoverLane({
   ranks?: number[]
   /** `dated`: a title after today says when it is out ("Out Mar 12"). */
   announce?: boolean
+  /** The covers only stand in for the next list: dimmed and inert, no preview card. */
+  held?: boolean
 }) {
   const { t } = useTranslation(['member', 'common'])
   const scroller = useRef<HTMLUListElement>(null)
@@ -104,7 +108,11 @@ export function CoverLane({
   // Keyboard focus arrived: bring the strip into view with the cover, so its actions are seen.
   // A tap selected a cover: the same, so the strip it filled is not hidden below the tab bar.
   // An open preview card follows the cover through that scroll instead of closing.
-  const { keyed } = preview
+  const { keyed, close: closePreview } = preview
+  // Its card lives outside the inert lane.
+  useLayoutEffect(() => {
+    if (held) closePreview(true)
+  }, [held, closePreview])
   useEffect(() => {
     if (keyboard || tapped !== null) {
       keyed()
@@ -213,7 +221,14 @@ export function CoverLane({
     },
   })
   return (
-    <div className="flex flex-col gap-1" onFocus={onFocus} onBlur={onBlur}>
+    <div
+      inert={held}
+      data-held={held || undefined}
+      // Dimmed only when the answer takes a moment; a quick one just switches.
+      className="flex flex-col gap-1 transition-opacity duration-(--dur-2) ease-out data-held:opacity-45 data-held:delay-(--dur-1) motion-reduce:duration-0"
+      onFocus={onFocus}
+      onBlur={onBlur}
+    >
       <div className="group/lane relative" onPointerEnter={update}>
         <button
           type="button"
@@ -355,12 +370,24 @@ export function CoverLane({
   )
 }
 
-/** One catalog list of a category as a lane. */
+/** How long the covers of the last list stand in for the next one before placeholders do. */
+const HOLD = 1000
+
+/**
+ * The chosen catalog list of a category as a lane, the panel of its tabs. While another list loads
+ * its predecessor's covers stay, dimmed and inert, then both switch at once: no grey flash. After
+ * `HOLD`, or on an error, they go: covers under the wrong tab must not look like the answer.
+ */
 function Lane({
+  id,
+  labelledBy,
   category,
   list,
+  label,
   ...rest
 }: {
+  id: string
+  labelledBy: string
   category: string
   list: DiscoverList
   label: string
@@ -369,7 +396,46 @@ function Lane({
   onOpen: (card: TitleCard) => void
 }) {
   const query = useDiscoverList(category, list)
-  return <CoverLane source={listSource(query)} {...rest} />
+  const source = listSource(query)
+  // The last list that was on show with covers, until it stood in for too long.
+  const [last, setLast] = useState<{
+    list: DiscoverList
+    label: string
+    cards: TitleCard[]
+    data: unknown
+  } | null>(null)
+  if (query.data && (last?.data !== query.data || last.list !== list)) {
+    setLast({ list, label, cards: uniqueCards(query.data.pages), data: query.data })
+  }
+  if (source.isError && last) setLast(null)
+  const held = source.isPending && last && last.list !== list && last.cards.length > 0 ? last : null
+  const waiting = held !== null
+  useEffect(() => {
+    if (!waiting) return
+    const timer = window.setTimeout(() => setLast(null), HOLD)
+    return () => window.clearTimeout(timer)
+  }, [waiting])
+  return (
+    <div id={id} role="tabpanel" aria-labelledby={labelledBy} aria-busy={source.isPending}>
+      {/* The key keeps the old lane's scroll position while it stands in; the next starts anew. */}
+      <CoverLane
+        key={held?.list ?? list}
+        label={held?.label ?? label}
+        source={
+          held
+            ? fixedSource(held.cards, {
+                isPending: false,
+                isError: false,
+                isFetching: true,
+                refetch: () => {},
+              })
+            : source
+        }
+        held={waiting}
+        {...rest}
+      />
+    </div>
+  )
 }
 
 /**
@@ -455,7 +521,11 @@ function ListTabs({
             aria-selected={l === chosen}
             aria-controls={panel}
             tabIndex={l === chosen ? 0 : -1}
-            onClick={() => onChoose(l)}
+            onClick={(event) => {
+              // Safari does not focus a clicked button; the covers behind it are about to go.
+              event.currentTarget.focus({ preventScroll: true })
+              onChoose(l)
+            }}
             className={cn(
               'h-8 shrink-0 cursor-pointer rounded-full px-3.5 text-sm font-medium whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text max-lg:h-11 max-lg:px-4',
               l === chosen
@@ -575,20 +645,19 @@ export function Swimlane({
           {t(category.category === 'podcasts' ? 'discover.browseOnly' : 'discover.requestsClosed')}
         </p>
       )}
-      <div id={panelId} role="tabpanel" aria-labelledby={headingId}>
-        <Lane
-          key={list}
-          category={category.category}
-          label={t('discover.laneLabel', {
-            category: name,
-            list: listName(list),
-          })}
-          list={list}
-          square={isSquare(category.kind)}
-          requestable={category.requestable}
-          onOpen={onOpen}
-        />
-      </div>
+      <Lane
+        id={panelId}
+        labelledBy={headingId}
+        category={category.category}
+        label={t('discover.laneLabel', {
+          category: name,
+          list: listName(list),
+        })}
+        list={list}
+        square={isSquare(category.kind)}
+        requestable={category.requestable}
+        onOpen={onOpen}
+      />
     </section>
   )
 }

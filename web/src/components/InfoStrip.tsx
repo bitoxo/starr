@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { categoryOfKind, isSquare, squareImage, tmdbImage } from '@/api/categories'
 import { type TitleCard, useOpenIn } from '@/api/discover'
 import { CoverFallback } from '@/components/CoverFallback'
+import { FramedImage } from '@/components/FadeImage'
 import { OpenInAnchor, OpenInMore, useOpenTargets } from '@/components/OpenIn'
 import { QuickRequest } from '@/components/QuickRequest'
 import { TitleFacts } from '@/components/TitleFacts'
@@ -48,11 +49,11 @@ export function InfoStrip({
     >
       <div className="max-sm:hidden">
         {image ? (
-          <img
+          <FramedImage
             src={image}
             alt=""
             decoding="async"
-            className="aspect-video w-full rounded-control bg-night-2 object-cover"
+            className="aspect-video w-full rounded-control"
           />
         ) : (
           <CoverFallback

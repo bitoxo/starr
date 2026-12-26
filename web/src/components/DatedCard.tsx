@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { categoryOfKind, isSquare, tmdbImage } from '@/api/categories'
 import type { TitleCard } from '@/api/discover'
 import { CoverFallback } from '@/components/CoverFallback'
+import { FramedImage } from '@/components/FadeImage'
 import { Cover, type RovingProps } from '@/components/Poster'
 import { StateChip } from '@/components/StateChip'
 import { todayIso } from '@/lib/categoryPage'
@@ -85,14 +86,14 @@ export function DatedCard({
           {music ? (
             <Cover file={card.poster} title={card.title} sizes="176px" kind={card.kind} />
           ) : card.backdrop ? (
-            <img
+            <FramedImage
               src={tmdbImage(card.backdrop, 'w780')}
               srcSet={`${tmdbImage(card.backdrop, 'w300')} 300w, ${tmdbImage(card.backdrop, 'w780')} 780w`}
               sizes="288px"
               alt=""
               loading="lazy"
               decoding="async"
-              className="aspect-video w-full bg-night-2 object-cover"
+              className="aspect-video w-full"
             />
           ) : (
             <CoverFallback

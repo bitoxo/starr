@@ -1004,7 +1004,7 @@ describe('Discover', () => {
     expect(within(strip).queryByRole('button', { name: 'Request' })).toBeNull()
     const img = lane.querySelector('ul img')
     expect(img?.getAttribute('src')).toBe(`/api/v1/images/caa/500/${album}`)
-    expect(img?.className).toContain('aspect-square')
+    expect(img?.parentElement?.className).toContain('aspect-square')
     // Every image goes through Starr: no foreign host.
     for (const el of Array.from(container.querySelectorAll('img'))) {
       expect(el.getAttribute('src')?.startsWith('/api/v1/images/')).toBe(true)
