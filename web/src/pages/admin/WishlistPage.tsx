@@ -14,9 +14,11 @@ import { PosterThumb } from '@/components/PosterThumb'
 import { AcquisitionStateChip } from '@/components/RequestStatus'
 import { StateCell, ThumbSlot } from '@/components/RowCells'
 import { Segmented } from '@/components/Segmented'
+import { StateChip } from '@/components/StateChip'
 import { Button } from '@/components/ui/button'
 import { inboxLink } from '@/lib/attention'
 import { formatDateTime, formatReleaseDay, formatRelative } from '@/lib/format'
+import { reportState } from '@/lib/states'
 import { useUrlSort, useUrlState } from '@/lib/urlState'
 
 import { MarkArrivedDialog } from './MarkArrivedDialog'
@@ -35,6 +37,25 @@ type Show = (typeof SHOW)[number]
 function shownIn(show: Show, album: WishlistAlbum): boolean {
   if (show === 'marked' || album.marked) return show === 'marked' && album.marked != null
   return show === 'all' || album.released === (show === 'released')
+}
+
+/** What a service the admin runs says about an album: its state, its own words, and when. */
+function Reported({ report }: { report: NonNullable<WishlistAlbum['report']> }) {
+  const { t } = useTranslation('admin')
+  return (
+    <>
+      <StateChip state={reportState(report)} />
+      {(report.status === 'not_found' || report.status === 'failed') && (
+        <span className="text-sm text-text-2">{t(`wishlist.report.${report.status}`)}</span>
+      )}
+      {report.message && (
+        <span className="max-w-full text-sm break-words text-text-2">{report.message}</span>
+      )}
+      <time dateTime={report.at} title={formatDateTime(report.at)} className="text-sm text-text-3">
+        {t('wishlist.report.at', { when: formatRelative(report.at) })}
+      </time>
+    </>
+  )
 }
 
 export default function WishlistPage() {
@@ -153,7 +174,11 @@ export default function WishlistPage() {
       className: 'w-44',
       cell: (a) => (
         <StateCell>
-          <AcquisitionStateChip state={a.state} wishlist />
+          {a.report && a.state === 'submitted' ? (
+            <Reported report={a.report} />
+          ) : (
+            <AcquisitionStateChip state={a.state} wishlist />
+          )}
           {a.marked && (
             <span className="text-sm text-text-2">
               {t('wishlist.markedBy', {

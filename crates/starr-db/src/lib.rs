@@ -155,6 +155,25 @@ macro_rules! recognised {
     };
 }
 
+/// SQL: acquisition `a` at service `s` stands on the wishlist for someone.
+macro_rules! on_the_list {
+    () => {
+        "s.adapter_type = 'wishlist'
+         AND a.state NOT IN ('available', 'cancelled')
+         AND EXISTS (SELECT 1 FROM request_item o
+                     WHERE o.acquisition_id = a.id AND o.decision = 'approved')"
+    };
+}
+
+/// SQL: the columns of an [`acquisition_interface::ReportRow`] from
+/// `acquisition_offer offer`.
+macro_rules! report_columns {
+    () => {
+        "offer.status AS report_status, offer.progress AS report_progress,
+         offer.message AS report_text, offer.reported_at"
+    };
+}
+
 /// The categories this binary knows, as an SQL list (`category IN …`):
 /// rows of a category a newer release added are neither counted nor
 /// changed by an older binary.
@@ -166,6 +185,7 @@ macro_rules! known_categories {
 
 pub mod account_lifecycle;
 pub mod account_writes;
+pub mod acquisition_interface;
 pub mod admins;
 pub mod album_notes;
 pub mod artist_releases;

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { useApiErrorMessage } from '@/api/errors'
 import { type MyPlays, useStartReceiving, useStopReceiving } from '@/api/plays'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { CopyButton } from '@/components/CopyButton'
+import { Secret } from '@/components/Secret'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import {
@@ -122,30 +122,5 @@ export function Receiving({ plays }: { plays: MyPlays }) {
         </DialogContent>
       </Dialog>
     </SourceCard>
-  )
-}
-
-function Secret({
-  name,
-  value,
-  copy,
-  hint,
-}: {
-  name: string
-  value: string
-  copy: string
-  hint: string
-}) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-sm font-medium text-text-2">{name}</dt>
-      <dd className="flex flex-wrap items-center gap-x-1">
-        <span className="type-data min-w-0 flex-1 text-base break-all text-text select-all">
-          {value}
-        </span>
-        <CopyButton value={value} label={copy} />
-      </dd>
-      <dd className="text-sm text-text-2">{hint}</dd>
-    </div>
   )
 }

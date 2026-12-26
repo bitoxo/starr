@@ -430,6 +430,44 @@ describe('an album on the wishlist', () => {
     }
   })
 
+  it('shows what a service of the admin reports: to members like any progress', () => {
+    const reported = (
+      step: Journey['steps'][number]['step'],
+      live: Partial<Journey['steps'][number]>,
+    ): Journey => ({
+      ...steps({}),
+      steps: [
+        { step: 'requested', status: 'done' },
+        { step, status: 'current', ...live },
+        { step: 'arriving', status: 'upcoming' },
+        { step: 'ready', status: 'upcoming' },
+      ],
+    })
+    const mine = card(reported('downloading', { progress: 0.6 }), false)
+    expect(mine).toContain('Downloading, 60% done.')
+    expect(card(reported('searching', { note: 'not_found' }), false)).toContain(
+      'Nothing has been found yet.',
+    )
+    const at = '2026-11-02T12:00:00Z'
+    // Never sent to members; not shown to them even if it were.
+    const stray = reported('downloading', { reported: { status: 'downloading', at } })
+    expect(card(stray, false)).not.toMatch(/service|Reported/)
+    const admin = card(
+      reported('downloading', {
+        progress: 0.6,
+        detail: 'second <i>try</i>',
+        reported: { status: 'downloading', at },
+      }),
+      true,
+    )
+    expect(admin).toContain('Your service is downloading it, 60% done.')
+    expect(admin).toContain('second <i>try</i>')
+    expect(admin).toContain('Reported on ')
+    expect(admin).not.toContain('Starr wishlist')
+    const failed = card(steps({ status: 'warning', reported: { status: 'failed', at } }), true)
+    expect(failed).toContain('Your service reports a problem.')
+  })
+
   it('has its own words before and after, too', () => {
     const at = (
       step: Journey['steps'][number]['step'],
