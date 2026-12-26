@@ -111,6 +111,20 @@ const STORE_VECTOR: &str =
     "INSERT INTO track_vector (track_id, model, model_version, vector, tag_logits,
          tag_probabilities, pooled) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
+/// So many rows are read at once: 600 KB, and other work gets its turn.
+const SOUNDS_AT_ONCE: u32 = 1_000;
+
+/// `+`: by row ID, not through the index on the service, which would have to
+/// sort. The tempo is where `starr_audio::Analysis` has it.
+const SOUNDS: &str = "SELECT t.id, v.vector, v.tag_probabilities,
+         CAST(json_extract(s.analysis, '$.tempo.bpm') AS REAL) AS bpm
+     FROM track t
+     JOIN track_vector v ON v.track_id = t.id AND v.model = ?2 AND v.model_version = ?3
+     LEFT JOIN track_sound s ON s.track_id = t.id
+     WHERE t.id > ?4 AND +t.service_instance_id = ?1
+         AND t.gone_since IS NULL AND t.missing_runs = 0
+     ORDER BY t.id LIMIT ?5";
+
 /// What measures the tracks. Results of another one are out of date, but
 /// stay in use until the track is measured again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,6 +167,26 @@ pub struct Vector {
 impl std::fmt::Debug for Vector {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Vector(..)")
+    }
+}
+
+/// What is stored of a track's sound that tells the occasions it is for.
+#[derive(Clone, PartialEq, sqlx::FromRow)]
+pub struct HeardTrack {
+    #[sqlx(rename = "id")]
+    pub track: i64,
+    /// The bytes of [`Vector::vector`].
+    pub vector: Vec<u8>,
+    /// The bytes of [`Vector::tag_probabilities`].
+    pub tag_probabilities: Vec<u8>,
+    /// Beats per minute, if it has a beat.
+    pub bpm: Option<f32>,
+}
+
+/// Says nothing about what a household owns.
+impl std::fmt::Debug for HeardTrack {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HeardTrack(..)")
     }
 }
 
@@ -328,6 +362,35 @@ impl Database {
         .bind(analyser.model_version)
         .fetch_all(&self.pool)
         .await?)
+    }
+
+    /// How the `analyser`'s model hears the present tracks of a service, each
+    /// put through `reduce` as it is read: together the stored sounds of a
+    /// large library are 60 MB. As [`Database::sound_vectors`], one whose file
+    /// changed since counts until it is measured again.
+    pub async fn reduce_sounds<T>(
+        &self,
+        service_id: i64,
+        analyser: Analyser,
+        mut reduce: impl FnMut(HeardTrack) -> Option<T>,
+    ) -> Result<Vec<T>, DbError> {
+        let mut reduced = Vec::new();
+        let mut after = 0;
+        loop {
+            let heard: Vec<HeardTrack> = sqlx::query_as(SOUNDS)
+                .bind(service_id)
+                .bind(analyser.model)
+                .bind(analyser.model_version)
+                .bind(after)
+                .bind(SOUNDS_AT_ONCE)
+                .fetch_all(&self.pool)
+                .await?;
+            let Some(last) = heard.last() else {
+                return Ok(reduced);
+            };
+            after = last.track;
+            reduced.extend(heard.into_iter().filter_map(&mut reduce));
+        }
     }
 
     /// The server's IDs and the lengths of three tracks that were measured,

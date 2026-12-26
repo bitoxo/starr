@@ -11,6 +11,9 @@
 //! chosen tracks sound, [`Mix::order_by_sound`] then puts similar ones next to
 //! each other. The same input and the same seed give the same mix. No `Debug`
 //! output names a song, an artist or a track.
+//!
+//! [`Occasions`] tells from the sounds which songs of a household go with an
+//! occasion; no family asks it yet.
 
 mod around;
 mod artists;
@@ -19,6 +22,7 @@ mod corners;
 mod history;
 mod library;
 mod never_heard;
+mod occasions;
 mod order;
 mod pipeline;
 mod recipe;
@@ -29,6 +33,7 @@ mod title;
 pub use around::{MIN_CENTRE_PLAYS, MIN_CENTRE_SONGS, MIN_TOGETHER, NoLead};
 pub use history::{History, MIN_ARTISTS, MIN_PLAYS, PartOfDay, Play};
 pub use library::Library;
+pub use occasions::{Fit, Measured, Occasion, Occasions, TooLittleMeasured};
 pub use pipeline::{Edition, Editions, Kept, Mix, Outcome, Pick, Withdrawn, build, build_anew};
 pub use recipe::{Family, MAX_TRACKS, MIN_TRACKS, Slot};
 pub use statements::{Artist, ArtistKey, Left, MIN_LEFT, Phase, left_of};

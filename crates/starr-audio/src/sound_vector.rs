@@ -108,12 +108,23 @@ impl std::fmt::Debug for SoundVector {
 /// bytes of a complete and finite one.
 #[must_use]
 pub fn read_vector(stored: &[u8]) -> Option<Vec<f32>> {
+    read(stored, SIZES[0])
+}
+
+/// The same for [`SoundVector::probabilities`], each from 0 to 1.
+pub(crate) fn read_probabilities(stored: &[u8]) -> Option<Vec<f32>> {
+    let values = read(stored, SIZES[2])?;
+    let possible = values.iter().all(|value| (0.0..=1.0).contains(value));
+    possible.then_some(values)
+}
+
+fn read(stored: &[u8], size: usize) -> Option<Vec<f32>> {
     let (values, rest) = stored.as_chunks::<2>();
     let values: Vec<f32> = values
         .iter()
         .map(|bits| f16::from_le_bytes(*bits).to_f32())
         .collect();
-    let complete = values.len() == SIZES[0] && rest.is_empty();
+    let complete = values.len() == size && rest.is_empty();
     (complete && values.iter().all(|v| v.is_finite())).then_some(values)
 }
 
