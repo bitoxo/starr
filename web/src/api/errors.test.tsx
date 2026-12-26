@@ -44,4 +44,16 @@ describe('useApiErrorMessage', () => {
     renderWithProviders(<Message code="requests.not_found" />, { me: ADMIN })
     expect(screen.getByText('This request no longer exists.')).toBeTruthy()
   })
+
+  // Accepting an invitation and setting a password use this mapping too, without a session.
+  it.each([
+    ['nobody signed in', undefined],
+    ['a member', MEMBER],
+    ['an admin', ADMIN],
+  ])('says that this Starr has another address (%s)', (_, me) => {
+    renderWithProviders(<Message code="auth.origin_mismatch" />, { me })
+    expect(
+      screen.getByText(/set up for another address.*STARR_PUBLIC_URL.*STARR_ADDITIONAL_ORIGINS/),
+    ).toBeTruthy()
+  })
 })

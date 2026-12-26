@@ -1,0 +1,1 @@
+- **Wrong address**: opened under an address it is not set up for, Starr now says so at setup and sign-in and what to change, instead of "Something went wrong". (#219)
