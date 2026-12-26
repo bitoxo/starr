@@ -902,3 +902,29 @@ async fn a_refused_album_does_not_keep_the_job_busy() {
                WHERE next_check_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
     assert_eq!(s.count(due).await, 0);
 }
+
+/// An admin marked the album as arrived by hand: it is there, also for
+/// those who noted it, and nothing is requested.
+#[tokio::test]
+async fn an_album_marked_as_arrived_by_hand_is_there() {
+    let s = setup().await;
+    s.musicbrainz_has(MbAlbum {
+        barcode: Some("0000000000017"),
+        ..MbAlbum::new(1, "Night Harbour")
+    });
+    let body = json!({ "kind": "album", "titleId": album(1) });
+    let res = s.as_member(&s.noah, post("/api/v1/requests", body)).await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    s.m.env.drain().await;
+    let listed = s.admin(get("/api/v1/admin/wishlist")).await;
+    let row = listed.body[0]["id"].as_i64().unwrap();
+    let url = format!("/api/v1/admin/wishlist/{row}/arrived");
+    let res = s.admin(post(&url, json!({}))).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    let body = json!({ "title": "Night Harbour", "barcode": "0000000000017" });
+    let id = s.note(&s.m.mia, body).await;
+    s.check().await;
+    assert_eq!(s.notes(&s.m.mia).await, [(id, "available".to_owned())]);
+    assert_eq!(s.requested(&s.m.mia).await, Vec::<String>::new());
+    assert_eq!(s.count("SELECT count(*) FROM request").await, 1);
+}

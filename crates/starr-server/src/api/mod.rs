@@ -54,6 +54,7 @@ mod services;
 mod setup;
 mod similar_artists;
 mod songs;
+mod source_move;
 mod system;
 mod title_facts;
 mod totp;
@@ -154,6 +155,10 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(categories::preview_source_switch))
         .routes(routes!(categories::set_source))
         .routes(routes!(categories::choose_wishlist))
+        .routes(routes!(
+            source_move::get_source_move,
+            source_move::move_open
+        ))
         .routes(routes!(categories::set_relevance))
         .routes(routes!(categories::set_follow_cap))
         .routes(routes!(categories::set_category_quota))
@@ -178,6 +183,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(requests::list_acquisitions))
         .routes(routes!(requests::list_unlisted_albums))
         .routes(routes!(wishlist::list_wishlist))
+        .routes(routes!(wishlist::mark_arrived, wishlist::unmark_arrived))
         .routes(routes!(requests::retry_acquisition))
         .merge(album_note_routes())
         .routes(routes!(follows::list_follows, follows::create_follow))

@@ -25,9 +25,11 @@ export type Provider = components['schemas']['ProviderDto']
 export type PreviewItem = components['schemas']['PreviewItem']
 export type SourceLists = components['schemas']['SourceListsDto']
 export type SourceSwitchPreview = components['schemas']['SourceSwitchPreview']
+export type SourceMove = components['schemas']['SourceMove']
 export type Quota = components['schemas']['Quota']
 
 const CATEGORIES = ['categories'] as const
+const SOURCE_MOVE = ['source-move'] as const
 
 /**
  * What the category settings read about one service, keyed `[name, serviceId, …]` outside
@@ -117,6 +119,7 @@ function useCategoryMutation<V>(call: (vars: V) => Promise<CategorySettings>) {
       client.setQueryData<CategorySettings[]>(CATEGORIES, (list) =>
         list?.map((c) => (c.category === updated.category ? updated : c)),
       )
+      void client.invalidateQueries({ queryKey: SOURCE_MOVE })
       // Closed categories in the Inbox and the wishlist in the menu follow the settings.
       void client.invalidateQueries({ queryKey: ATTENTION_KEY })
     },
@@ -220,6 +223,38 @@ export function useChooseWishlist() {
       }),
     ),
   )
+}
+
+/** The open albums that could move to the current source of music, and how the last move went. */
+export function useSourceMove() {
+  return useQuery({
+    queryKey: SOURCE_MOVE,
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/categories/{category}/source/move', {
+          params: { path: { category: 'music' } },
+        }),
+      ),
+    // The worker moves them one artist after the other.
+    refetchInterval: (query) => ((query.state.data?.moving ?? 0) > 0 ? 2_000 : 30_000),
+  })
+}
+
+export function useMoveOpenAlbums() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST('/api/v1/categories/{category}/source/move', {
+          params: { path: { category: 'music' } },
+        }),
+      ),
+    onSuccess: (offer) => client.setQueryData<SourceMove>(SOURCE_MOVE, offer),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ['requests'] })
+      void client.invalidateQueries({ queryKey: ATTENTION_KEY })
+    },
+  })
 }
 
 export function fetchSourceSwitchPreview(category: CategoryName, serviceId: number) {

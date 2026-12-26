@@ -25,6 +25,7 @@ function notification(id: number, patch: Partial<Notification>): Notification {
     reason: null,
     member: null,
     redacted: false,
+    wishlist: false,
     ...patch,
   }
 }

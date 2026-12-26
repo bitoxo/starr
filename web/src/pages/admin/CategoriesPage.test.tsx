@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { CategorySettings } from '@/api/categories'
+import type { CategorySettings, SourceMove } from '@/api/categories'
 import { ok, renderWithProviders } from '@/test/render'
 
 import CategoriesPage from './CategoriesPage'
@@ -867,5 +867,114 @@ describe('how music gets its albums', () => {
       }),
     )
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  const serveMove = (settings: CategorySettings, offer: Partial<SourceMove>) => {
+    const full = {
+      to: 'wishlist',
+      service: 'Lidarr',
+      albums: 0,
+      staying: 0,
+      moving: 0,
+      ready: true,
+      notMoved: [],
+      ...offer,
+    }
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(
+        ok(
+          path === '/api/v1/categories'
+            ? [settings]
+            : path === '/api/v1/categories/{category}/source/move'
+              ? full
+              : [],
+        ),
+      ),
+    )
+    return full
+  }
+
+  it('moves the open albums to the wishlist once the admin agreed', async () => {
+    const settings = music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE })
+    const offer = serveMove(settings, { albums: 3, staying: 1 })
+    api.POST.mockResolvedValue(ok({ ...offer, albums: 0, moving: 3 }))
+    renderCategories('music')
+    const open = within(await screen.findByRole('region', { name: 'Open albums' }))
+    expect(open.getByText('3 open albums still wait at Lidarr.')).toBeTruthy()
+    expect(open.getByText(/1 more stays with Lidarr/)).toBeTruthy()
+    fireEvent.click(open.getByRole('button', { name: 'Move 3 albums' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(dialog.getByText('Move 3 open albums to the wishlist?')).toBeTruthy()
+    expect(api.POST).not.toHaveBeenCalled()
+    fireEvent.click(dialog.getByRole('button', { name: 'Move 3 albums' }))
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/categories/{category}/source/move', {
+        params: { path: { category: 'music' } },
+      }),
+    )
+  })
+
+  it('names the albums that stayed and why', async () => {
+    serveMove(music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE }), {
+      albums: 2,
+      notMoved: [
+        { artist: 'A', title: 'One', code: 'writes_paused', at: '2026-12-26T12:00:00Z' },
+        {
+          artist: 'B',
+          title: 'Two',
+          code: 'transient',
+          detail: 'connection refused',
+          at: '2026-12-26T12:00:00Z',
+        },
+      ],
+    })
+    renderCategories('music')
+    const open = within(await screen.findByRole('region', { name: 'Open albums' }))
+    expect(open.getByText(/paused/).parentElement?.textContent).toMatch(/A – One/)
+    expect(open.getByText('connection refused').parentElement?.textContent).toMatch(/B – Two/)
+  })
+
+  it('says what is missing before albums can move to Lidarr', async () => {
+    serveMove(music({ consumers: [NAVIDROME], source: LIDARR_SOURCE }), {
+      to: 'service',
+      albums: 1,
+      ready: false,
+    })
+    renderCategories('music')
+    const open = within(await screen.findByRole('region', { name: 'Open albums' }))
+    expect(open.getByRole('button', { name: 'Move 1 album' })).toHaveProperty('disabled', true)
+    expect(open.getByText(/First choose the quality profile/)).toBeTruthy()
+  })
+
+  it('shows nothing while there is nothing to move', async () => {
+    serveMove(music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE }), { staying: 2 })
+    renderCategories('music')
+    await screen.findByRole('region', { name: 'Wishlist' })
+    await waitFor(() =>
+      expect(api.GET).toHaveBeenCalledWith(
+        '/api/v1/categories/{category}/source/move',
+        expect.anything(),
+      ),
+    )
+    expect(screen.queryByRole('region', { name: 'Open albums' })).toBeNull()
+  })
+
+  it('warns before the last music server goes while albums are on the wishlist', async () => {
+    const settings = music({ consumers: [NAVIDROME], source: null })
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(
+        ok(
+          path === '/api/v1/categories'
+            ? [settings]
+            : path === '/api/v1/admin/wishlist'
+              ? [{ id: 1, requests: [] }]
+              : [],
+        ),
+      ),
+    )
+    renderCategories('music')
+    fireEvent.click(await screen.findByRole('button', { name: /Remove Navidrome/ }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(await dialog.findByText(/Albums are still on the wishlist/)).toBeTruthy()
   })
 })

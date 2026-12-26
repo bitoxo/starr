@@ -846,14 +846,17 @@ function RequestDetailPanel({
                 className="absolute top-1.5 -left-[1.3rem] size-2 rounded-full bg-text-3"
               />
               <span className="text-text">
-                {event.fromState
-                  ? t('requests.detail.transition', {
-                      from: stateLabel(past(event.fromState)),
-                      to: stateLabel(past(event.toState)),
-                    })
-                  : t('requests.detail.created', {
-                      state: stateLabel(past(event.toState)),
-                    })}
+                {event.fromState && event.fromState === event.toState
+                  ? // Nothing changed for the member; the detail says what happened.
+                    stateLabel(past(event.toState))
+                  : event.fromState
+                    ? t('requests.detail.transition', {
+                        from: stateLabel(past(event.fromState)),
+                        to: stateLabel(past(event.toState)),
+                      })
+                    : t('requests.detail.created', {
+                        state: stateLabel(past(event.toState)),
+                      })}
               </span>
               <span className="type-data text-xs text-text-3">
                 {formatDateTime(event.at)} · {t(`requests.trigger.${event.trigger}`)}

@@ -469,6 +469,9 @@ impl Database {
         .map_err(role_conflict)?;
         if new.kind == RoleKind::Source {
             restore_source_settings(&mut tx, id.0, new.category, new.service_instance_id).await?;
+            if new.category == Category::Music {
+                crate::requests::moves::forget_moves(&mut tx, now).await?;
+            }
         }
         tx.commit().await?;
         if new.kind == RoleKind::Source {
@@ -515,6 +518,9 @@ impl Database {
         .await
         .map_err(role_conflict)?;
         restore_source_settings(&mut tx, id.0, new.category, new.service_instance_id).await?;
+        if new.category == Category::Music {
+            crate::requests::moves::forget_moves(&mut tx, now).await?;
+        }
         crate::wishlist::drop_unused(&mut tx).await?;
         tx.commit().await?;
         self.clear_unlisted_source_settings(new.service_instance_id, now)
@@ -548,6 +554,9 @@ impl Database {
             .rows_affected();
         promote_oldest_catalog(&mut tx, role.category).await?;
         hand_on_music_priority(&mut tx, priority, Utc::now()).await?;
+        if role.kind == RoleKind::Source && role.category == Category::Music {
+            crate::requests::moves::forget_moves(&mut tx, Utc::now()).await?;
+        }
         crate::wishlist::drop_unused(&mut tx).await?;
         tx.commit().await?;
         Ok((deleted == 1).then_some(role))

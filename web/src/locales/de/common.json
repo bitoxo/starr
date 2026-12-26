@@ -403,6 +403,11 @@
       "track_not_found": "Diesen Track gibt es in keinem deiner Mixe mehr.",
       "artist_unclear": "Starr kann nicht erkennen, welchen Künstler du meinst. Lade die Seite neu und versuch es noch einmal.",
       "statement_not_found": "Das hast du schon zurückgenommen."
+    },
+    "wishlist": {
+      "not_listed": "Dieses Album steht nicht mehr auf der Wunschliste.",
+      "not_marked": "Dieses Album ist nicht mehr als angekommen markiert.",
+      "recognised": "Dein Musikserver hat das Album inzwischen, es gibt also nichts zurückzusetzen."
     }
   },
   "backToAdmin": {
