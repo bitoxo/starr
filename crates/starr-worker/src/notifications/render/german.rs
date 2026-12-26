@@ -22,6 +22,12 @@ pub(super) const EMAIL_WORDS: EmailWords = EmailWords {
     html_footer: "Welche E-Mails du bekommst, kannst du in deinem Starr-Profil ändern.",
 };
 
+pub(super) const ANNOUNCEMENT_WORDS: EmailWords = EmailWords {
+    open: "Starr öffnen",
+    text_footer: "Starr. Ein Admin hat dir diese Mitteilung geschickt. Mitteilungen per E-Mail kannst du in deinem Profil unter „Benachrichtigungen“ ausschalten.",
+    html_footer: "Ein Admin hat dir diese Mitteilung geschickt. Mitteilungen per E-Mail kannst du in deinem Starr-Profil unter „Benachrichtigungen“ ausschalten.",
+};
+
 /// Where a title or name stands in a sentence.
 #[derive(Debug, Clone, Copy)]
 enum Slot {
@@ -228,6 +234,10 @@ fn member_text(
                 "Du hast deinen Verlauf bei {} angefordert. Ist die Datei da, lade sie in Starr hoch. Wenn nicht, warte noch ein wenig: Es kann bis zu 30 Tage dauern.",
                 dat()
             ),
+        ),
+        NotificationKind::Announcement => (
+            "Neues von deinen Admins".to_owned(),
+            format!("Lies es in Starr: {}", start()),
         ),
         NotificationKind::RequestFailed => (
             "Anfrage hängt fest".to_owned(),

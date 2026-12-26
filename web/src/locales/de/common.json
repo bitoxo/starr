@@ -32,6 +32,7 @@
     "myServices": "Meine Dienste",
     "members": "Mitglieder",
     "invitations": "Einladungen",
+    "announcements": "Mitteilungen",
     "services": "Dienste",
     "runs": "Läufe",
     "skipToContent": "Zum Inhalt springen",
@@ -344,6 +345,18 @@
       "channel_taken": "Einen Kanal mit diesem Namen gibt es schon, oder der E-Mail-Server ist schon eingerichtet.",
       "channel_not_found": "Diesen Kanal gibt es nicht mehr."
     },
+    "announcements": {
+      "title": "Gib einen Titel mit höchstens 80 Zeichen ein.",
+      "text": "Gib einen Text mit höchstens 1000 Zeichen ein.",
+      "link": "Gib eine vollständige Webadresse ein, die mit http:// oder https:// beginnt. Höchstens 2000 Zeichen.",
+      "audience": "Wähle mindestens eine Kategorie oder ein Mitglied. Die private Kategorie lässt sich nicht wählen.",
+      "end": "Wähle einen Tag in den nächsten 180 Tagen.",
+      "key": "Lade die Seite neu und versuch es noch einmal.",
+      "already_sent": "Von dieser Seite ging schon eine Mitteilung raus. Schau in die Liste, bevor du noch eine sendest.",
+      "nobody": "Kein aktives Mitglied würde das bekommen. Wähle andere Empfänger.",
+      "no_email_server": "Der E-Mail-Server ist ausgeschaltet oder entfernt. Sende ohne E-Mail oder richte ihn unter Benachrichtigungen ein.",
+      "not_found": "Diese Mitteilung gibt es nicht mehr."
+    },
     "libraries": {
       "unsupported": "Dieser Dienst hat keine Bibliotheken.",
       "not_found": "Diese Bibliothek ist nicht mehr aufgeführt."
@@ -461,6 +474,7 @@
       "follow_capped_music": "Mehr neue Veröffentlichungen als dein Wochenlimit – frag den Rest selbst an",
       "account_activate": "Aktiviere dein Konto mit deinem Passwort",
       "spotify_reminder": "Hat Spotify deine Datei geschickt? Hol sie hier herein",
+      "announcement": "Von deinen Admins",
       "account_privileged": "Das Konto von {{member}} hat dort jetzt Admin-Rechte; Starr lässt die Finger davon",
       "account_locked": "Das Konto von {{member}} wurde nach fehlgeschlagenen Anmeldungen gesperrt",
       "service_failing": "Funktioniert nicht",
@@ -677,6 +691,14 @@
     "title": "Mitgliederansicht",
     "description": "Du siehst Starr so, wie es dein Mitgliederprofil sieht.",
     "back": "Zurück zum Admin-Bereich"
+  },
+  "announcement": {
+    "label": "Mitteilung",
+    "from": "Von deinen Admins",
+    "announced": "Mitteilung: {{title}}",
+    "read": "Lesen",
+    "close": "Mitteilung ausblenden",
+    "done": "Nicht mehr anzeigen"
   },
   "shell": {
     "loading": "Starr lädt\u00a0…"

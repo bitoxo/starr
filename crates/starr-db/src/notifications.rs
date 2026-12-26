@@ -397,6 +397,7 @@ pub(crate) async fn follow_capped(
         quota: None,
         label: None,
         services: vec![],
+        announcement_id: None,
     };
     let key = format!("follow:{}:capped:{week}", follow.id);
     Ok(insert(
@@ -520,6 +521,7 @@ async fn request_notification(
         quota,
         label,
         services: vec![],
+        announcement_id: None,
     };
     let key = format!("request:{id}:{}", kind.as_str());
     insert(
@@ -558,6 +560,7 @@ pub(crate) async fn account_activate(
         quota: None,
         label: None,
         services: vec![],
+        announcement_id: None,
     };
     let key = format!("account:{service_id}:activate:{generation}");
     Ok(insert(
@@ -639,6 +642,7 @@ async fn acquisition_payload(
         quota: None,
         label: None,
         services: vec![],
+        announcement_id: None,
     })
 }
 
@@ -773,7 +777,8 @@ impl Database {
         self.unread_notifications_without(stream, None).await
     }
 
-    /// [`Self::unread_notifications`] not counting those of `without`.
+    /// [`Self::unread_notifications`] not counting those of `without`. Kinds
+    /// a newer release added are not counted: the stream leaves them out.
     pub async fn unread_notifications_without(
         &self,
         stream: Stream,
@@ -781,10 +786,12 @@ impl Database {
     ) -> Result<u64, DbError> {
         let (n,): (i64,) = sqlx::query_as(
             "SELECT count(*) FROM notification WHERE member_id IS ?1 AND read_at IS NULL
-               AND (?2 IS NULL OR json_extract(payload, '$.category') IS NOT ?2)",
+               AND (?2 IS NULL OR json_extract(payload, '$.category') IS NOT ?2)
+               AND kind IN (SELECT value FROM json_each(?3))",
         )
         .bind(stream.member_id())
         .bind(without.map(Category::as_str))
+        .bind(known_kinds_json()?.0)
         .fetch_one(self.pool())
         .await?;
         Ok(u64::try_from(n).unwrap_or(0))
@@ -828,16 +835,20 @@ impl Database {
         Ok(res.rows_affected())
     }
 
-    /// The member kinds the member also gets by email.
+    /// The member kinds the member also gets by email: those they switched
+    /// on, and announcements unless they switched them off.
     pub async fn email_preferences(
         &self,
         member_id: i64,
     ) -> Result<Vec<NotificationKind>, DbError> {
         let rows: Vec<(String,)> = sqlx::query_as(
-            "SELECT kind FROM member_notification_pref WHERE member_id = ? AND email = 1
+            "SELECT kind FROM member_notification_pref WHERE member_id = ?1 AND email = 1
+             UNION ALL
+             SELECT ?2 WHERE NOT EXISTS (SELECT 1 FROM announcement_email_off WHERE member_id = ?1)
              ORDER BY kind",
         )
         .bind(member_id)
+        .bind(NotificationKind::Announcement.as_str())
         .fetch_all(self.pool())
         .await?;
         crate::readable(rows.iter().map(|(k,)| kind(k)))
@@ -866,7 +877,7 @@ impl Database {
         .await?;
         for kind in NotificationKind::MEMBER
             .iter()
-            .filter(|k| email.contains(k))
+            .filter(|k| **k != NotificationKind::Announcement && email.contains(k))
         {
             sqlx::query(
                 "INSERT INTO member_notification_pref (member_id, kind, email) VALUES (?, ?, 1)",
@@ -876,6 +887,13 @@ impl Database {
             .execute(&mut *tx)
             .await?;
         }
+        // On unless switched off: what is stored is the "no".
+        let sql = if email.contains(&NotificationKind::Announcement) {
+            "DELETE FROM announcement_email_off WHERE member_id = ?"
+        } else {
+            "INSERT OR IGNORE INTO announcement_email_off (member_id) VALUES (?)"
+        };
+        sqlx::query(sql).bind(member_id).execute(&mut *tx).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -939,6 +957,7 @@ impl Database {
             quota: None,
             label: None,
             services: vec![],
+            announcement_id: None,
         };
         let key = format!("account:{service_id}:{remote_id}:{}", kind.as_str());
         let mut tx = self.begin_write().await?;
@@ -1113,6 +1132,8 @@ impl Database {
     }
 
     /// Pending deliveries on enabled channels that are due, oldest first.
+    /// Announcements come last: one goes to many, and nobody else's news
+    /// waits for that.
     pub async fn due_deliveries(
         &self,
         now: DateTime<Utc>,
@@ -1151,7 +1172,7 @@ impl Database {
                AND (d.next_attempt_at IS NULL OR d.next_attempt_at <= ?1)
                AND n.kind IN (SELECT value FROM json_each(?3))
                AND c.kind IN (SELECT value FROM json_each(?4))
-             ORDER BY d.next_attempt_at, d.id LIMIT ?2",
+             ORDER BY n.kind = 'announcement', d.next_attempt_at, d.id LIMIT ?2",
         )
         .bind(ts(now))
         .bind(i64::from(limit))
@@ -1214,6 +1235,15 @@ impl Database {
         .fetch_optional(self.pool())
         .await?;
         Ok(row.is_some())
+    }
+
+    /// Drop delivery `id`: there is nothing to send any more.
+    pub async fn drop_delivery(&self, id: i64) -> Result<(), DbError> {
+        sqlx::query("DELETE FROM notification_delivery WHERE id = ?")
+            .bind(id)
+            .execute(self.pool())
+            .await?;
+        Ok(())
     }
 
     /// Delivery `id` was sent.
@@ -1305,12 +1335,19 @@ impl Database {
         Ok(())
     }
 
-    /// Delete notifications (and their deliveries) created before `cutoff`.
+    /// Delete notifications (and their deliveries) created before `cutoff`,
+    /// and the announcements sent before it.
     pub async fn delete_notifications_before(&self, cutoff: DateTime<Utc>) -> Result<u64, DbError> {
+        let mut tx = self.begin_write().await?;
+        sqlx::query("DELETE FROM announcement WHERE sent_at < ?")
+            .bind(ts(cutoff))
+            .execute(&mut *tx)
+            .await?;
         let res = sqlx::query("DELETE FROM notification WHERE created_at < ?")
             .bind(ts(cutoff))
-            .execute(self.pool())
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         Ok(res.rows_affected())
     }
 

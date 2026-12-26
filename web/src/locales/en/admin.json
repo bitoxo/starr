@@ -2160,5 +2160,73 @@
     "closed": "Note closed.",
     "reopen": "Look again",
     "reopened": "Starr looks for the album again."
+  },
+  "announcements": {
+    "title": "Announcements",
+    "description": "Tell members something: it comes to their bell and stands on top of their pages.",
+    "new": "New announcement",
+    "emptyTitle": "Nothing announced yet",
+    "emptyDescription": "Planned downtime, a new category, a house rule: write it once, and every member you choose sees it.",
+    "columns": {
+      "announcement": "Announcement",
+      "recipients": "Recipients",
+      "sent": "Sent",
+      "state": "On their pages",
+      "actions": "Actions"
+    },
+    "audience": {
+      "everybody": "Everybody",
+      "categories": "By category",
+      "members": "Picked members"
+    },
+    "andMore_one": "{{names}} and {{count}} more",
+    "andMore_other": "{{names}} and {{count}} more",
+    "reached_one": "{{count}} member",
+    "reached_other": "{{count}} members",
+    "emails_one": "{{count}} email",
+    "emails_other": "{{count}} emails",
+    "by": "by {{name}}",
+    "states": {
+      "open": "Until closed",
+      "until": "Until {{date}}",
+      "ended": "Ended",
+      "takenBack": "Taken back {{date}}"
+    },
+    "again": "Send again as new",
+    "againLabel": "Send “{{title}}” again as new",
+    "takeBack": "Take back",
+    "takeBackLabel": "Take back “{{title}}”",
+    "takeBackTitle": "Take back “{{title}}”?",
+    "takeBackText": "It disappears from the members' pages and bells. Whoever read it has read it.",
+    "takeBackEmails": "It disappears from the members' pages and bells, and emails still waiting are not sent. Emails already sent can't be taken back.",
+    "takenBack": "Announcement taken back.",
+    "sent_one": "Sent to {{count}} member.",
+    "sent_other": "Sent to {{count}} members.",
+    "form": {
+      "title": "New announcement",
+      "description": "Nothing goes out until you press Send. Afterwards you can take it back, but not change it.",
+      "titleField": "Title",
+      "text": "Text",
+      "plain": "Plain text; line breaks are kept.",
+      "textMissing": "Enter a text.",
+      "link": "Link (optional)",
+      "audience": "Who gets it",
+      "audienceMissing": "Choose at least one.",
+      "categoriesHint": "Everybody who may use one of these categories.",
+      "members": "Members",
+      "membersNone": "Nobody chosen yet",
+      "until": "On their pages until",
+      "untilHint": "Empty: until each member closes it. It stays in the bell either way.",
+      "email": "Also send by email",
+      "emailHint": "To members with an address who have not switched announcements by email off. Emails leave Starr: write nothing private in them.",
+      "emailUnavailable": "There is no email server yet. Set it up under Notifications.",
+      "languages": "These members use Starr in different languages. Your text is sent as you write it, without a translation.",
+      "send": "Send",
+      "sendTo_one": "Send to {{count}} member",
+      "sendTo_other": "Send to {{count}} members",
+      "byEmailTo_one": "{{count}} of them also gets an email.",
+      "byEmailTo_other": "{{count}} of them also get an email.",
+      "preview": "How members see it"
+    }
   }
 }

@@ -33,6 +33,7 @@ export type MemberKind = Exclude<NotificationKind, AdminKind>
 // `satisfies` makes a new kind from the API fail the typecheck until it is listed here, in display
 // order.
 const MEMBER_ORDER = {
+  announcement: true,
   account_activate: true,
   follow_requested: true,
   follow_capped: true,
@@ -120,7 +121,12 @@ export function useUpdateNotificationPreferences() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (email: NotificationKind[]) =>
-      unwrap(api.PUT('/api/v1/me/notification-preferences', { body: { email } })),
+      unwrap(
+        api.PUT('/api/v1/me/notification-preferences', {
+          // On unless switched off, so the "no" is said, not left out.
+          body: { email, announcements: email.includes('announcement') },
+        }),
+      ),
     onSuccess: (prefs) => client.setQueryData(PREFS, prefs),
   })
 }

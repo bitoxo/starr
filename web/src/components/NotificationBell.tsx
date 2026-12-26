@@ -1,8 +1,9 @@
-import { BellIcon, CheckCheckIcon, ExternalLinkIcon } from 'lucide-react'
+import { BellIcon, CheckCheckIcon, ChevronDownIcon, ExternalLinkIcon } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 
+import type { AnnouncementText } from '@/api/announcements'
 import { useAttention } from '@/api/attention'
 import type { CategoryName } from '@/api/categories'
 import { type MyRequest, useMyRequests } from '@/api/discover'
@@ -13,6 +14,7 @@ import {
   useNotificationHistory,
   useNotifications,
 } from '@/api/notifications'
+import { AnnouncementBody } from '@/components/Announcement'
 import { Cover } from '@/components/Poster'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
@@ -331,6 +333,62 @@ function useRequestsById(): Map<number, MyRequest> {
   return new Map((requests.data ?? []).map((r) => [r.id, r]))
 }
 
+/** An announcement in the bell: its row opens the admin's words in place. */
+function AnnouncementItem({
+  n,
+  announcement,
+  onOpen,
+}: {
+  n: Notification
+  announcement: AnnouncementText
+  onOpen: (n: Notification) => void
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <li className="flex gap-3 px-4 py-3 transition-colors hover:bg-night-1">
+      <span aria-hidden className="grid w-9 shrink-0 justify-center pt-2">
+        <span className={cn('size-2 rounded-full', TONE_DOT[notificationTone(n.kind)])} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <button
+          type="button"
+          data-notification
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onClick={() => {
+            if (!open) onOpen(n)
+            setOpen(!open)
+          }}
+          className="flex cursor-pointer flex-col gap-0.5 rounded-control text-left"
+        >
+          <span className="flex w-full items-center gap-2 text-sm">
+            <span className={cn('flex-1', n.read ? 'text-text-2' : 'font-medium text-text')}>
+              {t('notifications.kind.announcement')}
+              {!n.read && <span className="sr-only"> · {t('notifications.unread')}</span>}
+            </span>
+            <ChevronDownIcon
+              aria-hidden
+              className={cn(
+                'size-4 shrink-0 text-text-3 transition-transform',
+                open && 'rotate-180',
+              )}
+            />
+          </span>
+          <span className="line-clamp-2 text-sm text-text wrap-anywhere">{announcement.title}</span>
+        </button>
+        {open && (
+          <div id={id} className="py-1.5 text-sm">
+            <AnnouncementBody text={announcement.text} link={announcement.link} />
+          </div>
+        )}
+        <span className="type-data text-xs text-text-3">{formatRelative(n.createdAt)}</span>
+      </div>
+    </li>
+  )
+}
+
 /**
  * One member notification: the whole row is one link to the title over its highlighted request row
  * (or the row only, or My services), with the request's cover; ready ones offer "Open in …" for
@@ -468,7 +526,7 @@ function MemberBellList({ onNavigate }: { onNavigate: () => void }) {
   // popover.
   useEffect(() => {
     if (focused.current) return
-    const first = list.current?.querySelector<HTMLElement>('a[data-notification]')
+    const first = list.current?.querySelector<HTMLElement>('[data-notification]')
     if (first) {
       focused.current = true
       first.focus()
@@ -500,17 +558,21 @@ function MemberBellList({ onNavigate }: { onNavigate: () => void }) {
       )}
       {items.length > 0 && (
         <ul className="flex-1 overflow-y-auto py-1">
-          {items.map((n) => (
-            <MemberNotificationItem
-              key={n.id}
-              n={n}
-              request={n.requestId != null ? byId.get(n.requestId) : undefined}
-              onOpen={(x) => {
-                open(x)
-                onNavigate()
-              }}
-            />
-          ))}
+          {items.map((n) =>
+            n.announcement ? (
+              <AnnouncementItem key={n.id} n={n} announcement={n.announcement} onOpen={open} />
+            ) : (
+              <MemberNotificationItem
+                key={n.id}
+                n={n}
+                request={n.requestId != null ? byId.get(n.requestId) : undefined}
+                onOpen={(x) => {
+                  open(x)
+                  onNavigate()
+                }}
+              />
+            ),
+          )}
         </ul>
       )}
       <div className="border-t border-line px-4 py-2.5 text-sm">
@@ -542,7 +604,7 @@ export function NotificationHistory() {
 
   useEffect(() => {
     if (focusIndex == null) return
-    const target = list.current?.querySelectorAll<HTMLElement>('a[data-notification]')[focusIndex]
+    const target = list.current?.querySelectorAll<HTMLElement>('[data-notification]')[focusIndex]
     if (target) {
       target.focus()
       setFocusIndex(null)
@@ -590,14 +652,18 @@ export function NotificationHistory() {
             aria-label={t('notifications.title')}
             className="flex flex-col divide-y divide-line rounded-card border border-line"
           >
-            {items.map((n) => (
-              <MemberNotificationItem
-                key={n.id}
-                n={n}
-                request={n.requestId != null ? byId.get(n.requestId) : undefined}
-                onOpen={open}
-              />
-            ))}
+            {items.map((n) =>
+              n.announcement ? (
+                <AnnouncementItem key={n.id} n={n} announcement={n.announcement} onOpen={open} />
+              ) : (
+                <MemberNotificationItem
+                  key={n.id}
+                  n={n}
+                  request={n.requestId != null ? byId.get(n.requestId) : undefined}
+                  onOpen={open}
+                />
+              ),
+            )}
           </ul>
         </>
       )}

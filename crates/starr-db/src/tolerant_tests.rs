@@ -72,7 +72,14 @@ async fn notifications_with_unknown_kinds_are_left_out() {
         .unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].payload.title, "A");
-    assert_eq!(db.email_preferences(mia).await.unwrap().len(), 1);
+    assert_eq!(
+        db.email_preferences(mia).await.unwrap(),
+        [
+            // On unless switched off.
+            NotificationKind::Announcement,
+            NotificationKind::RequestAvailable
+        ]
+    );
 }
 
 #[tokio::test]

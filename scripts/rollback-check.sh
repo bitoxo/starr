@@ -28,7 +28,8 @@
 #    another edition of it kept, still to be written,
 #    a request to Spotify with its reminder (a notification kind and an email
 #    choice releases before 0.13.0 do not know), an outage the admins were
-#    told about (a kind releases before 0.17.0 do not know),
+#    told about and an announcement to the member (kinds releases before
+#    0.17.0 do not know),
 #    three albums the member noted as missing: one looked for, with a
 #    suggestion, one from a Deezer page, one that became their request,
 #    adult scene requests (one waiting, one approved with its
@@ -666,6 +667,28 @@ cur.execute(
     " created_at, updated_at) VALUES (?, ?, 'pending', ?, ?, ?)",
     (cur.lastrowid, channel, at, at, at),
 )
+# An announcement to the member, its email still to be sent, and a member who
+# switched such emails off.
+cur.execute(
+    "INSERT INTO announcement (send_key, title, text, audience, by_email, recipients, emails,"
+    " sent_by, sent_at)"
+    " VALUES ('rollback', 'Down on Sunday', 'From 10 to 12.', '{\"kind\":\"everybody\"}', 1, 1, 1,"
+    " 'admin', ?)",
+    (at,),
+)
+announcement = cur.lastrowid
+cur.execute(
+    "INSERT INTO notification (member_id, kind, payload, dedup_key, created_at)"
+    " VALUES (?, 'announcement', json_object('title', '', 'category', 'announcement',"
+    " 'announcement_id', ?), ?, ?)",
+    (member_id, announcement, f"announcement:{announcement}", at),
+)
+cur.execute(
+    "INSERT INTO notification_delivery (notification_id, channel_id, state, next_attempt_at,"
+    " created_at, updated_at) VALUES (?, ?, 'pending', ?, ?, ?)",
+    (cur.lastrowid, channel, at, at, at),
+)
+cur.execute("INSERT INTO announcement_email_off (member_id) VALUES (?)", (member_id,))
 cur.execute("UPDATE service_instance SET outage_notice = 'sent' WHERE id = ?", (navidrome,))
 # Albums the member noted as missing (placeholders): typed and with a
 # suggestion, by its Deezer ID alone, and one that became their request.
@@ -699,7 +722,7 @@ cur.execute(
 )
 con.commit()
 con.close()
-print("two adult scene requests, an album on the wishlist and one marked by hand, a podcast with its request, the podcast source's library, two Deezer mappings, a waiting import of past plays, a reminder about Spotify, an outage and three missing albums added")
+print("two adult scene requests, an album on the wishlist and one marked by hand, a podcast with its request, the podcast source's library, two Deezer mappings, a waiting import of past plays, a reminder about Spotify, an outage, an announcement and three missing albums added")
 PY
 
 # --- 2. previous release on the migrated database --------------------------
@@ -830,7 +853,7 @@ echo "ok   the album marked by hand stays available, without a notification"
 # new notification kind belongs in the seed above, so the release after it is
 # checked against a previous release that does not know it.
 status=$(req GET /notifications "$work/member-old.jar")
-expect 200 "$status" "member GET /notifications with a reminder about Spotify"
+expect 200 "$status" "member GET /notifications with a reminder about Spotify and an announcement"
 kinds=$(jq -c '[.items[]?.kind]' "$work/body" 2>/dev/null || echo '?')
 jq -e 'any(.items[]?; .kind == "request_available")' "$work/body" >/dev/null 2>&1 ||
   fail "GET /notifications: request_available missing from kinds $kinds"

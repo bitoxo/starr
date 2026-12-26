@@ -32,6 +32,7 @@
     "myServices": "My services",
     "members": "Members",
     "invitations": "Invitations",
+    "announcements": "Announcements",
     "services": "Services",
     "runs": "Runs",
     "skipToContent": "Skip to content",
@@ -344,6 +345,18 @@
       "channel_taken": "A channel with this name exists, or the email server is already set up.",
       "channel_not_found": "This channel no longer exists."
     },
+    "announcements": {
+      "title": "Enter a title of up to 80 characters.",
+      "text": "Enter a text of up to 1,000 characters.",
+      "link": "Enter a full web address, starting with http:// or https://. Up to 2,000 characters.",
+      "audience": "Choose at least one category or member. The private category cannot be chosen.",
+      "end": "Choose a day within the next 180 days.",
+      "key": "Reload the page and try again.",
+      "already_sent": "An announcement was already sent from this page. Look at the list before you send another.",
+      "nobody": "No active member would get this. Choose other recipients.",
+      "no_email_server": "The email server is switched off or gone. Send without email, or set it up under Notifications.",
+      "not_found": "This announcement no longer exists."
+    },
     "libraries": {
       "unsupported": "This service has no libraries.",
       "not_found": "That library is no longer listed."
@@ -461,6 +474,7 @@
       "follow_capped_music": "More new releases than your weekly limit — request the rest yourself",
       "account_activate": "Activate your account with your password",
       "spotify_reminder": "Has Spotify sent your file? Bring it in here",
+      "announcement": "From your admins",
       "account_privileged": "{{member}}'s account has admin rights there now; Starr keeps its hands off",
       "account_locked": "{{member}}'s account was locked after failed sign-ins",
       "service_failing": "Not working",
@@ -677,6 +691,14 @@
     "title": "Member view",
     "description": "You see Starr as your member profile.",
     "back": "Back to admin"
+  },
+  "announcement": {
+    "label": "Announcement",
+    "from": "From your admins",
+    "announced": "Announcement: {{title}}",
+    "read": "Read",
+    "close": "Close announcement",
+    "done": "Don't show again"
   },
   "shell": {
     "loading": "Loading Starr…"

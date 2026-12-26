@@ -22,6 +22,7 @@ const TITLES: [RegExp, string][] = [
   [/^\/admin\/album-notes$/, 'nav.albumNotes'],
   [/^\/admin\/people\/members(\/[^/]+)?$/, 'nav.members'],
   [/^\/admin\/people\/invitations$/, 'nav.invitations'],
+  [/^\/admin\/people\/announcements(\/new)?$/, 'nav.announcements'],
   [/^\/admin\/people\/admins$/, 'nav.admins'],
   [/^\/admin\/media\/services$/, 'nav.services'],
   [/^\/admin\/media\/categories(\/[^/]+)?$/, 'nav.categories'],
