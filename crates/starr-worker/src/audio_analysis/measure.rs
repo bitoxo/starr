@@ -11,6 +11,7 @@ use starr_core::audio::AudioSource;
 use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem};
 use starr_db::track_sound::{Sound, TrackToMeasure, Vector};
 use starr_db::{Database, DbError};
+use starr_mix::Family;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -266,6 +267,26 @@ struct Pass<'a, S, C> {
 
 impl<S: AudioSource, C: Fn() -> DateTime<Utc> + Send + Sync> Pass<'_, S, C> {
     async fn run(&mut self) -> Result<Ended, JobError> {
+        let before = self.counts.measured;
+        let ended = self.measure_all().await;
+        let rebuilt = if self.counts.measured > before {
+            // It may be enough now for the mixes for an occasion.
+            let families = Family::ALL.into_iter();
+            let families = families.filter(|family| matches!(family, Family::Occasion(_)));
+            let families: Vec<&str> = families.map(Family::as_str).collect();
+            let now = (self.clock)();
+            self.db
+                .rebuild_short_mixes(self.service, &families, now)
+                .await
+        } else {
+            Ok(())
+        };
+        let ended = ended?;
+        rebuilt?;
+        Ok(ended)
+    }
+
+    async fn measure_all(&mut self) -> Result<Ended, JobError> {
         let mut in_a_row = 0;
         loop {
             if self.cancel.is_cancelled() {

@@ -3,7 +3,7 @@
 
 use starr_core::listening::TimeZone;
 use starr_core::plays::Song;
-use starr_mix::{Edition, Editions, Family, History, Library, Mix, Outcome, Play, build};
+use starr_mix::{Edition, Editions, Family, History, Library, Measured, Mix, Outcome, Play, build};
 
 pub const HOUR: i64 = 3_600;
 pub const DAY: i64 = 24 * HOUR;
@@ -46,6 +46,19 @@ pub struct World {
     pub plays: Vec<Play>,
     /// The genres of tagged tracks.
     pub genres: Vec<(i64, Vec<String>)>,
+    /// How the measured tracks sound.
+    pub sounds: Vec<Measured>,
+}
+
+/// How a track sounds that goes with no occasion.
+pub fn dull(track: i64) -> Measured {
+    Measured {
+        track,
+        wind_down: 0.0,
+        party: 0.0,
+        sport: 0.0,
+        bpm: Some(100.0),
+    }
 }
 
 impl World {
@@ -60,6 +73,7 @@ impl World {
             tracks: tracks.collect(),
             plays: Vec::new(),
             genres: Vec::new(),
+            sounds: Vec::new(),
         }
     }
 
@@ -75,11 +89,13 @@ impl World {
     }
 
     pub fn library(&self) -> Library {
-        Library::new(self.tracks.iter().map(|(id, song)| (*id, song))).with_genres(
-            self.genres
-                .iter()
-                .map(|(id, genres)| (*id, genres.as_slice())),
-        )
+        Library::new(self.tracks.iter().map(|(id, song)| (*id, song)))
+            .with_genres(
+                self.genres
+                    .iter()
+                    .map(|(id, genres)| (*id, genres.as_slice())),
+            )
+            .with_sounds(self.sounds.iter().copied())
     }
 
     pub fn history<'a>(&'a self, library: &'a Library) -> History<'a> {

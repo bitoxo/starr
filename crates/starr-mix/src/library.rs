@@ -6,6 +6,7 @@ use starr_core::matching::{SongIdentity, credit_sides};
 use starr_core::plays::{MIN_HEARD_MS, Song};
 
 use crate::artists::{Artists, Parts};
+use crate::occasions::{Measured, Occasions, TooLittleMeasured};
 use crate::statements::{Artist, ArtistKey};
 
 /// Longer tracks are DJ sets, whole concerts and audio books: one of them
@@ -28,6 +29,8 @@ pub struct Library {
     genres: usize,
     /// How many albums.
     albums: usize,
+    /// Which songs go with an occasion, if enough of them are measured.
+    pub(crate) occasions: Result<Occasions, TooLittleMeasured>,
 }
 
 pub(crate) struct OwnedSong {
@@ -126,6 +129,10 @@ impl Library {
         }
         let (names, keys) = artists.into_names();
         Self {
+            occasions: Err(TooLittleMeasured {
+                measured: 0,
+                songs: songs.len(),
+            }),
             songs,
             by_track,
             unwanted: Vec::new(),
@@ -178,6 +185,14 @@ impl Library {
             }
             self.unwanted.push(artist.clone());
         }
+        self
+    }
+
+    /// How its tracks sound, in any order: what the mixes for an occasion are
+    /// made by. The others do without.
+    #[must_use]
+    pub fn with_sounds(mut self, measured: impl IntoIterator<Item = Measured>) -> Self {
+        self.occasions = Occasions::of(&self, measured);
         self
     }
 

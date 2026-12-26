@@ -371,7 +371,7 @@
   },
   "soundAnalysis": {
     "title": "Klanganalyse",
-    "purpose": "Damit in Mixen ähnliche Songs öfter aufeinanderfolgen. Jeder Mix nutzt sie ab seiner nächsten Erneuerung, soweit seine Songs gemessen sind.",
+    "purpose": "Damit in Mixen ähnliche Songs öfter aufeinanderfolgen. Jeder Mix nutzt sie ab seiner nächsten Erneuerung, soweit seine Songs gemessen sind. Die Mixe „Runterkommen“, „Party“ und „Sport“ brauchen sie: Sie kommen, sobald genug Songs gemessen sind.",
     "how": "Starr liest jeden Track einmal vom Musikserver, behält nur Messwerte und ändert keine Datei.",
     "onToast": "Klanganalyse eingeschaltet.",
     "offToast": "Klanganalyse ausgeschaltet. Was gemessen ist, bleibt.",

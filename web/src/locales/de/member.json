@@ -1418,7 +1418,7 @@
     },
     "intro": {
       "title": "Playlists aus dem, was du hörst",
-      "text": "Starr legt bis zu zehn private Playlists in deine Musik-App und erneuert sie von selbst. Du kannst jede Sorte einzeln ausschalten.",
+      "text": "Starr legt private Playlists in deine Musik-App und erneuert sie von selbst. Du kannst jede Sorte einzeln ausschalten.",
       "button": "Mixe einschalten"
     },
     "settings": {
@@ -1453,6 +1453,18 @@
       "backThen": {
         "name": "Damals",
         "text": "Ein Monat oder Jahr von dir, jeden Montag"
+      },
+      "windDown": {
+        "name": "Runterkommen",
+        "text": "Ruhige Songs, zuerst die, die du hörst, jeden Montag"
+      },
+      "party": {
+        "name": "Party",
+        "text": "Zum Tanzen, zuerst Songs, die du hörst, jeden Montag"
+      },
+      "sport": {
+        "name": "Sport",
+        "text": "Songs mit Tempo, zuerst die, die du hörst, jeden Montag"
       }
     },
     "third": {
@@ -1475,6 +1487,14 @@
       "aroundArtist_other": "{{plays}}, dazu {{number}} Künstler, die du daneben hörst.",
       "neverHeard_one": "Aus {{number}} Song, der hier noch auf dich wartet.",
       "neverHeard_other": "Aus {{number}} Songs, die hier noch auf dich warten.",
+      "occasion": {
+        "windDown_one": "Aus {{number}} Song hier, der ruhig klingt.",
+        "windDown_other": "Aus {{number}} Songs hier, die ruhig klingen.",
+        "party_one": "Aus {{number}} Song hier, der nach Party klingt.",
+        "party_other": "Aus {{number}} Songs hier, die nach Party klingen.",
+        "sport_one": "Aus {{number}} Song hier, der nach Sport klingt.",
+        "sport_other": "Aus {{number}} Songs hier, die nach Sport klingen."
+      },
       "backThenMonth": "{{plays}} aus diesem Monat.",
       "backThenYear": "{{plays}} aus diesem Jahr."
     },
@@ -1490,6 +1510,11 @@
       "aroundArtist_one": "{{artist}} hast du {{plays}}-mal gehört. Dazu kommt ein Künstler, den du in denselben Sessions gehört hast. Etwa jeder fünfte Track ist von {{artist}}.",
       "aroundArtist_other": "{{artist}} hast du {{plays}}-mal gehört. Dazu kommen {{number}} Künstler, die du in denselben Sessions gehört hast. Etwa jeder fünfte Track ist von {{artist}}.",
       "neverHeard": "Ausgesucht aus {{number}} Songs, die hier noch auf dich warten: von Künstlern, die du magst, und anderen, die ihnen nahe sind.",
+      "occasion": {
+        "windDown": "Ausgesucht aus {{number}} Songs hier, die ruhig klingen: zuerst die, die du hörst, dann andere, die dir gefallen könnten. Starr geht nur nach dem Klang und kann danebenliegen.",
+        "party": "Ausgesucht aus {{number}} Songs hier, die nach Party klingen: zuerst die, die du hörst, dann andere, die dir gefallen könnten. Starr geht nur nach dem Klang und kann danebenliegen.",
+        "sport": "Ausgesucht aus {{number}} Songs hier, die nach Sport klingen: zuerst die, die du hörst, dann andere, die dir gefallen könnten. Starr geht nur nach dem Klang und kann danebenliegen."
+      },
       "backThenMonth": "Was du im {{when}} gehört hast, ausgesucht aus {{plays}}.",
       "backThenYear": "Was du {{when}} gehört hast, ausgesucht aus {{plays}}."
     },
@@ -1510,7 +1535,10 @@
       "onRepeat": "Nächsten Montag kommt der nächste.",
       "aroundArtist": "Nächsten Montag kommt der nächste.",
       "neverHeard": "Nächsten Montag kommt eine neue Auswahl.",
-      "backThen": "Nächsten Montag kommt der nächste."
+      "backThen": "Nächsten Montag kommt der nächste.",
+      "windDown": "Nächsten Montag kommt eine neue Auswahl.",
+      "party": "Nächsten Montag kommt eine neue Auswahl.",
+      "sport": "Nächsten Montag kommt eine neue Auswahl."
     },
     "tracks": {
       "title": "Warum diese Tracks",
@@ -1559,7 +1587,8 @@
       "beside_one": "Einmal gehört, {{sessions}}",
       "beside_other": "{{number}}-mal gehört, {{sessions}}",
       "sessions_one": "{{number}} Session mit {{artist}}",
-      "sessions_other": "{{number}} Sessions mit {{artist}}"
+      "sessions_other": "{{number}} Sessions mit {{artist}}",
+      "fits": "{{reason}}; passt vom Klang her"
     },
     "state": {
       "waiting": "Starr stellt den ersten zusammen. Er taucht von selbst hier und in deiner Musik-App auf.",
@@ -1584,7 +1613,9 @@
       "corners": "Starr sieht noch keine Ecke deines Geschmacks mit genug Tracks. Es sucht weiter.",
       "tooSmall": "Noch hast du keinen Künstler oft genug gehört, von dem es hier genug Songs gibt. Es braucht mindestens {{songs}} Songs und {{plays}} Wiedergaben.",
       "alone": "Zu den Künstlern, die du hier am meisten hörst, kennt Starr noch keine, die du regelmäßig daneben hörst. Es braucht mindestens {{sessions}} gemeinsame Sessions.",
-      "none": "Gerade passen keine Tracks; ein Mix braucht {{needed}}. Starr sucht weiter."
+      "none": "Gerade passen keine Tracks; ein Mix braucht {{needed}}. Starr sucht weiter.",
+      "measured_one": "Für diesen Mix muss Starr von mindestens {{needed}} Songs hier wissen, wie sie klingen. Bisher weiß es das von {{found}}. Der Mix kommt von selbst, sobald es genug sind.",
+      "measured_other": "Für diese Mixe muss Starr von mindestens {{needed}} Songs hier wissen, wie sie klingen. Bisher weiß es das von {{found}}. Die Mixe kommen von selbst, sobald es genug sind."
     },
     "unavailable": {
       "noMusic": "Du hast in Starr gerade keine Musik, deshalb ruhen deine Mixe.",

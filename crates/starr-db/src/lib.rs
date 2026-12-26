@@ -916,6 +916,9 @@ mod tests {
                 "around_artist",
                 "never_heard",
                 "on_repeat",
+                "party",
+                "sport",
+                "wind_down",
                 "your_mix_1",
                 "your_mix_2",
                 "your_mix_3",
@@ -960,7 +963,17 @@ mod tests {
         let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
         let mut families = db.mix_families(5).await.unwrap();
         families.sort();
-        assert_eq!(families, ["around_artist", "never_heard", "on_repeat"]);
+        assert_eq!(
+            families,
+            [
+                "around_artist",
+                "never_heard",
+                "on_repeat",
+                "party",
+                "sport",
+                "wind_down"
+            ]
+        );
         assert_eq!(db.mix_families(6).await.unwrap(), ["on_repeat"]);
         assert_eq!(db.members_with_due_mixes(Utc::now()).await.unwrap(), [5]);
     }
@@ -998,9 +1011,78 @@ mod tests {
         let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
         let mut families = db.mix_families(5).await.unwrap();
         families.sort();
-        assert_eq!(families, ["around_artist", "never_heard", "on_repeat"]);
+        assert_eq!(
+            families,
+            [
+                "around_artist",
+                "never_heard",
+                "on_repeat",
+                "party",
+                "sport",
+                "wind_down"
+            ]
+        );
         assert_eq!(db.mix_families(6).await.unwrap(), ["on_repeat"]);
         assert_eq!(db.members_with_due_mixes(Utc::now()).await.unwrap(), [5]);
+    }
+
+    /// Members with mixes on get those for an occasion as well, built at once,
+    /// and what they turned off stays off; members with mixes off get them
+    /// when they turn mixes on again.
+    #[tokio::test]
+    async fn members_with_mixes_on_get_the_occasion_mixes() {
+        const OCCASION_MIXES: i64 = 20_261_226_125_042;
+        const FAMILIES: [&str; 5] = ["on_repeat", "your_day", "wind_down", "party", "sport"];
+        let dir = TempDir::new();
+        let before = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version < OCCASION_MIXES)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &before)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO member (id, username, email, display_name, created_at)
+             VALUES (5, 'mia', 'mia@example.org', 'Mia', 't'),
+                    (6, 'noa', 'noa@example.org', 'Noa', 't'),
+                    (7, 'lea', 'lea@example.org', 'Lea', 't');
+             INSERT INTO mix_setting (member_id, time_zone, since, build_after)
+             VALUES (5, 'UTC', '2026-12-20T10:00:00.000Z', '2099-01-01T00:00:00.000Z');
+             INSERT INTO mix (member_id, family, enabled)
+             VALUES (5, 'on_repeat', 1), (5, 'your_day', 0),
+                    (6, 'on_repeat', 1), (6, 'your_day', 0);",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        db.pool().close().await;
+
+        let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
+        let families = async |member| {
+            let mut families = db.mix_families(member).await.unwrap();
+            families.sort();
+            families
+        };
+        let with_them = ["on_repeat", "party", "sport", "wind_down"];
+        assert_eq!(families(5).await, with_them);
+        assert_eq!(families(6).await, ["on_repeat"]);
+        assert_eq!(families(7).await, [""; 0]);
+        let now = Utc::now();
+        assert_eq!(db.members_with_due_mixes(now).await.unwrap(), [5]);
+
+        // Those with mixes off get them with the others, but nothing they
+        // turned off.
+        db.turn_mixes_on(6, "UTC", &FAMILIES, now).await.unwrap();
+        assert_eq!(families(6).await, with_them);
+        // One of them turned off stays off, whatever is turned on again.
+        let off = db.set_mix_family(5, &["party"], false, now).await;
+        assert!(off.unwrap());
+        db.turn_mixes_off(5, now).await.unwrap();
+        db.turn_mixes_on(5, "UTC", &FAMILIES, now).await.unwrap();
+        assert_eq!(families(5).await, ["on_repeat", "sport", "wind_down"]);
     }
 
     /// Only members this release creates are welcomed: neither those from

@@ -125,7 +125,7 @@ function Mix({ mix, mixes }: { mix: MyMix; mixes: MyMixes }) {
               {title}
             </h1>
             {there && mix.about && (
-              <p className="max-w-prose text-lg text-pretty text-text">{words.why(mix.about)}</p>
+              <p className="max-w-prose text-lg text-pretty text-text">{words.why(mix)}</p>
             )}
             {facts.length > 0 && (
               <p className="max-w-prose text-base text-pretty text-text-2">{facts.join(' ')}</p>

@@ -39,6 +39,18 @@ const GENRE_WEIGHT: f64 = 0.5;
 const MIN_ARTIST_PLAYS: u32 = 2;
 
 pub(crate) fn offer(history: &History<'_>, now: i64) -> Vec<Offer> {
+    let (songs, candidates) = unheard(history, now);
+    let plays = u32::try_from(history.until(now).len()).unwrap_or(u32::MAX);
+    vec![Offer {
+        about: About::NeverHeard { songs, plays },
+        candidates,
+        lead: None,
+    }]
+}
+
+/// How many songs the member never played, and those among them that are
+/// likely to please them. `familiar` are those by an artist they play.
+pub(crate) fn unheard(history: &History<'_>, now: i64) -> (u32, Vec<Candidate>) {
     let library = history.library;
     let taste = history.taste(now);
     let played = |artist: u32| {
@@ -83,7 +95,7 @@ pub(crate) fn offer(history: &History<'_>, now: i64) -> Vec<Offer> {
     let unheard = library
         .songs()
         .filter(|(index, song)| song.fits && !history.touched(*index, now));
-    let mut songs = 0;
+    let mut songs = 0_u32;
     let candidates: Vec<Candidate> = unheard
         .filter_map(|(index, song)| {
             songs += 1;
@@ -129,16 +141,7 @@ pub(crate) fn offer(history: &History<'_>, now: i64) -> Vec<Offer> {
             })
         })
         .collect();
-    let plays = u32::try_from(history.until(now).len()).unwrap_or(u32::MAX);
-    let about = About::NeverHeard {
-        songs: u32::try_from(songs).unwrap_or(u32::MAX),
-        plays,
-    };
-    vec![Offer {
-        about,
-        candidates,
-        lead: None,
-    }]
+    (songs, candidates)
 }
 
 #[cfg(test)]

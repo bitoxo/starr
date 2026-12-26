@@ -7,6 +7,7 @@ use starr_core::language::Language;
 use starr_core::listening::TimeZone;
 
 use crate::history::{PartOfDay, local};
+use crate::occasions::Occasion;
 
 /// A month or a year on the member's calendar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -78,6 +79,9 @@ pub enum About {
         plays: u32,
         beside: u32,
     },
+    /// What goes with an occasion by its sound, out of so many songs in the
+    /// library that do.
+    Occasion { occasion: Occasion, songs: u32 },
 }
 
 /// Why a track is in a mix.
@@ -155,6 +159,13 @@ impl About {
             (Self::AroundArtist { artist, .. }, Language::German) => {
                 format!("Rund um {}", artist.0)
             }
+            (Self::Occasion { occasion, .. }, language) => match (occasion, language) {
+                (Occasion::WindDown, Language::English) => "Wind down",
+                (Occasion::WindDown, Language::German) => "Runterkommen",
+                (Occasion::Party, _) => "Party",
+                (Occasion::Sport, _) => "Sport",
+            }
+            .into(),
         }
     }
 
@@ -217,6 +228,40 @@ impl About {
                  jeden Montag ein anderer, ausgesucht von Starr. \
                  Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
             }
+            (Self::Occasion { occasion, .. }, Language::English) => match occasion {
+                Occasion::WindDown => {
+                    "Songs that sound calm, first the ones you play, picked by Starr by their sound \
+                     and renewed every Monday. \
+                     Change it, and it's yours: Starr then leaves it alone."
+                }
+                Occasion::Party => {
+                    "Songs that sound like a party, first the ones you play, picked by Starr by \
+                     their sound and renewed every Monday. \
+                     Change it, and it's yours: Starr then leaves it alone."
+                }
+                Occasion::Sport => {
+                    "Songs with a pace for sport, first the ones you play, picked by Starr by their \
+                     sound and renewed every Monday. \
+                     Change it, and it's yours: Starr then leaves it alone."
+                }
+            },
+            (Self::Occasion { occasion, .. }, Language::German) => match occasion {
+                Occasion::WindDown => {
+                    "Songs, die ruhig klingen, zuerst die, die du hörst, von Starr nach ihrem \
+                     Klang ausgesucht, jeden Montag neu. \
+                     Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
+                }
+                Occasion::Party => {
+                    "Songs, die nach Party klingen, zuerst die, die du hörst, von Starr nach \
+                     ihrem Klang ausgesucht, jeden Montag neu. \
+                     Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
+                }
+                Occasion::Sport => {
+                    "Songs mit dem Tempo für Sport, zuerst die, die du hörst, von Starr nach \
+                     ihrem Klang ausgesucht, jeden Montag neu. \
+                     Änderst du etwas, gehört die Playlist dir: Starr lässt sie dann in Ruhe."
+                }
+            },
         }
     }
 

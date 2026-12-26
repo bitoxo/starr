@@ -69,6 +69,15 @@ const NEVER_HEARD: About = About::NeverHeard {
     plays: 300,
 };
 
+const OCCASIONS: [Occasion; 3] = [Occasion::WindDown, Occasion::Party, Occasion::Sport];
+
+const fn for_an(occasion: Occasion) -> About {
+    About::Occasion {
+        occasion,
+        songs: 4_000,
+    }
+}
+
 fn every_mix() -> Vec<About> {
     let days = WEEKDAYS
         .into_iter()
@@ -78,6 +87,7 @@ fn every_mix() -> Vec<About> {
         .chain(days)
         .chain(your_mixes())
         .chain([NEVER_HEARD])
+        .chain(OCCASIONS.map(for_an))
         .collect()
 }
 
@@ -299,18 +309,24 @@ fn every_word_is_large_and_keeps_the_margin() {
                 top >= MARGIN && bottom < SIDE - MARGIN,
                 "{word}: {top} to {bottom}"
             );
-            // In the middle, and capitals still 12 px high on a 48 px cover.
+            // In the middle, and capitals still 12 px high on a 48 px cover;
+            // 11 px where the word has five letters or shares the cover.
             assert!(
                 left.abs_diff(SIDE - right) <= 40,
                 "{word}: {left} to {right}"
             );
-            assert!(bottom - top >= 250, "{word}: {top} to {bottom}");
+            let least = if matches!(about, About::Occasion { .. }) {
+                225
+            } else {
+                250
+            };
+            assert!(bottom - top >= least, "{word}: {top} to {bottom}");
         }
     }
     // 7 weekdays in each language, 101 years, "LOOP", 12 months of which
     // MAR, MAY, OCT and DEC differ in German, the numbers of "Your mixes",
-    // and "NEW" and "NEU".
-    assert_eq!(seen.len(), 14 + 101 + 1 + 16 + 5 + 2);
+    // "NEW" and "NEU", and "CALM", "RUHE", "PARTY" and "SPORT".
+    assert_eq!(seen.len(), 14 + 101 + 1 + 16 + 5 + 2 + 4);
 }
 
 #[test]
@@ -750,4 +766,96 @@ fn around_an_artist_has_a_colour_of_its_own() {
     }
     // Blue, not purple: more green than red.
     const { assert!(PRINT.1 > PRINT.0 && PRINT.2 > PRINT.1) };
+}
+
+#[test]
+fn an_occasion_has_contour_lines_over_its_word() {
+    const { assert!(contours::TYPE >= MIN_TYPE) };
+    for (occasion, english, german) in [
+        (Occasion::WindDown, "CALM", "RUHE"),
+        (Occasion::Party, "PARTY", "PARTY"),
+        (Occasion::Sport, "SPORT", "SPORT"),
+    ] {
+        let about = for_an(occasion);
+        assert_eq!(word(&about, Language::English).unwrap(), english);
+        assert_eq!(word(&about, Language::German).unwrap(), german);
+        for seed in 0..12 {
+            let png = draw(&about, Language::German, seed).unwrap();
+            assert!(png.len() < 120_000, "{} bytes", png.len());
+            let image = Pixmap::decode_png(&png).unwrap();
+            let ground = ground(&about).unwrap().shade(seed);
+            // A calm band around the word.
+            let (_, top, _, bottom) = word_box(&image, ground.ink());
+            assert!(
+                top >= contours::MAP + 40 && bottom < SIDE - MARGIN,
+                "{german}: {top} to {bottom}"
+            );
+            for at in 0..SIDE {
+                assert_eq!(pixel(&image, at, contours::MAP + 20), ground);
+                assert_eq!(pixel(&image, at, SIDE - 20), ground);
+            }
+            // Lines all over the map, but more ground than lines.
+            for part in 0..4 {
+                let rows = (part * contours::MAP / 4)..((part + 1) * contours::MAP / 4);
+                let of_lines = rows
+                    .flat_map(|y| (0..SIDE).map(move |x| (x, y)))
+                    .filter(|(x, y)| pixel(&image, *x, *y) != ground)
+                    .count();
+                let share = of_lines * 100 / (SIDE * contours::MAP / 4) as usize;
+                assert!((3..=50).contains(&share), "{german}, {seed}: {share} %");
+            }
+        }
+        let svg = |seed| svg(&about, Language::English, seed).unwrap();
+        // The same shade, another map.
+        assert_ne!(svg(0), svg(3));
+        assert_eq!(svg(3), svg(3));
+    }
+}
+
+/// From each other clearly, and from the mixes a member always has. A month
+/// they played a lot may come close; its cover is a board without a map.
+#[test]
+fn occasions_can_be_told_apart_by_colour() {
+    let shades = |about: &About| {
+        let ground = ground(about).unwrap();
+        SEEDS.map(move |seed| ground.shade(seed))
+    };
+    let apart = |one: &About, other: &About, least: f64| {
+        for a in shades(one) {
+            for b in shades(other) {
+                let distance = distance(a, b);
+                assert!(distance >= least, "{one:?}, {other:?}: {distance:.3}");
+            }
+        }
+    };
+    let occasions = OCCASIONS.map(for_an);
+    for (n, one) in occasions.iter().enumerate() {
+        for other in &occasions[n + 1..] {
+            apart(one, other, 0.1);
+        }
+        for other in PARTS.map(|part| your_day(Weekday::Fri, part)) {
+            apart(one, &other, 0.08);
+        }
+        for other in your_mixes().chain([ON_REPEAT_MIX, NEVER_HEARD, around("Nova")]) {
+            apart(one, &other, 0.08);
+        }
+    }
+}
+
+/// Writes the covers for an occasion as PNGs, to look at them:
+/// `COVERS=<dir> cargo test -p starr-worker --lib occasion_sheet -- --ignored`
+#[test]
+#[ignore = "writes files to look at"]
+fn occasion_sheet() {
+    let dir = std::path::PathBuf::from(std::env::var("COVERS").unwrap());
+    for occasion in OCCASIONS {
+        for language in Language::ALL {
+            for seed in 0..6 {
+                let png = draw(&for_an(occasion), language, seed).unwrap();
+                let name = starr_mix::Family::Occasion(occasion).as_str();
+                let file = format!("{name}-{}-{seed}.png", language.code());
+                std::fs::write(dir.join(file), png).unwrap();
+            }
+        }
+    }
 }

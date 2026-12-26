@@ -10,8 +10,8 @@ use chrono::{DateTime, Datelike, Timelike};
 use common::{DAY, Dice, HOUR, World, at, edition, in_turn, song, tracks};
 use starr_core::listening::TimeZone;
 use starr_mix::{
-    About, Edition, Editions, Family, MAX_TRACKS, MIN_TRACKS, Mix, Outcome, PartOfDay, Period,
-    Reason, Slot, build,
+    About, Edition, Editions, Family, MAX_TRACKS, MIN_TRACKS, Measured, Mix, Occasion, Occasions,
+    Outcome, PartOfDay, Period, Reason, Slot, build,
 };
 
 const NOW: &str = "2026-12-18T09:00:00Z";
@@ -23,6 +23,26 @@ struct Case {
     artists: HashMap<i64, Vec<i64>>,
     /// Some tracks credit two artists.
     shared: bool,
+    /// What goes with each occasion.
+    fitting: HashMap<Occasion, HashSet<i64>>,
+}
+
+/// One track in five each is one to wind down, for a party or for sport.
+fn heard(track: i64, dice: &mut Dice) -> Measured {
+    let mut score = || f32::from(u8::try_from(dice.roll(100)).unwrap()) / 100.0;
+    let mut sound = Measured {
+        wind_down: score(),
+        party: score(),
+        sport: score(),
+        ..common::dull(track)
+    };
+    match dice.roll(5) {
+        0 => sound.wind_down += 1.0,
+        1 => (sound.party, sound.bpm) = (sound.party + 1.0, Some(120.0)),
+        2 => (sound.sport, sound.bpm) = (sound.sport + 1.0, Some(160.0)),
+        _ => {}
+    }
+    sound
 }
 
 /// Small and large libraries, short and long histories, favourites or none.
@@ -62,15 +82,24 @@ fn case(seed: u64) -> Case {
     plays.sort_by_key(|play| (play.at, play.track));
     plays.dedup_by_key(|play| (play.at, play.track));
     let zone = ZONES[usize::try_from(dice.roll(4)).unwrap()];
+    let sounds = (1..=count).map(|track| heard(track, dice)).collect();
+    let world = World {
+        zone: TimeZone::parse(zone).unwrap(),
+        tracks: owned,
+        plays,
+        genres: Vec::new(),
+        sounds,
+    };
+    let found = Occasions::of(&world.library(), world.sounds.iter().copied()).unwrap();
+    let fitting = [Occasion::WindDown, Occasion::Party, Occasion::Sport].map(|occasion| {
+        let fits = found.fitting(occasion).iter();
+        (occasion, fits.map(|fit| fit.track).collect())
+    });
     Case {
-        world: World {
-            zone: TimeZone::parse(zone).unwrap(),
-            tracks: owned,
-            plays,
-            genres: Vec::new(),
-        },
+        world,
         artists,
         shared,
+        fitting: fitting.into(),
     }
 }
 
@@ -108,6 +137,22 @@ impl Case {
             .rev()
             .find(|gap| (most - 1) * gap + as_many <= mix.tracks.len())
             .unwrap_or(1)
+    }
+
+    /// Of a mix for an occasion: all of it fits, and it changes every week.
+    fn check_occasion(&self, family: Family, mix: &Mix, editions: &[Edition]) {
+        let Family::Occasion(occasion) = family else {
+            return;
+        };
+        let picked: HashSet<i64> = tracks(mix).into_iter().collect();
+        assert!(picked.is_subset(&self.fitting[&occasion]));
+        // At most a third of last week's again. Only where too few songs are
+        // left for that it is more, in a mix as short as may be.
+        if let Some(before) = editions.last() {
+            let again = before.tracks.iter().filter(|t| picked.contains(t));
+            let (again, length) = (again.count(), picked.len());
+            assert!(again * 3 <= length || length == MIN_TRACKS, "{again}");
+        }
     }
 
     fn check(&self, family: Family, mix: &Mix, editions: &[Edition], now: i64) {
@@ -150,6 +195,8 @@ impl Case {
                     reason,
                     Reason::GuestPlayed { .. } | Reason::GenrePlayed { .. }
                 )
+            } else if matches!(family, Family::Occasion(_)) {
+                !matches!(reason, Reason::PlayedLast { .. })
             } else {
                 matches!(
                     reason,
@@ -180,6 +227,7 @@ impl Case {
                     .all(|track| !heard.contains(&song(track)))
             );
         }
+        self.check_occasion(family, mix, editions);
         let others = mix.tracks.iter().filter(|pick| unfamiliar(pick.reason));
         assert!(others.count() * 2 <= length);
         assert!(!unfamiliar(mix.tracks[0].reason) && !unfamiliar(mix.tracks[length - 1].reason));
@@ -333,6 +381,9 @@ fn every_mix_keeps_to_the_rules() {
             (Family::YourDay, 6 * HOUR),
             (Family::NeverHeard, 7 * DAY),
             (Family::AroundArtist, 7 * DAY),
+            (Family::Occasion(Occasion::WindDown), 7 * DAY),
+            (Family::Occasion(Occasion::Party), 7 * DAY),
+            (Family::Occasion(Occasion::Sport), 7 * DAY),
         ] {
             let mut editions: Vec<Edition> = Vec::new();
             for n in 0..8_u32 {
@@ -375,6 +426,9 @@ fn every_mix_keeps_to_the_rules() {
         Family::YourDay,
         Family::NeverHeard,
         Family::AroundArtist,
+        Family::Occasion(Occasion::WindDown),
+        Family::Occasion(Occasion::Party),
+        Family::Occasion(Occasion::Sport),
     ] {
         assert!(built.get(&family).copied().unwrap_or(0) > 120, "{built:?}");
     }
@@ -499,7 +553,9 @@ fn a_large_history_takes_this_long() {
         .collect();
     let zone = TimeZone::parse("Europe/Berlin").unwrap();
     let start = std::time::Instant::now();
-    let library = starr_mix::Library::new(owned.iter().map(|(id, song)| (*id, song)));
+    let sounds: Vec<_> = (1..=50_000).map(|track| heard(track, dice)).collect();
+    let library =
+        starr_mix::Library::new(owned.iter().map(|(id, song)| (*id, song))).with_sounds(sounds);
     println!("library: {:?}", start.elapsed());
     let start = std::time::Instant::now();
     let history = starr_mix::History::new(&library, &zone, plays);

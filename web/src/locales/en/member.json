@@ -1418,7 +1418,7 @@
     },
     "intro": {
       "title": "Playlists from what you listen to",
-      "text": "Starr puts up to ten private playlists in your music app and renews them by itself. You can turn off each kind on its own.",
+      "text": "Starr puts private playlists in your music app and renews them by itself. You can turn off each kind on its own.",
       "button": "Turn on mixes"
     },
     "settings": {
@@ -1453,6 +1453,18 @@
       "backThen": {
         "name": "Back then",
         "text": "A month or year of yours, every Monday"
+      },
+      "windDown": {
+        "name": "Wind down",
+        "text": "Calm songs, first the ones you play, every Monday"
+      },
+      "party": {
+        "name": "Party",
+        "text": "For dancing, first the songs you play, every Monday"
+      },
+      "sport": {
+        "name": "Sport",
+        "text": "Songs with drive, first the ones you play, every Monday"
       }
     },
     "third": {
@@ -1475,6 +1487,14 @@
       "aroundArtist_other": "{{plays}}, plus {{number}} artists you play beside them.",
       "neverHeard_one": "From {{number}} song still waiting for you here.",
       "neverHeard_other": "From {{number}} songs still waiting for you here.",
+      "occasion": {
+        "windDown_one": "From {{number}} song here that sounds calm.",
+        "windDown_other": "From {{number}} songs here that sound calm.",
+        "party_one": "From {{number}} song here that sounds like a party.",
+        "party_other": "From {{number}} songs here that sound like a party.",
+        "sport_one": "From {{number}} song here that sounds like sport.",
+        "sport_other": "From {{number}} songs here that sound like sport."
+      },
       "backThenMonth": "{{plays}} from that month.",
       "backThenYear": "{{plays}} from that year."
     },
@@ -1490,6 +1510,11 @@
       "aroundArtist_one": "You've played {{artist}} {{plays}} times. Added to that is an artist you played in the same sessions. About every fifth track is by {{artist}}.",
       "aroundArtist_other": "You've played {{artist}} {{plays}} times. Added to that are {{number}} artists you played in the same sessions. About every fifth track is by {{artist}}.",
       "neverHeard": "Picked from {{number}} songs still waiting for you here: by artists you like and others close to them.",
+      "occasion": {
+        "windDown": "Picked from {{number}} songs here that sound calm: first the ones you play, then others you may like. Starr only goes by the sound and can be wrong.",
+        "party": "Picked from {{number}} songs here that sound like a party: first the ones you play, then others you may like. Starr only goes by the sound and can be wrong.",
+        "sport": "Picked from {{number}} songs here that sound like sport: first the ones you play, then others you may like. Starr only goes by the sound and can be wrong."
+      },
       "backThenMonth": "What you listened to in {{when}}, picked from {{plays}}.",
       "backThenYear": "What you listened to in {{when}}, picked from {{plays}}."
     },
@@ -1510,7 +1535,10 @@
       "onRepeat": "The next one comes next Monday.",
       "aroundArtist": "The next one comes next Monday.",
       "neverHeard": "A new selection comes next Monday.",
-      "backThen": "The next one comes next Monday."
+      "backThen": "The next one comes next Monday.",
+      "windDown": "A new selection comes next Monday.",
+      "party": "A new selection comes next Monday.",
+      "sport": "A new selection comes next Monday."
     },
     "tracks": {
       "title": "Why these tracks",
@@ -1559,7 +1587,8 @@
       "beside_one": "Played once, {{sessions}}",
       "beside_other": "Played {{number}} times, {{sessions}}",
       "sessions_one": "{{number}} session with {{artist}}",
-      "sessions_other": "{{number}} sessions with {{artist}}"
+      "sessions_other": "{{number}} sessions with {{artist}}",
+      "fits": "{{reason}}; fits by its sound"
     },
     "state": {
       "waiting": "Starr is putting the first one together. It appears here and in your music app by itself.",
@@ -1584,7 +1613,9 @@
       "corners": "Starr doesn't see a corner of your taste with enough tracks yet. It keeps looking.",
       "tooSmall": "There is no artist yet you've played often enough with enough songs here. It takes at least {{songs}} songs and {{plays}} plays.",
       "alone": "For the artists you play most here, Starr knows no others yet that you regularly play beside them. It takes at least {{sessions}} sessions together.",
-      "none": "No tracks fit at the moment; a mix needs {{needed}}. Starr keeps looking."
+      "none": "No tracks fit at the moment; a mix needs {{needed}}. Starr keeps looking.",
+      "measured_one": "For this mix, Starr has to know how at least {{needed}} songs here sound. So far it knows that of {{found}}. The mix appears by itself once it's enough.",
+      "measured_other": "For these mixes, Starr has to know how at least {{needed}} songs here sound. So far it knows that of {{found}}. The mixes appear by themselves once it's enough."
     },
     "unavailable": {
       "noMusic": "You don't have music in Starr at the moment, so your mixes rest.",

@@ -105,7 +105,8 @@ pub fn left_of(library: &Library, edition: &Edition) -> Left {
         About::OnRepeat { .. }
         | About::BackThen { .. }
         | About::YourDay { .. }
-        | About::NeverHeard { .. } => {}
+        | About::NeverHeard { .. }
+        | About::Occasion { .. } => {}
     }
     Left {
         whole: !lead_gone && left == *edition,

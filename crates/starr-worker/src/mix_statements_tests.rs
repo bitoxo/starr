@@ -68,7 +68,7 @@ impl World {
         counts
     }
 
-    async fn mix(&self, family: Family) -> MixView {
+    pub(crate) async fn mix(&self, family: Family) -> MixView {
         let views = self.db.mix_views(self.mia).await.unwrap();
         let mut views = views.into_iter();
         views.find(|view| view.family == family.as_str()).unwrap()

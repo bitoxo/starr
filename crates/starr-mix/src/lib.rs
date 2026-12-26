@@ -12,13 +12,14 @@
 //! each other. The same input and the same seed give the same mix. No `Debug`
 //! output names a song, an artist or a track.
 //!
-//! [`Occasions`] tells from the sounds which songs of a household go with an
-//! occasion; no family asks it yet.
+//! The mixes for an occasion need to know how the household's songs sound
+//! ([`Library::with_sounds`]): [`Occasions`] tells which ones go with it.
 
 mod around;
 mod artists;
 mod candidates;
 mod corners;
+mod for_occasion;
 mod history;
 mod library;
 mod never_heard;

@@ -2,9 +2,10 @@
 //! board; for "Your mixes" record spines in the mix's own colours above the
 //! number of the mix; for "Already here, never heard" a record coming out
 //! below the word, the whole cover being its sleeve; for "Around an artist"
-//! a one-ink print of the artist's name. Music apps show covers
-//! small, with the mix's title beside them, so a cover has to be told from its neighbours at 48 px and
-//! says nothing the title says better.
+//! a one-ink print of the artist's name; for an occasion contour lines above
+//! its word ([`contours`]). Music apps show covers small, with the mix's
+//! title beside them, so a cover has to be told from its neighbours at 48 px
+//! and says nothing the title says better.
 //!
 //! [`draw`] is plain computing (no IO, no system fonts) and takes a few
 //! milliseconds in a release build: async code calls [`of_edition`] or
@@ -17,9 +18,11 @@ use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::{self, Font, FontData, FontKey, FontResolver, Node, Options, Resolvers, Tree};
 use starr_core::language::Language;
 use starr_db::mixes::StoredEdition;
-use starr_mix::{About, PartOfDay, Period};
+use starr_mix::{About, Occasion, PartOfDay, Period};
 
 use crate::mixes;
+
+mod contours;
 
 /// Covers are square, with sides of so many pixels.
 pub const SIDE: u32 = 1000;
@@ -125,6 +128,9 @@ fn svg(about: &About, language: Language, seed: u64) -> Result<String, MixCoverE
     }
     if let About::NeverHeard { .. } = about {
         return Ok(sleeve(ground, &word, seed));
+    }
+    if let About::Occasion { occasion, .. } = about {
+        return Ok(contours::contours(*occasion, ground, &word, seed));
     }
     let ink = ground.ink();
     let size = type_size(&word);
@@ -511,6 +517,13 @@ fn word(about: &About, language: Language) -> Result<String, MixCoverError> {
         }
         .to_owned(),
         About::AroundArtist { artist, .. } => lettering(&artist.0, language)?.lines.join(" "),
+        About::Occasion { occasion, .. } => match (occasion, language) {
+            (Occasion::WindDown, Language::English) => "CALM",
+            (Occasion::WindDown, Language::German) => "RUHE",
+            (Occasion::Party, _) => "PARTY",
+            (Occasion::Sport, _) => "SPORT",
+        }
+        .to_owned(),
     })
 }
 
@@ -598,6 +611,13 @@ fn ground(about: &About) -> Result<Colour, MixCoverError> {
         About::YourMix { slot, .. } => Ok(palette(*slot)[BAND]),
         About::NeverHeard { .. } => Ok(SLEEVE),
         About::AroundArtist { .. } => Ok(PRINT),
+        // Dusk, neon and signal orange: apart from each other and from the
+        // mixes a member always has.
+        About::Occasion { occasion, .. } => Ok(match occasion {
+            Occasion::WindDown => Colour(0x2B, 0x6F, 0xA0),
+            Occasion::Party => Colour(0xF2, 0x6C, 0xA7),
+            Occasion::Sport => Colour(0xFF, 0x5A, 0x1F),
+        }),
     }
 }
 

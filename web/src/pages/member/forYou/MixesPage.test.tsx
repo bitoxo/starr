@@ -57,7 +57,7 @@ const open = (from?: string) => {
 const settings = () => screen.findByRole('region', { name: 'Mixes in my music app' })
 const row = (name: string) =>
   screen.getByRole('heading', { level: 3, name }).closest('li') as HTMLElement
-const none = { plays: null, artists: null, tracks: null, noLead: null }
+const none = { plays: null, artists: null, tracks: null, noLead: null, measured: null }
 
 describe('the way in', () => {
   it('opens on the mixes, with the listening profile beside them', async () => {
@@ -284,6 +284,17 @@ describe('mixes that are on', () => {
     expect(screen.queryByRole('region', { name: 'Today' })).toBeNull()
   })
 
+  it('says once which mixes wait for more songs to be measured', async () => {
+    const measured = { found: 300, needed: 1000 }
+    const waits = { state: 'tooLittle', shortage: { ...none, measured } }
+    state = mixesOn([aMix('windDown', waits), aMix('party', waits)])
+    open()
+    const text = await screen.findByText(/how at least 1,000 songs here sound/)
+    expect(text.textContent).toContain('So far it knows that of 300. The mixes appear')
+    expect(screen.getByRole('heading', { name: 'Wind down and Party' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 3, name: 'Party' })).toBeNull()
+  })
+
   it('promises nothing while there is no account any more, and can be turned off', async () => {
     state = mixesOn([], { availability: 'noAccount' })
     open()
@@ -324,6 +335,9 @@ describe('the switches', () => {
       'mix-aroundArtist',
       'mix-neverHeard',
       'mix-backThen',
+      'mix-windDown',
+      'mix-party',
+      'mix-sport',
     ])
     fireEvent.click(block.getByRole('switch', { name: 'Your mixes' }))
     await waitFor(() =>

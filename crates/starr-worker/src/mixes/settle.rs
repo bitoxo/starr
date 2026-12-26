@@ -13,9 +13,9 @@
 //! back gives back the mix as it was, until its time is up.
 
 use serde_json::Value;
-use starr_mix::{About, Left, MIN_TRACKS, Outcome, build_anew, left_of};
+use starr_mix::{About, Left, Outcome, build_anew, left_of};
 
-use super::{Change, Known, NewMix, Shortage, Version, Workshop, new_seed};
+use super::{Change, Known, NewMix, Version, Workshop, new_seed};
 
 /// What is to change about the mix's current edition; `None` if nothing is.
 pub(super) fn settle(
@@ -51,14 +51,7 @@ pub(super) fn settle(
         // Nothing changed since it was emptied.
         _ if mix.emptied => return Ok(None),
         Outcome::Withdraw(why) => Change::Emptied(current.stored.id, why.into()),
-        Outcome::Leave(_) => Change::Emptied(
-            current.stored.id,
-            Shortage::Tracks {
-                found: 0,
-                needed: MIN_TRACKS,
-                no_lead: None,
-            },
-        ),
+        Outcome::Leave(why) => Change::Emptied(current.stored.id, why.into()),
     }))
 }
 

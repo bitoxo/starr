@@ -757,6 +757,14 @@ impl Database {
         .execute(&mut *tx)
         .await?;
         if done == TurnedOn::Now {
+            // Before the new ones, or those would count as what they had.
+            sqlx::query(
+                "UPDATE mix SET enabled = 1 WHERE member_id = ?1 AND NOT EXISTS
+                     (SELECT 1 FROM mix WHERE member_id = ?1 AND enabled = 1)",
+            )
+            .bind(member_id)
+            .execute(&mut *tx)
+            .await?;
             for family in families {
                 sqlx::query(
                     "INSERT INTO mix (member_id, family, enabled) VALUES (?, ?, 1)
@@ -767,13 +775,6 @@ impl Database {
                 .execute(&mut *tx)
                 .await?;
             }
-            sqlx::query(
-                "UPDATE mix SET enabled = 1 WHERE member_id = ?1 AND NOT EXISTS
-                     (SELECT 1 FROM mix WHERE member_id = ?1 AND enabled = 1)",
-            )
-            .bind(member_id)
-            .execute(&mut *tx)
-            .await?;
             forget_ended(&mut tx, member_id, None).await?;
         }
         tx.commit().await?;
@@ -1064,20 +1065,23 @@ impl Database {
         Ok(put_off.rows_affected() > 0)
     }
 
-    /// Songs were matched on a service: members who had heard too little of
-    /// what it has may have enough now.
+    /// Songs were matched on a service, or its tracks measured: members who
+    /// had too little for one of these mixes may have enough now.
     pub async fn rebuild_short_mixes(
         &self,
         service_id: i64,
+        families: &[&str],
         now: DateTime<Utc>,
     ) -> Result<(), DbError> {
         sqlx::query(
             "UPDATE mix_setting SET build_after = ?1 WHERE build_after > ?1 AND member_id IN
                  (SELECT member_id FROM mix_target
-                  WHERE service_instance_id = ?2 AND state = 'kept' AND edition_id IS NULL)",
+                  WHERE service_instance_id = ?2 AND state = 'kept' AND edition_id IS NULL
+                      AND family IN (SELECT value FROM json_each(?3)))",
         )
         .bind(ts(now))
         .bind(service_id)
+        .bind(serde_json::to_string(families)?)
         .execute(&self.pool)
         .await?;
         Ok(())

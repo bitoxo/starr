@@ -317,6 +317,35 @@ async fn every_track_is_measured_once_and_each_outcome_kept() {
     );
 }
 
+/// With more tracks measured there may be enough for the mixes for an
+/// occasion: a member without one gets another look, but not when nothing was.
+#[tokio::test]
+async fn a_run_that_measures_asks_for_the_mixes_that_had_too_little() {
+    let world = world("mixes", &["a"], &[]).await;
+    sqlx::raw_sql(
+        "INSERT INTO member (id, username, email, display_name, created_at)
+         VALUES (5, 'mia', 'mia@example.org', 'Mia', 't');
+         INSERT INTO mix_setting (member_id, time_zone, since, build_after)
+         VALUES (5, 'UTC', '2026-12-20T10:00:00.000Z', '2099-01-01T00:00:00.000Z');
+         INSERT INTO mix_target (member_id, family, service_instance_id, owner_id, shortage)
+         SELECT 5, 'party', id, 'id-mia', '{}' FROM service_instance;",
+    )
+    .execute(world.db.pool())
+    .await
+    .unwrap();
+    let due = async || world.db.members_with_due_mixes(night()).await.unwrap();
+    assert_eq!(due().await, [0; 0]);
+    assert_eq!(world.run().await.1.measured, 1);
+    assert_eq!(due().await, [5]);
+
+    sqlx::raw_sql("UPDATE mix_setting SET build_after = '2099-01-01T00:00:00.000Z'")
+        .execute(world.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(world.run().await.1.measured, 0);
+    assert_eq!(due().await, [0; 0]);
+}
+
 /// The model runs in the same process: if its code does not get along with the
 /// machine, that is no file's fault, and nothing is given up.
 #[tokio::test]
