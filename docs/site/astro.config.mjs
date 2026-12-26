@@ -36,14 +36,16 @@ export default defineConfig({
         '@fontsource-variable/instrument-sans/wdth.css',
         './src/styles/starr.css',
       ],
+      // Commands stand in a plain box, not in a drawn terminal window.
+      expressiveCode: { defaultProps: { frame: 'none' } },
       components: {
         SiteTitle: './src/components/SiteTitle.astro',
         ThemeProvider: './src/components/ThemeProvider.astro',
       },
       // Only pages that exist: an unknown slug fails the build.
       sidebar: [
-        { label: 'Start', items: [{ label: 'Home', slug: 'index' }] },
-        { label: 'Reference', items: ['configuration'] },
+        { label: 'Start', items: [{ label: 'Home', slug: 'index' }, 'quick-start'] },
+        { label: 'Reference', items: ['troubleshooting', 'configuration'] },
       ],
       plugins: [starlightLinksValidator()],
     }),

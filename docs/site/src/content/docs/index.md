@@ -25,8 +25,8 @@ An optional category for adult content is off until you turn it on, and only mem
 
 ## Where to start
 
-- **Try it.** The [quick start](https://github.com/bitoxo/starr#quick-start) has the Compose file and the steps to your first login. You need Docker and a free TMDB account.
-- **Run it.** [Configuration](/configuration/) lists every environment variable with its default.
+- **Try it.** The [quick start](/quick-start/) goes from an empty folder to the first approved request. You need Docker, Radarr and a free TMDB account.
+- **Run it.** [Configuration](/configuration/) lists every environment variable with its default. If something is wrong, [Troubleshooting](/troubleshooting/) is sorted by what you see.
 - **Use it.** Somebody sent you an invitation link? Open it and choose a password, and a username if none is set yet. There is nothing to install.
 - **Ask or help.** Questions go to [Discussions](https://github.com/bitoxo/starr/discussions/categories/q-a), and [Contributing](https://github.com/bitoxo/starr/blob/main/CONTRIBUTING.md) says where help is wanted.
 

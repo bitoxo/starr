@@ -3,8 +3,9 @@
    the night and of the logo on light ground. */
 :root {
   --sl-font: 'Instrument Sans Variable';
-  /* The design has no monospace face. */
-  --sl-font-mono: 'Instrument Sans Variable';
+  /* The design has no monospace face, but YAML and commands need one: the
+     reader's own, so no font is added. */
+  --sl-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   --display: 'Bricolage Grotesque Variable', sans-serif;
 
   --sl-color-white: #e9edf2; /* text */
@@ -116,11 +117,6 @@ h1,
   border-radius: 6px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-}
-
-/* A proportional space is too narrow to show how a file is indented. */
-.sl-markdown-content pre {
-  word-spacing: 0.25em;
 }
 
 /* The configuration table on a phone: name and default, the description below
