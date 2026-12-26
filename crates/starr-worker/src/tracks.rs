@@ -22,6 +22,7 @@ use starr_db::jobs::NewJob;
 use starr_db::plays::WRITE_PAUSE;
 use starr_db::tracks::{Absence, MatchTotals, Songs, StoredTrack, TrackWrite};
 use starr_db::{Database, DbError};
+use starr_mix::Family;
 use tokio_util::sync::CancellationToken;
 
 use crate::services::{Failure, Openers, instance_client};
@@ -242,7 +243,8 @@ async fn sync_one(
         })
     };
     if match_songs(db, id, &ctx.cancel).await? {
-        db.rebuild_short_mixes(id, now).await?;
+        db.rebuild_short_mixes(id, &Family::ALL.map(Family::as_str), now)
+            .await?;
     }
     Ok(Some(Synced {
         target: format!("{} ({})", conn.name, conn.adapter_type),

@@ -9,7 +9,7 @@ import {
   formatWeekdayOf,
   formatYearMonth,
 } from '@/lib/format'
-import { daysAgo, thirdOfMonth } from '@/lib/mixes'
+import { daysAgo, isOccasion, thirdOfMonth } from '@/lib/mixes'
 
 /** A last play longer ago than this is told by its month. */
 const DAY_MATTERS = 60
@@ -55,14 +55,21 @@ export function useMixWords() {
         return t(about.month ? 'forYou.short.backThenMonth' : 'forYou.short.backThenYear', {
           plays: plays(about.plays),
         })
+      case 'occasion':
+        return isOccasion(mix.family)
+          ? t(`forYou.short.occasion.${mix.family}`, {
+              count: about.songs,
+              number: formatNumber(about.songs),
+            })
+          : null
       default:
         return null
     }
   }
 
   /** On its page: the same with more to it. */
-  const why = (about: MixAbout): string => {
-    switch (about.kind) {
+  const why = ({ about, family }: MyMix): string | null => {
+    switch (about?.kind) {
       case 'yourDay':
         return t(`forYou.why.yourDay.${about.part}`, { plays: plays(about.plays) })
       case 'yourMix':
@@ -86,6 +93,12 @@ export function useMixWords() {
           when: formatYearMonth(about.year, about.month),
           plays: plays(about.plays),
         })
+      case 'occasion':
+        return isOccasion(family)
+          ? t(`forYou.why.occasion.${family}`, { number: formatNumber(about.songs) })
+          : null
+      default:
+        return null
     }
   }
 
@@ -112,6 +125,12 @@ export function useMixWords() {
 
   /** Why a track is in the mix. */
   const reason = (reason: MixReason, about: MixAbout | null | undefined): string => {
+    const why = heardOf(reason, about)
+    return about?.kind === 'occasion' ? t('forYou.reason.fits', { reason: why }) : why
+  }
+
+  /** What the member has to do with the track. */
+  const heardOf = (reason: MixReason, about: MixAbout | null | undefined): string => {
     const count = reason.plays
     const number = formatNumber(count)
     switch (reason.kind) {
@@ -163,6 +182,7 @@ export function useMixWords() {
   /** What is missing for a mix; too little heard at all is said once, by {@link heard}. */
   const shortage = ({ family, shortage }: MyMix): string | null => {
     const { noLead, tracks } = shortage ?? {}
+    if (shortage?.measured) return measured(shortage.measured, 1)
     if (noLead?.kind === 'tooSmall') {
       return t('forYou.shortage.tooSmall', {
         songs: formatNumber(noLead.songsNeeded),
@@ -182,6 +202,14 @@ export function useMixWords() {
       needed: formatNumber(tracks.needed),
     })
   }
+
+  /** Of so many mixes for an occasion: too few songs are measured. */
+  const measured = ({ found, needed }: { found: number; needed: number }, count: number) =>
+    t('forYou.shortage.measured', {
+      count,
+      found: formatNumber(found),
+      needed: formatNumber(needed),
+    })
 
   const heard = ({ shortage }: MyMix): string | null =>
     shortage?.plays && shortage.artists
@@ -224,5 +252,5 @@ export function useMixWords() {
     }
   }
 
-  return { short, why, when, reason, heard, state }
+  return { short, why, when, reason, heard, measured, state }
 }

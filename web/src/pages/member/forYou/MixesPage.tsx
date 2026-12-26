@@ -26,6 +26,7 @@ import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { formatAndList } from '@/lib/format'
 import { DAILY, mixPath, shownOf, WEEKLY } from '@/lib/mixes'
 
 import { AgainButton, focusHeading, KindSwitch, MixCover, useFailed } from './parts'
@@ -155,11 +156,16 @@ function Mixes({ mixes }: { mixes: MyMixes }) {
   const available = mixes.availability === 'available'
   // Too little heard is the same for every mix, so it is said once.
   const short = mixes.mixes.find(({ shortage }) => shortage?.plays)
+  // So is that too few songs are measured for those for an occasion.
+  const unmeasured = mixes.mixes.filter(({ shortage }) => shortage?.measured)
   const shown = (families: MixFamily[]) =>
     families
       .flatMap((family) => shownOf(mixes.mixes, family))
       // Nothing is on its way to an account that isn't there.
-      .filter((mix) => (mix.state !== 'waiting' || available) && !mix.shortage?.plays)
+      .filter(
+        (mix) =>
+          (mix.state !== 'waiting' || available) && !mix.shortage?.plays && !mix.shortage?.measured,
+      )
   const newer = mixes.mixes.some(({ state, delayed }) => state === 'inApp' && delayed)
   // So is that the music server cannot be reached. Trouble with a single playlist stays in its row.
   const held = shown([...DAILY, ...WEEKLY]).filter((mix) => mix.delayed)
@@ -188,6 +194,13 @@ function Mixes({ mixes }: { mixes: MyMixes }) {
       )}
       <Group id="today" mixes={shown(DAILY)} told={told} />
       <Group id="week" mixes={shown(WEEKLY)} told={told} />
+      {available && unmeasured[0]?.shortage?.measured && (
+        <Notice
+          title={formatAndList(unmeasured.map(({ family }) => t(`forYou.family.${family}.name`)))}
+        >
+          {words.measured(unmeasured[0].shortage.measured, unmeasured.length)}
+        </Notice>
+      )}
       <Statements />
       <Settings mixes={mixes} />
     </>

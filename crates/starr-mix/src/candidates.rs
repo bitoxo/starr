@@ -11,7 +11,7 @@ use crate::pipeline::{Edition, Editions};
 use crate::recipe::{MAX_TRACKS, Source};
 use crate::seed::scramble;
 use crate::title::{About, Period, Reason};
-use crate::{around, corners, never_heard};
+use crate::{around, corners, for_occasion, never_heard};
 
 /// On repeat looks at the latest plays, first at so few ...
 ///
@@ -89,6 +89,7 @@ pub(crate) fn offers(
         Source::Corner(slot) => corners::offer(history, slot, editions, now),
         Source::NeverHeard => never_heard::offer(history, now),
         Source::AroundArtist => around::offers(history, editions, now),
+        Source::Occasion(occasion) => for_occasion::offer(history, occasion, now),
     };
     // Neither played, as far as that counts, nor new to the member.
     for offer in &mut offers {

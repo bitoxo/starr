@@ -94,6 +94,20 @@ describe('a mix', () => {
     expectFocusNotOnBody()
   })
 
+  it('says of one for an occasion that it goes by the sound, and can be wrong', async () => {
+    const about = { kind: 'occasion', songs: 1234 }
+    state = mixesOn([nova({ family: 'party', title: 'Party', about })])
+    const reason = { kind: 'artistPlayed', plays: 9 }
+    tracks = ok({ builtAt: BUILT, tracks: [track(1, { reason })] })
+    open('party')
+    expect(
+      await screen.findByText(/Picked from 1,234 songs here that sound like a party/),
+    ).toHaveProperty('textContent', expect.stringContaining('can be wrong'))
+    expect(
+      await screen.findByText('Never played, the artist 9 times; fits by its sound'),
+    ).toBeTruthy()
+  })
+
   it('marks a track the library no longer has, and does not count it', async () => {
     tracks = ok({
       builtAt: BUILT,

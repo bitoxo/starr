@@ -7,8 +7,9 @@ use crate::candidates::{Candidate, offers};
 use crate::corners::SHARES;
 use crate::history::{DayPart, History, MIN_ARTISTS, MIN_PLAYS};
 use crate::library::Library;
+use crate::occasions::TooLittleMeasured;
 use crate::order::{Placed, arrange, by_sound};
-use crate::recipe::{Family, MAX_TRACKS, MIN_TRACKS, Recipe, Renewal, Slot};
+use crate::recipe::{Family, MAX_TRACKS, MIN_TRACKS, Recipe, Renewal, Slot, Source};
 use crate::seed::{fraction, scramble};
 use crate::title::{About, Reason};
 
@@ -27,6 +28,11 @@ const YESTERDAY_SECONDS: i64 = 36 * 3600;
 /// corner of "Your mixes" missing for a day or two keeps its playlist too.
 pub(crate) const KEPT_SECONDS: i64 = 3 * 24 * 3600;
 
+/// A mix for an occasion stays for so long if too little of the library is
+/// measured or too few tracks fit: many new albums at once, or another sound
+/// model, take some nights to measure, and what fit still does.
+const OCCASION_KEPT_SECONDS: i64 = 28 * 24 * 3600;
+
 /// Chance chooses among so many of the best: enough for a full mix beside two
 /// earlier ones of which it may repeat only a third, and few enough that it
 /// stays with what fits well.
@@ -35,6 +41,10 @@ const DRAWN_FROM: usize = 3 * MAX_TRACKS;
 /// At most one in so many tracks is not familiar, so that a mix stays the
 /// member's own.
 const ONE_UNFAMILIAR_IN: usize = 2;
+
+/// So many familiar tracks are left for the next edition where others can
+/// take their place: with a third of this one, half of a full mix.
+const HELD_BACK: usize = MAX_TRACKS.div_ceil(ONE_UNFAMILIAR_IN) - MAX_TRACKS / ONE_REPEATED_IN;
 
 /// A mix as it was built earlier.
 #[derive(Clone, PartialEq, Eq)]
@@ -91,8 +101,11 @@ pub enum Kept {
     /// for a day and a half at most.
     NothingNew,
     /// Too few tracks fit this part of the day. Another one may do better:
-    /// who never listens at night keeps the evening's mix until morning.
+    /// who never listens at night keeps the evening's mix until morning. And
+    /// a mix for an occasion does not go for a song too few.
     TooFewTracks { found: usize, needed: usize },
+    /// Too few of the library's songs are measured at the moment.
+    TooLittleMeasured(TooLittleMeasured),
 }
 
 /// Why there is no mix.
@@ -105,6 +118,8 @@ pub enum Withdrawn {
     TooFewTracks { found: usize, needed: usize },
     /// No artist can lead "Around an artist".
     NoLead(NoLead),
+    /// Too few of the library's songs are measured for a mix for an occasion.
+    TooLittleMeasured(TooLittleMeasured),
 }
 
 /// A new edition.
@@ -218,6 +233,23 @@ fn make(
         return Outcome::Leave(Kept::Current);
     }
 
+    let is_occasion = matches!(recipe.source, Source::Occasion(_));
+    let kept_for = match recipe.renewal {
+        _ if is_occasion => Some(OCCASION_KEPT_SECONDS),
+        Renewal::PartOfDay | Renewal::Daily => Some(KEPT_SECONDS),
+        Renewal::Weekly => None,
+    };
+    let stays = kept_for
+        .zip(current)
+        .is_some_and(|(seconds, current)| is_within(seconds, current, now));
+    if let (true, Err(why)) = (is_occasion, &library.occasions) {
+        return if stays {
+            Outcome::Leave(Kept::TooLittleMeasured(*why))
+        } else {
+            Outcome::Withdraw(Withdrawn::TooLittleMeasured(*why))
+        };
+    }
+
     let avoided = match recipe.renewal {
         Renewal::PartOfDay => avoided(history, editions, now),
         _ if recipe.fresh => Avoided {
@@ -247,6 +279,9 @@ fn make(
     for offer in offers {
         let lead = offer.lead;
         let mut ranked = rank(offer.candidates, &recipe, library, seed);
+        if recipe.fresh && !recipe.quotas {
+            hold_back(&mut ranked, &recipe, library, lead);
+        }
         let unlimited = choose(&ranked, &recipe, library, lead, &[]);
         if let Err(enough_for) = unlimited {
             found = found.max(enough_for);
@@ -278,10 +313,9 @@ fn make(
     }
 
     let needed = MIN_TRACKS;
-    let recent = current.is_some_and(|current| is_within(KEPT_SECONDS, current, now));
     if nothing_new {
         Outcome::Leave(Kept::NothingNew)
-    } else if matches!(recipe.renewal, Renewal::PartOfDay | Renewal::Daily) && recent {
+    } else if stays {
         Outcome::Leave(Kept::TooFewTracks { found, needed })
     } else {
         Outcome::Withdraw(Withdrawn::TooFewTracks { found, needed })
@@ -346,7 +380,11 @@ fn fewest_again<'a>(
     avoided: &Avoided,
 ) -> Option<Vec<&'a Candidate>> {
     let again = |c: &Candidate| avoided.editions.iter().any(|songs| songs.contains(&c.song));
-    let mut unknown_left = quotas(MIN_TRACKS)[2];
+    let mut unknown_left = if recipe.quotas {
+        quotas(MIN_TRACKS)[2]
+    } else {
+        MIN_TRACKS / ONE_UNFAMILIAR_IN
+    };
     let order: HashMap<u32, u8> = ranked
         .iter()
         .map(|c| {
@@ -437,6 +475,24 @@ fn rank(
         candidates = placed.into_iter().map(|(_, candidate)| candidate).collect();
     }
     candidates
+}
+
+/// Move the last familiar songs behind the others: a member who knows few that
+/// fit would have them all in one edition, and too few again for the next,
+/// which may repeat only a third. Not if the mix got shorter, where new songs
+/// by the same artists would take their places.
+fn hold_back(ranked: &mut [Candidate], recipe: &Recipe, library: &Library, lead: Option<u32>) {
+    let length = |ranked: &[Candidate]| match choose(ranked, recipe, library, lead, &[]) {
+        Ok(chosen) => chosen.len(),
+        Err(found) => found,
+    };
+    let familiar = ranked.partition_point(|candidate| candidate.familiar);
+    let held = familiar.min(HELD_BACK);
+    let before = length(ranked);
+    ranked[familiar - held..].rotate_left(held);
+    if length(ranked) < before {
+        ranked[familiar - held..].rotate_right(held);
+    }
 }
 
 /// As many of the candidates as keep to the quotas, up to [`MAX_TRACKS`]; or

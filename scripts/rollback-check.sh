@@ -19,7 +19,8 @@
 #    two tracks of the Navidrome, one matched to the play and measured, the
 #    sound analysis on with a job queued,
 #    the member's mixes turned on, one of them built and its playlist noted,
-#    then shortened because of an artist they want in none,
+#    then shortened because of an artist they want in none, one of a kind
+#    releases before 0.17.0 do not know,
 #    an artist of their plays matched and the search for more under way,
 #    another edition of it kept, still to be written,
 #    a request to Spotify with its reminder (a notification kind and an email
@@ -36,6 +37,7 @@
 #    audiobooks preset, the request lists with the adult scene requests
 #    and the podcast request present, and the member's notifications and
 #    email choices keeping `request_available` beside the Spotify reminder,
+#    their mixes keeping "On repeat" beside the unknown kind,
 #    and the admins' ones `acquisition_failed` beside the outage.
 #    Non-fatal: a few list endpoints, printed as a summary.
 #
@@ -518,6 +520,20 @@ cur.execute(
     " VALUES (?, 'on_repeat', ?, 'account-a', ?, 'playlist-a', ?, 'On repeat', '[1]', ?)",
     (member_id, navidrome, cur.lastrowid, whole, at),
 )
+# A kind of mix releases before 0.17.0 do not know, in their account too.
+cur.execute("INSERT INTO mix (member_id, family, enabled) VALUES (?, 'party', 1)", (member_id,))
+cur.execute(
+    "INSERT INTO mix_edition (mix_id, service_instance_id, built_at, seed, engine_version,"
+    " about, tracks) VALUES (?, ?, ?, 1, 3, '{\"occasion\":{\"occasion\":\"party\",\"songs\":9}}',"
+    " '[]')",
+    (cur.lastrowid, navidrome, at),
+)
+cur.execute(
+    "INSERT INTO mix_target (member_id, family, service_instance_id, owner_id, edition_id,"
+    " playlist_id, written_edition_id, written_name, written, check_after)"
+    " VALUES (?, 'party', ?, 'account-a', ?, 'playlist-b', ?, 'Party', '[1]', ?)",
+    (member_id, navidrome, cur.lastrowid, cur.lastrowid, at),
+)
 # Which artist a name in their plays stands for, and that they wait for more.
 cur.execute(
     "INSERT INTO artist_match (member_id, artist, mbid, by_member, searched_at)"
@@ -693,6 +709,12 @@ email=$(jq -c '.email' "$work/body" 2>/dev/null || echo '?')
 jq -e 'any(.email[]?; . == "request_available")' "$work/body" >/dev/null 2>&1 ||
   fail "GET /me/notification-preferences: request_available missing from email $email"
 echo "ok   GET /notifications and /me/notification-preferences (kinds $kinds, email $email)"
+status=$(req GET /me/mixes "$work/member-old.jar")
+expect 200 "$status" "member GET /me/mixes with a mix for a party"
+mixes=$(jq -c '[.mixes[]?.family] | unique' "$work/body" 2>/dev/null || echo '?')
+jq -e 'any(.mixes[]?; .family == "onRepeat" and .enabled)' "$work/body" >/dev/null 2>&1 ||
+  fail "GET /me/mixes: onRepeat missing from $mixes"
+echo "ok   GET /me/mixes ($mixes)"
 status=$(req GET /admin/notifications "$work/admin-old.jar")
 expect 200 "$status" "admin GET /admin/notifications with an outage"
 kinds=$(jq -c '[.items[]?.kind]' "$work/body" 2>/dev/null || echo '?')

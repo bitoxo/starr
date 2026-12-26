@@ -5634,6 +5634,12 @@ export interface components {
           /** Format: int32 */
           plays: number
         }
+      | {
+          /** @enum {string} */
+          kind: 'occasion'
+          /** Format: int32 */
+          songs: number
+        }
     /** @description An artist credited on a track of a mix. */
     MixArtist: {
       /**
@@ -5652,7 +5658,16 @@ export interface components {
      * @description A kind of mix.
      * @enum {string}
      */
-    MixFamily: 'onRepeat' | 'backThen' | 'yourDay' | 'yourMixes' | 'neverHeard' | 'aroundArtist'
+    MixFamily:
+      | 'onRepeat'
+      | 'backThen'
+      | 'yourDay'
+      | 'yourMixes'
+      | 'neverHeard'
+      | 'aroundArtist'
+      | 'windDown'
+      | 'party'
+      | 'sport'
     MixFigure: {
       found: number
       needed: number
@@ -5747,10 +5762,11 @@ export interface components {
         }
     /**
      * @description What is missing for a mix: `plays` and `artists`, or `tracks`, or of
-     *     "Around an artist" `noLead`.
+     *     "Around an artist" `noLead`, or of one for an occasion `measured`.
      */
     MixShortage: {
       artists?: components['schemas']['MixFigure'] | null
+      measured?: components['schemas']['MixFigure'] | null
       noLead?: components['schemas']['MixNoLead'] | null
       plays?: components['schemas']['MixFigure'] | null
       tracks?: components['schemas']['MixFigure'] | null
@@ -6032,7 +6048,8 @@ export interface components {
       availability: components['schemas']['MixAvailability']
       /**
        * @description All kinds, in the order to show them; a kind with several mixes once
-       *     for each slot, in order.
+       *     for each slot, in order. Without those for an occasion that there is
+       *     nothing of and that cannot come, since no tracks are being measured.
        */
       mixes: components['schemas']['MyMix'][]
       on: boolean

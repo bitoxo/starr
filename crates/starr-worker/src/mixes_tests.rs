@@ -73,7 +73,7 @@ async fn heard(db: Database, heard: usize) -> World {
 }
 
 impl World {
-    async fn match_all(&self) {
+    pub(crate) async fn match_all(&self) {
         let now = at(FRIDAY);
         let listed = self.db.finish_track_listing(self.service, now, true);
         assert!(listed.await.unwrap());
@@ -112,7 +112,7 @@ impl World {
         mixes::run(&ctx, at(now)).await
     }
 
-    async fn build_at(&self, now: &str) -> [u64; 3] {
+    pub(crate) async fn build_at(&self, now: &str) -> [u64; 3] {
         let report = self.try_build(now).await.unwrap();
         ["mixes_built", "mixes_unchanged", "mixes_withdrawn"]
             .map(|name| report.counter(name).unwrap())
@@ -136,7 +136,7 @@ impl World {
         self.on_with(now, &ONE_EACH).await;
     }
 
-    async fn on_with(&self, now: &str, families: &[Family]) {
+    pub(crate) async fn on_with(&self, now: &str, families: &[Family]) {
         self.db.turn_mixes_off(self.mia, at(now)).await.unwrap();
         let families: Vec<&str> = families.iter().map(|family| family.as_str()).collect();
         self.db
@@ -508,6 +508,12 @@ fn what_other_releases_stored_is_read() {
             ..
         }
     ));
+    let measured = mixes::Shortage::Measured {
+        found: 3,
+        needed: 200,
+    };
+    let stored = r#"{"measured":{"found":3,"needed":200}}"#;
+    assert_eq!(serde_json::to_string(&measured).unwrap(), stored);
     let edition = starr_db::mixes::StoredEdition {
         id: 1,
         built_at: at(FRIDAY),

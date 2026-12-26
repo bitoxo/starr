@@ -2,7 +2,20 @@ import type { MixFamily, MyMix } from '@/api/mixes'
 
 /** The kinds in the order the page lists them: those of today first. */
 export const DAILY: MixFamily[] = ['yourDay', 'yourMixes']
-export const WEEKLY: MixFamily[] = ['onRepeat', 'aroundArtist', 'neverHeard', 'backThen']
+export const WEEKLY: MixFamily[] = [
+  'onRepeat',
+  'aroundArtist',
+  'neverHeard',
+  'backThen',
+  'windDown',
+  'party',
+  'sport',
+]
+
+/** The ones for an occasion, picked by how songs sound. */
+export type OccasionFamily = Extract<MixFamily, 'windDown' | 'party' | 'sport'>
+export const isOccasion = (family: MixFamily): family is OccasionFamily =>
+  family === 'windDown' || family === 'party' || family === 'sport'
 
 /** Where a mix has its page. */
 export const mixPath = ({ family, slot }: Pick<MyMix, 'family' | 'slot'>) =>

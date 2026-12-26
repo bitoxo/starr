@@ -12,6 +12,9 @@ const FAMILIES = [
   ...[1, 2, 3, 4, 5].map((slot) => ['yourMixes', slot] as const),
   ['neverHeard', null],
   ['aroundArtist', null],
+  ['windDown', null],
+  ['party', null],
+  ['sport', null],
 ] as const
 
 export const aMix = (family: string, overrides: object = {}) => ({

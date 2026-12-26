@@ -3,6 +3,8 @@
 
 use std::ops::RangeInclusive;
 
+use serde::{Deserialize, Serialize};
+
 use crate::library::{Library, OwnedSong};
 
 /// Among so many percent of the measured songs that score best is a song that
@@ -24,7 +26,8 @@ const LENGTH_MS: RangeInclusive<u32> = 90_000..=15 * 60_000;
 const ENOUGH_SONGS: usize = 1_000;
 
 /// What a mix can be for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Occasion {
     WindDown,
     Party,
@@ -61,6 +64,16 @@ pub struct Fit {
     pub score: f64,
 }
 
+impl Fit {
+    /// Its place among those that could fit at all: from 1 for the best down
+    /// to more than 0.
+    pub(crate) fn place(&self) -> f64 {
+        #[allow(clippy::cast_precision_loss)] // a percentage
+        let best = BEST_PERCENT as f64 / 100.0;
+        1.0 - (1.0 - self.score) / best
+    }
+}
+
 /// Names no track, like [`Library`].
 impl std::fmt::Debug for Fit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -74,6 +87,14 @@ pub struct TooLittleMeasured {
     pub measured: usize,
     /// All the household has.
     pub songs: usize,
+}
+
+impl TooLittleMeasured {
+    /// So many measured songs are enough.
+    #[must_use]
+    pub fn needed(self) -> usize {
+        self.songs.div_ceil(2).clamp(1, ENOUGH_SONGS)
+    }
 }
 
 /// The songs of a household that go with each occasion, the best first.
@@ -111,8 +132,7 @@ impl Occasions {
             measured: songs.len(),
             songs: library.song_count(),
         };
-        let enough = too_little.songs.div_ceil(2).clamp(1, ENOUGH_SONGS);
-        if songs.len() < enough {
+        if songs.len() < too_little.needed() {
             return Err(too_little);
         }
         let party = Spread::of(songs.iter().map(|song| song.sound.party));

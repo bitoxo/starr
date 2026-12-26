@@ -205,7 +205,8 @@ async fn off_by_default_and_turned_on_with_the_browsers_time_zone() {
         (&before["on"], &before["since"]),
         (&json!(false), &Value::Null)
     );
-    // Five kinds of one mix each, and five of "Your mixes".
+    // Five kinds of one mix each, and five of "Your mixes"; those for an
+    // occasion only once tracks are measured.
     assert_eq!(before["mixes"].as_array().unwrap().len(), 10);
     assert_eq!(mix(&before, "yourDay")["state"], "off");
     assert_eq!(mix(&before, "yourDay")["slot"], Value::Null);
@@ -806,6 +807,118 @@ async fn around_artist_has_its_own_switch_and_cover() {
     assert_eq!(mix(&mixes, "aroundArtist")["slot"], Value::Null);
     assert_ne!(mix(&mixes, "neverHeard")["state"], "off");
     assert_eq!(w.set("aroundArtist", true).await.status, StatusCode::OK);
+}
+
+impl World {
+    async fn analysis(&self, on: bool) {
+        let db = &self.app.state.db;
+        let mut setting = db.analysis_setting().await.unwrap();
+        setting.on = on;
+        db.set_analysis_setting(&setting).await.unwrap();
+    }
+
+    async fn measure(&self, track: i64) {
+        let analyser = starr_worker::audio_analysis::ANALYSER;
+        sqlx::query(
+            "INSERT INTO track_sound (track_id, analysis, analysis_version, version, model,
+                 model_version, state, failures, tried_at)
+             VALUES (?1, '{}', ?2, ?2, ?3, ?4, 'measured', 0, 't')",
+        )
+        .bind(track)
+        .bind(analyser.version)
+        .bind(analyser.model)
+        .bind(analyser.model_version)
+        .execute(self.app.state.db.pool())
+        .await
+        .unwrap();
+    }
+
+    /// The kinds of mix the member is shown that are for an occasion.
+    async fn occasions(&self) -> Vec<String> {
+        let mixes = self.mixes(&self.mia).await;
+        let mixes = mixes["mixes"].as_array().unwrap();
+        let families = mixes.iter().map(|mix| mix["family"].as_str().unwrap());
+        families
+            .filter(|family| ["windDown", "party", "sport"].contains(family))
+            .map(Into::into)
+            .collect()
+    }
+}
+
+const ALL_THREE: [&str; 3] = ["windDown", "party", "sport"];
+
+#[tokio::test]
+async fn occasion_mixes_have_their_own_switches_and_covers() {
+    let w = world().await;
+    w.analysis(true).await;
+    w.turn_on(VIENNA).await;
+    assert_eq!(w.occasions().await, ALL_THREE);
+    let mixes = w.mixes(&w.mia).await;
+    assert_eq!(mix(&mixes, "party")["state"], "waiting");
+    assert_eq!(mix(&mixes, "party")["slot"], Value::Null);
+    assert_eq!(w.set("party", false).await.status, StatusCode::OK);
+    let mixes = w.mixes(&w.mia).await;
+    assert_eq!(mix(&mixes, "party")["state"], "off");
+    assert_eq!(mix(&mixes, "sport")["state"], "waiting");
+
+    let calm = Built::Edition(NewEdition {
+        seed: 1,
+        engine_version: 1,
+        about: r#"{"occasion":{"occasion":"wind_down","songs":120}}"#,
+        tracks: "[]",
+        keep_earlier: false,
+    });
+    w.store("wind_down", calm).await;
+    let mixes = w.mixes(&w.mia).await;
+    let calm = mix(&mixes, "windDown");
+    assert_eq!(calm["title"], "Wind down");
+    assert_eq!(calm["about"], json!({ "kind": "occasion", "songs": 120 }));
+    let res = w.send(&w.mia, cover("windDown")).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(header(&res, "content-type"), "image/png");
+}
+
+/// They are there while they can come or something is there of them; a member
+/// can do nothing about the sound analysis.
+#[tokio::test]
+async fn occasion_mixes_that_cannot_come_are_not_shown() {
+    let w = world().await;
+    assert_eq!(w.occasions().await, [""; 0]);
+    w.turn_on(VIENNA).await;
+    assert_eq!(w.occasions().await, [""; 0]);
+    let heard = r#"{"heard":{"plays":120,"artists":9}}"#;
+    w.store("sport", Built::Withdrawn(heard)).await;
+    assert_eq!(w.occasions().await, [""; 0]);
+
+    // Being measured: with how far it is.
+    w.analysis(true).await;
+    let measured = r#"{"measured":{"found":300,"needed":1000}}"#;
+    w.store("party", Built::Withdrawn(measured)).await;
+    assert_eq!(w.occasions().await, ALL_THREE);
+    let party = mix(&w.mixes(&w.mia).await, "party").clone();
+    assert_eq!(party["state"], "tooLittle");
+    assert_eq!(
+        party["shortage"]["measured"],
+        json!({ "found": 300, "needed": 1000 })
+    );
+    assert_eq!(party["shortage"]["tracks"], Value::Null);
+
+    // Turned off with one of three measured: none can come any more.
+    w.with_tracks().await;
+    sqlx::query("UPDATE track SET gone_since = NULL")
+        .execute(w.app.state.db.pool())
+        .await
+        .unwrap();
+    w.measure(1).await;
+    w.analysis(false).await;
+    assert_eq!(w.occasions().await, [""; 0]);
+    // With two of three they can, but for the one that said it waits.
+    w.measure(2).await;
+    assert_eq!(w.occasions().await, ["windDown", "sport"]);
+
+    // And one that is there stays.
+    w.written("party", "Party").await;
+    assert_eq!(w.occasions().await, ALL_THREE);
 }
 
 async fn admin_sees(w: &World) -> (Value, Vec<Value>) {

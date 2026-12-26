@@ -4,6 +4,7 @@ use starr_core::listening::TimeZone;
 
 use crate::corners::CORNERS;
 use crate::history::{DayPart, local, week};
+use crate::occasions::Occasion;
 
 /// Tracks in a mix: two to three hours, longer than most listen in one go.
 pub const MAX_TRACKS: usize = 40;
@@ -29,6 +30,9 @@ pub enum Family {
     /// An artist they play a lot and those they play beside them, another
     /// artist every week.
     AroundArtist,
+    /// Songs that sound right for an occasion, most of which the member
+    /// plays, another selection every week.
+    Occasion(Occasion),
 }
 
 /// Which of the member's "Your mixes" it is: a corner of their taste keeps
@@ -81,6 +85,8 @@ pub(crate) enum Source {
     NeverHeard,
     /// One artist the member plays a lot, and those played beside them.
     AroundArtist,
+    /// Songs that go with an occasion.
+    Occasion(Occasion),
 }
 
 /// When a family's next edition is due.
@@ -119,7 +125,7 @@ const QUARTERS: i64 = 8 * 24 * 4;
 const PER_ARTIST: usize = 3;
 
 impl Family {
-    pub const ALL: [Self; 5 + CORNERS as usize] = [
+    pub const ALL: [Self; 8 + CORNERS as usize] = [
         Self::OnRepeat,
         Self::BackThen,
         Self::YourDay,
@@ -130,6 +136,9 @@ impl Family {
         Self::YourMix(Slot(5)),
         Self::NeverHeard,
         Self::AroundArtist,
+        Self::Occasion(Occasion::WindDown),
+        Self::Occasion(Occasion::Party),
+        Self::Occasion(Occasion::Sport),
     ];
 
     /// Its name where it is stored; never change one.
@@ -146,6 +155,9 @@ impl Family {
             Self::YourMix(_) => "your_mix_5",
             Self::NeverHeard => "never_heard",
             Self::AroundArtist => "around_artist",
+            Self::Occasion(Occasion::WindDown) => "wind_down",
+            Self::Occasion(Occasion::Party) => "party",
+            Self::Occasion(Occasion::Sport) => "sport",
         }
     }
 
@@ -229,6 +241,16 @@ impl Family {
                 per_artist: Some(PER_ARTIST),
                 drawn: true,
                 fresh: false,
+            },
+            // What the member plays comes first; what they do not know fills
+            // the mix up.
+            Self::Occasion(occasion) => Recipe {
+                source: Source::Occasion(occasion),
+                quotas: false,
+                renewal: Renewal::Weekly,
+                per_artist: Some(PER_ARTIST),
+                drawn: true,
+                fresh: true,
             },
         }
     }

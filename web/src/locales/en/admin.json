@@ -371,7 +371,7 @@
   },
   "soundAnalysis": {
     "title": "Sound analysis",
-    "purpose": "So that similar songs follow each other more often in mixes. Each mix uses it from its next renewal, as far as its songs are measured.",
+    "purpose": "So that similar songs follow each other more often in mixes. Each mix uses it from its next renewal, as far as its songs are measured. The mixes “Wind down”, “Party” and “Sport” need it: they come once enough songs are measured.",
     "how": "Starr reads every track from the music server once, keeps only figures and changes no file.",
     "onToast": "Sound analysis turned on.",
     "offToast": "Sound analysis turned off. What is measured is kept.",

@@ -8,11 +8,14 @@
 //!
 //! Building is choosing the tracks and then ordering them by how they sound:
 //! only the chosen ones' sounds are read, for those of a large library take
-//! about a hundred megabytes.
+//! about a hundred megabytes. Only a mix for an occasion needs to know how all
+//! of them sound, each boiled down to four numbers as it is read
+//! ([`occasions`]): that is done when one is to be built, once for all three.
 //!
 //! What a member says about artists counts here (`starr_db::mix_statements`):
 //! for every mix that is built, and for the current ones at once ([`settle`]).
 
+pub(crate) mod occasions;
 mod settle;
 
 use std::collections::HashMap;
@@ -29,8 +32,9 @@ use starr_db::mix_statements::StatementKind;
 use starr_db::mixes::{Built, MixAccount, MixTrack, NewEdition, StoredEdition};
 use starr_db::{Database, DbError};
 use starr_mix::{
-    About, Artist, ArtistKey, ENGINE_VERSION, Edition, Editions, Family, History, Library,
-    MIN_TRACKS, Mix, NoLead, Outcome, Phase, Play, Reason, Slot, Withdrawn, build,
+    About, Artist, ArtistKey, ENGINE_VERSION, Edition, Editions, Family, History, Kept, Library,
+    MIN_PLAYS, MIN_TRACKS, Mix, NoLead, Outcome, Phase, Play, Reason, Slot, Withdrawn, build,
+    left_of,
 };
 
 use crate::audio_analysis::ANALYSER;
@@ -71,6 +75,8 @@ pub enum Shortage {
         )]
         no_lead: Option<NoLead>,
     },
+    /// Too few of the library's songs are measured for a mix for an occasion.
+    Measured { found: usize, needed: usize },
 }
 
 /// `None` for a cause only a newer release knows: the figures still hold.
@@ -93,6 +99,27 @@ impl From<Withdrawn> for Shortage {
                 needed: MIN_TRACKS,
                 no_lead: Some(why),
             },
+            Withdrawn::TooLittleMeasured(why) => Self::Measured {
+                found: why.measured,
+                needed: why.needed(),
+            },
+        }
+    }
+}
+
+/// Why nothing takes the place of a mix that what the member said emptied.
+impl From<Kept> for Shortage {
+    fn from(why: Kept) -> Self {
+        match why {
+            Kept::TooLittleMeasured(why) => Withdrawn::TooLittleMeasured(why).into(),
+            Kept::TooFewTracks { found, needed } => {
+                Withdrawn::TooFewTracks { found, needed }.into()
+            }
+            Kept::Current | Kept::NothingNew => Withdrawn::TooFewTracks {
+                found: 0,
+                needed: MIN_TRACKS,
+            }
+            .into(),
         }
     }
 }
@@ -301,7 +328,8 @@ async fn build_for(ctx: &JobContext, member: i64, now: DateTime<Utc>) -> Result<
         }
         // Songs heard for the first time, as after an import.
         if tracks::match_new_songs(db, account.service_id, &ctx.cancel).await? {
-            db.rebuild_short_mixes(account.service_id, now).await?;
+            db.rebuild_short_mixes(account.service_id, &Family::ALL.map(Family::as_str), now)
+                .await?;
         }
         ready.push(account);
     }
@@ -379,6 +407,17 @@ impl Known {
     /// corner, and what it had yesterday was there yesterday.
     fn current(&self) -> Option<&Version> {
         Some(self.as_built(self.version(self.current?)?))
+    }
+
+    /// Whether it may take all the library's sounds to say what becomes of
+    /// it: a mix for an occasion that is built, on time or because too little
+    /// is left of the one there is.
+    fn needs_sounds(&self, library: &Library) -> bool {
+        matches!(self.family, Family::Occasion(_))
+            && (self.due
+                || self
+                    .current()
+                    .is_some_and(|current| !left_of(library, &current.edition).is_enough()))
     }
 
     /// Whether an edition is this one, or was made in its place.
@@ -580,7 +619,7 @@ async fn build_in(
     counts: &mut Counts,
 ) -> Result<DateTime<Utc>, JobError> {
     let at = now.timestamp();
-    let said = said(db, member).await?;
+    let Said { unwanted, phases } = said(db, member).await?;
     let mut next = i64::MAX;
     let mut mixes = Vec::new();
     let mut corners: Vec<Edition> = Vec::new();
@@ -608,7 +647,7 @@ async fn build_in(
         // back.
         let current = mix.current.and_then(|id| mix.version(id));
         if mix.due
-            || !said.unwanted.is_empty()
+            || !unwanted.is_empty()
             || mix.emptied
             || current.is_some_and(|current| current.stored.replaces.is_some())
         {
@@ -622,17 +661,32 @@ async fn build_in(
 
     let tracks = db.mix_tracks(account.service_id).await?;
     let plays = db.track_plays(member, account.service_id).await?;
+    let heard_enough = plays.len() >= MIN_PLAYS;
     let zone = zone.clone();
     // Seconds of work for a large library: off the threads that serve.
-    let (mut library, mut changes) = tokio::task::spawn_blocking(move || {
-        let library = library(&tracks).without(&said.unwanted);
-        drop(tracks);
+    let (mut library, mixes, needs_sounds) = tokio::task::spawn_blocking(move || {
+        let library = library(&tracks).without(&unwanted);
+        // With fewer plays there is no mix, however the library sounds.
+        let needs_sounds = heard_enough && mixes.iter().any(|mix| mix.needs_sounds(&library));
+        (library, mixes, needs_sounds)
+    })
+    .await
+    .map_err(|_| stopped())?;
+    let measured = if needs_sounds {
+        occasions::measured(db, account.service_id).await?
+    } else {
+        Vec::new()
+    };
+    let (library, changes) = tokio::task::spawn_blocking(move || {
+        if needs_sounds {
+            library = library.with_sounds(measured);
+        }
         let plays = plays.into_iter().map(|play| Play {
             at: play.at,
             track: play.track,
             streamed_ms: play.streamed_ms,
         });
-        let history = History::with_phases(&library, &zone, plays, &said.phases);
+        let history = History::with_phases(&library, &zone, plays, &phases);
         let workshop = Workshop {
             history: &history,
             library: &library,
@@ -652,22 +706,7 @@ async fn build_in(
     .map_err(|_| stopped())?
     .map_err(|err: serde_json::Error| DbError::from(err))?;
 
-    let mut chosen: Vec<i64> = Vec::new();
-    for new in new_mixes(&mut changes) {
-        chosen.extend(new.mix.tracks.iter().map(|pick| pick.track));
-    }
-    let sounds = sounds(db, &chosen).await?;
-    if !sounds.is_empty() {
-        (library, changes) = tokio::task::spawn_blocking(move || {
-            for new in new_mixes(&mut changes) {
-                new.mix.order_by_sound(&library, &sounds);
-            }
-            (library, changes)
-        })
-        .await
-        .map_err(|_| stopped())?;
-    }
-
+    let (library, changes) = order_new(db, library, changes).await?;
     for (family, due, change) in changes {
         let Some(change) = change else {
             counts.unchanged += u64::from(due);
@@ -677,6 +716,30 @@ async fn build_in(
         store(db, member, account, &library, family, &change, now).await?;
     }
     Ok(next)
+}
+
+/// The mixes that are new in the order of how their tracks sound.
+async fn order_new(
+    db: &Database,
+    library: Library,
+    mut changes: Vec<Outlook>,
+) -> Result<(Library, Vec<Outlook>), JobError> {
+    let mut chosen: Vec<i64> = Vec::new();
+    for new in new_mixes(&mut changes) {
+        chosen.extend(new.mix.tracks.iter().map(|pick| pick.track));
+    }
+    let sounds = sounds(db, &chosen).await?;
+    if sounds.is_empty() {
+        return Ok((library, changes));
+    }
+    tokio::task::spawn_blocking(move || {
+        for new in new_mixes(&mut changes) {
+            new.mix.order_by_sound(&library, &sounds);
+        }
+        (library, changes)
+    })
+    .await
+    .map_err(|_| stopped())
 }
 
 /// Keep what became of a mix.

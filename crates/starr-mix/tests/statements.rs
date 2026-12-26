@@ -10,19 +10,23 @@ use std::collections::{HashMap, HashSet};
 use common::{DAY, Dice, HOUR, World, at, edition, in_turn, played, song, tracks};
 use starr_mix::{
     About, ArtistKey, Edition, Editions, Family, History, Kept, Library, MIN_LEFT, MIN_TRACKS, Mix,
-    Name, Names, Outcome, Phase, Play, Reason, Slot, Withdrawn, build, build_anew, left_of,
+    Name, Names, Occasion, Outcome, Phase, Play, Reason, Slot, Withdrawn, build, build_anew,
+    left_of,
 };
 
 const NOW: &str = "2026-12-18T09:00:00Z"; // a Friday
 
 /// The kinds of mix, each once.
-const FAMILIES: [Family; 6] = [
+const FAMILIES: [Family; 9] = [
     Family::OnRepeat,
     Family::BackThen,
     Family::YourDay,
     Family::YourMix(Slot::ALL[0]),
     Family::NeverHeard,
     Family::AroundArtist,
+    Family::Occasion(Occasion::WindDown),
+    Family::Occasion(Occasion::Party),
+    Family::Occasion(Occasion::Sport),
 ];
 
 const ARTISTS: i64 = 40;
@@ -58,6 +62,14 @@ fn case(seed: u64) -> Case {
         }
         artists.insert(*id, credited);
         world.genres.push((*id, vec![format!("Genre {}", own % 3)]));
+        let mut sound = common::dull(*id);
+        match *id % 6 {
+            0 => sound.wind_down = 1.0,
+            1 => (sound.party, sound.bpm) = (1.0, Some(120.0)),
+            2 => (sound.sport, sound.bpm) = (1.0, Some(160.0)),
+            _ => {}
+        }
+        world.sounds.push(sound);
     }
     for day in 1..=300 {
         let from = at(NOW) - day * DAY - 2 * HOUR + dice.roll(4) * 5 * HOUR;

@@ -23,17 +23,17 @@ use starr_core::auth::SubjectKind;
 use starr_core::jobs::Trigger;
 use starr_core::language::Language;
 use starr_core::listening::TimeZone;
-use starr_db::DbError;
 use starr_db::kept_mixes::{KeptState, KeptView, NewKept};
 use starr_db::mix_statements::StatementKind;
 use starr_db::mixes::{MixSetting, MixView, StoredEdition, TargetState, TurnedOn};
 use starr_db::tracks::StoredTrack;
+use starr_db::{Database, DbError};
 use starr_mix::{
     About, Family, MIN_ARTISTS, MIN_CENTRE_PLAYS, MIN_CENTRE_SONGS, MIN_PLAYS, MIN_TOGETHER,
-    NoLead, PartOfDay, Period, Reason,
+    NoLead, Occasion, PartOfDay, Period, Reason, TooLittleMeasured,
 };
 use starr_worker::mixes::{self, Shortage};
-use starr_worker::{mix_covers, playlists};
+use starr_worker::{audio_analysis, mix_covers, playlists};
 use utoipa::ToSchema;
 
 use super::common;
@@ -75,6 +75,12 @@ pub enum MixFamily {
     /// An artist they play a lot and those they play beside them, another
     /// artist every week.
     AroundArtist,
+    /// Calm songs, most of which they play, another selection every week.
+    WindDown,
+    /// The same for a party.
+    Party,
+    /// The same for sport.
+    Sport,
 }
 
 impl From<Family> for MixFamily {
@@ -86,6 +92,9 @@ impl From<Family> for MixFamily {
             Family::YourMix(_) => Self::YourMixes,
             Family::NeverHeard => Self::NeverHeard,
             Family::AroundArtist => Self::AroundArtist,
+            Family::Occasion(Occasion::WindDown) => Self::WindDown,
+            Family::Occasion(Occasion::Party) => Self::Party,
+            Family::Occasion(Occasion::Sport) => Self::Sport,
         }
     }
 }
@@ -108,7 +117,8 @@ fn slot_of(family: Family) -> Option<u8> {
         | Family::BackThen
         | Family::YourDay
         | Family::NeverHeard
-        | Family::AroundArtist => None,
+        | Family::AroundArtist
+        | Family::Occasion(_) => None,
     }
 }
 
@@ -132,7 +142,7 @@ pub enum MixState {
 }
 
 /// What is missing for a mix: `plays` and `artists`, or `tracks`, or of
-/// "Around an artist" `noLead`.
+/// "Around an artist" `noLead`, or of one for an occasion `measured`.
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MixShortage {
@@ -142,6 +152,8 @@ pub struct MixShortage {
     /// Tracks that fit this mix.
     tracks: Option<MixFigure>,
     no_lead: Option<MixNoLead>,
+    /// Songs in the library of which Starr knows how they sound.
+    measured: Option<MixFigure>,
 }
 
 /// Why no artist can lead "Around an artist".
@@ -193,6 +205,7 @@ impl From<Shortage> for MixShortage {
             artists: None,
             tracks: None,
             no_lead: None,
+            measured: None,
         };
         match shortage {
             Shortage::Heard { plays, artists } => Self {
@@ -208,6 +221,10 @@ impl From<Shortage> for MixShortage {
             },
             Shortage::Tracks { found, needed, .. } => Self {
                 tracks: figure(found, needed),
+                ..nothing
+            },
+            Shortage::Measured { found, needed } => Self {
+                measured: figure(found, needed),
                 ..nothing
             },
         }
@@ -277,6 +294,9 @@ pub enum MixAbout {
         plays: u32,
         beside: u32,
     },
+    /// Out of so many songs in the library that go with the occasion by
+    /// their sound.
+    Occasion { songs: u32 },
 }
 
 impl From<About> for MixAbout {
@@ -305,6 +325,7 @@ impl From<About> for MixAbout {
                 plays,
                 beside,
             },
+            About::Occasion { songs, .. } => Self::Occasion { songs },
         }
     }
 }
@@ -494,7 +515,8 @@ pub struct MyMixes {
     /// The IANA time zone their days and weeks follow.
     time_zone: Option<String>,
     /// All kinds, in the order to show them; a kind with several mixes once
-    /// for each slot, in order.
+    /// for each slot, in order. Without those for an occasion that there is
+    /// nothing of and that cannot come, since no tracks are being measured.
     mixes: Vec<MyMix>,
 }
 
@@ -608,15 +630,65 @@ impl Stored {
     }
 }
 
+/// Whether there can be mixes for an occasion, which go by how the tracks
+/// sound. A member can do nothing about it, so one that cannot come is not
+/// shown to them.
+struct Sounds {
+    /// Tracks are measured: the analysis is on and a music server hands out
+    /// its files.
+    coming: bool,
+    /// Enough of them are, so that there can be mixes without any more.
+    enough: bool,
+}
+
+impl Sounds {
+    async fn of(db: &Database) -> Result<Self, DbError> {
+        let setting = db.analysis_setting().await?;
+        let services = audio_analysis::services(db).await?;
+        let coming = setting.on && !services.is_empty();
+        let mut enough = false;
+        if !coming {
+            for id in services {
+                let counts = db.sound_counts(id, audio_analysis::ANALYSER, setting.length());
+                let counts = counts.await?;
+                let size = |n: u64| usize::try_from(n).unwrap_or(usize::MAX);
+                // Tracks for songs: near enough, a mix says itself what it
+                // is short of.
+                let share = TooLittleMeasured {
+                    measured: size(counts.measured),
+                    songs: size(counts.total),
+                };
+                enough |= share.measured >= share.needed();
+            }
+        }
+        Ok(Self { coming, enough })
+    }
+
+    fn allow(&self, mix: &MyMix) -> bool {
+        let nothing = match mix.state {
+            MixState::Off | MixState::TooLittle => true,
+            MixState::Waiting => mix.built_at.is_none(),
+            MixState::InApp | MixState::LetGo | MixState::Deleted | MixState::Removing => false,
+        };
+        let too_few = mix.shortage.is_some_and(|short| short.measured.is_some());
+        self.coming || !nothing || (self.enough && !too_few)
+    }
+}
+
 async fn my_mixes(state: &AppState, member: i64) -> Result<MyMixes, ApiError> {
     let stored = Stored::of(state, member).await?;
     let setting = stored.setting.as_ref();
+    let sounds = Sounds::of(&state.db).await?;
+    let mixes = Family::ALL.into_iter().filter_map(|family| {
+        let mix = stored.mix(family).0;
+        (!matches!(family, Family::Occasion(_)) || sounds.allow(&mix)).then_some(mix)
+    });
     Ok(MyMixes {
         availability: availability(state, member).await?,
         on: setting.is_some(),
         since: setting.map(|setting| setting.since),
         time_zone: setting.map(|setting| setting.time_zone.clone()),
-        mixes: Family::ALL.map(|family| stored.mix(family).0).into(),
+        mixes: mixes.collect(),
     })
 }
 

@@ -159,6 +159,16 @@ async fn turning_mixes_on_again_brings_back_the_same_ones() {
         .await
         .unwrap();
     assert_eq!(db.mix_families(w.mia).await.unwrap().len(), 2);
+
+    // Also if there is a new one by then.
+    let both = db.set_mix_family(w.mia, &FAMILIES, false, at(7)).await;
+    assert!(both.unwrap());
+    db.turn_mixes_off(w.mia, at(8)).await.unwrap();
+    let families = [FAMILIES[0], FAMILIES[1], "party"];
+    db.turn_mixes_on(w.mia, "UTC", &families, at(9))
+        .await
+        .unwrap();
+    assert_eq!(db.mix_families(w.mia).await.unwrap().len(), 3);
 }
 
 #[tokio::test]
@@ -428,7 +438,13 @@ async fn a_withdrawn_mix_tells_why_and_its_playlist_goes() {
 
     // New matches may be what was missing.
     w.look_again(400).await;
-    w.db.rebuild_short_mixes(w.nd, at(5)).await.unwrap();
+    w.db.rebuild_short_mixes(w.nd, &["party"], at(5))
+        .await
+        .unwrap();
+    assert!(!w.db.has_due_mixes(at(5)).await.unwrap(), "another kind");
+    w.db.rebuild_short_mixes(w.nd, &FAMILIES, at(5))
+        .await
+        .unwrap();
     assert!(w.db.has_due_mixes(at(5)).await.unwrap());
 }
 
