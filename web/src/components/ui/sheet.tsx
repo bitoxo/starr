@@ -4,17 +4,19 @@ import { type ComponentProps, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { HeldContent } from '@/components/ui/held-content'
-import { LayerOpenContext, NO_ANSWER_WHILE_CLOSING } from '@/lib/closing'
+import { LayerContext, NO_ANSWER_WHILE_CLOSING, useOpening } from '@/lib/closing'
 import { VEIL_MOTION } from '@/lib/motion'
 import { useReturnFocus } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
 // Side drawer built on the dialog primitive (used for the mobile navigation).
 export function Sheet(props: ComponentProps<typeof SheetPrimitive.Root>) {
+  const open = props.open ?? true
+  const opening = useOpening(open)
   return (
-    <LayerOpenContext.Provider value={props.open ?? true}>
+    <LayerContext.Provider value={{ open, opening }}>
       <SheetPrimitive.Root data-slot="sheet" {...props} />
-    </LayerOpenContext.Provider>
+    </LayerContext.Provider>
   )
 }
 
@@ -33,9 +35,9 @@ export function SheetContent({
   const { t } = useTranslation()
   // Focus back to the opener on close.
   const focus = useReturnFocus()
-  const open = useContext(LayerOpenContext)
+  const { open, opening } = useContext(LayerContext)
   return (
-    <SheetPrimitive.Portal>
+    <SheetPrimitive.Portal key={opening}>
       <SheetPrimitive.Overlay
         data-slot="sheet-overlay"
         className={cn('fixed inset-0 z-50 bg-night-0/80', VEIL_MOTION)}

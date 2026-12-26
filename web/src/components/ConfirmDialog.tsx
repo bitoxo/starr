@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { DialogBody } from '@/components/ui/dialog'
 import { HeldContent } from '@/components/ui/held-content'
 import { Input } from '@/components/ui/input'
-import { NO_ANSWER_WHILE_CLOSING } from '@/lib/closing'
+import { NO_ANSWER_WHILE_CLOSING, useOpening } from '@/lib/closing'
 import { DIALOG_MOTION, VEIL_MOTION } from '@/lib/motion'
 import { useReturnFocus } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
@@ -84,15 +84,19 @@ export function ConfirmDialog({
   const [typed, setTyped] = useState('')
   const confirmed = !confirmPhrase || typed.trim() === confirmPhrase
   // A new opening starts empty again, however it was closed. While it closes the name stays.
-  const [wasOpen, setWasOpen] = useState(open)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (open) setTyped('')
+  const opening = useOpening(open)
+  const [typedIn, setTypedIn] = useState(opening)
+  if (opening !== typedIn) {
+    setTypedIn(opening)
+    setTyped('')
   }
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className={cn('fixed inset-0 z-50 bg-night-0/80', VEIL_MOTION)} />
+      <AlertDialog.Portal key={opening}>
+        <AlertDialog.Overlay
+          data-slot="confirm-veil"
+          className={cn('fixed inset-0 z-50 bg-night-0/80', VEIL_MOTION)}
+        />
         <AlertDialog.Content
           {...NO_ANSWER_WHILE_CLOSING}
           onOpenAutoFocus={focus.onOpenAutoFocus}

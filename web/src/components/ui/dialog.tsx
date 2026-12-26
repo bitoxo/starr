@@ -4,16 +4,18 @@ import { type ComponentProps, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { HeldContent } from '@/components/ui/held-content'
-import { LayerOpenContext, NO_ANSWER_WHILE_CLOSING } from '@/lib/closing'
+import { LayerContext, NO_ANSWER_WHILE_CLOSING, useOpening } from '@/lib/closing'
 import { DIALOG_MOTION, VEIL_MOTION } from '@/lib/motion'
 import { useReturnFocus } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
 export function Dialog(props: ComponentProps<typeof DialogPrimitive.Root>) {
+  const open = props.open ?? true
+  const opening = useOpening(open)
   return (
-    <LayerOpenContext.Provider value={props.open ?? true}>
+    <LayerContext.Provider value={{ open, opening }}>
       <DialogPrimitive.Root data-slot="dialog" {...props} />
-    </LayerOpenContext.Provider>
+    </LayerContext.Provider>
   )
 }
 
@@ -57,9 +59,9 @@ export function DialogContent({
 }: ComponentProps<typeof DialogPrimitive.Content>) {
   const { t } = useTranslation()
   const focus = useReturnFocus()
-  const open = useContext(LayerOpenContext)
+  const { open, opening } = useContext(LayerContext)
   return (
-    <DialogPrimitive.Portal>
+    <DialogPrimitive.Portal key={opening}>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"

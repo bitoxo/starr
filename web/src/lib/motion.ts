@@ -73,7 +73,7 @@ export const PRESS =
  * `origin-(--radix-…-content-transform-origin)`.
  */
 export const LAYER_MOTION =
-  'animate-in fade-in-0 motion-safe:zoom-in-94 data-[state=closed]:pointer-events-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-94'
+  'animate-in fade-in-0 motion-safe:zoom-in-94 data-[state=closed]:pointer-events-none! data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-94'
 
 /**
  * The veil behind a dialog: fades in over `--dur-3` and out at 0.7×. While it fades out the page

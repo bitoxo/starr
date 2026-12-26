@@ -49,19 +49,25 @@ const TONE_DOT = {
 /** Longer than the swing (two `--dur-3`). */
 const RING_MS = 700
 
+/** How far the server's clock may be behind this one. */
+const CLOCK_MS = 60_000
+
 /**
  * True for a moment after `latest` rose: something new arrived. Not on the first load, and
- * `undefined` (not loaded) counts for nothing.
+ * `undefined` (not loaded) counts for nothing. With `createdAt` only if it is newer than the last
+ * change seen here.
  */
-function useArrival(latest: number | undefined): boolean {
-  const seen = useRef<number | undefined>(undefined)
+function useArrival(latest: number | undefined, createdAt?: string): boolean {
+  const seen = useRef<{ latest: number; at: number } | null>(null)
   const [ringing, setRinging] = useState(false)
   useEffect(() => {
     if (latest === undefined) return
     const before = seen.current
-    seen.current = latest
-    if (before !== undefined && latest > before && !prefersReducedMotion()) setRinging(true)
-  }, [latest])
+    seen.current = { latest, at: Date.now() }
+    if (before === null || latest <= before.latest || prefersReducedMotion()) return
+    if (createdAt && Date.parse(createdAt) < before.at - CLOCK_MS) return
+    setRinging(true)
+  }, [latest, createdAt])
   // Taken back afterwards, or the bell would swing again when the layout draws it anew.
   useEffect(() => {
     if (!ringing) return
@@ -89,12 +95,13 @@ export function NotificationBell({
   const attention = useAttention({ enabled: scope === 'admin' })
   const count = scope === 'admin' ? (attention.data?.total ?? 0) : (stream.data?.unread ?? 0)
   const badge = badgeText(count)
-  // Members: the newest unread one, so older ones that show up again (the private area opened)
-  // are nothing new. Admins: how much needs them.
+  // Members: the newest unread one. Admins: how much needs them (one gone and one new between two
+  // polls is no change).
+  const newest = stream.data?.items.filter((n) => !n.read).sort((a, b) => b.id - a.id)[0]
   const ringing = useArrival(
-    scope === 'admin'
-      ? attention.data?.total
-      : stream.data && Math.max(0, ...stream.data.items.filter((n) => !n.read).map((n) => n.id)),
+    scope === 'admin' ? attention.data?.total : stream.data && (newest?.id ?? 0),
+    // Private ones come and go with the private area: unlocking it shows older ones again.
+    scope === 'member' && newest?.category === 'adult' ? newest.createdAt : undefined,
   )
   const label =
     count === 0

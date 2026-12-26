@@ -43,6 +43,7 @@ export function Wizard({
   onNext,
   onBack,
   onClose,
+  onClosed,
   dirty = false,
   pending = false,
 }: {
@@ -57,6 +58,8 @@ export function Wizard({
   /** Without it there is no way back from this step. */
   onBack?: () => void
   onClose: () => void
+  /** After the closing animation, for a flow that is only mounted while it is open. */
+  onClosed?: () => void
   /** Closing would lose input: ask first. */
   dirty?: boolean
   /** `onNext` is at work. */
@@ -87,6 +90,7 @@ export function Wizard({
             event.preventDefault()
             heading.current?.focus()
           }}
+          onCloseAutoFocus={onClosed}
           className={cn(
             'lg:min-h-[min(36rem,calc(100dvh-48px))] lg:max-w-[42rem] lg:p-8',
             // The whole screen on touch layouts, so the buttons are always at the bottom edge.

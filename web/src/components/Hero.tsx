@@ -43,10 +43,10 @@ const BLEED = '-mx-4 -mt-8 sm:-mx-10 lg:-mt-[140px]'
 /** Below 1024 px the copy keeps one height on every slide, so nothing below jumps. */
 const COPY_MIN = 'max-lg:min-h-[18.5rem]'
 
-/** Details are only for the facts row; the hero revisits its titles every round. */
 /** The backdrop's slow settle while its slide shows: a little longer than the dwell, no token. */
 const SLOW_SETTLE = 'lg:transition-transform lg:duration-[8s] lg:ease-linear'
 
+/** Details are only for the facts row; the hero revisits its titles every round. */
 const FACTS_STALE = 10 * 60_000
 
 /** The hero's shape while it loads: it reserves the stage's room (no layout shift). */

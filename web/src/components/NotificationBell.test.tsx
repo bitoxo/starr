@@ -111,7 +111,25 @@ describe('NotificationBell when something arrives', () => {
     await waitFor(() => expect(swings(bell)).toBe(false), { timeout: 3000 })
   })
 
-  it('stays still when the count only falls or older ones show up again', async () => {
+  it('stays still for older private ones that show up when the area is unlocked', async () => {
+    const dayAgo = new Date(Date.now() - 86_400_000).toISOString()
+    const bell = await after({
+      ...NEW,
+      items: [notification(3, { category: 'adult', createdAt: dayAgo }), ...PAGE.items],
+    })
+    await screen.findByRole('button', { name: 'Notifications, 3 unread' })
+    expect(swings(bell)).toBe(false)
+  })
+
+  it('swings for a new private one', async () => {
+    const bell = await after({
+      ...NEW,
+      items: [notification(3, { category: 'adult' }), ...PAGE.items],
+    })
+    await waitFor(() => expect(swings(bell)).toBe(true))
+  })
+
+  it('stays still when the count only falls', async () => {
     const bell = await after({ ...PAGE, unread: 1, items: PAGE.items.slice(1) })
     await screen.findByRole('button', { name: 'Notifications, 1 unread' })
     expect(swings(bell)).toBe(false)

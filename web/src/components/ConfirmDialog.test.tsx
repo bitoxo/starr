@@ -150,6 +150,23 @@ describe('ConfirmDialog while it closes', () => {
     await waitFor(() => expect(document.activeElement).toBe(opener))
   })
 
+  it('lies in front of its veil', () => {
+    openWith()
+    const veil = document.querySelector('[data-slot=confirm-veil]')!
+    expect(veil.compareDocumentPosition(screen.getByRole('alertdialog'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
+  it('has Cancel focused again when it is reopened meanwhile', async () => {
+    const { opener } = await confirmed()
+    act(() => opener.focus())
+    fireEvent.click(opener)
+    await act(() => new Promise((done) => setTimeout(done, 10)))
+    expect(screen.getByRole('alertdialog').getAttribute('data-state')).toBe('open')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+  })
+
   it('leaves focus where the user has put it meanwhile', async () => {
     const { exit, dialog } = await confirmed()
     const search = screen.getByRole('textbox', { name: 'Search', hidden: true })
