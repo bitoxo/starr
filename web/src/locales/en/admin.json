@@ -566,7 +566,8 @@
       "apple": "Podcast directory data and artwork from Apple.",
       "deezer": "Deezer",
       "deezerText": "With a Deezer service, music search and album and artist pages can show artists, albums and their covers from Deezer's API; members aren't told which service a result comes from. Starr shows them live and stores none of them, under",
-      "deezerTerms": "Deezer's terms of use"
+      "deezerTerms": "Deezer's terms of use",
+      "youtubeText": "Trailers are videos on YouTube. They open there, or play in Starr if you turn that on under Media → Categories: a member's browser then contacts YouTube and Google once they start one."
     }
   },
   "memberDetail": {
@@ -831,6 +832,18 @@
       "save": "Save",
       "saved": "Language of movie and series data saved",
       "unavailable": "The language setting could not be loaded."
+    },
+    "trailers": {
+      "title": "Trailers",
+      "description": "How trailers of movies and series open. Applies to both categories and every member.",
+      "label": "Play trailers in the detail view",
+      "off": "In YouTube's player. While this is off, a trailer is a link that opens YouTube in a new tab.",
+      "contact": "Once a member taps “Trailer”, their browser contacts YouTube and Google, and YouTube learns the address of this Starr. Nothing is loaded from there before.",
+      "inform": "Informing your members is up to you. While this is on, their profile has a short note about it.",
+      "rules": "YouTube's rules also ask that users agree before they use its player, and that every video is looked up for whether it is made for kids. Starr does neither.",
+      "onToast": "Trailers now play in the detail view",
+      "offToast": "Trailers open on YouTube again",
+      "unavailable": "The trailer setting couldn't be loaded."
     },
     "relevance": {
       "title": "Relevance",

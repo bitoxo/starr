@@ -54,7 +54,7 @@ Moving a service to another server (a different scheme, host or port) needs its 
 
 ## Browser and proxy hardening
 
-Every response carries a strict `Content-Security-Policy` (scripts, styles, fonts, images and requests from Starr's own origin only, no framing via `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin` and a restrictive `Permissions-Policy`. HSTS is left to your TLS proxy.
+Every response carries a strict `Content-Security-Policy` (scripts, styles, fonts, images and requests from Starr's own origin only, no framing via `frame-ancestors 'none'`; only while [trailers](README.md#trailers) play in Starr, a page may hold a frame of `www.youtube-nocookie.com`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin` and a restrictive `Permissions-Policy`. HSTS is left to your TLS proxy.
 
 With `STARR_BEHIND_PROXY=true` Starr reads `X-Forwarded-For` and `X-Forwarded-Proto` only from a loopback or private peer address (a proxy on the host or in a Docker network); from any other peer they are ignored. Publish port 7979 only to the proxy, as the [README](README.md#reverse-proxy) shows.
 
@@ -90,4 +90,4 @@ Starr sends no telemetry, has no update check and no analytics. Outbound connect
 
 Every HTTP request to a catalog or service carries the User-Agent `Starr/<version> ( https://github.com/bitoxo/starr )`, as MusicBrainz requires. Nothing about you or your members is in it.
 
-Your members' browsers only talk to Starr. Posters, covers and logos go through Starr's image proxy, and fonts are bundled. External links (trailers on YouTube, the JustWatch credit, attribution links, "Open in" your servers) open only when someone clicks them.
+Your members' browsers only talk to Starr, with one exception you have to turn on: [trailers in the detail view](README.md#trailers) load YouTube's player from `www.youtube-nocookie.com` once a member starts one, and their browser then contacts YouTube and Google. Posters, covers and logos go through Starr's image proxy, and fonts are bundled. External links (trailers on YouTube, the JustWatch credit, attribution links, "Open in" your servers) open only when someone clicks them.

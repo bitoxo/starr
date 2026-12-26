@@ -92,6 +92,7 @@ describe('CategoriesPage', () => {
           }),
         )
       }
+      if (path === '/api/v1/catalog/trailer-player') return Promise.resolve(ok({ on: true }))
       throw new Error(`unexpected GET ${path}`)
     })
   })
@@ -104,6 +105,9 @@ describe('CategoriesPage', () => {
       await screen.findByRole('heading', { name: 'Language of movie and series data' }),
     ).toBeTruthy()
     expect(((await screen.findByLabelText('Language')) as HTMLSelectElement).value).toBe('de-DE')
+    // Whether trailers play here is set beside it.
+    const trailers = await screen.findByRole('switch', { name: 'Play trailers in the detail view' })
+    expect(trailers.getAttribute('aria-checked')).toBe('true')
   })
 
   it('leaves the language of movie and series data out of music', async () => {
@@ -113,6 +117,7 @@ describe('CategoriesPage', () => {
     expect(
       screen.queryAllByRole('heading', { name: 'Language of movie and series data' }),
     ).toHaveLength(0)
+    expect(screen.queryAllByRole('heading', { name: 'Trailers' })).toHaveLength(0)
   })
 
   it('says why music on Deezer alone is not ready, and where to add MusicBrainz', async () => {

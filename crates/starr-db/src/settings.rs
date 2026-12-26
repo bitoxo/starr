@@ -11,6 +11,12 @@ use crate::{Database, DbError};
 /// `app_meta` key of the instance's content language.
 const CONTENT_LANGUAGE_KEY: &str = "content_language";
 
+/// `app_meta` key: whether trailers play in the detail view.
+const TRAILER_PLAYER_KEY: &str = "trailer_player";
+
+/// What [`TRAILER_PLAYER_KEY`] holds while it is on.
+const TRAILER_PLAYER_ON: &str = "on";
+
 /// `app_meta` key of an [`AnalysisSetting`] as JSON.
 const AUDIO_ANALYSIS_KEY: &str = "audio_analysis";
 
@@ -45,6 +51,18 @@ impl Database {
     /// [`starr_core::catalog::CONTENT_LANGUAGES`]).
     pub async fn set_content_language(&self, language: &ContentLanguage) -> Result<(), DbError> {
         self.meta_set(CONTENT_LANGUAGE_KEY, language.code).await
+    }
+
+    /// Whether trailers play in the detail view, in `YouTube`'s player.
+    /// Off until an admin turns it on; anything unreadable is off too.
+    pub async fn trailer_player(&self) -> Result<bool, DbError> {
+        let stored = self.meta_get(TRAILER_PLAYER_KEY).await?;
+        Ok(stored.as_deref() == Some(TRAILER_PLAYER_ON))
+    }
+
+    pub async fn set_trailer_player(&self, on: bool) -> Result<(), DbError> {
+        let value = if on { TRAILER_PLAYER_ON } else { "off" };
+        self.meta_set(TRAILER_PLAYER_KEY, value).await
     }
 
     /// Whether and when tracks are measured; off until an admin turns it on.
@@ -91,6 +109,20 @@ mod tests {
 
         db.meta_set(AUDIO_ANALYSIS_KEY, "{\"on\":2}").await.unwrap();
         assert_eq!(db.analysis_setting().await.unwrap(), off);
+    }
+
+    #[tokio::test]
+    async fn trailers_play_here_only_once_it_is_turned_on() {
+        let db = Database::open_in_memory().await.unwrap();
+        assert!(!db.trailer_player().await.unwrap());
+        for on in [true, false, true] {
+            db.set_trailer_player(on).await.unwrap();
+            assert_eq!(db.trailer_player().await.unwrap(), on);
+        }
+        for unreadable in ["", "1", "ON"] {
+            db.meta_set(TRAILER_PLAYER_KEY, unreadable).await.unwrap();
+            assert!(!db.trailer_player().await.unwrap(), "{unreadable}");
+        }
     }
 
     #[tokio::test]

@@ -251,8 +251,8 @@ fn my_plays_routes() -> OpenApiRouter<AppState> {
         ))
 }
 
-/// Catalog reference data, previews and the content language; source
-/// lists.
+/// Catalog reference data, previews, the content language and the trailer
+/// player; source lists.
 fn catalog_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(catalog::catalog_reference))
@@ -262,6 +262,10 @@ fn catalog_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(
             catalog::get_content_language,
             catalog::set_content_language
+        ))
+        .routes(routes!(
+            catalog::get_trailer_player,
+            catalog::set_trailer_player
         ))
         .routes(routes!(catalog::get_source_lists))
         .routes(routes!(catalog::refresh_source_lists))

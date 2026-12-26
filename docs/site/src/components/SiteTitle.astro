@@ -1,0 +1,25 @@
+---
+// Starlight's title, and beside it the release these pages describe.
+import Default from '@astrojs/starlight/components/SiteTitle.astro'
+---
+
+<div class="title">
+  <Default />
+  <span class="release" title={`These pages describe Starr ${__STARR_RELEASE__}`}>
+    <span class="sr-only">Describes Starr </span>{__STARR_RELEASE__}
+  </span>
+</div>
+
+<style>
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .release {
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-xs);
+    font-variant-numeric: tabular-nums;
+  }
+</style>

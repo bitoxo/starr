@@ -23,6 +23,7 @@ import {
   useCategories,
   useChooseWishlist,
   useContentLanguage,
+  useTrailerPlayer,
   useRemoveRole,
   useSetCategoryEnabled,
   useSetDefaultCatalog,
@@ -54,6 +55,7 @@ import { cn } from '@/lib/utils'
 import {
   CategoryQuotaForm,
   ContentLanguageForm,
+  TrailerPlayerSwitch,
   FollowCapForm,
   MusicRelevanceEditor,
   PodcastRelevanceEditor,
@@ -316,7 +318,10 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
       )}
 
       {section === 'discover' && (category === 'movies' || category === 'series') && (
-        <ContentLanguagePanel />
+        <>
+          <ContentLanguagePanel />
+          <TrailerPlayerPanel />
+        </>
       )}
 
       {section === 'quota' && settings.requestFlow && (
@@ -387,6 +392,28 @@ function ContentLanguagePanel() {
         </p>
       ) : contentLanguage.data ? (
         <ContentLanguageForm key={contentLanguage.data.language} settings={contentLanguage.data} />
+      ) : (
+        <p className="text-text-3">{t('common:status.loading')}</p>
+      )}
+    </Panel>
+  )
+}
+
+/** Whether trailers play in the detail view; like the content language, for movies and series. */
+function TrailerPlayerPanel() {
+  const { t } = useTranslation(['admin', 'common'])
+  const trailerPlayer = useTrailerPlayer()
+  return (
+    <Panel
+      title={t('categories.trailers.title')}
+      description={t('categories.trailers.description')}
+    >
+      {trailerPlayer.isError ? (
+        <p role="alert" className="text-bad">
+          {t('categories.trailers.unavailable')}
+        </p>
+      ) : trailerPlayer.data ? (
+        <TrailerPlayerSwitch on={trailerPlayer.data.on} />
       ) : (
         <p className="text-text-3">{t('common:status.loading')}</p>
       )}

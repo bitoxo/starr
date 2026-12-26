@@ -732,5 +732,10 @@
       "all": "Phone and computer"
     },
     "hint": "Applies to this device. Starr can't tell whether an app is installed."
+  },
+  "youtube": {
+    "name": "YouTube",
+    "terms": "YouTube's Terms of Service",
+    "privacy": "Google's Privacy Policy"
   }
 }

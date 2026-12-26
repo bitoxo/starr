@@ -10,7 +10,7 @@ use wiremock::matchers::{header, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::services::{API_KEY, Env, env, patch};
-use super::{Req, TestResponse, post};
+use super::{Req, TestResponse, get, post};
 
 pub const TMDB_TOKEN: &str = "eyJhbGciOiJIUzI1NiJ9.requests-test.signature";
 /// Inception.
@@ -243,5 +243,30 @@ pub async fn setup() -> Setup {
         noah,
         radarr: radarr_id,
         _servers: vec![tmdb, radarr, sonarr],
+    }
+}
+
+/// Make Discover ready in both categories (a saved relevance).
+pub async fn make_ready(s: &Setup) {
+    let categories = s.admin(get("/api/v1/categories")).await;
+    for category in ["movies", "series"] {
+        let catalog = categories
+            .body
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["category"] == category)
+            .and_then(|c| c["catalogs"].as_array())
+            .and_then(|c| c.first())
+            .unwrap()["id"]
+            .as_i64()
+            .unwrap();
+        let res = s
+            .admin(put(
+                &format!("/api/v1/categories/{category}/roles/{catalog}/relevance"),
+                json!({}),
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     }
 }

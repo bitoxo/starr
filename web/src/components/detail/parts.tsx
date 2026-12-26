@@ -1,4 +1,4 @@
-import { CheckIcon, ExternalLinkIcon, PlayIcon, PlusIcon } from 'lucide-react'
+import { CheckIcon, ExternalLinkIcon, PlusIcon } from 'lucide-react'
 import { Dialog as DialogPrimitive, Tabs as TabsPrimitive } from 'radix-ui'
 import {
   type ReactNode,
@@ -75,41 +75,97 @@ export function DetailHeader({
   backdrop,
   cover,
   square = false,
+  bar,
+  player,
   children,
 }: {
   /** Proxied backdrop URL and its `srcSet`, or null for music (no backdrops). */
   backdrop: { src: string; srcSet: string } | null
   cover: ReactNode
   square?: boolean
+  /** Pills in line with the dialog's close button, left of it. */
+  bar?: ReactNode
+  /** A player over the backdrop; null keeps its place while it is closed, absent there is none. */
+  player?: ReactNode
   children: ReactNode
 }) {
-  return (
-    <header className="relative">
-      {backdrop ? (
-        <div className="detail-backdrop relative aspect-[21/8] min-h-56 w-full overflow-hidden lg:rounded-t-panel">
-          <img
-            src={backdrop.src}
-            srcSet={backdrop.srcSet}
-            sizes="(min-width: 1024px) 1120px, 100vw"
-            alt=""
-            decoding="async"
-            className="absolute inset-0 size-full object-cover"
-          />
-        </div>
-      ) : (
-        <div className="h-16 sm:h-20" />
+  const hasPlayer = player !== undefined
+  const image = backdrop && (
+    <img
+      src={backdrop.src}
+      srcSet={backdrop.srcSet}
+      sizes="(min-width: 1024px) 1120px, 100vw"
+      alt=""
+      decoding="async"
+      className="absolute inset-0 size-full object-cover"
+    />
+  )
+  const pills = bar && (
+    <div className="absolute top-3 right-18 z-20 flex gap-2 lg:top-4 lg:right-23">{bar}</div>
+  )
+  const content = (
+    <div
+      className={cn(
+        'relative grid items-end gap-4 px-5 sm:gap-6 sm:px-10',
+        square
+          ? 'grid-cols-[7rem_minmax(0,1fr)] sm:grid-cols-[11rem_minmax(0,1fr)]'
+          : 'grid-cols-[6rem_minmax(0,1fr)] sm:grid-cols-[9.5rem_minmax(0,1fr)]',
+        backdrop && !hasPlayer && '-mt-20 sm:-mt-28',
       )}
-      <div
-        className={cn(
-          'relative grid items-end gap-4 px-5 sm:gap-6 sm:px-10',
-          square
-            ? 'grid-cols-[7rem_minmax(0,1fr)] sm:grid-cols-[11rem_minmax(0,1fr)]'
-            : 'grid-cols-[6rem_minmax(0,1fr)] sm:grid-cols-[9.5rem_minmax(0,1fr)]',
-          backdrop && '-mt-20 sm:-mt-28',
+    >
+      {/* Beside a player's place the text sits below it; the cover still reaches up. */}
+      <div className={cn('detail-settle', hasPlayer && 'lg:-mt-25')}>{cover}</div>
+      <div className="detail-stagger flex min-w-0 flex-col gap-2 pb-1">{children}</div>
+    </div>
+  )
+  if (!hasPlayer) {
+    return (
+      <header className="relative">
+        {backdrop ? (
+          <div className="detail-backdrop relative aspect-[21/8] min-h-56 w-full overflow-hidden lg:rounded-t-panel">
+            {image}
+          </div>
+        ) : (
+          <div className="h-16 sm:h-20" />
         )}
-      >
-        <div className="detail-settle">{cover}</div>
-        <div className="detail-stagger flex min-w-0 flex-col gap-2 pb-1">{children}</div>
+        {pills}
+        {content}
+      </header>
+    )
+  }
+  // One stage, laid out the same whether it plays or not: wide layouts keep the player's place
+  // free, so nothing below moves when it opens or closes.
+  return (
+    <header className="@container relative grid grid-cols-[minmax(0,1fr)]">
+      <div className="detail-backdrop absolute top-0 left-0 w-full aspect-[21/8] min-h-56 overflow-hidden lg:rounded-t-panel">
+        {image}
+      </div>
+      {pills}
+      {/* Wide layouts: at least as high as a header without a player. */}
+      <div aria-hidden className="[grid-area:1/1] max-lg:hidden">
+        <div className="aspect-[21/8] min-h-56 w-full" />
+        <div className="h-29" />
+      </div>
+      <div className="relative flex min-w-0 flex-col justify-between [grid-area:1/1]">
+        <div
+          data-player-place={player ? 'open' : 'closed'}
+          className={cn(
+            // Narrow layouts: the player needs more height than the backdrop, so its place opens
+            // and closes smoothly and takes what is below along. The player is as high as the screen
+            // allows (a phone on its side), but at least the 200 px YouTube asks for.
+            '[--player:max(12.5rem,min(100cqw*9/16,100dvh-5.5rem))]',
+            'flex justify-end pt-17 max-lg:items-start max-lg:overflow-hidden lg:pt-18 lg:pr-10 lg:pb-4',
+            'motion-safe:max-lg:transition-[height] motion-safe:max-lg:duration-(--dur-4) motion-safe:max-lg:ease-in-out',
+            player
+              ? 'max-lg:h-[calc(var(--player)+5.5rem)]'
+              : 'max-lg:h-[calc(max(14rem,100cqw*8/21)-5rem)] sm:max-lg:h-[calc(max(14rem,100cqw*8/21)-7rem)]',
+          )}
+        >
+          <div className="w-full shrink-0 max-lg:h-(--player) lg:aspect-video lg:w-1/2">
+            {player}
+          </div>
+        </div>
+        <div className="mt-auto">{content}</div>
       </div>
     </header>
   )
@@ -518,19 +574,6 @@ function Withdraw({ target }: { target: TitleRef }) {
         </Button>
       ))}
     </div>
-  )
-}
-
-/** The trailer: a ghost link after the request card, leaving for YouTube. */
-export function TrailerLink({ url }: { url: string }) {
-  const { t } = useTranslation('member')
-  return (
-    <Button asChild variant="ghost" className="self-start">
-      <a href={url} target="_blank" rel="noopener noreferrer" title={t('title.trailerHint')}>
-        <PlayIcon aria-hidden />
-        {t('detail.trailer')}
-      </a>
-    </Button>
   )
 }
 
