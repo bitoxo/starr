@@ -23,6 +23,7 @@ import { useApiErrorMessage } from '@/api/errors'
 import { type AdminRequest, refOf, useApproveRequests } from '@/api/requests'
 import { CategoryDot } from '@/components/CategoryDot'
 import { EmptyState } from '@/components/EmptyState'
+import { MotionRow } from '@/components/MotionRow'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
 import { JourneyCard } from '@/components/StatusJourney'
@@ -33,6 +34,7 @@ import { bySection, inboxLink, nextAfter, SECTIONS } from '@/lib/attention'
 import { formatDateTime, formatTime } from '@/lib/format'
 import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
 import { focusElement } from '@/lib/returnFocus'
+import { commonMotion, type RowMotion, useRows } from '@/lib/rows'
 import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
@@ -323,77 +325,100 @@ function Section({
   const { t } = useTranslation('admin')
   const id = `inbox-${section}`
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  if (items.length === 0) {
-    return (
-      <section
-        aria-labelledby={id}
-        className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-dashed border-line px-4 py-2.5"
+  const rows = useRows(items, (item) => item.id)
+  const empty = items.length === 0
+  // All back again (undo while the last ones were leaving): the section opens with them.
+  const returns = !empty && commonMotion(rows) === 'opening'
+  // The line takes the place of the section while its last rows go, and gives it back.
+  const nothing = (empty || returns) && (
+    <MotionRow
+      as="section"
+      motion={returns ? 'leaving' : rows.length > 0 ? 'opening' : 'still'}
+      aria-labelledby={returns ? undefined : id}
+      className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-dashed border-line px-4 py-2.5"
+    >
+      <h2
+        id={returns ? undefined : id}
+        className="flex items-center gap-2 text-base font-semibold text-text-2"
       >
-        <h2 id={id} className="flex items-center gap-2 text-base font-semibold text-text-2">
-          <CircleCheckIcon aria-hidden className="size-4 text-ok" />
-          {t(`inbox.sections.${section}`)}
-        </h2>
-        <p className="text-sm text-text-3">{t('inbox.nothingWaiting')}</p>
-      </section>
-    )
-  }
+        <CircleCheckIcon aria-hidden className="size-4 text-ok" />
+        {t(`inbox.sections.${section}`)}
+      </h2>
+      <p className="text-sm text-text-3">{t('inbox.nothingWaiting')}</p>
+    </MotionRow>
+  )
   // Only approvals the admin can see are chosen together (never blind).
-  const selectable =
-    section === 'decide' ? items.filter((i) => i.request && !i.request.redacted) : []
-  const chosen = selectable.filter((i) => selected.has(i.id))
+  const selectable = (i: AttentionItem) =>
+    section === 'decide' && i.request != null && !i.request.redacted
+  const chosen = items.filter((i) => selectable(i) && selected.has(i.id))
   return (
-    <section aria-labelledby={id} className="mt-7">
-      <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 id={id} className="type-display flex items-center gap-2.5 text-xl font-bold text-text">
-          {t(`inbox.sections.${section}`)}
-          <span
-            aria-hidden
-            className="type-data rounded-full border border-line bg-night-2 px-2 py-0.5 text-xs font-semibold text-text"
-          >
-            {items.length}
-          </span>
-          <span className="sr-only">{t('inbox.itemsCount', { count: items.length })}</span>
-        </h2>
-        <p className="text-sm text-text-3">{t(`inbox.sectionHint.${section}`)}</p>
-      </div>
-      {chosen.length > 0 && (
-        <BulkBar
-          items={chosen}
-          onClear={() => setSelected(new Set())}
-          onResolved={(ids) => {
-            setSelected(new Set())
-            onResolvedMany(ids)
-          }}
-        />
+    <>
+      {rows.length > 0 && (
+        <MotionRow
+          as="section"
+          motion={empty ? 'leaving' : returns ? 'opening' : 'still'}
+          aria-labelledby={empty ? undefined : id}
+          className="mt-7"
+        >
+          <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2
+              id={empty ? undefined : id}
+              className="type-display flex items-center gap-2.5 text-xl font-bold text-text"
+            >
+              {t(`inbox.sections.${section}`)}
+              <span
+                aria-hidden
+                className="type-data rounded-full border border-line bg-night-2 px-2 py-0.5 text-xs font-semibold text-text"
+              >
+                {items.length}
+              </span>
+              <span className="sr-only">{t('inbox.itemsCount', { count: items.length })}</span>
+            </h2>
+            <p className="text-sm text-text-3">{t(`inbox.sectionHint.${section}`)}</p>
+          </div>
+          {chosen.length > 0 && (
+            <BulkBar
+              items={chosen}
+              onClear={() => setSelected(new Set())}
+              onResolved={(ids) => {
+                setSelected(new Set())
+                onResolvedMany(ids)
+              }}
+            />
+          )}
+          <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-night-1 max-md:gap-3 max-md:divide-y-0 max-md:border-0 max-md:bg-transparent">
+            {rows.map(({ key, item, motion }) => (
+              <Row
+                key={key}
+                item={item}
+                // It opens with its section.
+                motion={returns ? 'still' : motion}
+                current={item.id === openId}
+                selectable={selectable(item)}
+                selected={selected.has(item.id)}
+                onSelect={(on) =>
+                  setSelected((current) => {
+                    const next = new Set(current)
+                    if (on) next.add(item.id)
+                    else next.delete(item.id)
+                    return next
+                  })
+                }
+                onResolved={(rid) => {
+                  setSelected((current) => {
+                    const next = new Set(current)
+                    next.delete(rid)
+                    return next
+                  })
+                  onResolved(rid)
+                }}
+              />
+            ))}
+          </ul>
+        </MotionRow>
       )}
-      <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-night-1 max-md:gap-3 max-md:divide-y-0 max-md:border-0 max-md:bg-transparent">
-        {items.map((item) => (
-          <Row
-            key={item.id}
-            item={item}
-            current={item.id === openId}
-            selectable={selectable.includes(item)}
-            selected={selected.has(item.id)}
-            onSelect={(on) =>
-              setSelected((current) => {
-                const next = new Set(current)
-                if (on) next.add(item.id)
-                else next.delete(item.id)
-                return next
-              })
-            }
-            onResolved={(rid) => {
-              setSelected((current) => {
-                const next = new Set(current)
-                next.delete(rid)
-                return next
-              })
-              onResolved(rid)
-            }}
-          />
-        ))}
-      </ul>
-    </section>
+      {nothing}
+    </>
   )
 }
 
@@ -471,6 +496,7 @@ function BulkBar({
 
 function Row({
   item,
+  motion,
   current,
   selectable,
   selected,
@@ -478,6 +504,7 @@ function Row({
   onResolved,
 }: {
   item: AttentionItem
+  motion: RowMotion
   current: boolean
   selectable: boolean
   selected: boolean
@@ -499,7 +526,8 @@ function Row({
     </Button>
   )
   return (
-    <li
+    <MotionRow
+      motion={motion}
       data-item={item.id}
       className={cn(
         // Thumb, who-and-when and actions are centred against the row; only the text block
@@ -529,7 +557,7 @@ function Row({
         <ItemWho item={item} />
       </div>
       <ItemActions item={item} onResolved={onResolved} openLink={openLink} />
-    </li>
+    </MotionRow>
   )
 }
 

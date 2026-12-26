@@ -683,6 +683,46 @@ describe('private area', () => {
     expect(dialog.textContent).not.toMatch(/season/i)
   })
 
+  it('keeps the focus when a request is withdrawn, and takes a leaving row away with the gate', async () => {
+    const waiting = {
+      id: 1,
+      kind: 'scene',
+      category: 'adult',
+      title: 'Scene A',
+      titleId: SCENE_A,
+      poster: IMAGE,
+      state: 'pending_approval',
+      stage: null,
+      items: [{ state: 'pending_approval', journey: { steps: [] } }],
+      openIn: [],
+      createdAt: '2026-11-05T10:00:00Z',
+      updatedAt: '2026-11-05T10:00:00Z',
+      follow: false,
+      hidden: false,
+      canWithdraw: true,
+      canCancel: false,
+      canHide: false,
+    }
+    const other = { ...waiting, id: 2, title: 'Scene B', canWithdraw: false }
+    const closed = { ...waiting, state: 'cancelled', canWithdraw: false, items: [] }
+    answer({ '/api/v1/private/requests': [waiting, other] })
+    const { client } = area('/private/requests')
+    const button = await screen.findByRole('button', { name: /^Withdraw .*Scene A/ })
+    button.focus()
+    answer({ '/api/v1/private/requests': [closed, other] })
+    api.POST.mockResolvedValue(ok(closed))
+    fireEvent.click(button)
+    await waitFor(() => expect(button.isConnected).toBe(false))
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Scene A' }))
+
+    const row = screen.getByRole('link', { name: 'Scene A' }).closest('li') as HTMLElement
+    answer({ '/api/v1/private/requests': [other] })
+    await act(async () => void (await client.invalidateQueries({ queryKey: ['private'] })))
+    await waitFor(() => expect(row.hasAttribute('inert')).toBe(true))
+    act(() => client.setQueryData(['auth', 'me'], LOCKED_MEMBER))
+    await waitFor(() => expect(document.body.textContent).not.toMatch(/Scene [AB]/))
+  })
+
   it('marks and focuses the request a private notification points to (?request=)', async () => {
     const request = {
       id: 2,

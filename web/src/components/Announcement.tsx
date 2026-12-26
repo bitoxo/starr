@@ -1,6 +1,7 @@
 import { ExternalLinkIcon, MessageSquareTextIcon, XIcon } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 
 import {
@@ -19,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { cn } from '@/lib/utils'
 
 /*
  * What an admin tells members. The words are the admin's and stay plain text: React escapes them,
@@ -115,14 +117,45 @@ export function AnnouncementStripView({
   )
 }
 
+/** How long a page counts as still loading: an announcement then has its place at once. */
+const LOADING_MS = 1500
+
 /**
  * On top of every member page: the newest announcement, until the member closes it, it ends or an
  * admin takes it back. Lives in the shell, so screen readers hear it once when it comes, not again
  * on every page.
+ *
+ * It never moves a page somebody is reading: one that comes later lies over the page's upper edge,
+ * seen at once, and takes a place of its own on the next page; the place of one that ends stays
+ * empty until then. Needs a positioned parent, whose lower edge it goes to.
  */
 export function AnnouncementStrip() {
   const { t } = useTranslation()
-  const announcement = useCurrentAnnouncement().data?.announcement ?? null
+  const { data, dataUpdatedAt } = useCurrentAnnouncement()
+  const announcement = data?.announcement ?? null
+  const { pathname } = useLocation()
+  const known = data !== undefined
+  const [opened] = useState(() => Date.now())
+  // Whether this page has a place for it: decided once per page, as soon as the answer is there.
+  const [place, setPlace] = useState({ pathname, known, kept: announcement !== null })
+  if (place.pathname !== pathname) {
+    setPlace({ pathname, known, kept: announcement !== null })
+  } else if (known && !place.known) {
+    // The first answer belongs to the page that is still loading, unless it took long.
+    const inTime = dataUpdatedAt - opened < LOADING_MS
+    setPlace({ pathname, known, kept: announcement !== null && inTime })
+  }
+  const shownId = announcement?.id
+  const before = useRef(shownId)
+  useEffect(() => {
+    // Taken back while it had the focus: that goes to the page, never to <body>.
+    if (before.current !== undefined && shownId === undefined) {
+      if (document.activeElement === document.body) {
+        document.getElementById('main')?.focus({ preventScroll: true })
+      }
+    }
+    before.current = shownId
+  }, [shownId])
   const dismiss = useDismissAnnouncement()
   const errorMessage = useApiErrorMessage()
   const [reading, setReading] = useState<number | null>(null)
@@ -131,6 +164,7 @@ export function AnnouncementStrip() {
     dismiss.mutate(id, {
       onSuccess: () => {
         setReading(null)
+        setPlace((now) => ({ ...now, kept: false }))
         // The strip goes away: focus moves to the page, never to <body>.
         document.getElementById('main')?.focus()
       },
@@ -142,12 +176,27 @@ export function AnnouncementStrip() {
       <p role="status" className="sr-only">
         {announcement && t('announcement.announced', { title: announcement.title })}
       </p>
+      {!announcement && place.kept && (
+        // Not see-through: on phones the top bar is below it, and the page scrolls behind both.
+        <div aria-hidden className="max-lg:bg-night-0">
+          <div className="invisible">
+            <AnnouncementStripView title="" />
+          </div>
+        </div>
+      )}
       {announcement && (
-        <AnnouncementStripView
-          title={announcement.title}
-          onRead={() => setReading(announcement.id)}
-          onClose={() => close(announcement.id)}
-        />
+        <div
+          className={cn(
+            !place.kept &&
+              'absolute inset-x-0 top-full motion-safe:animate-in motion-safe:duration-(--dur-2) motion-safe:fade-in',
+          )}
+        >
+          <AnnouncementStripView
+            title={announcement.title}
+            onRead={() => setReading(announcement.id)}
+            onClose={() => close(announcement.id)}
+          />
+        </div>
       )}
       {/* Beside the strip, not in it: the dialog still closes softly when the strip is gone. */}
       <AnnouncementDialog

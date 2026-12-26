@@ -14,6 +14,7 @@ import {
 } from '@/api/runs'
 import { PageHeader } from '@/components/AppShell'
 import { type Column, DataTable } from '@/components/DataTable'
+import { Details } from '@/components/Disclosure'
 import { EmptyState } from '@/components/EmptyState'
 import { QueryError } from '@/components/QueryError'
 import { StatusChip, type StatusTone } from '@/components/StatusChip'
@@ -365,14 +366,15 @@ function RunDetailPanel({ id }: { id: number }) {
             </Section>
           )}
 
-          <details className="text-sm">
-            <summary className="type-label cursor-pointer rounded-control text-xs text-text-3 transition-colors hover:text-text">
-              {t('runs.detail.report')}
-            </summary>
+          <Details
+            className="text-sm"
+            summaryClassName="type-label text-xs text-text-3 hover:text-text"
+            summary={t('runs.detail.report')}
+          >
             <pre className="type-data mt-2 max-h-80 overflow-auto rounded-card border border-line bg-night-0 p-3 text-xs leading-relaxed text-text-2">
               {JSON.stringify(report, null, 2)}
             </pre>
-          </details>
+          </Details>
         </>
       ) : (
         detail.state !== 'running' && (

@@ -218,7 +218,8 @@ describe('Follow your artists', () => {
     await screen.findByRole('button', { name: 'Follow 1 artist' })
     expect(isTicked('Riva')).toBe(true)
     press('Which one? Vell')
-    fireEvent.click(screen.getByText('No further details'))
+    const choice = screen.getByRole('group', { name: /Vell/ })
+    fireEvent.click(within(choice).getByText('No further details'))
     await screen.findByRole('button', { name: 'Follow 2 artists' })
     // One after another, so two answers for a name cannot overtake each other.
     expect(api.PUT).toHaveBeenCalledTimes(1)

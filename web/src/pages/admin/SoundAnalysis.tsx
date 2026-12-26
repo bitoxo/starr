@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { type AudioAnalysis, useAudioAnalysis, useSetAudioAnalysis } from '@/api/audioAnalysis'
 import { useApiErrorMessage } from '@/api/errors'
 import { timeZone } from '@/api/plays'
+import { Disclosure } from '@/components/Disclosure'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
 import { StatusChip, type StatusTone } from '@/components/StatusChip'
@@ -338,7 +339,7 @@ function LeftOut({ tracks: { unreadable, tooLong } }: { tracks: AudioAnalysis['t
   const count = unreadable + tooLong
   if (count === 0) return null
   return (
-    <div className="flex flex-col gap-1.5 text-text-2">
+    <div className="text-text-2">
       <p>
         {t('soundAnalysis.leftOut', { count, number: formatNumber(count) })} ·{' '}
         <button
@@ -351,8 +352,8 @@ function LeftOut({ tracks: { unreadable, tooLong } }: { tracks: AudioAnalysis['t
           {t('soundAnalysis.details')}
         </button>
       </p>
-      {open && (
-        <div id={id} className="flex flex-col gap-1 text-text-3">
+      <Disclosure open={open}>
+        <div id={id} className="flex flex-col gap-1 pt-1.5 text-text-3">
           {unreadable > 0 && (
             <p>
               {t('soundAnalysis.unreadable', {
@@ -365,7 +366,7 @@ function LeftOut({ tracks: { unreadable, tooLong } }: { tracks: AudioAnalysis['t
             <p>{t('soundAnalysis.tooLong', { count: tooLong, number: formatNumber(tooLong) })}</p>
           )}
         </div>
-      )}
+      </Disclosure>
     </div>
   )
 }

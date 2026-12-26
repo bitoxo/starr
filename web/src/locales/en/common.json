@@ -563,7 +563,7 @@
       "not_found": "Nothing has been found yet."
     },
     "adminExplain": {
-      "awaiting_approval": "Waiting in Needs you.",
+      "awaiting_approval": "Waiting in the inbox.",
       "approved": "Approved, waiting to be sent to {{source}}.",
       "approved_wishlist": "Approved, going on the wishlist.",
       "approved_automatically": "Approved automatically, waiting to be sent to {{source}}.",

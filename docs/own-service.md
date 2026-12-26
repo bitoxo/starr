@@ -1,7 +1,7 @@
 # Connect a service you run to the wishlist
 
 > [!WARNING]
-> **EXPERIMENTAL.** This interface can change in any release until it says otherwise here. Every list carries the version of the interface (now `1`); let your program stop when it reads another one.
+> **EXPERIMENTAL** (from 0.17.0). This interface can change in any release until it says otherwise here. Every list carries the version of the interface (now `1`); let your program stop when it reads another one.
 
 With the [wishlist](../README.md#wishlist) as the source of music, approved albums stand on a list until your music server has them. A service you run, a small script for example, can read that list and tell Starr how far it is with each album. Admins see that on the page "Wishlist" and in the request; members see the progress in their request.
 
@@ -13,7 +13,7 @@ What you add to your library, and whether you may, is up to you.
 
 ## The key
 
-Under Media → Categories → Music, "A service you run" beside the wishlist, choose "Create key". Starr shows it once and keeps only its hash. There is one key; a new one replaces it at once. The page says when it was last used.
+Under Media stack → Categories → Music, "A service you run" beside the wishlist, choose "Create key". Starr shows it once and keeps only its hash. There is one key; a new one replaces it at once. The page says when it was last used.
 
 Send it with every call:
 

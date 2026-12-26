@@ -3,6 +3,7 @@ import { memo, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { ArtistCandidate, ArtistPick, HeardArtist } from '@/api/heardArtists'
+import { Disclosure } from '@/components/Disclosure'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { canTick } from '@/lib/followArtists'
@@ -120,7 +121,7 @@ export const ArtistRow = memo(function ArtistRow({
           </Button>
         )}
       </div>
-      {hasChoice && asking && (
+      <Disclosure open={hasChoice && asking}>
         <div
           role="group"
           data-choice={name}
@@ -144,7 +145,7 @@ export const ArtistRow = memo(function ArtistRow({
             </Button>
           )}
         </div>
-      )}
+      </Disclosure>
     </li>
   )
 })

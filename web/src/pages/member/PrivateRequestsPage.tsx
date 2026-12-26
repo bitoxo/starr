@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/Skeleton'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { MotionRow } from '@/components/MotionRow'
 import { waitingForApproval } from '@/lib/detail'
 import { formatDate, formatNumber } from '@/lib/format'
 import { privateToast } from '@/lib/privateGate'
@@ -32,7 +33,8 @@ import {
   shownRequests,
   requestGroup,
 } from '@/lib/requestFilters'
-import { useFocusNextOnRemoval } from '@/lib/returnFocus'
+import { focusElement, useFocusNextOnRemoval } from '@/lib/returnFocus'
+import { type RowMotion, useRows } from '@/lib/rows'
 import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
@@ -97,10 +99,12 @@ function CancelDialog({ request, onClose }: { request: MyRequest | null; onClose
 
 function RequestRow({
   request,
+  motion,
   onCancel,
   highlighted,
 }: {
   request: MyRequest
+  motion: RowMotion
   onCancel: (request: MyRequest) => void
   /** A notification pointed here (`?request=`): marked, scrolled to and focused once. */
   highlighted: boolean
@@ -109,7 +113,7 @@ function RequestRow({
   const withdraw = useWithdrawRequest()
   const hide = useHideRequest()
   const errorMessage = useApiErrorMessage()
-  const { ref, arm, disarm } = useFocusNextOnRemoval<HTMLLIElement>()
+  const { ref, arm, disarm } = useFocusNextOnRemoval<HTMLElement>(undefined, motion === 'leaving')
   const path = request.titleId ? scenePath(request.titleId) : null
   const progress = request.items[0]?.progress
   const notifyError = (error: unknown) => privateToast(errorMessage(error), {}, 'error')
@@ -120,10 +124,20 @@ function RequestRow({
     title.current?.scrollIntoView?.({ block: 'center' })
     title.current?.focus({ preventScroll: true })
   }, [highlighted])
+  // Withdrawn, the row may stay as closed: the button is gone, so its title gets the focus.
+  const withdrew = useRef(false)
+  useEffect(() => {
+    if (!withdrew.current) return
+    withdrew.current = false
+    disarm()
+    if (document.activeElement !== document.body) return
+    if (title.current) focusElement(title.current, { quiet: true })
+  }, [request.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const thumb = <Cover file={request.poster} title={request.title} sizes="168px" category="adult" />
   return (
-    <li
+    <MotionRow
       ref={ref}
+      motion={motion}
       data-highlighted={highlighted || undefined}
       className="grid data-[highlighted]:rounded-card data-[highlighted]:bg-night-1 data-[highlighted]:px-3 grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-4 py-5 sm:grid-cols-[10.5rem_minmax(0,1fr)_auto] sm:items-center sm:gap-5"
     >
@@ -196,12 +210,18 @@ function RequestRow({
             variant="ghost"
             disabled={withdraw.isPending}
             aria-label={t('requests.withdrawLabel', { title: request.title })}
-            onClick={() =>
+            onClick={() => {
+              arm()
+              withdrew.current = true
               withdraw.mutate(request.id, {
                 onSuccess: () => privateToast(t('privateRequests.withdrawn')),
-                onError: notifyError,
+                onError: (error) => {
+                  withdrew.current = false
+                  disarm()
+                  notifyError(error)
+                },
               })
-            }
+            }}
           >
             {t('requests.withdraw')}
           </Button>
@@ -243,7 +263,7 @@ function RequestRow({
           </Button>
         )}
       </div>
-    </li>
+    </MotionRow>
   )
 }
 
@@ -259,6 +279,7 @@ export function PrivateRequestsPage() {
   const toggleId = useId()
   const all = requests.data ?? []
   const shown = shownRequests(all, { state: filter, category: 'all' })
+  const rows = useRows(shown, ({ id }) => id, { scope: `${filter} ${showHidden}` })
   return (
     <>
       <Heading title={t('privateRequests.title')} description={t('privateRequests.description')} />
@@ -314,7 +335,7 @@ export function PrivateRequestsPage() {
           ))}
         </ul>
       )}
-      {requests.data && shown.length === 0 && (
+      {requests.data && rows.length === 0 && (
         <div className="flex max-w-4xl flex-col items-start gap-4 rounded-card border border-dashed border-line px-5 py-8">
           <p className="text-base text-text-2">
             {all.length === 0 ? t('privateRequests.empty') : t('privateRequests.emptyFilter')}
@@ -324,12 +345,13 @@ export function PrivateRequestsPage() {
           </Button>
         </div>
       )}
-      {shown.length > 0 && (
+      {rows.length > 0 && (
         <ul className="flex max-w-4xl flex-col divide-y divide-line">
-          {shown.map((request) => (
+          {rows.map(({ key, item: request, motion }) => (
             <RequestRow
-              key={request.id}
+              key={key}
               request={request}
+              motion={motion}
               onCancel={setCancelling}
               highlighted={request.id === highlight}
             />

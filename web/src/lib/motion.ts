@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 
 /*
  * Motion (design README A2): CSS motion goes through Tailwind's `motion-safe:` variants and the
@@ -84,3 +85,34 @@ export const VEIL_MOTION =
 
 /** A dialog: like its veil, and it rises a little on the way in and sinks on the way out. */
 export const DIALOG_MOTION = `${VEIL_MOTION} motion-safe:zoom-in-98 motion-safe:slide-in-from-bottom-[10px] motion-safe:data-[state=closed]:zoom-out-98 motion-safe:data-[state=closed]:slide-out-to-bottom-[10px]`
+
+/** A `--dur-*` token in ms, for timers and the Web Animations API, which take numbers. */
+export function duration(token: '--dur-3', fallback = 320): number {
+  return cssTime(getComputedStyle(document.documentElement).getPropertyValue(token), fallback)
+}
+
+/** The `--ease-out` token, for the Web Animations API. */
+export function easeOut(): string {
+  const token = getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim()
+  return token || 'cubic-bezier(0.2, 0.8, 0.2, 1)'
+}
+
+const gliding = new WeakMap<HTMLElement, Animation>()
+
+/**
+ * Apply `change` (a state update the user asked for) and let the list `el` glide to its new
+ * height, for one list that shows more or fewer of its items.
+ */
+export function glideHeight(el: HTMLElement | null, change: () => void) {
+  if (typeof el?.animate !== 'function' || prefersReducedMotion()) return change()
+  // Toggled again on the way: from where it is now.
+  const from = el.offsetHeight
+  gliding.get(el)?.cancel()
+  flushSync(change)
+  const to = el.offsetHeight
+  if (from === to) return
+  // `overflow: clip` leaves the sides alone: the rows' hover surface is wider than the list.
+  const height = (px: number) => ({ height: `${px}px`, overflowY: 'clip' })
+  const timing = { duration: duration('--dur-3'), easing: easeOut() }
+  gliding.set(el, el.animate([height(from), height(to)], timing))
+}

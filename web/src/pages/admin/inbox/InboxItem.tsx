@@ -26,6 +26,7 @@ import {
   useRetryAcquisition,
 } from '@/api/requests'
 import { useServices, useSetWritesPaused } from '@/api/services'
+import { Details } from '@/components/Disclosure'
 import { RequiredMark } from '@/components/FormField'
 import { PosterThumb } from '@/components/PosterThumb'
 import { StatusChip } from '@/components/StatusChip'
@@ -115,14 +116,15 @@ export function ItemThumb({ item, large = false }: { item: AttentionItem; large?
 function Technical({ children }: { children: ReactNode }) {
   const { t } = useTranslation('admin')
   return (
-    <details className="mt-2 text-sm text-text-3">
-      <summary className="w-max cursor-pointer rounded-control text-text-2 transition-colors hover:text-text">
-        {t('inbox.technicalDetails')}
-      </summary>
+    <Details
+      className="mt-2 text-sm text-text-3"
+      summaryClassName="w-max text-text-2 hover:text-text"
+      summary={t('inbox.technicalDetails')}
+    >
       <pre className="type-data mt-2 max-h-48 overflow-auto rounded-control border border-line bg-night-0 p-3 text-xs whitespace-pre-wrap">
         {children}
       </pre>
-    </details>
+    </Details>
   )
 }
 
@@ -267,12 +269,13 @@ export function ItemBody({ item }: { item: AttentionItem }) {
               libraries: a.libraries ?? '—',
             })}
           </p>
-          <details className="mt-2">
-            <summary className="w-max cursor-pointer rounded-control text-text-2 transition-colors hover:text-text">
-              {t('inbox.technicalDetails')}
-            </summary>
+          <Details
+            className="mt-2"
+            summaryClassName="w-max text-text-2 hover:text-text"
+            summary={t('inbox.technicalDetails')}
+          >
             <p className="mt-2 max-w-prose">{t('needsYou.unlisted.hint')}</p>
-          </details>
+          </Details>
         </div>
       )
     }

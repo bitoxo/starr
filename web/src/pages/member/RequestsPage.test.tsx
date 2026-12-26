@@ -8,7 +8,7 @@ import type { Follow } from '@/api/follows'
 import { DetailViewHost } from '@/components/DetailView'
 import { loadLanguage } from '@/lib/language'
 import { expectFocusNotOnBody } from '@/test/focus'
-import { NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
+import { fail, NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
 
 import RequestsPage from './RequestsPage'
 
@@ -767,6 +767,61 @@ describe('Requests page', () => {
     fireEvent.click(hideCats)
     await waitFor(() => expect(screen.queryByRole('heading', { name: /Cats/ })).toBeNull())
     expect(row('Dune').contains(document.activeElement)).toBe(true)
+    expectFocusNotOnBody()
+  })
+
+  it('sends a withdrawal at once; the row then goes, and opens its place under "Closed"', async () => {
+    const [dune, cats] = [request(2, 'Dune', { state: 'submitted' }), MINE[2] as MyRequest]
+    serve([request(1, 'Inception', { canWithdraw: true }), dune, cats])
+    api.POST.mockResolvedValueOnce(ok({ state: 'cancelled' }))
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('button', { name: /^Closed/ })
+    openClosed()
+    serve([request(1, 'Inception', { state: 'cancelled' }), dune, cats])
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw the pending part of Inception' }))
+    await act(async () => undefined)
+    expect(api.POST).toHaveBeenCalledTimes(1)
+    // It was the only one waiting: the section goes with it, and nobody hears of either.
+    await waitFor(() =>
+      expect(document.getElementById('requests-waiting')?.hasAttribute('inert')).toBe(true),
+    )
+    expect(screen.getAllByRole('heading', { name: /Inception/ })).toHaveLength(1)
+    expect(row('Inception').closest('section')?.id).toBe('requests-closed')
+    await waitFor(() => expect(document.getElementById('requests-waiting')).toBeNull())
+    expectFocusNotOnBody()
+  })
+
+  it('closes "Closed" with its rows out of reach, then gone, and opens it at once by a jump', async () => {
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('button', { name: /^Closed/ })
+    openClosed()
+    const cats = row('Cats')
+    openClosed()
+    expect(screen.queryByRole('heading', { name: /Cats/ })).toBeNull()
+    expect(cats.closest('[inert]')).not.toBeNull()
+    await waitFor(() => expect(cats.isConnected).toBe(false))
+    fireEvent.click(screen.getByRole('link', { name: /\d+ closed$/i }))
+    expect(row('Cats').closest('[data-moving]')).toBeNull()
+  })
+
+  it('brings a follow back when ending it did not work', async () => {
+    api.DELETE.mockResolvedValueOnce(fail('internal', 500))
+    renderWithProviders(<RequestsPage />)
+    const stop = await screen.findByRole('button', { name: 'Stop following Breaking Bad' })
+    fireEvent.click(stop)
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalled())
+    await waitFor(() => expect(row('Breaking Bad').hasAttribute('inert')).toBe(false))
+    expect(screen.getByRole('button', { name: 'Stop following Breaking Bad' })).toBeTruthy()
+  })
+
+  it('moves focus on when a follow is ended', async () => {
+    api.DELETE.mockResolvedValueOnce(ok(undefined, 204))
+    renderWithProviders(<RequestsPage />)
+    const stop = await screen.findByRole('button', { name: 'Stop following Breaking Bad' })
+    stop.focus()
+    serve(MINE, [])
+    fireEvent.click(stop)
+    expect(await screen.findByText(/don’t follow anything yet/)).toBeTruthy()
     expectFocusNotOnBody()
   })
 

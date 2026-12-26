@@ -62,6 +62,8 @@ const CONTROL = 'a[href], button:not([disabled]), input:not([disabled]), [tabind
 export function useFocusNextOnRemoval<T extends HTMLElement>(
   /** Where to go when the row has no neighbour (e.g. the next section of a grouped list). */
   fallback?: (row: T) => HTMLElement | null,
+  /** The row is fading out (`useRows`): focus moves on now, not when it is gone. */
+  leaving = false,
 ) {
   const node = useRef<T | null>(null)
   const armed = useRef(false)
@@ -72,25 +74,31 @@ export function useFocusNextOnRemoval<T extends HTMLElement>(
   const ref = useCallback((el: T | null) => {
     node.current = el
   }, [])
+  const moveOn = useCallback((row: T | null) => {
+    if (!armed.current || !row?.parentElement) return
+    // Focus elsewhere (a later switch, another row) stays where the user put it.
+    const active = document.activeElement
+    if (active && active !== document.body && !row.contains(active)) return
+    // Rows fading out are passed over.
+    const rows = Array.from(row.parentElement.children).filter(
+      (el): el is HTMLElement =>
+        el instanceof HTMLElement && (el === row || !el.hasAttribute('inert')),
+    )
+    const index = rows.indexOf(row)
+    const near = [rows[index + 1], rows[index - 1]]
+      .map((r) => r?.querySelector<HTMLElement>(CONTROL))
+      .find((el): el is HTMLElement => el != null)
+    const target = near ?? fallbackRef.current?.(row) ?? firstHeading()
+    if (target) focusElement(target)
+  }, [])
+  useLayoutEffect(() => {
+    if (leaving) moveOn(node.current)
+  }, [leaving, moveOn])
   useLayoutEffect(() => {
     const row = node.current
     // Runs while the row is still in the DOM, just before React removes it.
-    return () => {
-      if (!armed.current || !row?.parentElement) return
-      // Focus elsewhere (a later switch, another row) stays where the user put it.
-      const active = document.activeElement
-      if (active && active !== document.body && !row.contains(active)) return
-      const rows = Array.from(row.parentElement.children).filter(
-        (el): el is HTMLElement => el instanceof HTMLElement,
-      )
-      const index = rows.indexOf(row)
-      const near = [rows[index + 1], rows[index - 1]]
-        .map((r) => r?.querySelector<HTMLElement>(CONTROL))
-        .find((el): el is HTMLElement => el != null)
-      const target = near ?? fallbackRef.current?.(row) ?? firstHeading()
-      if (target) focusElement(target)
-    }
-  }, [])
+    return () => moveOn(row)
+  }, [moveOn])
   return {
     ref,
     arm: () => {

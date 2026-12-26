@@ -1,0 +1,1 @@
+- **Request status**: one unbroken line now links all steps, fills with the real download progress and moves gently while Starr is working on it. (#80)
