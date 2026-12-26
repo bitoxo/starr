@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import { isSquare, squareImage, tmdbImage } from '@/api/categories'
 import { type DiscoverCategory, type DiscoverGenre, useDiscoverList } from '@/api/discover'
+import { FramedImage } from '@/components/FadeImage'
 import { sampleCoverTint } from '@/lib/tint'
 import { cn } from '@/lib/utils'
 
@@ -63,14 +64,14 @@ export function GenreTile({
         {genre.name}
       </span>
       {src && (
-        <img
+        <FramedImage
           src={src}
           alt=""
           loading="lazy"
           decoding="async"
           onLoad={(event) => setTint(sampleCoverTint(event.currentTarget))}
           className={cn(
-            'absolute -right-[6%] -bottom-[18%] w-[34%] rotate-6 rounded-control bg-night-2 object-cover',
+            'absolute -right-[6%] -bottom-[18%] w-[34%] rotate-6 rounded-control',
             music ? 'aspect-square' : 'aspect-2/3',
           )}
         />

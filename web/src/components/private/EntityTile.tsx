@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { privateImage } from '@/api/private'
+import { FadeImage } from '@/components/FadeImage'
 import { useInPrivateArea } from '@/lib/privateArea'
 import { cn } from '@/lib/utils'
 
@@ -47,7 +48,7 @@ export function EntityShape({
       className={cn('relative block w-full overflow-hidden border border-line', shape, className)}
     >
       {shown ? (
-        <img
+        <FadeImage
           src={privateImage(shown, kind === 'performer' ? '300' : '600')}
           alt=""
           loading="lazy"

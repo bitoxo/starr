@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 
 import { useApiErrorMessage } from '@/api/errors'
 import { mixCover, type MyMix, useSetMix } from '@/api/mixes'
+import { FadeImage } from '@/components/FadeImage'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { firstHeading, focusElement } from '@/lib/returnFocus'
@@ -41,7 +42,7 @@ export function MixCover({ mix, className }: { mix: MyMix; className?: string })
       )}
     >
       {src && src !== broken ? (
-        <img
+        <FadeImage
           src={src}
           alt=""
           width={1000}

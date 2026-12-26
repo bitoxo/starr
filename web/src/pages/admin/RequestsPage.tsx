@@ -607,7 +607,7 @@ function RequestDetailPanel({
 
   return (
     <div className="flex flex-col gap-6 p-6 pr-12">
-      <div className="flex gap-4">
+      <div className="flex items-start gap-4">
         <PosterThumb file={request.poster} title={request.title} category={request.category} />
         <div className="flex flex-col gap-2">
           <SheetTitle className="type-display text-xl font-bold">
@@ -1116,7 +1116,7 @@ function AcquisitionDetailPanel({ acquisition }: { acquisition: Acquisition }) {
 
   return (
     <div className="flex flex-col gap-6 p-6 pr-12">
-      <div className="flex gap-4">
+      <div className="flex items-start gap-4">
         <PosterThumb
           file={acquisition.poster}
           title={acquisition.title}

@@ -16,7 +16,9 @@ export const COVER_MORPH = 'detail-cover'
 function lendCoverMorph(): boolean {
   if (typeof document.startViewTransition !== 'function' || prefersReducedMotion()) return false
   const opener = document.activeElement
-  const image = opener instanceof HTMLElement ? opener.querySelector('img') : null
+  const img = opener instanceof HTMLElement ? opener.querySelector('img') : null
+  // Not loaded yet, the image is transparent: its placeholder flies instead.
+  const image = img?.dataset.fade === 'wait' ? img.closest<HTMLElement>('[data-image-frame]') : img
   if (!image) return false
   image.style.setProperty('view-transition-name', COVER_MORPH)
   image.dataset.coverMorph = ''
