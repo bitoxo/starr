@@ -304,6 +304,30 @@ async fn a_mix_with_too_little_left_is_made_anew() {
     assert_eq!(w.playlists().await["on_repeat"].1, four);
 }
 
+/// One made in another's place is ordered by sound like any new mix.
+#[tokio::test]
+async fn a_mix_made_anew_is_ordered_by_the_stored_sounds() {
+    let w = heard_together(memory().await).await;
+    w.hear_all().await;
+    w.only(&[Family::OnRepeat]).await;
+    w.build_about(REPEAT, &["T0-0", "T0-1", "T1-0", "T2-0"], 1)
+        .await;
+    // Two together, as each draws its own seed: about half of the
+    // tracks would not sound like the one before by chance.
+    let (mut found, mut pairs) = (0, 0);
+    for minute in [10, 20] {
+        let not = w.say(StatementKind::NotArtist, 0, minute).await;
+        assert_eq!(w.build_at(&after(minute).to_rfc3339()).await, [1, 0, 0]);
+        let tracks = w.on_repeat().await;
+        assert!(tracks.len() >= 20);
+        found += breaks(&tracks);
+        pairs += tracks.len() - 1;
+        w.take_back(&not, minute + 1).await;
+        w.build_at(&after(minute + 1).to_rfc3339()).await;
+    }
+    assert!(found * 3 <= pairs, "{found} of {pairs}");
+}
+
 /// Where no other mix can be made, the little that is left stays; with
 /// nothing left the playlist goes, and is never emptied.
 #[tokio::test]

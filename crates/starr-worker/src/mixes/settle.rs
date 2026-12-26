@@ -44,10 +44,7 @@ pub(super) fn settle(
     });
     let left = left_of(workshop.library, &as_built.edition);
     Ok(Some(match outcome {
-        Outcome::Build(built) => {
-            let new = NewMix::of(&built, seed, workshop.library)?;
-            Change::Instead(as_built.stored.id, new)
-        }
+        Outcome::Build(built) => Change::Instead(as_built.stored.id, NewMix { seed, mix: built }),
         Outcome::Leave(_) | Outcome::Withdraw(_) if left.is_better_than_none() => {
             return to(mix, current, as_built, &left);
         }

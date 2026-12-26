@@ -57,7 +57,7 @@ describe('SoundAnalysis', () => {
   it('says what it is for and is turned on with the time zone of the browser', async () => {
     show(OFF)
     expect((await toggle()).getAttribute('aria-checked')).toBe('false')
-    expect(screen.getByText(/for now, mixes stay as they are/)).toBeTruthy()
+    expect(screen.getByText(/similar songs follow each other more often in mixes/)).toBeTruthy()
     expect(screen.getByText(/keeps only figures and changes no file/)).toBeTruthy()
     expect(screen.getByText(/^Every night from 0?1\D*AM to 0?6\D*AM ·/)).toBeTruthy()
     expect(screen.queryByLabelText('From')).toBeNull()

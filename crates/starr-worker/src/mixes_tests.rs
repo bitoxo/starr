@@ -275,6 +275,81 @@ async fn your_mixes_are_a_playlist_for_each_corner() {
     assert_eq!(w.editions(slots[0]).await, 2);
 }
 
+/// Whether a track is of one kind of sound or the other.
+fn soft(track: i64) -> bool {
+    track % 2 == 0
+}
+
+/// A sound as it is stored: 200 numbers of 16 bits from 1 to 1.5, half of them
+/// about twice as large in a soft track, the other half in a loud one.
+fn stored_sound(track: i64) -> Vec<u8> {
+    let numbers = (0..200_u16).flat_map(|n| {
+        let bits = 0x3c00 + (n * 37 + u16::try_from(track * 101 % 997).unwrap()) % 0x200;
+        let larger = (n < 100) == soft(track);
+        (if larger { bits + 0x400 } else { bits }).to_le_bytes()
+    });
+    numbers.collect()
+}
+
+impl World {
+    /// All tracks were measured.
+    async fn hear_all(&self) {
+        for (track, _) in self.db.track_ids(self.service).await.unwrap() {
+            sqlx::query(
+                "INSERT OR REPLACE INTO track_vector (track_id, model, model_version, vector,
+                     tag_logits, tag_probabilities, pooled) VALUES (?, ?, ?, ?, x'', x'', x'')",
+            )
+            .bind(track)
+            .bind(starr_audio::MODEL)
+            .bind(starr_audio::MODEL_VERSION)
+            .bind(stored_sound(track))
+            .execute(self.db.pool())
+            .await
+            .unwrap();
+        }
+    }
+
+    /// The tracks of "On repeat" in their order.
+    async fn on_repeat(&self) -> Vec<i64> {
+        let views = self.db.mix_views(self.mia).await.unwrap();
+        let view = views.iter().find(|view| view.family == "on_repeat");
+        mixes::track_ids(view.unwrap().edition.as_ref().unwrap()).unwrap()
+    }
+}
+
+/// How many tracks do not sound like the one before.
+fn breaks(tracks: &[i64]) -> usize {
+    let pairs = tracks.windows(2);
+    pairs.filter(|w| soft(w[0]) != soft(w[1])).count()
+}
+
+/// Similar tracks follow each other in a new mix. What the member already has
+/// stays until it is renewed.
+#[tokio::test]
+async fn a_new_mix_is_ordered_by_the_stored_sounds() {
+    let w = heard(memory().await, 40).await;
+    w.on_with(FRIDAY, &[Family::OnRepeat]).await;
+    w.build_at(FRIDAY).await;
+    let before = w.on_repeat().await;
+    assert_eq!(before.len(), 40);
+
+    w.hear_all().await;
+    w.build_at("2026-12-20T17:00:00Z").await;
+    assert_eq!(w.on_repeat().await, before);
+
+    w.build_at("2026-12-20T23:00:00Z").await;
+    assert_eq!(w.editions(Family::OnRepeat).await, 2);
+    let mut found = breaks(&w.on_repeat().await);
+    // Every build draws its own seed, so several are looked at together:
+    // about 20 breaks each by chance, 6 like this.
+    for _ in 1..4 {
+        w.on_with("2026-12-20T23:00:00Z", &[Family::OnRepeat]).await;
+        w.build_at("2026-12-20T23:00:00Z").await;
+        found += breaks(&w.on_repeat().await);
+    }
+    assert!(found <= 4 * 13, "{found}");
+}
+
 /// A corner goes to a slot that is on; once the member let its playlist go,
 /// it does not come back as another of "Your mixes".
 #[tokio::test]

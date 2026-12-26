@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use symphonia::core::io::MediaSource;
 
 pub use features::Features;
-pub use sound_vector::SoundVector;
+pub use sound_vector::{SoundVector, read_vector};
 pub use symphonia::core::io::ReadOnlySource;
 pub use tonal::{Key, KeyMode, Tempo};
 

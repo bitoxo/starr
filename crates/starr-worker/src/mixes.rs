@@ -6,6 +6,10 @@
 //! each of them, so trouble with one member is nobody else's. The queue holds
 //! the member's number; logs and reports name neither a member nor a title.
 //!
+//! Building is choosing the tracks and then ordering them by how they sound:
+//! only the chosen ones' sounds are read, for those of a large library take
+//! about a hundred megabytes.
+//!
 //! What a member says about artists counts here (`starr_db::mix_statements`):
 //! for every mix that is built, and for the current ones at once ([`settle`]).
 
@@ -15,6 +19,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
+use starr_audio::read_vector;
 use starr_core::jobs::{Expectation, JobKind, Report, Trigger};
 use starr_core::libraries::entitled;
 use starr_core::listening::TimeZone;
@@ -28,6 +33,7 @@ use starr_mix::{
     MIN_TRACKS, Mix, NoLead, Outcome, Phase, Play, Reason, Slot, Withdrawn, build,
 };
 
+use crate::audio_analysis::ANALYSER;
 use crate::{JobContext, JobError, adapters, playlists, tracks};
 use settle::settle;
 
@@ -225,6 +231,16 @@ struct Counts {
     built: u64,
     unchanged: u64,
     withdrawn: u64,
+}
+
+impl Counts {
+    const fn count(&mut self, change: &Change) {
+        if matches!(change, Change::Withdrawn(_) | Change::Emptied(..)) {
+            self.withdrawn += 1;
+        } else {
+            self.built += 1;
+        }
+    }
 }
 
 pub(crate) async fn run(ctx: &JobContext, now: DateTime<Utc>) -> Result<Report, JobError> {
@@ -439,16 +455,33 @@ enum Change {
     Emptied(i64, Shortage),
 }
 
+impl Change {
+    const fn new_mix(&mut self) -> Option<&mut NewMix> {
+        match self {
+            Self::Edition(new) | Self::Instead(_, new) => Some(new),
+            _ => None,
+        }
+    }
+}
+
+/// What is to become of a mix, and whether it was due.
+type Outlook = (Family, bool, Option<Change>);
+
+fn new_mixes(changes: &mut [Outlook]) -> impl Iterator<Item = &mut NewMix> {
+    let changes = changes.iter_mut();
+    changes.filter_map(|(.., change)| change.as_mut()?.new_mix())
+}
+
 struct NewMix {
     seed: u64,
-    /// Both JSON.
-    about: String,
-    tracks: String,
+    mix: Mix,
 }
 
 impl NewMix {
-    fn of(mix: &Mix, seed: u64, library: &Library) -> Result<Self, serde_json::Error> {
-        let picks: Vec<StoredPick> = mix
+    /// What is stored of it, both JSON: what it is about, and its tracks.
+    fn json(&self, library: &Library) -> Result<(String, String), serde_json::Error> {
+        let picks: Vec<StoredPick> = self
+            .mix
             .tracks
             .iter()
             .map(|pick| StoredPick {
@@ -457,23 +490,30 @@ impl NewMix {
                 artists: library.credited(pick.track),
             })
             .collect();
-        Ok(Self {
-            seed,
-            about: serde_json::to_string(&mix.about)?,
-            tracks: serde_json::to_string(&picks)?,
-        })
+        Ok((
+            serde_json::to_string(&self.mix.about)?,
+            serde_json::to_string(&picks)?,
+        ))
     }
 
-    fn edition(&self, family: Family) -> NewEdition<'_> {
+    fn edition<'a>(&self, family: Family, (about, tracks): &'a (String, String)) -> NewEdition<'a> {
         NewEdition {
             // The same 64 bits: SQLite knows no unsigned ones.
             seed: self.seed.cast_signed(),
             engine_version: ENGINE_VERSION,
-            about: &self.about,
-            tracks: &self.tracks,
+            about,
+            tracks,
             keep_earlier: family.keeps_earlier(),
         }
     }
+}
+
+/// How these tracks sound, as far as they are measured.
+async fn sounds(db: &Database, tracks: &[i64]) -> Result<HashMap<i64, Vec<f32>>, DbError> {
+    let stored = db.sound_vectors(tracks, ANALYSER).await?.into_iter();
+    // A damaged one is as good as none.
+    let read = |(track, vector): (i64, Vec<u8>)| Some((track, read_vector(&vector)?));
+    Ok(stored.filter_map(read).collect())
 }
 
 fn new_seed() -> u64 {
@@ -518,9 +558,8 @@ impl Workshop<'_> {
                 build(self.history, mix.family, editions, self.now, seed)
             });
             match outcome {
-                Outcome::Build(built) => {
-                    let new = NewMix::of(&built, seed, self.library)?;
-                    return Ok(Some(Change::Edition(new)));
+                Outcome::Build(mix) => {
+                    return Ok(Some(Change::Edition(NewMix { seed, mix })));
                 }
                 Outcome::Withdraw(why) => return Ok(Some(Change::Withdrawn(why.into()))),
                 Outcome::Leave(_) => {}
@@ -585,7 +624,7 @@ async fn build_in(
     let plays = db.track_plays(member, account.service_id).await?;
     let zone = zone.clone();
     // Seconds of work for a large library: off the threads that serve.
-    let changes = tokio::task::spawn_blocking(move || {
+    let (mut library, mut changes) = tokio::task::spawn_blocking(move || {
         let library = library(&tracks).without(&said.unwanted);
         drop(tracks);
         let plays = plays.into_iter().map(|play| Play {
@@ -602,20 +641,40 @@ async fn build_in(
             corners: &corners,
             closed: &closed,
         };
-        mixes
+        let changes = mixes
             .iter()
             .map(|mix| Ok((mix.family, mix.due, workshop.change(mix)?)))
-            .collect::<Result<Vec<_>, serde_json::Error>>()
+            .collect::<Result<Vec<Outlook>, serde_json::Error>>()?;
+        drop(history);
+        Ok((library, changes))
     })
     .await
     .map_err(|_| stopped())?
-    .map_err(DbError::from)?;
+    .map_err(|err: serde_json::Error| DbError::from(err))?;
+
+    let mut chosen: Vec<i64> = Vec::new();
+    for new in new_mixes(&mut changes) {
+        chosen.extend(new.mix.tracks.iter().map(|pick| pick.track));
+    }
+    let sounds = sounds(db, &chosen).await?;
+    if !sounds.is_empty() {
+        (library, changes) = tokio::task::spawn_blocking(move || {
+            for new in new_mixes(&mut changes) {
+                new.mix.order_by_sound(&library, &sounds);
+            }
+            (library, changes)
+        })
+        .await
+        .map_err(|_| stopped())?;
+    }
 
     for (family, due, change) in changes {
-        match change {
-            Some(change) => store(db, member, account, family, &change, now, counts).await?,
-            None => counts.unchanged += u64::from(due),
-        }
+        let Some(change) = change else {
+            counts.unchanged += u64::from(due);
+            continue;
+        };
+        counts.count(&change);
+        store(db, member, account, &library, family, &change, now).await?;
     }
     Ok(next)
 }
@@ -625,18 +684,25 @@ async fn store(
     db: &Database,
     member: i64,
     account: &MixAccount,
+    library: &Library,
     family: Family,
     change: &Change,
     now: DateTime<Utc>,
-    counts: &mut Counts,
 ) -> Result<(), DbError> {
     let shortage;
+    let json;
     let built = match change {
-        Change::Edition(mix) => Built::Edition(mix.edition(family)),
-        Change::Instead(replaces, mix) => Built::Instead {
-            replaces: *replaces,
-            edition: mix.edition(family),
-        },
+        Change::Edition(mix) => {
+            json = mix.json(library)?;
+            Built::Edition(mix.edition(family, &json))
+        }
+        Change::Instead(replaces, mix) => {
+            json = mix.json(library)?;
+            Built::Instead {
+                replaces: *replaces,
+                edition: mix.edition(family, &json),
+            }
+        }
         Change::Shortened {
             replaces,
             about,
@@ -659,11 +725,6 @@ async fn store(
             }
         }
     };
-    if matches!(change, Change::Withdrawn(_) | Change::Emptied(..)) {
-        counts.withdrawn += 1;
-    } else {
-        counts.built += 1;
-    }
     let stored = db.store_mix(member, family.as_str(), account, built, now);
     if !stored.await? {
         tracing::debug!("a mix was turned off while it was built");

@@ -236,6 +236,49 @@ async fn another_analyser_or_model_measures_again_and_keeps_the_old_result_until
     }
 }
 
+#[tokio::test]
+async fn vectors_are_read_of_the_tracks_asked_for_and_of_one_model() {
+    let this = tracks(&[4, 4, 4]).await;
+    for value in 1..=3 {
+        let sound = vector(value);
+        this.store(turn(), Sound::Measured(RESULT, Some(&sound)))
+            .await;
+    }
+    let (first, second) = (this.row("0").await, this.row("1").await);
+    let read = async |tracks: &[i64], analyser| {
+        let mut read = this.db.sound_vectors(tracks, analyser).await.unwrap();
+        read.sort_unstable();
+        read
+    };
+    let both = [(first, vec![1; 400]), (second, vec![2; 400])];
+    assert_eq!(read(&[second, first, 999], V1).await, both);
+    assert_eq!(read(&[], V1).await, []);
+
+    // Figures of another version say nothing about the vector.
+    let v2 = Analyser { version: 2, ..V1 };
+    assert_eq!(read(&[first, second], v2).await, both);
+    for other in [
+        Analyser {
+            model: "nose",
+            ..V1
+        },
+        Analyser {
+            model_version: 2,
+            ..V1
+        },
+    ] {
+        assert_eq!(read(&[first, second], other).await, []);
+    }
+
+    // Until it is measured again.
+    let changed = Track {
+        file: Some("2 2026".into()),
+        ..track("0", 4)
+    };
+    this.write(Some(first), &changed).await;
+    assert_eq!(read(&[first], V1).await, both[..1]);
+}
+
 /// Measured by a Starr that had no model yet.
 #[tokio::test]
 async fn a_result_from_before_the_model_is_measured_again_once() {
