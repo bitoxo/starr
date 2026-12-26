@@ -1,0 +1,92 @@
+name: Docs
+
+# The documentation site (docs/site). Pull requests build and check it. A push
+# to main also publishes it to GitHub Pages, but only once the repository
+# variable DOCS_PUBLISH is `true`: until Pages is enabled in the settings, a
+# deployment would fail.
+#
+# To switch it on: Settings > Pages > Source: GitHub Actions; Settings >
+# Secrets and variables > Actions > Variables: DOCS_PUBLISH = true; then run
+# this workflow by hand (Actions > Docs > Run workflow).
+#
+# The paths are what the site is built from: its folder, the configuration
+# reference, and Cargo.toml for the number of the release it describes.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'docs/site/**'
+      - 'docs/configuration.md'
+      - 'Cargo.toml'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DOCS_PUBLISH == 'true' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: docs/site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: docs/site/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: docs/site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # Variable names, then the build with its check of links and anchors.
+      - run: pnpm run check
+      - if: env.PUBLISH == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/site/dist
+
+  # Advisories for the tools that build the site. They read only the pages in
+  # this repository and reach neither Starr nor its image nor the browser, so
+  # a crafted input that slows a parser down (the usual "high") is no risk
+  # here: only critical ones fail, and never stop publishing.
+  audit:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: docs/site/package.json
+      - working-directory: docs/site
+        run: pnpm audit --audit-level critical
+
+  # Apart from the build, so that no package of the site runs with the right
+  # to publish.
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DOCS_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

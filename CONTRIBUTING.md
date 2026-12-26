@@ -6,6 +6,7 @@ Thanks for looking. Starr has one maintainer, so clear bug reports, well-describ
 - **Questions** go to [Discussions › Q&A](https://github.com/bitoxo/starr/discussions/categories/q-a), **security problems** [privately](SECURITY.md), never to a public issue.
 - **Code:** open an issue first for anything bigger than a bug fix. Larger features get a short written spec in the issue, which the maintainer accepts before code is written; new crates, core traits or large dependencies need agreement first. Tests first for logic and bug fixes, `just check` passes, one concern per pull request, [Conventional Commits](https://www.conventionalcommits.org/) title.
 - **Changelog:** a change users or admins notice adds a small file in [`changelog.d/`](changelog.d/README.md), at most 30 words per entry; don't edit `CHANGELOG.md`, so pull requests don't conflict there.
+- **Documentation** lives in `docs/site/` as plain Markdown, one file per page in `src/content/docs/`; the configuration page is generated from `config.rs`, so change it there and run `just gen-config-docs`. `just docs` shows the site with live reload, `just docs-check` checks variable names, links and anchors. Write links from the root of the site (`/configuration/`), and mark what is not in a release yet with "From the next release".
 - **AI tools** are fine; Starr itself is built with Claude Code. Say in the pull request how you used them, and understand every line well enough to explain it in your own words. Unreviewed bulk output gets closed.
 
 ## Translating

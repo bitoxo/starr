@@ -1,0 +1,157 @@
+/* Starr's tokens (docs/design/README.md) on Starlight's variables. The app is
+   dark only; the light values exist for these pages alone and keep the hue of
+   the night and of the logo on light ground. */
+:root {
+  --sl-font: 'Instrument Sans Variable';
+  /* The design has no monospace face. */
+  --sl-font-mono: 'Instrument Sans Variable';
+  --display: 'Bricolage Grotesque Variable', sans-serif;
+
+  --sl-color-white: #e9edf2; /* text */
+  --sl-color-gray-1: #e9edf2;
+  --sl-color-gray-2: #e9edf2;
+  --sl-color-gray-3: #9aa6b8; /* text-2 */
+  --sl-color-gray-4: #7e8ba1; /* text-3 */
+  --sl-color-gray-5: #263042; /* line */
+  --sl-color-gray-6: #1a2230; /* night-2 */
+  --sl-color-black: #0b0f15; /* night-0 */
+  --sl-color-accent-low: #1d1505; /* polaris-ink */
+  --sl-color-accent: #f3c46b; /* polaris */
+  --sl-color-accent-high: #f3c46b;
+  --sl-color-bg-nav: #0b0f15;
+  --sl-color-bg-sidebar: #121821; /* night-1 */
+  --sl-color-bg-inline-code: #1a2230;
+  --sl-color-hairline: #263042;
+  --raised: #1a2230;
+
+  --sl-line-height: 1.6;
+  --sl-text-h1: 2.5rem;
+  --sl-text-h2: 1.75rem;
+  --sl-text-h3: 1.3125rem;
+  --sl-text-h4: 1.125rem;
+}
+
+:root[data-theme='light'] {
+  --sl-color-white: #0e141d;
+  --sl-color-gray-1: #0e141d;
+  --sl-color-gray-2: #1f2937;
+  --sl-color-gray-3: #4a5669;
+  --sl-color-gray-4: #5f6b7f;
+  --sl-color-gray-5: #cfd6e0;
+  --sl-color-gray-6: #e6eaf0;
+  --sl-color-gray-7: #f1f4f8;
+  --sl-color-black: #ffffff;
+  --sl-color-accent-low: #f8e8c6;
+  --sl-color-accent: #7d5410;
+  --sl-color-accent-high: #5f3f08;
+  --sl-color-bg-nav: #ffffff;
+  --sl-color-bg-sidebar: #f1f4f8;
+  --sl-color-bg-inline-code: #e6eaf0;
+  --sl-color-hairline: #cfd6e0;
+  --raised: #dfe5ed;
+}
+
+/* The note boxes in the colors of the app's states: note, tip, caution, danger. */
+:root {
+  --sl-color-blue: #6aa8ea; /* info */
+  --sl-color-purple: #5cc08a; /* ok; Starlight's tip is purple */
+  --sl-color-green: #5cc08a;
+  --sl-color-orange: #e3a54a; /* warn */
+  --sl-color-red: #e5645b; /* bad */
+  --tint: var(--sl-color-black) 84%;
+  --shade: #ffffff 45%;
+
+  --sl-color-blue-low: color-mix(in srgb, var(--sl-color-blue), var(--tint));
+  --sl-color-purple-low: color-mix(in srgb, var(--sl-color-purple), var(--tint));
+  --sl-color-green-low: color-mix(in srgb, var(--sl-color-green), var(--tint));
+  --sl-color-orange-low: color-mix(in srgb, var(--sl-color-orange), var(--tint));
+  --sl-color-red-low: color-mix(in srgb, var(--sl-color-red), var(--tint));
+  --sl-color-blue-high: color-mix(in srgb, var(--sl-color-blue), var(--shade));
+  --sl-color-purple-high: color-mix(in srgb, var(--sl-color-purple), var(--shade));
+  --sl-color-green-high: color-mix(in srgb, var(--sl-color-green), var(--shade));
+  --sl-color-orange-high: color-mix(in srgb, var(--sl-color-orange), var(--shade));
+  --sl-color-red-high: color-mix(in srgb, var(--sl-color-red), var(--shade));
+}
+
+:root[data-theme='light'] {
+  --shade: #0b0f15 60%;
+}
+
+h1,
+.sl-markdown-content :is(h2, h3, h4),
+.site-title {
+  font-family: var(--display);
+  font-stretch: 85%;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* The wordmark, as the design sets it. */
+.site-title {
+  gap: 0.5rem;
+  color: var(--sl-color-white);
+  font-stretch: 78%;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  text-transform: lowercase;
+}
+
+/* The accent marks links and focus; where one is in the menu stays quiet. */
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:is(:hover, :focus) {
+  background-color: var(--raised);
+  color: var(--sl-color-white);
+}
+
+.social-icons a:not(:hover) {
+  color: var(--sl-color-gray-3);
+}
+
+:focus-visible {
+  outline: 2px solid var(--sl-color-text-accent);
+  outline-offset: 2px;
+}
+
+.sl-markdown-content code {
+  border-radius: 6px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* A proportional space is too narrow to show how a file is indented. */
+.sl-markdown-content pre {
+  word-spacing: 0.25em;
+}
+
+/* The configuration table on a phone: name and default, the description below
+   them, instead of scrolling sideways to read each one. */
+@media (width < 50rem) {
+  .variables :is(table, tbody) {
+    display: block;
+  }
+  .variables thead {
+    display: none;
+  }
+  .variables tr {
+    display: block;
+    margin: 0;
+    padding-block: 1rem;
+    border-bottom: 1px solid var(--sl-color-gray-5);
+  }
+  .variables td {
+    display: inline-block;
+    padding: 0 0.75rem 0 0;
+    border: 0;
+  }
+  .variables td:nth-child(2)::before {
+    content: 'Default: ';
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-xs);
+  }
+  .variables td:last-child {
+    display: block;
+    margin-top: 0.5rem;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+}
