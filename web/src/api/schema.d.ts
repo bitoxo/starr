@@ -236,6 +236,62 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/admin/announcements': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Every announcement of the last 180 days, the newest first. */
+    get: operations['list_announcements']
+    put?: never
+    /** Send an announcement to everybody its audience has now. */
+    post: operations['send_announcement']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/announcements/reach': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** How many members an audience has now. Sends nothing. */
+    post: operations['announcement_reach']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/announcements/{id}/take-back': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Take an announcement back: it goes from every member's pages and list,
+     *     and emails not sent yet are not sent. Taking it back again changes
+     *     nothing.
+     */
+    post: operations['take_back_announcement']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/admin/approvals': {
     parameters: {
       query?: never
@@ -1861,6 +1917,46 @@ export interface paths {
     head?: never
     /** Change the display name and/or the UI language. */
     patch: operations['update_profile']
+    trace?: never
+  }
+  '/api/v1/me/announcement': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The announcement on top of the member's pages: the newest that has not
+     *     ended, unless they closed it.
+     */
+    get: operations['current_announcement']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/announcement/{id}/dismissed': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Close an announcement on top of the member's pages, on every device and
+     *     for good. It stays in the bell, read. Again changes nothing.
+     */
+    put: operations['dismiss_announcement']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
     trace?: never
   }
   '/api/v1/me/mixes': {
@@ -4403,6 +4499,80 @@ export interface components {
       requestedByMe: boolean
       status: components['schemas']['Availability']
     }
+    /** @description An announcement as sent. */
+    Announcement: {
+      audience: components['schemas']['AnnouncementAudience']
+      byEmail: boolean
+      /**
+       * Format: int64
+       * @description To how many of them an email was planned as well.
+       */
+      emails: number
+      /** Format: date-time */
+      endsAt?: string | null
+      /** Format: int64 */
+      id: number
+      link?: string | null
+      /**
+       * @description The members of the audience, if it is picked ones; without those
+       *     deleted since.
+       */
+      members: components['schemas']['RequestOwner'][]
+      /**
+       * Format: int64
+       * @description How many members got it.
+       */
+      recipients: number
+      /** Format: date-time */
+      sentAt: string
+      /** @description The admin's username. */
+      sentBy: string
+      /** Format: date-time */
+      takenBackAt?: string | null
+      takenBackBy?: string | null
+      text: string
+      title: string
+    }
+    /** @description Who gets an announcement: active members, all of them or some. */
+    AnnouncementAudience:
+      | {
+          /** @enum {string} */
+          kind: 'everybody'
+        }
+      | {
+          categories: components['schemas']['Category'][]
+          /** @enum {string} */
+          kind: 'categories'
+        }
+      | {
+          /** @enum {string} */
+          kind: 'members'
+          members: number[]
+        }
+    /** @description How many an audience is right now. */
+    AnnouncementReach: {
+      /** @description An email server is set up and switched on. */
+      emailAvailable: boolean
+      /**
+       * Format: int64
+       * @description Those of them an email would go to.
+       */
+      emails: number
+      /** Format: int64 */
+      recipients: number
+      /** @description They do not all read Starr in the same language. */
+      severalLanguages: boolean
+    }
+    /** @description What a member reads. */
+    AnnouncementText: {
+      /** Format: int64 */
+      id: number
+      /** @description `http` or `https`. */
+      link?: string | null
+      /** @description Plain text with line breaks. */
+      text: string
+      title: string
+    }
     ApproveRequests: {
       requests: components['schemas']['RequestRef'][]
     }
@@ -5027,6 +5197,9 @@ export interface components {
     }
     /** @enum {string} */
     CrewRole: 'director' | 'creator' | 'writer'
+    CurrentAnnouncement: {
+      announcement?: components['schemas']['AnnouncementText'] | null
+    }
     /**
      * @description How much of a partial release date is known.
      * @enum {string}
@@ -6941,6 +7114,7 @@ export interface components {
        * @description The acquisition it is about (`acquisition_failed`, `import_blocked`).
        */
       acquisitionId?: number | null
+      announcement?: components['schemas']['AnnouncementText'] | null
       category: string
       createdAt: string
       /** Format: int64 */
@@ -7002,6 +7176,7 @@ export interface components {
       | 'follow_capped'
       | 'account_activate'
       | 'spotify_reminder'
+      | 'announcement'
       | 'approval_pending'
       | 'acquisition_failed'
       | 'import_blocked'
@@ -8091,6 +8266,29 @@ export interface components {
       /** Format: int32 */
       setup: number
     }
+    /** @description An announcement to send. */
+    SendAnnouncement: {
+      audience: components['schemas']['AnnouncementAudience']
+      /** @description Also by email, to those who did not switch that off. */
+      byEmail?: boolean
+      /**
+       * Format: date-time
+       * @description Until when member pages show it, at most 180 days from now; absent:
+       *     until the member closes it. The bell keeps it either way.
+       */
+      endsAt?: string | null
+      /**
+       * @description Made up by the sender, one per announcement (1 to 100 characters):
+       *     sending the same again with the same key sends nothing.
+       */
+      key: string
+      /** @description `http` or `https`, at most 2,000 characters. */
+      link?: string | null
+      /** @description Plain text with line breaks, at most 1,000 characters. */
+      text: string
+      /** @description One line, at most 80 characters. */
+      title: string
+    }
     /** @description A connected service. The API key is never returned. */
     Service: {
       /** @description Adapter type id, e.g. `radarr`. */
@@ -8971,7 +9169,16 @@ export interface components {
       secret?: string | null
     }
     UpdateNotificationPreferences: {
-      /** @description Member kinds to send by email (opt-in); admin kinds are refused. */
+      /**
+       * @description Whether announcements come by email, on unless switched off here.
+       *     Absent: as before, so a client that does not know them never
+       *     switches them off.
+       */
+      announcements?: boolean | null
+      /**
+       * @description Member kinds to send by email (opt-in); admin kinds are refused.
+       *     `announcement` changes nothing here, see `announcements`.
+       */
       email: components['schemas']['NotificationKind'][]
     }
     /**
@@ -9821,6 +10028,243 @@ export interface operations {
       }
       /** @description `album_notes.request_stands` (a request it became has to be revoked or rejected first) */
       409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  list_announcements: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Announcement'][]
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  send_announcement: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SendAnnouncement']
+      }
+    }
+    responses: {
+      /** @description This key sent the same before; nothing was sent again */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Announcement']
+        }
+      }
+      /** @description Sent */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Announcement']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `announcements.already_sent` (this key sent another one), `announcements.nobody` (the audience has no active member), `announcements.no_email_server` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `announcements.key`, `announcements.title`, `announcements.text`, `announcements.link`, `announcements.audience`, `announcements.end` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  announcement_reach: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AnnouncementAudience']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AnnouncementReach']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `announcements.audience` (nobody named, or the private category) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  take_back_announcement: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `Announcement.id` */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Announcement']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `announcements.not_found` */
+      404: {
         headers: {
           [name: string]: unknown
         }
@@ -15008,6 +15452,106 @@ export interface operations {
       }
       /** @description `validation.display_name_invalid`, `validation.language`, unknown fields */
       422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  current_announcement: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CurrentAnnouncement']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  dismiss_announcement: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `AnnouncementText.id` */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `announcements.not_found` (none, or not for this member) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
         headers: {
           [name: string]: unknown
         }

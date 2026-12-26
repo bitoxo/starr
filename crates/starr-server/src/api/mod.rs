@@ -6,6 +6,7 @@ mod accounts;
 mod admins;
 mod album_notes;
 mod album_notes_admin;
+mod announcements;
 mod artist_pictures;
 mod attention;
 mod audio_analysis;
@@ -89,6 +90,7 @@ use crate::AppState;
         (name = "admin", description = "What needs an admin: the Inbox's attention model"),
         (name = "discover", description = "Browsing, search and title details for members"),
         (name = "notifications", description = "Notification streams, preferences and channels"),
+        (name = "announcements", description = "What admins tell members: sending, taking back, and the strip on member pages"),
         (name = "follows", description = "A member's follows of series (new seasons), artists and labels (new releases)"),
         (name = "accounts", description = "Accounts in consume services (Jellyfin, Emby): inventory, adoption, the account plan and account writes (plan only until an admin switches an instance live)"),
         (name = "libraries", description = "Libraries of consume services and which category they belong to"),
@@ -192,6 +194,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(admin_routes())
         .merge(catalog_routes())
         .merge(notification_routes())
+        .merge(announcement_routes())
         .merge(account_routes())
         .merge(discover_routes())
         .merge(sign_in_page_routes())
@@ -380,6 +383,19 @@ fn account_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(libraries::set_library_ignored))
         .routes(routes!(libraries::list_unmapped_libraries))
         .routes(routes!(libraries::member_libraries))
+}
+
+/// What admins tell members (`announcements`).
+fn announcement_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(
+            announcements::list_announcements,
+            announcements::send_announcement
+        ))
+        .routes(routes!(announcements::announcement_reach))
+        .routes(routes!(announcements::take_back_announcement))
+        .routes(routes!(announcements::current_announcement))
+        .routes(routes!(announcements::dismiss_announcement))
 }
 
 /// Streams, preferences and channels (`notifications`).

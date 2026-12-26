@@ -4,9 +4,11 @@ use std::sync::{Arc, Mutex};
 
 use secrecy::SecretString;
 use serde_json::{Value, json};
+use starr_core::announcements::Audience;
 use starr_core::categories::MinimumAvailability;
 use starr_core::members::{Category, Entitlement, RequestMode};
 use starr_db::Database;
+use starr_db::announcements::{NewAnnouncement, Sending};
 use starr_db::members::NewMember;
 use starr_db::notifications::NewChannel;
 use starr_db::requests::{
@@ -331,7 +333,8 @@ async fn member_email_and_admin_discord_are_delivered() {
     let states: Vec<String> = env.deliveries().await.into_iter().map(|d| d.0).collect();
     assert_eq!(states, vec!["delivered", "delivered"]);
     // Nothing is left: the schedule has no work.
-    assert!(!env.db.has_due_deliveries(Utc::now()).await.unwrap());
+    let due = env.db.has_due_deliveries(Utc::now()).await.unwrap();
+    assert!(!due, "gone, not left for the next run");
 }
 
 #[tokio::test]
@@ -871,4 +874,91 @@ async fn an_outage_reaches_the_webhook_once() {
         "https://starr.example.org/admin/media/services"
     );
     assert!(!body.to_string().contains("http://radarr"), "{body}");
+}
+
+/// An announcement to Mia by email.
+async fn announce(env: &Env) -> i64 {
+    let sending = env
+        .db
+        .send_announcement(
+            &NewAnnouncement {
+                key: "key-1",
+                title: "Down on Sunday",
+                text: "From 10 to 12.\nSorry <3",
+                link: Some("https://status.example.org/"),
+                audience: &Audience::Everybody,
+                by_email: true,
+                ends_at: None,
+            },
+            "root",
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+    match sending {
+        Sending::Sent(record) => record.id,
+        other => panic!("not sent: {other:?}"),
+    }
+}
+
+/// It goes out without an opt-in, in the admin's words, and says how to
+/// switch such emails off.
+#[tokio::test]
+async fn an_announcement_is_emailed_unasked_and_says_how_to_stop_it() {
+    let env = Env::new().await;
+    let smtp = FakeSmtp::start().await;
+    env.smtp_channel(&smtp, SMTP_PASSWORD, None).await;
+    announce(&env).await;
+    let report = env.run().await;
+    assert_eq!((report.counter("delivered"), report.failed()), (Some(1), 0));
+    let messages = smtp.messages();
+    assert_eq!(messages.len(), 1);
+    for part in [
+        "To: mia@example.com",
+        "Down on Sunday",
+        "From 10 to 12.\nSorry <3",
+        "Sorry &lt;3",
+        "https://status.example.org/",
+        "https://starr.example.org/profile/notifications",
+    ] {
+        assert!(messages[0].contains(part), "{part}: {}", messages[0]);
+    }
+}
+
+#[tokio::test]
+async fn an_announcement_taken_back_during_the_run_is_not_sent() {
+    let env = Env::new().await;
+    let smtp = FakeSmtp::start().await;
+    env.smtp_channel(&smtp, SMTP_PASSWORD, None).await;
+    let id = announce(&env).await;
+    // Read as due, then taken back before its turn.
+    let due = env.db.due_deliveries(Utc::now(), 10).await.unwrap();
+    env.db
+        .take_back_announcement(id, "root", Utc::now())
+        .await
+        .unwrap();
+    let ctx = env.ctx(json!({}));
+    let target = Target::for_run(&ctx, None, &due).await.unwrap();
+    let sent = deliver_one(&ctx, &env.key, &mut Clients::new(), &target, &due[0])
+        .await
+        .unwrap();
+    assert!(matches!(sent, Sent::Withdrawn));
+    assert_eq!(env.run().await.counter("delivered"), Some(0));
+    assert_eq!(smtp.messages(), Vec::<String>::new());
+}
+
+/// Nothing stays behind that would be tried again on every run.
+#[tokio::test]
+async fn an_announcement_switched_off_while_it_waits_is_not_sent() {
+    let env = Env::new().await;
+    let smtp = FakeSmtp::start().await;
+    env.smtp_channel(&smtp, SMTP_PASSWORD, None).await;
+    announce(&env).await;
+    env.db.set_email_preferences(env.mia, &[]).await.unwrap();
+    let report = env.run().await;
+    assert_eq!((report.counter("delivered"), report.failed()), (Some(0), 0));
+    assert!(matches!(report.expectation(), Expectation::Met(_)));
+    assert_eq!(smtp.messages(), Vec::<String>::new());
+    let due = env.db.has_due_deliveries(Utc::now()).await.unwrap();
+    assert!(!due, "gone, not left for the next run");
 }

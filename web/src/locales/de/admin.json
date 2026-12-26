@@ -2160,5 +2160,73 @@
     "closed": "Notiz geschlossen.",
     "reopen": "Wieder suchen",
     "reopened": "Starr sucht das Album wieder."
+  },
+  "announcements": {
+    "title": "Mitteilungen",
+    "description": "Sag Mitgliedern etwas: Es kommt in ihre Glocke und steht oben auf ihren Seiten.",
+    "new": "Neue Mitteilung",
+    "emptyTitle": "Noch nichts mitgeteilt",
+    "emptyDescription": "Ein geplanter Ausfall, eine neue Kategorie, eine Hausregel: Schreib es einmal, und alle Mitglieder, die du wählst, sehen es.",
+    "columns": {
+      "announcement": "Mitteilung",
+      "recipients": "Empfänger",
+      "sent": "Gesendet",
+      "state": "Auf ihren Seiten",
+      "actions": "Aktionen"
+    },
+    "audience": {
+      "everybody": "Alle",
+      "categories": "Nach Kategorie",
+      "members": "Einzelne Mitglieder"
+    },
+    "andMore_one": "{{names}} und {{count}} weiteres",
+    "andMore_other": "{{names}} und {{count}} weitere",
+    "reached_one": "{{count}} Mitglied",
+    "reached_other": "{{count}} Mitglieder",
+    "emails_one": "{{count}} E-Mail",
+    "emails_other": "{{count}} E-Mails",
+    "by": "von {{name}}",
+    "states": {
+      "open": "Bis ausgeblendet",
+      "until": "Bis {{date}}",
+      "ended": "Beendet",
+      "takenBack": "Zurückgenommen {{date}}"
+    },
+    "again": "Als neue senden",
+    "againLabel": "„{{title}}“ als neue Mitteilung senden",
+    "takeBack": "Zurücknehmen",
+    "takeBackLabel": "„{{title}}“ zurücknehmen",
+    "takeBackTitle": "„{{title}}“ zurücknehmen?",
+    "takeBackText": "Sie verschwindet von den Seiten und aus der Glocke der Mitglieder. Wer sie gelesen hat, hat sie gelesen.",
+    "takeBackEmails": "Sie verschwindet von den Seiten und aus der Glocke der Mitglieder, und noch wartende E-Mails gehen nicht mehr raus. Schon gesendete E-Mails lassen sich nicht zurücknehmen.",
+    "takenBack": "Mitteilung zurückgenommen.",
+    "sent_one": "An {{count}} Mitglied gesendet.",
+    "sent_other": "An {{count}} Mitglieder gesendet.",
+    "form": {
+      "title": "Neue Mitteilung",
+      "description": "Nichts geht raus, bevor du auf Senden drückst. Danach kannst du sie zurücknehmen, aber nicht ändern.",
+      "titleField": "Titel",
+      "text": "Text",
+      "plain": "Reiner Text; Zeilenumbrüche bleiben.",
+      "textMissing": "Gib einen Text ein.",
+      "link": "Link (optional)",
+      "audience": "Wer sie bekommt",
+      "audienceMissing": "Wähle mindestens eins.",
+      "categoriesHint": "Alle, die eine dieser Kategorien nutzen dürfen.",
+      "members": "Mitglieder",
+      "membersNone": "Noch niemand gewählt",
+      "until": "Auf ihren Seiten bis",
+      "untilHint": "Leer: bis jedes Mitglied sie ausblendet. In der Glocke bleibt sie so oder so.",
+      "email": "Auch per E-Mail senden",
+      "emailHint": "An Mitglieder mit Adresse, die Mitteilungen per E-Mail nicht ausgeschaltet haben. E-Mails verlassen Starr: Schreib nichts Privates hinein.",
+      "emailUnavailable": "Es gibt noch keinen E-Mail-Server. Richte ihn unter Benachrichtigungen ein.",
+      "languages": "Diese Mitglieder nutzen Starr in verschiedenen Sprachen. Dein Text geht so raus, wie du ihn schreibst, ohne Übersetzung.",
+      "send": "Senden",
+      "sendTo_one": "An {{count}} Mitglied senden",
+      "sendTo_other": "An {{count}} Mitglieder senden",
+      "byEmailTo_one": "{{count}} davon bekommt auch eine E-Mail.",
+      "byEmailTo_other": "{{count}} davon bekommen auch eine E-Mail.",
+      "preview": "So sehen es die Mitglieder"
+    }
   }
 }

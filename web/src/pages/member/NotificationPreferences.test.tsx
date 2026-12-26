@@ -75,7 +75,7 @@ describe('notification preferences', () => {
     fireEvent.click(await screen.findByRole('switch', { name: 'Email for: Approved' }))
     await waitFor(() =>
       expect(api.PUT).toHaveBeenCalledWith('/api/v1/me/notification-preferences', {
-        body: { email: ['request_approved', 'request_available'] },
+        body: { email: ['request_approved', 'request_available'], announcements: false },
       }),
     )
   })

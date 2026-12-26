@@ -168,6 +168,7 @@ pub mod account_lifecycle;
 pub mod account_writes;
 pub mod admins;
 pub mod album_notes;
+pub mod announcements;
 pub mod artist_releases;
 pub mod audit;
 pub mod auth;
@@ -912,6 +913,82 @@ mod tests {
         .fetch_one(db.pool())
         .await
         .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    /// Adding `announcement` rebuilds the notification tables; nobody has
+    /// switched announcements by email off yet.
+    #[tokio::test]
+    async fn the_announcements_migration_keeps_every_row() {
+        type Row = (i64, Option<i64>, String, Option<String>, Option<i64>);
+        const ANNOUNCEMENTS: i64 = 20_261_226_201_500;
+        let dir = TempDir::new();
+        let before = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version < ANNOUNCEMENTS)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &before)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO member (id, username, email, display_name, created_at)
+             VALUES (5, 'mia', 'mia@example.org', 'Mia', 't');
+             INSERT INTO member_notification_pref (member_id, kind, email)
+             VALUES (5, 'request_failed', 1);
+             INSERT INTO notification_channel (id, kind, name, admin_events, created_at, updated_at)
+             VALUES (1, 'email', 'mail', '[]', 't', 't');
+             INSERT INTO notification (id, member_id, kind, payload, dedup_key, created_at, read_at)
+             VALUES (7, 5, 'request_failed', '{}', 'k', 't', 'r'),
+                    (8, NULL, 'service_failing', '{}', 'k', 't', NULL);
+             INSERT INTO notification_delivery (id, notification_id, channel_id, state,
+                 attempts, last_error, created_at, updated_at)
+             VALUES (3, 7, 1, 'failed', 4, 'no', 't', 't');",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        db.pool().close().await;
+
+        let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
+        let kept: Vec<Row> = sqlx::query_as(
+            "SELECT n.id, n.member_id, n.kind, n.read_at, d.attempts FROM notification n
+             LEFT JOIN notification_delivery d ON d.notification_id = n.id ORDER BY n.id",
+        )
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(
+            kept,
+            [
+                (
+                    7,
+                    Some(5),
+                    "request_failed".to_owned(),
+                    Some("r".to_owned()),
+                    Some(4)
+                ),
+                (8, None, "service_failing".to_owned(), None, None),
+            ]
+        );
+        assert_eq!(
+            db.email_preferences(5).await.unwrap(),
+            [
+                starr_core::notifications::NotificationKind::Announcement,
+                starr_core::notifications::NotificationKind::RequestFailed
+            ]
+        );
+        // The references moved to the rebuilt tables.
+        sqlx::query("DELETE FROM member WHERE id = 5")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        let (left,): (i64,) = sqlx::query_as("SELECT count(*) FROM notification_delivery")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
         assert_eq!(left, 0);
     }
 

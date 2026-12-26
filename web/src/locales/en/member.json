@@ -674,7 +674,8 @@
       "request_partially_available": "Partly ready",
       "request_available": "Ready to watch",
       "request_failed": "Stuck",
-      "spotify_reminder": "Has Spotify sent your file?"
+      "spotify_reminder": "Has Spotify sent your file?",
+      "announcement": "Announcements from your admins"
     },
     "kindHints": {
       "account_activate": "Starr needs your password once to set up an account in a media server.",
@@ -688,7 +689,8 @@
       "request_partially_available": "The first episodes or seasons are there.",
       "request_available": "Everything you asked for is there.",
       "request_failed": "Something went wrong; an admin looks into it.",
-      "spotify_reminder": "A week after you asked Spotify for your history, once per request."
+      "spotify_reminder": "A week after you asked Spotify for your history, once per request.",
+      "announcement": "What they tell everybody or some members, like planned downtime. On unless you switch it off."
     },
     "followRequested": {
       "series": {

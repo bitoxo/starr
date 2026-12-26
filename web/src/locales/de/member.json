@@ -674,7 +674,8 @@
       "request_partially_available": "Teilweise bereit",
       "request_available": "Bereit zum Anschauen",
       "request_failed": "Hängt fest",
-      "spotify_reminder": "Hat Spotify deine Datei geschickt?"
+      "spotify_reminder": "Hat Spotify deine Datei geschickt?",
+      "announcement": "Mitteilungen von deinen Admins"
     },
     "kindHints": {
       "account_activate": "Starr braucht einmal dein Passwort, um ein Konto auf einem Medienserver einzurichten.",
@@ -688,7 +689,8 @@
       "request_partially_available": "Die ersten Folgen oder Staffeln sind da.",
       "request_available": "Alles, was du angefragt hast, ist da.",
       "request_failed": "Es gab Probleme; ein Admin schaut es sich an.",
-      "spotify_reminder": "Eine Woche, nachdem du deinen Verlauf bei Spotify angefordert hast, einmal pro Anforderung."
+      "spotify_reminder": "Eine Woche, nachdem du deinen Verlauf bei Spotify angefordert hast, einmal pro Anforderung.",
+      "announcement": "Was sie allen oder einigen Mitgliedern sagen, etwa geplante Ausfälle. An, bis du es ausschaltest."
     },
     "followRequested": {
       "series": {

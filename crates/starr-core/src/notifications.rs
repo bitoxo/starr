@@ -70,6 +70,9 @@ pub enum NotificationKind {
     /// longer: has the file come? Once per request to Spotify; the payload
     /// names Spotify as `title`.
     SpotifyReminder,
+    /// An admin announced something. The payload names the announcement; its
+    /// words are read from there, so taking it back removes them.
+    Announcement,
     /// Admin: a request waits for approval.
     ApprovalPending,
     /// Admin: an acquisition failed for good.
@@ -104,6 +107,7 @@ names!(NotificationKind {
     FollowCapped => "follow_capped",
     AccountActivate => "account_activate",
     SpotifyReminder => "spotify_reminder",
+    Announcement => "announcement",
     ApprovalPending => "approval_pending",
     AcquisitionFailed => "acquisition_failed",
     ImportBlocked => "import_blocked",
@@ -115,7 +119,8 @@ names!(NotificationKind {
 
 impl NotificationKind {
     /// Kinds of a member's stream, in display order.
-    pub const MEMBER: [Self; 10] = [
+    pub const MEMBER: [Self; 11] = [
+        Self::Announcement,
         Self::AccountActivate,
         Self::FollowRequested,
         Self::FollowCapped,
@@ -253,6 +258,9 @@ pub struct Payload {
     /// `service_failing`, `service_recovered`: the services.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub services: Vec<NotifiedService>,
+    /// `announcement`: which one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub announcement_id: Option<i64>,
 }
 
 impl Payload {
@@ -290,6 +298,7 @@ impl Payload {
             quota: None,
             label: None,
             services: Vec::new(),
+            announcement_id: None,
         }
     }
 }
@@ -485,6 +494,7 @@ mod tests {
                 error: Some("transient".into()),
                 since: None,
             }],
+            announcement_id: Some(3),
         };
         assert_eq!(
             payload.neutral(),

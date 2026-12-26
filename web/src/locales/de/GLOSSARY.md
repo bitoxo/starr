@@ -39,6 +39,7 @@ change to this table in the same pull request.
 | request (noun / verb)                   | Anfrage / anfragen                         | „Angefragt“, „wieder anfragbar“                                                                               |
 | member                                  | Mitglied                                   | member view: Mitgliederansicht                                                                                |
 | admin                                   | Admin                                      | der Admin, die Admins; „Administratorkonto“ only for an admin account on another server                       |
+| announcement                            | Mitteilung                                 | what admins tell members; „Benachrichtigung“ is any entry of the bell                                         |
 | category                                | Kategorie                                  |                                                                                                               |
 | private category                        | private Kategorie                          | the area: der private Bereich; its name for members and admins: Privat                                        |
 | movies / series / music                 | Filme / Serien / Musik                     |                                                                                                               |
