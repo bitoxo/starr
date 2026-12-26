@@ -25,7 +25,7 @@ const FRAMES: usize = 187;
 /// sample, the first one included.
 pub(crate) const SHORTEST: usize = (FRAMES - 1) * HOP;
 
-const FILE: &[u8] = include_bytes!("../model/msd_musicnn.onnx");
+pub(crate) const FILE: &[u8] = include_bytes!("../model/msd_musicnn.onnx");
 
 type Network = Arc<TypedRunnableModel>;
 
@@ -44,7 +44,7 @@ fn network() -> Result<&'static Network, Error> {
         .map_err(|error| failed(&error))
 }
 
-fn failed(error: &impl std::fmt::Display) -> Error {
+pub(crate) fn failed(error: &impl std::fmt::Display) -> Error {
     Error::Measure(format!("sound model: {error}"))
 }
 

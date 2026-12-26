@@ -279,6 +279,107 @@ async fn vectors_are_read_of_the_tracks_asked_for_and_of_one_model() {
     assert_eq!(read(&[first], V1).await, both[..1]);
 }
 
+impl Tracks {
+    /// The first byte of each vector and of its tags, and the tempo.
+    async fn heard(&self, service: i64, analyser: Analyser) -> Vec<(i64, u8, u8, Option<f32>)> {
+        let first = |heard: HeardTrack| {
+            let sizes = (heard.vector.len(), heard.tag_probabilities.len());
+            assert_eq!(sizes, (400, 100));
+            let tags = heard.tag_probabilities[0];
+            Some((heard.track, heard.vector[0], tags, heard.bpm))
+        };
+        let read = self.db.reduce_sounds(service, analyser, first).await;
+        read.unwrap()
+    }
+}
+
+#[tokio::test]
+async fn the_sounds_of_a_service_are_read_with_their_tempo() {
+    let this = tracks(&[4, 4, 4, 4]).await;
+    for (value, analysis) in (1..).zip([
+        r#"{"tempo":{"bpm":120.5,"confidence":0.5}}"#,
+        r#"{"tempo":{"bpm":90,"confidence":0.5}}"#,
+        r#"{"tempo":null}"#,
+    ]) {
+        let sound = Vector {
+            tag_probabilities: vec![value + 10; 100],
+            ..vector(value)
+        };
+        this.store(turn(), Sound::Measured(analysis, Some(&sound)))
+            .await;
+    }
+    // Too little to hear.
+    this.store(turn(), measured()).await;
+    let mut rows = Vec::new();
+    for remote_id in ["0", "1", "2"] {
+        rows.push(this.row(remote_id).await);
+    }
+    let all = [
+        (rows[0], 1, 11, Some(120.5)),
+        (rows[1], 2, 12, Some(90.0)),
+        (rows[2], 3, 13, None),
+    ];
+    assert_eq!(this.heard(this.service, V1).await, all);
+    let none = this
+        .db
+        .reduce_sounds(this.service, V1, |_| None::<()>)
+        .await;
+    assert_eq!(none.unwrap(), []);
+
+    // Figures of another version say nothing about the vector.
+    let v2 = Analyser { version: 2, ..V1 };
+    assert_eq!(this.heard(this.service, v2).await, all);
+    for other in [
+        Analyser {
+            model: "nose",
+            ..V1
+        },
+        Analyser {
+            model_version: 2,
+            ..V1
+        },
+    ] {
+        assert_eq!(this.heard(this.service, other).await, []);
+    }
+    let elsewhere = service(&this.db, "nd2").await;
+    assert_eq!(this.heard(elsewhere, V1).await, []);
+
+    // Gone, and missing from the last listing.
+    for (row, gone) in [
+        (rows[0], "gone_since = '2026-11-01T12:00:00Z'"),
+        (rows[1], "missing_runs = 1"),
+    ] {
+        let sql = format!("UPDATE track SET {gone} WHERE id = ?");
+        let update = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(row);
+        update.execute(this.db.pool()).await.unwrap();
+    }
+    assert_eq!(this.heard(this.service, V1).await, all[2..]);
+}
+
+/// They are read in parts.
+#[tokio::test]
+async fn no_sound_is_left_out_or_read_twice() {
+    let count = SOUNDS_AT_ONCE as usize * 2;
+    let this = tracks(&vec![4; count + 1]).await;
+    let model = "INSERT INTO track_vector SELECT id, 'ear', 1, zeroblob(400), x'', x'', x''
+         FROM track WHERE id <= ?";
+    for count in [count, count + 1] {
+        sqlx::query("DELETE FROM track_vector")
+            .execute(this.db.pool())
+            .await
+            .unwrap();
+        sqlx::query(model)
+            .bind(i64::try_from(count).unwrap())
+            .execute(this.db.pool())
+            .await
+            .unwrap();
+        let track = |heard: HeardTrack| Some(heard.track);
+        let read = this.db.reduce_sounds(this.service, V1, track).await;
+        let expected: Vec<i64> = (1..=i64::try_from(count).unwrap()).collect();
+        assert_eq!(read.unwrap(), expected);
+    }
+}
+
 /// Measured by a Starr that had no model yet.
 #[tokio::test]
 async fn a_result_from_before_the_model_is_measured_again_once() {

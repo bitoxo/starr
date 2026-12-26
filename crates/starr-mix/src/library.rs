@@ -33,6 +33,8 @@ pub struct Library {
 pub(crate) struct OwnedSong {
     /// The copy that goes into a mix.
     pub(crate) track: i64,
+    /// How long that copy is, or another one if the server does not say.
+    pub(crate) duration_ms: Option<u32>,
     /// Every credited artist by number, the leading one first.
     pub(crate) artists: Vec<u32>,
     /// It can be in a mix: neither a jingle nor a DJ set (an unknown length
@@ -100,6 +102,7 @@ impl Library {
                 });
                 songs.push(OwnedSong {
                     track,
+                    duration_ms: song.duration_ms,
                     artists: Vec::new(),
                     fits,
                     unwanted: false,
@@ -111,7 +114,9 @@ impl Library {
             // The first copy of a usable length stands for the song.
             if fits && !owned.fits {
                 (owned.track, owned.fits) = (track, true);
+                owned.duration_ms = song.duration_ms;
             }
+            owned.duration_ms = owned.duration_ms.or(song.duration_ms);
             // Whoever is credited on any copy counts.
             for artist in credited {
                 if !owned.artists.contains(&artist) {

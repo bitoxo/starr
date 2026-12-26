@@ -18,6 +18,7 @@ mod excerpts;
 mod features;
 mod mel;
 mod musicnn;
+mod occasions;
 mod resample;
 mod sound_vector;
 mod source;
@@ -28,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use symphonia::core::io::MediaSource;
 
 pub use features::Features;
+pub use occasions::{OccasionScorer, OccasionScores};
 pub use sound_vector::{SoundVector, read_vector};
 pub use symphonia::core::io::ReadOnlySource;
 pub use tonal::{Key, KeyMode, Tempo};

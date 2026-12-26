@@ -660,6 +660,8 @@ mod mixes_tests;
 #[cfg(test)]
 mod navidrome_tests;
 #[cfg(test)]
+mod occasions_tests;
+#[cfg(test)]
 mod outages_tests;
 #[cfg(test)]
 mod passwords_tests;
