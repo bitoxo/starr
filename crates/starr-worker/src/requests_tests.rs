@@ -1133,3 +1133,6 @@ mod removal;
 
 #[path = "late_albums_tests.rs"]
 mod late_albums;
+
+#[path = "wishlist_tests.rs"]
+mod wishlist;

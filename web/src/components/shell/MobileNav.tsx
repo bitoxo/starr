@@ -26,7 +26,7 @@ import {
 import { cn } from '@/lib/utils'
 
 import { AccountMenu, type ShellVariant } from './AccountMenu'
-import { ADMIN_NAV, FOCUS_SEARCH, FOR_YOU, isActive, type NavEntry } from './nav'
+import { adminNav, FOCUS_SEARCH, FOR_YOU, isActive, type NavEntry } from './nav'
 
 /** Below 1024 px: wordmark, search (members), bell and the account menu. No drawer. */
 export function MobileTopBar({
@@ -185,15 +185,15 @@ export function MemberTabBar({ forYou, privateOpen }: { forYou: boolean; private
   )
 }
 
-const MORE: NavEntry[] = ADMIN_NAV.flatMap((group) => group.items).filter(
-  (entry) => !['/admin/inbox', '/admin/requests', '/admin/people/members'].includes(entry.to),
-)
+/** Admin pages with a tab of their own; the others are in the More menu. */
+const TABBED = ['/admin/inbox', '/admin/requests', '/admin/people/members']
+const inMore = (entry: NavEntry) => !TABBED.includes(entry.to)
 
 /**
  * The admin tab bar below 1024 px: Inbox with its count, Requests, People, and More, a menu
  * with every other admin page.
  */
-export function AdminTabBar({ inbox }: { inbox: number }) {
+export function AdminTabBar({ inbox, wishlist }: { inbox: number; wishlist: boolean }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
   const tabs: Tab[] = [
@@ -218,7 +218,10 @@ export function AdminTabBar({ inbox }: { inbox: number }) {
       active: pathname.startsWith('/admin/people/members'),
     },
   ]
-  const moreActive = MORE.some((entry) => isActive(entry, pathname))
+  const groups = adminNav({ wishlist })
+    .map((group) => ({ ...group, items: group.items.filter(inMore) }))
+    .filter((group) => group.items.length > 0)
+  const moreActive = groups.some((g) => g.items.some((entry) => isActive(entry, pathname)))
   return (
     <TabBar label={t('nav.admin')}>
       {tabs.map((tab) => (
@@ -243,33 +246,29 @@ export function AdminTabBar({ inbox }: { inbox: number }) {
           <span aria-hidden>{t('nav.more')}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" className="w-60">
-          {ADMIN_NAV.filter((group) => group.items.some((entry) => MORE.includes(entry))).map(
-            (group, index) => (
-              <div key={group.id}>
-                {index > 0 && <DropdownMenuSeparator />}
-                {group.heading && (
-                  <DropdownMenuLabel>{t(group.heading as 'nav.about')}</DropdownMenuLabel>
-                )}
-                {group.items
-                  .filter((entry) => MORE.includes(entry))
-                  .map((entry) => {
-                    const Icon = entry.icon
-                    return (
-                      <DropdownMenuItem key={entry.to} asChild>
-                        <Link
-                          to={entry.to}
-                          aria-current={isActive(entry, pathname) ? 'page' : undefined}
-                          className="min-h-11"
-                        >
-                          <Icon aria-hidden />
-                          {t(entry.label as 'nav.about')}
-                        </Link>
-                      </DropdownMenuItem>
-                    )
-                  })}
-              </div>
-            ),
-          )}
+          {groups.map((group, index) => (
+            <div key={group.id}>
+              {index > 0 && <DropdownMenuSeparator />}
+              {group.heading && (
+                <DropdownMenuLabel>{t(group.heading as 'nav.about')}</DropdownMenuLabel>
+              )}
+              {group.items.map((entry) => {
+                const Icon = entry.icon
+                return (
+                  <DropdownMenuItem key={entry.to} asChild>
+                    <Link
+                      to={entry.to}
+                      aria-current={isActive(entry, pathname) ? 'page' : undefined}
+                      className="min-h-11"
+                    >
+                      <Icon aria-hidden />
+                      {t(entry.label as 'nav.about')}
+                    </Link>
+                  </DropdownMenuItem>
+                )
+              })}
+            </div>
+          ))}
         </DropdownMenuContent>
       </DropdownMenu>
     </TabBar>

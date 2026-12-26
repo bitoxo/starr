@@ -17,7 +17,16 @@ import { cn } from '@/lib/utils'
  */
 
 /** One sentence per consequence, in the order the server reported them. */
-export function EffectList({ effects, service }: { effects: Effect[]; service: string }) {
+export function EffectList({
+  effects,
+  service,
+  wishlist = false,
+}: {
+  effects: Effect[]
+  service: string
+  /** The source that goes is the wishlist: open requests wait there, nothing finishes them. */
+  wishlist?: boolean
+}) {
   const { t } = useTranslation(['admin', 'common'])
   const category = (c: string) => t(`common:categories.${c}` as 'common:categories.movies')
   return (
@@ -25,7 +34,11 @@ export function EffectList({ effects, service }: { effects: Effect[]; service: s
       {effects.map((effect) => (
         <li key={effect.kind + ('category' in effect ? effect.category : '')}>
           {effect.kind === 'openRequestsFinish'
-            ? t('admin:effects.openRequestsFinish', { count: effect.count, service })
+            ? t('admin:effects.openRequestsFinish', {
+                count: effect.count,
+                service,
+                context: wishlist ? 'wishlist' : undefined,
+              })
             : t(`admin:effects.${effect.kind}`, { category: category(effect.category), service })}
         </li>
       ))}

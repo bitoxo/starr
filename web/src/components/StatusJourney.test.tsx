@@ -398,3 +398,53 @@ describe('JourneyStatusChip', () => {
     expect(screen.getByText('Arriving in Jellyfin')).toBeTruthy()
   })
 })
+
+describe('an album on the wishlist', () => {
+  const steps = (live: Partial<Journey['steps'][number]>): Journey => ({
+    library: 'Navidrome',
+    source: 'Starr wishlist',
+    wishlist: true,
+    steps: [
+      { step: 'requested', status: 'done' },
+      { step: 'approved', status: 'done' },
+      { step: 'listed', status: 'current', ...live },
+      { step: 'ready', status: 'upcoming' },
+    ],
+  })
+  const card = (journey: Journey, admin: boolean) => {
+    const view = chip([{ album: 'a1', journey }], admin)
+    fireEvent.click(trigger())
+    const text = screen.getByRole('dialog').textContent ?? ''
+    view.unmount()
+    return text
+  }
+
+  it('says it is on the list, and claims no search, download or service', () => {
+    const member = card(steps({}), false)
+    expect(member).toContain("It's on the list. Starr tells you when it's there.")
+    const admin = card(steps({}), true)
+    expect(admin).toContain('On the wishlist until it is in Navidrome. You add the files yourself.')
+    for (const text of [member, admin]) {
+      expect(text).toContain('On the list')
+      expect(text).not.toMatch(/search|download|Starr wishlist|getting/i)
+    }
+  })
+
+  it('has its own words before and after, too', () => {
+    const at = (
+      step: Journey['steps'][number]['step'],
+      status: 'current' | 'ended' | 'failed',
+    ) => ({
+      ...steps({}),
+      steps: [
+        { step: 'requested' as const, status: 'done' as const },
+        { step, status },
+      ],
+    })
+    expect(card(at('approved', 'current'), true)).toContain('Approved, going on the wishlist.')
+    expect(card(at('approved', 'current'), false)).toContain('It goes on the list in a moment.')
+    expect(card(at('cancelled', 'ended'), true)).toContain('Cancelled and off the wishlist.')
+    expect(card(at('removed', 'ended'), true)).toContain('Gone from Navidrome: requestable again.')
+    expect(card(at('listed', 'failed'), true)).toContain('It could not go on the wishlist.')
+  })
+})

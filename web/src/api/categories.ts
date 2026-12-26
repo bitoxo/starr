@@ -6,6 +6,8 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
+import { ATTENTION_KEY } from '@/lib/attention'
+
 import { api } from './client'
 import { queryClient } from './queryClient'
 import { unwrap } from './errors'
@@ -115,6 +117,8 @@ function useCategoryMutation<V>(call: (vars: V) => Promise<CategorySettings>) {
       client.setQueryData<CategorySettings[]>(CATEGORIES, (list) =>
         list?.map((c) => (c.category === updated.category ? updated : c)),
       )
+      // Closed categories in the Inbox and the wishlist in the menu follow the settings.
+      void client.invalidateQueries({ queryKey: ATTENTION_KEY })
     },
   })
 }
@@ -196,6 +200,23 @@ export function useSetSource(category: CategoryName) {
       api.PUT('/api/v1/categories/{category}/source', {
         params: { path: { category } },
         body: { serviceId },
+      }),
+    ),
+  )
+}
+
+/**
+ * Make the wishlist the source of music. In place of another source it answers `ConfirmRequired`
+ * with the `effects`; send it again with `confirm` once the admin agreed.
+ */
+export function useChooseWishlist() {
+  return useCategoryMutation(({ confirm }: { confirm?: boolean }) =>
+    unwrap(
+      api.PUT('/api/v1/categories/{category}/source/wishlist', {
+        params: {
+          path: { category: 'music' },
+          query: confirm ? { confirm } : undefined,
+        },
       }),
     ),
   )

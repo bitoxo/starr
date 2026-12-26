@@ -56,6 +56,7 @@ mod songs;
 mod system;
 mod title_facts;
 mod totp;
+mod wishlist;
 mod writes;
 
 use utoipa::OpenApi;
@@ -150,6 +151,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(categories::set_default_catalog))
         .routes(routes!(categories::preview_source_switch))
         .routes(routes!(categories::set_source))
+        .routes(routes!(categories::choose_wishlist))
         .routes(routes!(categories::set_relevance))
         .routes(routes!(categories::set_follow_cap))
         .routes(routes!(categories::set_category_quota))
@@ -173,6 +175,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(requests::get_request))
         .routes(routes!(requests::list_acquisitions))
         .routes(routes!(requests::list_unlisted_albums))
+        .routes(routes!(wishlist::list_wishlist))
         .routes(routes!(requests::retry_acquisition))
         .routes(routes!(follows::list_follows, follows::create_follow))
         .routes(routes!(follows::delete_follow))

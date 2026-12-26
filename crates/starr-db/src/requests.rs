@@ -229,6 +229,8 @@ pub struct AcquisitionBrief {
     pub library_name: Option<String>,
     /// The source instance's name; `None` once it was removed.
     pub service_name: Option<String>,
+    /// It stands on the wishlist ([`crate::wishlist`]).
+    pub wishlist: bool,
     /// Pending at a source whose writes are paused.
     pub held: bool,
     pub created_at: DateTime<Utc>,
@@ -302,6 +304,9 @@ pub struct RequestRecord {
     pub follow_label: Option<String>,
     /// That label's MBID.
     pub follow_label_id: Option<Uuid>,
+    /// The category's source is the wishlist now: where a request still
+    /// waiting for approval would go.
+    pub wishlist: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub items: Vec<RequestItemRecord>,
@@ -784,7 +789,7 @@ fn decision(raw: &str) -> Result<Decision, DbError> {
     Decision::parse(raw).ok_or_else(|| invalid("decision", raw))
 }
 
-fn acquisition_state(raw: &str) -> Result<AcquisitionState, DbError> {
+pub(crate) fn acquisition_state(raw: &str) -> Result<AcquisitionState, DbError> {
     AcquisitionState::parse(raw).ok_or_else(|| invalid("acquisition state", raw))
 }
 
@@ -834,7 +839,7 @@ fn season(raw: Option<i64>) -> Option<u32> {
 
 /// A stored MBID or `StashDB` UUID (`catalog_key` keeps them lower-case
 /// and hyphenated).
-fn mbid(raw: Option<&str>) -> Option<Uuid> {
+pub(crate) fn mbid(raw: Option<&str>) -> Option<Uuid> {
     raw.and_then(|raw| Uuid::parse_str(raw).ok())
 }
 
@@ -1426,6 +1431,7 @@ struct RequestRow {
     follow: bool,
     follow_label: Option<String>,
     follow_label_id: Option<String>,
+    wishlist: bool,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -1495,6 +1501,7 @@ struct ItemRow {
     download_stage: Option<String>,
     library_name: Option<String>,
     service_name: Option<String>,
+    wishlist: Option<bool>,
     writes_paused: Option<bool>,
     acquisition_created_at: Option<DateTime<Utc>>,
     submitted_at: Option<DateTime<Utc>>,
@@ -1527,6 +1534,7 @@ impl ItemRow {
                     stage: download_stage(state, self.download_stage.as_deref()),
                     library_name: self.library_name,
                     service_name: self.service_name,
+                    wishlist: self.wishlist.unwrap_or(false),
                     held: state.is_held(self.writes_paused.unwrap_or(false)),
                     created_at,
                     submitted_at: self.submitted_at,
@@ -1690,7 +1698,9 @@ macro_rules! media_servers {
 }
 
 /// The columns of a [`SearchRow`]: acquisition `a` of catalog item `$item`.
-/// `search_since` is set only for an album someone wants and nobody stopped.
+/// `search_since` is set only for an album someone wants and nobody stopped,
+/// and never on the wishlist: nothing searches there, so there is nothing to
+/// repeat, count or report as not found.
 macro_rules! search_columns {
     ($item:literal) => {
         concat!(
@@ -1698,7 +1708,10 @@ macro_rules! search_columns {
             $item,
             ".kind = 'album' AND a.stop_requested_at IS NULL AND a.stopped_at IS NULL
                      AND EXISTS (SELECT 1 FROM request_item w
-                                 WHERE w.acquisition_id = a.id AND w.decision = 'approved'),
+                                 WHERE w.acquisition_id = a.id AND w.decision = 'approved')
+                     AND NOT EXISTS (SELECT 1 FROM service_instance l
+                                     WHERE l.id = a.service_instance_id
+                                       AND l.adapter_type = 'wishlist'),
                  coalesce(a.submitted_at, a.created_at), NULL) AS search_since, ",
             $item,
             ".metadata ->> 'releaseDate' AS release_date, a.last_searched_at, a.search_count,
@@ -1726,7 +1739,12 @@ macro_rules! request_select {
             " AS itunes_podcast, r.category, r.state,
                 r.reject_reason, r.revoke_reason, r.hidden_at, r.follow, fl.title AS follow_label, ",
             key_value!("fl.id", "'mb_label'"),
-            " AS follow_label_id, r.created_at, r.updated_at
+            " AS follow_label_id,
+                EXISTS (SELECT 1 FROM service_role sr
+                        JOIN service_instance ws ON ws.id = sr.service_instance_id
+                        WHERE sr.category = r.category AND sr.kind = 'source'
+                          AND ws.adapter_type = 'wishlist') AS wishlist,
+                r.created_at, r.updated_at
          FROM request r
          JOIN member m ON m.id = r.member_id
          JOIN catalog_item c ON c.id = r.catalog_item_id
@@ -2450,7 +2468,8 @@ impl Database {
             " AS release_group, i.decision,
                     i.decided_at, i.ended_at, a.id AS acquisition_id, a.state AS acquisition_state,
                     a.progress, a.source_message, a.last_error, a.download_stage,
-                    s.name AS service_name, s.writes_paused_at IS NOT NULL AS writes_paused,
+                    s.name AS service_name, s.adapter_type = 'wishlist' AS wishlist,
+                    s.writes_paused_at IS NOT NULL AS writes_paused,
                     a.created_at AS acquisition_created_at, a.submitted_at, a.available_at,
                     a.download_stage_since, a.metadata_wait_since, i.quota_used, i.quota_limit,
                     i.quota_days, ",
@@ -2494,6 +2513,7 @@ impl Database {
                 follow: row.follow,
                 follow_label: row.follow_label,
                 follow_label_id: mbid(row.follow_label_id.as_deref()),
+                wishlist: row.wishlist,
                 created_at: row.created_at,
                 updated_at: row.updated_at,
             })
@@ -2582,6 +2602,24 @@ impl Database {
         id: Option<i64>,
         state: Option<AcquisitionState>,
     ) -> Result<Vec<AcquisitionRecord>, DbError> {
+        self.acquisitions(id, state, true).await
+    }
+
+    /// The acquisitions a service downloads, newest first: all but those on
+    /// the wishlist ([`Database::wishlist`]).
+    pub async fn list_downloads(
+        &self,
+        state: Option<AcquisitionState>,
+    ) -> Result<Vec<AcquisitionRecord>, DbError> {
+        self.acquisitions(None, state, false).await
+    }
+
+    async fn acquisitions(
+        &self,
+        id: Option<i64>,
+        state: Option<AcquisitionState>,
+        wishlist: bool,
+    ) -> Result<Vec<AcquisitionRecord>, DbError> {
         let rows: Vec<AcquisitionRow> = sqlx::query_as(concat!(
             "SELECT a.id, a.catalog_item_id, coalesce(p.id, c.id) AS title_item_id,
                     coalesce(p.title, c.title) AS title, coalesce(p.year, c.year) AS year,
@@ -2607,10 +2645,12 @@ impl Database {
              LEFT JOIN catalog_item p ON p.id = c.parent_id
              LEFT JOIN service_instance s ON s.id = a.service_instance_id
              WHERE (?1 IS NULL OR a.id = ?1) AND (?2 IS NULL OR a.state = ?2)
+               AND (?3 OR s.adapter_type IS NOT 'wishlist')
              ORDER BY a.created_at DESC, a.id DESC LIMIT 500"
         ))
         .bind(id)
         .bind(state.map(AcquisitionState::as_str))
+        .bind(wishlist)
         .fetch_all(self.pool())
         .await?;
         crate::readable(rows.into_iter().map(TryInto::try_into))
@@ -3821,7 +3861,7 @@ impl Database {
     }
 
     /// Whether `category` watches in any consume service.
-    async fn watched(&self, category: Category) -> Result<bool, DbError> {
+    pub(crate) async fn watched(&self, category: Category) -> Result<bool, DbError> {
         let (watched,): (bool,) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM service_role WHERE category = ? AND kind = 'consume')",
         )

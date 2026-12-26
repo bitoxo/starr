@@ -14,6 +14,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import type { MediaKind } from '@/api/discover'
+import { useAttention } from '@/api/attention'
 import { useApiErrorMessage } from '@/api/errors'
 import {
   ACQUISITION_STATES,
@@ -39,6 +40,7 @@ import { type Column, DataTable } from '@/components/DataTable'
 import { PosterThumb } from '@/components/PosterThumb'
 import { AcquisitionStateChip, ProgressBar, RequestStateChip } from '@/components/RequestStatus'
 import { StateCell, ThumbSlot } from '@/components/RowCells'
+import { Segmented } from '@/components/Segmented'
 import { StateChip } from '@/components/StateChip'
 import { JourneyCard } from '@/components/StatusJourney'
 import { Button } from '@/components/ui/button'
@@ -96,44 +98,6 @@ function useSearchText(): [string, (value: string) => void] {
       setInUrl(value)
     },
   ]
-}
-
-function Segmented<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-  render,
-}: {
-  label: string
-  options: readonly T[]
-  value: T
-  onChange: (value: T) => void
-  render: (value: T) => string
-}) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className="inline-flex flex-wrap rounded-full border border-line bg-night-1 p-0.5"
-    >
-      {options.map((option) => (
-        <button
-          key={option}
-          type="button"
-          role="radio"
-          aria-checked={value === option}
-          onClick={() => onChange(option)}
-          className={cn(
-            'min-h-8 cursor-pointer rounded-full px-3 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
-            value === option && 'bg-night-2 text-text',
-          )}
-        >
-          {render(option)}
-        </button>
-      ))}
-    </div>
-  )
 }
 
 function FilterSelect({
@@ -337,6 +301,7 @@ function RequestsView() {
     memberId: member || undefined,
   })
   const list = requests.data
+  const wishlist = useAttention().data?.wishlist ?? false
   const [selected, setSelected] = useState<Set<string | number>>(new Set())
   const [revoking, setRevoking] = useState<AdminRequest[] | null>(null)
   const [declining, setDeclining] = useState<AdminRequest[] | null>(null)
@@ -443,7 +408,10 @@ function RequestsView() {
               <option value="">{t('requests.filters.allStates')}</option>
               {REQUEST_STATES.map((s) => (
                 <option key={s} value={s}>
-                  {stateLabel(requestState(s))}
+                  {/* One server state for both: movies are searched for, albums may be listed. */}
+                  {s === 'submitted' && wishlist
+                    ? `${stateLabel(requestState(s))} / ${stateLabel(requestState(s, null, null, { wishlist }))}`
+                    : stateLabel(requestState(s))}
                 </option>
               ))}
             </FilterSelect>
@@ -628,6 +596,9 @@ function RequestDetailPanel({
     )
   }
   const { request, events } = detail.data
+  // The history names the server's states; an album on the wishlist was never searched for.
+  const wishlist = request.items.length > 0 && request.items.every((i) => i.journey.wishlist)
+  const past = (state: RequestState) => requestState(state, null, null, { wishlist })
   const waiting = pending(request) && !request.redacted
   const failed = request.items.filter((i) => i.state === 'failed' && i.acquisitionId != null)
   const held = request.items.some((i) => i.journey.steps.some((s) => s.step === 'held'))
@@ -833,10 +804,18 @@ function RequestDetailPanel({
               )}
               {item.acquisitionId != null && (
                 <Link
-                  to={`/admin/downloads?open=${item.acquisitionId}`}
+                  to={
+                    item.journey.wishlist
+                      ? '/admin/wishlist'
+                      : `/admin/downloads?open=${item.acquisitionId}`
+                  }
                   className="self-start text-sm text-text-2 underline-offset-4 hover:underline"
                 >
-                  {t('requests.detail.openDownload')}
+                  {t(
+                    item.journey.wishlist
+                      ? 'requests.detail.openWishlist'
+                      : 'requests.detail.openDownload',
+                  )}
                 </Link>
               )}
             </li>
@@ -869,11 +848,11 @@ function RequestDetailPanel({
               <span className="text-text">
                 {event.fromState
                   ? t('requests.detail.transition', {
-                      from: stateLabel(requestState(event.fromState)),
-                      to: stateLabel(requestState(event.toState)),
+                      from: stateLabel(past(event.fromState)),
+                      to: stateLabel(past(event.toState)),
                     })
                   : t('requests.detail.created', {
-                      state: stateLabel(requestState(event.toState)),
+                      state: stateLabel(past(event.toState)),
                     })}
               </span>
               <span className="type-data text-xs text-text-3">

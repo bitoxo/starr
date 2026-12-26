@@ -1827,7 +1827,7 @@ describe('DetailView: Deezer titles', () => {
     serveAlbums({ 'deezer:9000': DEEZER_ALBUM })
     host(`/?title=album-deezer:9000`, ADMIN_IN_MEMBER_VIEW)
     const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
-    expect(within(dialog).getByText(/Lidarr can only fetch what MusicBrainz lists/)).toBeTruthy()
+    expect(within(dialog).getByText(/requests go by MusicBrainz/)).toBeTruthy()
     expect(
       within(dialog).getByRole('link', { name: 'Add it to MusicBrainz' }).getAttribute('href'),
     ).toBe('https://musicbrainz.org/release/add')

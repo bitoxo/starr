@@ -11,6 +11,12 @@ use crate::catalog::{CatalogConfiguration, MediaKind, Relevance, WatchProvider};
 use crate::members::Category;
 use crate::source::{MetadataProfile, QualityProfile, RootFolder, SourceLibrary};
 
+/// Adapter type of the wishlist, the built-in source of music: approved
+/// albums stand on it until the music server has them. It is a choice, no
+/// service: it talks to nothing, has no settings and shows in no list of
+/// services.
+pub const WISHLIST: &str = "wishlist";
+
 /// What a service instance does for a category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum RoleKind {

@@ -1,0 +1,143 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { WishlistAlbum } from '@/api/requests'
+import { ok, renderWithProviders } from '@/test/render'
+
+import WishlistPage from './WishlistPage'
+
+const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }))
+vi.mock('@/api/client', () => ({ api }))
+
+const mia = { id: 1, username: 'mia', displayName: 'Mia' }
+const noah = { id: 2, username: 'noah', displayName: 'Noah' }
+
+function album(id: number, title: string, over: Partial<WishlistAlbum> = {}): WishlistAlbum {
+  return {
+    id,
+    artist: 'The Placeholders',
+    title,
+    cover: null,
+    primaryType: 'album',
+    secondaryTypes: [],
+    releaseDate: '1997-05-21',
+    released: true,
+    state: 'submitted',
+    since: '2026-11-01T12:00:00Z',
+    requests: [{ id: 10 + id, member: mia, otherAlbums: 0 }],
+    musicbrainzUrl: `https://musicbrainz.org/release-group/${id}`,
+    ...over,
+  }
+}
+
+function serve(albums: WishlistAlbum[], adapterType = 'wishlist') {
+  api.GET.mockImplementation((path: string) => {
+    if (path === '/api/v1/admin/wishlist') return Promise.resolve(ok(albums))
+    if (path === '/api/v1/categories')
+      return Promise.resolve(ok([{ category: 'music', source: { adapterType } }]))
+    throw new Error(`unexpected GET ${path}`)
+  })
+}
+
+const render = (path = '/admin/wishlist') => renderWithProviders(<WishlistPage />, { path })
+const row = (title: string) => within(screen.getByText(title).closest('tr') as HTMLElement)
+
+describe('WishlistPage', () => {
+  beforeEach(() => {
+    api.GET.mockReset()
+    api.POST.mockReset()
+  })
+
+  it('shows what is on the list, for whom, and where to look it up', async () => {
+    serve([
+      album(1, 'First Light'),
+      album(2, 'Still to Come', {
+        primaryType: 'ep',
+        secondaryTypes: ['live'],
+        releaseDate: '2099-01-01',
+        releaseDatePrecision: 'year',
+        released: false,
+        state: 'partially_available',
+        requests: [
+          { id: 12, member: mia, otherAlbums: 0 },
+          { id: 13, member: noah, otherAlbums: 0 },
+        ],
+      }),
+    ])
+    render()
+    await screen.findByText('First Light')
+    const first = row('First Light')
+    expect(first.getByText('The Placeholders')).toBeTruthy()
+    expect(first.getByText('May 21, 1997')).toBeTruthy()
+    expect(first.getByText('On the list')).toBeTruthy()
+    expect(
+      first.getByRole('link', { name: /First Light at MusicBrainz/ }).getAttribute('href'),
+    ).toBe('https://musicbrainz.org/release-group/1')
+    const second = row('Still to Come')
+    expect(second.getByText('EP · Live')).toBeTruthy()
+    // Only the year is known: no made-up day.
+    expect(second.getByText('2099')).toBeTruthy()
+    expect(second.getByText('Partly available')).toBeTruthy()
+    expect(second.getByText('Mia')).toBeTruthy()
+    expect(second.getByText('Noah')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/Searching|Downloading/)
+  })
+
+  it('filters by what is out and what is not, in the URL', async () => {
+    serve([album(1, 'First Light'), album(2, 'Still to Come', { released: false })])
+    render('/admin/wishlist?show=upcoming')
+    expect(await screen.findByText('Still to Come')).toBeTruthy()
+    expect(screen.queryByText('First Light')).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Released' }))
+    expect(await screen.findByText('First Light')).toBeTruthy()
+    expect(screen.queryByText('Still to Come')).toBeNull()
+  })
+
+  it('revokes every request for an album and names the other albums that go with them', async () => {
+    serve([
+      album(1, 'First Light', {
+        requests: [
+          { id: 11, member: mia, otherAlbums: 2 },
+          { id: 12, member: noah, otherAlbums: 0 },
+        ],
+      }),
+    ])
+    api.POST.mockResolvedValue(ok({ revoked: [11, 12], skipped: [] }))
+    render()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Revoke the requests for First Light' }),
+    )
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText(/These requests also cover other albums/)).toBeTruthy()
+    expect(dialog.queryByText(/download|monitoring/)).toBeNull()
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Not this one' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Revoke 2 requests' }))
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/requests/revoke', {
+        body: {
+          requests: [
+            { id: 11, memberId: 1 },
+            { id: 12, memberId: 2 },
+          ],
+          reason: 'Not this one',
+        },
+      }),
+    )
+  })
+
+  it('says when music has another source, whose requests do not come here', async () => {
+    serve([album(1, 'First Light')], 'lidarr')
+    render()
+    expect(await screen.findByText(/isn't the source for music/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Open the music category' }).getAttribute('href')).toBe(
+      '/admin/media/categories/music',
+    )
+  })
+
+  it('has an empty state', async () => {
+    serve([])
+    render()
+    expect(await screen.findByText(/Nothing on the list/)).toBeTruthy()
+    expect(screen.queryByText(/isn't the source/)).toBeNull()
+  })
+})

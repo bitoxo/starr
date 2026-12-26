@@ -12,7 +12,9 @@
 
 use chrono::{DateTime, Datelike, TimeDelta, Utc};
 use serde_json::json;
-use starr_core::catalog::{CatalogDetails, CatalogEntry, ExternalId, MediaKind, Season};
+use starr_core::catalog::{
+    CatalogDetails, CatalogEntry, DatePrecision, ExternalId, MediaKind, Season,
+};
 
 use crate::{Database, DbError, ts};
 
@@ -459,6 +461,8 @@ fn album_metadata(entry: &CatalogEntry) -> String {
     let album = entry.album.as_ref();
     json!({
         "releaseDate": entry.release_date.map(|d| d.to_string()),
+        // A month or a year only; absent for a full date.
+        "datePrecision": album.map(|a| a.date_precision).filter(|p| *p != DatePrecision::Day),
         "artistCredit": album.map(|a| a.artist_credit.as_str()),
         "primaryType": album.and_then(|a| a.primary_type),
         "secondaryTypes": album.map(|a| a.secondary_types.as_slice()),
@@ -1380,6 +1384,7 @@ mod tests {
         let meta: serde_json::Value =
             serde_json::from_str(stored[0].metadata.as_deref().unwrap()).unwrap();
         assert_eq!(meta["trackCount"], 12);
+        assert!(meta["datePrecision"].is_null(), "a full date");
         let found = db
             .resolve_catalog_item(
                 MediaKind::Album,
@@ -1411,6 +1416,7 @@ mod tests {
         let mut uncounted = renamed.clone();
         if let Some(facts) = uncounted.album.as_mut() {
             facts.track_count = None;
+            facts.date_precision = DatePrecision::Month;
         }
         let again = db
             .upsert_albums(artist.id, &[&uncounted], &mb_provenance(mb), t0())
@@ -1419,6 +1425,7 @@ mod tests {
         let meta: serde_json::Value =
             serde_json::from_str(again[0].metadata.as_deref().unwrap()).unwrap();
         assert_eq!(meta["trackCount"], 12);
+        assert_eq!(meta["datePrecision"], "month");
 
         // Only albums with a release-group MBID are stored.
         let mut bad = ok.clone();

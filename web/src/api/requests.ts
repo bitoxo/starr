@@ -85,6 +85,17 @@ export function useAcquisitions(state?: AcquisitionState) {
   })
 }
 
+export type WishlistAlbum = components['schemas']['WishlistAlbum']
+
+/** Approved albums the music server does not have yet, those waiting longest first. */
+export function useWishlist() {
+  return useQuery({
+    queryKey: [...KEY, 'wishlist'],
+    queryFn: () => unwrap(api.GET('/api/v1/admin/wishlist')),
+    refetchInterval: 15_000,
+  })
+}
+
 /** Every decision changes the inbox, the lists and the acquisitions. */
 function useRequestsMutation<V, R>(call: (vars: V) => Promise<R>) {
   const client = useQueryClient()
@@ -141,7 +152,10 @@ export function seasonLabel(seasons: (number | null | undefined)[]): string | nu
 /** The most a reason may hold (the server counts code points). */
 export const REASON_MAX = 500
 
+/** What a decision needs to know about a request. */
+export type Decidable = Pick<AdminRequest, 'id' | 'title' | 'member'>
+
 /** A request named with its owner, as every admin decision names it. */
-export function refOf(request: AdminRequest): RequestRef {
+export function refOf(request: Decidable): RequestRef {
   return { id: request.id, memberId: request.member.id }
 }

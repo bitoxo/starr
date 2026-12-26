@@ -305,6 +305,9 @@ pub struct AdminAttention {
     /// no item and counts nowhere. Dismissed for good with `DELETE
     /// /api/v1/audio-analysis/hint`.
     sound_analysis_hint: bool,
+    /// There is a wishlist to show: it is the source of music, or albums
+    /// still wait on it after a switch. Nothing that needs an admin either.
+    wishlist: bool,
 }
 
 /// Everything that needs an admin, by section and oldest first: approvals,
@@ -375,6 +378,7 @@ pub async fn admin_attention(
         sections,
         items,
         sound_analysis_hint: super::audio_analysis::hint(&state).await?,
+        wishlist: state.db.wishlist_in_use().await?,
     }))
 }
 

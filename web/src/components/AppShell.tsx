@@ -27,7 +27,7 @@ import { MemberViewStrip } from '@/components/shell/MemberViewStrip'
 import { AdminTabBar, MemberTabBar, MobileTopBar } from '@/components/shell/MobileNav'
 import {
   ADMIN_INBOX,
-  ADMIN_NAV,
+  adminNav,
   FOCUS_SEARCH,
   isBrowseCategory,
   memberNav,
@@ -108,10 +108,12 @@ function AdminTag() {
 
 /**
  * What waits for an admin: one count from the attention list for the sidebar badge, the tab bar,
- * the Inbox heading and counters, the bell and `document.title`.
+ * the Inbox heading and counters, the bell and `document.title`. The same answer says whether the
+ * wishlist has a page to show.
  */
-function useInboxCount(): number {
-  return useAttention().data?.total ?? 0
+function useInbox(): { count: number; wishlist: boolean } {
+  const data = useAttention().data
+  return { count: data?.total ?? 0, wishlist: data?.wishlist ?? false }
 }
 
 function searchField(): HTMLInputElement | null {
@@ -185,12 +187,20 @@ function MemberSidebarNav({ rail }: { rail: boolean }) {
   return <SidebarNav label={t('nav.member')} groups={groups} rail={rail} />
 }
 
-function AdminSidebarNav({ rail, inbox }: { rail: boolean; inbox: number }) {
+function AdminSidebarNav({
+  rail,
+  inbox,
+  wishlist,
+}: {
+  rail: boolean
+  inbox: number
+  wishlist: boolean
+}) {
   const { t } = useTranslation()
   return (
     <SidebarNav
       label={t('nav.admin')}
-      groups={ADMIN_NAV}
+      groups={adminNav({ wishlist })}
       rail={rail}
       badges={{ [ADMIN_INBOX]: { count: inbox, label: t('nav.inboxBadge', { count: inbox }) } }}
     />
@@ -237,12 +247,12 @@ function MemberShell() {
 }
 
 function AdminShell() {
-  const inbox = useInboxCount()
+  const { count: inbox, wishlist } = useInbox()
   return (
     <Frame
       variant="admin"
-      nav={(rail) => <AdminSidebarNav rail={rail} inbox={inbox} />}
-      tabBar={<AdminTabBar inbox={inbox} />}
+      nav={(rail) => <AdminSidebarNav rail={rail} inbox={inbox} wishlist={wishlist} />}
+      tabBar={<AdminTabBar inbox={inbox} wishlist={wishlist} />}
       header={<AdminGateBar />}
       titleCount={inbox}
     />

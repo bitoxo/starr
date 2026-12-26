@@ -177,6 +177,7 @@ mod test_support;
 mod tolerant_tests;
 pub mod track_sound;
 pub mod tracks;
+pub mod wishlist;
 pub mod worker_lease;
 
 use std::ffi::OsStr;
@@ -261,6 +262,8 @@ pub enum DbError {
     UndoTooLate,
     #[error("a notification channel with this name (or an email channel) exists already")]
     ChannelTaken,
+    #[error("the wishlist needs a music server that music listens in")]
+    WishlistNeedsServer,
     #[error("the follow ended")]
     FollowEnded,
 }

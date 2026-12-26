@@ -11,6 +11,7 @@ import {
   InfoIcon,
   LayersIcon,
   ListChecksIcon,
+  ListMusicIcon,
   LockIcon,
   LockOpenIcon,
   MailIcon,
@@ -128,7 +129,7 @@ export function memberNav(
 }
 
 /** The admin navigation, grouped. Inbox carries the count of what waits. */
-export const ADMIN_NAV: NavGroup[] = [
+const ADMIN_NAV: NavGroup[] = [
   { id: 'inbox', items: [{ to: '/admin/inbox', icon: InboxIcon, label: 'nav.inbox' }] },
   {
     id: 'requests',
@@ -167,6 +168,19 @@ export const ADMIN_NAV: NavGroup[] = [
     ],
   },
 ]
+
+const WISHLIST: NavEntry = { to: '/admin/wishlist', icon: ListMusicIcon, label: 'nav.wishlist' }
+
+/**
+ * The admin navigation. The wishlist stands beside Downloads, both what approved requests wait
+ * for, and only while music uses it or albums are still on it.
+ */
+export function adminNav({ wishlist }: { wishlist: boolean }): NavGroup[] {
+  if (!wishlist) return ADMIN_NAV
+  return ADMIN_NAV.map((group) =>
+    group.id === 'requests' ? { ...group, items: [...group.items, WISHLIST] } : group,
+  )
+}
 
 export const ADMIN_INBOX = '/admin/inbox'
 

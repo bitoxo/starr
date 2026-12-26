@@ -20,6 +20,7 @@ describe('routeTitleKey (a title per route)', () => {
     ['/admin/inbox', 'nav.inbox'],
     ['/admin/requests', 'nav.adminRequests'],
     ['/admin/downloads', 'nav.downloads'],
+    ['/admin/wishlist', 'nav.wishlist'],
     ['/admin/people/members', 'nav.members'],
     ['/admin/people/members/3', 'nav.members'],
     ['/admin/people/invitations', 'nav.invitations'],

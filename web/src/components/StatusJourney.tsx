@@ -348,6 +348,8 @@ function hasNews(journey: Journey) {
 function useNames(journey: Journey) {
   const { t } = useTranslation()
   return {
+    // The wishlist gets its own sentences where there are any: nothing searches or downloads.
+    context: journey.wishlist ? 'wishlist' : undefined,
     source: journey.source ?? t('downloadStage.someSource'),
     library: journey.library ?? t('downloadStage.someLibrary'),
   }
@@ -568,7 +570,8 @@ function Now({
   } else if (step.step === 'ready') {
     const ready = step.status === 'current' ? 'ready_partly' : 'ready'
     // Music reads "listen"; with a music library it names it, else the source has it.
-    const suffix = music ? (journey.library ? '_music_in' : '_music') : ''
+    const inLibrary = journey.library != null || journey.wishlist
+    const suffix = music ? (inLibrary ? '_music_in' : '_music') : ''
     sentence = t(`journey.${ns}.${ready}${suffix}`, names)
   } else if (step.step === 'held') {
     sentence = admin ? t('journey.adminExplain.held', names) : null

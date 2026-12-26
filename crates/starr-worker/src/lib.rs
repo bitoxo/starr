@@ -45,6 +45,7 @@ mod services;
 pub mod sources;
 pub mod spotify;
 mod tracks;
+mod wishlist;
 
 use std::future::Future;
 use std::sync::Arc;

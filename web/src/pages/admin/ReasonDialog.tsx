@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 
 import { useApiErrorMessage } from '@/api/errors'
 import {
-  type AdminRequest,
+  type Decidable,
   REASON_MAX,
   refOf,
   useRejectRequests,
@@ -30,10 +30,13 @@ import { cn } from '@/lib/utils'
 export function ReasonDialog({
   action,
   requests,
+  description,
   onDone,
 }: {
   action: 'reject' | 'revoke'
-  requests: AdminRequest[] | null
+  requests: Decidable[] | null
+  /** Replaces the sentence on what follows, where another one is true. */
+  description?: string
   onDone: (decided: boolean) => void
 }) {
   const { t } = useTranslation(['admin', 'common'])
@@ -102,7 +105,7 @@ export function ReasonDialog({
                 ? t(`${dialog}.titleOne`, { title: requests[0].title })
                 : t(`${dialog}.titleMany`, { count })}
             </DialogTitle>
-            <DialogDescription>{t(`${dialog}.description`)}</DialogDescription>
+            <DialogDescription>{description ?? t(`${dialog}.description`)}</DialogDescription>
           </DialogHeader>
           <DialogBody>
             {reject.isError && <ErrorNotice>{errorMessage(reject.error)}</ErrorNotice>}

@@ -6,7 +6,7 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
 } from 'lucide-react'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -21,6 +21,7 @@ import {
   mediaKindOf,
   useAddRole,
   useCategories,
+  useChooseWishlist,
   useContentLanguage,
   useRemoveRole,
   useSetCategoryEnabled,
@@ -64,6 +65,11 @@ import { WritesControl } from './WritesControl'
 
 const SECTIONS = ['services', 'discover', 'source', 'quota', 'follows', 'mixes'] as const
 type Section = (typeof SECTIONS)[number]
+
+/** The wishlist as the source of music: built in, without a service behind it. */
+function onWishlist(settings: CategorySettings): boolean {
+  return settings.source?.adapterType === 'wishlist'
+}
 
 const CAPABILITY: Record<RoleKind, string> = {
   catalog: 'metadata',
@@ -137,7 +143,8 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
     (value) =>
       value === 'services' ||
       (value === 'discover' && Boolean(kind)) ||
-      (value === 'source' && settings.sourceFlow) ||
+      // The wishlist has nothing to set.
+      (value === 'source' && settings.sourceFlow && !onWishlist(settings)) ||
       (value === 'quota' && settings.requestFlow) ||
       (value === 'follows' && defaultCatalog?.followCapPerWeek != null) ||
       (value === 'mixes' && category === 'music'),
@@ -234,7 +241,7 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
         />
       )}
 
-      {category === 'music' && settings.requestFlow && (
+      {category === 'music' && settings.requestFlow && !onWishlist(settings) && (
         <p role="note" className="text-sm text-text-3">
           {t('categories.musicAvailability')}
         </p>
@@ -498,6 +505,55 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
     : settings.catalogs
   const serviceOf = (id: number) => services.find((s) => s.id === id)
   const sourceService = source ? serviceOf(source.serviceId) : undefined
+  const wishlist = onWishlist(settings)
+  // The wishlist has no service name of its own to show.
+  const sourceName = wishlist ? t('categories.wishlist.name') : (source?.serviceName ?? '')
+  const context = wishlist ? 'wishlist' : undefined
+  const removeSource = () =>
+    source &&
+    run(async () => {
+      try {
+        await removeRole.mutateAsync({ id: source.id })
+        toast(t('categories.removeSource.done', { name: sourceName, context }))
+      } catch (error) {
+        if (!(error instanceof ConfirmRequired)) throw error
+        setRemoval(error.effects)
+      }
+    })
+  const sourceItem = source ? (
+    <RoleItem
+      name={source.serviceName}
+      type={typeName(source.adapterType)}
+      badge={
+        <>
+          {/* Nothing to switch to: disabled, with the reason. */}
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={pick('source', [source.serviceId]).length === 0}
+            title={
+              pick('source', [source.serviceId]).length === 0
+                ? t('categories.roles.noCandidates.source')
+                : undefined
+            }
+            onClick={() => setSwitching(true)}
+          >
+            <ArrowLeftRightIcon aria-hidden />
+            {t('categories.roles.switch')}
+          </Button>
+        </>
+      }
+      note={sourceService && <WritesControl service={sourceService} />}
+      onRemove={removeSource}
+    />
+  ) : (
+    <AddRole
+      kind="source"
+      empty={music ? t('categories.lidarr.missing') : undefined}
+      options={pick('source', [])}
+      onAdd={(serviceId) => run(() => addRole.mutateAsync({ kind: 'source', serviceId }))}
+    />
+  )
 
   return (
     <div className="flex flex-col divide-y divide-line">
@@ -567,53 +623,23 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
           label={t('categories.roles.source')}
           // A source without requests in its category: nothing goes there so far.
           hint={t(
-            settings.requestFlow
-              ? 'categories.roles.sourceHint'
-              : 'categories.roles.sourceHintLater',
+            music
+              ? 'categories.roles.sourceHintMusic'
+              : settings.requestFlow
+                ? 'categories.roles.sourceHint'
+                : 'categories.roles.sourceHintLater',
           )}
         >
-          {source ? (
-            <RoleItem
-              name={source.serviceName}
-              type={typeName(source.adapterType)}
-              badge={
-                <>
-                  {/* Nothing to switch to: disabled, with the reason. */}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={pick('source', [source.serviceId]).length === 0}
-                    title={
-                      pick('source', [source.serviceId]).length === 0
-                        ? t('categories.roles.noCandidates.source')
-                        : undefined
-                    }
-                    onClick={() => setSwitching(true)}
-                  >
-                    <ArrowLeftRightIcon aria-hidden />
-                    {t('categories.roles.switch')}
-                  </Button>
-                </>
-              }
-              note={sourceService && <WritesControl service={sourceService} />}
-              onRemove={() =>
-                run(async () => {
-                  try {
-                    await removeRole.mutateAsync({ id: source.id })
-                    toast(t('categories.removeSource.done', { name: source.serviceName }))
-                  } catch (error) {
-                    if (!(error instanceof ConfirmRequired)) throw error
-                    setRemoval(error.effects)
-                  }
-                })
-              }
+          {music ? (
+            <MusicSource
+              settings={settings}
+              lidarr={sourceItem}
+              hasLidarr={pick('source', []).length > 0}
+              onUseLidarr={() => setSwitching(true)}
+              onRemove={removeSource}
             />
           ) : (
-            <AddRole
-              kind="source"
-              options={pick('source', [])}
-              onAdd={(serviceId) => run(() => addRole.mutateAsync({ kind: 'source', serviceId }))}
-            />
+            sourceItem
           )}
         </RoleRow>
       )}
@@ -705,7 +731,7 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
           open={removal !== null}
           onOpenChange={(open) => !open && setRemoval(null)}
           title={t('categories.removeSource.title', {
-            name: source.serviceName,
+            name: sourceName,
             category: t(`common:categories.${category}`),
           })}
           confirmLabel={t('categories.removeSource.confirm')}
@@ -714,12 +740,14 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
             run(async () => {
               await removeRole.mutateAsync({ id: source.id, confirm: true })
               setRemoval(null)
-              toast(t('categories.removeSource.done', { name: source.serviceName }))
+              toast(t('categories.removeSource.done', { name: sourceName, context }))
             })
           }
         >
-          <EffectList effects={removal ?? []} service={source.serviceName} />
-          <p className="text-sm text-text-3">{t('categories.removeSource.switchHint')}</p>
+          <EffectList effects={removal ?? []} service={sourceName} wishlist={wishlist} />
+          <p className="text-sm text-text-3">
+            {t('categories.removeSource.switchHint', { context })}
+          </p>
         </ConfirmDialog>
       )}
       {source && (
@@ -727,10 +755,151 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
           open={switching}
           onOpenChange={setSwitching}
           category={category}
+          from={sourceName}
           options={pick('source', [source.serviceId])}
         />
       )}
     </div>
+  )
+}
+
+/**
+ * Where approved albums go: Lidarr fetches them, or they stand on the wishlist until the music
+ * server has them and the admin gets the files. Each says in one sentence what it means.
+ */
+function MusicSource({
+  settings,
+  lidarr,
+  hasLidarr,
+  onUseLidarr,
+  onRemove,
+}: {
+  settings: CategorySettings
+  /** Lidarr as the source, or the way to set it; shown unless the wishlist is chosen. */
+  lidarr: ReactNode
+  hasLidarr: boolean
+  onUseLidarr: () => void
+  onRemove: () => void
+}) {
+  const { t } = useTranslation('admin')
+  const errorMessage = useApiErrorMessage()
+  const choose = useChooseWishlist()
+  // Replacing Lidarr asks first, naming what the server says happens.
+  const [effects, setEffects] = useState<Effect[] | null>(null)
+  const missingId = useId()
+  const wishlist = onWishlist(settings)
+  const noServer = settings.consumers.length === 0
+  const name = t('categories.wishlist.name')
+  const use = async (confirm?: boolean) => {
+    try {
+      await choose.mutateAsync({ confirm })
+      setEffects(null)
+      toast(t('categories.wishlist.chosen'))
+    } catch (error) {
+      if (error instanceof ConfirmRequired) setEffects(error.effects)
+      else toast.error(errorMessage(error))
+    }
+  }
+
+  return (
+    <>
+      <SourceOption
+        name={t('categories.lidarr.name')}
+        text={t('categories.lidarr.text')}
+        used={settings.source != null && !wishlist}
+      >
+        {!wishlist ? (
+          lidarr
+        ) : hasLidarr ? (
+          <Button className="self-start" onClick={onUseLidarr}>
+            {t('categories.lidarr.use')}
+          </Button>
+        ) : (
+          <p className="text-sm text-text-3">{t('categories.lidarr.missing')}</p>
+        )}
+      </SourceOption>
+      <SourceOption name={name} text={t('categories.wishlist.text')} used={wishlist}>
+        {wishlist ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild>
+              <Link to="/admin/wishlist">{t('categories.wishlist.open')}</Link>
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t('categories.roles.remove', { name })}
+              title={t('categories.roles.removeShort')}
+              className="ml-auto hover:text-bad"
+              onClick={onRemove}
+            >
+              <Trash2Icon aria-hidden />
+            </Button>
+          </div>
+        ) : (
+          <>
+            <Button
+              className="self-start"
+              disabled={noServer || choose.isPending}
+              aria-describedby={noServer ? missingId : undefined}
+              onClick={() => void use()}
+            >
+              {t('categories.wishlist.use')}
+            </Button>
+            {noServer && (
+              <p id={missingId} className="flex items-start gap-2 text-sm text-warn">
+                <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+                {t('categories.wishlist.needsServer')}
+              </p>
+            )}
+          </>
+        )}
+      </SourceOption>
+      <p className="text-sm text-text-3">{t('categories.wishlist.switching')}</p>
+      <ConfirmDialog
+        open={effects !== null}
+        onOpenChange={(open) => !open && setEffects(null)}
+        title={t('categories.wishlist.confirmTitle')}
+        confirmLabel={t('categories.wishlist.use')}
+        tone="primary"
+        pending={choose.isPending}
+        onConfirm={() => void use(true)}
+      >
+        <EffectList effects={effects ?? []} service={settings.source?.serviceName ?? ''} />
+      </ConfirmDialog>
+    </>
+  )
+}
+
+/** One way to get music: its name, what it means, and what to do about it. */
+function SourceOption({
+  name,
+  text,
+  used,
+  children,
+}: {
+  name: string
+  text: string
+  used: boolean
+  children: ReactNode
+}) {
+  const { t } = useTranslation('admin')
+  return (
+    <section
+      aria-label={name}
+      className={cn(
+        'flex flex-col gap-3 rounded-card border px-4 py-3',
+        used ? 'border-text-3' : 'border-line',
+      )}
+    >
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <h4 className="font-medium text-text">{name}</h4>
+          {used && <StatusChip tone="ok">{t('categories.roles.inUse')}</StatusChip>}
+        </div>
+        <p className="max-w-prose text-sm text-text-2">{text}</p>
+      </div>
+      {children}
+    </section>
   )
 }
 
@@ -844,11 +1013,14 @@ function SwitchSourceDialog({
   open,
   onOpenChange,
   category,
+  from,
   options,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   category: CategoryName
+  /** What the category uses now. */
+  from: string
   options: Service[]
 }) {
   const { t } = useTranslation('admin')
@@ -900,7 +1072,7 @@ function SwitchSourceDialog({
             <div className="rounded-card border border-line bg-night-0 px-4 py-3 text-sm text-text-2">
               <p>
                 {t('categories.switch.summary', {
-                  from: preview.current?.serviceName ?? '–',
+                  from,
                   to: preview.nextServiceName,
                 })}
               </p>

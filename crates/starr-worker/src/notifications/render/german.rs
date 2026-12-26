@@ -181,7 +181,7 @@ fn member_text(
         NotificationKind::RequestApproved => (
             "Anfrage freigegeben".to_owned(),
             format!(
-                "Deine Anfrage für {} wurde freigegeben. Starr holt den Titel jetzt.",
+                "Deine Anfrage für {} wurde freigegeben. Für dich ist nichts weiter zu tun.",
                 acc()
             ),
         ),
@@ -231,10 +231,7 @@ fn member_text(
         ),
         NotificationKind::RequestFailed => (
             "Anfrage hängt fest".to_owned(),
-            format!(
-                "Beim Download von {} gab es Probleme. Ein Admin weiß Bescheid.",
-                dat()
-            ),
+            format!("Bei {} gab es Probleme. Ein Admin weiß Bescheid.", dat()),
         ),
         NotificationKind::ApprovalPending
         | NotificationKind::AcquisitionFailed

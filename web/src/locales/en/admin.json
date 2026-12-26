@@ -762,7 +762,7 @@
     },
     "musicbrainz": {
       "needed": "Needs MusicBrainz",
-      "neededHint": "Music isn't ready: Starr needs a MusicBrainz service, the public server or your own mirror. Requests, artist follows and Lidarr all go by MusicBrainz IDs; Deezer is optional on top, for fast search, pictures and charts. Until you add MusicBrainz under Services, members see “Music isn't available right now”, without the reason, and requests and follows for music are closed.",
+      "neededHint": "Music isn't ready: Starr needs a MusicBrainz service, the public server or your own mirror. Requests and artist follows go by MusicBrainz IDs, whatever the source; Deezer is optional on top, for fast search, pictures and charts. Until you add MusicBrainz under Services, members see “Music isn't available right now”, without the reason, and requests and follows for music are closed.",
       "toServices": "Go to Services"
     },
     "roles": {
@@ -770,13 +770,15 @@
       "description": "Which connected service does what for this category.",
       "catalog": "Catalog",
       "catalogHint": "Discover, search and metadata. The default is the one members see.",
-      "catalogHintMusic": "Music needs MusicBrainz: requests, artist follows and Lidarr go by MusicBrainz IDs. Deezer is optional, as a second catalog for fast search, pictures and charts. The default is the one members see.",
+      "catalogHintMusic": "Music needs MusicBrainz: requests and artist follows go by MusicBrainz IDs, whatever the source. Deezer is optional, as a second catalog for fast search, pictures and charts. The default is the one members see.",
       "source": "Source",
       "sourceHint": "Approved requests go here. One per category.",
+      "sourceHintMusic": "How approved albums reach your library.",
       "sourceHintLater": "Approved requests will go here once this category takes requests. One per category.",
       "consume": "Open in",
       "consumeHint": "Where members open what is available.",
       "default": "Default",
+      "inUse": "In use",
       "makeDefault": "Make default",
       "makeFirst": "Make priority 1",
       "priority": "Priority {{rank}}",
@@ -1027,7 +1029,25 @@
       "title": "Remove {{name}} as the source of {{category}}?",
       "confirm": "Remove source",
       "switchHint": "To move to another source without closing requests, use “Switch” instead.",
-      "done": "{{name}} is no longer the source. Its settings are kept."
+      "switchHint_wishlist": "To move to Lidarr without a break, choose “Use Lidarr” instead.",
+      "done": "{{name}} is no longer the source. Its settings are kept.",
+      "done_wishlist": "The wishlist is no longer the source."
+    },
+    "lidarr": {
+      "name": "Lidarr",
+      "text": "Lidarr searches for approved albums and downloads them.",
+      "use": "Use Lidarr",
+      "missing": "To use it, first add Lidarr under Services."
+    },
+    "wishlist": {
+      "name": "Wishlist",
+      "text": "Approved albums stand on a list until your music server has them. You add your own files; Starr searches for nothing and downloads nothing.",
+      "use": "Use the wishlist",
+      "open": "Open wishlist",
+      "needsServer": "First add the music server your members listen in, under “Open in” below. Starr sees there when an album has arrived.",
+      "switching": "If you switch, open requests stay with the source they started with; only new ones go to the other.",
+      "confirmTitle": "Switch music to the wishlist?",
+      "chosen": "Newly approved albums now go on the wishlist."
     }
   },
   "needsYou": {
@@ -1222,6 +1242,7 @@
       "heldOpen": "Resume in the inbox",
       "stuck": "Stuck: {{message}}",
       "openDownload": "Open download",
+      "openWishlist": "Open wishlist",
       "submitAgain": "Submit again",
       "failed": "Failed at the source.",
       "journey": "Where it stands"
@@ -1640,6 +1661,8 @@
     "requestsClose": "{{category}} stops taking requests until it has a source again.",
     "openRequestsFinish_one": "{{count}} request already sent to {{service}} keeps finishing there.",
     "openRequestsFinish_other": "{{count}} requests already sent to {{service}} keep finishing there.",
+    "openRequestsFinish_wishlist_one": "{{count}} request with albums on the wishlist stays there until your music server has them.",
+    "openRequestsFinish_wishlist_other": "{{count}} requests with albums on the wishlist stay there until your music server has them.",
     "settingsKept": "Its settings (quality profile, root folder and the rest) are kept: they come back when you set {{service}} as the source of {{category}} again, checked against what {{service}} offers then."
   },
   "inbox": {
@@ -1753,13 +1776,16 @@
     "failed": {
       "title": "{{title}}",
       "sentence": "{{source}} could not take it.",
+      "sentence_wishlist": "It could not go on the wishlist.",
       "sentenceRemoved": "Its source was removed.",
       "next": "Fix what the technical details name in {{source}}, then submit again.",
+      "next_wishlist": "The technical details say why. Then submit it again.",
       "submit": "Submit again",
       "submitLabel": "Submit {{title}} again",
       "submitted": "Submitted again: {{title}}",
       "submittedPrivate": "Private download submitted again",
-      "openDownload": "Open download"
+      "openDownload": "Open download",
+      "openWishlist": "Open wishlist"
     },
     "stuck": {
       "sentence": "Stuck at {{source}}: the download does not move on.",
@@ -1935,5 +1961,38 @@
     "custom": "Custom period",
     "days": "days",
     "range": "Between 1 and 999 requests per 1 to 365 days."
+  },
+  "wishlist": {
+    "title": "Wishlist",
+    "description": "Approved albums your music server doesn't have yet. Add your own files with MusicBrainz tags; an album leaves the list once the server has it.",
+    "notChosen": "The wishlist isn't the source for music, so new requests don't come here. You can choose it in the music category.",
+    "toCategory": "Open the music category",
+    "empty": "Nothing on the list. Approved albums appear here until your music server has them.",
+    "columns": {
+      "album": "Album",
+      "release": "Release date",
+      "members": "Requested by",
+      "since": "Since",
+      "state": "State",
+      "actions": "Actions"
+    },
+    "filters": {
+      "search": "Search album, artist or member",
+      "label": "Release",
+      "all": "All",
+      "released": "Released",
+      "upcoming": "Not out yet"
+    },
+    "openRequest": "Open {{name}}'s request",
+    "failed": "See why in the Inbox",
+    "dateUnknown": "Not known",
+    "musicbrainz": "MusicBrainz",
+    "musicbrainzLabel": "{{title}} at MusicBrainz (opens in a new tab)",
+    "withdraw": "Revoke",
+    "withdrawLabel": "Revoke the requests for {{title}}",
+    "withdrawText_one": "“{{title}}” comes off the list. The member sees your reason and is notified; their next request for it needs your approval. Nothing is deleted.",
+    "withdrawText_other": "“{{title}}” comes off the list. The members see your reason and are notified; their next request for it needs your approval. Nothing is deleted.",
+    "withdrawOthers_one": "This request also covers other albums, which end with it.",
+    "withdrawOthers_other": "These requests also cover other albums, which end with them."
   }
 }

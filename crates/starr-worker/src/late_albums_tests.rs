@@ -169,7 +169,7 @@ impl Respond for FakeLidarr {
 impl Env {
     /// Mia requests albums `release_groups` of Radiohead in auto mode at
     /// Lidarr `lidarr`, in one request.
-    async fn request_albums(&self, lidarr: i64, release_groups: &[&str]) -> i64 {
+    pub(super) async fn request_albums(&self, lidarr: i64, release_groups: &[&str]) -> i64 {
         let artist = self
             .item(
                 "INSERT INTO catalog_item (kind, title, created_at, updated_at)
@@ -233,7 +233,7 @@ impl Env {
     }
 
     /// The acquisition of album `rg`.
-    async fn album(&self, rg: &str) -> starr_db::requests::AcquisitionRecord {
+    pub(super) async fn album(&self, rg: &str) -> starr_db::requests::AcquisitionRecord {
         self.db
             .list_acquisitions(None, None)
             .await
@@ -258,14 +258,14 @@ impl Env {
         .unwrap();
     }
 
-    async fn run_submit(&self) -> Report {
+    pub(super) async fn run_submit(&self) -> Report {
         self.jobs
             .run(JobKind::RequestsSubmit, self.ctx())
             .await
             .unwrap()
     }
 
-    async fn notified(&self) -> Vec<NotificationKind> {
+    pub(super) async fn notified(&self) -> Vec<NotificationKind> {
         let mut kinds = Vec::new();
         for stream in [Stream::Admin, Stream::Member(self.member)] {
             kinds.extend(
