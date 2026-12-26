@@ -69,28 +69,38 @@ Scale (px): 12 · 13 · 15 · 18 · 21 · 28 · 40 · 52. The tokens are rem on 
 - Touch targets: every control reaches 44 × 44 px below 1024 px (`max-lg:h-11`/`max-lg:size-11`, built into `Button`, `Input` and the shared filters); small visuals (checkbox, switch, inline title links) keep their size and get a 44 px hit area through an `after:` pseudo-element.
 - Rows: in list and table rows, thumbs, checkboxes, meta columns, chips and action groups are vertically centred against the row (`items-center` / `align-middle`); only multi-line text blocks stay top-aligned inside. Dialogs are bounded by the viewport (24 px margin): header and actions stay, `DialogBody` scrolls.
 - Cover formats per category: movies and series 2:3, music and podcasts 1:1, adult 16:9.
-- Focus and hover on covers: lift 3 px, scale 1.03, 2 px Polaris ring; `--dur-2`. Under reduced motion: ring only, no lift or scale.
+- Covers lift 3 px and scale 1.03 on hover and keyboard focus, `--dur-2`; the 2 px Polaris ring marks **keyboard focus only**. Under reduced motion: ring only, no lift or scale.
 - Icons: Lucide, one stroke width. No emoji.
 
 ### Motion (A2)
 
-Motion explains where something came from and where it goes; it never carries information alone and never delays a task.
+Motion explains where something came from and where it goes. Text, form and colour carry the information; motion never carries it alone and never delays a task.
+
+1. **The more frequent an action, the shorter and smaller its motion.**
+2. **A loop means "work is under way right now"**: a spinner, a loading skeleton, the string of beads. It ends with the state and pauses off screen and in a hidden tab; at most one string of beads moves per view. The hero's auto-advance is the one other thing that goes on by itself (A5).
+3. **Nothing shifts unprompted.** Space is reserved, or it opens because the user asked.
+4. **Exits take 0.7× the entrance.** At most one playful element per view.
+5. **Never moves:** tables on sort and filter, charts, counting numbers, anything on scroll, warnings and errors (their colour may change once), anything that merely waits for a person. Private content behaves like everything else.
 
 | Token | Value | Use |
 |---|---|---|
-| `--dur-1` | 120 ms | press, hover tint, chip changes |
-| `--dur-2` | 200 ms | cover lift, focus ring, small reveals |
-| `--dur-3` | 320 ms | preview card, sidebar, popovers, tabs, list insert/remove |
-| `--dur-4` | 480 ms | detail overlay and scene page entrance, page transition |
+| `--dur-1` | 120 ms | press, hover tint, icon swap |
+| `--dur-2` | 200 ms | toggle, tick, image fade, menus, popovers, cover lift, focus ring |
+| `--dur-3` | 320 ms | preview card, sidebar, moving marker (tabs, segments), rows that arrive or leave, disclosure, selection bar, dialog, a state's colour |
+| `--dur-4` | 480 ms | progress and line fill, the tick at "ready", detail overlay and scene page entrance, page transition |
+| `--dur-flow` | 2 400 ms | one round of the flow and pulse in the string of beads |
 | `--dur-ambient` | 1 200 ms | ambient layer cross-fade |
 | `--dur-hero` | 7 s dwell, 600 ms cross-fade | hero auto-advance |
-| `--ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | entrances, reveals |
-| `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | moves, sidebar, cross-fades |
-| `--ease-playful` | `cubic-bezier(0.34, 1.4, 0.64, 1)` | at most one element per view: the detail cover or scene image "settling", a request success tick |
+| `--ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | entrances, reveals; the default |
+| `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | moves, sidebar, cross-fades, progress |
+| `--ease-playful` | `cubic-bezier(0.34, 1.4, 0.64, 1)` | at most one element per view: the detail cover or scene image "settling", a success tick |
 
-- Animate `transform` and `opacity` only (one exception: the preview card's area grows out of the cover through `clip-path`, A3). Text blocks of an entrance stagger 40 ms per block, at most 8. Nothing loops except the hero. Exits are faster than entrances (≈ 0.7×).
-- Page and overlay transitions use the View Transitions API through React Router's `viewTransition` where supported, else a plain fade. No animation library.
-- **Reduced motion** (`prefers-reduced-motion: reduce`): no translate, scale, parallax, auto-advance or cross-fade zoom; cross-fades ≤ 120 ms opacity or none; the preview card appears without growing. CSS through Tailwind `motion-safe:`/`motion-reduce:`, script-driven motion through one `useReducedMotion()` hook.
+- **Only tokens.** The defaults of Tailwind (`transition-*`) and tw-animate-css (`animate-in`, `animate-out`) are bound to them, so a class without a duration is on a token too. No literal durations or curves in components.
+- **`transform` and `opacity` only.** Exceptions: colours; the preview card's area, which grows out of the cover through `clip-path` (A3); and the height of a place the user opens or closes (a disclosure, a selection bar), never of anything that changes by itself. Text blocks of an entrance stagger 40 ms per block, at most 8.
+- **Press feedback:** a pressed button gives way at once (scale 0.97, `--dur-1`), and a control changes its own state in place: the switch's thumb slides, the checkbox's tick appears with `--dur-2`.
+- **Overlays open and close with motion.** Menus and popovers grow from their trigger, not from their own centre; dialogs fade and scale slightly; all of them leave the same way in 0.7× the time. The bell swings once when something new arrives.
+- Page and overlay transitions use the View Transitions API through React Router's `viewTransition` where supported, else a plain fade. No animation library: CSS and small hooks.
+- **Reduced motion** (`prefers-reduced-motion: reduce`): everything stays usable without moves, scaling, parallax, auto-advance or loops; cross-fades ≤ 120 ms opacity or none; the preview card appears without growing, progress and lines jump to their value, a wait is told by its icon and text. CSS through Tailwind `motion-safe:`/`motion-reduce:`, script-driven motion through one `useReducedMotion()` hook.
 
 ## Patterns
 
@@ -143,6 +153,26 @@ Covers keep their category formats. These shapes never take a category color.
 
 - `/requests` is grouped by phase (On its way · Waiting for approval · Ready to watch · Closed, the last collapsed) with jump links and counts on top; a journey bar while on its way, else the state chip with a sentence in member words; actions always in one fixed right column; rows are of equal rank, so no gold ("Open in" is neutral there). Filters: type and "Show hidden" only.
 - Uniform rows: one 48 × 72 px thumb slot in every row and section (music 48 × 48 centred in it), the state always as chip over one detail line (the journey bar on its way), the actions in one fixed column in the same quiet style with icon and label, and Hide as an icon button with tooltip in a rightmost slot reserved in every row. "Following" uses the same grid.
+
+### String of beads (a request's journey)
+
+`StatusJourney` shows the way of a request as one unbroken 2 px line through all its dots: top to bottom in the detail view's request card, left to right in the popover of a status chip and in admin panels. The line runs from the centre of each dot to the centre of the next, however tall a label gets.
+
+| State | Line ahead of the live dot | Motion |
+|---|---|---|
+| Waiting for approval, approved, on the wishlist | pale | none |
+| Searching, arriving | pale | pulse on the dot |
+| Downloading | filled to the real percentage, which the text says too; without one pale | pulse, a bead flowing in the filled part; without a percentage the pulse alone |
+| Importing | full, `info` | pulse, bead |
+| Ready | `ok` throughout | the tick settles once |
+| Warning, failed | `warn` or `bad` dot, pale ahead | the colour changes once |
+
+- Behind the live dot the line is `ok`; ahead it is a paler solid line (about 3:1 on every night surface, never dashed) and its dots are hollow.
+- **Never an invented percentage.** The figures arrive every 15 s or so; the fill glides to them (`--dur-4`).
+- Flow and pulse (`--dur-flow`) run as long as the work does, and stop when nobody is looking for the title any more.
+- **One string moves per view:** the open popover, else the detail card, and in it the first unit that downloads or imports, else the first that is searched for or arriving. List rows stay still.
+- A change of state is shown only while it happens on screen, never replayed on opening.
+- Reduced motion: the same line and fill, no transition, no loop.
 
 ### Wizard
 

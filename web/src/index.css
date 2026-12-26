@@ -92,6 +92,8 @@
     --dur-ambient: 1200ms;
     --dur-hero: 7s;
     --dur-hero-fade: 600ms;
+    /* One round of a loop that says "work is under way" (string of beads). */
+    --dur-flow: 2400ms;
   }
 
   /* The root keeps the browser's font size (16 px by default), so the rem type tokens land on
@@ -386,6 +388,237 @@
     .scene-side {
       animation: detail-rise var(--dur-4) var(--ease-out) 80ms both;
     }
+  }
+}
+
+/* The string of beads (design README, "String of beads"): a request's journey as one unbroken
+   line. Each step's line runs from the centre of its dot to the centre of the next, placed
+   against the `<li>` with its padding, so it always arrives, however tall a label is. The
+   markup says how far it is filled (`--fill`, 0-1) and what loops (`data-work`). */
+@layer components {
+  .beads {
+    /* Ahead: about 3:1 on every night surface. */
+    --beads-ahead: color-mix(in oklab, var(--color-text-3) 72%, transparent);
+    isolation: isolate;
+  }
+  .beads > li {
+    --bead: var(--color-ok);
+    position: relative;
+  }
+  .beads > li[data-status='current'] {
+    --bead: var(--color-info);
+  }
+  .beads > li[data-status='warning'] {
+    --bead: var(--color-warn);
+  }
+  .beads > li[data-status='failed'] {
+    --bead: var(--color-bad);
+  }
+  .beads > li[data-status='ended'] {
+    --bead: var(--color-text-3);
+  }
+
+  .beads-rail {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+  }
+  .beads[data-layout='column'] .beads-rail {
+    height: 1lh;
+  }
+
+  /* 6 px wide for the bead; the line in its middle is 2 px. */
+  .beads-line {
+    position: absolute;
+    overflow: hidden;
+  }
+  .beads-line::before,
+  .beads-fill {
+    content: '';
+    position: absolute;
+  }
+  .beads-line::before {
+    background-color: var(--beads-ahead);
+  }
+  .beads-fill {
+    background-color: var(--bead);
+  }
+  .beads[data-layout='row'] {
+    .beads-line {
+      top: 4px;
+      left: 50%;
+      width: 100%;
+      height: 6px;
+    }
+    .beads-line::before,
+    .beads-fill {
+      inset: 2px 0;
+    }
+    .beads-fill {
+      transform: scaleX(var(--fill));
+      transform-origin: left;
+    }
+  }
+  .beads[data-layout='column'] {
+    .beads-line {
+      top: 0.5lh;
+      bottom: -0.5lh;
+      left: 4px;
+      width: 6px;
+    }
+    .beads-line::before,
+    .beads-fill {
+      inset: 0 2px;
+    }
+    .beads-fill {
+      transform: scaleY(var(--fill));
+      transform-origin: top;
+    }
+  }
+
+  /* Dots are opaque, so the line never shows through a hollow one. */
+  .beads-dot {
+    --beads-hole: var(--beads-ground, var(--color-night-0));
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--bead);
+    border-radius: 50%;
+    background-color: var(--bead);
+    transform: scale(0.72);
+  }
+  li[data-status='upcoming'] .beads-dot {
+    border-color: color-mix(in oklab, var(--color-text-3) 72%, var(--beads-hole));
+    background-color: var(--beads-hole);
+  }
+  li:is([data-status='current'], [data-status='warning']) .beads-dot {
+    background-color: color-mix(in oklab, var(--bead) 35%, var(--beads-hole));
+    transform: none;
+  }
+  li[data-status='failed'] .beads-dot,
+  li[data-status='done'] .beads-dot:has(svg) {
+    transform: none;
+  }
+  .beads-dot svg {
+    width: 9px;
+    height: 9px;
+    color: var(--color-night-0);
+    stroke-width: 4;
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  li[data-status='done'] .beads-dot svg {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* The pulse around the live dot and the bead in the filled part; both unseen at rest. */
+  .beads-dot::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border: 2px solid var(--bead);
+    border-radius: 50%;
+    opacity: 0;
+  }
+  .beads-flow {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+  .beads-flow::before {
+    content: '';
+    position: absolute;
+    border-radius: 2px;
+    background-color: color-mix(in oklab, var(--color-info) 45%, white);
+  }
+  .beads[data-layout='row'] .beads-flow::before {
+    top: 1px;
+    left: -14px;
+    width: 14px;
+    height: 4px;
+  }
+  .beads[data-layout='column'] .beads-flow::before {
+    top: -11px;
+    left: 1px;
+    width: 4px;
+    height: 11px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* Transitions only run when a state changes in view, never on opening. */
+    .beads-fill {
+      transition:
+        transform var(--dur-4) var(--ease-in-out),
+        background-color var(--dur-3) var(--ease-out);
+    }
+    .beads-dot {
+      transition:
+        transform var(--dur-3) var(--ease-out),
+        background-color var(--dur-3) var(--ease-out),
+        border-color var(--dur-3) var(--ease-out);
+    }
+    li[data-status='done'] .beads-dot svg {
+      transition:
+        transform var(--dur-4) var(--ease-playful),
+        opacity var(--dur-1) var(--ease-out);
+    }
+    /* Something is wrong: the dot changes colour, the line does not run back. */
+    li:is([data-status='warning'], [data-status='failed']) .beads-fill {
+      transition: none;
+    }
+    li[data-work] .beads-dot::after {
+      animation: beads-pulse var(--dur-flow) var(--ease-out) infinite;
+    }
+    li[data-work='flow'] .beads-flow {
+      animation: beads-flow-x var(--dur-flow) var(--ease-in-out) infinite;
+    }
+    .beads[data-layout='column'] li[data-work='flow'] .beads-flow {
+      animation-name: beads-flow-y;
+    }
+    .beads[data-paused] .beads-flow,
+    .beads[data-paused] .beads-dot::after {
+      animation-play-state: paused;
+    }
+  }
+}
+
+@keyframes beads-pulse {
+  from {
+    opacity: 0.75;
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+
+/* The bead travels to the end of the filled part, never beyond it. */
+@keyframes beads-flow-x {
+  18%,
+  82% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--fill) * 100%));
+  }
+}
+
+@keyframes beads-flow-y {
+  18%,
+  82% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--fill) * 100%));
   }
 }
 
