@@ -261,6 +261,39 @@ describe('sidebar', () => {
   })
 })
 
+describe('the wishlist in the admin navigation', () => {
+  const attention = (wishlist: boolean) => ({
+    total: 0,
+    wishlist,
+    sections: { decide: 0, fix: 0, paused: 0, setup: 0 },
+    items: [],
+  })
+  const requests = async () => {
+    const [nav] = await screen.findAllByRole('navigation', { name: 'Administration' })
+    return within(within(nav as HTMLElement).getByRole('group', { name: 'Requests' }))
+  }
+
+  it('stands beside Downloads while music uses it', async () => {
+    serve(ADMIN, { '/api/v1/admin/attention': attention(true) })
+    renderWithProviders(<AppShell variant="admin" />, { path: '/admin/inbox' })
+    const group = await requests()
+    const link = await group.findByRole('link', { name: 'Wishlist' })
+    expect(link.getAttribute('href')).toBe('/admin/wishlist')
+    expect(group.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      '/admin/requests',
+      '/admin/downloads',
+      '/admin/wishlist',
+    ])
+  })
+
+  it('is nowhere without it', async () => {
+    serve(ADMIN, { '/api/v1/admin/attention': attention(false) })
+    renderWithProviders(<AppShell variant="admin" />, { path: '/admin/inbox' })
+    await requests()
+    expect(screen.queryByRole('link', { name: 'Wishlist' })).toBeNull()
+  })
+})
+
 describe('mobile tab bar', () => {
   it('has Discover, Search, Requests, Profile, and Private only while unlocked', async () => {
     for (const me of [LOCKED_MEMBER, UNLOCKED_MEMBER]) {

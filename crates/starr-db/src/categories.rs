@@ -5,7 +5,7 @@
 use chrono::{DateTime, Utc};
 use starr_core::adapters::Capability;
 use starr_core::catalog::Relevance;
-use starr_core::categories::{RoleKind, SourceSettings, has_request_flow};
+use starr_core::categories::{RoleKind, SourceSettings, WISHLIST, has_request_flow};
 use starr_core::libraries::ConsumeSettings;
 use starr_core::members::Category;
 
@@ -350,7 +350,8 @@ impl Database {
     /// The category's source with complete settings, as a new acquisition
     /// takes them along; `None` while the category has no request flow
     /// (adult until phase 4), no source, quality profile or root folder
-    /// (music: also no metadata profile). Every "requestable" answer and
+    /// (music: also no metadata profile). The wishlist needs none of them.
+    /// Every "requestable" answer and
     /// every acquisition goes through here.
     pub async fn source_target(&self, category: Category) -> Result<Option<SourceTarget>, DbError> {
         if !has_request_flow(category) {
@@ -359,6 +360,21 @@ impl Database {
         let Some(role) = self.category_source(category).await? else {
             return Ok(None);
         };
+        // Nothing to set on the wishlist; the columns want a value.
+        // Without a music server nothing would ever arrive.
+        if role.adapter_type == WISHLIST {
+            if !self.watched(category).await? {
+                return Ok(None);
+            }
+            return Ok(Some(SourceTarget {
+                category,
+                service_instance_id: role.service_instance_id,
+                quality_profile_id: 0,
+                root_folder_path: crate::wishlist::NO_FOLDER.to_owned(),
+                minimum_availability: None,
+                metadata_profile_id: None,
+            }));
+        }
         let settings = role.source_settings()?;
         // Audiobookshelf: no quality profile; the library and folder stand
         // in for the root folder an acquisition records, so it keeps
@@ -499,6 +515,7 @@ impl Database {
         .await
         .map_err(role_conflict)?;
         restore_source_settings(&mut tx, id.0, new.category, new.service_instance_id).await?;
+        crate::wishlist::drop_unused(&mut tx).await?;
         tx.commit().await?;
         self.clear_unlisted_source_settings(new.service_instance_id, now)
             .await?;
@@ -509,7 +526,9 @@ impl Database {
 
     /// Remove a role. If it was the default catalog, the oldest remaining
     /// catalog of the category takes over; a source's settings are kept
-    /// for its instance. Returns the removed role.
+    /// for its instance. Refused for the last music server while the
+    /// wishlist is the source of music ([`DbError::WishlistNeedsServer`]).
+    /// Returns the removed role.
     pub async fn remove_role(&self, id: i64) -> Result<Option<ServiceRole>, DbError> {
         let Some(role) = self.get_role(id).await? else {
             return Ok(None);
@@ -517,6 +536,9 @@ impl Database {
         let mut tx = self.begin_write().await?;
         if role.kind == RoleKind::Source {
             keep_source_settings(&mut tx, role.category).await?;
+        }
+        if role.kind == RoleKind::Consume && role.category == Category::Music {
+            crate::wishlist::keep_last_music_server(&mut tx, role.service_instance_id).await?;
         }
         let priority = music_priority(&mut tx).await?;
         let deleted = sqlx::query("DELETE FROM service_role WHERE id = ?")
@@ -526,6 +548,7 @@ impl Database {
             .rows_affected();
         promote_oldest_catalog(&mut tx, role.category).await?;
         hand_on_music_priority(&mut tx, priority, Utc::now()).await?;
+        crate::wishlist::drop_unused(&mut tx).await?;
         tx.commit().await?;
         Ok((deleted == 1).then_some(role))
     }
@@ -687,7 +710,7 @@ impl Database {
 
 /// Keep the settings of `category`'s source for its instance before the
 /// role goes; a source without settings keeps nothing.
-async fn keep_source_settings(
+pub(crate) async fn keep_source_settings(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     category: Category,
 ) -> Result<(), DbError> {

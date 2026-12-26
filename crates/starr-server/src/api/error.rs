@@ -139,6 +139,9 @@ impl From<DbError> for ApiError {
             DbError::RoleTaken => Self::Conflict("categories.role_taken"),
             DbError::SourceTaken => Self::Conflict("categories.source_taken"),
             DbError::LibraryTaken => Self::Validation("categories.library_overlap"),
+            DbError::WishlistNeedsServer => {
+                Self::Conflict("categories.wishlist_needs_music_server")
+            }
             DbError::ServiceMissing => Self::NotFound("services.not_found"),
             other => {
                 tracing::error!(error = %other, "database error");

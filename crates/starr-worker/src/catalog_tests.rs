@@ -44,7 +44,7 @@ fn seal(key: &CredentialKey, value: &str) -> StoredCredential {
 }
 
 /// Sealed with the web key, as catalog tokens are now.
-fn seal_catalog(access: &CatalogAccess, value: &str) -> StoredCredential {
+pub(crate) fn seal_catalog(access: &CatalogAccess, value: &str) -> StoredCredential {
     let (recipient, ciphertext) = access
         .sealer()
         .seal(&SecretString::from(value.to_owned()))
@@ -63,7 +63,7 @@ fn single_process_jobs() -> SystemJobs {
         .with_catalog(Arc::new(CatalogAccess::new(CatalogTokenKey::generate())))
 }
 
-async fn insert(
+pub(crate) async fn insert(
     db: &Database,
     adapter_type: &str,
     url: &str,

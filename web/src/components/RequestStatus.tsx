@@ -66,6 +66,7 @@ export function RequestStateChip({
 export function AcquisitionStateChip({
   state,
   held = false,
+  wishlist = false,
   stage,
   source,
   arrivingIn,
@@ -73,6 +74,8 @@ export function AcquisitionStateChip({
 }: {
   state: AcquisitionState
   held?: boolean
+  /** It stands on the wishlist: nothing searches for it. */
+  wishlist?: boolean
   stage?: DownloadStage | null
   source?: string | null
   arrivingIn?: string | null
@@ -80,7 +83,7 @@ export function AcquisitionStateChip({
 }) {
   const view =
     (held ? null : unitsState(units, { admin: true })) ??
-    acquisitionState(state, { held, stage, source, arrivingIn })
+    acquisitionState(state, { held, wishlist, stage, source, arrivingIn })
   return <StateChip state={view} />
 }
 

@@ -165,12 +165,34 @@ describe('cards', () => {
   })
 })
 
+describe('an album on the wishlist', () => {
+  const listed = journey(
+    [
+      { step: 'requested' },
+      { step: 'approved' },
+      { step: 'listed', status: 'current' },
+      { step: 'ready', status: 'upcoming' },
+    ],
+    { wishlist: true },
+  )
+
+  it('is on the list for members and admins, not searched for', () => {
+    for (const admin of [false, true]) {
+      expect(stateLabel(journeyState(listed, { admin })!)).toBe('On the list')
+    }
+    expect(unitsState([{ journey: listed, album: 'a' }])).toEqual({ key: 'onList' })
+  })
+})
+
 describe('request and acquisition states map onto the same table', () => {
   it('requests', () => {
     expect(stateLabel(requestState('pending_approval'))).toBe('Waiting for approval')
     expect(stateLabel(requestState('rejected'))).toBe('Declined')
     expect(stateLabel(requestState('cancelled'))).toBe('Withdrawn')
     expect(stateLabel(requestState('submitted'))).toBe('Searching')
+    expect(stateLabel(requestState('submitted', null, null, { wishlist: true }))).toBe(
+      'On the list',
+    )
     expect(stateLabel(requestState('in_progress', 'importing'))).toBe('Importing')
     expect(stateLabel(requestState('in_progress', 'arriving', 'Plex'))).toBe('Arriving in Plex')
     expect(STATES[requestState('rejected').key].tone).toBe('bad')
@@ -181,6 +203,11 @@ describe('request and acquisition states map onto the same table', () => {
       'Held – Sonarr paused',
     )
     expect(stateLabel(acquisitionState('submitted'))).toBe('Searching')
+    // On the wishlist nothing is searched for, before and after the job ran.
+    for (const state of ['pending', 'submitted'] as const) {
+      expect(stateLabel(acquisitionState(state, { wishlist: true }))).toBe('On the list')
+    }
+    expect(stateLabel(acquisitionState('failed', { wishlist: true }))).toBe('Failed')
     expect(stateLabel(acquisitionState('cancelled'))).toBe('Withdrawn')
     // Not sent to the source yet: admins see it waiting, not "Approved".
     expect(stateLabel(acquisitionState('pending'))).toBe('Queued')

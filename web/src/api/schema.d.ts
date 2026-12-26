@@ -53,7 +53,8 @@ export interface paths {
     }
     /**
      * Every acquisition with its state and, when failed, the source's
-     *     reason. Newest first.
+     *     reason. Newest first. Albums on the wishlist are no downloads: see
+     *     `/api/v1/admin/wishlist`.
      */
     get: operations['list_acquisitions']
     put?: never
@@ -443,6 +444,28 @@ export interface paths {
     }
     /** One request with its owner, items and history. */
     get: operations['get_request']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/wishlist': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The albums members wait for that the music server does not have (all
+     *     of) yet, those waiting longest first. Empty while music has another
+     *     source, except for albums that were on the list before: they stay until
+     *     they arrive or are withdrawn.
+     */
+    get: operations['list_wishlist']
     put?: never
     post?: never
     delete?: never
@@ -1197,6 +1220,31 @@ export interface paths {
      *     availability, validated against the lists last read from the source.
      */
     put: operations['set_source_settings']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/categories/{category}/source/wishlist': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Choose the wishlist as the source of music: approved albums stand on a
+     *     list until the music server has them, and Starr searches for and
+     *     downloads nothing. It needs a music server, has no settings and is no
+     *     service of its own. A source before it keeps its settings, and its open
+     *     requests finish there; the first attempt then answers 409 with the
+     *     `effects` and changes nothing: send it again with `confirm=true`. Back
+     *     to a service goes with `PUT /api/v1/categories/{category}/source`.
+     */
+    put: operations['choose_wishlist']
     post?: never
     delete?: never
     options?: never
@@ -3820,6 +3868,11 @@ export interface components {
        *     `document.title` and the admin bell. Neutral private rows count.
        */
       total: number
+      /**
+       * @description There is a wishlist to show: it is the source of music, or albums
+       *     still wait on it after a switch. Nothing that needs an admin either.
+       */
+      wishlist: boolean
     }
     /** @description An admin account as admins see it. */
     AdminDto: {
@@ -4297,7 +4350,8 @@ export interface components {
       /**
        * @description The category has requests and a source with a quality profile and a
        *     root folder (music: and a metadata profile and a `MusicBrainz`
-       *     service): what a request needs. Until then requests are refused
+       *     service; or the wishlist, which needs a music server instead): what
+       *     a request needs. Until then requests are refused
        *     with `requests.category_not_ready`.
        */
       requestsReady: boolean
@@ -5168,6 +5222,12 @@ export interface components {
       /** @description Admins only: the source instance's name. */
       source?: string | null
       steps: components['schemas']['JourneyStepDto'][]
+      /**
+       * @description The album goes by the wishlist: it is never searched for or
+       *     downloaded, it stands on a list until the media server has it.
+       *     Absent otherwise.
+       */
+      wishlist?: boolean
     }
     /**
      * @description A sentence shown with a step.
@@ -5231,6 +5291,7 @@ export interface components {
       | 'importing'
       | 'getting_it'
       | 'arriving'
+      | 'listed'
       | 'ready'
       | 'cancelled'
       | 'revoked'
@@ -8415,6 +8476,53 @@ export interface components {
       name: string
       region: string
     }
+    /** @description An album on the wishlist. */
+    WishlistAlbum: {
+      artist: string
+      /** @description Reference for `/api/v1/images/caa/{size}/{ref}`. */
+      cover?: string | null
+      /** Format: int64 */
+      id: number
+      /** @description Failed: why it could not be put on the list. */
+      lastError?: string | null
+      /** @description The album at `MusicBrainz`; absent when it is not known there. */
+      musicbrainzUrl?: string | null
+      primaryType?: components['schemas']['ReleaseType'] | null
+      /** Format: date */
+      releaseDate?: string | null
+      releaseDatePrecision?: components['schemas']['DatePrecision'] | null
+      /** @description `false` only when it is known to come out later. */
+      released: boolean
+      /**
+       * @description The open requests for it, oldest first; what `POST
+       *     /api/v1/admin/requests/revoke` takes to withdraw it.
+       */
+      requests: components['schemas']['WishlistRequest'][]
+      secondaryTypes: components['schemas']['SecondaryType'][]
+      /**
+       * Format: date-time
+       * @description When the first request for it was approved.
+       */
+      since: string
+      /**
+       * @description `pending`, `submitted` (on the list), `partially_available` (the
+       *     music server has some of its tracks) or `failed`.
+       */
+      state: components['schemas']['AcquisitionState']
+      title: string
+    }
+    /** @description An open request for an album on the wishlist. */
+    WishlistRequest: {
+      /** Format: int64 */
+      id: number
+      member: components['schemas']['RequestOwner']
+      /**
+       * Format: int32
+       * @description Other albums the request still stands for (waiting, on the list or
+       *     in the library): withdrawing the request ends them too.
+       */
+      otherAlbums: number
+    }
     /**
      * @description What Starr writes to a service.
      * @enum {string}
@@ -9697,6 +9805,51 @@ export interface operations {
       }
       /** @description `requests.not_found` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  list_wishlist: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WishlistAlbum'][]
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
         headers: {
           [name: string]: unknown
         }
@@ -11474,7 +11627,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `categories.confirm_required` (a source whose removal has `effects`; nothing changed) */
+      /** @description `categories.confirm_required` (a source whose removal has `effects`; nothing changed), or without `effects` `categories.wishlist_needs_music_server` (the last music server while music goes by the wishlist) */
       409: {
         headers: {
           [name: string]: unknown
@@ -11976,7 +12129,88 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `validation.quality_profile`, `validation.root_folder`, `validation.metadata_profile` (not in the source's lists; refresh them), `validation.minimum_availability` (movies only), `validation.metadata_profile_not_offered` (a metadata profile for a source without them), `validation.source_library` (not a podcast library in the source's lists), `validation.source_folder` (not a folder of that library; a folder needs a library), `validation.source_library_not_offered` (a library or folder for a source without them) */
+      /** @description `categories.wishlist_without_settings`, `validation.quality_profile`, `validation.root_folder`, `validation.metadata_profile` (not in the source's lists; refresh them), `validation.minimum_availability` (movies only), `validation.metadata_profile_not_offered` (a metadata profile for a source without them), `validation.source_library` (not a podcast library in the source's lists), `validation.source_folder` (not a folder of that library; a folder needs a library), `validation.source_library_not_offered` (a library or folder for a source without them) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  choose_wishlist: {
+    parameters: {
+      query?: {
+        /**
+         * @description The admin agreed to the `effects` a previous attempt answered with
+         *     (409 `categories.confirm_required`).
+         */
+        confirm?: boolean
+      }
+      header?: never
+      path: {
+        /** @description `music` */
+        category: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CategorySettings']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `categories.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `categories.confirm_required` (switching from a source with `effects`; nothing changed), or without `effects` `categories.wishlist_needs_music_server` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConfirmRequired']
+        }
+      }
+      /** @description `categories.adapter_unsuited` (not music) */
       422: {
         headers: {
           [name: string]: unknown
@@ -17806,6 +18040,15 @@ export interface operations {
       }
       /** @description `services.not_found` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `categories.wishlist_needs_music_server` (the last music server while music goes by the wishlist) */
+      409: {
         headers: {
           [name: string]: unknown
         }

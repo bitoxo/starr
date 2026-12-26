@@ -243,7 +243,7 @@ pub enum DatePrecisionDto {
 
 impl DatePrecisionDto {
     /// `None` for a full date.
-    fn of(precision: starr_core::catalog::DatePrecision) -> Option<Self> {
+    pub(crate) fn of(precision: starr_core::catalog::DatePrecision) -> Option<Self> {
         match precision {
             starr_core::catalog::DatePrecision::Day => None,
             starr_core::catalog::DatePrecision::Month => Some(Self::Month),

@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
+use starr_core::categories::WISHLIST;
 use starr_core::journey::{
     self as rule, AcquisitionFacts, Audience, Journey, JourneyFacts, JourneyStep, Note,
     RequestFacts, Step, StepStatus,
@@ -49,7 +50,7 @@ from_core!(
     /// downloading and importing while none of them is current.
     JourneyStepKind from Step {
         Requested, AwaitingApproval, ApprovedAutomatically, Approved, Declined, Withdrawn,
-        Held, Searching, Downloading, Importing, GettingIt, Arriving, Ready, Cancelled,
+        Held, Searching, Downloading, Importing, GettingIt, Arriving, Listed, Ready, Cancelled,
         Revoked, Removed,
     }
 );
@@ -141,6 +142,12 @@ pub struct JourneyDto {
     source: Option<String>,
     /// The media server(s) the title shows up in.
     library: Option<String>,
+    /// The album goes by the wishlist: it is never searched for or
+    /// downloaded, it stands on a list until the media server has it.
+    /// Absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    wishlist: bool,
 }
 
 /// The journey of one unit of a title: the movie, a season or an album.
@@ -178,6 +185,7 @@ impl From<Journey> for JourneyDto {
             steps: j.steps.into_iter().map(Into::into).collect(),
             source: j.source,
             library: j.library,
+            wishlist: j.wishlist,
         }
     }
 }
@@ -273,6 +281,8 @@ pub(crate) fn item_journey(
         source: acquisition.and_then(|a| a.service_name.as_deref()),
         library: acquisition.and_then(|a| a.library_name.as_deref()),
         direct: request.category == Category::Podcasts,
+        // Not approved yet: where it would go now.
+        wishlist: acquisition.map_or(request.wishlist, |a| a.wishlist),
     })
     .into()
 }
@@ -299,6 +309,7 @@ pub(crate) fn acquisition_journey(a: &AcquisitionRecord) -> JourneyDto {
         source: a.service_name.as_deref(),
         library: a.library_name.as_deref(),
         direct: a.category == Category::Podcasts,
+        wishlist: a.adapter_type.as_deref() == Some(WISHLIST),
     })
     .into()
 }

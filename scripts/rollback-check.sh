@@ -10,7 +10,9 @@
 #    MusicBrainz and Deezer (unreachable) as music catalogs with two Deezer
 #    mappings (written into the database, see below),
 #    and a Lidarr (unreachable, nothing is contacted) as the music source, a
-#    Navidrome (unreachable, a login credential) as its consume service, a
+#    Navidrome (unreachable, a login credential) as its consume service, then
+#    the wishlist (a source type releases before 0.17.0 do not know) as the
+#    music source instead, with an album on it, a
 #    Whisparr (unreachable) as the adult source, the podcast directory
 #    (unreachable) as the podcasts catalog with a country, an Audiobookshelf
 #    (unreachable) as the podcasts source and, written straight into the
@@ -264,6 +266,13 @@ status=$(req POST /categories/music/roles "$admin_jar" \
 expect 201 "$status" "set Navidrome as music consume service"
 echo "Navidrome set as the music consume service"
 
+# The wishlist instead of the Lidarr (which stays a service): a built-in
+# source type older releases do not know, stored like a service.
+status=$(req PUT "/categories/music/source/wishlist?confirm=true" "$admin_jar" '{}')
+expect 200 "$status" "choose the wishlist for music"
+wishlist_id=$(jq -r '.source.serviceId' "$work/body")
+echo "wishlist chosen as the music source"
+
 # Whisparr as the adult source: a source role in a category older releases
 # have no source for. Points nowhere as well; the category stays off.
 status=$(req POST /services "$admin_jar" \
@@ -318,10 +327,11 @@ ls "$data"
 # approved one with its acquisition at the Whisparr above. Written directly:
 # requesting through the API would need a StashDB, and nothing is contacted.
 log "adding adult scene requests, a podcast with its request and the podcast source's library"
-python3 - "$data/starr.db" "$member_user" "$whisparr_id" "$abs_id" <<'PY'
+python3 - "$data/starr.db" "$member_user" "$whisparr_id" "$abs_id" "$wishlist_id" <<'PY'
 import sqlite3, sys
 
-db, member, whisparr, abs_id = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+db, member = sys.argv[1], sys.argv[2]
+whisparr, abs_id, wishlist = (int(arg) for arg in sys.argv[3:6])
 at = "2026-11-01T11:00:00.000Z"
 con = sqlite3.connect(db)
 cur = con.cursor()
@@ -365,6 +375,44 @@ for n, (title, state) in enumerate([("Scene A", "pending_approval"), ("Scene B",
         " VALUES (?, ?, ?, 'member', ?)",
         (request, at, state, member),
     )
+# An album on the wishlist: approved, waiting for the music server.
+cur.execute(
+    "INSERT INTO catalog_item (kind, title, created_at, updated_at)"
+    " VALUES ('artist', 'Artist W', ?, ?)",
+    (at, at),
+)
+artist = cur.lastrowid
+cur.execute(
+    "INSERT INTO catalog_item (kind, parent_id, title, created_at, updated_at)"
+    " VALUES ('album', ?, 'Album W', ?, ?)",
+    (artist, at, at),
+)
+album = cur.lastrowid
+cur.executemany(
+    "INSERT INTO catalog_key (catalog_item_id, scheme, value) VALUES (?, ?, ?)",
+    [
+        (artist, "mb_artist", "a27e0000-0000-4000-8000-000000000001"),
+        (album, "mb_release_group", "a1b00000-0000-4000-8000-000000000001"),
+    ],
+)
+cur.execute(
+    "INSERT INTO request (member_id, catalog_item_id, category, state, created_at, updated_at)"
+    " VALUES (?, ?, 'music', 'submitted', ?, ?)",
+    (member_id, artist, at, at),
+)
+request = cur.lastrowid
+cur.execute(
+    "INSERT INTO acquisition (catalog_item_id, service_instance_id, category, state,"
+    " quality_profile_id, root_folder_path, submitted_at, starr_added, starr_monitored,"
+    " created_at, updated_at)"
+    " VALUES (?, ?, 'music', 'submitted', 0, 'wishlist', ?, 0, 0, ?, ?)",
+    (album, wishlist, at, at, at),
+)
+cur.execute(
+    "INSERT INTO request_item (request_id, member_id, catalog_item_id, decision,"
+    " acquisition_id, decided_at) VALUES (?, ?, ?, 'approved', ?, ?)",
+    (request, member_id, album, cur.lastrowid, at),
+)
 # A podcast as the current build records it from the directory: kind
 # `podcast`, keyed by its iTunes id and its feed hash (placeholders).
 cur.execute(
@@ -601,7 +649,7 @@ cur.execute(
 cur.execute("UPDATE service_instance SET outage_notice = 'sent' WHERE id = ?", (navidrome,))
 con.commit()
 con.close()
-print("two adult scene requests, a podcast with its request, the podcast source's library, two Deezer mappings, a waiting import of past plays, a reminder about Spotify and an outage added")
+print("two adult scene requests, an album on the wishlist, a podcast with its request, the podcast source's library, two Deezer mappings, a waiting import of past plays, a reminder about Spotify and an outage added")
 PY
 
 # --- 2. previous release on the migrated database --------------------------
@@ -653,11 +701,23 @@ done
 status=$(req GET /categories "$work/admin-old.jar")
 expect 200 "$status" "admin GET /categories"
 music_source=$(jq -r '.[] | select(.category == "music") | .source.adapterType' "$work/body")
-[ "$music_source" = lidarr ] || fail "GET /categories: music source missing: $(head -c 500 "$work/body")"
-echo "ok   GET /categories (music source lidarr)"
+[ "$music_source" = wishlist ] || fail "GET /categories: music source missing: $(head -c 500 "$work/body")"
+echo "ok   GET /categories (music source wishlist)"
+music_catalogs=$(jq -r '.[] | select(.category == "music") | .catalogs | length' "$work/body")
+[ "$music_catalogs" = 2 ] || fail "GET /categories: music catalogs missing: $(head -c 500 "$work/body")"
 adult_source=$(jq -r '.[] | select(.category == "adult") | .source.adapterType' "$work/body")
 [ "$adult_source" = whisparr ] || fail "GET /categories: adult source missing: $(head -c 500 "$work/body")"
 echo "ok   GET /categories (adult source whisparr)"
+
+# The wishlist is a service row of a type the older release does not know:
+# the list keeps it and every service beside it.
+status=$(req GET /services "$work/admin-old.jar")
+expect 200 "$status" "admin GET /services with a wishlist"
+for type in lidarr navidrome wishlist; do
+  jq -e --arg t "$type" 'any(.[]; .adapterType == $t)' "$work/body" >/dev/null 2>&1 ||
+    fail "GET /services: $type missing: $(head -c 500 "$work/body")"
+done
+echo "ok   GET /services (lidarr, navidrome and the wishlist)"
 
 # Lists with categories an older release may not know (podcasts on and
 # granted to the member, audiobooks preset in the invitation): the previous
@@ -689,6 +749,11 @@ for who_path in admin:/admin/requests admin:/admin/approvals admin:/admin/acquis
   status=$(req GET "$path" "$work/$who-old.jar")
   expect 200 "$status" "$who GET $path with adult scene and podcast requests"
   echo "ok   GET $path ($who, adult scene and podcast requests present)"
+  case $path in
+  /admin/requests | /admin/acquisitions | /requests)
+    grep -q 'Album W' "$work/body" || fail "$who GET $path: the album on the wishlist is missing"
+    ;;
+  esac
 done
 
 # Notifications and email choices with a kind beside `request_available`: the

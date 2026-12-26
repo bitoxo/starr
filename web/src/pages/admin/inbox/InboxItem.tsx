@@ -161,6 +161,7 @@ export function ItemBody({ item }: { item: AttentionItem }) {
     case 'stuck': {
       if (!acquisition) return null
       const source = acquisition.serviceName ?? t('acquisitions.sourceRemoved')
+      const context = acquisition.journey.wishlist ? 'wishlist' : undefined
       const failed = item.kind === 'failed'
       const detail = failed
         ? [acquisition.lastError, acquisition.errorCode].filter(Boolean).join('\n')
@@ -170,10 +171,12 @@ export function ItemBody({ item }: { item: AttentionItem }) {
           <p>
             {failed
               ? acquisition.serviceName
-                ? t('inbox.failed.sentence', { source })
+                ? t('inbox.failed.sentence', { source, context })
                 : t('inbox.failed.sentenceRemoved')
               : t('inbox.stuck.sentence', { source })}{' '}
-            {failed ? t('inbox.failed.next', { source }) : t('inbox.stuck.next', { source })}
+            {failed
+              ? t('inbox.failed.next', { source, context })
+              : t('inbox.stuck.next', { source })}
           </p>
           {detail && !acquisition.redacted && <Technical>{detail}</Technical>}
         </div>
@@ -911,9 +914,13 @@ function RetryAction({
           {t('inbox.failed.submit')}
         </Button>
         <Button asChild size="sm" variant="ghost">
-          <Link to={`/admin/downloads?open=${acquisition.id}`}>
-            {t('inbox.failed.openDownload')}
-          </Link>
+          {acquisition.journey.wishlist ? (
+            <Link to="/admin/wishlist">{t('inbox.failed.openWishlist')}</Link>
+          ) : (
+            <Link to={`/admin/downloads?open=${acquisition.id}`}>
+              {t('inbox.failed.openDownload')}
+            </Link>
+          )}
         </Button>
         {openLink}
       </Actions>

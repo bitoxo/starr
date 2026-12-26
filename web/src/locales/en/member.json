@@ -66,7 +66,7 @@
       "request": "Request",
       "chooseSeasons": "Choose seasons",
       "requestedPending": "Requested “{{title}}”. It waits for your admin's approval.",
-      "requestedApproved": "Requested “{{title}}”. Approved: it's on its way.",
+      "requestedApproved": "Requested “{{title}}”. Approved: Starr tells you when it's there.",
       "seasons_one": "{{count}} season",
       "seasons_other": "{{count}} seasons",
       "rating": "Rating",
@@ -436,7 +436,7 @@
     "artistNotInMusicBrainz": "Nothing by this artist can be requested yet. Check back later.",
     "musicBrainzUnknown": "Whether this can be requested can't be checked right now. Try again in a moment.",
     "adminHelp": {
-      "explain": "Only admins see this: Lidarr can only fetch what MusicBrainz lists, so members can't request this yet. Add it there; Starr checks again later.",
+      "explain": "Only admins see this: requests go by MusicBrainz, so members can't request what it doesn't list. Add it there; Starr checks again later.",
       "addRelease": "Add it to MusicBrainz",
       "importWithHarmony": "Import it from Deezer with Harmony",
       "addArtist": "Add the artist to MusicBrainz"
@@ -469,7 +469,7 @@
     "chooseSeasons": "Choose a season to request",
     "requestedTitle": "Requested",
     "requestedPending": "Your request waits for your admin's approval.",
-    "requestedApproved": "Approved: it's on its way.",
+    "requestedApproved": "Approved: Starr tells you when it's there.",
     "skipped": "Left out:",
     "skipReason": {
       "available": "{{unit}} is available already",
@@ -498,6 +498,7 @@
     "cancelLabel": "Cancel the request for {{title}}",
     "cancelTitle": "Cancel {{title}}?",
     "cancelDescription": "Starr stops asking for it. Nothing is deleted, and seasons already downloading stay. You can request it again later.",
+    "cancelDescription_wishlist": "Your request comes off the list. Nothing is deleted. You can request it again later.",
     "cancelKeep": "Keep it",
     "cancelConfirm": "Cancel request",
     "cancelled": "Request cancelled.",
@@ -544,8 +545,10 @@
     "notes": {
       "canWithdraw": "You can withdraw it until an admin approves it.",
       "canCancel": "You can cancel what isn't downloading yet.",
+      "canCancel_wishlist": "You can cancel what isn't there yet.",
       "stuck": "Taking longer than usual. Your admin has been told – nothing to do for you.",
       "failed": "Starr couldn’t get it this time. Your admin has been told and will look into it.",
+      "failed_wishlist": "This didn't work out. Your admin has been told and will look into it.",
       "readySince": "Ready since {{date}}",
       "withdrawnOn": "You withdrew it on {{date}}.",
       "withdrawn": "You withdrew it.",
@@ -595,12 +598,12 @@
       "follow_capped": "A followed performer or studio has more new scenes this week than Starr asks for on its own.",
       "follow_capped_music": "A followed label has more new releases this week than Starr asks for on its own.",
       "follow_capped_both": "A followed label, performer or studio has more new releases or scenes this week than Starr asks for on its own.",
-      "request_approved": "An admin said yes; Starr is fetching it.",
+      "request_approved": "An admin said yes.",
       "request_rejected": "An admin said no, with the reason.",
       "request_revoked": "An admin took back a request, with the reason.",
       "request_partially_available": "The first episodes or seasons are there.",
       "request_available": "Everything you asked for is there.",
-      "request_failed": "Fetching ran into trouble; an admin looks into it.",
+      "request_failed": "Something went wrong; an admin looks into it.",
       "spotify_reminder": "A week after you asked Spotify for your history, once per request."
     },
     "followRequested": {

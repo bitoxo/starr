@@ -1,0 +1,387 @@
+//! The wishlist: the built-in source of music that talks to nothing.
+//! Approved albums stand on it until the music server has them.
+//!
+//! It is one `service_instance` row, so roles, acquisitions and older
+//! releases need no exception, but it is a choice and no service: Starr
+//! creates the row when an admin chooses it, removes it with the choice
+//! once nothing refers to it, and every list of services leaves it out.
+
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, NaiveDate, Utc};
+use sqlx::SqliteConnection;
+use starr_core::adapters::SecretClass;
+use starr_core::catalog::{DatePrecision, ReleaseType, SecondaryType};
+use starr_core::categories::WISHLIST;
+use starr_core::members::Category;
+use starr_core::requests::AcquisitionState;
+use uuid::Uuid;
+
+use crate::categories::{ServiceRole, keep_source_settings};
+use crate::requests::{acquisition_state, mbid};
+use crate::{Database, DbError, ts};
+
+/// The row's name: only admins ever read it, in run reports and histories.
+const NAME: &str = "Starr wishlist";
+/// `base_url` must say something; nothing ever opens this one (`.invalid`
+/// resolves nowhere).
+const NO_ADDRESS: &str = "http://wishlist.invalid";
+/// What an acquisition records where a source needs a folder.
+pub(crate) const NO_FOLDER: &str = "wishlist";
+
+/// An album on the wishlist.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WishlistEntry {
+    /// Its acquisition.
+    pub id: i64,
+    pub artist: String,
+    pub title: String,
+    pub poster_path: Option<String>,
+    pub primary_type: Option<ReleaseType>,
+    pub secondary_types: Vec<SecondaryType>,
+    pub release_date: Option<NaiveDate>,
+    pub date_precision: DatePrecision,
+    pub release_group: Option<Uuid>,
+    pub state: AcquisitionState,
+    pub last_error: Option<String>,
+    /// When the first request still open for it was approved.
+    pub since: DateTime<Utc>,
+    /// The open requests for it, oldest first.
+    pub requests: Vec<WishlistRequest>,
+}
+
+/// Who asked for an album on the wishlist.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WishlistRequest {
+    pub id: i64,
+    pub member_id: i64,
+    pub username: String,
+    pub display_name: String,
+    /// Other albums the request still stands for, here or in the library:
+    /// revoking it ends them too.
+    pub other_albums: u32,
+}
+
+type EntryRow = (
+    i64,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    String,
+    Option<String>,
+    DateTime<Utc>,
+    String,
+);
+
+/// SQL: acquisition `a` at service `s` stands on the wishlist for someone.
+macro_rules! on_the_list {
+    () => {
+        "s.adapter_type = 'wishlist'
+         AND a.state NOT IN ('available', 'cancelled')
+         AND EXISTS (SELECT 1 FROM request_item o
+                     WHERE o.acquisition_id = a.id AND o.decision = 'approved')"
+    };
+}
+
+impl Database {
+    /// Make the wishlist the source of music, replacing the one before
+    /// (whose settings are kept, and whose open requests finish there).
+    /// Refused without a music server ([`DbError::WishlistNeedsServer`]):
+    /// nothing else ever tells Starr that an album has arrived.
+    pub async fn choose_wishlist(&self, now: DateTime<Utc>) -> Result<ServiceRole, DbError> {
+        let mut tx = self.begin_write().await?;
+        if music_servers_besides(&mut tx, None).await? == 0 {
+            return Err(DbError::WishlistNeedsServer);
+        }
+        let existing: Option<(i64,)> =
+            sqlx::query_as("SELECT id FROM service_instance WHERE adapter_type = ? ORDER BY id")
+                .bind(WISHLIST)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let instance = if let Some((id,)) = existing {
+            id
+        } else {
+            let (id,): (i64,) = sqlx::query_as(
+                "INSERT INTO service_instance
+                     (adapter_type, name, base_url, credential_sealed, credential_recipient,
+                      credential_class, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, x'', '', ?4, ?5, ?5) RETURNING id",
+            )
+            .bind(WISHLIST)
+            .bind(NAME)
+            .bind(NO_ADDRESS)
+            .bind(SecretClass::ServiceCredential.as_str())
+            .bind(ts(now))
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(crate::services::name_conflict)?;
+            id
+        };
+        let role: Option<(i64,)> = sqlx::query_as(
+            "SELECT id FROM service_role
+             WHERE category = 'music' AND kind = 'source' AND service_instance_id = ?",
+        )
+        .bind(instance)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let role = if let Some((id,)) = role {
+            id
+        } else {
+            keep_source_settings(&mut tx, Category::Music).await?;
+            sqlx::query("DELETE FROM service_role WHERE category = 'music' AND kind = 'source'")
+                .execute(&mut *tx)
+                .await?;
+            let (id,): (i64,) = sqlx::query_as(
+                "INSERT INTO service_role
+                     (category, kind, service_instance_id, created_at, updated_at)
+                 VALUES ('music', 'source', ?1, ?2, ?2) RETURNING id",
+            )
+            .bind(instance)
+            .bind(ts(now))
+            .fetch_one(&mut *tx)
+            .await?;
+            id
+        };
+        tx.commit().await?;
+        self.get_role(role)
+            .await?
+            .ok_or_else(|| DbError::InvalidData("role vanished after insert".to_owned()))
+    }
+
+    /// Whether the wishlist concerns the admins: it is the source of music,
+    /// or albums still stand on it after another source was chosen.
+    pub async fn wishlist_in_use(&self) -> Result<bool, DbError> {
+        let (used,): (bool,) = sqlx::query_as(concat!(
+            "SELECT EXISTS (SELECT 1 FROM service_role r
+                            JOIN service_instance s ON s.id = r.service_instance_id
+                            WHERE s.adapter_type = 'wishlist' AND r.kind = 'source')
+                 OR EXISTS (SELECT 1 FROM service_instance s
+                            JOIN acquisition a ON a.service_instance_id = s.id
+                            WHERE ",
+            on_the_list!(),
+            ")"
+        ))
+        .fetch_one(self.pool())
+        .await?;
+        Ok(used)
+    }
+
+    /// The albums on the wishlist, those waiting longest first.
+    pub async fn wishlist(&self) -> Result<Vec<WishlistEntry>, DbError> {
+        let rows: Vec<EntryRow> = sqlx::query_as(concat!(
+            "SELECT a.id, coalesce(p.title, c.title), c.title, c.poster_path,
+                    json_extract(c.metadata, '$.primaryType'),
+                    json_extract(c.metadata, '$.secondaryTypes'),
+                    json_extract(c.metadata, '$.releaseDate'),
+                    json_extract(c.metadata, '$.datePrecision'), ",
+            mb_release_group_key!("c.id"),
+            ", a.state, a.last_error,
+                    (SELECT min(coalesce(i.decided_at, r.created_at))
+                     FROM request_item i JOIN request r ON r.id = i.request_id
+                     WHERE i.acquisition_id = a.id AND i.decision = 'approved') AS since,
+                    (SELECT json_group_array(json_object('id', r.id, 'memberId', m.id,
+                                'username', m.username, 'displayName', m.display_name,
+                                'otherAlbums', (SELECT count(*) FROM request_item q
+                                    WHERE q.request_id = r.id AND q.id <> i.id
+                                      AND q.decision IN ('pending_approval', 'approved')))
+                                ORDER BY r.created_at, r.id)
+                     FROM request_item i JOIN request r ON r.id = i.request_id
+                     JOIN member m ON m.id = r.member_id
+                     WHERE i.acquisition_id = a.id AND i.decision = 'approved')
+             FROM service_instance s
+             JOIN acquisition a ON a.service_instance_id = s.id
+             JOIN catalog_item c ON c.id = a.catalog_item_id
+             LEFT JOIN catalog_item p ON p.id = c.parent_id
+             WHERE ",
+            on_the_list!(),
+            " ORDER BY since, a.id"
+        ))
+        .fetch_all(self.pool())
+        .await?;
+        crate::readable(rows.into_iter().map(entry))
+    }
+
+    /// The albums of the artist whose album acquisition `id` is for, by
+    /// release group, with their tracks as far as the catalog told.
+    pub async fn artist_track_counts(
+        &self,
+        id: i64,
+    ) -> Result<BTreeMap<Uuid, Option<u32>>, DbError> {
+        let rows: Vec<(Option<String>, Option<i64>)> = sqlx::query_as(concat!(
+            "SELECT ",
+            mb_release_group_key!("c.id"),
+            ", json_extract(c.metadata, '$.trackCount')
+             FROM acquisition a JOIN catalog_item u ON u.id = a.catalog_item_id
+             JOIN catalog_item c ON c.id = u.id OR c.parent_id = u.parent_id
+             WHERE a.id = ? AND c.kind = 'album'"
+        ))
+        .bind(id)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(rg, tracks)| {
+                Some((
+                    mbid(rg.as_deref())?,
+                    tracks.and_then(|n| u32::try_from(n).ok()),
+                ))
+            })
+            .collect())
+    }
+}
+
+impl Database {
+    /// The albums that wait at the same source under the same artist as
+    /// album acquisition `id`, and whose tracks no catalog has told: lists
+    /// of an artist's albums, which follows and the artist page go by,
+    /// never do.
+    pub async fn uncounted_albums(&self, id: i64) -> Result<Vec<Uuid>, DbError> {
+        let rows: Vec<(Option<String>,)> = sqlx::query_as(concat!(
+            "SELECT DISTINCT ",
+            mb_release_group_key!("c.id"),
+            " FROM acquisition a JOIN catalog_item u ON u.id = a.catalog_item_id
+             JOIN catalog_item c ON c.id = u.id OR c.parent_id = u.parent_id
+             JOIN acquisition w ON w.catalog_item_id = c.id
+                  AND w.service_instance_id = a.service_instance_id
+                  AND w.state NOT IN ('available', 'cancelled')
+             WHERE a.id = ? AND c.kind = 'album'
+               AND json_extract(c.metadata, '$.trackCount') IS NULL"
+        ))
+        .bind(id)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(rg,)| mbid(rg.as_deref()))
+            .collect())
+    }
+
+    /// Remember how many tracks the catalog says album `release_group` has.
+    pub async fn record_track_count(
+        &self,
+        release_group: Uuid,
+        tracks: u32,
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "UPDATE catalog_item SET metadata = json_set(metadata, '$.trackCount', ?1)
+             WHERE kind = 'album' AND metadata IS NOT NULL
+               AND id IN (SELECT catalog_item_id FROM catalog_key
+                          WHERE scheme = 'mb_release_group' AND value = ?2)",
+        )
+        .bind(tracks)
+        .bind(release_group.to_string())
+        .execute(self.pool())
+        .await?;
+        Ok(())
+    }
+}
+
+fn entry(row: EntryRow) -> Result<WishlistEntry, DbError> {
+    let (
+        id,
+        artist,
+        title,
+        poster_path,
+        primary_type,
+        secondary_types,
+        release_date,
+        date_precision,
+        release_group,
+        state,
+        last_error,
+        since,
+        requests,
+    ) = row;
+    Ok(WishlistEntry {
+        id,
+        artist,
+        title,
+        poster_path,
+        // A type a newer release stored is left out, not an error.
+        primary_type: primary_type.and_then(|t| serde_json::from_value(t.into()).ok()),
+        secondary_types: secondary_types
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default(),
+        release_date: release_date.and_then(|d| d.parse().ok()),
+        date_precision: date_precision
+            .and_then(|p| serde_json::from_value(p.into()).ok())
+            .unwrap_or_default(),
+        release_group: mbid(release_group.as_deref()),
+        state: acquisition_state(&state)?,
+        last_error,
+        since,
+        requests: serde_json::from_str(&requests)?,
+    })
+}
+
+/// How many services other than `instance` music listens in.
+async fn music_servers_besides(
+    tx: &mut SqliteConnection,
+    instance: Option<i64>,
+) -> Result<i64, DbError> {
+    let (servers,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM service_role
+         WHERE category = 'music' AND kind = 'consume' AND service_instance_id IS NOT ?",
+    )
+    .bind(instance)
+    .fetch_one(tx)
+    .await?;
+    Ok(servers)
+}
+
+/// Refuse to take the music role from `instance`, or the instance itself,
+/// while it is the last music server and the wishlist is the source.
+pub(crate) async fn keep_last_music_server(
+    tx: &mut SqliteConnection,
+    instance: i64,
+) -> Result<(), DbError> {
+    let (needed,): (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM service_role r
+                        JOIN service_instance s ON s.id = r.service_instance_id
+                        WHERE r.category = 'music' AND r.kind = 'source' AND s.adapter_type = ?1)
+            AND EXISTS (SELECT 1 FROM service_role
+                        WHERE category = 'music' AND kind = 'consume'
+                          AND service_instance_id = ?2)",
+    )
+    .bind(WISHLIST)
+    .bind(instance)
+    .fetch_one(&mut *tx)
+    .await?;
+    if needed && music_servers_besides(tx, Some(instance)).await? == 0 {
+        return Err(DbError::WishlistNeedsServer);
+    }
+    Ok(())
+}
+
+/// Remove the wishlist's row once it is chosen for nothing and no
+/// acquisition refers to it. Until then it stays, out of sight: what is on
+/// it finishes there, and its history keeps saying where it stood.
+pub(crate) async fn drop_unused(tx: &mut SqliteConnection) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM service_instance
+         WHERE adapter_type = ?
+           AND NOT EXISTS (SELECT 1 FROM service_role r
+                           WHERE r.service_instance_id = service_instance.id)
+           AND NOT EXISTS (SELECT 1 FROM acquisition a
+                           WHERE a.service_instance_id = service_instance.id)",
+    )
+    .bind(WISHLIST)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    /// The SQL here and in the lists of services spells the type out.
+    #[test]
+    fn the_type_is_spelled_as_in_the_queries() {
+        assert_eq!(starr_core::categories::WISHLIST, "wishlist");
+    }
+}

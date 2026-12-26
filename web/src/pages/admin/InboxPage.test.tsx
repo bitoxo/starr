@@ -139,6 +139,7 @@ function attention(items: AttentionItem[]): AdminAttention {
     sections: { decide: n('decide'), fix: n('fix'), paused: n('paused'), setup: n('setup') },
     items,
     soundAnalysisHint: false,
+    wishlist: false,
   }
 }
 

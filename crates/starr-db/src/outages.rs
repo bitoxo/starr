@@ -130,7 +130,8 @@ impl Database {
             "SELECT id AS service_id, adapter_type, name, last_check_at, last_error,
                  failing_since, outage_notice AS notice
              FROM service_instance
-             WHERE failing_since IS NOT NULL OR outage_notice IS NOT NULL
+             WHERE (failing_since IS NOT NULL OR outage_notice IS NOT NULL)
+               AND adapter_type <> 'wishlist'
              ORDER BY name COLLATE NOCASE",
         )
         .fetch_all(self.pool())

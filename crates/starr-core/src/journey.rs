@@ -51,6 +51,9 @@ pub enum Step {
     GettingIt,
     /// The source has the files, the media server does not list them yet.
     Arriving,
+    /// Music by the wishlist: on the list until the media server has it.
+    /// Nothing searches or downloads.
+    Listed,
     Ready,
     /// The member cancelled after approval; for an acquisition on its own:
     /// nobody wants it any more.
@@ -164,6 +167,8 @@ pub struct Journey {
     pub source: Option<String>,
     /// The media server(s) it shows up in ("arriving in Jellyfin").
     pub library: Option<String>,
+    /// See [`JourneyFacts::wishlist`].
+    pub wishlist: bool,
 }
 
 /// What the request says about the item.
@@ -227,6 +232,9 @@ pub struct JourneyFacts<'a> {
     /// The source is the library too (podcasts in Audiobookshelf): there
     /// is no arriving in a media server after getting it.
     pub direct: bool,
+    /// The source is the wishlist: the item stands on it until the media
+    /// server has it, with no search, download or import to tell of.
+    pub wishlist: bool,
 }
 
 /// Where an approved item stands.
@@ -282,7 +290,7 @@ pub fn journey(facts: &JourneyFacts<'_>) -> Journey {
         _ => StepStatus::Done,
     };
     let approved = if let Some(r) = facts.request {
-        request_steps(&r, facts.acquisition.as_ref(), admin, decided, &mut steps)
+        request_steps(&r, facts, admin, decided, &mut steps)
     } else {
         let at = facts.acquisition.map(|a| a.created_at);
         steps.push(JourneyStep::new(Step::Approved, decided).at(at));
@@ -306,6 +314,16 @@ pub fn journey(facts: &JourneyFacts<'_>) -> Journey {
         steps,
         source: facts.source.filter(|_| admin).map(str::to_owned),
         library,
+        wishlist: facts.wishlist,
+    }
+}
+
+/// What comes after the approval.
+const fn ahead(wishlist: bool) -> &'static [Step] {
+    if wishlist {
+        &[Step::Listed, Step::Ready]
+    } else {
+        &[Step::GettingIt, Step::Arriving, Step::Ready]
     }
 }
 
@@ -331,11 +349,12 @@ fn approved_step(r: &RequestFacts<'_>, admin: bool, status: StepStatus) -> Journ
 /// (waiting, declined, withdrawn, or ended after approval).
 fn request_steps(
     r: &RequestFacts<'_>,
-    acquisition: Option<&AcquisitionFacts<'_>>,
+    facts: &JourneyFacts<'_>,
     admin: bool,
     decided: StepStatus,
     steps: &mut Vec<JourneyStep>,
 ) -> bool {
+    let acquisition = facts.acquisition.as_ref();
     let mut requested =
         JourneyStep::new(Step::Requested, StepStatus::Done).at(Some(r.requested_at));
     if r.by_follow {
@@ -353,7 +372,7 @@ fn request_steps(
                 waiting = waiting.note(Note::CanWithdraw);
             }
             steps.push(waiting);
-            upcoming(steps, &[Step::GettingIt, Step::Arriving, Step::Ready]);
+            upcoming(steps, ahead(facts.wishlist));
             false
         }
         Decision::Rejected => {
@@ -427,13 +446,24 @@ fn acquisition_steps(facts: &JourneyFacts<'_>, phase: &Phase, steps: &mut Vec<Jo
     let after = |at: Option<DateTime<Utc>>| at.filter(|t| since.is_none_or(|s| *t >= s));
     let message = acquisition.and_then(|a| a.source_message).filter(|_| admin);
     let stage_since = after(acquisition.and_then(|a| a.stage_since));
+    let (handed, got) = if facts.wishlist {
+        (Step::Listed, Step::Listed)
+    } else {
+        (Step::Searching, Step::GettingIt)
+    };
     match *phase {
         Phase::Waiting { held } => {
             if held && admin {
                 steps.push(JourneyStep::new(Step::Held, StepStatus::Warning));
             }
-            upcoming(steps, &[Step::GettingIt, Step::Arriving, Step::Ready]);
+            upcoming(steps, ahead(facts.wishlist));
         }
+        Phase::Searching if facts.wishlist => current(
+            steps,
+            JourneyStep::new(Step::Listed, StepStatus::Current)
+                .at(after(acquisition.and_then(|a| a.submitted_at))),
+            &[Step::Ready],
+        ),
         Phase::Searching => {
             let mut step = JourneyStep::new(Step::Searching, StepStatus::Current)
                 .at(after(acquisition.and_then(|a| a.submitted_at)));
@@ -482,11 +512,11 @@ fn acquisition_steps(facts: &JourneyFacts<'_>, phase: &Phase, steps: &mut Vec<Jo
             );
         }
         Phase::PartlyReady => {
-            steps.push(JourneyStep::new(Step::GettingIt, StepStatus::Done));
+            steps.push(JourneyStep::new(got, StepStatus::Done));
             steps.push(JourneyStep::new(Step::Ready, StepStatus::Current).note(Note::PartlyReady));
         }
         Phase::Ready => {
-            steps.push(JourneyStep::new(Step::GettingIt, StepStatus::Done));
+            steps.push(JourneyStep::new(got, StepStatus::Done));
             steps.push(
                 JourneyStep::new(Step::Ready, StepStatus::Done)
                     .at(after(acquisition.and_then(|a| a.available_at))),
@@ -498,7 +528,7 @@ fn acquisition_steps(facts: &JourneyFacts<'_>, phase: &Phase, steps: &mut Vec<Jo
         // Only a submission fails today (`record_submit_failure`), so the
         // failure belongs to "searching" (handing it to the source).
         Phase::Failed => {
-            let step = JourneyStep::new(Step::Searching, StepStatus::Failed);
+            let step = JourneyStep::new(handed, StepStatus::Failed);
             steps.push(if admin {
                 step.detail(acquisition.and_then(|a| a.last_error))
             } else {
@@ -740,6 +770,7 @@ mod tests {
             source: Some("Radarr"),
             library: Some("Jellyfin"),
             direct: false,
+            wishlist: false,
         }
     }
 
@@ -769,6 +800,66 @@ mod tests {
             );
             f.direct = false;
             assert!(journey(&f).steps.iter().any(|s| s.step == Arriving));
+        }
+    }
+
+    #[test]
+    fn an_album_on_the_wishlist_is_never_searched_for_or_downloaded() {
+        use Step::Listed;
+        let pending = request(Decision::PendingApproval, None);
+        let mut failed = acquisition(A::Failed);
+        failed.last_error = Some("no release group");
+        let cases = [
+            (
+                Some(pending),
+                None,
+                vec![
+                    (Requested, Done),
+                    (AwaitingApproval, Current),
+                    (Listed, Upcoming),
+                    (Ready, Upcoming),
+                ],
+            ),
+            (
+                Some(auto()),
+                Some(acquisition(A::Pending)),
+                vec![
+                    (Requested, Done),
+                    (ApprovedAutomatically, Current),
+                    (Listed, Upcoming),
+                    (Ready, Upcoming),
+                ],
+            ),
+            (
+                Some(auto()),
+                Some(acquisition(A::Submitted)),
+                vec![
+                    (Requested, Done),
+                    (ApprovedAutomatically, Done),
+                    (Listed, Current),
+                    (Ready, Upcoming),
+                ],
+            ),
+            (
+                None,
+                Some(acquisition(A::PartiallyAvailable)),
+                vec![(Approved, Done), (Listed, Done), (Ready, Current)],
+            ),
+            (
+                None,
+                Some(acquisition(A::Available)),
+                vec![(Approved, Done), (Listed, Done), (Ready, Done)],
+            ),
+            (None, Some(failed), vec![(Approved, Done), (Listed, Failed)]),
+        ];
+        for audience in [Audience::Member, Audience::Admin] {
+            for (request, acquisition, expected) in &cases {
+                let mut f = facts(audience, *request, *acquisition);
+                f.wishlist = true;
+                let j = journey(&f);
+                assert_eq!(shape(&j), *expected);
+                assert!(j.wishlist);
+            }
         }
     }
 

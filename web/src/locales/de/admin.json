@@ -762,7 +762,7 @@
     },
     "musicbrainz": {
       "needed": "Braucht MusicBrainz",
-      "neededHint": "Musik ist nicht bereit: Starr braucht einen MusicBrainz-Dienst, den öffentlichen Server oder deinen eigenen Mirror. Anfragen, gefolgte Künstler und Lidarr arbeiten mit MusicBrainz-IDs; Deezer ist optional dazu, für schnelle Suche, Bilder und Charts. Bis du MusicBrainz unter Dienste hinzufügst, sehen Mitglieder „Musik ist gerade nicht verfügbar“, ohne Grund, und Anfragen und Folgen für Musik sind geschlossen.",
+      "neededHint": "Musik ist nicht bereit: Starr braucht einen MusicBrainz-Dienst, den öffentlichen Server oder deinen eigenen Mirror. Anfragen und gefolgte Künstler arbeiten mit MusicBrainz-IDs, bei jeder Quelle; Deezer ist optional dazu, für schnelle Suche, Bilder und Charts. Bis du MusicBrainz unter Dienste hinzufügst, sehen Mitglieder „Musik ist gerade nicht verfügbar“, ohne Grund, und Anfragen und Folgen für Musik sind geschlossen.",
       "toServices": "Zu den Diensten"
     },
     "roles": {
@@ -770,13 +770,15 @@
       "description": "Welcher verbundene Dienst was für diese Kategorie übernimmt.",
       "catalog": "Katalog",
       "catalogHint": "Entdecken, Suche und Metadaten. Mitglieder sehen den Standard.",
-      "catalogHintMusic": "Musik braucht MusicBrainz: Anfragen, gefolgte Künstler und Lidarr arbeiten mit MusicBrainz-IDs. Deezer ist optional, als zweiter Katalog für schnelle Suche, Bilder und Charts. Mitglieder sehen den Standard.",
+      "catalogHintMusic": "Musik braucht MusicBrainz: Anfragen und gefolgte Künstler arbeiten mit MusicBrainz-IDs, bei jeder Quelle. Deezer ist optional, als zweiter Katalog für schnelle Suche, Bilder und Charts. Mitglieder sehen den Standard.",
       "source": "Quelle",
       "sourceHint": "Freigegebene Anfragen gehen hierhin. Eine pro Kategorie.",
+      "sourceHintMusic": "Wie freigegebene Alben in deine Bibliothek kommen.",
       "sourceHintLater": "Freigegebene Anfragen gehen hierhin, sobald diese Kategorie Anfragen annimmt. Eine pro Kategorie.",
       "consume": "Öffnen in",
       "consumeHint": "Wo Mitglieder öffnen, was verfügbar ist.",
       "default": "Standard",
+      "inUse": "In Gebrauch",
       "makeDefault": "Als Standard",
       "makeFirst": "Zu Priorität 1 machen",
       "priority": "Priorität {{rank}}",
@@ -1027,7 +1029,25 @@
       "title": "{{name}} als Quelle von {{category}} entfernen?",
       "confirm": "Quelle entfernen",
       "switchHint": "Um zu einer anderen Quelle zu wechseln, ohne Anfragen zu schließen, nutze stattdessen „Wechseln“.",
-      "done": "{{name}} ist nicht mehr die Quelle. Die Einstellungen der Quelle bleiben erhalten."
+      "switchHint_wishlist": "Um ohne Unterbrechung zu Lidarr zu wechseln, wähle stattdessen „Lidarr nutzen“.",
+      "done": "{{name}} ist nicht mehr die Quelle. Die Einstellungen der Quelle bleiben erhalten.",
+      "done_wishlist": "Die Wunschliste ist nicht mehr die Quelle."
+    },
+    "lidarr": {
+      "name": "Lidarr",
+      "text": "Lidarr sucht freigegebene Alben und lädt sie herunter.",
+      "use": "Lidarr nutzen",
+      "missing": "Um es zu nutzen, füge Lidarr zuerst unter Dienste hinzu."
+    },
+    "wishlist": {
+      "name": "Wunschliste",
+      "text": "Freigegebene Alben stehen auf einer Liste, bis dein Musikserver sie hat. Du legst deine eigenen Dateien ab; Starr sucht nichts und lädt nichts herunter.",
+      "use": "Wunschliste nutzen",
+      "open": "Wunschliste öffnen",
+      "needsServer": "Füge zuerst unten bei „Öffnen in“ den Musikserver hinzu, auf dem deine Mitglieder hören. Dort sieht Starr, wann ein Album da ist.",
+      "switching": "Wenn du wechselst, bleiben offene Anfragen bei der Quelle, bei der sie begonnen haben; nur neue gehen zur anderen.",
+      "confirmTitle": "Musik auf die Wunschliste umstellen?",
+      "chosen": "Neu freigegebene Alben kommen jetzt auf die Wunschliste."
     }
   },
   "needsYou": {
@@ -1222,6 +1242,7 @@
       "heldOpen": "Im Eingang fortsetzen",
       "stuck": "Hängt fest: {{message}}",
       "openDownload": "Download öffnen",
+      "openWishlist": "Wunschliste öffnen",
       "submitAgain": "Erneut einreichen",
       "failed": "Bei der Quelle fehlgeschlagen.",
       "journey": "Wo es steht"
@@ -1640,6 +1661,8 @@
     "requestsClose": "Die Kategorie {{category}} nimmt keine Anfragen mehr an, bis sie wieder eine Quelle hat.",
     "openRequestsFinish_one": "{{count}} Anfrage, die schon bei {{service}} ist, läuft dort zu Ende.",
     "openRequestsFinish_other": "{{count}} Anfragen, die schon bei {{service}} sind, laufen dort zu Ende.",
+    "openRequestsFinish_wishlist_one": "{{count}} Anfrage mit Alben auf der Wunschliste bleibt dort, bis dein Musikserver sie hat.",
+    "openRequestsFinish_wishlist_other": "{{count}} Anfragen mit Alben auf der Wunschliste bleiben dort, bis dein Musikserver sie hat.",
     "settingsKept": "Die Einstellungen (Qualitätsprofil, Stammordner und der Rest) bleiben erhalten: Sie kommen zurück, wenn du {{service}} wieder als Quelle von {{category}} festlegst, abgeglichen mit dem, was {{service}} dann anbietet."
   },
   "inbox": {
@@ -1753,13 +1776,16 @@
     "failed": {
       "title": "{{title}}",
       "sentence": "Bei {{source}} hat es nicht geklappt.",
+      "sentence_wishlist": "Es konnte nicht auf die Wunschliste.",
       "sentenceRemoved": "Die Quelle wurde entfernt.",
       "next": "Behebe in {{source}}, was die technischen Details nennen, und reiche es dann erneut ein.",
+      "next_wishlist": "Die technischen Details nennen den Grund. Reiche es danach erneut ein.",
       "submit": "Erneut einreichen",
       "submitLabel": "{{title}} erneut einreichen",
       "submitted": "Erneut eingereicht: {{title}}",
       "submittedPrivate": "Privater Download erneut eingereicht",
-      "openDownload": "Download öffnen"
+      "openDownload": "Download öffnen",
+      "openWishlist": "Wunschliste öffnen"
     },
     "stuck": {
       "sentence": "Hängt in {{source}} fest: Der Download kommt nicht voran.",
@@ -1935,5 +1961,38 @@
     "custom": "Eigener Zeitraum",
     "days": "Tage",
     "range": "Zwischen 1 und 999 Anfragen in 1 bis 365 Tagen."
+  },
+  "wishlist": {
+    "title": "Wunschliste",
+    "description": "Freigegebene Alben, die dein Musikserver noch nicht hat. Leg deine eigenen Dateien mit MusicBrainz-Tags ab; ein Album verlässt die Liste, sobald der Server es hat.",
+    "notChosen": "Die Wunschliste ist nicht die Quelle für Musik, deshalb kommen neue Anfragen nicht hierher. Du kannst sie in der Kategorie Musik wählen.",
+    "toCategory": "Kategorie Musik öffnen",
+    "empty": "Nichts auf der Liste. Freigegebene Alben erscheinen hier, bis dein Musikserver sie hat.",
+    "columns": {
+      "album": "Album",
+      "release": "Erscheinung",
+      "members": "Angefragt von",
+      "since": "Seit",
+      "state": "Status",
+      "actions": "Aktionen"
+    },
+    "filters": {
+      "search": "Album, Künstler oder Mitglied suchen",
+      "label": "Erscheinen",
+      "all": "Alle",
+      "released": "Erschienen",
+      "upcoming": "Noch nicht erschienen"
+    },
+    "openRequest": "Anfrage von {{name}} öffnen",
+    "failed": "Grund im Eingang ansehen",
+    "dateUnknown": "Nicht bekannt",
+    "musicbrainz": "MusicBrainz",
+    "musicbrainzLabel": "{{title}} bei MusicBrainz (öffnet in neuem Tab)",
+    "withdraw": "Widerrufen",
+    "withdrawLabel": "Anfragen für {{title}} widerrufen",
+    "withdrawText_one": "„{{title}}“ kommt von der Liste. Das Mitglied sieht deine Begründung und wird benachrichtigt; seine nächste Anfrage dafür braucht deine Freigabe. Gelöscht wird nichts.",
+    "withdrawText_other": "„{{title}}“ kommt von der Liste. Die Mitglieder sehen deine Begründung und werden benachrichtigt; ihre nächste Anfrage dafür braucht deine Freigabe. Gelöscht wird nichts.",
+    "withdrawOthers_one": "Diese Anfrage umfasst noch andere Alben, die mit ihr enden.",
+    "withdrawOthers_other": "Diese Anfragen umfassen noch andere Alben, die mit ihnen enden."
   }
 }

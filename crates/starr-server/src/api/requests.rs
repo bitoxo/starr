@@ -1602,9 +1602,9 @@ pub async fn request_status(
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestOwner {
-    id: i64,
-    username: String,
-    display_name: String,
+    pub(crate) id: i64,
+    pub(crate) username: String,
+    pub(crate) display_name: String,
 }
 
 /// One unit of a request, as admins see it.
@@ -2350,7 +2350,8 @@ pub struct AcquisitionQuery {
 }
 
 /// Every acquisition with its state and, when failed, the source's
-/// reason. Newest first.
+/// reason. Newest first. Albums on the wishlist are no downloads: see
+/// `/api/v1/admin/wishlist`.
 #[utoipa::path(get, path = "/api/v1/admin/acquisitions", tag = "requests",
     params(AcquisitionQuery),
     responses(
@@ -2365,10 +2366,7 @@ pub async fn list_acquisitions(
     Query(query): Query<AcquisitionQuery>,
 ) -> Result<Json<Vec<AcquisitionDto>>, ApiError> {
     let adult = privacy::adult_open(&state, &session).await?;
-    let list = state
-        .db
-        .list_acquisitions(None, query.state.map(Into::into))
-        .await?;
+    let list = state.db.list_downloads(query.state.map(Into::into)).await?;
     Ok(Json(
         list.into_iter()
             .map(|a| AcquisitionDto::new(a, adult))
@@ -2543,6 +2541,7 @@ mod tests {
             decided_at: None,
             ended_at: None,
             acquisition: Some(AcquisitionBrief {
+                wishlist: false,
                 id: i64::from(n),
                 state: AcquisitionState::Downloading,
                 progress: Some(0.5),

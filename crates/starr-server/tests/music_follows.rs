@@ -14,6 +14,7 @@ use common::media::{Member, member, put};
 use common::music::{
     DiscographySearch, Music, fixture, mount_discography_search, music, music_at_wall_clock,
 };
+use common::navidrome::{ND_PASSWORD, ND_USER, fake_navidrome};
 use common::services::{API_KEY, delete};
 use common::{TestResponse, get, post};
 use serde_json::{Value, json};
@@ -661,6 +662,60 @@ async fn a_new_album_becomes_a_request_in_each_members_name_once() {
         s.follows(&s.m.mia).await[0]["knownThrough"],
         artist_cutoff(&s).as_str()
     );
+}
+
+/// The music server (a fake Navidrome) and the wishlist as the source: a
+/// new album of a followed artist stands on the list, approved by itself
+/// for whom music is automatic, and Lidarr hears nothing of it.
+#[tokio::test]
+async fn a_followed_artists_new_album_goes_on_the_wishlist() {
+    let s = setup().await;
+    let (_navidrome, server) = fake_navidrome().await;
+    let res =
+        s.m.admin(post(
+            "/api/v1/services",
+            json!({ "adapterType": "navidrome", "name": "Navidrome", "baseUrl": server.uri(),
+                    "username": ND_USER, "password": ND_PASSWORD }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::ACCEPTED, "{}", res.raw);
+    let res =
+        s.m.admin(post(
+            "/api/v1/categories/music/roles",
+            json!({ "kind": "consume", "serviceId": res.body["service"]["id"] }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let res =
+        s.m.admin(put(
+            "/api/v1/categories/music/source/wishlist?confirm=true",
+            json!({}),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    s.m.env.drain().await;
+
+    assert_eq!(s.follow(&s.m.mia).await.status, StatusCode::CREATED);
+    assert_eq!(s.follow(&s.noah).await.status, StatusCode::CREATED);
+    s.announced().await;
+    s.lidarr.state().writes.clear();
+    let report = s.check().await;
+    assert_eq!(report["counters"]["albums_requested"], 2, "{report}");
+
+    for who in [&s.m.mia, &s.noah] {
+        let requests = s.requests(who).await;
+        assert_eq!(requests.len(), 1, "{requests:?}");
+        assert_eq!(album_ids(&requests[0]), [MOON_SHAPED_POOL]);
+        assert_eq!(requests[0]["state"], "submitted", "{requests:?}");
+        assert_eq!(requests[0]["items"][0]["journey"]["wishlist"], true);
+    }
+    let list = s.m.admin(get("/api/v1/admin/wishlist")).await;
+    let list = list.body.as_array().unwrap();
+    assert_eq!(list.len(), 1, "one entry for both: {list:?}");
+    assert_eq!(list[0]["title"], "Next Album");
+    assert_eq!(list[0]["released"], false);
+    assert_eq!(list[0]["requests"].as_array().unwrap().len(), 2);
+    assert_eq!(s.lidarr.state().writes.len(), 0);
 }
 
 #[tokio::test]

@@ -1,0 +1,1 @@
+- **Music without Lidarr**: approved albums can stand on a wishlist until your music server has them; you add your own files. [How to set it up](https://github.com/bitoxo/starr#wishlist).

@@ -9,6 +9,7 @@ import {
   ClockIcon,
   DownloadIcon,
   HourglassIcon,
+  ListMusicIcon,
   ListOrderedIcon,
   type LucideIcon,
   OctagonXIcon,
@@ -54,6 +55,7 @@ export type StateKey =
   | 'approved'
   | 'queued'
   | 'held'
+  | 'onList'
   | 'searching'
   | 'downloading'
   | 'importing'
@@ -75,6 +77,7 @@ export const STATES: Record<StateKey, { tone: StateTone; icon: LucideIcon; outli
   approved: { tone: 'info', icon: CheckIcon },
   queued: { tone: 'info', icon: ListOrderedIcon },
   held: { tone: 'warn', icon: PauseIcon },
+  onList: { tone: 'info', icon: ListMusicIcon },
   searching: { tone: 'info', icon: SearchIcon },
   downloading: { tone: 'info', icon: DownloadIcon },
   importing: { tone: 'info', icon: PackageIcon },
@@ -167,6 +170,8 @@ export function stepState(step: JourneyStep, journey: Journey, admin = false): S
     case 'approved':
     case 'approved_automatically':
       return { key: 'approved' }
+    case 'listed':
+      return { key: 'onList' }
     case 'searching':
       return { key: 'searching' }
     case 'getting_it':
@@ -205,6 +210,7 @@ const PROGRESS: StateKey[] = [
   'requested',
   'awaitingApproval',
   'approved',
+  'onList',
   'searching',
   'downloading',
   'importing',
@@ -299,12 +305,14 @@ export function decisionOutcome(state: RequestState): StateKey | null {
   }
 }
 
-/** A request's state where no journey is at hand. */
+/** A request's state where no journey is at hand; `wishlist`: its albums stand on the wishlist. */
 export function requestState(
   state: RequestState,
   stage?: DownloadStage | null,
   arrivingIn?: string | null,
+  { wishlist = false } = {},
 ): StateView {
+  if (state === 'submitted' && wishlist) return { key: 'onList' }
   if (state === 'in_progress' && stage === 'importing') return { key: 'importing' }
   if (state === 'in_progress' && stage === 'arriving')
     return { key: 'arriving', library: arrivingIn }
@@ -327,17 +335,21 @@ export function acquisitionState(
   state: AcquisitionState,
   {
     held = false,
+    wishlist = false,
     stage,
     source,
     arrivingIn,
   }: {
     held?: boolean
+    /** It stands on the wishlist: nothing searches for it. */
+    wishlist?: boolean
     stage?: DownloadStage | null
     source?: string | null
     arrivingIn?: string | null
   } = {},
 ): StateView {
   if (held) return { key: 'held', source }
+  if (wishlist && (state === 'pending' || state === 'submitted')) return { key: 'onList' }
   if (state === 'downloading' && stage === 'importing') return { key: 'importing' }
   if (state === 'downloading' && stage === 'arriving') {
     return { key: 'arriving', library: arrivingIn }

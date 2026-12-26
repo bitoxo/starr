@@ -144,6 +144,11 @@ function Items({ request }: { request: MyRequest }) {
   )
 }
 
+/** Text variant of a request whose albums stand on the wishlist: nothing downloads there. */
+function onWishlist(request: MyRequest | null): 'wishlist' | undefined {
+  return request?.items.every((i) => i.journey.wishlist) ? 'wishlist' : undefined
+}
+
 /** Confirms cancelling a request: nothing is deleted, downloading seasons stay. */
 function CancelDialog({ request, onClose }: { request: MyRequest | null; onClose: () => void }) {
   const { t } = useTranslation(['member', 'common'])
@@ -157,7 +162,9 @@ function CancelDialog({ request, onClose }: { request: MyRequest | null; onClose
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>{t('requests.cancelTitle', { title: request?.title ?? '' })}</DialogTitle>
-          <DialogDescription>{t('requests.cancelDescription')}</DialogDescription>
+          <DialogDescription>
+            {t('requests.cancelDescription', { context: onWishlist(request) })}
+          </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="ghost" disabled={cancel.isPending} onClick={onClose}>
@@ -594,12 +601,15 @@ function rowNote(request: MyRequest, view: StateView, group: RequestGroup): stri
   // Names the action of the row's button, and only when there is one.
   if (group === 'waiting') {
     if (waitingForApproval(request)) return t('member:requests.notes.canWithdraw')
-    return request.canCancel ? t('member:requests.notes.canCancel') : null
+    return request.canCancel
+      ? t('member:requests.notes.canCancel', { context: onWishlist(request) })
+      : null
   }
   if (view.key === 'stuckAtImport' || view.key === 'needsAttention') {
     return t('member:requests.notes.stuck')
   }
-  if (view.key === 'failed') return t('member:requests.notes.failed')
+  if (view.key === 'failed')
+    return t('member:requests.notes.failed', { context: onWishlist(request) })
   if (group === 'ready') {
     const at = doneAt(request, ['ready'])
     return at ? t('member:requests.notes.readySince', { date: shortDay(at) }) : null

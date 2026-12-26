@@ -219,7 +219,7 @@ fn english(kind: NotificationKind, payload: &Payload) -> (String, String) {
     let (headline, body) = match kind {
         NotificationKind::RequestApproved => (
             "Request approved".to_owned(),
-            format!("Your request for {title} was approved. Starr is fetching it now."),
+            format!("Your request for {title} was approved. There is nothing left for you to do."),
         ),
         NotificationKind::RequestRejected => (
             "Request declined".to_owned(),
@@ -262,7 +262,7 @@ fn english(kind: NotificationKind, payload: &Payload) -> (String, String) {
         ),
         NotificationKind::RequestFailed => (
             "Request stuck".to_owned(),
-            format!("Fetching {title} ran into trouble. An admin has been told."),
+            format!("Something went wrong with {title}. An admin has been told."),
         ),
         NotificationKind::ApprovalPending => (
             "Needs you: approval".to_owned(),
@@ -1140,11 +1140,11 @@ mod tests {
         );
         assert_eq!(
             de(NotificationKind::RequestFailed, &bare).body,
-            "Beim Download von Heat gab es Probleme. Ein Admin weiß Bescheid."
+            "Bei Heat gab es Probleme. Ein Admin weiß Bescheid."
         );
         assert_eq!(
             de(NotificationKind::RequestFailed, &private).body,
-            "Beim Download von einem Titel in einer privaten Kategorie gab es Probleme. \
+            "Bei einem Titel in einer privaten Kategorie gab es Probleme. \
              Ein Admin weiß Bescheid."
         );
     }

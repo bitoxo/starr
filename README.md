@@ -37,7 +37,7 @@
 
 ![Detail overlay of a movie with its poster, tagline and the request button](docs/images/detail.webp)
 
-**Albums.** From MusicBrainz, with the tracklist, sent to Lidarr.
+**Albums.** From MusicBrainz, with the tracklist, sent to Lidarr or [kept on a wishlist](#wishlist).
 
 ![Album overlay with tracklist and a request button](docs/images/album.webp)
 
@@ -57,7 +57,7 @@
 
 **For your members**
 
-- Request movies and series (TMDB, to Radarr and Sonarr) and albums (MusicBrainz, to Lidarr).
+- Request movies and series (TMDB, to Radarr and Sonarr) and albums (MusicBrainz, to Lidarr or, [without Lidarr](#wishlist), on a wishlist).
 - Follow a series or an artist; new seasons and releases get requested in their name.
 - Watch each request go from approval to "ready to watch", then open it in Jellyfin, Emby or Navidrome.
 
@@ -213,7 +213,7 @@ Then use `image: starr:0.16.0`. Expect a few minutes and several GB of build cac
 |---|---|---|
 | Radarr | movie requests | 5.0 |
 | Sonarr | series requests | 4.0.4 |
-| Lidarr | album requests | 3.0 |
+| Lidarr | album requests (optional: [music without Lidarr](#wishlist)) | 3.0 |
 | Whisparr | private category requests | 3.1.0.2088 (v3) |
 | Jellyfin | availability, "Open in", accounts | 10.11 |
 | Emby | availability, "Open in", accounts | 4.10 |
@@ -224,6 +224,21 @@ Then use `image: starr:0.16.0`. Expect a few minutes and several GB of build cac
 | Email, Discord, webhooks | notifications | |
 
 Newer versions are accepted too, including releases Starr has not been tested with yet. Below the minimum Starr keeps reading but stops writing to that service, and says so under Services. Several Jellyfin and Emby instances work side by side.
+
+</details>
+
+<details>
+<summary><a id="wishlist"></a><b>Music without Lidarr</b></summary>
+
+If you buy or rip your music yourself, use Starr's wishlist instead of Lidarr. Members request, and requests are approved, as with Lidarr; an approved album then stands on a list until your music server has it. Starr searches for nothing and downloads nothing: you add your own files.
+
+1. Under Media → Services, add MusicBrainz and your music server (Navidrome, Jellyfin or Emby).
+2. Under Media → Categories → Music, set MusicBrainz as the catalog and the music server under "Open in", and choose its music libraries if it asks for them.
+3. There, under "Source", choose "Use the wishlist". No quality profile or folder is needed.
+
+The admin page "Wishlist" then shows each album with its release date, who asked for it and a link to MusicBrainz. **Your files need MusicBrainz tags**, above all the release group ID: Starr recognises an album by it, not by its name. A tagger that uses MusicBrainz writes them. Once your music server has scanned the files, Starr's next library sync takes the album off the list and tells whoever asked for it. If only some tracks are there, it stays on the list as partly available.
+
+You can switch between Lidarr and the wishlist at any time. Open requests stay with the source they started with; only new ones go to the other. While the wishlist is in use, the last music server of the category can't be removed.
 
 </details>
 
@@ -269,7 +284,7 @@ Seerr (formerly Overseerr and Jellyseerr) is mature and does things Starr doesn'
 | | Seerr | Starr |
 |---|---|---|
 | Movies and series | yes | yes |
-| Music (Lidarr, MusicBrainz) | no | yes |
+| Music (Lidarr or a wishlist, MusicBrainz) | no | yes |
 | Private category (Whisparr v3) | no | opt-in |
 | Media servers | Plex, Jellyfin or Emby, one at a time | Jellyfin and Emby (several each), Navidrome |
 | Plex | yes | not planned ([why](#roadmap)) |
@@ -303,9 +318,9 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 
 **Locked out?** `docker exec -it starr starr admin recover <username>` (split setup: `starr-web`) prints a set-password link valid for 7 days; the old password works until it's used. `--reset-totp` also turns TOTP off and ends all sessions; `--create` with a new name makes a fresh admin (removed admins stay removed). Every recovery lands in the audit log.
 
-**Music pages are slow.** The public MusicBrainz server allows about one request per second, and Starr keeps to it, so an artist page or search nobody opened before takes a second or two (repeat visits and the Discover lanes come from Starr's cache). With your own MusicBrainz mirror Starr lifts that limit: [Faster music with your own MusicBrainz mirror](docs/musicbrainz-mirror.md), which also lists every service Starr contacts for music. For faster music without a mirror, add Deezer under Services and as a second music catalog under Media → Categories → Music, and make it priority 1 there: search and album and artist pages then ask Deezer's public API (no account) first and MusicBrainz when Deezer fails; labels, genre lanes and requests still come from MusicBrainz. With MusicBrainz as priority 1 it is the other way round: Deezer steps in while MusicBrainz is overloaded or unreachable, for albums and artists Starr has mapped to Deezer before. Songs are searched on Deezer either way: it finds a song by its title alone, while MusicBrainz needs title and artist together. A Deezer album or artist opens as the MusicBrainz one when MusicBrainz knows it (by the Deezer link or the album's barcode, never by name), and can be requested there; one MusicBrainz doesn't know yet says so and links to adding it. Deezer can also be the only music catalog: requests and artist follows then read MusicBrainz by lookups only, and there are no labels, genre lanes or "Show all"; Discover's music then shows Deezer's charts only. Music always needs a MusicBrainz service under Services, the public server or your mirror, catalog of music or not: requests, follows and Lidarr go by MusicBrainz IDs, and Starr asks MusicBrainz through no other path. Without one, music isn't ready and Media → Categories → Music says why.
+**Music pages are slow.** The public MusicBrainz server allows about one request per second, and Starr keeps to it, so an artist page or search nobody opened before takes a second or two (repeat visits and the Discover lanes come from Starr's cache). With your own MusicBrainz mirror Starr lifts that limit: [Faster music with your own MusicBrainz mirror](docs/musicbrainz-mirror.md), which also lists every service Starr contacts for music. For faster music without a mirror, add Deezer under Services and as a second music catalog under Media → Categories → Music, and make it priority 1 there: search and album and artist pages then ask Deezer's public API (no account) first and MusicBrainz when Deezer fails; labels, genre lanes and requests still come from MusicBrainz. With MusicBrainz as priority 1 it is the other way round: Deezer steps in while MusicBrainz is overloaded or unreachable, for albums and artists Starr has mapped to Deezer before. Songs are searched on Deezer either way: it finds a song by its title alone, while MusicBrainz needs title and artist together. A Deezer album or artist opens as the MusicBrainz one when MusicBrainz knows it (by the Deezer link or the album's barcode, never by name), and can be requested there; one MusicBrainz doesn't know yet says so and links to adding it. Deezer can also be the only music catalog: requests and artist follows then read MusicBrainz by lookups only, and there are no labels, genre lanes or "Show all"; Discover's music then shows Deezer's charts only. Music always needs a MusicBrainz service under Services, the public server or your mirror, catalog of music or not: requests and follows go by MusicBrainz IDs, with Lidarr or the wishlist, and Starr asks MusicBrainz through no other path. Without one, music isn't ready and Media → Categories → Music says why.
 
-**An album I have looks requestable.** Music availability matches by MusicBrainz ID. Untagged albums aren't recognised; Lidarr with "Write Audio Tags" tags them.
+**An album I have looks requestable.** Music availability matches by MusicBrainz ID. Untagged albums aren't recognised; Lidarr with "Write Audio Tags" tags them. For your own files see [Music without Lidarr](#wishlist).
 
 **API?** The OpenAPI description is at `/api/openapi.json`.
 

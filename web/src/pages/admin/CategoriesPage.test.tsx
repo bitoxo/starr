@@ -763,3 +763,109 @@ describe('CategoriesPage', () => {
     expect(screen.getByRole('link', { name: 'Open the plan for Emby' })).toBeTruthy()
   })
 })
+
+describe('how music gets its albums', () => {
+  const WISHLIST_SOURCE = {
+    id: 21,
+    serviceId: 20,
+    serviceName: 'Starr wishlist',
+    adapterType: 'wishlist',
+    settings: {},
+  }
+  const LIDARR_SOURCE = {
+    id: 22,
+    serviceId: 5,
+    serviceName: 'Lidarr',
+    adapterType: 'lidarr',
+    settings: { qualityProfileId: 2, metadataProfileId: 1, rootFolderPath: '/music' },
+  }
+  const NAVIDROME = {
+    id: 4,
+    serviceId: 2,
+    serviceName: 'Navidrome',
+    adapterType: 'navidrome',
+    libraries: [],
+  }
+  const music = (over: Partial<CategorySettings>): CategorySettings => ({
+    ...category('music', true),
+    enabled: true,
+    requestsReady: true,
+    ...over,
+  })
+  const serve = (settings: CategorySettings) =>
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/categories' ? [settings] : [])),
+    )
+  const option = (name: string) => within(screen.getByRole('region', { name }))
+
+  beforeEach(() => {
+    api.PUT.mockReset()
+  })
+
+  it('offers Lidarr and the wishlist with what each means, and sets the wishlist', async () => {
+    serve(music({ consumers: [NAVIDROME], requestsReady: false }))
+    api.PUT.mockResolvedValue(ok(music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE })))
+    renderCategories('music')
+    await screen.findByRole('region', { name: 'Wishlist' })
+    expect(option('Lidarr').getByText(/searches for approved albums/)).toBeTruthy()
+    expect(option('Lidarr').getByText(/first add Lidarr under Services/)).toBeTruthy()
+    expect(option('Wishlist').getByText(/You add your own files/)).toBeTruthy()
+    expect(screen.getByText(/open requests stay with the source/)).toBeTruthy()
+    fireEvent.click(option('Wishlist').getByRole('button', { name: 'Use the wishlist' }))
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/categories/{category}/source/wishlist', {
+        params: { path: { category: 'music' }, query: undefined },
+      }),
+    )
+    expect(await option('Wishlist').findByText('In use')).toBeTruthy()
+  })
+
+  it('needs a music server and says so', async () => {
+    serve(music({ consumers: [], requestsReady: false }))
+    renderCategories('music')
+    await screen.findByRole('region', { name: 'Wishlist' })
+    const button = option('Wishlist').getByRole('button', { name: 'Use the wishlist' })
+    expect(button).toHaveProperty('disabled', true)
+    const reason = document.getElementById(button.getAttribute('aria-describedby') as string)
+    expect(reason?.textContent).toMatch(/First add the music server/)
+  })
+
+  it('asks for nothing Lidarr needs, and never shows the name of its row', async () => {
+    serve(music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE }))
+    renderCategories('music')
+    await screen.findByRole('region', { name: 'Wishlist' })
+    expect(
+      option('Wishlist').getByRole('link', { name: 'Open wishlist' }).getAttribute('href'),
+    ).toBe('/admin/wishlist')
+    const tabs = within(screen.getByRole('tablist', { name: 'Music settings' }))
+    expect(tabs.queryByRole('tab', { name: 'Source' })).toBeNull()
+    expect(document.body.textContent).not.toMatch(
+      /Starr wishlist|quality profile|root folder|Requests closed|Lidarr gets exactly/i,
+    )
+  })
+
+  it('names what happens to open requests before it replaces Lidarr', async () => {
+    serve(music({ consumers: [NAVIDROME], source: LIDARR_SOURCE }))
+    api.PUT.mockResolvedValueOnce({
+      data: undefined,
+      error: {
+        code: 'categories.confirm_required',
+        effects: [{ kind: 'openRequestsFinish', count: 2 }],
+      },
+      response: new Response(null, { status: 409 }),
+    })
+    api.PUT.mockResolvedValueOnce(ok(music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE })))
+    renderCategories('music')
+    await screen.findByRole('region', { name: 'Wishlist' })
+    fireEvent.click(option('Wishlist').getByRole('button', { name: 'Use the wishlist' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(dialog.getByText('2 requests already sent to Lidarr keep finishing there.')).toBeTruthy()
+    fireEvent.click(dialog.getByRole('button', { name: 'Use the wishlist' }))
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenLastCalledWith('/api/v1/categories/{category}/source/wishlist', {
+        params: { path: { category: 'music' }, query: { confirm: true } },
+      }),
+    )
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+})

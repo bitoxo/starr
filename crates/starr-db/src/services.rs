@@ -358,7 +358,7 @@ async fn drop_source_lists(tx: &mut sqlx::SqliteConnection, id: i64) -> Result<(
     Ok(())
 }
 
-fn name_conflict(err: sqlx::Error) -> DbError {
+pub(crate) fn name_conflict(err: sqlx::Error) -> DbError {
     if let sqlx::Error::Database(db) = &err
         && db.is_unique_violation()
     {
@@ -392,23 +392,26 @@ impl Database {
         row.try_into()
     }
 
-    /// All instances, by name.
+    /// All instances, by name. Never the wishlist ([`crate::wishlist`]): it
+    /// is no service.
     pub async fn list_services(&self) -> Result<Vec<ServiceInstance>, DbError> {
         let rows: Vec<Row> = sqlx::query_as(concat!(
             "SELECT ",
             columns!(),
-            " FROM service_instance ORDER BY name COLLATE NOCASE, id"
+            " FROM service_instance WHERE adapter_type <> 'wishlist'
+              ORDER BY name COLLATE NOCASE, id"
         ))
         .fetch_all(self.pool())
         .await?;
         crate::readable(rows.into_iter().map(TryInto::try_into))
     }
 
+    /// The instance `id`; `None` for the wishlist too.
     pub async fn get_service(&self, id: i64) -> Result<Option<ServiceInstance>, DbError> {
         let row: Option<Row> = sqlx::query_as(concat!(
             "SELECT ",
             columns!(),
-            " FROM service_instance WHERE id = ?"
+            " FROM service_instance WHERE id = ? AND adapter_type <> 'wishlist'"
         ))
         .bind(id)
         .fetch_optional(self.pool())
@@ -654,9 +657,11 @@ impl Database {
     /// transaction:
     /// `entitlement.service_instance_id` has no foreign key (the table
     /// predates `service_instance`), so this is where the reference is kept
-    /// consistent.
+    /// consistent. Refused for the last music server while the wishlist is
+    /// the source of music ([`DbError::WishlistNeedsServer`]).
     pub async fn delete_service(&self, id: i64, now: DateTime<Utc>) -> Result<bool, DbError> {
         let mut tx = self.begin_write().await?;
+        crate::wishlist::keep_last_music_server(&mut tx, id).await?;
         let name: Option<(String,)> =
             sqlx::query_as("SELECT name FROM service_instance WHERE id = ?")
                 .bind(id)
@@ -774,11 +779,13 @@ impl Database {
         Ok(())
     }
 
-    /// Ids of all instances.
+    /// Ids of all instances to check (not the wishlist: nothing answers).
     pub async fn service_ids(&self) -> Result<Vec<i64>, DbError> {
-        let rows: Vec<(i64,)> = sqlx::query_as("SELECT id FROM service_instance ORDER BY id")
-            .fetch_all(self.pool())
-            .await?;
+        let rows: Vec<(i64,)> = sqlx::query_as(
+            "SELECT id FROM service_instance WHERE adapter_type <> 'wishlist' ORDER BY id",
+        )
+        .fetch_all(self.pool())
+        .await?;
         Ok(rows.into_iter().map(|(id,)| id).collect())
     }
 
@@ -811,7 +818,8 @@ impl Database {
         let res = sqlx::query(
             "UPDATE service_instance SET last_error = ?1, last_check_at = ?2, capabilities = NULL,
                  failing_since = coalesce(failing_since, ?2)
-             WHERE credential_recipient <> ?3 AND credential_class = ?4",
+             WHERE credential_recipient <> ?3 AND credential_class = ?4
+               AND adapter_type <> 'wishlist'",
         )
         .bind(code)
         .bind(ts(now))

@@ -35,14 +35,17 @@
 //! `starr_core::requests::AlbumSearch`: at the end of a sync, a few per
 //! run, only while the source monitors it, and held like every other write.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use starr_core::adapters::AdapterError;
-use starr_core::categories::is_private;
+use starr_core::catalog::{Catalog, CatalogRef, MediaKind};
+use starr_core::categories::{WISHLIST, is_private};
 use starr_core::jobs::{Expectation, ItemOutcome, JobKind, Report, ReportItem, Trigger};
 use starr_core::members::Category;
-use starr_core::requests::{self as rules, AcquisitionState, Observation, Observed};
+use starr_core::requests::{
+    self as rules, AcquisitionState, ConsumePresence, Observation, Observed,
+};
 use starr_core::source::{
     AddOutcome, AddRequest, Deviation, FileState, Files, LibraryItem, Lookup, MonitorScope,
     NaturalKey, PodcastAdd, Progress, QueueEntry, UnitId, UnitProgress, WriteReport,
@@ -55,12 +58,12 @@ use starr_db::requests::{
 };
 use uuid::Uuid;
 
-use starr_adapter_kit::ServiceClient;
 use starr_db::services::ServiceConnection;
 
 use crate::adapters::{AnySource, has_source_libraries};
 use crate::catalog::{AnyCatalog, CODE_CATALOG_KEY_UNAVAILABLE, CatalogOpenError, open_error_code};
 use crate::services::{CODE_ADAPTER_UNKNOWN, Openers, instance_client};
+use crate::wishlist::Wishlist;
 use crate::{JobContext, JobError};
 
 const SUBMIT: Actor<'static> = Actor {
@@ -149,7 +152,7 @@ impl UnitKeys {
             Some(UnitId::ReleaseGroup(_)) => self
                 .mb_artist
                 .map(NaturalKey::MbArtist)
-                .ok_or_else(|| "the artist has no MusicBrainz ID, which Lidarr needs".to_owned()),
+                .ok_or_else(|| "the artist has no MusicBrainz ID".to_owned()),
         }
     }
 
@@ -403,16 +406,88 @@ const CODE_FEED_FAILING: &str = "feed_failing";
 /// a feed from.
 const CODE_NO_DIRECTORY: &str = "no_directory";
 
+/// Fill in the track counts of albums on the wishlist that turned up in the
+/// music server without one, so that a server that has scanned half an album
+/// does not make it complete. Read from `MusicBrainz` once per album and
+/// kept. An album it cannot be asked about now stays partly there until the
+/// next sync; one it has no tracks for is there with whatever is there.
+async fn count_arrivals(
+    ctx: &JobContext,
+    openers: Openers<'_>,
+    acquisition_id: i64,
+    albums: &mut BTreeMap<Uuid, Option<u32>>,
+) -> Result<(), JobError> {
+    let uncounted = ctx.db.uncounted_albums(acquisition_id).await?;
+    let presence = ctx.db.album_presence(Category::Music, &uncounted).await?;
+    for album in uncounted {
+        if !matches!(
+            presence.unit(None, Some(album)),
+            ConsumePresence::Present { episodes: 1.. }
+        ) {
+            continue;
+        }
+        let count = tokio::select! {
+            count = read_track_count(ctx, openers, album) => count,
+            () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
+        };
+        let count = match count {
+            Ok(count) => count,
+            Err(reason) => {
+                tracing::warn!(reason, "an album's track count could not be read");
+                Some(u32::MAX)
+            }
+        };
+        if let Some(tracks) = count.filter(|n| *n != u32::MAX) {
+            ctx.db.record_track_count(album, tracks).await?;
+        }
+        albums.insert(album, count);
+    }
+    Ok(())
+}
+
+/// How many tracks `MusicBrainz` gives `album` (`None`: it does not say, or
+/// no longer knows the album), or why it could not be asked.
+async fn read_track_count(
+    ctx: &JobContext,
+    openers: Openers<'_>,
+    album: Uuid,
+) -> Result<Option<u32>, String> {
+    let access = openers.catalog.ok_or("this worker opens no catalog")?;
+    let service = access
+        .musicbrainz_lookups(&ctx.db)
+        .await
+        .map_err(|err| err.to_string())?;
+    let title = CatalogRef {
+        kind: MediaKind::Album,
+        id: album.to_string(),
+    };
+    match service.catalog.details(&title, "en-US").await {
+        Ok(details) => Ok(details.entry.album.and_then(|a| a.track_count)),
+        Err(AdapterError::NotFound(_)) => Ok(None),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
 /// The source adapter of `conn` for `unit`, or the code and reason why
 /// there is none. Audiobookshelf works in the podcast library the
 /// acquisition was approved for (it stays there when the settings or the
-/// source change later), and finds a podcast by its feed hash too.
+/// source change later), and finds a podcast by its feed hash too. The
+/// wishlist needs no client: nothing goes out for it.
 async fn open_source(
     ctx: &JobContext,
+    openers: Openers<'_>,
     conn: &ServiceConnection,
-    client: ServiceClient,
     unit: &impl SourceUnit,
 ) -> Result<Result<AnySource, (&'static str, String)>, JobError> {
+    if conn.adapter_type == WISHLIST {
+        let mut albums = ctx.db.artist_track_counts(unit.acquisition_id()).await?;
+        count_arrivals(ctx, openers, unit.acquisition_id(), &mut albums).await?;
+        return Ok(Ok(AnySource::Wishlist(Wishlist::new(albums))));
+    }
+    let client = match instance_client(openers, conn) {
+        Ok((_, client)) => client,
+        Err(failure) => return Ok(Err((failure.code, failure.detail))),
+    };
     if has_source_libraries(&conn.adapter_type) {
         return Ok(
             match ctx
@@ -572,11 +647,7 @@ pub(crate) async fn submit_title(
             hold(tally, group, &conn.name);
             return Ok(());
         }
-        let client = match instance_client(openers, &conn) {
-            Ok((_, client)) => client,
-            Err(failure) => break 'write (failure.code, failure.detail, None),
-        };
-        let source = match open_source(ctx, &conn, client, first).await? {
+        let source = match open_source(ctx, openers, &conn, first).await? {
             Ok(source) => source,
             Err((code, reason)) => break 'write (code, reason, None),
         };
@@ -629,6 +700,9 @@ pub(crate) async fn submit_title(
         };
         match result {
             Ok((report, before)) => {
+                if conn.adapter_type == WISHLIST {
+                    return record_listed(ctx, &source, key, group, &report, tally).await;
+                }
                 record_written(ctx, &conn.name, group, &report, before.as_ref(), tally).await?;
                 return Ok(());
             }
@@ -920,6 +994,64 @@ async fn record_present(
     Ok(())
 }
 
+/// Record albums that now stand on the wishlist. Starr changed nothing
+/// anywhere, so there is nothing to stop later. What the music server has
+/// already is done at once instead of waiting for the next sync.
+async fn record_listed(
+    ctx: &JobContext,
+    source: &AnySource,
+    key: NaturalKey,
+    group: &[SubmitUnit],
+    report: &WriteReport,
+    tally: &mut Tally,
+) -> Result<(), JobError> {
+    let now = Utc::now();
+    let progress = match source.progress(key).await {
+        Ok(progress) => progress,
+        Err(err) => return Err(JobError::Failed(err.to_string())),
+    };
+    let albums: Vec<Uuid> = group.iter().filter_map(|u| u.release_group).collect();
+    let presence = ctx.db.album_presence(Category::Music, &albums).await?;
+    for unit in group {
+        let submitted = ctx
+            .db
+            .record_submitted(
+                unit.acquisition_id,
+                Some(&report.item.remote_id),
+                SourceChange::default(),
+                SUBMIT,
+                now,
+            )
+            .await?;
+        if !submitted {
+            tally.push(
+                unit.target(),
+                ItemOutcome::Skipped,
+                None,
+                "cancelled meanwhile: not on the wishlist".to_owned(),
+            );
+            continue;
+        }
+        let (files, aired, _) = unit_files(&progress.files, &[], unit.keys().unit());
+        let observed = rules::observe(&Observation {
+            files,
+            aired,
+            queue: &[],
+            consume: presence.unit(None, unit.release_group),
+        });
+        let detail = if observed.state == AcquisitionState::Submitted {
+            "on the wishlist".to_owned()
+        } else {
+            ctx.db
+                .record_observed(unit.acquisition_id, &observed, SUBMIT, now)
+                .await?;
+            format!("on the wishlist, {} already", observed.state.as_str())
+        };
+        tally.push(unit.target(), ItemOutcome::Succeeded, None, detail);
+    }
+    Ok(())
+}
+
 /// Record a successful write: units the read-back shows as monitored are
 /// submitted (with what Starr changed, `before` being the item before the
 /// write), the others fail with the deviation.
@@ -1088,13 +1220,7 @@ pub(crate) async fn stop_title(
         hold_stops(tally, group, &conn.name);
         return Ok(());
     }
-    let client = match instance_client(openers, &conn) {
-        Ok((_, client)) => client,
-        Err(failure) => {
-            return stop_failed(ctx, group, failure.code, &failure.detail, None, tally).await;
-        }
-    };
-    let source = match open_source(ctx, &conn, client, *first).await? {
+    let source = match open_source(ctx, openers, &conn, *first).await? {
         Ok(source) => source,
         Err((code, reason)) => {
             return stop_failed(ctx, group, code, &reason, None, tally).await;
@@ -1364,14 +1490,7 @@ async fn sync_title(
         instance_gone(tally, targets());
         return Ok(());
     };
-    let client = match instance_client(openers, &conn) {
-        Ok((_, client)) => client,
-        Err(failure) => {
-            fail_report(tally, failure.code, &failure.detail);
-            return Ok(());
-        }
-    };
-    let source = match open_source(ctx, &conn, client, first).await? {
+    let source = match open_source(ctx, openers, &conn, first).await? {
         Ok(source) => source,
         Err((code, reason)) => {
             fail_report(tally, code, &reason);
@@ -1528,14 +1647,7 @@ async fn feed_check_title(
         instance_gone(tally, group.iter().map(SourceUnit::target));
         return Ok(());
     };
-    let client = match instance_client(openers, &conn) {
-        Ok((_, client)) => client,
-        Err(failure) => {
-            fail_report(tally, failure.code, &failure.detail);
-            return Ok(());
-        }
-    };
-    let source = match open_source(ctx, &conn, client, first).await? {
+    let source = match open_source(ctx, openers, &conn, first).await? {
         Ok(source) => source,
         Err((code, reason)) => {
             fail_report(tally, code, &reason);
@@ -1609,14 +1721,7 @@ async fn removal_title(
         instance_gone(tally, targets());
         return Ok(());
     };
-    let client = match instance_client(openers, &conn) {
-        Ok((_, client)) => client,
-        Err(failure) => {
-            fail_report(tally, failure.code, &failure.detail);
-            return Ok(());
-        }
-    };
-    let source = match open_source(ctx, &conn, client, first).await? {
+    let source = match open_source(ctx, openers, &conn, first).await? {
         Ok(source) => source,
         Err((code, reason)) => {
             fail_report(tally, code, &reason);
@@ -1703,14 +1808,7 @@ async fn scene_file_title(
         instance_gone(tally, targets());
         return Ok(());
     };
-    let client = match instance_client(openers, &conn) {
-        Ok((_, client)) => client,
-        Err(failure) => {
-            fail_report(tally, failure.code, &failure.detail);
-            return Ok(());
-        }
-    };
-    let source = match open_source(ctx, &conn, client, first).await? {
+    let source = match open_source(ctx, openers, &conn, first).await? {
         Ok(source) => source,
         Err((code, reason)) => {
             fail_report(tally, code, &reason);
@@ -1964,11 +2062,7 @@ async fn search_album(
     let Some(conn) = ctx.db.service_connection(unit.service_instance_id).await? else {
         return Ok(Searched::NotLooking);
     };
-    let client = match instance_client(openers, &conn) {
-        Ok((_, client)) => client,
-        Err(failure) => return trouble(failure.code, failure.detail),
-    };
-    let source = match open_source(ctx, &conn, client, unit).await? {
+    let source = match open_source(ctx, openers, &conn, unit).await? {
         Ok(source) => source,
         Err((code, reason)) => return trouble(code, reason),
     };
@@ -2141,7 +2235,7 @@ mod tests {
         };
         assert_eq!(
             orphan.natural_key(),
-            Err("the artist has no MusicBrainz ID, which Lidarr needs".to_owned())
+            Err("the artist has no MusicBrainz ID".to_owned())
         );
         // Movies and seasons keep their keys.
         let season = UnitKeys {

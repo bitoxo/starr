@@ -22,6 +22,7 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::services::Failure;
+use crate::wishlist::Wishlist;
 
 struct Entry {
     descriptor: &'static AdapterDescriptor,
@@ -271,6 +272,8 @@ pub(crate) enum AnySource {
     Lidarr(starr_adapter_lidarr::Lidarr),
     Whisparr(starr_adapter_whisparr::Whisparr),
     Audiobookshelf(starr_adapter_audiobookshelf::PodcastSource),
+    /// Built in: no client, no service behind it.
+    Wishlist(Wishlist),
 }
 
 impl AnySource {
@@ -307,6 +310,7 @@ impl AnySource {
             Self::Lidarr(s) => s.lookup(key).await,
             Self::Whisparr(s) => s.lookup(key).await,
             Self::Audiobookshelf(s) => s.lookup(key).await,
+            Self::Wishlist(s) => s.lookup(key).await,
         }
     }
 
@@ -317,6 +321,7 @@ impl AnySource {
             Self::Lidarr(s) => s.add(request).await,
             Self::Whisparr(s) => s.add(request).await,
             Self::Audiobookshelf(s) => s.add(request).await,
+            Self::Wishlist(s) => s.add(request).await,
         }
     }
 
@@ -332,6 +337,7 @@ impl AnySource {
             Self::Lidarr(s) => s.extend_monitoring(key, scope, search).await,
             Self::Whisparr(s) => s.extend_monitoring(key, scope, search).await,
             Self::Audiobookshelf(s) => s.extend_monitoring(key, scope, search).await,
+            Self::Wishlist(s) => s.extend_monitoring(key, scope, search).await,
         }
     }
 
@@ -346,6 +352,7 @@ impl AnySource {
             Self::Lidarr(s) => s.stop_monitoring(key, scope).await,
             Self::Whisparr(s) => s.stop_monitoring(key, scope).await,
             Self::Audiobookshelf(s) => s.stop_monitoring(key, scope).await,
+            Self::Wishlist(s) => s.stop_monitoring(key, scope).await,
         }
     }
 
@@ -359,9 +366,11 @@ impl AnySource {
     ) -> Result<bool, AdapterError> {
         match self {
             Self::Lidarr(s) => s.search_again(artist, release_group).await,
-            Self::Radarr(_) | Self::Sonarr(_) | Self::Whisparr(_) | Self::Audiobookshelf(_) => {
-                Ok(false)
-            }
+            Self::Radarr(_)
+            | Self::Sonarr(_)
+            | Self::Whisparr(_)
+            | Self::Audiobookshelf(_)
+            | Self::Wishlist(_) => Ok(false),
         }
     }
 
@@ -372,6 +381,7 @@ impl AnySource {
             Self::Lidarr(s) => s.progress(key).await,
             Self::Whisparr(s) => s.progress(key).await,
             Self::Audiobookshelf(s) => s.progress(key).await,
+            Self::Wishlist(s) => s.progress(key).await,
         }
     }
 }

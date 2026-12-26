@@ -14,9 +14,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use starr_core::catalog::{Catalog, Relevance};
 use starr_core::categories::{
-    MinimumAvailability, RoleKind, SourceSettings, has_catalog, has_request_flow, has_source,
-    is_private, media_kind, role_allowed_in, validate_music_relevance, validate_podcast_relevance,
-    validate_relevance,
+    MinimumAvailability, RoleKind, SourceSettings, WISHLIST, has_catalog, has_request_flow,
+    has_source, is_private, media_kind, role_allowed_in, validate_music_relevance,
+    validate_podcast_relevance, validate_relevance,
 };
 use starr_core::jobs::{JobKind, Trigger};
 use starr_core::libraries::{ConsumeSettings, RoleLibraries, validate_mapping};
@@ -229,7 +229,8 @@ pub struct CategorySettings {
     discover_ready: bool,
     /// The category has requests and a source with a quality profile and a
     /// root folder (music: and a metadata profile and a `MusicBrainz`
-    /// service): what a request needs. Until then requests are refused
+    /// service; or the wishlist, which needs a music server instead): what
+    /// a request needs. Until then requests are refused
     /// with `requests.category_not_ready`.
     requests_ready: bool,
     /// Music has a catalog but no `MusicBrainz` service (the public server
@@ -714,7 +715,7 @@ pub async fn add_role(
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 #[serde(rename_all = "camelCase")]
-pub struct RemoveRoleQuery {
+pub struct ConfirmQuery {
     /// The admin agreed to the `effects` a previous attempt answered with
     /// (409 `categories.confirm_required`).
     #[serde(default)]
@@ -760,11 +761,11 @@ async fn source_removal_effects(
     params(
         ("category" = String, Path, description = "Category"),
         ("id" = i64, Path, description = "Role id"),
-        RemoveRoleQuery,
+        ConfirmQuery,
     ),
     responses(
         (status = 200, body = CategorySettings),
-        (status = 409, body = ConfirmRequired, description = "`categories.confirm_required` (a source whose removal has `effects`; nothing changed)"),
+        (status = 409, body = ConfirmRequired, description = "`categories.confirm_required` (a source whose removal has `effects`; nothing changed), or without `effects` `categories.wishlist_needs_music_server` (the last music server while music goes by the wishlist)"),
         (status = 404, body = ErrorBody, description = "`categories.not_found`, `categories.role_not_found`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
@@ -774,7 +775,7 @@ pub async fn remove_role(
     admin: AdminSession,
     State(state): State<AppState>,
     Path((category, id)): Path<(String, i64)>,
-    Query(query): Query<RemoveRoleQuery>,
+    Query(query): Query<ConfirmQuery>,
 ) -> Result<Result<Json<CategorySettings>, ConfirmRequired>, ApiError> {
     let category = parse_category(&category)?;
     let role = load_role(&state, category, id).await?;
@@ -940,6 +941,75 @@ pub async fn set_source(
     .await?;
     super::catalog::enqueue_source_lists(&state, body.service_id).await?;
     Ok(Json(settings_of(&state, category).await?))
+}
+
+/// Choose the wishlist as the source of music: approved albums stand on a
+/// list until the music server has them, and Starr searches for and
+/// downloads nothing. It needs a music server, has no settings and is no
+/// service of its own. A source before it keeps its settings, and its open
+/// requests finish there; the first attempt then answers 409 with the
+/// `effects` and changes nothing: send it again with `confirm=true`. Back
+/// to a service goes with `PUT /api/v1/categories/{category}/source`.
+#[utoipa::path(put, path = "/api/v1/categories/{category}/source/wishlist", tag = "categories",
+    params(
+        ("category" = String, Path, description = "`music`"),
+        ConfirmQuery,
+    ),
+    responses(
+        (status = 200, body = CategorySettings),
+        (status = 404, body = ErrorBody, description = "`categories.not_found`"),
+        (status = 409, body = ConfirmRequired, description = "`categories.confirm_required` (switching from a source with `effects`; nothing changed), or without `effects` `categories.wishlist_needs_music_server`"),
+        (status = 422, body = ErrorBody, description = "`categories.adapter_unsuited` (not music)"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn choose_wishlist(
+    admin: AdminSession,
+    State(state): State<AppState>,
+    Path(category): Path<String>,
+    Query(query): Query<ConfirmQuery>,
+) -> Result<Result<Json<CategorySettings>, ConfirmRequired>, ApiError> {
+    let category = parse_category(&category)?;
+    if category != Category::Music {
+        return Err(ApiError::Validation("categories.adapter_unsuited"));
+    }
+    // Said before what a switch would do: it is not possible at all.
+    if state.db.library_name(category).await?.is_none() {
+        return Err(starr_db::DbError::WishlistNeedsServer.into());
+    }
+    let previous = state.db.category_source(category).await?;
+    if previous
+        .as_ref()
+        .is_some_and(|p| p.adapter_type == WISHLIST)
+    {
+        return Ok(Ok(Json(settings_of(&state, category).await?)));
+    }
+    if let Some(previous) = previous.as_ref().filter(|_| !query.confirm) {
+        let mut effects = source_removal_effects(&state, category, previous).await?;
+        // Members can go on requesting.
+        effects.retain(|e| !matches!(e, Effect::RequestsClose { .. }));
+        if !effects.is_empty() {
+            return Ok(Err(ConfirmRequired {
+                code: "categories.confirm_required",
+                effects,
+            }));
+        }
+    }
+    let role = state.db.choose_wishlist(state.clock.now()).await?;
+    audit(
+        &state,
+        &admin,
+        "categories.source_switch",
+        category,
+        &json!({
+            "serviceId": role.service_instance_id,
+            "serviceName": role.service_name,
+            "previousServiceId": previous.as_ref().map(|p| p.service_instance_id),
+        }),
+    )
+    .await?;
+    Ok(Ok(Json(settings_of(&state, category).await?)))
 }
 
 /// Save a catalog's relevance, validated against the catalog's own
@@ -1154,7 +1224,7 @@ async fn tmdb_relevance(
     responses(
         (status = 200, body = CategorySettings),
         (status = 404, body = ErrorBody, description = "`categories.not_found`, `categories.no_source`"),
-        (status = 422, body = ErrorBody, description = "`validation.quality_profile`, `validation.root_folder`, `validation.metadata_profile` (not in the source's lists; refresh them), `validation.minimum_availability` (movies only), `validation.metadata_profile_not_offered` (a metadata profile for a source without them), `validation.source_library` (not a podcast library in the source's lists), `validation.source_folder` (not a folder of that library; a folder needs a library), `validation.source_library_not_offered` (a library or folder for a source without them)"),
+        (status = 422, body = ErrorBody, description = "`categories.wishlist_without_settings`, `validation.quality_profile`, `validation.root_folder`, `validation.metadata_profile` (not in the source's lists; refresh them), `validation.minimum_availability` (movies only), `validation.metadata_profile_not_offered` (a metadata profile for a source without them), `validation.source_library` (not a podcast library in the source's lists), `validation.source_folder` (not a folder of that library; a folder needs a library), `validation.source_library_not_offered` (a library or folder for a source without them)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -1171,6 +1241,9 @@ pub async fn set_source_settings(
         .category_source(category)
         .await?
         .ok_or(ApiError::NotFound("categories.no_source"))?;
+    if source.adapter_type == WISHLIST {
+        return Err(ApiError::Validation("categories.wishlist_without_settings"));
+    }
     let settings = validate_source_settings(&state, category, &source, body).await?;
     state
         .db

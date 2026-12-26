@@ -154,6 +154,7 @@ export const routes: RouteObject[] = [
                 children: [{ index: true, lazy: page(() => import('@/pages/admin/RequestsPage')) }],
               },
               { path: 'downloads', lazy: page(() => import('@/pages/admin/RequestsPage')) },
+              { path: 'wishlist', lazy: page(() => import('@/pages/admin/WishlistPage')) },
               {
                 path: 'people',
                 children: [

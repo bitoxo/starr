@@ -66,7 +66,7 @@
       "request": "Anfragen",
       "chooseSeasons": "Staffeln wählen",
       "requestedPending": "„{{title}}“ angefragt. Die Anfrage wartet auf die Freigabe durch deinen Admin.",
-      "requestedApproved": "„{{title}}“ angefragt. Freigegeben: Es ist unterwegs.",
+      "requestedApproved": "„{{title}}“ angefragt. Freigegeben: Starr sagt Bescheid, wenn es da ist.",
       "seasons_one": "{{count}} Staffel",
       "seasons_other": "{{count}} Staffeln",
       "rating": "Bewertung",
@@ -436,7 +436,7 @@
     "artistNotInMusicBrainz": "Von diesem Künstler lässt sich noch nichts anfragen. Schau später wieder vorbei.",
     "musicBrainzUnknown": "Ob sich das anfragen lässt, kann Starr gerade nicht prüfen. Versuch es gleich noch einmal.",
     "adminHelp": {
-      "explain": "Das sehen nur Admins: Lidarr kann nur laden, was bei MusicBrainz steht, deshalb können Mitglieder das noch nicht anfragen. Trag es dort ein; Starr schaut später wieder nach.",
+      "explain": "Das sehen nur Admins: Anfragen laufen über MusicBrainz, deshalb können Mitglieder nicht anfragen, was dort fehlt. Trag es dort ein; Starr schaut später wieder nach.",
       "addRelease": "Bei MusicBrainz eintragen",
       "importWithHarmony": "Mit Harmony von Deezer übernehmen",
       "addArtist": "Künstler bei MusicBrainz eintragen"
@@ -469,7 +469,7 @@
     "chooseSeasons": "Wähle eine Staffel zum Anfragen",
     "requestedTitle": "Angefragt",
     "requestedPending": "Deine Anfrage wartet auf die Freigabe durch deinen Admin.",
-    "requestedApproved": "Freigegeben: Es ist unterwegs.",
+    "requestedApproved": "Freigegeben: Starr sagt Bescheid, wenn es da ist.",
     "skipped": "Ausgelassen:",
     "skipReason": {
       "available": "{{unit}} ist schon verfügbar",
@@ -498,6 +498,7 @@
     "cancelLabel": "Anfrage für {{title}} abbrechen",
     "cancelTitle": "Anfrage für {{title}} abbrechen?",
     "cancelDescription": "Starr fragt nicht mehr danach. Nichts wird gelöscht, und Staffeln, die schon heruntergeladen werden, bleiben. Du kannst es später noch einmal anfragen.",
+    "cancelDescription_wishlist": "Deine Anfrage kommt von der Liste. Nichts wird gelöscht. Du kannst es später noch einmal anfragen.",
     "cancelKeep": "Behalten",
     "cancelConfirm": "Anfrage abbrechen",
     "cancelled": "Anfrage abgebrochen.",
@@ -544,8 +545,10 @@
     "notes": {
       "canWithdraw": "Du kannst sie zurückziehen, bis ein Admin sie freigibt.",
       "canCancel": "Du kannst abbrechen, was noch nicht heruntergeladen wird.",
+      "canCancel_wishlist": "Du kannst abbrechen, was noch nicht da ist.",
       "stuck": "Dauert länger als üblich. Dein Admin weiß Bescheid – du musst nichts tun.",
       "failed": "Starr konnte es diesmal nicht besorgen. Dein Admin weiß Bescheid und schaut es sich an.",
+      "failed_wishlist": "Das hat nicht geklappt. Dein Admin weiß Bescheid und schaut es sich an.",
       "readySince": "Bereit seit {{date}}",
       "withdrawnOn": "Du hast sie am {{date}} zurückgezogen.",
       "withdrawn": "Du hast sie zurückgezogen.",
@@ -595,12 +598,12 @@
       "follow_capped": "Ein Darsteller oder Studio, dem du folgst, hat diese Woche mehr neue Szenen, als Starr von selbst anfragt.",
       "follow_capped_music": "Ein Label, dem du folgst, hat diese Woche mehr neue Veröffentlichungen, als Starr von selbst anfragt.",
       "follow_capped_both": "Ein Label, Darsteller oder Studio, dem du folgst, hat diese Woche mehr neue Veröffentlichungen oder Szenen, als Starr von selbst anfragt.",
-      "request_approved": "Ein Admin hat zugestimmt; Starr besorgt es.",
+      "request_approved": "Ein Admin hat zugestimmt.",
       "request_rejected": "Ein Admin hat abgelehnt, mit Begründung.",
       "request_revoked": "Ein Admin hat eine Anfrage widerrufen, mit Begründung.",
       "request_partially_available": "Die ersten Folgen oder Staffeln sind da.",
       "request_available": "Alles, was du angefragt hast, ist da.",
-      "request_failed": "Beim Besorgen gab es Probleme; ein Admin schaut es sich an.",
+      "request_failed": "Es gab Probleme; ein Admin schaut es sich an.",
       "spotify_reminder": "Eine Woche, nachdem du deinen Verlauf bei Spotify angefordert hast, einmal pro Anforderung."
     },
     "followRequested": {
