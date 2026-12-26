@@ -31,7 +31,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { bySection, inboxLink, nextAfter, SECTIONS } from '@/lib/attention'
 import { formatDateTime, formatTime } from '@/lib/format'
-import { albumTitles, useJourneyTitle } from '@/lib/journey'
+import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
 import { focusElement } from '@/lib/returnFocus'
 import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
@@ -637,7 +637,7 @@ function DetailPanel({
       {request && !request.redacted && (
         <div className="rounded-card border border-line bg-night-0 p-4">
           <JourneyCard
-            title={journeyTitle(request.title, request.kind)}
+            title={journeyTitle(request.title, request.kind, null, onlyAlbum(request.items)?.title)}
             units={request.items}
             albums={albumTitles(request.items)}
             listen={request.kind === 'podcast'}

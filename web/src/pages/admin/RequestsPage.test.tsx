@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes, useLocation } from 'react-router'
 
@@ -219,6 +219,16 @@ describe('admin Requests on the DataTable', () => {
     expect(approve.className).toContain('bg-polaris')
     expect(sheet.querySelectorAll('.bg-polaris')).toHaveLength(1)
     expect(within(sheet).getByRole('button', { name: 'Decline' })).toBeTruthy()
+  })
+
+  it('heads the progress of a one-album request with the album', async () => {
+    const album = { id: 'ok', title: 'OK Computer' }
+    serve([
+      request(4, 'Radiohead', { kind: 'artist', category: 'music', items: [item(40, { album })] }),
+    ])
+    page('/admin/requests?open=4')
+    const sheet = await screen.findByRole('dialog')
+    expect(await within(sheet).findByText('OK Computer · Radiohead')).toBeTruthy()
   })
 
   it('gives every row the same thumb slot, music and private rows too', async () => {
@@ -499,6 +509,27 @@ describe('PosterThumb', () => {
     })
     const img = document.querySelector('img') as HTMLImageElement
     expect(img.getAttribute('src')).toBe('/api/v1/images/stashdb/300/0f1e2d3c')
+  })
+
+  it('shows the first letter when the cover cannot be loaded, and tries a new one', () => {
+    const thumb = (file: string) => <PosterThumb file={file} title="Homogenic" category="music" />
+    const { rerender } = render(thumb('mbid-1'))
+    fireEvent.error(document.querySelector('img') as HTMLImageElement)
+    expect(document.querySelector('img')).toBeNull()
+    expect(screen.getByText('H')).toBeTruthy()
+    rerender(thumb('mbid-2'))
+    expect(document.querySelector('img')?.getAttribute('src')).toContain('mbid-2')
+  })
+
+  it('shows the lock when a private image cannot be loaded, never the title', () => {
+    const { container } = render(
+      <PosterThumb file="0f1e2d3c" title="Secret" category="adult" fill />,
+    )
+    fireEvent.error(document.querySelector('img') as HTMLImageElement)
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('svg')).not.toBeNull()
+    expect(container.innerHTML).not.toContain('Secret')
+    expect(container.textContent).toBe('')
   })
 
   it('shows a lock for a neutral private row', () => {

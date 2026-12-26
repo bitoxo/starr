@@ -63,7 +63,7 @@ import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { waitingForApproval } from '@/lib/detail'
 import { formatDate, formatDay, formatDayMonth, formatPercent } from '@/lib/format'
-import { albumTitles, useJourneyTitle } from '@/lib/journey'
+import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
 import { privateToast } from '@/lib/privateGate'
 import { scrollBehavior } from '@/lib/motion'
 import {
@@ -650,8 +650,7 @@ function RequestRow({
   const { ref: rowRef, arm, disarm } = useFocusNextOnRemoval<HTMLLIElement>(nextSectionControl)
   const journeyTitle = useJourneyTitle()
   // A music request of one album is that album: named and opened as it (its journey is there).
-  const album =
-    request.kind === 'artist' && request.items.length === 1 ? request.items[0]?.album : null
+  const album = onlyAlbum(request.items)
   const target = useDetailsTarget(album ? { kind: 'album', titleId: album.id } : request)
   const link = useRef<HTMLAnchorElement>(null)
   // A scene's toasts are private: closing the gate dismisses them.
@@ -691,7 +690,7 @@ function RequestRow({
       <StateChip state={view} />
     ) : (
       <JourneyChip
-        title={journeyTitle(request.title, request.kind)}
+        title={journeyTitle(request.title, request.kind, null, album?.title)}
         units={request.items}
         openIn={request.openIn}
         albums={albumTitles(request.items)}
