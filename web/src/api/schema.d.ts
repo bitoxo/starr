@@ -105,6 +105,137 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/admin/album-notes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The albums members miss, and what came of such notes. */
+    get: operations['list_album_notes']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/album-notes/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Say what the album of an open note is called. It is looked for anew;
+     *     suggestions for what it was called before go.
+     */
+    put: operations['correct_album_note']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/album-notes/{id}/close': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** End an open note. Those who miss the album read the reason. */
+    post: operations['close_album_note']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/album-notes/{id}/join': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Two open notes by one artist are the same album: everyone who misses
+     *     this one misses `into` from now on.
+     */
+    post: operations['join_album_notes']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/album-notes/{id}/match': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Say which album of `MusicBrainz` an open note is, a suggested one or
+     *     any other: it is requested for everyone who misses it.
+     */
+    post: operations['match_album_note']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/album-notes/{id}/refuse': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** A suggested album is not the one; it is not suggested again. */
+    post: operations['refuse_suggested_album']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/album-notes/{id}/reopen': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * A note was found or closed by mistake: Starr looks for the album again,
+     *     and never takes it for the same wrong one.
+     */
+    post: operations['reopen_album_note']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/admin/approvals': {
     parameters: {
       query?: never
@@ -577,6 +708,88 @@ export interface paths {
      */
     post: operations['suspend_admin']
     delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/album-notes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The albums the member misses, newest first. Those that became requests
+     *     are among their requests.
+     */
+    get: operations['list_my_album_notes']
+    put?: never
+    /**
+     * Note an album the member misses. Nothing is ordered: Starr looks for it
+     *     at `MusicBrainz` and requests it for the member, by their mode and
+     *     quota, once it is there.
+     */
+    post: operations['note_album']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/album-notes/artists': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Artists of `MusicBrainz` a missing album may be by. */
+    get: operations['note_artists']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/album-notes/similar': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * What an album missing here may be: albums the artist has with a similar
+     *     title, hidden types included, and albums noted before.
+     */
+    get: operations['similar_albums']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/album-notes/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * The member no longer misses the album, or has read how the note ended.
+     *     The note goes on for others who miss it.
+     */
+    delete: operations['withdraw_album_note']
     options?: never
     head?: never
     patch?: never
@@ -3905,8 +4118,46 @@ export interface components {
       /** Format: int64 */
       serviceId: number
     }
+    /** @description An album members miss. */
+    AdminAlbumNote: components['schemas']['AlbumNoteFacts'] & {
+      album?: components['schemas']['SuggestedAlbum'] | null
+      artist: string
+      /** @description The artist's MBID. */
+      artistId: string
+      /** @description As somebody typed it; Deezer's is not shown. */
+      barcode?: string | null
+      closedReason?: string | null
+      /** Format: date-time */
+      createdAt: string
+      /** @description The Deezer page the note was made from. */
+      deezerUrl?: string | null
+      /** Format: date-time */
+      foundAt?: string | null
+      /** Format: int64 */
+      id: number
+      /** @description Who misses it, the longest first. */
+      members: components['schemas']['AlbumNoteMember'][]
+      /**
+       * Format: date-time
+       * @description Open: when Starr looks for it next.
+       */
+      nextCheckAt?: string | null
+      state: components['schemas']['AlbumNoteState']
+      /** @description Open: albums it may be, for an admin to confirm or refuse. */
+      suggestions: components['schemas']['SuggestedAlbum'][]
+    }
+    AdminAlbumNotes: {
+      /**
+       * @description Open ones, those with a suggestion first and the oldest first; then
+       *     at most 100 that were found or closed, the latest first.
+       */
+      notes: components['schemas']['AdminAlbumNote'][]
+      numbers: components['schemas']['AlbumNoteNumbers']
+    }
     /** @description Everything that needs an admin now. */
     AdminAttention: {
+      /** @description Members noted albums they miss. Nothing that needs an admin either. */
+      albumNotes: boolean
       /** @description By section (decide, fix, paused, setup), oldest first within one. */
       items: components['schemas']['AttentionItem'][]
       sections: components['schemas']['SectionCounts']
@@ -4084,6 +4335,66 @@ export interface components {
       /** Format: int32 */
       year?: number | null
     }
+    /**
+     * @description What led to an album.
+     * @enum {string}
+     */
+    AlbumFoundBy: 'deezer' | 'barcode' | 'title' | 'admin'
+    /** @description The artist of an album, as `MusicBrainz` has them. */
+    AlbumNoteArtist: {
+      /** @description MBID. */
+      id: string
+      name: string
+    }
+    /**
+     * @description What is known about a noted album: typed by somebody, or read from
+     *     Deezer for this answer.
+     */
+    AlbumNoteFacts: {
+      noTitle?: components['schemas']['NoTitleReason'] | null
+      releaseType?: components['schemas']['ReleaseType'] | null
+      /**
+       * @description `YYYY`, `YYYY-MM` or `YYYY-MM-DD`.
+       * @example 2026-11
+       */
+      released?: string | null
+      /** @description `null` while it cannot be read (`noTitle` says why). */
+      title?: string | null
+      /** Format: int32 */
+      trackCount?: number | null
+    }
+    AlbumNoteMember: {
+      member: components['schemas']['RequestOwner']
+      /** Format: date-time */
+      since: string
+      state: components['schemas']['AlbumNoteMemberState']
+    }
+    /**
+     * @description Where the album stands for one of those who miss it.
+     * @enum {string}
+     */
+    AlbumNoteMemberState: 'waiting' | 'over_quota' | 'requested' | 'available' | 'closed'
+    /**
+     * @description What came of the notes, counted on this server and sent nowhere. Two
+     *     notes of one album count once.
+     */
+    AlbumNoteNumbers: {
+      /**
+       * Format: int64
+       * @description `MusicBrainz` had them after all.
+       */
+      found: number
+      /** Format: int64 */
+      foundWithin30Days: number
+      /** Format: int64 */
+      foundWithin90Days: number
+      /** Format: int64 */
+      made: number
+      /** Format: int64 */
+      open: number
+    }
+    /** @enum {string} */
+    AlbumNoteState: 'open' | 'found' | 'closed'
     /** @description Status of one album of an artist for the member. */
     AlbumStatus: {
       /** @description Release-group MBID. */
@@ -4169,6 +4480,7 @@ export interface components {
       accountFailure?: components['schemas']['FailedAccountWrite'] | null
       acquisition?: components['schemas']['AcquisitionDto'] | null
       album?: components['schemas']['UnlistedAlbumDto'] | null
+      albumNote?: components['schemas']['AdminAlbumNote'] | null
       category?: components['schemas']['ClosedCategory'] | null
       conflict?: components['schemas']['AccountConflict'] | null
       /**
@@ -4209,6 +4521,7 @@ export interface components {
      */
     AttentionKind:
       | 'approval'
+      | 'album_suggested'
       | 'failed'
       | 'stuck'
       | 'category_closed'
@@ -4453,6 +4766,10 @@ export interface components {
       /** Format: int64 */
       jobId: number
     }
+    CloseAlbumNote: {
+      /** @description Read by those who miss it; at most 500 characters. */
+      reason?: string | null
+    }
     /** @description A category that takes no requests. */
     ClosedCategory: {
       category: components['schemas']['Category']
@@ -4528,6 +4845,18 @@ export interface components {
       /** @description The chosen language's code (`en-US` until an admin chose one). */
       language: string
       options: components['schemas']['ContentLanguageOption'][]
+    }
+    /** @description What an admin says the album is called; replaces what was typed. */
+    CorrectAlbumNote: {
+      /** @description 8 to 14 digits. */
+      barcode?: string | null
+      releaseType?: components['schemas']['ReleaseType'] | null
+      /** @description `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. */
+      released?: string | null
+      /** @description At most 200 characters, no link. */
+      title: string
+      /** Format: int32 */
+      trackCount?: number | null
     }
     CreateAdminRequest: {
       /** @description Defaults to the username. */
@@ -5270,6 +5599,13 @@ export interface components {
      * @enum {string}
      */
     ItemOutcome: 'succeeded' | 'failed' | 'skipped'
+    JoinAlbumNotes: {
+      /**
+       * Format: int64
+       * @description The open note, by the same artist, that stays.
+       */
+      into: number
+    }
     /** @description The steps behind a status chip, left to right. */
     JourneyDto: {
       /** @description The media server(s) the title shows up in. */
@@ -5540,6 +5876,14 @@ export interface components {
     MarkRead: {
       /** @description These ids; absent: all of the stream. */
       ids?: number[] | null
+    }
+    MatchAlbumNote: {
+      /**
+       * @description The album at `MusicBrainz`: its MBID, or the address of its page or
+       *     of a release of it.
+       * @example https://musicbrainz.org/release-group/00000000-0000-0000-0000-000000000000
+       */
+      album: string
     }
     /** @description One row of the matrix. */
     MatrixMember: {
@@ -5920,6 +6264,34 @@ export interface components {
      * @enum {string}
      */
     MusicBrainzMatchDto: 'found' | 'notFound' | 'unknown'
+    /** @description An album the member misses. */
+    MyAlbumNote: components['schemas']['AlbumNoteFacts'] & {
+      /** @description The album's MBID once it is found. */
+      albumId?: string | null
+      artist: string
+      /** @description The artist's MBID. */
+      artistId: string
+      closedReason?: string | null
+      /**
+       * Format: int64
+       * @description The Deezer album it was noted from, by the number in its id
+       *     `deezer:<n>`.
+       */
+      deezerId?: number | null
+      /** Format: int64 */
+      id: number
+      /**
+       * Format: date-time
+       * @description Since when the member misses it.
+       */
+      since: string
+      state: components['schemas']['MyAlbumNoteState']
+    }
+    /**
+     * @description Where a noted album stands for the member.
+     * @enum {string}
+     */
+    MyAlbumNoteState: 'looking' | 'found' | 'over_quota' | 'available' | 'closed'
     /** @description An artist's time by year. */
     MyArtistYears: {
       /**
@@ -6482,6 +6854,11 @@ export interface components {
       /** Format: int32 */
       season: number
     }
+    /**
+     * @description Why a note has no title to show.
+     * @enum {string}
+     */
+    NoTitleReason: 'unreachable' | 'gone' | 'no_deezer'
     /** @description The searches for an album that was not found so far. */
     NotFoundDto: {
       /** @description The source did not take the last command to search it. */
@@ -6522,6 +6899,35 @@ export interface components {
       /** @description The reason in the service's or Starr's words. */
       detail?: string | null
       title: string
+    }
+    /**
+     * @description An album to note: `deezerId` alone, or a `title` with what else the
+     *     member knows.
+     */
+    NoteAlbum: {
+      /** @description The artist's MBID. */
+      artistId: string
+      /** @description 8 to 14 digits. */
+      barcode?: string | null
+      /**
+       * Format: int64
+       * @description A Deezer album, by the number in its id `deezer:<n>`. Starr keeps
+       *     that number and reads the rest when it shows the note.
+       */
+      deezerId?: number | null
+      /**
+       * Format: int64
+       * @description It is the same album as this one of `SimilarAlbums.notes`: miss that
+       *     one too instead of making another note.
+       */
+      joinNote?: number | null
+      releaseType?: components['schemas']['ReleaseType'] | null
+      /** @description `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. */
+      released?: string | null
+      /** @description At most 200 characters, no link. */
+      title?: string | null
+      /** Format: int32 */
+      trackCount?: number | null
     }
     /**
      * @description Kind of a notification channel.
@@ -7362,6 +7768,10 @@ export interface components {
     RecoveryCodes: {
       codes: string[]
     }
+    RefuseAlbum: {
+      /** @description The MBID of a suggested album. */
+      albumId: string
+    }
     RegenerateRecoveryCodesRequest: {
       /**
        * Format: password
@@ -7965,6 +8375,27 @@ export interface components {
      * @enum {string}
      */
     SetupStepKind: 'services' | 'categories' | 'two_step' | 'members'
+    /** @description An album somebody noted, without saying who. */
+    SimilarAlbumNote: components['schemas']['AlbumNoteFacts'] & {
+      /** Format: int64 */
+      id: number
+      /** @description The member misses it already. */
+      mine: boolean
+    }
+    /** @description What a missing album may be. */
+    SimilarAlbums: {
+      /**
+       * @description Albums of the artist with a similar title, also of types music
+       *     otherwise hides, best fits first.
+       */
+      albums: components['schemas']['TitleCard'][]
+      artist?: components['schemas']['AlbumNoteArtist'] | null
+      /** @description Whether `MusicBrainz` answered; `false`: `albums` may lack some. */
+      checked: boolean
+      facts?: components['schemas']['AlbumNoteFacts'] | null
+      /** @description Albums noted before that may be the same. */
+      notes: components['schemas']['SimilarAlbumNote'][]
+    }
     /** @description Artists similar to an artist. */
     SimilarArtists: {
       /** @description The closest first, at most twelve; empty when none are known. */
@@ -8164,6 +8595,17 @@ export interface components {
       /** @example ok */
       database: string
       version: string
+    }
+    /** @description An album of `MusicBrainz` that a noted one is, or may be. */
+    SuggestedAlbum: {
+      artist: string
+      foundBy: components['schemas']['AlbumFoundBy']
+      /** @description Its MBID. */
+      id: string
+      releaseType?: components['schemas']['ReleaseType'] | null
+      /** @description `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. */
+      released?: string | null
+      title: string
     }
     /**
      * @description The member a foreign account is suggested for (equal username, ignoring
@@ -8902,6 +9344,482 @@ export interface operations {
         }
       }
       /** @description `acquisitions.not_failed`, `requests.category_not_ready` (its source was removed and the category has none) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  list_album_notes: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminAlbumNotes']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  correct_album_note: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `AdminAlbumNote.id` */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CorrectAlbumNote']
+      }
+    }
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.not_open` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.title`, `album_notes.released`, `album_notes.track_count`, `album_notes.barcode` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  close_album_note: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `AdminAlbumNote.id` */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CloseAlbumNote']
+      }
+    }
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.not_open` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.reason` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  join_album_notes: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `AdminAlbumNote.id` */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['JoinAlbumNotes']
+      }
+    }
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.not_open` (one of them is not, or they are by different artists) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  match_album_note: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `AdminAlbumNote.id` */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MatchAlbumNote']
+      }
+    }
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.not_open` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.unknown_album` (no link to an album or release `MusicBrainz` has) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `catalog.unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  refuse_suggested_album: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `AdminAlbumNote.id` */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RefuseAlbum']
+      }
+    }
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.not_found` (no such suggestion) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  reopen_album_note: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `AdminAlbumNote.id` */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.not_found` (no such note, or it is open) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.request_stands` (a request it became has to be revoked or rejected first) */
       409: {
         headers: {
           [name: string]: unknown
@@ -10343,6 +11261,365 @@ export interface operations {
       }
       /** @description `admin.self`, `admin.not_active`, `admin.last_active` */
       409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  list_my_album_notes: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyAlbumNote'][]
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  note_album: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NoteAlbum']
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MyAlbumNote']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.unavailable` (not entitled to music, or switched off), `catalog.not_found` (no such artist or Deezer album), `album_notes.not_found` (`joinNote` is not open, or another album) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.already` (the member misses it already), `album_notes.too_many` (10 at once), `discover.not_ready` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.artist`, `album_notes.title`, `album_notes.released`, `album_notes.track_count`, `album_notes.barcode`, `album_notes.either` (`deezerId` with typed facts) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `catalog.unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  note_artists: {
+    parameters: {
+      query?: {
+        /** @description The name to search for; required without `deezerId`. */
+        name?: string
+        /** @description Search for the artist of this Deezer album instead. */
+        deezerId?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ArtistCandidate'][]
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.unavailable` (not entitled to music, or switched off), `catalog.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.not_ready` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.artist` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `catalog.unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  similar_albums: {
+    parameters: {
+      query?: {
+        /** @description The artist's MBID; required without `deezerId`. */
+        artistId?: string
+        /** @description The title to compare; required without `deezerId`. */
+        title?: string
+        /** @description A Deezer album, by the number in its id `deezer:<n>`. */
+        deezerId?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SimilarAlbums']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.unavailable` (not entitled to music, or switched off), `catalog.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `discover.not_ready` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.artist`, `album_notes.title` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `catalog.unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  withdraw_album_note: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `MyAlbumNote.id` */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (admin session) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_notes.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
         headers: {
           [name: string]: unknown
         }

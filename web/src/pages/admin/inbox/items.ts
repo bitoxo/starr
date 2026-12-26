@@ -3,6 +3,7 @@ import {
   CircleSlashIcon,
   ClockAlertIcon,
   ContactIcon,
+  DiscAlbumIcon,
   DiscIcon,
   HourglassIcon,
   KeyRoundIcon,
@@ -27,6 +28,7 @@ import { failureOf } from '@/lib/services'
 /** Icon and tone of each attention kind (plain chips). */
 export const KIND: Record<AttentionKind, { icon: LucideIcon; tone: StatusTone }> = {
   approval: { icon: HourglassIcon, tone: 'info' },
+  album_suggested: { icon: DiscAlbumIcon, tone: 'info' },
   failed: { icon: OctagonXIcon, tone: 'bad' },
   stuck: { icon: AlertTriangleIcon, tone: 'warn' },
   category_closed: { icon: CircleSlashIcon, tone: 'warn' },
@@ -107,6 +109,10 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
       })
     case 'album_unlisted':
       return t('inbox.album.title', { artist: item.album?.artist, album: item.album?.album })
+    case 'album_suggested':
+      return item.albumNote?.title
+        ? t('inbox.missing.title', { artist: item.albumNote.artist, album: item.albumNote.title })
+        : t('inbox.missing.untitled', { artist: item.albumNote?.artist })
     case 'albums_not_found':
       return t('inbox.notFound.title', { count: item.count ?? 0 })
     case 'held':

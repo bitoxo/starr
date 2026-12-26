@@ -19,11 +19,13 @@
 mod account_writes;
 mod accounts;
 pub mod adapters;
+pub mod album_notes;
 #[cfg(unix)]
 pub mod audio;
 pub mod audio_analysis;
 pub mod catalog;
 pub mod covers;
+pub mod deezer_mapping;
 mod follows;
 mod handlers;
 pub mod heard_artists;

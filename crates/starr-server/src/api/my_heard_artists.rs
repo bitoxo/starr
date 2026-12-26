@@ -232,7 +232,7 @@ fn on_offer(artist: &HeardArtist, hits: Vec<ArtistHit>) -> Vec<ArtistHit> {
     offered
 }
 
-fn candidates(hits: Vec<ArtistHit>) -> Vec<ArtistCandidate> {
+pub(super) fn candidates(hits: Vec<ArtistHit>) -> Vec<ArtistCandidate> {
     hits.into_iter()
         .map(|hit| ArtistCandidate {
             mbid: hit.mbid.hyphenated().to_string(),

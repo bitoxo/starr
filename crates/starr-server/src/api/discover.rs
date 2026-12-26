@@ -1151,7 +1151,7 @@ async fn charts(
             return Ok(empty());
         }
     };
-    super::deezer_mapping::swap_in_mbids(&state.db, &mut entries).await?;
+    starr_worker::deezer_mapping::swap_in_mbids(&state.db, &mut entries).await?;
     map_charts_later(state, &entries).await;
     let mut items = cards(state, member_id, entries, &GenreNames::default()).await?;
     if params.hide_owned {
@@ -1272,7 +1272,7 @@ async fn map_charts_later(state: &AppState, entries: &[CatalogEntry]) {
         Ok(super::music::MusicRecords {
             catalog: AnyCatalog::MusicBrainz(mb),
             ..
-        }) => super::deezer_mapping::Resolver::chart_albums_later(
+        }) => starr_worker::deezer_mapping::Resolver::chart_albums_later(
             &state.chart_mapping,
             state.db.clone(),
             mb,
@@ -1606,7 +1606,7 @@ pub async fn search(
     unavailable.sort_by_key(|c| Category::ALL.iter().position(|a| a == c));
     unavailable.dedup();
     // Deezer titles MusicBrainz is known to have behave as MusicBrainz's.
-    super::deezer_mapping::swap_in_mbids(&state.db, &mut found.items).await?;
+    starr_worker::deezer_mapping::swap_in_mbids(&state.db, &mut found.items).await?;
     Ok(Json(SearchPage {
         items: cards(&state, member_id, found.items, &names).await?,
         next: found.next,

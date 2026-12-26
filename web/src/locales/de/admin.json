@@ -478,6 +478,7 @@
       "listeningImport": "Import früherer Wiedergaben",
       "listeningRemind": "Erinnerung an Spotify-Dateien",
       "artistsMatch": "Zuordnung gehörter Künstler",
+      "albumNotesCheck": "Fehlende Alben bei MusicBrainz",
       "tracksSync": "Musik-Tracks und Zuordnung",
       "mixesBuild": "Mixe aus dem Gehörten",
       "playlistsWrite": "Mixe als Playlists auf dem Musikserver",
@@ -1724,7 +1725,7 @@
       "setup": "Einrichtung"
     },
     "sectionHint": {
-      "decide": "Anfragen, die auf deine Freigabe warten",
+      "decide": "Anfragen und Alben, die auf deine Entscheidung warten",
       "fix": "Etwas ist fehlgeschlagen und braucht deine Hilfe",
       "paused": "Schreibzugriffe sind pausiert, deshalb warten Anfragen, Kontoänderungen oder Playlists",
       "setup": "Richte Starr fertig ein"
@@ -1733,6 +1734,7 @@
     "sectionCount_other": "{{count}} Einträge",
     "kind": {
       "approval": "Freigabe",
+      "album_suggested": "Fehlendes Album",
       "failed": "Fehlgeschlagen",
       "stuck": "Hängt fest",
       "category_closed": "Kategorie geschlossen",
@@ -1886,6 +1888,12 @@
       "title_other": "{{count}} Alben seit einer Woche oder länger nicht gefunden",
       "text": "Öffne ein Album, um zu sehen, wie oft danach gesucht wurde und wann Starr das nächste Mal sucht.",
       "open": "Alben anzeigen"
+    },
+    "missing": {
+      "title": "{{artist}} – {{album}}",
+      "untitled": "Fehlendes Album von {{artist}}",
+      "text_one": "{{count}} Mitglied vermisst dieses Album. Bei MusicBrainz gibt es eines, das es sein könnte. Bestätigst du es, fragt Starr es dafür an.",
+      "text_other": "{{count}} Mitglieder vermissen dieses Album. Bei MusicBrainz gibt es eines, das es sein könnte. Bestätigst du es, fragt Starr es für sie an."
     },
     "writes": {
       "sourceTitle": "Schreibzugriffe bei {{service}} pausiert",
@@ -2067,5 +2075,13 @@
       "copied_other": "{{count}} Alben kopiert.",
       "copyFailed": "Der Browser hat das Kopieren nicht erlaubt. Speichere die Liste stattdessen als Text."
     }
+  },
+  "albumNotes": {
+    "confirm": "Das ist es",
+    "confirmLabel": "{{title}} ist das Album",
+    "refuse": "Das nicht",
+    "refuseLabel": "{{title}} ist nicht das Album",
+    "matched": "„{{title}}“ gefunden. Starr fragt es für alle an, die es vermissen.",
+    "refused": "„{{title}}“ wird nicht wieder vorgeschlagen."
   }
 }

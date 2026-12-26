@@ -96,6 +96,16 @@ impl MusicBrainz {
         Ok(found.hits())
     }
 
+    /// [`Self::artists_named`], always asked and kept nowhere: for a name
+    /// that must not be stored.
+    pub async fn artists_named_unkept(&self, name: &str) -> Result<Vec<ArtistHit>, AdapterError> {
+        let (found, _): (Found, _) = self
+            .client
+            .get_json_counted_private(PATH, &request(name))
+            .await?;
+        Ok(found.hits())
+    }
+
     /// What [`Self::artists_named`] found within the last day, without any
     /// request; `None` if it was not asked.
     pub async fn cached_artists_named(&self, name: &str) -> Option<Vec<ArtistHit>> {

@@ -140,6 +140,7 @@ function attention(items: AttentionItem[]): AdminAttention {
     items,
     soundAnalysisHint: false,
     wishlist: false,
+    albumNotes: false,
   }
 }
 
@@ -280,6 +281,47 @@ describe('Inbox', () => {
     const title = await screen.findByText('5 albums not found for a week or longer')
     const link = within(title.closest('li')!).getByRole('link', { name: 'Show albums' })
     expect(link.getAttribute('href')).toBe('/admin/downloads?show=not_found')
+  })
+
+  it('asks whether an album MusicBrainz has is the one members miss', async () => {
+    const row: AttentionItem = {
+      id: 'album-note:3',
+      kind: 'album_suggested',
+      section: 'decide',
+      since: '2026-12-01T10:00:00Z',
+      redacted: false,
+      albumNote: {
+        id: 3,
+        artistId: 'a1',
+        artist: 'The Placeholders',
+        title: 'Night Harbour',
+        state: 'open',
+        createdAt: '2026-12-01T10:00:00Z',
+        members: [
+          {
+            member: { id: 7, username: 'mia', displayName: 'Mia' },
+            state: 'waiting',
+            since: '2026-12-01T10:00:00Z',
+          },
+        ],
+        suggestions: [
+          { id: 'rg-1', title: 'Night Harbor', artist: 'The Placeholders', foundBy: 'title' },
+        ],
+      },
+    }
+    serve([row])
+    api.POST.mockResolvedValue(ok(undefined, 204))
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const title = await screen.findByText('The Placeholders – Night Harbour')
+    const item = within(title.closest('li')!)
+    expect(item.getByText(/1 member misses this album/)).toBeTruthy()
+    fireEvent.click(item.getByRole('button', { name: 'Night Harbor is the album' }))
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/album-notes/{id}/match', {
+        params: { path: { id: 3 } },
+        body: { album: 'rg-1' },
+      }),
+    )
   })
 
   it('says when a request waits because of the member’s quota', async () => {

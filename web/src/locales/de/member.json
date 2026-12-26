@@ -432,7 +432,7 @@
         "rightsSociety": "Verwertungsgesellschaft"
       }
     },
-    "notInMusicBrainz": "Dieses Album lässt sich noch nicht anfragen. Schau später wieder vorbei.",
+    "notInMusicBrainz": "Dieses Album lässt sich noch nicht anfragen.",
     "artistNotInMusicBrainz": "Von diesem Künstler lässt sich noch nichts anfragen. Schau später wieder vorbei.",
     "musicBrainzUnknown": "Ob sich das anfragen lässt, kann Starr gerade nicht prüfen. Versuch es gleich noch einmal.",
     "adminHelp": {
@@ -440,6 +440,90 @@
       "addRelease": "Bei MusicBrainz eintragen",
       "importWithHarmony": "Mit Harmony von Deezer übernehmen",
       "addArtist": "Künstler bei MusicBrainz eintragen"
+    }
+  },
+  "missing": {
+    "title": "Fehlende Alben",
+    "lead": "Nach diesen Alben sucht Starr weiter. Taucht eines auf, wird daraus deine Anfrage.",
+    "button": "Ein Album fehlt",
+    "artistHint": "Du findest ein Album nicht?",
+    "searchHint": "Das gesuchte Album ist nicht dabei?",
+    "noteHint": "Starr sucht weiter danach und fragt es für dich an, sobald das geht.",
+    "noTitle": "Titel gerade nicht verfügbar",
+    "continue": "Weiter",
+    "withdraw": "Zurückziehen",
+    "withdrawLabel": "Nicht mehr nach {{title}} suchen",
+    "withdrawn": "Starr sucht nicht mehr nach „{{title}}“.",
+    "dismiss": "Entfernen",
+    "dismissLabel": "{{title}} aus der Liste entfernen",
+    "state": {
+      "looking": "Notiert",
+      "found": "Gefunden",
+      "over_quota": "Gefunden, Kontingent aufgebraucht",
+      "available": "Verfügbar",
+      "closed": "Geschlossen",
+      "text_looking": "Starr fragt es an, sobald das möglich ist.",
+      "text_found": "Starr fragt es innerhalb der nächsten Stunde an.",
+      "text_over_quota": "Dein Kontingent ist aufgebraucht. Starr fragt es an, sobald wieder Platz ist.",
+      "text_available": "Es ist schon in der Bibliothek.",
+      "text_closed": "Dein Admin hat diese Notiz geschlossen.",
+      "reason": "Geschlossen: {{reason}}"
+    },
+    "artist": {
+      "title": "Von wem ist das Album?",
+      "text": "Starr sucht das Album bei diesem Künstler.",
+      "name": "Künstler",
+      "search": "Suchen",
+      "found": "Künstler",
+      "none": "Einen Künstler mit diesem Namen gibt es noch nicht, deshalb kann Starr das Album nicht notieren. Prüf die Schreibweise oder versuch es später noch einmal."
+    },
+    "write": {
+      "title": "Welches Album fehlt?",
+      "text": "Ein Album von {{artist}}. Je mehr du weißt, desto sicherer erkennt Starr es.",
+      "instead": "Ein Album von {{artist}}. Starr speichert nur, was du hier eintippst."
+    },
+    "form": {
+      "title": "Titel",
+      "releaseType": "Art",
+      "typeUnknown": "Weiß ich nicht",
+      "released": "Jahr oder Datum",
+      "releasedHint": "Zum Beispiel 2026 oder 2026-11-20",
+      "trackCount": "Anzahl der Tracks",
+      "barcode": "Strichcode",
+      "optional": "Falls du es weißt",
+      "error": {
+        "title": "Gib einen Titel mit höchstens 200 Zeichen ein.",
+        "released": "Gib ein Jahr (2026), einen Monat (2026-11) oder einen Tag (2026-11-20) ein.",
+        "trackCount": "Gib eine Zahl von 1 bis 999 ein.",
+        "barcode": "Gib die 8 bis 14 Ziffern unter den Strichen ein."
+      }
+    },
+    "compare": {
+      "title": "Ist es eines davon?",
+      "looking": "Starr prüft, ob es sich schon anfragen lässt …",
+      "none": "Dieses Album notieren?",
+      "noneText": "Es lässt sich noch nicht anfragen. Starr sucht weiter danach und fragt es für dich an, sobald das geht.",
+      "albums": "Alben, die Starr kennt",
+      "notes": "Das vermisst schon jemand. Ist es dasselbe?",
+      "same": "Ist dasselbe",
+      "sameLabel": "{{title}} ist dasselbe Album",
+      "mine": "Hast du notiert",
+      "unchecked": "Starr kann gerade nicht prüfen, ob sich das Album schon anfragen lässt. Notieren kannst du es trotzdem.",
+      "back": "Zurück",
+      "change": "Angaben ändern",
+      "note": "Album notieren",
+      "noteOther": "Keins davon, notieren"
+    },
+    "noted": {
+      "title": "Notiert",
+      "text": "Starr fragt es an, sobald das möglich ist."
+    },
+    "musicbrainz": {
+      "text": "Starr findet Alben über MusicBrainz, ein Musiklexikon, an dem alle mitschreiben können. Ist das Album schon erschienen, kannst du es dort eintragen. Dorthin gehört nur veröffentlichte Musik.",
+      "link": "Bei MusicBrainz eintragen",
+      "date": "Datum",
+      "copy": "Kopieren: {{what}}",
+      "adminWhy": "Das sehen nur Admins: Starr bestellt Alben über ihre MusicBrainz-ID. Ohne sie können weder Lidarr noch die Wunschliste das Album aufnehmen."
     }
   },
   "title": {

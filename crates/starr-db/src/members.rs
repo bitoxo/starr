@@ -645,6 +645,7 @@ impl Database {
                 .await?;
             delete_sessions_in(&mut tx, *id).await?;
             delete_password_tokens_in(&mut tx, *id).await?;
+            crate::album_notes::forget_member(&mut tx, *id, now).await?;
             // Personal data elsewhere: the email preset of the invitation they used.
             sqlx::query("UPDATE invitation SET preset_email = NULL WHERE used_by_member_id = ?")
                 .bind(id)

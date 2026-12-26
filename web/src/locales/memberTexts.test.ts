@@ -20,11 +20,14 @@ const NOT_FOR_MEMBERS: Record<string, readonly string[]> = {
   member: [
     // Only for an admin looking through a member's eyes (member view): how to fix it.
     'music.adminHelp.',
+    // The link to MusicBrainz's own form: whoever follows it adds the album there.
+    'missing.musicbrainz.',
     // The score is TMDB's own; it is read out to screen readers next to the number.
     'title.rating',
   ],
   common: [
     // Errors only admin screens can cause (category and service settings; admin-only endpoints).
+    'apiErrors.album_notes.unknown_album',
     'apiErrors.validation.relevance_language',
     'apiErrors.validation.relevance_not_offered',
     'apiErrors.categories.follow_cap_not_offered',

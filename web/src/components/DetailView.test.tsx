@@ -1814,9 +1814,7 @@ describe('DetailView: Deezer titles', () => {
     serveAlbums({ 'deezer:9000': DEEZER_ALBUM })
     host(`/?title=album-deezer:9000`, MEMBER)
     const dialog = await screen.findByRole('dialog', { name: 'OK Computer' })
-    expect(
-      within(dialog).getByText("This album can't be requested yet. Check back later."),
-    ).toBeTruthy()
+    expect(within(dialog).getByText("This album can't be requested yet.")).toBeTruthy()
     expect(within(dialog).queryByText(/MusicBrainz|Lidarr|Deezer/)).toBeNull()
     expect(within(dialog).queryAllByRole('link', { name: /MusicBrainz|Harmony/ })).toEqual([])
     expect(within(dialog).queryByRole('button', { name: 'Request album' })).toBeNull()

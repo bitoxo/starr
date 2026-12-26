@@ -247,6 +247,15 @@ You can switch between Lidarr and the wishlist at any time. Open requests stay w
 </details>
 
 <details>
+<summary><a id="missing-albums"></a><b>Albums MusicBrainz doesn't have yet</b></summary>
+
+Music requests go by MusicBrainz IDs, so an album MusicBrainz doesn't have can't be requested. Members can note it instead: on the Deezer page of the album, on the artist's page ("An album is missing") or in a music search. Starr first shows similar albums that can be requested already, also of types your music settings hide.
+
+A note orders nothing. Starr looks for the album at MusicBrainz daily for 30 days, then weekly, and requests it for everyone who misses it once it is there, by their usual mode and quota. It does so by itself only when the Deezer link or the barcode leads to exactly one album by the same artist. An album found by its title alone is a suggestion in the Inbox for you to confirm or refuse. A note from a Deezer page holds only the album's Deezer ID; everything else is read live. Whoever noted an album also gets a link to add it to MusicBrainz, where only published music belongs.
+
+</details>
+
+<details>
 <summary><a id="live-plays"></a><b>New plays from Navidrome</b></summary>
 
 Members with music have a page "For you" with their listening profile: their hours by year, what they played most and when they listen, their artists over the years, forgotten favourites, what played on this day in earlier years, and albums they played often that the library doesn't have. Nobody else can open it in Starr. From this page, or at the end of an import, "Follow your artists" lists the artists they play most: they tick some, or take the top 25, the top 50 or all from five hours on, and follow them in one go. Starr finds out who the names are by asking MusicBrainz for them, only once the member opens that page; where a name fits several artists, the member picks one. To let Navidrome send it what they play, point Navidrome's ListenBrainz support at Starr, in Navidrome's environment:

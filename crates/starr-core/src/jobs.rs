@@ -90,6 +90,11 @@ pub enum JobKind {
     /// the budget, a part of the names per run. The payload is empty;
     /// enqueued by the member's request, scheduled while names are left.
     ArtistsMatch,
+    /// Looks for the albums members noted as missing at `MusicBrainz`, and
+    /// requests those that are there now for each of them. The payload is
+    /// empty; scheduled while a note is due, queued when an admin says which
+    /// album one is.
+    AlbumNotesCheck,
     /// Reads the tracks of the music servers members listen on and finds the
     /// track of every song they heard. The payload is empty; scheduled while
     /// Starr holds plays.
@@ -136,7 +141,7 @@ pub struct JobSpec {
 
 impl JobKind {
     /// All kinds, in display order.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Housekeeping,
         Self::Noop,
         Self::ServicesCheck,
@@ -154,6 +159,7 @@ impl JobKind {
         Self::ListeningImport,
         Self::ListeningRemind,
         Self::ArtistsMatch,
+        Self::AlbumNotesCheck,
         Self::TracksSync,
         Self::MixesBuild,
         Self::PlaylistsWrite,
@@ -181,6 +187,7 @@ impl JobKind {
             Self::ListeningImport => "listening.import",
             Self::ListeningRemind => "listening.remind",
             Self::ArtistsMatch => "artists.match",
+            Self::AlbumNotesCheck => "album-notes.check",
             Self::TracksSync => "tracks.sync",
             Self::MixesBuild => "mixes.build",
             Self::PlaylistsWrite => "playlists.write",
@@ -208,6 +215,7 @@ impl JobKind {
             | Self::ListeningImport
             | Self::ListeningRemind
             | Self::ArtistsMatch
+            | Self::AlbumNotesCheck
             | Self::TracksSync
             | Self::MixesBuild
             | Self::PlaylistsWrite => Lane::Main,
@@ -386,6 +394,16 @@ impl JobKind {
                 max_attempts: 3,
                 backoff: Duration::from_mins(1),
                 schedule: Some(Duration::from_secs(30)),
+            },
+            // Notes are due once a day, later once a week; hourly for those
+            // of today and for what MusicBrainz could not be asked. A run
+            // stops after half a minute and goes on after other jobs; a
+            // retry only happens for Starr-side trouble.
+            Self::AlbumNotesCheck => JobSpec {
+                timeout: Duration::from_mins(3),
+                max_attempts: 3,
+                backoff: Duration::from_mins(1),
+                schedule: Some(Duration::from_hours(1)),
             },
             // Hourly for the songs heard since; the tracks themselves are
             // listed twice a day, which takes a large library minutes.

@@ -319,6 +319,21 @@
       "not_found": "You no longer follow this.",
       "followed_again": "You follow it again already, from today."
     },
+    "album_notes": {
+      "artist": "Choose the artist.",
+      "title": "Enter a title of up to 200 characters, without a link.",
+      "released": "Enter a year (2026), a month (2026-11) or a day (2026-11-20).",
+      "track_count": "Enter a number of tracks from 1 to 999.",
+      "barcode": "A barcode has 8 to 14 digits.",
+      "either": "Note the album as shown, or describe it yourself.",
+      "not_found": "This note no longer exists.",
+      "already": "You already noted this album.",
+      "too_many": "You already miss 10 albums. Withdraw a note first.",
+      "reason": "Give a reason of up to 500 characters.",
+      "not_open": "This note is no longer open, or the notes are by different artists. Reload the page.",
+      "unknown_album": "That isn't a link to an album or release MusicBrainz has.",
+      "request_stands": "A request came of this note. Revoke or decline it first."
+    },
     "discover": {
       "unavailable": "This category isn't open for you.",
       "unknown_list": "This list doesn't exist.",

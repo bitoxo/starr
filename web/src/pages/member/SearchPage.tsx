@@ -17,6 +17,7 @@ import {
   useSearch,
   useSongs,
 } from '@/api/discover'
+import { MissingAlbumButton } from '@/components/albumNotes/MissingAlbums'
 import { Button } from '@/components/ui/button'
 import { useApiErrorMessage } from '@/api/errors'
 import { PageHeader } from '@/components/AppShell'
@@ -330,9 +331,12 @@ export default function SearchPage() {
               className="flex flex-col gap-4"
             >
               {headed && (
-                <h2 id={`results-${group}`} className="type-display text-xl font-bold text-text">
-                  {t(`search.groups.${group}`)}
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 id={`results-${group}`} className="type-display text-xl font-bold text-text">
+                    {t(`search.groups.${group}`)}
+                  </h2>
+                  {group === 'album' && <MissingAlbumButton />}
+                </div>
               )}
               <ul className={GRID}>
                 {items.map((card) => (
@@ -349,6 +353,16 @@ export default function SearchPage() {
           )
         })}
       </div>
+      {/* Without albums there is no heading to stand beside. */}
+      {songsWanted &&
+        search.isSuccess &&
+        down.length === 0 &&
+        !groups.some(([group]) => group === 'album') && (
+          <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="text-sm text-text-2">{t('missing.searchHint')}</p>
+            <MissingAlbumButton />
+          </div>
+        )}
       <div ref={sentinel} aria-hidden className="h-px" />
       {search.isFetchingNextPage && (
         <p className="mt-6 text-text-3">{t('common:status.loading')}</p>

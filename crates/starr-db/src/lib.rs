@@ -167,6 +167,7 @@ macro_rules! known_categories {
 pub mod account_lifecycle;
 pub mod account_writes;
 pub mod admins;
+pub mod album_notes;
 pub mod artist_releases;
 pub mod audit;
 pub mod auth;
@@ -296,6 +297,10 @@ pub enum DbError {
     WishlistNeedsServer,
     #[error("the follow ended")]
     FollowEnded,
+    #[error("the member no longer misses the album")]
+    NoteEnded,
+    #[error("the member's quota is used up")]
+    QuotaUsed,
 }
 
 /// Timestamps are stored as UTC ISO-8601 TEXT with millisecond precision and a

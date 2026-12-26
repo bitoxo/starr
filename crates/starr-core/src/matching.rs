@@ -716,7 +716,7 @@ pub(crate) fn is_on_many_albums(title: &str) -> bool {
 
 /// [`takes`] of an album's name, where "live" and "cover" can be ordinary
 /// words: "Long Live …", "Under Cover".
-fn album_takes(album: &str) -> u8 {
+pub(crate) fn album_takes(album: &str) -> u8 {
     let words: Vec<&str> = album.split(' ').collect();
     let says = |(i, word): (usize, &&str)| match *word {
         "live" => {
@@ -756,7 +756,7 @@ fn takes(text: &str) -> u8 {
 /// A name without what people write differently: its [`reading`] without
 /// punctuation. Signs that can be a name's point (`#`, `+`, `$`) stay, and a
 /// name of nothing but punctuation stays as it is. Accents count.
-fn spelling(name: &str) -> String {
+pub(crate) fn spelling(name: &str) -> String {
     let read = reading(name);
     let mut spelled = String::with_capacity(read.len());
     for c in read.chars() {

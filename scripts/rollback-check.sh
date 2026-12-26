@@ -29,6 +29,8 @@
 #    a request to Spotify with its reminder (a notification kind and an email
 #    choice releases before 0.13.0 do not know), an outage the admins were
 #    told about (a kind releases before 0.17.0 do not know),
+#    three albums the member noted as missing: one looked for, with a
+#    suggestion, one from a Deezer page, one that became their request,
 #    adult scene requests (one waiting, one approved with its
 #    acquisition) and a podcast keyed by its iTunes id and feed hash with the
 #    member's available request for it (neutral placeholders only).
@@ -665,9 +667,39 @@ cur.execute(
     (cur.lastrowid, channel, at, at, at),
 )
 cur.execute("UPDATE service_instance SET outage_notice = 'sent' WHERE id = ?", (navidrome,))
+# Albums the member noted as missing (placeholders): typed and with a
+# suggestion, by its Deezer ID alone, and one that became their request.
+for title, deezer_id, state, group in [
+    ("Placeholder Harbour", None, "open", None),
+    (None, 1003, "open", None),
+    ("Placeholder Tide", None, "found", "00000000-0000-4000-8000-0000000000b2"),
+]:
+    cur.execute(
+        "INSERT INTO album_entry (mb_artist, artist_name, title, deezer_id, state,"
+        " release_group, found_by, found_at, next_check_at, created_at, updated_at)"
+        " VALUES ('00000000-0000-4000-8000-0000000000a1', 'Artist A', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (title, deezer_id, state, group, group and "admin", group and at, at, at, at),
+    )
+    note = cur.lastrowid
+    cur.execute(
+        "INSERT INTO album_entry_member (entry_id, member_id, state, request_id, created_at)"
+        " SELECT ?, ?, ?, CASE WHEN ? = 'found' THEN (SELECT max(id) FROM request"
+        " WHERE member_id = ?) END, ?",
+        (note, member_id, "requested" if group else "waiting", state, member_id, at),
+    )
+    cur.execute(
+        "INSERT INTO album_entry_candidate (entry_id, release_group, found_by, title,"
+        " artist_name, created_at) VALUES (?, ?, 'title', 'Placeholder Harbor', 'Artist A', ?)",
+        (note, group or "00000000-0000-4000-8000-0000000000b1", at),
+    )
+cur.execute(
+    "INSERT INTO job (kind, unique_key, trigger, run_after, max_attempts, created_at)"
+    " VALUES ('album-notes.check', 'kind:album-notes.check', 'schedule', ?, 2, ?)",
+    (at, at),
+)
 con.commit()
 con.close()
-print("two adult scene requests, an album on the wishlist and one marked by hand, a podcast with its request, the podcast source's library, two Deezer mappings, a waiting import of past plays, a reminder about Spotify and an outage added")
+print("two adult scene requests, an album on the wishlist and one marked by hand, a podcast with its request, the podcast source's library, two Deezer mappings, a waiting import of past plays, a reminder about Spotify, an outage and three missing albums added")
 PY
 
 # --- 2. previous release on the migrated database --------------------------

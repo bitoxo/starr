@@ -314,7 +314,7 @@ pub(crate) async fn link(
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
     match new.follow {
-        RequestFollow::No => Ok(()),
+        RequestFollow::No | RequestFollow::Noted { .. } => Ok(()),
         RequestFollow::Start { cutoff } => {
             start(
                 conn,

@@ -46,7 +46,6 @@ use super::catalog::{
     ReleaseTypeDto, SecondaryTypeDto, adapter_error, file_name, open_catalog, open_error,
 };
 use super::common::{CategoryDto, OpenInLink, audit_session, open_in_links};
-use super::deezer_mapping::{Match, Resolver, swap_in_mbids};
 use super::discover::{BrowsableCatalog, browsable, release_entry};
 use super::error::{ApiError, ErrorBody};
 use super::follows::{artist_cutoff, enqueue_check, follow_known_artist, keep_recent_albums};
@@ -60,6 +59,7 @@ use super::requests::{
 use super::title_facts::{Attribution, TrackDto, TracklistReleaseDto};
 use crate::AppState;
 use crate::auth::{MemberSession, Session};
+use starr_worker::deezer_mapping::{Match, Resolver, swap_in_mbids};
 
 /// Language for catalog calls (`MusicBrainz` ignores it).
 const LANGUAGE: &str = "en-US";

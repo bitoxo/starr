@@ -432,7 +432,7 @@
         "rightsSociety": "Rights society"
       }
     },
-    "notInMusicBrainz": "This album can't be requested yet. Check back later.",
+    "notInMusicBrainz": "This album can't be requested yet.",
     "artistNotInMusicBrainz": "Nothing by this artist can be requested yet. Check back later.",
     "musicBrainzUnknown": "Whether this can be requested can't be checked right now. Try again in a moment.",
     "adminHelp": {
@@ -440,6 +440,90 @@
       "addRelease": "Add it to MusicBrainz",
       "importWithHarmony": "Import it from Deezer with Harmony",
       "addArtist": "Add the artist to MusicBrainz"
+    }
+  },
+  "missing": {
+    "title": "Missing albums",
+    "lead": "Starr keeps looking for these. When one turns up, it becomes a request of yours.",
+    "button": "An album is missing",
+    "artistHint": "Can't find an album?",
+    "searchHint": "Can't find the album you're looking for?",
+    "noteHint": "Starr keeps looking for it and requests it for you when it can.",
+    "noTitle": "Title not available right now",
+    "continue": "Continue",
+    "withdraw": "Withdraw",
+    "withdrawLabel": "Stop looking for {{title}}",
+    "withdrawn": "Starr no longer looks for “{{title}}”.",
+    "dismiss": "Remove",
+    "dismissLabel": "Remove {{title}} from the list",
+    "state": {
+      "looking": "Noted",
+      "found": "Found",
+      "over_quota": "Found, quota used up",
+      "available": "Available",
+      "closed": "Closed",
+      "text_looking": "Starr requests it as soon as that is possible.",
+      "text_found": "Starr requests it within the hour.",
+      "text_over_quota": "Your quota is used up. Starr requests it once there is room again.",
+      "text_available": "It's in the library already.",
+      "text_closed": "Your admin closed this note.",
+      "reason": "Closed: {{reason}}"
+    },
+    "artist": {
+      "title": "Who is the album by?",
+      "text": "Starr looks for the album under this artist.",
+      "name": "Artist",
+      "search": "Search",
+      "found": "Artists",
+      "none": "No artist by this name yet, so Starr can't note the album. Check the spelling, or try again later."
+    },
+    "write": {
+      "title": "Which album is missing?",
+      "text": "An album by {{artist}}. The more you know, the surer Starr recognizes it.",
+      "instead": "An album by {{artist}}. Starr keeps only what you type here."
+    },
+    "form": {
+      "title": "Title",
+      "releaseType": "Type",
+      "typeUnknown": "Not sure",
+      "released": "Year or date",
+      "releasedHint": "Such as 2026 or 2026-11-20",
+      "trackCount": "Number of tracks",
+      "barcode": "Barcode",
+      "optional": "If you know it",
+      "error": {
+        "title": "Enter a title of up to 200 characters.",
+        "released": "Enter a year (2026), a month (2026-11) or a day (2026-11-20).",
+        "trackCount": "Enter a number from 1 to 999.",
+        "barcode": "Enter the 8 to 14 digits below the bars."
+      }
+    },
+    "compare": {
+      "title": "Is it one of these?",
+      "looking": "Checking whether it can be requested already…",
+      "none": "Note this album?",
+      "noneText": "It can't be requested yet. Starr keeps looking for it and requests it for you when it can.",
+      "albums": "Albums Starr knows",
+      "notes": "Someone already misses this. Is it the same?",
+      "same": "It's the same",
+      "sameLabel": "{{title}} is the same album",
+      "mine": "You noted this",
+      "unchecked": "Starr can't check right now whether the album can be requested already. You can still note it.",
+      "back": "Back",
+      "change": "Change details",
+      "note": "Note this album",
+      "noteOther": "None of these, note it"
+    },
+    "noted": {
+      "title": "Noted",
+      "text": "Starr requests it as soon as that is possible."
+    },
+    "musicbrainz": {
+      "text": "Starr finds albums through MusicBrainz, a music encyclopedia anyone can edit. If this album is already published, you can add it there. Only published music belongs there.",
+      "link": "Add it to MusicBrainz",
+      "date": "Date",
+      "copy": "Copy: {{what}}",
+      "adminWhy": "Only admins see this: Starr orders albums by their MusicBrainz ID. Without one, neither Lidarr nor the wishlist can take the album."
     }
   },
   "title": {

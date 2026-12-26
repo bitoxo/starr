@@ -319,6 +319,21 @@
       "not_found": "Du folgst dem nicht mehr.",
       "followed_again": "Du folgst dem schon wieder, seit heute."
     },
+    "album_notes": {
+      "artist": "Wähle den Künstler.",
+      "title": "Gib einen Titel mit höchstens 200 Zeichen ein, ohne Link.",
+      "released": "Gib ein Jahr (2026), einen Monat (2026-11) oder einen Tag (2026-11-20) ein.",
+      "track_count": "Gib eine Anzahl von 1 bis 999 Tracks ein.",
+      "barcode": "Ein Strichcode hat 8 bis 14 Ziffern.",
+      "either": "Notiere das Album wie angezeigt oder beschreib es selbst.",
+      "not_found": "Diese Notiz gibt es nicht mehr.",
+      "already": "Dieses Album hast du schon notiert.",
+      "too_many": "Du vermisst schon 10 Alben. Zieh erst eine Notiz zurück.",
+      "reason": "Gib einen Grund mit höchstens 500 Zeichen an.",
+      "not_open": "Diese Notiz ist nicht mehr offen, oder die Notizen gehören zu verschiedenen Künstlern. Lade die Seite neu.",
+      "unknown_album": "Das ist kein Link zu einem Album oder einer Veröffentlichung, die MusicBrainz hat.",
+      "request_stands": "Aus dieser Notiz ist eine Anfrage geworden. Widerruf sie oder lehne sie erst ab."
+    },
     "discover": {
       "unavailable": "Diese Kategorie ist für dich nicht offen.",
       "unknown_list": "Diese Liste gibt es nicht.",
