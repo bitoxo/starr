@@ -52,6 +52,7 @@ export function notificationTone(kind: NotificationKind): StateTone {
   const state = notificationState(kind)
   if (state) return STATES[state].tone
   switch (kind) {
+    case 'announcement':
     case 'follow_requested':
     case 'spotify_reminder':
       return 'info'

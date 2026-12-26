@@ -17,6 +17,7 @@ import {
   LockOpenIcon,
   MailIcon,
   MegaphoneIcon,
+  MessageSquareTextIcon,
   MusicIcon,
   PodcastIcon,
   SearchIcon,
@@ -146,6 +147,11 @@ const ADMIN_NAV: NavGroup[] = [
     items: [
       { to: '/admin/people/members', icon: UsersIcon, label: 'nav.members' },
       { to: '/admin/people/invitations', icon: MailIcon, label: 'nav.invitations' },
+      {
+        to: '/admin/people/announcements',
+        icon: MessageSquareTextIcon,
+        label: 'nav.announcements',
+      },
       { to: '/admin/people/admins', icon: ShieldIcon, label: 'nav.admins' },
     ],
   },

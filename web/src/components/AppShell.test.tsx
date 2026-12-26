@@ -160,7 +160,8 @@ describe('AppShell', () => {
     )
     // Gone at once, before anything is fetched again.
     await waitFor(() => expect(container.querySelector('[data-private-gate]')).toBeNull())
-    expect(screen.getByRole('status').textContent).toBe('Private closed.')
+    // The other one is the announcement strip's, silent here.
+    expect(screen.getAllByRole('status').map((s) => s.textContent)).toContain('Private closed.')
     // The Close button went with the indicator: focus moves to the page.
     await waitFor(() => expect(document.activeElement?.id).toBe('main'))
   })

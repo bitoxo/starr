@@ -169,6 +169,14 @@ export const routes: RouteObject[] = [
                     path: 'invitations',
                     lazy: page(() => import('@/pages/admin/InvitationsPage')),
                   },
+                  {
+                    path: 'announcements',
+                    lazy: page(() => import('@/pages/admin/AnnouncementsPage')),
+                  },
+                  {
+                    path: 'announcements/new',
+                    lazy: page(() => import('@/pages/admin/NewAnnouncementPage')),
+                  },
                   { path: 'admins', lazy: page(() => import('@/pages/admin/AdminsPage')) },
                 ],
               },

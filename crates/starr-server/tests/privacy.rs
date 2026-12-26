@@ -271,7 +271,7 @@ async fn notification_preferences_offer_only_kinds_of_the_members_categories_and
     // kinds to a member who may not see them.
     let p = privacy().await;
     let path = "/api/v1/me/notification-preferences";
-    let set = |kinds: Value| put(path, json!({ "email": kinds }));
+    let set = |kinds: Value| put(path, json!({ "email": kinds, "announcements": false }));
 
     // Ben (movies only): request kinds, nothing about follows or the cap.
     let ben = p.as_member(&p.ben, get(path)).await;

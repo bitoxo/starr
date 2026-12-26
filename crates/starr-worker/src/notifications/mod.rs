@@ -29,7 +29,7 @@ use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem};
 use starr_core::language::Language;
 use starr_core::notifications::{self as rules, ChannelKind, NotificationKind, Payload};
 pub use starr_core::notifications::{EmailSettings, SmtpSecurity};
-use starr_db::notifications::{ChannelConnection, DueDelivery};
+use starr_db::notifications::{ChannelConnection, DueDelivery, NotificationRecord};
 use url::Url;
 
 use crate::secrets::CredentialKey;
@@ -305,6 +305,8 @@ pub(crate) async fn deliver(
     // wait for the next run without using up an attempt.
     let mut paused: HashSet<i64> = HashSet::new();
     let (mut ok, mut failed, mut skipped, mut retrying) = (0u64, 0u64, 0u64, 0u64);
+    // Skipped for good, not left for the next run.
+    let mut withdrawn = 0u64;
     let mut items = Vec::new();
     for delivery in &due {
         if ctx.cancel.is_cancelled() {
@@ -325,12 +327,7 @@ pub(crate) async fn deliver(
         };
         if let Some(reason) = skip {
             skipped += 1;
-            items.push(item(
-                target,
-                ItemOutcome::Skipped,
-                None,
-                Some(reason.to_owned()),
-            ));
+            items.push(skipped_item(target, None, reason.to_owned()));
             continue;
         }
         let outcome = deliver_one(ctx, credentials, &mut clients, &run, delivery).await?;
@@ -339,16 +336,17 @@ pub(crate) async fn deliver(
                 ok += 1;
                 items.push(item(target, ItemOutcome::Succeeded, None, None));
             }
+            Sent::Withdrawn => {
+                withdrawn += 1;
+                skipped += 1;
+                let detail = "taken back, ended or switched off before it was sent".to_owned();
+                items.push(skipped_item(target, None, detail));
+            }
             Sent::Postponed(failure) => {
                 paused.insert(delivery.channel.id);
                 skipped += 1;
                 let detail = format!("{} (postponed)", failure.detail);
-                items.push(item(
-                    target,
-                    ItemOutcome::Skipped,
-                    Some(failure.code),
-                    Some(detail),
-                ));
+                items.push(skipped_item(target, Some(failure.code), detail));
             }
             Sent::Failed { failure, retry } => {
                 if failure.passing() {
@@ -372,11 +370,12 @@ pub(crate) async fn deliver(
     }
     let expectation = if total == 0 {
         Expectation::NotApplicable
-    } else if failed == 0 && skipped == 0 {
-        Expectation::Met(format!("{ok} of {total} deliveries sent"))
+    } else if failed == 0 && skipped == withdrawn {
+        Expectation::Met(format!("{ok} of {} deliveries sent", total - withdrawn))
     } else {
         Expectation::Unmet(format!(
-            "{ok} of {total} deliveries sent, {failed} failed ({retrying} will retry), {skipped} left for the next run"
+            "{ok} of {total} deliveries sent, {failed} failed ({retrying} will retry), {} left for the next run",
+            skipped - withdrawn
         ))
     };
     let mut report = Report::new(total, ok, failed, skipped, expectation)?
@@ -402,9 +401,16 @@ fn item(
     }
 }
 
+fn skipped_item(target: String, code: Option<&str>, detail: String) -> ReportItem {
+    item(target, ItemOutcome::Skipped, code, Some(detail))
+}
+
 /// How one delivery went.
 enum Sent {
     Ok,
+    /// An announcement taken back or ended, or switched off by the member,
+    /// before its turn: not sent, now or later.
+    Withdrawn,
     /// Throttled: due again later, no attempt used.
     Postponed(Failure),
     Failed {
@@ -473,6 +479,24 @@ fn delivery_language(delivery: &DueDelivery, target: &Target<'_>) -> Language {
     }
 }
 
+/// What `n` says. An announcement is read right before sending, as much may
+/// have happened since: None if there is nothing to send any more.
+async fn rendered_now(
+    ctx: &JobContext,
+    n: &NotificationRecord,
+    public_url: Option<&Url>,
+    language: Language,
+) -> Result<Option<render::Rendered>, JobError> {
+    let (Some(id), Some(member)) = (n.payload.announcement_id, n.member_id) else {
+        return Ok(Some(render::render(
+            n.kind, &n.payload, public_url, language,
+        )));
+    };
+    let words = ctx.db.announcement_to_email(id, member, Utc::now()).await?;
+    Ok(words
+        .map(|a| render::announcement(&a.title, &a.text, a.link.as_deref(), public_url, language)))
+}
+
 /// Send one delivery and record the outcome.
 async fn deliver_one(
     ctx: &JobContext,
@@ -496,10 +520,14 @@ async fn deliver_one(
         _ => Ok(Recipient::Channel),
     };
     let language = delivery_language(delivery, target);
+    let Some(rendered) = rendered_now(ctx, n, target.public_url, language).await? else {
+        ctx.db.drop_delivery(delivery.id).await?;
+        return Ok(Sent::Withdrawn);
+    };
     let outgoing = Outgoing {
         kind: Some(n.kind),
         payload: Some(&n.payload),
-        rendered: render::render(n.kind, &n.payload, target.public_url, language),
+        rendered,
         created_at: ts(n.created_at),
     };
     let result = match recipient {

@@ -14,6 +14,7 @@ import { useAttention } from '@/api/attention'
 import { useDiscoverCategories } from '@/api/discover'
 import { useHasForYou } from '@/api/forYou'
 import { homePath, useSession } from '@/auth/session'
+import { AnnouncementStrip } from '@/components/Announcement'
 import { NotificationBell } from '@/components/NotificationBell'
 import {
   PrivateGateAnnouncer,
@@ -328,6 +329,7 @@ function Frame({
         {/* One sticky stack, so the strips never overlap each other or the top bar. */}
         <div className="sticky top-0 z-40">
           {variant === 'member' && <MemberViewStrip />}
+          {variant === 'member' && <AnnouncementStrip />}
           <MobileTopBar
             variant={variant}
             home={home}
