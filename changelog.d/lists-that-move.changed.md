@@ -1,0 +1,1 @@
+- **Lists and details**: rows fade out and close up instead of jumping, sections open smoothly, and a new announcement no longer pushes down the page you are reading. (#80)

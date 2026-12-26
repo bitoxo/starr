@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Link } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fail, ok, renderWithProviders } from '@/test/render'
@@ -61,6 +62,80 @@ describe('AnnouncementStrip', () => {
     renderWithProviders(<AnnouncementStrip />)
     fireEvent.click(await screen.findByRole('button', { name: 'Close announcement' }))
     await waitFor(() => expect(screen.queryByRole('region')).toBeNull())
+  })
+
+  describe('on a page somebody is reading', () => {
+    const CURRENT = ['announcement', 'current']
+    function page() {
+      return renderWithProviders(
+        <>
+          <AnnouncementStrip />
+          <Link to="/requests">Next page</Link>
+          <Link to="?title=movie-1">Details</Link>
+        </>,
+      )
+    }
+    /** The strip takes no place in the page: it lies over it. */
+    const lies = (strip: HTMLElement) => strip.closest('.absolute') !== null
+    const place = (container: HTMLElement) => container.querySelector('section')
+
+    it('has its place at once when it is there from the start', async () => {
+      api.GET.mockResolvedValue(ok({ announcement }))
+      page()
+      expect(lies(await screen.findByRole('region'))).toBe(false)
+    })
+
+    it('shows a new one at once without moving the page, and gives it a place on the next', async () => {
+      api.GET.mockResolvedValue(ok({ announcement: null }))
+      const { client, container } = page()
+      await waitFor(() => expect(client.getQueryData(CURRENT)).toEqual({ announcement: null }))
+      act(() => client.setQueryData(CURRENT, { announcement }))
+      expect(lies(await screen.findByRole('region'))).toBe(true)
+      expect(screen.getByRole('status').textContent).toContain('on Sunday')
+      // The overlay of a title is no other page.
+      fireEvent.click(screen.getByRole('link', { name: 'Details' }))
+      expect(lies(screen.getByRole('region'))).toBe(true)
+      fireEvent.click(screen.getByRole('link', { name: 'Next page' }))
+      expect(lies(screen.getByRole('region'))).toBe(false)
+      expect(place(container)).not.toBeNull()
+    })
+
+    it('lies over the page as well when the first answer takes long', async () => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+      let answer: (value: unknown) => void = () => undefined
+      api.GET.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      page()
+      now.mockReturnValue(1_010_000)
+      await act(async () => answer(ok({ announcement })))
+      now.mockRestore()
+      expect(lies(await screen.findByRole('region'))).toBe(true)
+    })
+
+    it('hands the focus to the page when it is taken back', async () => {
+      api.GET.mockResolvedValue(ok({ announcement }))
+      const { client } = renderWithProviders(
+        <>
+          <AnnouncementStrip />
+          <main id="main" tabIndex={-1} />
+        </>,
+      )
+      const close = await screen.findByRole('button', { name: 'Close announcement' })
+      close.focus()
+      act(() => client.setQueryData(CURRENT, { announcement: null }))
+      await waitFor(() => expect(document.activeElement?.id).toBe('main'))
+    })
+
+    it('leaves the place of one that was taken back empty until the next page', async () => {
+      api.GET.mockResolvedValue(ok({ announcement }))
+      const { client, container } = page()
+      await screen.findByRole('region')
+      act(() => client.setQueryData(CURRENT, { announcement: null }))
+      await waitFor(() => expect(screen.queryByText(announcement.title)).toBeNull())
+      expect(place(container)?.closest('.invisible')).not.toBeNull()
+      expect(place(container)?.closest('[aria-hidden=true]')).not.toBeNull()
+      fireEvent.click(screen.getByRole('link', { name: 'Next page' }))
+      expect(place(container)).toBeNull()
+    })
   })
 
   it('is nothing without one', async () => {

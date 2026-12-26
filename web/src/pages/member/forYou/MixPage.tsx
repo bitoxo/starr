@@ -19,12 +19,15 @@ import {
   unwantedOf,
   useMixStatements,
 } from '@/api/mixStatements'
+import { MotionRow } from '@/components/MotionRow'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
 import { formatMinutes, formatNumber } from '@/lib/format'
 import { mixPath } from '@/lib/mixes'
 import { firstHeading, focusElement } from '@/lib/returnFocus'
+import { type RowMotion, useRows } from '@/lib/rows'
+import { cn } from '@/lib/utils'
 import { NotFound } from '@/pages/ErrorPage'
 
 import { Keep } from './Keep'
@@ -167,6 +170,10 @@ function Mix({ mix, mixes }: { mix: MyMix; mixes: MyMixes }) {
   )
 }
 
+/** The place of a track's menu in its row. */
+const MENU = 'max-md:col-start-3 max-md:row-start-1 md:col-start-4'
+const NONE: MixTrack[] = []
+
 const menuOf = (track: number) =>
   document.querySelector<HTMLElement>(`[data-track="${track}"] button`)
 
@@ -240,6 +247,13 @@ function Tracks({
   const [all, setAll] = useState(false)
   const list = useRef<HTMLOListElement>(null)
   const { error } = query
+  const { data: told } = useMixStatements()
+  // What the member says makes them change, so also one that moves up opens its place.
+  const rows = useRows((all ? tracks : tracks?.slice(0, FIRST)) ?? NONE, ({ id }) => id, {
+    // Not when the page has only just learned what they said before.
+    scope: `${tracks !== undefined} ${told !== undefined} ${all}`,
+    opens: () => true,
+  })
   // The button that had the focus is gone: on to the first track it brought.
   useEffect(() => {
     const next = all && list.current?.children[FIRST]
@@ -252,8 +266,16 @@ function Tracks({
       </h2>
       {tracks ? (
         <ol ref={list} className="border-b border-line">
-          {(all ? tracks : tracks.slice(0, FIRST)).map((track, n) => (
-            <Track key={track.id} n={n + 1} track={track} mix={mix} onTell={onTell} />
+          {rows.map(({ key, item, motion }, i) => (
+            <Track
+              key={key}
+              // Of those that stay; one that leaves keeps its number.
+              n={rows.slice(0, i).filter((row) => row.motion !== 'leaving').length + 1}
+              track={item}
+              mix={mix}
+              motion={motion}
+              onTell={onTell}
+            />
           ))}
         </ol>
       ) : error ? (
@@ -279,17 +301,20 @@ function Track({
   n,
   track,
   mix,
+  motion,
   onTell,
 }: {
   n: number
   track: MixTrack
   mix: MyMix
+  motion: RowMotion
   onTell: Tell
 }) {
   const { t } = useTranslation('member')
   const words = useMixWords()
   return (
-    <li
+    <MotionRow
+      motion={motion}
       data-track={track.id}
       className="grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] items-center gap-x-4.5 border-t border-line py-3 max-md:gap-x-3 md:grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem]"
     >
@@ -305,11 +330,16 @@ function Track({
           ? track.reason && words.reason(track.reason, mix.about)
           : t('forYou.tracks.gone')}
       </span>
-      <TrackMenu
-        track={track}
-        onTell={(kind, artist) => onTell(kind, track, artist)}
-        className="max-md:col-start-3 max-md:row-start-1 md:col-start-4"
-      />
-    </li>
+      {motion === 'leaving' ? (
+        // The menu goes at once, and with it the focus on to the next track's.
+        <span aria-hidden className={cn('size-10 max-lg:size-11', MENU)} />
+      ) : (
+        <TrackMenu
+          track={track}
+          onTell={(kind, artist) => onTell(kind, track, artist)}
+          className={MENU}
+        />
+      )}
+    </MotionRow>
   )
 }

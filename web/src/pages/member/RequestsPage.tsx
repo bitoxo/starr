@@ -41,8 +41,10 @@ import { PageHeader } from '@/components/AppShell'
 import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
 import { MissingAlbums } from '@/components/albumNotes/MissingAlbums'
 import { CategoryDot } from '@/components/CategoryDot'
+import { Disclosure } from '@/components/Disclosure'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorNotice } from '@/components/members'
+import { MotionRow } from '@/components/MotionRow'
 import { Cover } from '@/components/Poster'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
@@ -76,6 +78,7 @@ import {
   shownRequests,
 } from '@/lib/requestFilters'
 import { useFocusNextOnRemoval } from '@/lib/returnFocus'
+import { commonMotion, type RowMotion, useRows } from '@/lib/rows'
 import { requestState, type StateKey, stateLabel, type StateView, unitsState } from '@/lib/states'
 import { useUrlState } from '@/lib/urlState'
 import { useTitleLink } from '@/lib/useTitleSheet'
@@ -376,8 +379,11 @@ function viewOf(request: MyRequest): StateView {
  */
 function nextSectionControl(row: HTMLElement): HTMLElement | null {
   const section = row.closest('section')
+  // Not into what is fading out.
   const first = (el: Element | null) =>
-    el?.querySelector<HTMLElement>('a[href], button:not([disabled])') ?? null
+    Array.from(el?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? []).find(
+      (control) => !control.closest('[inert]'),
+    ) ?? null
   for (let s = section?.nextElementSibling; s; s = s.nextElementSibling) {
     if (s.tagName === 'SECTION' && first(s)) return first(s)
   }
@@ -628,6 +634,7 @@ function rowNote(request: MyRequest, view: StateView, group: RequestGroup): stri
 
 function RequestRow({
   request,
+  motion,
   group,
   onCancel,
   highlighted = false,
@@ -635,6 +642,7 @@ function RequestRow({
   onFocused,
 }: {
   request: MyRequest
+  motion: RowMotion
   group: RequestGroup
   onCancel: (request: MyRequest) => void
   /** A notification pointed here (`?request=`): marked. */
@@ -648,7 +656,11 @@ function RequestRow({
   const hide = useHideRequest()
   const errorMessage = useApiErrorMessage()
   // Hiding removes the row: focus goes on to the next one.
-  const { ref: rowRef, arm, disarm } = useFocusNextOnRemoval<HTMLLIElement>(nextSectionControl)
+  const {
+    ref: rowRef,
+    arm,
+    disarm,
+  } = useFocusNextOnRemoval<HTMLElement>(nextSectionControl, motion === 'leaving')
   const journeyTitle = useJourneyTitle()
   // A music request of one album is that album: named and opened as it (its journey is there).
   const album = onlyAlbum(request.items)
@@ -706,8 +718,9 @@ function RequestRow({
     )
 
   return (
-    <li
+    <MotionRow
       ref={rowRef}
+      motion={motion}
       data-highlighted={highlighted || undefined}
       className={cn(ROW, highlighted && '-mx-3 rounded-card bg-night-1 px-3 ring-1 ring-line')}
     >
@@ -826,14 +839,11 @@ function RequestRow({
               disabled={hide.isPending}
               onClick={() => {
                 arm()
-                hide.mutate(
-                  { id: request.id, hidden: true },
-                  {
-                    onSuccess: () => notify(t('requests.hidden')),
-                    onError: (error) => {
-                      disarm()
-                      notifyError(errorMessage(error))
-                    },
+                hide.mutateAsync({ id: request.id, hidden: true }).then(
+                  () => notify(t('requests.hidden')),
+                  (error: unknown) => {
+                    disarm()
+                    notifyError(errorMessage(error))
                   },
                 )
               }}
@@ -862,13 +872,14 @@ function RequestRow({
             onClick={() => {
               // Withdrawn, the row moves to "Closed": focus goes on to the next row.
               arm()
-              withdraw.mutate(request.id, {
-                onSuccess: () => notify(t('requests.withdrawn')),
-                onError: (error) => {
+              // Not `mutate` with callbacks: the row may be gone by then, and they with it.
+              withdraw.mutateAsync(request.id).then(
+                () => notify(t('requests.withdrawn')),
+                (error: unknown) => {
                   disarm()
                   notifyError(errorMessage(error))
                 },
-              })
+              )
             }}
           >
             <Undo2Icon aria-hidden />
@@ -890,14 +901,18 @@ function RequestRow({
           )
         )}
       </RowActions>
-    </li>
+    </MotionRow>
   )
 }
 
-function FollowRow({ follow }: { follow: Follow }) {
+function FollowRow({ follow, motion }: { follow: Follow; motion: RowMotion }) {
   const { t } = useTranslation(['member', 'common'])
   const unfollow = useUnfollow()
   const errorMessage = useApiErrorMessage()
+  const { ref, arm, disarm } = useFocusNextOnRemoval<HTMLElement>(
+    () => document.getElementById('following-heading'),
+    motion === 'leaving',
+  )
   const cutoff = followCutoff(follow)
   const target = useDetailsTarget(follow)
   const link = useRef<HTMLAnchorElement>(null)
@@ -906,7 +921,7 @@ function FollowRow({ follow }: { follow: Follow }) {
 
   return (
     // The requests' grid, thumb slot and action column; a follow has no state of its own.
-    <li className={ROW}>
+    <MotionRow ref={ref} motion={motion} className={ROW}>
       <Thumb onClick={() => link.current?.click()} clickable={target !== null}>
         <Cover
           kind={follow.kind}
@@ -956,26 +971,36 @@ function FollowRow({ follow }: { follow: Follow }) {
         <RowAction
           disabled={unfollow.isPending}
           aria-label={t('follows.unfollowLabel', { title: follow.title })}
-          onClick={() =>
-            unfollow.mutate(follow.id, {
-              onSuccess: () => toast(t('follows.unfollowed', { title: follow.title })),
-              onError: (error) => toast.error(errorMessage(error)),
-            })
-          }
+          onClick={() => {
+            arm()
+            // Not `mutate` with callbacks: the row may be gone by then, and they with it.
+            unfollow.mutateAsync(follow.id).then(
+              () => void toast(t('follows.unfollowed', { title: follow.title })),
+              (error: unknown) => {
+                disarm()
+                toast.error(errorMessage(error))
+              },
+            )
+          }}
         >
           <CircleMinusIcon aria-hidden />
           {t('follows.unfollow')}
         </RowAction>
       </RowActions>
-    </li>
+    </MotionRow>
   )
 }
+
+const NO_FOLLOWS: Follow[] = []
 
 /** "Following": the member's follows of series, artists and labels, each with unfollow. */
 function FollowingSection() {
   const { t } = useTranslation(['member', 'common'])
   const follows = useFollows()
   const errorMessage = useApiErrorMessage()
+  const rows = useRows(follows.data ?? NO_FOLLOWS, ({ kind, titleId, id }) =>
+    titleId ? `${kind}-${titleId}` : id,
+  )
 
   return (
     <section aria-labelledby="following-heading" className="mt-12 flex flex-col gap-2">
@@ -990,13 +1015,13 @@ function FollowingSection() {
         <p className="text-sm text-text-3">{t('follows.description')}</p>
       </div>
       {follows.isError && <ErrorNotice>{errorMessage(follows.error)}</ErrorNotice>}
-      {follows.data?.length === 0 && (
+      {follows.data && rows.length === 0 && (
         <p className="py-3 text-sm text-text-2">{t('follows.empty')}</p>
       )}
-      {follows.data && follows.data.length > 0 && (
+      {rows.length > 0 && (
         <ul className="mt-1 border-t border-line">
-          {follows.data.map((follow) => (
-            <FollowRow key={follow.id} follow={follow} />
+          {rows.map(({ key, item, motion }) => (
+            <FollowRow key={key} follow={item} motion={motion} />
           ))}
         </ul>
       )}
@@ -1078,6 +1103,7 @@ export default function RequestsPage() {
       <AllRequests
         requests={requests}
         errorMessage={errorMessage}
+        showHidden={showHidden}
         onCancel={setCancelling}
         tools={
           <label
@@ -1109,15 +1135,20 @@ const CATEGORY = z.enum(['all', ...REQUEST_CATEGORIES])
 /** One phase: its heading with the count, a line on what it means, its rows. */
 function PhaseSection({
   group,
+  motion,
   count,
   open,
+  instant = false,
   onToggle,
   children,
 }: {
   group: RequestGroup
+  motion: RowMotion
   count: number
   /** Closed only: whether its rows show. */
   open: boolean
+  /** Not the toggle opened it, but a jump that needs its full height at once. */
+  instant?: boolean
   onToggle?: () => void
   children: ReactNode
 }) {
@@ -1133,7 +1164,13 @@ function PhaseSection({
     </>
   )
   return (
-    <section id={id} aria-labelledby={`${id}-heading`} className="mt-9 scroll-mt-6">
+    <MotionRow
+      as="section"
+      motion={motion}
+      id={id}
+      aria-labelledby={`${id}-heading`}
+      className="mt-9 scroll-mt-6"
+    >
       <h2
         id={`${id}-heading`}
         tabIndex={onToggle ? undefined : -1}
@@ -1162,12 +1199,12 @@ function PhaseSection({
         )}
       </h2>
       <p className="mt-1 text-sm text-text-3">{t(`requests.groups.${group}.lead`)}</p>
-      {open && (
+      <Disclosure open={open} instant={instant}>
         <ul id={`${id}-rows`} className="mt-3 border-t border-line">
           {children}
         </ul>
-      )}
-    </section>
+      </Disclosure>
+    </MotionRow>
   )
 }
 
@@ -1179,11 +1216,13 @@ function PhaseSection({
 function AllRequests({
   requests,
   errorMessage,
+  showHidden,
   onCancel,
   tools,
 }: {
   requests: ReturnType<typeof useMyRequests>
   errorMessage: (error: unknown) => string
+  showHidden: boolean
   onCancel: (request: MyRequest) => void
   /** The page's own controls (Show hidden), beside the category filter. */
   tools: ReactNode
@@ -1202,10 +1241,22 @@ function AllRequests({
   // decides.
   const [closedChoice, setClosedOpen] = useState<boolean | null>(null)
   const openClosed = closedChoice ?? highlightedClosed
+  // The toggle was the last to change it: only then it moves.
+  const [toggled, setToggled] = useState(false)
+  // One that goes to another phase leaves the one and opens its place in the other.
+  const rows = useRows(shown, (r) => `${requestGroup(r.state)}-${r.id}`, {
+    scope: `${category} ${showHidden} ${requests.data !== undefined}`,
+    opens: (r, before) => before.some(({ id }) => id === r.id),
+  })
   // A jump link: open "Closed" first if needed, then scroll its section into view and move
   // focus there.
   const jumpTo = (group: RequestGroup) => {
-    if (group === 'closed') flushSync(() => setClosedOpen(true))
+    if (group === 'closed') {
+      flushSync(() => {
+        setToggled(false)
+        setClosedOpen(true)
+      })
+    }
     const section = document.getElementById(`requests-${group}`)
     section?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() })
     section
@@ -1294,21 +1345,33 @@ function AllRequests({
             ))}
           </nav>
           {PHASES.map((group) => {
-            const rows = byGroup(group)
-            if (rows.length === 0) return null
+            const here = rows.filter(({ item }) => requestGroup(item.state) === group)
+            if (here.length === 0) return null
+            const motion = commonMotion(here)
             const closed = group === 'closed'
             return (
               <PhaseSection
                 key={group}
                 group={group}
-                count={rows.length}
+                motion={motion}
+                count={byGroup(group).length}
                 open={closed ? openClosed : true}
-                onToggle={closed ? () => setClosedOpen(!openClosed) : undefined}
+                instant={!toggled}
+                onToggle={
+                  closed
+                    ? () => {
+                        setToggled(true)
+                        setClosedOpen(!openClosed)
+                      }
+                    : undefined
+                }
               >
-                {rows.map((request) => (
+                {here.map(({ key, item: request, motion: own }) => (
                   <RequestRow
-                    key={request.id}
+                    key={key}
                     request={request}
+                    // It opens with its section.
+                    motion={motion === 'opening' ? 'still' : own}
                     group={group}
                     onCancel={onCancel}
                     highlighted={request.id === highlight.id}

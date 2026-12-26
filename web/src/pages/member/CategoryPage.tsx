@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { z } from 'zod'
@@ -34,6 +34,7 @@ import { isBrowseCategory } from '@/components/shell/nav'
 import { fixedSource, listSource } from '@/lib/laneSource'
 import { useListName } from '@/lib/listName'
 import { afterHero, splitFresh, todayIso } from '@/lib/categoryPage'
+import { glideHeight } from '@/lib/motion'
 import { cardState } from '@/lib/states'
 import { useTitleSheet } from '@/lib/useTitleSheet'
 import { useUrlState } from '@/lib/urlState'
@@ -550,10 +551,11 @@ function Spotlight({
 function GenreTiles({ category }: { category: DiscoverCategory }) {
   const { t } = useTranslation('member')
   const [all, setAll] = useState(false)
+  const tiles = useRef<HTMLUListElement>(null)
   const shown = all ? category.genres : category.genres.slice(0, TILES)
   return (
     <Section id="genres" title={t('category.genres')}>
-      <ul id="genre-tiles" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <ul ref={tiles} id="genre-tiles" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {shown.map((genre) => (
           <li key={genre.id}>
             <GenreTile
@@ -571,7 +573,7 @@ function GenreTiles({ category }: { category: DiscoverCategory }) {
           aria-expanded={all}
           aria-controls="genre-tiles"
           className="self-start max-lg:h-11"
-          onClick={() => setAll(!all)}
+          onClick={() => glideHeight(tiles.current, () => setAll(!all))}
         >
           {all ? t('category.fewerGenres') : t('category.allGenres')}
         </Button>

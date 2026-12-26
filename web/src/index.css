@@ -663,3 +663,66 @@
     transform: scaleX(1);
   }
 }
+
+/* Lists and disclosures (design README A2): a place the user opens or closes animates its height
+   (grid row 0fr to 1fr), so what lies below follows. `components/Disclosure.tsx`. */
+@layer components {
+  .disclosure {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  .disclosure[data-open] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .disclosure > * {
+    min-height: 0;
+  }
+  /* Only on the way, so focus rings and marked rows are never cut off. */
+  .disclosure[data-moving] > * {
+    overflow-y: clip;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .disclosure[data-moving] {
+      transition:
+        grid-template-rows calc(var(--dur-3) * 0.7) var(--ease-out),
+        opacity calc(var(--dur-3) * 0.7) var(--ease-out);
+    }
+    .disclosure[data-moving][data-open] {
+      transition-duration: var(--dur-3);
+    }
+    @starting-style {
+      .disclosure[data-moving][data-open] {
+        grid-template-rows: 0fr;
+        opacity: 0;
+      }
+    }
+
+    /* The native element: `content-visibility` stays the browser's, so closed content is neither
+       focusable nor read out, and the search in the page still opens it. */
+    .details-motion::details-content {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition:
+        grid-template-rows calc(var(--dur-3) * 0.7) var(--ease-out),
+        opacity calc(var(--dur-3) * 0.7) var(--ease-out),
+        content-visibility calc(var(--dur-3) * 0.7) allow-discrete;
+    }
+    .details-motion[open]::details-content {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transition-duration: var(--dur-3);
+    }
+    .details-motion > :not(summary) {
+      min-height: 0;
+      overflow-y: clip;
+      /* Room for a focus ring inside. */
+      overflow-clip-margin: 4px;
+    }
+  }
+}
