@@ -69,8 +69,9 @@ function defaults(type: ServiceType | undefined): ConnectionValues {
 
 /**
  * Adding a service: choose the type, connect, see the check, sort its libraries. Rendered from its
- * opening until it has closed (`onClosed`). The server stores a service before it checks it, so an attempt whose check fails is
- * removed again here: either the service is connected, or nothing is saved and the input is kept.
+ * opening until it has closed (`onClosed`). The server stores a service before it checks it, so an
+ * attempt whose check fails is removed again here: either the service is connected, or nothing is
+ * saved and the input is kept.
  */
 export function AddServiceWizard({ onClosed }: { onClosed: () => void }) {
   const { t } = useTranslation(['admin', 'common'])
