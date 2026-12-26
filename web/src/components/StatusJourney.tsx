@@ -1,11 +1,13 @@
 import type { TFunction } from 'i18next'
+import { CheckIcon } from 'lucide-react'
 import { Popover as PopoverPrimitive } from 'radix-ui'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { components } from '@/api/schema'
 import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
 import { StateChip } from '@/components/StateChip'
+import { beadWork, lineFill, useBeadsTurn, useOutOfSight, workingJourney } from '@/lib/beads'
 import { formatDateTime, formatDayMonth, formatTime } from '@/lib/format'
 import {
   focusStep,
@@ -193,7 +195,7 @@ export function JourneyChip({
           }}
           onClick={(e) => e.stopPropagation()}
           className={cn(
-            'z-50 w-[min(30rem,calc(100vw-2rem))] rounded-panel border border-line bg-night-2 p-4 text-text outline-hidden',
+            'z-50 w-[min(30rem,calc(100vw-2rem))] [--beads-ground:var(--color-night-2)] rounded-panel border border-line bg-night-2 p-4 text-text outline-hidden',
             'data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
           )}
         >
@@ -251,6 +253,8 @@ export function JourneyCard({
     .map((u) => u.journey.steps[0])
     .find((step) => step?.note === 'new_on_label')?.detail
   const single = units.length === 1
+  const working = workingJourney(units.map((u) => u.journey))
+  const turn = useBeadsTurn(working >= 0)
   // Albums of a music request each open on their own; one unit opens from the card.
   const cardLinks = openIn.length > 0 ? openIn : single ? (units[0]?.openIn ?? []) : []
   return (
@@ -267,10 +271,16 @@ export function JourneyCard({
       {onLabel && (
         <p className="-mt-2 text-sm text-text-3">{t('journey.newOnLabel', { label: onLabel })}</p>
       )}
-      {units.map((unit) => {
+      {units.map((unit, i) => {
         const album = albumOf(unit)
+        const runs = turn && i === working
+        // Another title or request starts anew instead of moving on from the one before.
+        const since = unit.journey.steps[0]?.at ?? ''
         return (
-          <section key={album ?? unit.season ?? 'movie'} className="flex flex-col gap-2.5">
+          <section
+            key={`${title} ${album ?? unit.season ?? ''} ${since}`}
+            className="flex flex-col gap-2.5"
+          >
             {unit.season != null && !single && (
               <h3 className="type-label text-xs text-text-3">
                 {t('journey.season', { number: unit.season })}
@@ -282,9 +292,9 @@ export function JourneyCard({
               </h3>
             )}
             {layout === 'column' ? (
-              <TrackColumn journey={unit.journey} admin={admin} />
+              <TrackColumn journey={unit.journey} admin={admin} runs={runs} />
             ) : (
-              <Track journey={unit.journey} admin={admin} />
+              <Track journey={unit.journey} admin={admin} runs={runs} />
             )}
             {(single || hasNews(unit.journey)) && (
               <Now journey={unit.journey} admin={admin} music={album != null || listen} />
@@ -371,53 +381,68 @@ function useStepLabel(journey: Journey, admin: boolean) {
   }
 }
 
-const DOT: Record<JourneyStep['status'], string> = {
-  done: 'size-2.5 bg-ok',
-  current: 'size-3.5 border-2 border-info bg-info/35',
-  warning: 'size-3.5 border-2 border-warn bg-warn/35',
-  failed: 'size-3 bg-bad',
-  ended: 'size-2.5 bg-text-3',
-  upcoming: 'size-2.5 border border-text-3',
+/** The way between two dots (drawn from centre to centre against the `<li>`) and the dot. */
+function Bead({ steps, index }: { steps: JourneyStep[]; index: number }) {
+  const last = index + 1 === steps.length
+  return (
+    <>
+      {!last && (
+        <span aria-hidden className="beads-line">
+          <span className="beads-fill" />
+          <span className="beads-flow" />
+        </span>
+      )}
+      <span aria-hidden className="beads-rail">
+        <span className="beads-dot">{last && steps[index]?.step === 'ready' && <CheckIcon />}</span>
+      </span>
+    </>
+  )
 }
 
-/** The steps left to right: dot, connector, label and time. */
-function Track({ journey, admin }: { journey: Journey; admin: boolean }) {
+/** What a step's `<li>` tells the string of beads (`index.css`); `runs`: its loops may run. */
+function beadProps(steps: JourneyStep[], index: number, runs: boolean) {
+  const step = steps[index]
+  return {
+    'data-status': step?.status,
+    'data-work': (runs && step && beadWork(step)) || undefined,
+    style: { '--fill': lineFill(steps, index) } as CSSProperties,
+  }
+}
+
+/**
+ * By place, not by step: "searching" turns into "downloading" on the same dot. "Ready" stays itself,
+ * since the steps get one fewer when it is reached.
+ */
+function beadKey(step: JourneyStep, index: number) {
+  return step.step === 'ready' ? 'ready' : index
+}
+
+type TrackProps = {
+  journey: Journey
+  admin: boolean
+  /** This string is the one that moves while work is under way. */
+  runs: boolean
+}
+
+/** The steps left to right: dot and line, label and time. */
+function Track({ journey, admin, runs }: TrackProps) {
   const { t } = useTranslation()
   const label = useStepLabel(journey, admin)
+  const [ref, paused] = useOutOfSight<HTMLOListElement>(runs)
   const steps = journey.steps
   return (
-    <ol className="flex">
+    <ol ref={ref} data-layout="row" data-paused={paused || undefined} className="beads flex">
       {steps.map((s, i) => {
         const reached = s.status !== 'upcoming'
-        const nextReached = i + 1 < steps.length && steps[i + 1]?.status !== 'upcoming'
         const live = LIVE.includes(s.status)
         return (
           <li
-            key={`${s.step}-${i}`}
+            key={beadKey(s, i)}
+            {...beadProps(steps, i, runs)}
             aria-current={s.status === 'current' || s.status === 'warning' ? 'step' : undefined}
             className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center"
           >
-            <span className="relative flex h-3.5 w-full items-center justify-center">
-              {i > 0 && (
-                <span
-                  aria-hidden
-                  className={cn(
-                    'absolute top-1/2 right-1/2 left-0',
-                    reached ? 'h-px bg-ok/60' : 'border-t border-dashed border-text-3/60',
-                  )}
-                />
-              )}
-              {i + 1 < steps.length && (
-                <span
-                  aria-hidden
-                  className={cn(
-                    'absolute top-1/2 right-0 left-1/2',
-                    nextReached ? 'h-px bg-ok/60' : 'border-t border-dashed border-text-3/60',
-                  )}
-                />
-              )}
-              <span aria-hidden className={cn('relative z-10 rounded-full', DOT[s.status])} />
-            </span>
+            <Bead steps={steps} index={i} />
             <span
               className={cn(
                 'px-0.5 text-xs leading-tight',
@@ -452,35 +477,31 @@ function Track({ journey, admin }: { journey: Journey; admin: boolean }) {
   )
 }
 
-/** The steps top to bottom: dot and connector on the left, label and time beside them. */
-function TrackColumn({ journey, admin }: { journey: Journey; admin: boolean }) {
+/** The steps top to bottom: dot and line on the left, label and time beside them. */
+function TrackColumn({ journey, admin, runs }: TrackProps) {
   const { t } = useTranslation()
   const label = useStepLabel(journey, admin)
+  const [ref, paused] = useOutOfSight<HTMLOListElement>(runs)
   const steps = journey.steps
   return (
-    <ol className="flex flex-col">
+    <ol
+      ref={ref}
+      data-layout="column"
+      data-paused={paused || undefined}
+      className="beads flex flex-col"
+    >
       {steps.map((s, i) => {
         const reached = s.status !== 'upcoming'
-        const last = i + 1 === steps.length
-        const nextReached = !last && steps[i + 1]?.status !== 'upcoming'
         const live = LIVE.includes(s.status)
         return (
           <li
-            key={`${s.step}-${i}`}
+            key={beadKey(s, i)}
+            {...beadProps(steps, i, runs)}
             aria-current={s.status === 'current' || s.status === 'warning' ? 'step' : undefined}
-            className="relative flex gap-3 pb-3 last:pb-0"
+            // The type of the label: the dot sits in the middle of its first line.
+            className="flex gap-3 pb-4.5 text-sm leading-snug last:pb-0"
           >
-            <span aria-hidden className="relative flex w-3.5 shrink-0 justify-center pt-1">
-              {!last && (
-                <span
-                  className={cn(
-                    'absolute top-3 -bottom-1 left-1/2 -translate-x-1/2',
-                    nextReached ? 'w-px bg-ok/60' : 'border-l border-dashed border-text-3/60',
-                  )}
-                />
-              )}
-              <span className={cn('relative z-10 rounded-full', DOT[s.status])} />
-            </span>
+            <Bead steps={steps} index={i} />
             <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
               <span
                 className={cn(

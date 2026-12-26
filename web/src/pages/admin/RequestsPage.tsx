@@ -825,7 +825,7 @@ function RequestDetailPanel({
 
       {!request.redacted && (
         <Section title={t('requests.detail.journey')}>
-          <div className="rounded-card border border-line p-4">
+          <div className="rounded-card border border-line p-4 [--beads-ground:var(--color-night-1)]">
             <JourneyCard
               title={journeyTitle(
                 request.title,
@@ -1245,7 +1245,7 @@ function AcquisitionDetailPanel({ acquisition }: { acquisition: Acquisition }) {
       </dl>
 
       {!acquisition.redacted && (
-        <div className="rounded-card border border-line p-4">
+        <div className="rounded-card border border-line p-4 [--beads-ground:var(--color-night-1)]">
           <JourneyCard
             title={journeyTitle(
               acquisition.title,

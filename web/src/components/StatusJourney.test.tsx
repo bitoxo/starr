@@ -1,7 +1,15 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { JourneyChip, JourneyStatusChip, type Journey, type UnitJourney } from './StatusJourney'
+import { mockReducedMotion } from '@/test/motion'
+
+import {
+  JourneyCard,
+  JourneyChip,
+  JourneyStatusChip,
+  type Journey,
+  type UnitJourney,
+} from './StatusJourney'
 import { StatusChip } from './StatusChip'
 
 const ARRIVING: Journey = {
@@ -484,5 +492,162 @@ describe('an album on the wishlist', () => {
     expect(card(at('cancelled', 'ended'), true)).toContain('Cancelled and off the wishlist.')
     expect(card(at('removed', 'ended'), true)).toContain('Gone from Navidrome: requestable again.')
     expect(card(at('listed', 'failed'), true)).toContain('It could not go on the wishlist.')
+  })
+})
+
+describe('the string of beads', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  const at = (
+    step: Journey['steps'][number]['step'],
+    more: Partial<Journey['steps'][number]> = {},
+  ): Journey => ({
+    steps: [
+      { step: 'requested', status: 'done', at: '2026-11-02T15:12:00Z' },
+      { step: 'approved', status: 'done' },
+      { step, status: 'current', ...more },
+      { step: 'arriving', status: 'upcoming' },
+      { step: 'ready', status: 'upcoming' },
+    ],
+  })
+  const READY: Journey = {
+    steps: [
+      { step: 'requested', status: 'done', at: '2026-11-02T15:12:00Z' },
+      { step: 'approved', status: 'done' },
+      { step: 'getting_it', status: 'done' },
+      { step: 'ready', status: 'done' },
+    ],
+  }
+  const card = (journey: Journey, title = 'Verity') => (
+    <JourneyCard title={title} units={[{ journey }]} layout="column" heading={false} />
+  )
+  const steps = () => screen.getAllByRole('listitem')
+  const fills = () => steps().map((li) => li.style.getPropertyValue('--fill'))
+  const moving = () => Array.from(document.querySelectorAll<HTMLElement>('[data-work]'))
+  const work = () => steps().map((li) => li.dataset.work)
+
+  it.each(['row', 'column'] as const)(
+    'draws one line from every dot to the next, placed against the step itself (%s)',
+    (layout) => {
+      render(<JourneyCard title="Verity" units={[{ journey: at('searching') }]} layout={layout} />)
+      const lines = steps().map((li) => li.querySelectorAll('.beads-line'))
+      expect(lines.map((l) => l.length)).toEqual([1, 1, 1, 1, 0])
+      // In the dot's column it would end before the step's padding does.
+      for (const [i, li] of steps().entries()) {
+        if (i < 4) expect(lines[i]?.[0]?.parentElement).toBe(li)
+      }
+      expect(document.querySelector('.border-dashed')).toBeNull()
+    },
+  )
+
+  it('fills the line to the real percentage and lets the live step alone move', () => {
+    render(card(at('downloading', { progress: 0.62 })))
+    expect(fills()).toEqual(['1', '1', '0.62', '0', '0'])
+    expect(work()).toEqual([undefined, undefined, 'flow', undefined, undefined])
+  })
+
+  it('keeps the dot when its step moves on, so the change can glide, and ends still', () => {
+    const { rerender } = render(card(at('searching')))
+    const dot = steps()[2]
+    expect(dot?.dataset.work).toBe('pulse')
+    rerender(card(at('importing')))
+    expect(steps()[2]).toBe(dot)
+    expect(dot?.dataset.work).toBe('flow')
+    rerender(card(at('importing', { status: 'warning' })))
+    expect(dot?.dataset.status).toBe('warning')
+    expect(moving()).toEqual([])
+    // Ready has a step less ("arriving" is over), and still the same dot and tick, which was
+    // there unseen: only then can it settle.
+    const last = steps()[4]
+    const tick = last?.querySelector('svg')
+    expect(tick).toBeTruthy()
+    rerender(card(READY))
+    expect(steps()[3]).toBe(last)
+    expect(last?.querySelector('svg')).toBe(tick)
+    expect(last?.dataset.status).toBe('done')
+    expect(fills()).toEqual(['1', '1', '1', '0'])
+    expect(moving()).toEqual([])
+    // Another title is not a change of this one.
+    rerender(card(READY, 'Dark'))
+    expect(steps()[3]).not.toBe(last)
+  })
+
+  it('moves one string per card, and an open popover takes over from the card below', () => {
+    render(
+      <>
+        <section aria-label="Below">
+          <JourneyCard
+            title="Dark"
+            units={[
+              { season: 1, journey: at('searching') },
+              { season: 2, journey: at('importing') },
+              { season: 3, journey: at('importing') },
+            ]}
+          />
+        </section>
+        <JourneyChip title="Verity" units={[{ journey: at('arriving') }]}>
+          <StatusChip tone="info">Almost ready</StatusChip>
+        </JourneyChip>
+      </>,
+    )
+    const below = screen.getByRole('region', { name: 'Below' })
+    expect(moving()).toHaveLength(1)
+    expect(moving()[0]?.closest('ol')).toBe(below.querySelectorAll('ol')[1])
+    keyboardFocus()
+    expect(moving()).toHaveLength(1)
+    expect(screen.getByRole('dialog').contains(moving()[0] ?? null)).toBe(true)
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(moving()).toHaveLength(1)
+    expect(below.contains(moving()[0] ?? null)).toBe(true)
+  })
+
+  it('shows the same line without any loop under reduced motion', () => {
+    const setting = mockReducedMotion(true)
+    render(card(at('downloading', { progress: 0.62 })))
+    expect(fills()).toEqual(['1', '1', '0.62', '0', '0'])
+    expect(moving()).toEqual([])
+    act(() => setting.set(false))
+    expect(moving()).toHaveLength(1)
+  })
+
+  it('pauses off screen and in a hidden tab', () => {
+    let report: (entries: { isIntersecting: boolean }[]) => void = () => {}
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: typeof report) {
+          report = callback
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    render(card(at('searching')))
+    const paused = () => screen.getByRole('list').dataset.paused
+    expect(paused()).toBeUndefined()
+    act(() => report([{ isIntersecting: false }]))
+    expect(paused()).toBe('true')
+    act(() => report([{ isIntersecting: true }]))
+    expect(paused()).toBeUndefined()
+    hidden.mockReturnValue(true)
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(paused()).toBe('true')
+  })
+
+  it('reads the same to screen readers', () => {
+    render(card(at('downloading', { progress: 0.62 })))
+    expect(steps().map((li) => li.textContent?.replace(/Nov.*/, ''))).toEqual([
+      'Requested (done)',
+      'Approved (done)',
+      expect.stringMatching(/^Downloading 62% \(/),
+      expect.stringContaining('('),
+      expect.stringContaining('Ready ('),
+    ])
+    for (const part of Array.from(document.querySelectorAll('.beads-line, .beads-rail')))
+      expect(part.getAttribute('aria-hidden')).toBe('true')
   })
 })
