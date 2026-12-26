@@ -1,0 +1,1 @@
+- **Music requests**: the small album cover in the admin's details is square again instead of stretched. (#80)

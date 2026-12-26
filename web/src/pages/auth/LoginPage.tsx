@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 import { z } from 'zod'
 
+import { useApiErrorCodeMessage } from '@/api/errors'
 import { AuthError, completeTotpSignIn, signIn, type AuthErrorCode } from '@/auth/session'
 import { FormField } from '@/components/FormField'
 import { ErrorNotice } from '@/components/members'
@@ -22,7 +23,8 @@ type ErrorKey =
   | 'errors.invalidCode'
   | 'errors.loginExpired'
 
-const ERROR_KEY: Record<string, ErrorKey> = {
+/** What this page words itself; every other code reads as in the rest of the app. */
+const ERROR_KEY: Partial<Record<string, ErrorKey>> = {
   'auth.invalid_credentials': 'errors.invalidCredentials',
   'auth.too_many_attempts': 'errors.tooManyAttempts',
   'auth.invalid_code': 'errors.invalidCode',
@@ -36,7 +38,9 @@ const ERROR_KEY: Record<string, ErrorKey> = {
  */
 function Failure({ code, focus = true }: { code: AuthErrorCode; focus?: boolean }) {
   const { t } = useTranslation('auth')
-  return <ErrorNotice focus={focus}>{t(ERROR_KEY[code] ?? 'errors.unavailable')}</ErrorNotice>
+  const sharedMessage = useApiErrorCodeMessage()
+  const key = ERROR_KEY[code]
+  return <ErrorNotice focus={focus}>{key ? t(key) : sharedMessage(code)}</ErrorNotice>
 }
 
 export default function LoginPage() {

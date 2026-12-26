@@ -30,7 +30,7 @@ describe('private covers', () => {
       '/api/v1/images/stashdb/600/1a6e0000-0000-4000-8000-000000000002',
     )
     expect(img?.getAttribute('srcset')).not.toContain('/tmdb/')
-    expect(img?.className).toContain('aspect-video')
+    expect(img?.parentElement?.className).toContain('aspect-video')
   })
 
   it('show their title inside it while there is no image', () => {

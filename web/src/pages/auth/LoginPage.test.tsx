@@ -81,6 +81,23 @@ describe('login', () => {
     )
   })
 
+  it('says at both steps that this Starr has another address, and what to change', async () => {
+    const wrongAddress = /set up for another address.*STARR_PUBLIC_URL.*STARR_ADDITIONAL_ORIGINS/
+    api.POST.mockResolvedValueOnce(fail('auth.origin_mismatch', 403))
+    renderWithProviders(<LoginPage />)
+    type('Username', 'root')
+    type('Password', 'correct horse')
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(wrongAddress)
+
+    api.POST.mockResolvedValueOnce(ok({ pendingToken: 'pending-1', expiresAt: '' }, 202))
+    await passwordStep()
+    api.POST.mockResolvedValueOnce(fail('auth.origin_mismatch', 403))
+    type('Code', '123 456')
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(wrongAddress)
+  })
+
   it('signs in directly without TOTP', async () => {
     api.POST.mockResolvedValueOnce(ok({ ...ME, totpEnabled: false }))
     renderWithProviders(<LoginPage />)

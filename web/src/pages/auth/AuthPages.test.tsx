@@ -51,4 +51,19 @@ describe('first-run setup', () => {
     expect(alert.textContent).toContain("That setup token isn't valid.")
     await waitFor(() => expect(document.activeElement).toBe(alert))
   })
+
+  it('says that this Starr has another address, and what to change', async () => {
+    api.POST.mockResolvedValueOnce(fail('auth.origin_mismatch', 403))
+    renderWithProviders(<SetupPage />)
+    fireEvent.change(screen.getByLabelText('Setup token'), { target: { value: 'token' } })
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'root' } })
+    fireEvent.change(screen.getByLabelText(/^Password/), {
+      target: { value: 'a long admin password' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create admin account' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toMatch(
+      /set up for another address.*STARR_PUBLIC_URL.*STARR_ADDITIONAL_ORIGINS/,
+    )
+  })
 })

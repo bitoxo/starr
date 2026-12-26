@@ -215,7 +215,7 @@ describe('private area', () => {
     })
     const img = container.querySelector('img')
     expect(img?.getAttribute('src')).toBe(`/api/v1/images/stashdb/600/${IMAGE}`)
-    expect(img?.className).toContain('aspect-video')
+    expect(img?.parentElement?.className).toContain('aspect-video')
     expect(screen.getByText(/Requests are not open in this area yet/)).toBeTruthy()
     // Not requestable: nothing to select.
     expect(screen.queryByRole('checkbox')).toBeNull()

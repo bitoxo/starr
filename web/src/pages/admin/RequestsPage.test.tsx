@@ -103,6 +103,16 @@ function page(path = '/admin/requests', me?: unknown) {
 
 const where = () => screen.getByTestId('where').textContent
 
+/** The cover in the head of the open details is as tall as it is wide. */
+async function expectSquareCover() {
+  const sheet = await screen.findByRole('dialog')
+  await waitFor(() => expect(sheet.querySelector('[data-image-frame]')).toBeTruthy())
+  const cover = sheet.querySelector('[data-image-frame]') as HTMLElement
+  expect(cover.className).toContain('aspect-square')
+  // A flex row stretches its children to the height of the text beside them unless told not to.
+  expect(cover.parentElement?.className).toContain('items-start')
+}
+
 describe('admin Requests on the DataTable', () => {
   beforeEach(() => {
     api.GET.mockReset()
@@ -231,6 +241,12 @@ describe('admin Requests on the DataTable', () => {
     expect(await within(sheet).findByText('OK Computer · Radiohead')).toBeTruthy()
   })
 
+  it('keeps the cover of a music request square in its details', async () => {
+    serve([request(4, 'Radiohead', { kind: 'artist', category: 'music', poster: 'mbid-4' })])
+    page('/admin/requests?open=4')
+    await expectSquareCover()
+  })
+
   it('gives every row the same thumb slot, music and private rows too', async () => {
     const MUSIC = request(4, 'Radiohead', {
       kind: 'artist',
@@ -253,7 +269,7 @@ describe('admin Requests on the DataTable', () => {
       expect(slot.childElementCount).toBe(1)
     }
     // The square music cover fills the slot's width and sits centred in it.
-    const cover = rows[1]?.querySelector('[data-thumb] img') as HTMLElement
+    const cover = rows[1]?.querySelector('[data-thumb] [data-image-frame]') as HTMLElement
     expect(cover.className).toContain('aspect-square')
     expect(cover.className).toContain('w-full')
   })
@@ -447,6 +463,15 @@ describe('Downloads (held, failed, stuck filters)', () => {
     expect(where()).toContain('show=attention')
     fireEvent.click(screen.getByRole('radio', { name: 'Stuck' }))
     await waitFor(() => expect(screen.getByText('1 entry')).toBeTruthy())
+  })
+
+  it('keeps the cover of a music download square in its details', async () => {
+    const list = [acquisition(4, { category: 'music', poster: 'mbid-4' })]
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/admin/acquisitions' ? list : null)),
+    )
+    page('/admin/downloads?open=4')
+    await expectSquareCover()
   })
 
   it('lists the albums not found for a week, as the Inbox counts them', async () => {

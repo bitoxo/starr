@@ -293,7 +293,7 @@ describe('Requests page', () => {
     expect(cover?.getAttribute('src')).toBe(
       '/api/v1/images/caa/500/b1392450-e666-3926-a536-22c65f834433',
     )
-    expect(cover?.className).toContain('aspect-square')
+    expect(cover?.parentElement?.className).toContain('aspect-square')
     // All albums where the request is: one line with their titles.
     expect(within(row('Björk')).getByRole('link', { name: 'Homogenic' })).toBeTruthy()
     expect(within(row('Björk')).getByRole('link', { name: 'Vespertine' })).toBeTruthy()

@@ -19,6 +19,7 @@ import type { Follow } from '@/api/follows'
 import type { MyQuota } from '@/api/me'
 import { useTitleSheet } from '@/lib/useTitleSheet'
 import { expectFocusNotOnBody } from '@/test/focus'
+import { FramedImage } from '@/components/FadeImage'
 import { mockReducedMotion } from '@/test/motion'
 import { fail, NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
 
@@ -1801,6 +1802,24 @@ describe('DetailView: motion (A2)', () => {
     document.startViewTransition = vi.fn() as unknown as typeof document.startViewTransition
     renderWithProviders(<PosterOpener />)
     expect(clickPoster()?.style.getPropertyValue('view-transition-name')).toBe('detail-cover')
+  })
+
+  it('morphs the placeholder of a poster that has not loaded yet', () => {
+    mockReducedMotion(false)
+    document.startViewTransition = vi.fn() as unknown as typeof document.startViewTransition
+    function Opener() {
+      const { open } = useTitleSheet()
+      return (
+        <button type="button" onClick={() => open({ kind: 'movie', id: '27205' })}>
+          <FramedImage src="/api/v1/images/tmdb/w342/slow.jpg" alt="" />
+          Poster
+        </button>
+      )
+    }
+    renderWithProviders(<Opener />)
+    const img = clickPoster()
+    expect(img?.style.getPropertyValue('view-transition-name')).toBe('')
+    expect(img?.parentElement?.style.getPropertyValue('view-transition-name')).toBe('detail-cover')
   })
 
   it('does not move anything with reduced motion', () => {

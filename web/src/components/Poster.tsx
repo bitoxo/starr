@@ -12,6 +12,7 @@ import { privateImage } from '@/api/private'
 import type { MediaKind, TitleCard } from '@/api/discover'
 import { CategoryDot } from '@/components/CategoryDot'
 import { CoverFallback } from '@/components/CoverFallback'
+import { FramedImage } from '@/components/FadeImage'
 import { AvailabilityChip } from '@/components/RequestStatus'
 import { StateChip } from '@/components/StateChip'
 import { JourneyChip } from '@/components/StatusJourney'
@@ -89,7 +90,7 @@ export function Cover({
             `${tmdbImage(file, 'w185')} 185w, ${tmdbImage(file, 'w342')} 342w, ${tmdbImage(file, 'w500')} 500w`,
           ]
   return (
-    <img
+    <FramedImage
       src={src}
       srcSet={srcSet}
       sizes={sizes}
@@ -97,7 +98,7 @@ export function Cover({
       loading="lazy"
       decoding="async"
       onError={() => setFailed(file)}
-      className={cn('w-full bg-night-2 object-cover', shape, className)}
+      className={cn('w-full', shape, className)}
     />
   )
 }
