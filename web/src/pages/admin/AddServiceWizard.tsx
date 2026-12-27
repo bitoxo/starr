@@ -25,6 +25,7 @@ import { oneIsEnough, SERVICE_GROUPS, serviceGroup } from '@/lib/services'
 import { cn } from '@/lib/utils'
 
 import { useLibrariesStep } from './AddServiceLibraries'
+import { AdminDocsLink } from './AdminDocsLink'
 import { CheckResult, useCheckOutcome } from './ServiceCheck'
 import {
   addConnectionSchema,
@@ -261,6 +262,10 @@ export function AddServiceWizard({ onClosed }: { onClosed: () => void }) {
               </>
             )}
           </p>
+        )}
+        {/* TMDB's own page is linked above, and a public service needs nothing. */}
+        {type.needsCredential && type.typeId !== 'tmdb' && (
+          <AdminDocsLink topic="addressAndKey" className="-mt-3" />
         )}
         <ConnectionFields form={form} typeId={type.typeId} type={type} />
       </>

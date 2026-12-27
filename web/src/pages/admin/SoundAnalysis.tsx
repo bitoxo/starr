@@ -29,6 +29,8 @@ import {
 } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+import { AdminDocsLink } from './AdminDocsLink'
+
 /** What keeps the tracks from being measured, as the services tell, and which it is about. */
 export type Missing =
   | { what: 'connect' | 'choose'; names: string[] }
@@ -126,6 +128,7 @@ export function SoundAnalysis({
             <p className="text-text-2">{t('soundAnalysis.purpose')}</p>
             {data && !data.on && <p className="text-text-3">{t('soundAnalysis.how')}</p>}
           </div>
+          <AdminDocsLink topic="soundAnalysis" className="mt-1.5" />
         </div>
         {data && (
           <Switch

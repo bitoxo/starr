@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { WishlistAlbum } from '@/api/requests'
+import { docsLinks } from '@/test/docs'
 import { ok, renderWithProviders } from '@/test/render'
 
 import WishlistPage from './WishlistPage'
@@ -150,9 +151,7 @@ describe('WishlistPage', () => {
     const dialog = within(await screen.findByRole('alertdialog'))
     expect(dialog.getByText(/fewer tracks than MusicBrainz counts.*likely here/)).toBeTruthy()
     expect(dialog.getByText(/no MusicBrainz tags/)).toBeTruthy()
-    expect(dialog.getByRole('link').getAttribute('href')).toBe(
-      'https://github.com/bitoxo/starr#wishlist',
-    )
+    expect(docsLinks()).toEqual(['/music-without-lidarr/#tag-your-files'])
     fireEvent.click(dialog.getByRole('button', { name: 'Mark as arrived' }))
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/wishlist/{id}/arrived', {

@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -58,6 +58,8 @@ import { formatRelative } from '@/lib/format'
 import { toggleKind } from '@/lib/notifications'
 import { serviceErrorKey } from '@/lib/services'
 import { email as emailField, required } from '@/lib/validation'
+
+import { AdminDocsLink } from './AdminDocsLink'
 
 /** The admin kinds of a stored list (the server only stores those). */
 function adminKinds(kinds: string[]): AdminKind[] {
@@ -700,11 +702,13 @@ function WebhookFormBody({ onClose }: { onClose: () => void }) {
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors },
   } = useForm<WebhookForm>({
     resolver: zodResolver(webhookSchema),
     defaultValues: { kind: 'discord', name: '', url: '' },
   })
+  const kind = useWatch({ control, name: 'kind' })
   const onSubmit = handleSubmit((v) =>
     create.mutate(
       { kind: v.kind, name: v.name, secret: v.url, adminEvents: events },
@@ -729,6 +733,7 @@ function WebhookFormBody({ onClose }: { onClose: () => void }) {
           <option value="discord">{t('notificationSettings.hooks.kind.discord')}</option>
           <option value="webhook">{t('notificationSettings.hooks.kind.webhook')}</option>
         </SelectField>
+        {kind === 'webhook' && <AdminDocsLink topic="webhook" className="-mt-3" />}
         <FormField
           label={t('notificationSettings.hooks.name')}
           placeholder={t('notificationSettings.hooks.namePlaceholder')}

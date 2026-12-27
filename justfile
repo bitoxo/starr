@@ -75,7 +75,8 @@ web-build:
 docs: docs-install
     cd docs/site && pnpm dev
 
-# What CI checks of the documentation site: variable names, links and anchors.
+# What CI checks of the documentation site: variable names, links and anchors,
+# also those the app links to.
 docs-check: docs-install
     cd docs/site && pnpm run check
 

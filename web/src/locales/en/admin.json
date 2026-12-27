@@ -1110,7 +1110,6 @@
     "experimental": "Experimental",
     "text": "A program of your own can read this list and report how far it is with each album. It signs in with this key, which opens nothing else in Starr. An album still arrives only when your music server has it.",
     "textLeft": "This key still works for the albums left on the wishlist.",
-    "docs": "How to connect one",
     "unavailable": "Starr can't say right now whether a service you run has a key.",
     "since": "Key created on {{when}}.",
     "lastUsed": "Last used {{when}}.",
@@ -2147,7 +2146,6 @@
       "editionPartly": "It is another edition, with fewer tracks than MusicBrainz counts. That is likely here: your music server has some of its tracks.",
       "tags": "The files have no MusicBrainz tags.",
       "undo": "You can take this back under “By hand” as long as Starr doesn't recognise the album.",
-      "help": "Music without Lidarr: tagging your files",
       "confirm": "Mark as arrived",
       "done": "“{{title}}” is marked as arrived."
     },
@@ -2313,5 +2311,27 @@
       "byEmailTo_other": "{{count}} of them also get an email.",
       "preview": "How members see it"
     }
+  },
+  "docs": {
+    "home": "Documentation",
+    "updates": "How to update Starr",
+    "quickStart": "Setting up Starr step by step",
+    "addressAndKey": "What to enter here, service by service",
+    "connecting": "Help when a service doesn't connect",
+    "olderVersions": "What still works with an older version",
+    "audiobookshelfRights": "Which rights Starr needs in Audiobookshelf",
+    "mirror": "How to use a MusicBrainz mirror",
+    "discoverClosed": "Why Discover isn't open yet",
+    "requestsClosed": "Why requests are closed",
+    "privateCategory": "Before you turn it on, and who sees what",
+    "nothingArrives": "Approved, but nothing arrives: what to check",
+    "wishlist": "How the wishlist works",
+    "tagFiles": "Music without Lidarr: tagging your files",
+    "ownService": "How to connect a service you run",
+    "soundAnalysis": "How the sound analysis works",
+    "goLive": "What happens when you go live",
+    "planWaits": "Why a plan waits for you",
+    "lookFirst": "How to look at the changes first",
+    "webhook": "What a webhook receives"
   }
 }

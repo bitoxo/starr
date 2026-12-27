@@ -16,6 +16,7 @@ import {
   navidrome,
   undecided,
 } from '@/test/accountWrites'
+import { docsLinks } from '@/test/docs'
 import { fail, ok, renderWithProviders } from '@/test/render'
 
 import AccountsPage from './AccountsPage'
@@ -115,6 +116,7 @@ describe('switching a category off', () => {
     expect(await within(dialog).findByText(/^Jellyfin: 1 account is disabled/)).toBeTruthy()
     expect(within(dialog).getByText(/^Jellyfin: 1 account keeps only the libraries/)).toBeTruthy()
     expect(within(dialog).getByText(PAUSE_FIRST)).toBeTruthy()
+    expect(docsLinks(dialog)).toEqual(['/accounts/#pause-and-resume'])
     // Only where the server has no off switch.
     expect(within(dialog).queryByText(RANDOM)).toBeNull()
     expect(within(dialog).queryByText(/brings everything back/)).toBeNull()

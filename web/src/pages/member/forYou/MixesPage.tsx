@@ -23,6 +23,7 @@ import mix5 from '@/assets/mixes/mix-5.webp'
 import year from '@/assets/mixes/year.webp'
 import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { DocsLink } from '@/components/DocsLink'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
@@ -146,6 +147,7 @@ function Intro({ mixes }: { mixes: MyMixes }) {
         </ActionButton>
       )}
       <p className="max-w-prose text-sm text-text-2">{t('forYou.settings.privacy')}</p>
+      <DocsLink topic="mixes" className="-mt-3" />
     </section>
   )
 }
@@ -355,6 +357,7 @@ function Settings({ mixes }: { mixes: MyMixes }) {
         })}
       </ul>
       <p className="text-sm text-text-2">{t('forYou.settings.privacy')}</p>
+      <DocsLink topic="mixes" className="-mt-1.5" />
       <ConfirmDialog
         open={turningOff}
         onOpenChange={setTurningOff}

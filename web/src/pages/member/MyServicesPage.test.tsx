@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { docsLinks } from '@/test/docs'
 import { expectFocusNotOnBody } from '@/test/focus'
 import { fail, ok, renderWithProviders } from '@/test/render'
 
@@ -65,6 +66,7 @@ describe('My services', () => {
     expect(
       within(garten).getByRole('button', { name: 'Copy your username in Garten' }),
     ).toBeTruthy()
+    expect(docsLinks()).toEqual(['/using-starr/#your-services-and-your-one-password'])
     // One intro that fits every card: here, activating comes first.
     expect(screen.getByText(/to finish your accounts/)).toBeTruthy()
     expect(screen.queryByText(/Sign in to these apps with your Starr username/)).toBeNull()

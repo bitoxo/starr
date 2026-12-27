@@ -25,7 +25,8 @@ import {
 import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { formatDateTime, formatRelative } from '@/lib/format'
 
-const DOCS = 'https://github.com/bitoxo/starr/blob/main/docs/own-service.md'
+import { AdminDocsLink } from './AdminDocsLink'
+
 const ADDRESS = '/api/v1/acquisition/wanted'
 
 /**
@@ -78,16 +79,9 @@ export function OwnService({ wishlist }: { wishlist: boolean }) {
           <StatusChip tone="neutral">{t('ownService.experimental')}</StatusChip>
         </div>
         <p className="max-w-prose text-sm text-text-2">
-          {t(wishlist ? 'ownService.text' : 'ownService.textLeft')}{' '}
-          <a
-            href={DOCS}
-            target="_blank"
-            rel="noreferrer"
-            className="text-text underline underline-offset-4"
-          >
-            {t('ownService.docs')}
-          </a>
+          {t(wishlist ? 'ownService.text' : 'ownService.textLeft')}
         </p>
+        <AdminDocsLink topic="ownService" className="mt-1" />
       </div>
       {key && (
         <p className="text-sm text-text-2">

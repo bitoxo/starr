@@ -1,4 +1,3 @@
-import { ExternalLinkIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -6,7 +5,7 @@ import { useApiErrorMessage } from '@/api/errors'
 import { useMarkArrived, type WishlistAlbum } from '@/api/requests'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 
-const README = 'https://github.com/bitoxo/starr#wishlist'
+import { AdminDocsLink } from './AdminDocsLink'
 
 /** Mark an album as arrived that Starr does not recognise by itself, and why that may be. */
 export function MarkArrivedDialog({
@@ -48,15 +47,7 @@ export function MarkArrivedDialog({
           <li>{t('wishlist.arrived.tags')}</li>
         </ul>
         <p>{t('wishlist.arrived.undo')}</p>
-        <a
-          href={README}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex min-h-6 items-center gap-1.5 self-start text-text underline underline-offset-4 max-lg:min-h-11 [&_svg]:size-3.5"
-        >
-          {t('wishlist.arrived.help')}
-          <ExternalLinkIcon aria-hidden />
-        </a>
+        <AdminDocsLink topic="tagFiles" />
       </div>
     </ConfirmDialog>
   )

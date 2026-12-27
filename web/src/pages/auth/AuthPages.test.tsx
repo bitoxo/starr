@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { docsLinks } from '@/test/docs'
 import { fail, ok, renderWithProviders } from '@/test/render'
 
 import ForgotPasswordPage from './ForgotPasswordPage'
@@ -21,6 +22,7 @@ describe('forgot password', () => {
     expect(screen.getByText(/Ask your admin for a reset link/)).toBeTruthy()
     expect(screen.getByText('Ask your admin for a new password link.')).toBeTruthy()
     expect(screen.getByText('starr admin recover <username>')).toBeTruthy()
+    expect(docsLinks()).toEqual(['/troubleshooting/#locked-out-as-admin'])
     const back = screen.getByRole('link', { name: 'Back to sign in' })
     expect(back.getAttribute('href')).toBe('/login')
   })

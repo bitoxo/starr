@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { HeldAcquisitions, Service, ServiceType } from '@/api/services'
+import { docsLinks } from '@/test/docs'
 import { fail, ok, renderWithProviders } from '@/test/render'
 
 import ServicesPage from './ServicesPage'
@@ -283,6 +284,7 @@ describe('Services: Audiobookshelf', () => {
     ).toBeTruthy()
     // The listing still works, only incomplete: attention, not failure.
     expect(screen.getByText('Needs attention')).toBeTruthy()
+    expect(docsLinks()).toEqual(['/services/#audiobookshelf'])
   })
 })
 
@@ -367,6 +369,7 @@ describe('Services: what is known about each', () => {
     expect(screen.getByText('Connected')).toBeTruthy()
     expect(screen.getByText('Checked 5 minutes ago')).toBeTruthy()
     expect(screen.queryByText(/^Since/)).toBeNull()
+    expect(docsLinks()).toEqual([])
   })
 
   it('says since when a service is not reachable, and why', async () => {
@@ -375,6 +378,33 @@ describe('Services: what is known about each', () => {
     expect(screen.getByText(/^Since /)).toBeTruthy()
     expect(screen.getByText(/could not reach the service/)).toBeTruthy()
     expect(screen.getByText('Checked 2 minutes ago')).toBeTruthy()
+  })
+
+  it('leads to help once, however many services have the same trouble', async () => {
+    const lastErrors = [
+      'transient',
+      'credentials_invalid',
+      'version_unsupported',
+      'throttled',
+      'key_not_admin',
+    ]
+    api.GET.mockReset()
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(
+        ok(
+          path === '/api/v1/services'
+            ? lastErrors.map((lastError, i) => ({ ...SONARR, id: i + 1, lastError }))
+            : [],
+        ),
+      ),
+    )
+    renderWithProviders(<ServicesPage />)
+    await screen.findAllByRole('button', { name: 'Sonarr' })
+    expect(docsLinks()).toEqual([
+      '/troubleshooting/#connecting-services',
+      '/services/#older-versions',
+      '/services/#audiobookshelf',
+    ])
   })
 
   it.each([null, 'transient'])(
@@ -386,6 +416,7 @@ describe('Services: what is known about each', () => {
       expect(screen.getByText(/worker is busy or not running/)).toBeTruthy()
       expect(screen.queryByText('Connected')).toBeNull()
       expect(screen.queryByText('Not reachable')).toBeNull()
+      expect(docsLinks()).toEqual([])
     },
   )
 

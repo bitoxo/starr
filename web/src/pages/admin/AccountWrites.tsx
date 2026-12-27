@@ -25,6 +25,7 @@ import { formatDateTime, formatRelative } from '@/lib/format'
 import { serviceErrorKey } from '@/lib/services'
 
 import { StepList } from './AccountPlan'
+import { AdminDocsLink } from './AdminDocsLink'
 import { WritesControl, usePausePlaylists, usePausePodcasts } from './WritesControl'
 
 /** How many steps the confirmation names (counts, first five steps). */
@@ -101,6 +102,11 @@ export function AccountWritesPanel({ plan, service }: { plan: AccountPlan; servi
         <p className="max-w-2xl text-sm text-text-2">
           <NextLine plan={plan} service={service} />
         </p>
+        {tooOld ? (
+          <AdminDocsLink topic="olderVersions" />
+        ) : (
+          writes.next === 'held' && <AdminDocsLink topic="planWaits" />
+        )}
         <WhoLine plan={plan} />
         {action && withoutTotp.length > 0 && <TotpFirst missing={withoutTotp} />}
       </div>
@@ -346,6 +352,7 @@ export function ConfirmPlanDialog({
           )}
           <p className="text-sm text-text-3">{t('accounts.writes.confirm.never')}</p>
           <p className="text-sm text-text-3">{t('accounts.writes.confirm.passwords')}</p>
+          {kind === 'goLive' && <AdminDocsLink topic="goLive" />}
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" disabled={pending} onClick={onCancel}>

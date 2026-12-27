@@ -32,6 +32,7 @@ import {
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { serviceErrorTopic } from '@/lib/docs/admin'
 import { focusElement } from '@/lib/returnFocus'
 import { serviceErrorKey, serviceStatus } from '@/lib/services'
 import { useUrlSort } from '@/lib/urlState'
@@ -39,6 +40,7 @@ import { useNow } from '@/lib/useNow'
 import { cn } from '@/lib/utils'
 
 import { AddServiceWizard } from './AddServiceWizard'
+import { AdminDocsLink } from './AdminDocsLink'
 import { DeleteServiceDialog, ServiceFormDialog } from './ServiceDialogs'
 import { WritesControl } from './WritesControl'
 
@@ -199,6 +201,7 @@ export default function ServicesPage() {
       ) : (
         <>
           <StaleHint services={services.data ?? []} />
+          <TroubleHelp services={services.data ?? []} />
           <DataTable
             label={t('services.title')}
             columns={columns}
@@ -237,6 +240,23 @@ function StaleHint({ services }: { services: Service[] }) {
       <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
       {t('services.staleHint')}
     </p>
+  )
+}
+
+/** Where to read what helps with the errors in the table, once for all of them. */
+function TroubleHelp({ services }: { services: Service[] }) {
+  const now = useNow()
+  const topics = services
+    // An old error is not shown either.
+    .filter((s) => serviceStatus(s, now) !== 'stale')
+    .flatMap((s) => serviceErrorTopic(s.lastError) ?? [])
+  if (topics.length === 0) return null
+  return (
+    <div className="mb-4 flex flex-wrap gap-x-6 gap-y-1">
+      {[...new Set(topics)].map((topic) => (
+        <AdminDocsLink key={topic} topic={topic} />
+      ))}
+    </div>
   )
 }
 

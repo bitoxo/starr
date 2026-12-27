@@ -748,5 +748,13 @@
     "name": "YouTube",
     "terms": "Nutzungsbedingungen von YouTube",
     "privacy": "Datenschutzerklärung von Google"
+  },
+  "docs": {
+    "inEnglish": "{{label}} (Englisch)",
+    "lockedOut": "Als Admin ausgesperrt: Das hilft",
+    "myServices": "Mehr zu deinen Diensten und deinem Passwort",
+    "ownApp": "Welche Apps gehen und was hilft, wenn sich eine nicht öffnet",
+    "listening": "So kommen deine Wiedergaben zu Starr",
+    "mixes": "Welche Mixe es gibt und wie sie entstehen"
   }
 }

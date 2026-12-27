@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { docsLinks } from '@/test/docs'
 import { expectFocusNotOnBody } from '@/test/focus'
 import { ok, renderWithProviders } from '@/test/render'
 
@@ -128,6 +129,7 @@ describe('Your listening', () => {
     state.plays = HISTORY
     await show()
     expect(screen.getByText('68,520 plays')).toBeTruthy()
+    expect(docsLinks()).toEqual(['/your-listening/'])
     expect(screen.getByText('April 11, 2015 to December 1, 2026')).toBeTruthy()
     const spotify = screen.getByText('Spotify', { selector: 'dt' }).closest('div') as HTMLElement
     expect(spotify.textContent).toContain('68,400')

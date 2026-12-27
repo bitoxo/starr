@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { docsLinks } from '@/test/docs'
 import { fail, ok, renderWithProviders } from '@/test/render'
 
 import AccountsPage from './AccountsPage'
@@ -403,6 +404,7 @@ describe('Accounts', () => {
     }
     expect(within(dialog).queryByText('m6')).toBeNull()
     expect(within(dialog).getByText('and 2 more steps')).toBeTruthy()
+    expect(docsLinks(dialog)).toEqual(['/accounts/#go-live'])
     fireEvent.click(within(dialog).getByRole('button', { name: 'Go live' }))
     // The server wants a fresh elevation: ask for the password, then retry.
     const elevation = await screen.findByRole('dialog', { name: "Confirm it's you" })
@@ -478,6 +480,7 @@ describe('Accounts', () => {
     expect(
       await screen.findByText(/6 steps disable accounts or take libraries away, more than 5/),
     ).toBeTruthy()
+    expect(docsLinks()).toEqual(['/accounts/#when-starr-waits-for-your-approval'])
     expect(screen.getByRole('button', { name: 'Approve…' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Pause writes' })).toBeTruthy()
   })

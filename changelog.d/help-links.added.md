@@ -1,0 +1,1 @@
+- **Help where you need it**: links from about 20 places in Starr, such as closed requests or a failed connection, to the page of the [documentation](https://bitoxo.github.io/starr/) that explains it. (#219)

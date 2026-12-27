@@ -18,6 +18,7 @@ import {
 import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { CopyButton } from '@/components/CopyButton'
+import { DocsLink } from '@/components/DocsLink'
 import { EmptyState } from '@/components/EmptyState'
 import { FormField } from '@/components/FormField'
 import { ErrorNotice } from '@/components/members'
@@ -127,6 +128,7 @@ export default function MyServicesPage() {
           ))}
         </ul>
       )}
+      {list.length > 0 && <DocsLink topic="myServices" className="mt-6" />}
       <PasswordDialog asking={asking} onClose={() => setAsking(null)} />
     </>
   )

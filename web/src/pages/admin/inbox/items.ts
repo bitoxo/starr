@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 import type { AttentionItem, AttentionKind } from '@/api/attention'
 import { type CategoryName, seasonLabel } from '@/api/requests'
 import type { StatusTone } from '@/components/StatusChip'
+import { type AdminDocsTopic, serviceErrorTopic } from '@/lib/docs/admin'
 import { formatDateTime } from '@/lib/format'
 import { failureOf } from '@/lib/services'
 
@@ -142,5 +143,23 @@ export function useItemTitle() {
       })
     }
     return itemTitle(item, t as (key: string, o?: object) => string)
+  }
+}
+
+/** The page that helps with an item, if there is one; for its details, the rows stay quiet. */
+export function itemTopic(item: AttentionItem): AdminDocsTopic | null {
+  switch (item.kind) {
+    case 'failed':
+      if (item.acquisition?.errorCode === 'version_unsupported') return 'olderVersions'
+      // The page is about sources that download.
+      return item.acquisition?.journey.wishlist ? null : 'nothingArrives'
+    case 'category_closed':
+      return 'requestsClosed'
+    case 'service_failing':
+      return serviceErrorTopic(item.service?.error)
+    case 'account_plan_held':
+      return 'planWaits'
+    default:
+      return null
   }
 }

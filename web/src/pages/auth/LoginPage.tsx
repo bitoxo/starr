@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { useApiErrorCodeMessage } from '@/api/errors'
 import { AuthError, completeTotpSignIn, signIn, type AuthErrorCode } from '@/auth/session'
 import { ActionButton } from '@/components/ActionButton'
+import { DocsLink } from '@/components/DocsLink'
 import { FormField } from '@/components/FormField'
 import { ErrorNotice } from '@/components/members'
 import { Button } from '@/components/ui/button'
@@ -200,6 +201,8 @@ export function CodeStep({
             {t('totpLogin.back')}
           </Button>
         </div>
+        {/* Only an admin with the right password gets this far. */}
+        <DocsLink topic="lockedOut" />
       </form>
     </LoginLayout>
   )

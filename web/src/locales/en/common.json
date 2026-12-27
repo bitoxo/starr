@@ -748,5 +748,13 @@
     "name": "YouTube",
     "terms": "YouTube's Terms of Service",
     "privacy": "Google's Privacy Policy"
+  },
+  "docs": {
+    "inEnglish": "{{label}}",
+    "lockedOut": "Locked out as admin: what helps",
+    "myServices": "About your services and your password",
+    "ownApp": "Which apps work, and what to do if one doesn't open",
+    "listening": "How your plays get into Starr",
+    "mixes": "Which mixes there are and how they work"
   }
 }

@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { docsLinks } from '@/test/docs'
 import { fail, ok, renderWithProviders } from '@/test/render'
 
 import LoginPage from './LoginPage'
@@ -31,7 +32,10 @@ describe('login', () => {
   it('asks for a code after the password when TOTP is on', async () => {
     api.POST.mockResolvedValueOnce(ok({ pendingToken: 'pending-1', expiresAt: '' }, 202))
     renderWithProviders(<LoginPage />)
+    // Nothing about admins before the password was right.
+    expect(docsLinks()).toEqual([])
     await passwordStep()
+    expect(docsLinks()).toEqual(['/troubleshooting/#locked-out-as-admin'])
 
     api.POST.mockResolvedValueOnce(ok(ME))
     type('Code', '123 456')

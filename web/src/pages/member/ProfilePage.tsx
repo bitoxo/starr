@@ -23,6 +23,7 @@ import {
 import { ActionButton } from '@/components/ActionButton'
 import { AllowanceList } from '@/components/Allowance'
 import { PageHeader } from '@/components/AppShell'
+import { DocsLink } from '@/components/DocsLink'
 import { FormField } from '@/components/FormField'
 import { canChooseLanguage, LanguageSetting } from '@/components/LanguageSetting'
 import { Marker } from '@/components/Marker'
@@ -317,6 +318,7 @@ function OwnApps() {
     >
       <AppSelect use="watch" apps={apps} />
       <AppSelect use="listen" apps={apps} />
+      <DocsLink topic="ownApp" />
     </Panel>
   )
 }

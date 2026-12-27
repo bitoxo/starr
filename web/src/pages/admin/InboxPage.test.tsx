@@ -14,6 +14,7 @@ import {
   matrixOf,
   navidrome,
 } from '@/test/accountWrites'
+import { docsLinks } from '@/test/docs'
 import { expectFocusNotOnBody } from '@/test/focus'
 import { NO_JOURNEY, fail, ok, renderWithProviders } from '@/test/render'
 
@@ -584,6 +585,71 @@ describe('Inbox', () => {
     )
   })
 
+  it('leads from an item to the page that helps, in its details only', async () => {
+    const failed = (journey: object, errorCode = 'rejected'): AttentionItem => ({
+      id: 'failed:3',
+      kind: 'failed',
+      section: 'fix',
+      redacted: false,
+      acquisition: {
+        id: 3,
+        title: 'Dune',
+        category: 'movies',
+        serviceName: 'Radarr',
+        errorCode,
+        redacted: false,
+        journey,
+      } as unknown as AttentionItem['acquisition'],
+    })
+    const closed: AttentionItem = {
+      id: 'closed',
+      kind: 'category_closed',
+      section: 'fix',
+      redacted: false,
+      category: { category: 'movies', sourceName: 'Radarr' },
+    }
+    const held: AttentionItem = {
+      id: 'plan',
+      kind: 'account_plan_held',
+      section: 'decide',
+      redacted: false,
+      plan: {
+        serviceId: 2,
+        serviceName: 'Jellyfin',
+        reason: 'overCap',
+        destructive: 6,
+        cap: 5,
+        recent: 0,
+      } as unknown as AttentionItem['plan'],
+    }
+    const old = { serviceId: 5, serviceName: 'Navidrome', error: 'version_unsupported' }
+    const cases: [AttentionItem, string[]][] = [
+      [FAILING, ['/troubleshooting/#connecting-services']],
+      [{ ...FAILING, service: old }, ['/services/#older-versions']],
+      [failed(NO_JOURNEY), ['/troubleshooting/#approved-but-nothing-arrives']],
+      [failed(NO_JOURNEY, 'version_unsupported'), ['/services/#older-versions']],
+      // That page is about sources that download.
+      [failed({ ...NO_JOURNEY, wishlist: true }), []],
+      [closed, ['/categories/#requests-stay-closed']],
+      [held, ['/accounts/#when-starr-waits-for-your-approval']],
+      [SETUP, ['/quick-start/']],
+      [HELD, []],
+    ]
+    for (const [item, pages] of cases) {
+      serve([item])
+      const list = renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+      await screen.findByRole('link', { name: /^Open details of/ })
+      expect(docsLinks()).toEqual(item === SETUP ? pages : [])
+      list.unmount()
+      const panel = renderWithProviders(<InboxPage />, {
+        path: `/admin/inbox?open=${encodeURIComponent(item.id)}`,
+      })
+      await waitFor(() => expect(document.getElementById('inbox-detail-heading')).toBeTruthy())
+      expect(docsLinks()).toEqual(pages)
+      panel.unmount()
+    }
+  })
+
   it('heads the progress of a one-album request with the album', async () => {
     const music = request(3, 7, 'Radiohead', [])
     const items = music.items.map((i) => ({ ...i, album: { id: 'ok', title: 'OK Computer' } }))
@@ -772,6 +838,7 @@ describe('Inbox', () => {
         .getByRole('link', { name: 'Next step: Turn on two-step verification for your account' })
         .getAttribute('href'),
     ).toBe('/admin/system/security')
+    expect(docsLinks()).toEqual(['/quick-start/'])
   })
 
   it('approves a selection from a bar that names its actions', async () => {
