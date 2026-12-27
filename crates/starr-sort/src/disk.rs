@@ -1,0 +1,399 @@
+//! Files and folders: nothing here follows a link inside a delivery or
+//! overwrites a file.
+
+use std::ffi::{CStr, OsStr};
+use std::fs::{self, File};
+use std::io::{self, ErrorKind};
+use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Component, Path};
+
+use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, RenameFlags, Stat};
+use rustix::io::Errno;
+
+/// Limits of one folder: far above a large box set.
+pub const MAX_ENTRIES: usize = 5_000;
+pub const MAX_DEPTH: usize = 4;
+
+/// The end of the name of a file that is not complete yet.
+pub const PART: &str = ".starr-part";
+
+const FOLDER: OFlags = OFlags::RDONLY
+    .union(OFlags::DIRECTORY)
+    .union(OFlags::NOFOLLOW)
+    .union(OFlags::CLOEXEC);
+
+/// A regular file below a folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// With `/` between folders.
+    pub path: String,
+    pub size: u64,
+    /// Changes whenever the file does.
+    pub stamp: String,
+}
+
+#[derive(Debug, Default)]
+pub struct Listing {
+    /// Sorted by path.
+    pub files: Vec<Entry>,
+    /// Folders below, the deepest first.
+    pub folders: Vec<String>,
+    /// Links, devices, names that are not Unicode: never touched.
+    pub odd: Vec<String>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ListError {
+    #[error("too many files or too many folders inside each other")]
+    TooMuch,
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+/// Every step that changes something on the disk goes through this, so that
+/// a test can end the program at each of them.
+pub struct Disk {
+    #[cfg(test)]
+    pub before: Box<dyn Fn() -> io::Result<()>>,
+    #[cfg(test)]
+    pub syncs: OnSync,
+    #[cfg(test)]
+    pub free: Option<u64>,
+    /// As if this folder were a mount of its own.
+    #[cfg(test)]
+    pub mount: Option<std::path::PathBuf>,
+}
+
+#[cfg(test)]
+type OnSync = Box<dyn Fn(&Path) -> io::Result<()>>;
+
+impl Disk {
+    #[cfg(not(test))]
+    pub fn real() -> Self {
+        Self {}
+    }
+
+    #[cfg(test)]
+    pub fn real() -> Self {
+        Self {
+            before: Box::new(|| Ok(())),
+            syncs: Box::new(|_| Ok(())),
+            free: None,
+            mount: None,
+        }
+    }
+
+    #[cfg_attr(not(test), allow(clippy::unused_self, clippy::unnecessary_wraps))]
+    pub fn step(&self) -> io::Result<()> {
+        #[cfg(test)]
+        (self.before)()?;
+        Ok(())
+    }
+
+    /// Bytes an ordinary user may still write.
+    #[cfg_attr(not(test), allow(clippy::unused_self))]
+    pub fn free(&self, folder: &Path) -> io::Result<u64> {
+        #[cfg(test)]
+        if let Some(free) = self.free {
+            return Ok(free);
+        }
+        let disk = rustix::fs::statvfs(folder)?;
+        Ok(disk.f_bavail.saturating_mul(disk.f_frsize))
+    }
+
+    /// Creates the folder and those above it, up to `root`, which must
+    /// exist. None of them may be a link.
+    pub fn create_folder(&self, root: &Path, below: &str) -> io::Result<()> {
+        let mut path = root.to_owned();
+        for part in parts(below)? {
+            path.push(part);
+            match fs::symlink_metadata(&path) {
+                Ok(found) if found.is_dir() => {}
+                Ok(_) => return Err(ErrorKind::NotADirectory.into()),
+                Err(err) if err.kind() == ErrorKind::NotFound => {
+                    self.step()?;
+                    fs::create_dir(&path)?;
+                    if let Some(above) = path.parent() {
+                        self.sync_folder(above)?;
+                    }
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Ok(())
+    }
+
+    /// Moves a file or folder on one file system. Fails with
+    /// `AlreadyExists` when something is there.
+    pub fn rename_new(&self, from: &Path, to: &Path) -> io::Result<()> {
+        self.step()?;
+        #[cfg(test)]
+        if let Some(mount) = &self.mount
+            && from.starts_with(mount) != to.starts_with(mount)
+        {
+            return Err(ErrorKind::CrossesDevices.into());
+        }
+        match rustix::fs::renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+            // Some network and union file systems do not know the flag.
+            // Starr is the only one that writes there, so looking first will
+            // do.
+            Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => {
+                if fs::symlink_metadata(to).is_ok() {
+                    return Err(ErrorKind::AlreadyExists.into());
+                }
+                fs::rename(from, to)
+            }
+            result => result.map_err(io::Error::from),
+        }
+    }
+
+    /// Moves a file, to another file system too. The file is complete at
+    /// one of the two places at any time.
+    pub fn move_file(&self, from: &Path, to: &Path) -> io::Result<()> {
+        match self.rename_new(from, to) {
+            Err(err) if err.kind() == ErrorKind::CrossesDevices => {}
+            result => return result,
+        }
+        let folder = to.parent().ok_or(ErrorKind::InvalidInput)?;
+        // Never the name of anything else, or of an earlier try.
+        let part = folder.join(format!("{}{PART}", uuid::Uuid::new_v4()));
+        let copied = (|| {
+            self.step()?;
+            let mut copy = File::create_new(&part)?;
+            self.step()?;
+            io::copy(&mut File::open(from)?, &mut copy)?;
+            copy.sync_all()?;
+            self.rename_new(&part, to)
+        })();
+        if let Err(err) = copied {
+            let _ = self.remove_file(&part);
+            return Err(err);
+        }
+        self.sync_folder(folder)?;
+        self.remove_file(from)
+    }
+
+    /// Makes a rename survive a power cut. A file system that cannot do it
+    /// says so, which is no error; anything else is.
+    pub fn sync_folder(&self, path: &Path) -> io::Result<()> {
+        self.step()?;
+        #[cfg(test)]
+        (self.syncs)(path)?;
+        match rustix::fs::fsync(File::open(path)?) {
+            Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => Ok(()),
+            result => result.map_err(io::Error::from),
+        }
+    }
+
+    pub fn remove_file(&self, path: &Path) -> io::Result<()> {
+        self.step()?;
+        fs::remove_file(path)
+    }
+
+    pub fn remove_tree(&self, path: &Path) -> io::Result<()> {
+        // A crash can come between any two files.
+        #[cfg(test)]
+        for file in list(path).map_err(io::Error::other)?.files {
+            self.step()?;
+            fs::remove_file(path.join(file.path))?;
+        }
+        self.step()?;
+        fs::remove_dir_all(path)
+    }
+
+    /// Deletes a file or an empty folder below `root` without following a
+    /// link on the way.
+    pub fn remove_below(&self, root: &Path, below: &str, folder: bool) -> io::Result<()> {
+        let (above, name) = below.rsplit_once('/').unwrap_or(("", below));
+        let above = open_folder(root, above)?;
+        let flags = if folder {
+            AtFlags::REMOVEDIR
+        } else {
+            AtFlags::empty()
+        };
+        self.step()?;
+        rustix::fs::unlinkat(above, name, flags)?;
+        Ok(())
+    }
+}
+
+/// The parts of a relative path; anything that leaves the folder is an
+/// error.
+fn parts(below: &str) -> io::Result<Vec<&OsStr>> {
+    Path::new(below)
+        .components()
+        .map(|part| match part {
+            Component::Normal(name) => Ok(name),
+            _ => Err(ErrorKind::InvalidInput.into()),
+        })
+        .collect()
+}
+
+/// `below`, if it stays below the folder it is meant for.
+pub fn is_below(below: &str) -> bool {
+    !below.is_empty() && parts(below).is_ok()
+}
+
+fn open_folder(root: &Path, below: &str) -> io::Result<OwnedFd> {
+    let mut folder = rustix::fs::open(root, FOLDER, Mode::empty())?;
+    for part in parts(below)? {
+        folder = rustix::fs::openat(&folder, part, FOLDER, Mode::empty())?;
+    }
+    Ok(folder)
+}
+
+/// Opens a regular file below `root` for reading; also says its stamp.
+pub fn open_below(root: &Path, below: &str) -> io::Result<(File, String)> {
+    let (above, name) = below.rsplit_once('/').unwrap_or(("", below));
+    let above = open_folder(root, above)?;
+    // Without `NONBLOCK`, a pipe would wait for somebody to write to it.
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let file = rustix::fs::openat(above, name, flags, Mode::empty())?;
+    let stat = rustix::fs::fstat(&file)?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    Ok((File::from(file), stamp(&stat)))
+}
+
+/// The stamp of an open file, to see whether it changed meanwhile.
+pub fn stamp_of(file: &File) -> io::Result<String> {
+    Ok(stamp(&rustix::fs::fstat(file)?))
+}
+
+fn stamp(stat: &Stat) -> String {
+    format!("{}-{}.{}", stat.st_size, stat.st_mtime, stat.st_mtime_nsec)
+}
+
+/// All files below `root`, which itself must be no link.
+pub fn list(root: &Path) -> Result<Listing, ListError> {
+    let mut listing = Listing::default();
+    let mut open = vec![(String::new(), 0)];
+    let mut seen = 0;
+    while let Some((folder, depth)) = open.pop() {
+        let fd = open_folder(root, &folder)?;
+        for entry in Dir::read_from(&fd).map_err(io::Error::from)? {
+            let entry = entry.map_err(io::Error::from)?;
+            let name: &CStr = entry.file_name();
+            if name == c"." || name == c".." {
+                continue;
+            }
+            seen += 1;
+            if seen > MAX_ENTRIES {
+                return Err(ListError::TooMuch);
+            }
+            let full = |name: &str| {
+                if folder.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{folder}/{name}")
+                }
+            };
+            let Ok(text) = name.to_str() else {
+                let lossy = OsStr::from_bytes(name.to_bytes()).to_string_lossy();
+                listing.odd.push(full(&lossy));
+                continue;
+            };
+            let stat = rustix::fs::statat(&fd, name, AtFlags::SYMLINK_NOFOLLOW)
+                .map_err(io::Error::from)?;
+            match FileType::from_raw_mode(stat.st_mode) {
+                FileType::RegularFile => listing.files.push(Entry {
+                    path: full(text),
+                    size: u64::try_from(stat.st_size).unwrap_or(0),
+                    stamp: stamp(&stat),
+                }),
+                FileType::Directory if depth + 1 > MAX_DEPTH => return Err(ListError::TooMuch),
+                FileType::Directory => {
+                    listing.folders.push(full(text));
+                    open.push((full(text), depth + 1));
+                }
+                _ => listing.odd.push(full(text)),
+            }
+        }
+    }
+    listing.files.sort_by(|a, b| a.path.cmp(&b.path));
+    listing.odd.sort();
+    // A folder is longer than the one it lies in.
+    listing.folders.sort_by_key(|f| std::cmp::Reverse(f.len()));
+    Ok(listing)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+    use crate::testing::TempDir;
+
+    #[test]
+    fn links_and_pipes_are_seen_but_never_opened() {
+        let dir = TempDir::new();
+        let (root, outside) = (dir.path().join("in"), dir.path().join("out"));
+        fs::create_dir_all(root.join("CD1")).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("secret.flac"), "secret").unwrap();
+        fs::write(root.join("CD1/a.flac"), "a").unwrap();
+        symlink(outside.join("secret.flac"), root.join("b.flac")).unwrap();
+        symlink(&outside, root.join("CD2")).unwrap();
+        rustix::fs::mknodat(
+            CWD,
+            root.join("pipe.flac"),
+            FileType::Fifo,
+            Mode::RUSR | Mode::WUSR,
+            0,
+        )
+        .ok();
+
+        let listing = list(&root).unwrap();
+        let files: Vec<_> = listing.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(files, ["CD1/a.flac"]);
+        assert!(listing.odd.contains(&"b.flac".to_owned()));
+        assert!(listing.odd.contains(&"CD2".to_owned()));
+
+        assert!(open_below(&root, "CD1/a.flac").is_ok());
+        for path in [
+            "b.flac",
+            "CD2/secret.flac",
+            "../out/secret.flac",
+            "/etc/hosts",
+            "CD1",
+        ] {
+            assert!(open_below(&root, path).is_err(), "{path}");
+        }
+        let disk = Disk::real();
+        assert!(disk.remove_below(&root, "CD2/secret.flac", false).is_err());
+        assert!(
+            disk.remove_below(&root, "../out/secret.flac", false)
+                .is_err()
+        );
+        assert!(outside.join("secret.flac").exists());
+        // The delivery itself being a link is no better.
+        symlink(&outside, dir.path().join("order")).unwrap();
+        assert!(list(&dir.path().join("order")).is_err());
+        // Nor is a link where a folder should be made.
+        assert!(disk.create_folder(&root, "CD2/new").is_err());
+        assert!(!outside.join("new").exists());
+    }
+
+    #[test]
+    fn too_much_is_refused() {
+        let dir = TempDir::new();
+        fs::create_dir_all(dir.path().join("1/2/3/4")).unwrap();
+        assert!(list(dir.path()).is_ok());
+        fs::create_dir_all(dir.path().join("1/2/3/4/5")).unwrap();
+        assert!(matches!(list(dir.path()), Err(ListError::TooMuch)));
+    }
+
+    #[test]
+    fn a_move_never_overwrites() {
+        let dir = TempDir::new();
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        fs::write(&a, "new").unwrap();
+        fs::write(&b, "old").unwrap();
+        let error = Disk::real().move_file(&a, &b).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&b).unwrap(), b"old");
+        assert_eq!(fs::read(&a).unwrap(), b"new");
+    }
+}

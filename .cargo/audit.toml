@@ -2,6 +2,7 @@
 # deny.toml, where each has its reason; keep both lists in sync.
 [advisories]
 ignore = [
+    "RUSTSEC-2024-0436", # paste unmaintained; build-time proc-macro of lofty only
     "RUSTSEC-2026-0374", # basic-toml unmaintained; build-time proc-macro only
     "RUSTSEC-2026-0543", # chrono unmaintained; no known vulnerability, move to time/jiff not done yet
 ]

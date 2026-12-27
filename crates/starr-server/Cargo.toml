@@ -42,6 +42,7 @@ starr-core = { path = "../starr-core" }
 starr-db = { path = "../starr-db" }
 starr-mix = { path = "../starr-mix" }
 starr-secrets = { path = "../starr-secrets" }
+starr-sort = { path = "../starr-sort" }
 starr-worker = { path = "../starr-worker" }
 uuid = "1"
 subtle = "2.6.1"
