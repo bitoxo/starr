@@ -1073,15 +1073,32 @@ describe('how music gets its albums', () => {
     expect(screen.queryByRole('region', { name: 'Open albums' })).toBeNull()
   })
 
-  it('warns before the last music server goes while albums are on the wishlist', async () => {
-    const settings = music({ consumers: [NAVIDROME], source: null })
+  it('scrolls to the block for a link that leads there', async () => {
+    const scroll = vi.fn()
+    HTMLElement.prototype.scrollIntoView = scroll
+    try {
+      serveMove(music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE }), { albums: 1 })
+      renderCategories('music#open-albums')
+      const block = await screen.findByRole('region', { name: 'Open albums' })
+      await waitFor(() => expect(scroll.mock.contexts).toContain(block))
+    } finally {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
+  })
+
+  it.each([
+    ['without a source', null, 'submitted', false],
+    ['with Lidarr to move them to', LIDARR_SOURCE, 'submitted', true],
+    ['with albums that are partly there', LIDARR_SOURCE, 'partially_available', false],
+  ])('warns before the last music server goes, %s', async (_, source, state, movable) => {
+    const settings = music({ consumers: [NAVIDROME], source })
     api.GET.mockImplementation((path: string) =>
       Promise.resolve(
         ok(
           path === '/api/v1/categories'
             ? [settings]
             : path === '/api/v1/admin/wishlist'
-              ? [{ id: 1, requests: [] }]
+              ? [{ id: 1, state, requests: [] }]
               : [],
         ),
       ),
@@ -1090,5 +1107,6 @@ describe('how music gets its albums', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Remove Navidrome/ }))
     const dialog = within(await screen.findByRole('alertdialog'))
     expect(await dialog.findByText(/Albums are still on the wishlist/)).toBeTruthy()
+    expect(dialog.queryByText(/You can move them to Lidarr first/) !== null).toBe(movable)
   })
 })

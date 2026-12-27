@@ -8,6 +8,7 @@ import { neutralHeld } from '@/lib/privacy'
 import { serviceStatus } from '@/lib/services'
 
 export type Service = components['schemas']['Service']
+export type OpenRequests = components['schemas']['OpenRequests']
 export type ServiceType = components['schemas']['ServiceType']
 export type CreateServiceInput = components['schemas']['CreateService']
 export type UpdateServiceInput = components['schemas']['UpdateService']
@@ -92,6 +93,17 @@ export function useUpdateService() {
     // A new address or key is checked first: `useServices` marks what was read through the old one
     // outdated once the check passed.
     onSuccess: () => client.invalidateQueries({ queryKey: SERVICES }),
+  })
+}
+
+/** What removing service `id` would do to open requests, read anew each time it is asked. */
+export function useServiceRemoval(id: number | undefined) {
+  return useQuery({
+    queryKey: ['service-removal', id],
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/services/{id}/removal', { params: { path: { id: id as number } } })),
+    enabled: id !== undefined,
+    gcTime: 0,
   })
 }
 

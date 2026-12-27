@@ -307,7 +307,10 @@ describe('Services: removing from the edit dialog', () => {
     const edit = await screen.findByRole('dialog', { name: 'Edit Sonarr' })
     fireEvent.click(within(edit).getByRole('button', { name: 'Remove service' }))
     const confirm = await screen.findByRole('alertdialog', { name: 'Remove Sonarr?' })
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
+    const remove = within(confirm).getByRole('button', { name: 'Remove' })
+    // It works once Starr knows what is open there.
+    await waitFor(() => expect(remove.getAttribute('aria-busy')).not.toBe('true'))
+    fireEvent.click(remove)
     await waitFor(() =>
       expect(api.DELETE).toHaveBeenCalledWith('/api/v1/services/{id}', {
         params: { path: { id: 2 } },
@@ -325,7 +328,10 @@ describe('Services: removing from the edit dialog', () => {
     const edit = await screen.findByRole('dialog', { name: 'Edit Sonarr' })
     fireEvent.click(within(edit).getByRole('button', { name: 'Remove service' }))
     const confirm = await screen.findByRole('alertdialog', { name: 'Remove Sonarr?' })
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
+    const remove = within(confirm).getByRole('button', { name: 'Remove' })
+    // It works once Starr knows what is open there.
+    await waitFor(() => expect(remove.getAttribute('aria-busy')).not.toBe('true'))
+    fireEvent.click(remove)
     await waitFor(() => expect(within(confirm).getByRole('alert')).toBeTruthy())
     // Still open underneath (hidden from the accessibility tree while the confirmation is up).
     expect(screen.getByText('Edit Sonarr')).toBeTruthy()

@@ -13,6 +13,7 @@ import {
   type UpdateServiceInput,
   useDeleteService,
   useDiscardCandidate,
+  useServiceRemoval,
   useServiceTypes,
   useUpdateService,
 } from '@/api/services'
@@ -39,6 +40,7 @@ import { formatDateTime } from '@/lib/format'
 import { sameOrigin, serviceDependencies } from '@/lib/services'
 import { cn } from '@/lib/utils'
 
+import { OpenAtService } from './OpenAtService'
 import { CheckResult, useCheckOutcome } from './ServiceCheck'
 import {
   ConnectionFields,
@@ -419,8 +421,8 @@ function CheckPhase({
 }
 
 /**
- * Removing a service: names every category role it plays and, while it plays one, asks for its name
- * to be typed.
+ * Removing a service: says which requests are still open there and names every category role it
+ * plays; with either, it asks for its name to be typed.
  */
 export function DeleteServiceDialog({
   service,
@@ -435,6 +437,8 @@ export function DeleteServiceDialog({
   const { t } = useTranslation(['admin', 'common'])
   const remove = useDeleteService()
   const categories = useCategories()
+  const removal = useServiceRemoval(service?.id)
+  const open = removal.data?.open ?? []
   const [failure, setFailure] = useState<string | null>(null)
   const dependencies = service ? serviceDependencies(categories.data ?? [], service.id) : []
   // Music needs a MusicBrainz service (there is one at most), catalog of music or not.
@@ -443,9 +447,9 @@ export function DeleteServiceDialog({
     (categories.data ?? []).some((c) => c.category === 'music' && c.catalogs.length > 0)
   const inUse = dependencies.length > 0 || musicNeedsIt
 
-  const close = (open: boolean) => {
-    if (!open) setFailure(null)
-    onOpenChange(open)
+  const close = (next: boolean) => {
+    if (!next) setFailure(null)
+    onOpenChange(next)
   }
 
   return (
@@ -455,9 +459,13 @@ export function DeleteServiceDialog({
       title={t('services.delete.title', { name: service?.name ?? '' })}
       description={t('services.delete.description')}
       confirmLabel={t('services.delete.confirm')}
-      // Unknown dependencies (categories not loaded) count as "in use".
-      confirmPhrase={inUse || categories.isError ? service?.name : undefined}
-      pending={remove.isPending || categories.isPending}
+      // What could not be read (categories, open requests) counts as "in use".
+      confirmPhrase={
+        inUse || open.length > 0 || categories.isError || removal.isError
+          ? service?.name
+          : undefined
+      }
+      pending={remove.isPending || categories.isPending || removal.isPending}
       onConfirm={async () => {
         if (!service) return
         try {
@@ -470,6 +478,10 @@ export function DeleteServiceDialog({
         }
       }}
     >
+      <OpenAtService open={open} service={service?.name ?? ''} onLeave={() => close(false)} />
+      {removal.isError && !removal.data && (
+        <p className="text-sm text-text-2">{t('services.delete.open.unknown')}</p>
+      )}
       {inUse && (
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium text-text">{t('services.delete.inUse')}</p>

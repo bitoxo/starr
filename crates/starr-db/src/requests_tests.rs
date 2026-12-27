@@ -914,6 +914,41 @@ async fn open_requests_at_a_source_survive_a_switch() {
     );
 }
 
+/// Before a service is removed: requests are counted once each, by what
+/// their open parts do there; what ended or failed is not open.
+#[tokio::test]
+async fn open_at_a_service_counts_requests_by_what_is_under_way() {
+    let f = fixture().await;
+    f.request_movie(f.mia, RequestMode::Auto, MIA)
+        .await
+        .unwrap();
+    f.request_seasons(f.mia, RequestMode::Auto, &[1, 2])
+        .await
+        .unwrap();
+    let open = async || {
+        let at = f.db.open_at_service(f.sonarr).await.unwrap();
+        at.iter()
+            .map(|o| (o.category, o.requests, o.waiting, o.under_way))
+            .collect::<Vec<_>>()
+    };
+    let set = async |state: &str, season: usize| {
+        sqlx::query("UPDATE acquisition SET state = ?, last_error = 'x' WHERE catalog_item_id = ?")
+            .bind(state)
+            .bind(f.seasons[season - 1])
+            .execute(f.db.pool())
+            .await
+            .unwrap();
+    };
+    assert_eq!(open().await, [(Category::Series, 1, 1, 0)]);
+    set("partially_available", 1).await;
+    assert_eq!(open().await, [(Category::Series, 1, 1, 1)]);
+    set("downloading", 2).await;
+    assert_eq!(open().await, [(Category::Series, 1, 0, 1)]);
+    set("available", 1).await;
+    set("failed", 2).await;
+    assert_eq!(open().await, []);
+}
+
 #[tokio::test]
 async fn presence_and_unit_facts() {
     let f = fixture().await;

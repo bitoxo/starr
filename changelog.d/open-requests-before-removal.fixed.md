@@ -1,0 +1,1 @@
+- **Remove a service**: Starr says before how many requests are still open there and what happens to them, and for music leads to moving the open albums first.

@@ -3795,6 +3795,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/services/{id}/removal': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** What removing a service would do to open requests. Changes nothing. */
+    get: operations['preview_removal']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/services/{id}/source-lists': {
     parameters: {
       query?: never
@@ -7424,6 +7441,26 @@ export interface components {
       /** @description The title's page in the service's web client. */
       url: string
     }
+    /**
+     * @description The open requests of one category at a service, as numbers only (also for
+     *     the private category). A request with several albums or seasons can count
+     *     as both `waiting` and `underWay`.
+     */
+    OpenRequests: {
+      category: components['schemas']['Category']
+      /** Format: int32 */
+      requests: number
+      /**
+       * Format: int32
+       * @description Requests with something that is loading or partly there.
+       */
+      underWay: number
+      /**
+       * Format: int32
+       * @description Requests with something the service has nothing of yet.
+       */
+      waiting: number
+    }
     /** @description The operator statement of the adult category: who confirmed it, when. */
     OperatorStatementDto: {
       /** Format: date-time */
@@ -8605,6 +8642,14 @@ export interface components {
       listedAt?: string | null
       /** Format: int64 */
       serviceId: number
+    }
+    /** @description What removing a service from Starr would do to requests. */
+    ServiceRemoval: {
+      /**
+       * @description Requests still open at the service, per category; empty without any.
+       *     They fail when it is removed.
+       */
+      open: components['schemas']['OpenRequests'][]
     }
     /** @description An adapter type this Starr build can connect. */
     ServiceType: {
@@ -21965,6 +22010,63 @@ export interface operations {
       }
       /** @description `libraries.unsupported` (the service has no libraries) */
       422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  preview_removal: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Service id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ServiceRemoval']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.not_found` */
+      404: {
         headers: {
           [name: string]: unknown
         }

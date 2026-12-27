@@ -362,6 +362,7 @@ fn service_routes() -> OpenApiRouter<AppState> {
             services::update_service,
             services::delete_service
         ))
+        .routes(routes!(services::preview_removal))
         .routes(routes!(services::check_service))
         .routes(routes!(services::discard_candidate))
         .routes(routes!(services::set_writes_paused))

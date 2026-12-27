@@ -55,6 +55,21 @@ Open requests stay with the source they started with; only later ones go to the 
 
 While you use the wishlist, you can't remove the last music server from the category.
 
+## Leave Lidarr for good
+
+Do it in this order, so that no request fails:
+
+1. **Switch.** Select **Use the wishlist**, as above. From now on, new requests go there.
+2. **Move the open albums.** Select **Move … albums** in the block **Open albums**. If albums stay with Lidarr, the block says why.
+3. **Wait for what is still loading.** Albums that are loading or partly there can't move. Under **Requests → Downloads** you see what is still with Lidarr. If an album is complete there but never arrives, its files probably have no MusicBrainz tags: [tag them](#tag-your-files) and let your music server scan again.
+4. **Remove Lidarr** under **Media stack → Services**. Starr first says how many requests are still open there. It should say nothing of them now.
+
+If you remove Lidarr earlier, the requests still open there fail. The members who made them see that and usually get a message. You can still repair it: while you use the wishlist, the block **Open albums** offers to move them. That is also the way out for an album that never gets done; on the wishlist you can then select **Mark arrived**.
+
+Removing Lidarr from Starr changes nothing in Lidarr. It keeps looking for what it monitors, also for albums you move only afterwards, until you turn that off there or stop Lidarr.
+
+The files Lidarr sorted stay where they are, and Starr keeps working with them. But Navidrome shows Starr only albums whose files carry MusicBrainz tags, and Lidarr doesn't write them by default. Albums without them don't show as available. Before you leave, you can let [Lidarr tag all files](/music/#6-let-lidarr-tag-the-files); afterwards, [tag them yourself](#tag-your-files). Then let Navidrome scan again.
+
 ## Albums MusicBrainz doesn't have yet
 
 **From 0.17.0**, and with Lidarr too. Requests go by MusicBrainz IDs, so an album MusicBrainz doesn't have can't be requested. Members can note it instead:
