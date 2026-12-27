@@ -102,7 +102,6 @@ impl Tagger {
     fn script(script: &str) -> Self {
         Self {
             arguments: vec!["-c".into(), script.into()],
-            time_limit: Duration::from_millis(500),
             ..Self::new("/bin/sh".into())
         }
     }
@@ -352,7 +351,12 @@ mod tests {
         );
         assert_eq!(run("exit 101"), Err(ChildError::Crashed));
         assert_eq!(run("kill -SEGV $$"), Err(ChildError::Crashed));
-        assert_eq!(run("exec sleep 5"), Err(ChildError::TooSlow));
+        let slow = Tagger {
+            time_limit: Duration::from_millis(500),
+            ..Tagger::script("exec sleep 60")
+        };
+        let result = slow.run(File::open("/dev/null").unwrap(), &[]);
+        assert_eq!(result, Err(ChildError::TooSlow));
         assert_eq!(run("kill -XCPU $$"), Err(ChildError::TooSlow));
         assert!(matches!(run("exit 1"), Err(ChildError::Failed(_))));
         assert!(matches!(run("kill -KILL $$"), Err(ChildError::Failed(_))));
@@ -360,12 +364,8 @@ mod tests {
 
     #[test]
     fn a_flood_of_output_is_cut() {
-        let child = Tagger {
-            time_limit: Duration::from_mins(1),
-            ..Tagger::script("exec yes")
-        };
         // Without a limit it would run into that of time.
-        let result = child.run(File::open("/dev/null").unwrap(), &[]);
+        let result = run("exec yes");
         assert!(matches!(result, Err(ChildError::Failed(_))), "{result:?}");
     }
 
