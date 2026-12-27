@@ -49,7 +49,7 @@ fn every_step_is_listed() {
     let album = album(vec![edition.clone()]);
     let (files, fit) = whole(&edition);
     let plan = plan(&album, &edition, &fit, &files, &new_folder(), false, true).unwrap();
-    assert!(plan.whole && plan.cover_file && plan.bin.is_empty());
+    assert!(plan.whole && plan.cover_file && plan.result.replaced.is_empty());
     let steps: Vec<_> = plan
         .files
         .iter()

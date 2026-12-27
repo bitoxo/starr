@@ -14,6 +14,7 @@
 #![cfg(unix)]
 
 pub mod album;
+mod audio;
 pub mod child;
 pub mod choose;
 mod clues;
@@ -30,4 +31,4 @@ mod whole;
 
 pub use child::Tagger;
 pub use report::{Problem, Sorted};
-pub use run::{Folders, Order, confirm, empty_bin, sort};
+pub use run::{Folders, Order, confirm, empty_bin, set_up, sort};

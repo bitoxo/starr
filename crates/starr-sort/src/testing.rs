@@ -30,9 +30,13 @@ pub struct TempDir(PathBuf);
 
 impl TempDir {
     pub fn new() -> Self {
-        let path = std::env::temp_dir().join(format!("starr-sort-{}", Uuid::new_v4()));
-        fs::create_dir_all(&path).unwrap();
-        Self(path.canonicalize().unwrap())
+        Self::inside(&std::env::temp_dir()).unwrap()
+    }
+
+    pub fn inside(folder: &Path) -> std::io::Result<Self> {
+        let path = folder.join(format!("starr-sort-{}", Uuid::new_v4()));
+        fs::create_dir(&path)?;
+        Ok(Self(path.canonicalize()?))
     }
 
     pub fn path(&self) -> &Path {
@@ -59,6 +63,11 @@ pub fn fixture(name: &str) -> Vec<u8> {
 /// A FLAC without tags that says it is `length_ms` long. The headers of the
 /// file and of its last frame are valid; there is no audio to decode.
 pub fn flac(length_ms: u32) -> Vec<u8> {
+    flac_of(length_ms, 0)
+}
+
+/// Another recording of it: other audio, as far as a checksum can tell.
+pub fn flac_of(length_ms: u32, recording: u8) -> Vec<u8> {
     const BLOCK: u64 = 4096;
     let samples = u64::from(length_ms) * 8; // at 8 kHz
     // 20 bits rate, 3 bits channels - 1, 5 bits depth - 1, 36 bits samples
@@ -74,7 +83,7 @@ pub fn flac(length_ms: u32) -> Vec<u8> {
     frame.extend(number.as_bytes());
     frame.push(crate::whole::crc8(&frame));
     bytes.extend(frame);
-    bytes.extend([0; 8]);
+    bytes.extend([recording; 8]);
     bytes
 }
 

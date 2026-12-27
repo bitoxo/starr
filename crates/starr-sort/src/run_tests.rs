@@ -5,21 +5,28 @@ use std::rc::Rc;
 
 use super::*;
 use crate::album::{Edition, VARIOUS_ARTISTS};
+use crate::audio;
 use crate::choose::{Sure, Unclear};
 use crate::tags::{self, FileFacts};
-use crate::testing::{SIX, TempDir, album, artist, cover, edition, fixture, flac, id, length};
+use crate::testing::{
+    SIX, TempDir, album, artist, cover, edition, fixture, flac, flac_of, id, length,
+};
 
 struct Bench {
     dir: TempDir,
+    /// Holds the deliveries and the bin, if they lie on another disk.
+    elsewhere: Option<TempDir>,
     order: Order,
+    /// What [`Bench::deliver`] brings: another number is another recording.
+    recording: u8,
 }
 
 impl Bench {
     fn new(editions: Vec<Edition>) -> Self {
-        let dir = TempDir::new();
-        for folder in ["music", "incoming"] {
-            fs::create_dir(dir.path().join(folder)).unwrap();
-        }
+        Self::on(editions, None)
+    }
+
+    fn on(editions: Vec<Edition>, elsewhere: Option<TempDir>) -> Self {
         let order = Order {
             id: id(500),
             folder: "500".to_owned(),
@@ -28,19 +35,37 @@ impl Bench {
             cover: Some(cover()),
             replace: false,
         };
-        Self { dir, order }
+        let bench = Self {
+            dir: TempDir::new(),
+            elsewhere,
+            order,
+            recording: 0,
+        };
+        for folder in ["music", "incoming", "bin"] {
+            fs::create_dir(bench.path(folder)).unwrap();
+        }
+        set_up(&bench.folders()).unwrap();
+        bench
+    }
+
+    /// `music/…`, `incoming/…` or `bin/…`.
+    fn path(&self, below: &str) -> PathBuf {
+        match &self.elsewhere {
+            Some(elsewhere) if !below.starts_with("music") => elsewhere.path().join(below),
+            _ => self.dir.path().join(below),
+        }
     }
 
     fn folders(&self) -> Folders {
         Folders {
-            incoming: self.dir.path().join("incoming"),
-            music: self.dir.path().join("music"),
-            bin: self.dir.path().join("bin"),
+            incoming: self.path("incoming"),
+            music: self.path("music"),
+            bin: self.path("bin"),
         }
     }
 
     fn delivered(&self) -> PathBuf {
-        self.dir.path().join("incoming/500")
+        self.path("incoming/500")
     }
 
     /// Delivers `01 - Title.flac` for each of `tracks`, numbered as in
@@ -48,7 +73,7 @@ impl Bench {
     fn deliver(&self, titles: &[&str], tracks: impl IntoIterator<Item = usize>) {
         for at in tracks {
             let name = format!("{:02} - {}.flac", at + 1, titles[at]);
-            self.put(&name, &flac(length(titles[at])));
+            self.put(&name, &flac_of(length(titles[at]), self.recording));
         }
     }
 
@@ -60,7 +85,7 @@ impl Bench {
 
     /// Sorts and takes note of the success, as every caller does.
     fn sort(&self) -> Result<Sorted, Problem> {
-        let sorted = self.sort_on(&Disk::real())?;
+        let sorted = self.sort_on(&roomy())?;
         confirm(&self.folders(), self.order.id).unwrap();
         Ok(sorted)
     }
@@ -72,7 +97,7 @@ impl Bench {
 
     /// Every file below `folder` but the workshop's, with its content.
     fn files(&self, folder: &str) -> BTreeMap<String, Vec<u8>> {
-        let root = self.dir.path().join(folder);
+        let root = self.path(folder);
         let listing = match disk::list(&root) {
             Ok(listing) => listing,
             Err(ListError::Io(_)) => return BTreeMap::new(),
@@ -81,7 +106,9 @@ impl Bench {
         listing
             .files
             .into_iter()
-            .filter(|file| !file.path.starts_with(WORKSHOP))
+            .filter(|file| {
+                !file.path.starts_with(&format!("{WORKSHOP}/")) && !file.path.ends_with(disk::PART)
+            })
             .map(|file| (file.path.clone(), fs::read(root.join(&file.path)).unwrap()))
             .collect()
     }
@@ -91,8 +118,16 @@ impl Bench {
     }
 
     fn facts(&self, path: &str) -> FileFacts {
-        let path = self.dir.path().join("music").join(path);
+        let path = self.path("music").join(path);
         tags::read(&mut File::open(path).unwrap()).unwrap()
+    }
+}
+
+/// The other disk of a small machine may not have room for a real one.
+fn roomy() -> Disk {
+    Disk {
+        free: Some(1 << 40),
+        ..Disk::real()
     }
 }
 
@@ -110,18 +145,18 @@ fn six() -> Bench {
 fn a_delivery_becomes_an_album() {
     let bench = six();
     bench.deliver(SIX, 0..6);
-    bench.put("list.m3u", b"x");
+    bench.put(".DS_Store", b"x");
     let sorted = bench.sort().unwrap();
     let expected = Sorted {
         folder: PLACE.to_owned(),
         release: id(1),
         sure: Sure::Titles,
         added: 6,
-        replaced: 0,
+        replaced: Vec::new(),
         there: 6,
         expected: 6,
         missing: Vec::new(),
-        left: Vec::new(),
+        left: Some(Vec::new()),
     };
     assert_eq!(sorted, expected);
     assert_eq!(
@@ -280,8 +315,9 @@ fn what_is_there_already_is_not_touched() {
     bench.deliver(SIX, 0..6);
     let sorted = bench.sort().unwrap();
     assert_eq!((sorted.added, sorted.there), (1, 6));
-    assert_eq!(sorted.left.len(), 5);
-    assert_eq!(bench.names("incoming/500"), sorted.left);
+    let left = sorted.left.unwrap();
+    assert_eq!(left.len(), 5);
+    assert_eq!(bench.names("incoming/500"), left);
     let after = bench.files("music");
     assert!(
         before
@@ -303,7 +339,11 @@ fn a_better_version_replaces_on_order_only() {
     bench.order.replace = true;
     bench.deliver(SIX, 1..3);
     let sorted = bench.sort().unwrap();
-    assert_eq!((sorted.added, sorted.replaced, sorted.there), (2, 2, 6));
+    assert_eq!((sorted.added, sorted.there), (2, 6));
+    assert_eq!(
+        sorted.replaced,
+        ["02 - Second.flac", "03 - Third Man.flac", "cover.png"]
+    );
     assert_eq!(bench.names(&format!("music/{PLACE}")).len(), 7);
     let bin = bench.files("bin/starr-bin");
     assert_eq!(bin.len(), 3, "two tracks and the cover: {:?}", bin.keys());
@@ -344,7 +384,10 @@ fn another_edition_needs_an_order_and_all_its_tracks() {
     assert_eq!(bench.files("music"), before);
     bench.deliver(&long, 0..1);
     let sorted = bench.sort().unwrap();
-    assert_eq!((sorted.added, sorted.replaced, sorted.there), (7, 6, 7));
+    assert_eq!(
+        (sorted.added, sorted.replaced.len(), sorted.there),
+        (7, 7, 7)
+    );
     assert_eq!(bench.names("music").len(), 8);
 }
 
@@ -400,7 +443,7 @@ fn files_without_ids_are_in_the_way() {
     assert_eq!(bench.sort(), Err(Problem::UnknownFiles { folder }));
     assert_eq!(bench.names("music").len(), 2);
     bench.order.replace = true;
-    assert_eq!(bench.sort().unwrap().replaced, 1);
+    assert_eq!(bench.sort().unwrap().replaced, ["Old - 01.flac"]);
     let names = bench.names(&format!("music/{PLACE}"));
     assert!(names.contains(&"booklet.pdf".to_owned()) && names.len() == 8);
     assert_eq!(bench.names("bin/starr-bin").len(), 1);
@@ -461,14 +504,14 @@ fn hostile_names_and_links() {
     symlink(&secret, bench.delivered().join("07 - Link.flac")).unwrap();
     let sorted = bench.sort().unwrap();
     assert_eq!(sorted.folder, "_/_._.._.._outside (1999)");
-    assert_eq!(sorted.left, ["07 - Link.flac"]);
+    assert_eq!(sorted.left.unwrap(), ["07 - Link.flac"]);
     assert!(secret.exists());
     let mut top: Vec<_> = fs::read_dir(bench.dir.path())
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
     top.sort();
-    assert_eq!(top, ["incoming", "music", "secret.flac"]);
+    assert_eq!(top, ["bin", "incoming", "music", "secret.flac"]);
 
     // An artist's folder that leads elsewhere.
     let bench = six();
@@ -499,7 +542,6 @@ fn one_run_at_a_time() {
     let bench = six();
     bench.deliver(SIX, 0..6);
     let workshop = bench.dir.path().join("music").join(WORKSHOP);
-    fs::create_dir(&workshop).unwrap();
     let lock = lock(&workshop).unwrap();
     assert_eq!(bench.sort(), Err(Problem::Busy));
     drop(lock);
@@ -516,7 +558,7 @@ fn two_orders_for_one_folder() {
     bench.deliver(SIX, 2..6);
     let sorted = bench.sort().unwrap();
     assert_eq!((sorted.added, sorted.there), (2, 6));
-    assert_eq!(sorted.left.len(), 2);
+    assert_eq!(sorted.left.unwrap().len(), 2);
 }
 
 /// Fails at step `at`; with `for_good`, at every step after it too, as if
@@ -524,7 +566,7 @@ fn two_orders_for_one_folder() {
 fn failing(at: usize, for_good: bool, kind: ErrorKind) -> (Disk, Rc<Cell<usize>>) {
     let steps = Rc::new(Cell::new(0));
     let count = Rc::clone(&steps);
-    let mut disk = Disk::real();
+    let mut disk = roomy();
     disk.before = Box::new(move || {
         let now = count.get();
         count.set(now + 1);
@@ -536,27 +578,58 @@ fn failing(at: usize, for_good: bool, kind: ErrorKind) -> (Disk, Rc<Cell<usize>>
     (disk, steps)
 }
 
+/// Every audio file that lies in one of the folders, by its audio, and every
+/// other file by its content.
+fn everything(bench: &Bench, folders: &[&str]) -> BTreeMap<Vec<u8>, usize> {
+    let mut all = BTreeMap::new();
+    for folder in folders {
+        for (path, bytes) in bench.files(folder) {
+            let mut file = File::open(bench.path(folder).join(&path)).unwrap();
+            let content = match tags::read(&mut file) {
+                Ok(facts) => audio::sum(&mut file, facts.format).unwrap().to_vec(),
+                Err(_) => bytes,
+            };
+            *all.entry(content).or_default() += 1;
+        }
+    }
+    all
+}
+
+/// Whether everything that was there still is, as often.
+fn all_there(bench: &Bench, before: &BTreeMap<Vec<u8>, usize>) -> bool {
+    let now = everything(bench, ALL);
+    before
+        .iter()
+        .all(|(content, count)| now.get(content) >= Some(count))
+}
+
+const ALL: &[&str] = &["incoming", "music", "bin/starr-bin"];
+
 /// Ends at every single step of the job `prepare` sets up. Right after, no
 /// file is lost or half there; after the next run, all is as if nothing had
-/// happened.
-fn at_every_step(prepare: impl Fn() -> Bench, whole: bool) {
+/// happened. `apart`: the bin is on another disk.
+fn at_every_step(prepare: impl Fn() -> Bench, whole: bool, apart: bool) {
     let undisturbed = prepare();
     let old = undisturbed.names("music");
     let undisturbed_result = undisturbed.sort().unwrap();
     let new = undisturbed.names("music");
     let bin = undisturbed.names("bin/starr-bin").len();
-    assert_eq!(bin > 0, undisturbed_result.replaced > 0);
+    assert_eq!(bin, undisturbed_result.replaced.len());
 
     for (for_good, kind) in [(true, ErrorKind::Other), (false, ErrorKind::StorageFull)] {
         for at in 0.. {
             let bench = prepare();
-            let (disk, steps) = failing(at, for_good, kind);
+            let before = everything(&bench, ALL);
+            let (mut disk, steps) = failing(at, for_good, kind);
+            disk.mount = apart.then(|| bench.path("bin"));
             let result = bench.sort_on(&disk);
             if steps.get() <= at {
                 assert!(at > 10, "only {at} steps");
                 break;
             }
-            let now = bench.names("music");
+            assert!(all_there(&bench, &before), "step {at}");
+            let mut now = bench.names("music");
+            now.retain(|name| !name.ends_with(PROBE));
             if whole {
                 assert!(now == old || now == new, "step {at}: {now:?}");
             }
@@ -575,63 +648,90 @@ fn at_every_step(prepare: impl Fn() -> Bench, whole: bool) {
                     "step {at}: {problem:?}"
                 );
             }
+            // The next run ends early too.
+            let (mut second, _) = failing(at % 17, true, ErrorKind::Other);
+            second.mount.clone_from(&disk.mount);
+            if at % 3 == 0 {
+                let _ = bench.sort_on(&second);
+                assert!(all_there(&bench, &before), "step {at}");
+            }
             // Another order comes first and finishes what was begun.
+            let mut again = roomy();
+            again.mount.clone_from(&disk.mount);
             if at % 2 == 0 {
                 let mut other = bench.order.clone();
                 (other.id, other.folder) = (id(777), "777".to_owned());
                 let tagger = Tagger::inside();
-                let _ = super::sort(&other, &bench.folders(), &tagger, today());
+                let _ = sort_on(&again, &other, &bench.folders(), &tagger, today());
             }
             // The same answer as without the crash, but for what could not
             // be cleared away.
-            let sorted = bench.sort().unwrap();
-            let expected = (
-                undisturbed_result.added,
-                undisturbed_result.replaced,
-                undisturbed_result.there,
-            );
-            assert_eq!(
-                (sorted.added, sorted.replaced, sorted.there),
-                expected,
-                "step {at}"
-            );
+            let sorted = bench.sort_on(&again).unwrap();
+            confirm(&bench.folders(), bench.order.id).unwrap();
+            assert!(all_there(&bench, &before), "step {at}");
+            let expected = Sorted {
+                left: sorted.left.clone(),
+                ..undisturbed_result.clone()
+            };
+            assert_eq!(sorted, expected, "step {at}");
             assert_eq!(bench.names("music"), new, "step {at}");
             assert_eq!(bench.names("bin/starr-bin").len(), bin, "step {at}");
-            let workshop = bench.dir.path().join("music").join(WORKSHOP);
+            let workshop = bench.path("music").join(WORKSHOP);
             assert_eq!(fs::read_dir(workshop).unwrap().count(), 1, "step {at}");
         }
     }
 }
 
+/// Another real file system, where the machine has one.
+fn other_disk(bench: &Path) -> Option<TempDir> {
+    let there = TempDir::inside(Path::new("/dev/shm")).ok()?;
+    let device = |path| fs::metadata(path).unwrap().dev();
+    (device(there.path()) != device(bench)).then_some(there)
+}
+
+/// On one disk, with a bin that only pretends to be on another, and with a
+/// real other disk.
+fn wherever_the_bin_is(prepare: impl Fn(Bench) -> Bench, whole: bool) {
+    let one_disk = || prepare(six());
+    at_every_step(one_disk, whole, false);
+    at_every_step(one_disk, whole, true);
+    if other_disk(&std::env::temp_dir()).is_some() {
+        let two = || {
+            let elsewhere = other_disk(&std::env::temp_dir());
+            prepare(Bench::on(vec![edition(1, &[SIX])], elsewhere))
+        };
+        at_every_step(two, whole, false);
+    }
+}
+
 #[test]
 fn a_crash_while_a_new_album_arrives() {
-    let prepare = || {
-        let bench = six();
+    let prepare = |bench: Bench| {
         bench.deliver(SIX, 0..3);
         bench
     };
-    at_every_step(prepare, true);
+    wherever_the_bin_is(prepare, true);
 }
 
 #[test]
 fn a_crash_while_an_album_is_completed() {
-    let prepare = || {
-        let bench = six();
+    let prepare = |mut bench: Bench| {
         bench.deliver(SIX, 0..3);
         bench.sort().unwrap();
+        bench.recording = 1;
         bench.deliver(SIX, 2..6);
         bench
     };
-    at_every_step(prepare, false);
+    wherever_the_bin_is(prepare, false);
 }
 
 #[test]
 fn a_crash_while_an_album_is_replaced() {
-    let prepare = || {
-        let mut bench = six();
+    let prepare = |mut bench: Bench| {
         bench.deliver(SIX, 0..3);
         bench.sort().unwrap();
         bench.order.replace = true;
+        bench.recording = 1;
         bench.deliver(SIX, 0..6);
         // Must never take the place of the better one.
         bench.put("06 - Sixth (Album Version).mp3", &fixture("tone.mp3"));
@@ -639,43 +739,248 @@ fn a_crash_while_an_album_is_replaced() {
         bench.put("06 - Sixth.flac", &flac(1_000));
         bench
     };
-    at_every_step(prepare, false);
+    wherever_the_bin_is(prepare, false);
 }
 
-/// Delivery and bin on another file system than the music.
-#[cfg(target_os = "linux")]
+/// The disk does not promise to keep what was written: nothing is deleted
+/// that may be needed then, and it is no success.
 #[test]
-fn across_file_systems() {
-    let elsewhere = Path::new("/dev/shm").join(format!("starr-sort-{}", Uuid::new_v4()));
+fn a_failed_sync_stops_the_job() {
+    for apart in [false, true] {
+        let mut seen = 0;
+        for at in 0.. {
+            let mut bench = six();
+            bench.deliver(SIX, 0..6);
+            bench.sort().unwrap();
+            bench.order.replace = true;
+            bench.recording = 1;
+            bench.deliver(SIX, 0..6);
+            let (before, delivered) = (everything(&bench, ALL), bench.files("incoming"));
+            let synced = Rc::new(std::cell::RefCell::new(Vec::new()));
+            let log = Rc::clone(&synced);
+            let mut disk = roomy();
+            disk.mount = apart.then(|| bench.path("bin"));
+            disk.syncs = Box::new(move |path| {
+                if log.borrow().len() == at {
+                    return Err(ErrorKind::Other.into());
+                }
+                log.borrow_mut().push(path.to_owned());
+                Ok(())
+            });
+            let result = bench.sort_on(&disk);
+            if result.is_ok() {
+                assert!(at > 10 && synced.borrow().len() == at, "sync {at}");
+                break;
+            }
+            assert!(all_there(&bench, &before), "sync {at}");
+            let place = bench.path("music").join(PLACE);
+            if !synced.borrow().contains(&place) {
+                assert_eq!(bench.files("incoming"), delivered, "sync {at}");
+                seen += 1;
+            }
+            let mut again = roomy();
+            again.mount.clone_from(&disk.mount);
+            assert_eq!(bench.sort_on(&again).unwrap().there, 6);
+        }
+        assert!(seen > 3);
+    }
+}
+
+/// Cut off while files are copied to the bin on another disk, finished the
+/// day after.
+#[test]
+fn a_replacement_that_takes_two_days() {
+    for at in 0.. {
+        let mut bench = six();
+        bench.deliver(SIX, 0..6);
+        bench.sort().unwrap();
+        bench.order.replace = true;
+        bench.recording = 1;
+        bench.deliver(SIX, 0..6);
+        let before = everything(&bench, ALL);
+        let (mut disk, steps) = failing(at, true, ErrorKind::Other);
+        disk.mount = Some(bench.path("bin"));
+        let _ = bench.sort_on(&disk);
+        if steps.get() <= at {
+            break;
+        }
+        let mut again = roomy();
+        again.mount.clone_from(&disk.mount);
+        let tomorrow = "2026-12-28".parse().unwrap();
+        let folders = bench.folders();
+        let sorted = sort_on(&again, &bench.order, &folders, &Tagger::inside(), tomorrow);
+        assert_eq!(sorted.unwrap().there, 6, "step {at}");
+        assert!(all_there(&bench, &before), "step {at}");
+        assert_eq!(bench.names("music").len(), 7, "step {at}");
+    }
+}
+
+/// Every folder that holds old files is tried, not only the album's.
+#[test]
+fn a_disc_folder_that_cannot_be_moved_from() {
     let mut bench = six();
-    if fs::create_dir(&elsewhere).is_err()
-        || fs::metadata(&elsewhere).unwrap().dev() == fs::metadata(bench.dir.path()).unwrap().dev()
-    {
-        return;
-    }
-    for name in ["incoming", "bin"] {
-        let _ = fs::remove_dir(bench.dir.path().join(name));
-        fs::create_dir(elsewhere.join(name)).unwrap();
-        symlink(elsewhere.join(name), bench.dir.path().join(name)).unwrap();
-    }
     bench.deliver(SIX, 0..6);
     bench.sort().unwrap();
-    let old = bench.files("music");
+    let old = bench.path("music").join(PLACE);
+    fs::create_dir(old.join("CD1")).unwrap();
+    fs::rename(old.join("01 - One.flac"), old.join("CD1/01 - One.flac")).unwrap();
     bench.order.replace = true;
     bench.deliver(SIX, 0..6);
-    assert_eq!(bench.sort().unwrap().replaced, 6);
-    let bin = disk::list(&elsewhere.join("bin").join(BIN)).unwrap();
-    assert_eq!(bin.files.len(), old.len());
-    let _ = fs::remove_dir_all(elsewhere);
+    let before = (bench.files("music"), bench.files("incoming"));
+    let mut disk = roomy();
+    let below = bench.path("music").join(PLACE).join("CD1");
+    disk.mount = Some(below);
+    let result = bench.sort_on(&disk);
+    assert!(matches!(result, Err(Problem::Disk { .. })), "{result:?}");
+    assert_eq!((bench.files("music"), bench.files("incoming")), before);
+}
+
+/// A journal Starr does not understand may stand for files in the bin: it
+/// stays, and somebody is told.
+#[test]
+fn a_journal_of_another_version() {
+    let bench = six();
+    bench.deliver(SIX, 0..6);
+    let run = bench.path("music").join(WORKSHOP).join(id(1).to_string());
+    fs::create_dir(&run).unwrap();
+    fs::write(run.join(JOURNAL), "{}").unwrap();
+    let result = bench.sort();
+    assert!(
+        matches!(result, Err(Problem::Unfinished { .. })),
+        "{result:?}"
+    );
+    assert!(run.join(JOURNAL).exists());
+    assert_eq!(bench.names("incoming").len(), 6);
+}
+
+/// Room is needed for the old files only where they must be copied.
+#[test]
+fn a_bin_on_another_disk_needs_room() {
+    for apart in [false, true] {
+        let mut bench = six();
+        bench.deliver(SIX, 0..6);
+        bench.sort().unwrap();
+        let before = bench.files("music");
+        bench.order.replace = true;
+        bench.deliver(SIX, 0..6);
+        let new: u64 = bench
+            .files("incoming")
+            .values()
+            .map(|b| b.len() as u64)
+            .sum();
+        let mut disk = Disk::real();
+        disk.mount = apart.then(|| bench.path("bin"));
+        disk.free = Some(KEEP_FREE + new + 8 * cover().len() as u64);
+        let result = bench.sort_on(&disk);
+        if apart {
+            assert!(
+                matches!(result, Err(Problem::DiskFull { .. })),
+                "{result:?}"
+            );
+            assert_eq!(bench.files("music"), before);
+        } else {
+            assert_eq!(result.unwrap().replaced.len(), 7);
+        }
+    }
+}
+
+/// The album's folder is a mount of its own: seen before the old files go.
+#[test]
+fn a_target_that_cannot_be_renamed_into() {
+    let mut bench = six();
+    bench.deliver(SIX, 0..6);
+    bench.sort().unwrap();
+    bench.order.replace = true;
+    bench.deliver(SIX, 0..6);
+    let before = (bench.files("music"), bench.files("incoming"));
+    let mut disk = Disk::real();
+    disk.mount = Some(bench.path("music").join(PLACE));
+    let result = bench.sort_on(&disk);
+    assert!(matches!(result, Err(Problem::Disk { .. })), "{result:?}");
+    assert_eq!((bench.files("music"), bench.files("incoming")), before);
+    assert_eq!(bench.names("bin/starr-bin").len(), 0);
+}
+
+#[test]
+fn folders_that_are_not_set_up_or_overlap() {
+    let bench = six();
+    bench.deliver(SIX, 0..6);
+    let before = bench.files("incoming");
+    // What a missing mount looks like: an empty folder.
+    let empty = TempDir::new();
+    let mut folders = bench.folders();
+    folders.music = empty.path().to_owned();
+    let result = super::sort(&bench.order, &folders, &Tagger::inside(), today());
+    assert_eq!(result, Err(Problem::NotSetUp));
+    assert_eq!(fs::read_dir(empty.path()).unwrap().count(), 0);
+    folders.music = empty.path().join("none");
+    assert_eq!(set_up(&folders), Err(Problem::NotSetUp));
+
+    fs::create_dir(bench.path("music/inside")).unwrap();
+    symlink(bench.path("music"), empty.path().join("link")).unwrap();
+    for bin in [
+        bench.path("music/inside"),
+        bench.path("music"),
+        empty.path().join("link"),
+        bench.dir.path().to_owned(),
+    ] {
+        let folders = Folders {
+            bin,
+            ..bench.folders()
+        };
+        assert_eq!(set_up(&folders), Err(Problem::FoldersOverlap));
+        let result = super::sort(&bench.order, &folders, &Tagger::inside(), today());
+        assert_eq!(result, Err(Problem::FoldersOverlap));
+    }
+    assert_eq!(bench.files("incoming"), before);
+}
+
+/// It may be a good file on a machine that is busy.
+#[test]
+fn an_old_file_that_cannot_be_read_is_not_replaced() {
+    let mut bench = six();
+    let old = bench.path("music").join(PLACE);
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join("01.flac"), flac(1_000)).unwrap();
+    bench.order.replace = true;
+    bench.deliver(SIX, 0..6);
+    let shelf = Shelf {
+        folder: PLACE.to_owned(),
+        exists: true,
+        unread: vec![BadFile {
+            path: "01.flac".to_owned(),
+            reason: BadReason::TooSlow,
+        }],
+        ..Shelf::default()
+    };
+    let edition = &bench.order.album.editions[0];
+    let fit = Fit {
+        release: edition.id,
+        sure: Sure::Ids,
+        tracks: Vec::new(),
+        spare: Vec::new(),
+        missing: Vec::new(),
+    };
+    let result = plan(&bench.order.album, edition, &fit, &[], &shelf, true, false);
+    assert!(matches!(result, Err(Problem::UnreadableThere { .. })));
+}
+
+/// The names a report shows are safe to show.
+#[test]
+fn reports_hide_nothing() {
+    let bench = six();
+    bench.put("a\u{202e}cilf.\ntxt", b"x");
+    let result = super::sort(&bench.order, &bench.folders(), &Tagger::inside(), today());
+    let other = vec!["a\u{fffd}cilf.\u{fffd}txt".to_owned()];
+    assert_eq!(result, Err(Problem::NoAudio { other }));
 }
 
 #[test]
 fn a_journal_that_points_elsewhere_is_not_followed() {
-    let inside = format!("{PLACE}/link/victim");
     for (delivered, from, linked) in [
-        ("500", "../victim", false),
-        ("500", "Other/victim", false),
-        ("500", inside.as_str(), false),
+        ("500", "../../Other/victim", false),
+        ("500", "link/victim", false),
+        ("500", "/etc/hosts", false),
         ("..", "", false),
         ("a/b", "", false),
         ("500", "", true),
@@ -695,15 +1000,15 @@ fn a_journal_that_points_elsewhere_is_not_followed() {
         if linked {
             symlink(root.join("elsewhere"), run.join(STAGED)).unwrap();
         }
-        let bin = if from.is_empty() {
-            Vec::new()
-        } else {
-            vec![(from.to_owned(), "gone".to_owned())]
-        };
+        let mut replaced = vec![from.to_owned()];
+        replaced.retain(|from| !from.is_empty());
         let journal = Journal {
             order: id(1),
+            album: id(9000),
+
             whole: false,
-            bin,
+            bin: "gone".to_owned(),
+            cover: None,
             files: vec![StagedFile {
                 name: "victim".to_owned(),
                 source: None,
@@ -715,11 +1020,11 @@ fn a_journal_that_points_elsewhere_is_not_followed() {
                 release: id(1),
                 sure: Sure::Ids,
                 added: 0,
-                replaced: 0,
+                replaced,
                 there: 0,
                 expected: 0,
                 missing: Vec::new(),
-                left: Vec::new(),
+                left: Some(Vec::new()),
             },
         };
         fs::write(run.join(JOURNAL), serde_json::to_vec(&journal).unwrap()).unwrap();
@@ -727,7 +1032,7 @@ fn a_journal_that_points_elsewhere_is_not_followed() {
         for victim in ["victim", "elsewhere/victim", "music/Other/victim"] {
             assert!(root.join(victim).exists(), "{delivered} {from} {linked}");
         }
-        assert!(!root.join("bin/gone").exists());
+        assert_eq!(bench.names("bin/starr-bin").len(), 0);
     }
 }
 
@@ -746,25 +1051,73 @@ fn a_cover_that_is_a_link_does_not_block() {
     symlink("nowhere", &link).unwrap();
     bench.order.replace = true;
     bench.deliver(SIX, 0..6);
-    assert_eq!(bench.sort().unwrap().replaced, 6);
+    assert_eq!(bench.sort().unwrap().replaced.len(), 7);
     assert!(fs::symlink_metadata(&link).is_ok());
 }
 
 #[test]
 fn the_bin_is_emptied_after_a_month() {
-    let bin = TempDir::new();
+    let bench = six();
     // Somebody's dated backup, not Starr's.
-    fs::create_dir(bin.path().join("2025-03-01")).unwrap();
-    let dir = bin.path().join(BIN);
+    fs::create_dir(bench.path("bin/2025-03-01")).unwrap();
+    let dir = bench.path("bin").join(BIN);
     for name in ["2026-11-26", "2026-11-27", "2026-12-27", "keep", "2026-1-1"] {
         fs::create_dir_all(dir.join(name).join("a")).unwrap();
     }
     fs::write(dir.join("2020-01-01"), "a file").unwrap();
-    assert_eq!(empty_bin(bin.path(), today()).unwrap(), 1);
+    let empty = |day: &str| empty_bin(&bench.folders(), day.parse().unwrap()).unwrap();
+    assert_eq!(empty("2026-12-27"), 1);
     assert!(!dir.join("2026-11-26").exists());
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 5);
-    assert_eq!(empty_bin(&dir.join("none"), today()).unwrap(), 0);
-    assert!(bin.path().join("2025-03-01").exists());
+    assert!(bench.path("bin/2025-03-01").exists());
+    // A clock that was never set.
+    fs::create_dir(dir.join("1960-01-01")).unwrap();
+    assert_eq!(empty("1970-01-01"), 0);
+    // Nor does its date count once the clock is right.
+    assert_eq!(empty("2026-12-27"), 0);
+}
+
+/// The old files are in the bin, the new ones not yet in their places, for a
+/// month: the bin has the only copy. When they are moved later, that day
+/// counts.
+#[test]
+fn the_bin_keeps_what_an_unfinished_job_needs() {
+    let later = "2027-03-01".parse().unwrap();
+    let mut seen = false;
+    for at in 0.. {
+        let mut bench = six();
+        bench.deliver(SIX, 0..6);
+        bench.sort().unwrap();
+        bench.order.replace = true;
+        bench.deliver(SIX, 0..6);
+        let (disk, steps) = failing(at, true, ErrorKind::Other);
+        let result = bench.sort_on(&disk);
+        if steps.get() <= at {
+            break;
+        }
+        let mut bin = bench.names("bin/starr-bin");
+        bin.retain(|name| !name.starts_with(PROBE));
+        if !bin.is_empty() && bin.len() < 7 {
+            assert!(matches!(result, Err(Problem::Unfinished { .. })));
+            assert_eq!(empty_bin(&bench.folders(), later).unwrap(), 0);
+            let folders = bench.folders();
+            sort_on(
+                &Disk::real(),
+                &bench.order,
+                &folders,
+                &Tagger::inside(),
+                later,
+            )
+            .unwrap();
+            let names = bench.names("bin/starr-bin");
+            assert!(names[0].starts_with("2026-12-27/"), "{names:?}");
+            assert!(names[6].starts_with("2027-03-01/"), "{names:?}");
+            assert_eq!(empty_bin(&folders, later).unwrap(), 1);
+            seen = true;
+            break;
+        }
+    }
+    assert!(seen);
 }
 
 #[test]
@@ -847,4 +1200,154 @@ fn other_audio_is_in_the_way_too() {
     bench.deliver(SIX, 0..6);
     let folder = PLACE.to_owned();
     assert_eq!(bench.sort(), Err(Problem::UnknownFiles { folder }));
+}
+
+/// What was not used stays, and is named.
+#[test]
+fn what_was_not_used_stays() {
+    // The order brings a cover of its own.
+    let bench = six();
+    bench.deliver(SIX, 0..6);
+    for name in ["cover.jpg", "rip.log", "album.cue", "info.nfo", "a.md5"] {
+        bench.put(name, b"x");
+    }
+    bench.put(".DS_Store", b"x");
+    assert_eq!(
+        bench.sort().unwrap().left.unwrap(),
+        ["a.md5", "album.cue", "cover.jpg", "info.nfo", "rip.log"]
+    );
+
+    // The delivered one is used, wherever it lies, and only that one goes.
+    let mut bench = six();
+    bench.order.cover = None;
+    bench.deliver(SIX, 0..6);
+    bench.put("CD1/cover.png", &cover());
+    bench.put("CD2/cover.png", &cover());
+    bench.sort().unwrap();
+    let facts = bench.facts(&format!("{PLACE}/01 - One.flac"));
+    assert_eq!(facts.cover, Some(cover().len()));
+    assert_eq!(bench.names("incoming/500"), ["CD2/cover.png"]);
+}
+
+/// The album under a slightly other name, without IDs: sorting beside it
+/// would double it.
+#[test]
+fn unknown_files_under_a_similar_name() {
+    for name in ["The Album", "The Album (Remastered) (1999)"] {
+        let mut bench = six();
+        let folder = format!("The Band/{name}");
+        let old = bench.dir.path().join("music").join(&folder);
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("Old - 01.flac"), flac(1_000)).unwrap();
+        bench.deliver(SIX, 0..6);
+        assert_eq!(
+            bench.sort(),
+            Err(Problem::UnknownFiles {
+                folder: folder.clone()
+            })
+        );
+        bench.order.replace = true;
+        assert_eq!(bench.sort().unwrap().folder, folder);
+    }
+    // Other albums, as the year and the name say.
+    for name in [
+        "The Album (2015)",
+        "The Album (Live) (1999)",
+        "The Album (Instrumental)",
+    ] {
+        let bench = six();
+        let old = bench.path(&format!("music/The Band/{name}"));
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("Old - 01.flac"), flac(1_000)).unwrap();
+        bench.deliver(SIX, 0..6);
+        assert_eq!(bench.sort().unwrap().folder, PLACE, "{name}");
+    }
+    // The catalog knows no year.
+    let mut bench = six();
+    bench.order.album.first_release = None;
+    let old = bench.path("music").join(PLACE);
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join("Old - 01.flac"), flac(1_000)).unwrap();
+    bench.deliver(SIX, 0..6);
+    let folder = PLACE.to_owned();
+    assert_eq!(bench.sort(), Err(Problem::UnknownFiles { folder }));
+}
+
+/// An old file with the album's IDs that is no track of the edition.
+#[test]
+fn an_old_file_that_is_no_track() {
+    let mut bench = six();
+    bench.deliver(SIX, 0..5);
+    bench.sort().unwrap();
+    let old = bench.dir.path().join("music").join(PLACE);
+    let mut odd = tags::read(&mut File::open(old.join("05 - Five Alive.flac")).unwrap())
+        .unwrap()
+        .tags;
+    (odd.track, odd.number) = (None, Some(99));
+    let path = old.join("99 - Odd.flac");
+    fs::copy(old.join("05 - Five Alive.flac"), &path).unwrap();
+    let mut file = OpenOptions::new().read(true).write(true).open(&path);
+    tags::write(file.as_mut().unwrap(), &odd, None).unwrap();
+    bench.deliver(SIX, 5..6);
+    let folder = PLACE.to_owned();
+    assert_eq!(bench.sort(), Err(Problem::UnknownFiles { folder }));
+    bench.order.replace = true;
+    bench.deliver(SIX, 0..6);
+    bench.sort().unwrap();
+    assert!(!path.exists());
+}
+
+/// `(Live)` comes, and the studio album lies there without IDs.
+#[test]
+fn a_live_album_does_not_replace_the_studio_album() {
+    let mut bench = six();
+    bench.order.album.title = "The Album (Live)".to_owned();
+    bench.order.album.types.push("Live".to_owned());
+    bench.order.replace = true;
+    let old = bench.path("music/The Band/The Album");
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join("Old - 01.flac"), flac(1_000)).unwrap();
+    bench.deliver(SIX, 0..6);
+    let sorted = bench.sort().unwrap();
+    assert_eq!(sorted.folder, "The Band/The Album (Live) (1999)");
+    assert!(old.join("Old - 01.flac").exists());
+}
+
+/// All files of an album are in the bin and its job cannot go on: another
+/// album of that name must not move into its folder.
+#[test]
+fn another_album_waits_for_an_unfinished_one() {
+    let mut bench = six();
+    bench.deliver(SIX, 0..6);
+    bench.sort().unwrap();
+    bench.order.replace = true;
+    bench.deliver(SIX, 0..6);
+    // Nothing can get into the album's folder any more, once the old files
+    // have left it.
+    let place = bench.path("music").join(PLACE);
+    let broken = |place: PathBuf| {
+        let mut disk = roomy();
+        disk.before = Box::new(move || {
+            let left = fs::read_dir(&place).unwrap().count();
+            if left == 0 {
+                return Err(ErrorKind::Other.into());
+            }
+            Ok(())
+        });
+        disk
+    };
+    let result = bench.sort_on(&broken(place.clone()));
+    assert!(
+        matches!(result, Err(Problem::Unfinished { .. })),
+        "{result:?}"
+    );
+    let mut other = bench.order.clone();
+    (other.id, other.album.id, other.folder) = (id(777), id(9001), "777".to_owned());
+    fs::rename(bench.delivered(), bench.path("incoming/777")).unwrap();
+    let folders = bench.folders();
+    let result = sort_on(&broken(place), &other, &folders, &Tagger::inside(), today());
+    assert!(
+        matches!(result, Err(Problem::Unfinished { .. })),
+        "{result:?}"
+    );
 }

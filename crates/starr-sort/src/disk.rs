@@ -15,6 +15,9 @@ use rustix::io::Errno;
 pub const MAX_ENTRIES: usize = 5_000;
 pub const MAX_DEPTH: usize = 4;
 
+/// The end of the name of a file that is not complete yet.
+pub const PART: &str = ".starr-part";
+
 const FOLDER: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
     .union(OFlags::NOFOLLOW)
@@ -54,8 +57,16 @@ pub struct Disk {
     #[cfg(test)]
     pub before: Box<dyn Fn() -> io::Result<()>>,
     #[cfg(test)]
+    pub syncs: OnSync,
+    #[cfg(test)]
     pub free: Option<u64>,
+    /// As if this folder were a mount of its own.
+    #[cfg(test)]
+    pub mount: Option<std::path::PathBuf>,
 }
+
+#[cfg(test)]
+type OnSync = Box<dyn Fn(&Path) -> io::Result<()>>;
 
 impl Disk {
     #[cfg(not(test))]
@@ -67,7 +78,9 @@ impl Disk {
     pub fn real() -> Self {
         Self {
             before: Box::new(|| Ok(())),
+            syncs: Box::new(|_| Ok(())),
             free: None,
+            mount: None,
         }
     }
 
@@ -102,7 +115,7 @@ impl Disk {
                     self.step()?;
                     fs::create_dir(&path)?;
                     if let Some(above) = path.parent() {
-                        sync_folder(above);
+                        self.sync_folder(above)?;
                     }
                 }
                 Err(err) => return Err(err),
@@ -115,6 +128,12 @@ impl Disk {
     /// `AlreadyExists` when something is there.
     pub fn rename_new(&self, from: &Path, to: &Path) -> io::Result<()> {
         self.step()?;
+        #[cfg(test)]
+        if let Some(mount) = &self.mount
+            && from.starts_with(mount) != to.starts_with(mount)
+        {
+            return Err(ErrorKind::CrossesDevices.into());
+        }
         match rustix::fs::renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
             // Some network and union file systems do not know the flag.
             // Starr is the only one that writes there, so looking first will
@@ -136,15 +155,35 @@ impl Disk {
             Err(err) if err.kind() == ErrorKind::CrossesDevices => {}
             result => return result,
         }
-        let mut part = to.as_os_str().to_owned();
-        part.push(".part");
-        let part = Path::new(&part);
-        self.step()?;
-        let mut copy = File::create(part)?;
-        io::copy(&mut File::open(from)?, &mut copy)?;
-        copy.sync_all()?;
-        self.rename_new(part, to)?;
+        let folder = to.parent().ok_or(ErrorKind::InvalidInput)?;
+        // Never the name of anything else, or of an earlier try.
+        let part = folder.join(format!("{}{PART}", uuid::Uuid::new_v4()));
+        let copied = (|| {
+            self.step()?;
+            let mut copy = File::create_new(&part)?;
+            self.step()?;
+            io::copy(&mut File::open(from)?, &mut copy)?;
+            copy.sync_all()?;
+            self.rename_new(&part, to)
+        })();
+        if let Err(err) = copied {
+            let _ = self.remove_file(&part);
+            return Err(err);
+        }
+        self.sync_folder(folder)?;
         self.remove_file(from)
+    }
+
+    /// Makes a rename survive a power cut. A file system that cannot do it
+    /// says so, which is no error; anything else is.
+    pub fn sync_folder(&self, path: &Path) -> io::Result<()> {
+        self.step()?;
+        #[cfg(test)]
+        (self.syncs)(path)?;
+        match rustix::fs::fsync(File::open(path)?) {
+            Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => Ok(()),
+            result => result.map_err(io::Error::from),
+        }
     }
 
     pub fn remove_file(&self, path: &Path) -> io::Result<()> {
@@ -176,13 +215,6 @@ impl Disk {
         self.step()?;
         rustix::fs::unlinkat(above, name, flags)?;
         Ok(())
-    }
-}
-
-/// Makes a rename survive a power cut. Not every file system can.
-pub fn sync_folder(path: &Path) {
-    if let Ok(folder) = File::open(path) {
-        let _ = folder.sync_all();
     }
 }
 

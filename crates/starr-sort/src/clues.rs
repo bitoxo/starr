@@ -196,10 +196,7 @@ fn compare_whole(a: &str, b: &str, versions: &[&str]) -> Likeness {
         at.map(|at| extra.remove(at)).is_some()
     });
     if contained {
-        let is_harmless = |word: &String| {
-            HARMLESS.contains(&word.as_str()) || word.len() == 4 && word.parse::<u16>().is_ok()
-        };
-        return if extra.iter().all(is_harmless)
+        return if extra.iter().all(|word| is_harmless(word))
             || extra.iter().any(|word| versions.contains(&word.as_str()))
         {
             Likeness::Similar
@@ -225,6 +222,77 @@ fn compare_whole(a: &str, b: &str, versions: &[&str]) -> Likeness {
     } else {
         Likeness::Different
     }
+}
+
+/// Whether two names of an album can mean the same one: generous, for a
+/// first look before the tags inside decide.
+pub fn related(a: &str, b: &str) -> bool {
+    let (one, other) = (plain(a), plain(b));
+    if one.is_empty() || other.is_empty() {
+        return compare_titles(a, b, &[]) != Likeness::Different;
+    }
+    one.contains(&other) || other.contains(&one) || compare_titles(a, b, &[]) != Likeness::Different
+}
+
+/// Whether two names of an album or an artist mean the same one. `Tribute`
+/// or `Instrumental` on one side only make it another.
+pub fn same_name(a: &str, b: &str, versions: &[&str]) -> bool {
+    let (one, other) = (plain(a), plain(b));
+    let words = |name: &str| name.split(' ').map(str::to_owned).collect::<Vec<_>>();
+    let (one, other) = (words(&one), words(&other));
+    // `Disc 2`, but not `Album 2`.
+    let is_neutral = |all: &[String], at: usize| {
+        let word = all[at].as_str();
+        NEUTRAL.contains(&word)
+            || is_harmless(word)
+            || (at > 0
+                && matches!(all[at - 1].as_str(), "disc" | "disk" | "cd")
+                && word.parse::<u8>().is_ok())
+    };
+    // `Live 1999` and `Live 2001` are two.
+    let has_other_year = |all: &[String], known: &[String]| {
+        all.iter()
+            .any(|word| is_year(word) && !known.contains(word))
+    };
+    let adds_nothing = |all: &[String], known: &[String]| {
+        (0..all.len()).all(|at| known.contains(&all[at]) || is_neutral(all, at))
+    };
+    compare_titles(a, b, versions) != Likeness::Different
+        || (one
+            .iter()
+            .any(|word| !word.is_empty() && other.contains(word))
+            && !(has_other_year(&one, &other) && has_other_year(&other, &one))
+            && adds_nothing(&one, &other)
+            && adds_nothing(&other, &one))
+}
+
+/// Words that do not make another album or artist.
+const NEUTRAL: &[&str] = &[
+    "24bit",
+    "320",
+    "and",
+    "anniversary",
+    "cd",
+    "deluxe",
+    "disc",
+    "disk",
+    "edition",
+    "expanded",
+    "flac",
+    "limited",
+    "mp3",
+    "reissue",
+    "special",
+    "the",
+    "web",
+];
+
+fn is_harmless(word: &str) -> bool {
+    HARMLESS.contains(&word) || is_year(word)
+}
+
+fn is_year(word: &str) -> bool {
+    word.len() == 4 && word.parse::<u16>().is_ok()
 }
 
 /// What shops add to a title that is still the same recording. Anything else
@@ -363,6 +431,17 @@ mod tests {
         ] {
             assert_eq!(compare_titles(a, b, &[]), expected, "{a} / {b}");
             assert_eq!(compare_titles(b, a, &[]), expected, "{b} / {a}");
+        }
+        for (a, b, expected) in [
+            ("The Album (1999) [FLAC]", "The Album", true),
+            ("The Album (Deluxe Edition)", "Album", true),
+            ("The Album [Disc 2]", "The Album", true),
+            ("The Album 2", "The Album", false),
+            ("Sensation 2001", "Sensation 2003", false),
+            ("The Who", "The Band", false),
+        ] {
+            assert_eq!(same_name(a, b, &[]), expected, "{a} / {b}");
+            assert_eq!(same_name(b, a, &[]), expected, "{b} / {a}");
         }
         // All of a live album is live, whether the title says so or not.
         assert_eq!(

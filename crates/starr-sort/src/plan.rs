@@ -9,7 +9,7 @@ use crate::album::{Album, Credit, Edition, Track, credit_line};
 use crate::choose::Fit;
 use crate::clues::{AudioFile, Clues};
 use crate::names::{self, Place, clean, key};
-use crate::report::{MissingTrack, Problem, Sorted};
+use crate::report::{BadFile, MissingTrack, Problem, Sorted};
 use crate::tags::Tags;
 
 /// The album's folder as it is now.
@@ -23,6 +23,8 @@ pub struct Shelf {
     /// Audio files that name no album at all, or whose format Starr does
     /// not read.
     pub unknown: Vec<String>,
+    /// Audio files that may be good, but could not be read.
+    pub unread: Vec<BadFile>,
     /// Files that are the folder's cover.
     pub covers: Vec<String>,
     /// Every name directly in the folder.
@@ -30,6 +32,10 @@ pub struct Shelf {
 }
 
 impl Shelf {
+    pub fn has_audio(&self) -> bool {
+        !(self.files.is_empty() && self.unknown.is_empty() && self.unread.is_empty())
+    }
+
     /// The edition all files of the album agree on.
     pub fn release(&self) -> Option<Uuid> {
         let mut releases = self.files.iter().map(|file| Clues::new(file).release);
@@ -43,10 +49,9 @@ pub struct Plan {
     /// The folder does not exist yet: it appears in one step, complete.
     pub whole: bool,
     pub files: Vec<PlannedFile>,
-    /// Paths below the album's folder that go to the bin first.
-    pub bin: Vec<String>,
     /// Whether the cover becomes a file in the folder.
     pub cover_file: bool,
+    /// Its `replaced` files go to the bin first.
     pub result: Sorted,
 }
 
@@ -91,11 +96,13 @@ impl PlannedFile {
 /// Names a server takes for the cover of the folder.
 const COVERS: &[&str] = &["cover", "folder", "front"];
 
-/// `cover.jpg`, `Folder.png`.
-pub fn is_cover(name: &str) -> bool {
-    key(name).rsplit_once('.').is_some_and(|(stem, extension)| {
-        COVERS.contains(&stem) && ["jpg", "jpeg", "png"].contains(&extension)
-    })
+/// `cover.jpg`, `CD1/Folder.png`.
+pub fn is_cover(path: &str) -> bool {
+    key(path.rsplit('/').next().unwrap_or(path))
+        .rsplit_once('.')
+        .is_some_and(|(stem, extension)| {
+            COVERS.contains(&stem) && ["jpg", "jpeg", "png"].contains(&extension)
+        })
 }
 
 /// Decides what happens to each file.
@@ -115,18 +122,29 @@ pub fn plan(
     let mut there: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
     let mut bin: Vec<&str> = Vec::new();
     let same_edition = shelf.files.is_empty() || shelf.release() == Some(edition.id);
-    if !replace && !shelf.unknown.is_empty() {
+    if !shelf.unread.is_empty() {
+        return Err(Problem::UnreadableThere {
+            folder: shelf.folder.clone(),
+            files: shelf.unread.clone(),
+        });
+    }
+    // Files that are no track of the album are as unknown as those without
+    // IDs.
+    let mut unknown: Vec<&str> = shelf.unknown.iter().map(String::as_str).collect();
+    if same_edition {
+        for file in &shelf.files {
+            match track_of(file, &tracks) {
+                Some(track) => there.entry(track).or_default().push(&file.path),
+                None => unknown.push(&file.path),
+            }
+        }
+    }
+    if !replace && !unknown.is_empty() {
         return Err(Problem::UnknownFiles {
             folder: shelf.folder.clone(),
         });
     }
-    if same_edition {
-        for file in &shelf.files {
-            if let Some(track) = track_of(file, &tracks) {
-                there.entry(track).or_default().push(&file.path);
-            }
-        }
-    } else if !replace {
+    if !same_edition && !replace {
         return Err(Problem::OtherEdition {
             folder: shelf.folder.clone(),
             there: shelf.release(),
@@ -134,24 +152,23 @@ pub fn plan(
         });
     }
     if replace {
-        if !same_edition || !shelf.unknown.is_empty() {
+        if !same_edition || !unknown.is_empty() {
             // Which track an old file is, is not known: all or nothing.
             if !fit.missing.is_empty() {
                 return Err(Problem::Incomplete {
                     missing: missing(&tracks, &delivered),
                 });
             }
-            bin.extend(shelf.unknown.iter().map(String::as_str));
+            bin.extend(unknown);
         }
         if same_edition {
-            for track in &delivered {
+            for (_, track) in &fit.tracks {
                 bin.extend(there.remove(track).into_iter().flatten());
             }
         } else {
             bin.extend(shelf.files.iter().map(|file| file.path.as_str()));
         }
     }
-    let replaced = bin.len();
     let cover_file = cover && {
         if replace {
             bin.extend(shelf.covers.iter().map(String::as_str));
@@ -181,22 +198,20 @@ pub fn plan(
         release: edition.id,
         sure: fit.sure,
         added: planned.len(),
-        replaced,
+        replaced: bin.iter().map(|&path| path.to_owned()).collect(),
         there: now.len(),
         expected: tracks.len(),
         missing: missing(&tracks, &now),
-        left: Vec::new(),
+        left: Some(Vec::new()),
     };
     if planned.is_empty() {
         return Err(Problem::AlreadyThere {
             album: Box::new(result),
         });
     }
-    let bin = bin.into_iter().map(str::to_owned).collect();
     Ok(Plan {
         whole: !shelf.exists,
         files: planned,
-        bin,
         cover_file,
         result,
     })
@@ -239,11 +254,11 @@ pub fn on_shelf(shelf: &Shelf, edition: &Edition) -> Sorted {
         release: edition.id,
         sure: crate::choose::Sure::Ids,
         added: 0,
-        replaced: 0,
+        replaced: Vec::new(),
         there: there.len(),
         expected: tracks.len(),
         missing: missing(&tracks, &there),
-        left: Vec::new(),
+        left: Some(Vec::new()),
     }
 }
 

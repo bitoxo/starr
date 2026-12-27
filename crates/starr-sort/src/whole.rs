@@ -10,7 +10,7 @@ const FLAC_END: u64 = 2 * 1024 * 1024;
 /// Whether the last second of a FLAC is there. `true` if the file does not
 /// say how long it is.
 pub fn flac_is_whole(file: &mut (impl Read + Seek)) -> io::Result<bool> {
-    let start = id3_size(file)?;
+    let start = id3_end(file)?;
     file.seek(SeekFrom::Start(start))?;
     // `fLaC`, a block header, and the block that describes the stream
     let mut info = [0; 42];
@@ -86,7 +86,7 @@ pub fn crc8(bytes: &[u8]) -> u8 {
 /// announces none: its length was then taken from its size.
 pub fn mp3_is_whole(file: &mut (impl Read + Seek)) -> io::Result<bool> {
     let size = file.seek(SeekFrom::End(0))?;
-    let start = id3_size(file)?;
+    let start = id3_end(file)?;
     file.seek(SeekFrom::Start(start))?;
     let mut head = Vec::new();
     file.take(4096).read_to_end(&mut head)?;
@@ -105,19 +105,24 @@ pub fn mp3_is_whole(file: &mut (impl Read + Seek)) -> io::Result<bool> {
     Ok(size.saturating_sub(start) >= announced - announced / 50)
 }
 
-/// Bytes of an ID3 tag at the start.
-fn id3_size(file: &mut (impl Read + Seek)) -> io::Result<u64> {
-    file.rewind()?;
-    let mut head = [0; 10];
-    file.read_exact(&mut head)?;
-    if &head[..3] != b"ID3" {
-        return Ok(0);
+/// Where the ID3 tags at the start of the file end.
+pub fn id3_end(file: &mut (impl Read + Seek)) -> io::Result<u64> {
+    let mut end = 0;
+    loop {
+        file.seek(SeekFrom::Start(end))?;
+        let mut head = [0; 10];
+        match file.read_exact(&mut head) {
+            Err(err) if err.kind() == io::ErrorKind::UnexpectedEof => return Ok(end),
+            result => result?,
+        }
+        if &head[..3] != b"ID3" {
+            return Ok(end);
+        }
+        let size = head[6..]
+            .iter()
+            .fold(0, |size, &byte| (size << 7) | u64::from(byte & 0x7f));
+        end += 10 + size + if head[5] & 0x10 == 0 { 0 } else { 10 };
     }
-    let size = head[6..]
-        .iter()
-        .fold(0, |size, &byte| (size << 7) | u64::from(byte & 0x7f));
-    let footer = if head[5] & 0x10 == 0 { 0 } else { 10 };
-    Ok(10 + size + footer)
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 use std::fs::OpenOptions;
-use std::io::{Read, Write};
+use std::io::Write;
 
 use lofty::tag::TagExt;
 
@@ -291,4 +291,13 @@ fn damaged_files_end_in_an_answer() {
             }
         }
     }
+}
+
+/// A file that cannot be read is not damaged: reading a folder fails.
+#[test]
+fn a_disk_that_fails_is_not_the_files_fault() {
+    let dir = TempDir::new();
+    let mut folder = File::open(dir.path()).unwrap();
+    let result = read(&mut folder);
+    assert!(matches!(result, Err(TagError::Disk(_))), "{result:?}");
 }

@@ -403,3 +403,115 @@ fn a_live_album_need_not_say_so_in_every_title() {
     live.types.push("Live".to_owned());
     assert!(matches!(choose(&files, &live, None, None), Choice::Fits(_)));
 }
+
+/// The recording ID says which track it should be, not that all of it came:
+/// some formats do not say how long they should be.
+#[test]
+fn an_id_does_not_excuse_a_file_that_is_cut_off() {
+    let mut files = named(SIX);
+    for (at, file) in files.iter_mut().enumerate() {
+        file.facts.tags.recording = Some(id(1001 + at as u128).to_string());
+    }
+    files[2].facts.sound.length_ms /= 2;
+    let editions = || vec![edition(1, &[SIX])];
+    assert_eq!(unclear(&files, editions()), Unclear::OtherLength);
+    // Nor does an edition that does not know its lengths.
+    let mut vague = edition(2, &[SIX]);
+    for track in &mut vague.discs[0] {
+        track.length_ms = None;
+    }
+    let mut both = editions();
+    both.push(vague.clone());
+    assert_eq!(unclear(&files, both.clone()), Unclear::OtherLength);
+    for track in &mut both[1].discs[0] {
+        track.recording = id(track.recording.as_u128() + 50_000);
+    }
+    for file in &mut files {
+        file.facts.tags.recording = None;
+    }
+    assert_eq!(unclear(&files, both), Unclear::OtherLength);
+}
+
+/// A tribute has the same titles, and lengths can be close.
+#[test]
+fn the_same_songs_by_somebody_else() {
+    let tagged = |artist: &str, album: &str| {
+        let mut files = named(SIX);
+        for file in &mut files {
+            file.facts.tags.album_artist = Some(artist.to_owned());
+            file.facts.tags.album = Some(album.to_owned());
+        }
+        files
+    };
+    let choice =
+        |files: &[AudioFile], chosen| choose(files, &album(vec![edition(1, &[SIX])]), None, chosen);
+    for (artist, title) in [
+        ("The Tribute Orchestra", "The Album"),
+        ("The Band", "Something Else"),
+        ("The Band Tribute Orchestra", "The Album"),
+        ("The Band", "The Album (Instrumentals)"),
+        ("The Band", "The Album (Karaoke Version)"),
+        ("The Band", "The Album 2"),
+    ] {
+        let files = tagged(artist, title);
+        let found = choice(&files, None);
+        assert!(
+            matches!(
+                found,
+                Choice::Unclear {
+                    reason: Unclear::OtherNames,
+                    ..
+                }
+            ),
+            "{artist} {title}: {found:?}"
+        );
+        assert!(matches!(choice(&files, Some(id(1))), Choice::Fits(_)));
+    }
+    for (artist, title) in [
+        ("the band", "The Album (Deluxe Edition)"),
+        ("Band", "The Album [Disc 1]"),
+        ("The Band feat. Somebody", "the album"),
+    ] {
+        let found = choice(&tagged(artist, title), None);
+        assert!(matches!(found, Choice::Fits(_)), "{artist} {title}");
+    }
+    // One foreign file among good ones.
+    for field in ["artist", "group"] {
+        let mut files = tagged("The Band", "The Album");
+        let tags = &mut files[4].facts.tags;
+        match field {
+            "artist" => tags.album_artist = Some("Somebody Else".to_owned()),
+            _ => tags.release_group = Some(id(4711).to_string()),
+        }
+        let found = unclear(&files, vec![edition(1, &[SIX])]);
+        assert_eq!(found, Unclear::OtherNames, "{field}");
+    }
+}
+
+/// A title alone: neither number nor length says the same.
+#[test]
+fn a_title_alone_is_not_enough() {
+    let mut vague = edition(1, &[SIX]);
+    for track in &mut vague.discs[0] {
+        track.length_ms = None;
+    }
+    let files: Vec<_> = SIX.iter().map(|t| bare(&format!("{t}.flac"), t)).collect();
+    assert_eq!(unclear(&files, vec![vague]), Unclear::TooLittle);
+}
+
+/// Which of two editions the files are must not depend on which of them the
+/// catalog knows better.
+#[test]
+fn an_edition_does_not_win_by_knowing_its_lengths() {
+    let other = ["One", "Second", "Third Man", "Fourth", "Five Alive", "Else"];
+    let mut vague = edition(2, &[&other]);
+    for track in &mut vague.discs[0] {
+        track.length_ms = None;
+        track.recording = id(track.recording.as_u128() + 50_000);
+    }
+    let files = named(&SIX[..4]);
+    assert_eq!(
+        unclear(&files, vec![edition(1, &[SIX]), vague]),
+        Unclear::SeveralEditions
+    );
+}

@@ -70,6 +70,15 @@ pub fn credit_line(artists: &[Credit]) -> String {
 }
 
 impl Album {
+    /// Words that all titles of this album may say or omit.
+    pub(crate) fn versions(&self) -> Vec<&'static str> {
+        [("Live", "live"), ("Remix", "remix"), ("Demo", "demo")]
+            .into_iter()
+            .filter(|(kind, _)| self.types.iter().any(|t| t == kind))
+            .map(|(_, word)| word)
+            .collect()
+    }
+
     /// By various artists: gets the compilation flag and a shared folder.
     #[must_use]
     pub fn is_compilation(&self) -> bool {

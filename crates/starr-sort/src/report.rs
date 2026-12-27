@@ -7,25 +7,29 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::choose::{Candidate, Sure, Unclear};
+use crate::names::shown;
 
-/// The album as it now lies in the music folder.
+/// The album as it now lies in the music folder. Names of files are made
+/// safe to show: no control characters.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sorted {
-    /// Below the music folder: `Artist/Album (Year)`.
+    /// Below the music folder: `Artist/Album (Year)`. The real path, not made
+    /// safe: another program may have named it.
     pub folder: String,
     pub release: Uuid,
     pub sure: Sure,
     /// Tracks this delivery brought.
     pub added: usize,
-    /// Files that went to the bin for them.
-    pub replaced: usize,
+    /// Files that went to the bin for them, an old cover too; paths below
+    /// `folder`.
+    pub replaced: Vec<String>,
     /// Tracks in the folder now, of how many.
     pub there: usize,
     pub expected: usize,
     pub missing: Vec<MissingTrack>,
-    /// What stays in the delivered folder: files nobody understood, and
-    /// tracks that were there already.
-    pub left: Vec<String>,
+    /// What stays in the delivered folder: everything that is not in the
+    /// album now. `None`: it could not be looked at.
+    pub left: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,7 +57,8 @@ pub enum BadReason {
 }
 
 /// Why nothing was sorted. The delivered folder is as it was, and so is the
-/// music folder, except after [`Problem::Unfinished`].
+/// music folder, except after [`Problem::Unfinished`] and a
+/// [`Problem::Disk`] that says otherwise.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum Problem {
@@ -94,6 +99,10 @@ pub enum Problem {
     /// solves it.
     #[error("unknown audio files are in the way")]
     UnknownFiles { folder: String },
+    /// Files in the music folder could not be read. They may be good: they
+    /// are never replaced.
+    #[error("files in the music folder cannot be read")]
+    UnreadableThere { folder: String, files: Vec<BadFile> },
     #[error("a file or folder of that name is there")]
     NameTaken { path: String },
     /// The delivery was changed while it was read.
@@ -104,6 +113,13 @@ pub enum Problem {
     /// The tags could not be written, or did not read back as written.
     #[error("tagging failed: {detail}")]
     Tagging { path: String, detail: String },
+    /// [`crate::set_up`] was never called for these folders, or one of them
+    /// is not mounted.
+    #[error("the folders are not set up")]
+    NotSetUp,
+    /// One of the three folders lies in another one.
+    #[error("the folders lie inside each other")]
+    FoldersOverlap,
     /// Another sorter works in this music folder.
     #[error("another sorter is running")]
     Busy,
@@ -126,5 +142,57 @@ impl From<io::Error> for Problem {
                 detail: kind.to_string(),
             },
         }
+    }
+}
+
+fn show(texts: &mut [String]) {
+    for text in texts {
+        *text = shown(text);
+    }
+}
+
+fn show_files(files: &mut [BadFile]) {
+    for file in files {
+        file.path = shown(&file.path);
+    }
+}
+
+impl Sorted {
+    pub(crate) fn shown(mut self) -> Self {
+        show(&mut self.replaced);
+        show(self.left.as_deref_mut().unwrap_or_default());
+        self
+    }
+}
+
+impl Problem {
+    pub(crate) fn shown(mut self) -> Self {
+        match &mut self {
+            Self::NoAudio { other } => show(other),
+            Self::Unreadable { files } => show_files(files),
+            Self::UnreadableThere { folder, files } => {
+                *folder = shown(folder);
+                show_files(files);
+            }
+            Self::UnknownFiles { folder }
+            | Self::OtherEdition { folder, .. }
+            | Self::Unfinished { folder, .. } => *folder = shown(folder),
+            Self::Unclear { candidates, .. } => {
+                for candidate in candidates {
+                    show(&mut candidate.without_track);
+                }
+            }
+            Self::WrongAlbum { album, artist, .. } => {
+                show(album.as_mut_slice());
+                show(artist.as_mut_slice());
+            }
+            Self::AlreadyThere { album } => **album = album.clone().shown(),
+            Self::StillWriting { path } | Self::NameTaken { path } => *path = shown(path),
+            Self::Tagging { path, detail } => {
+                (*path, *detail) = (shown(path), shown(detail));
+            }
+            _ => {}
+        }
+        self
     }
 }

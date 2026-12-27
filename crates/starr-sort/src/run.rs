@@ -12,7 +12,7 @@ use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use chrono::{Days, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate};
 use rustix::fs::{FlockOperation, flock};
 use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,11 @@ const KEEP_FREE: u64 = 1024 * 1024 * 1024;
 const BIN: &str = "starr-bin";
 /// How long replaced files stay in the bin.
 const BIN_DAYS: u64 = 30;
+/// An empty file that is moved to see whether the real ones can be; in the
+/// bin a folder of them. The next run there clears up one that a crash left.
+const PROBE: &str = ".starr-probe";
+/// Before it, a clock is wrong: Starr is younger.
+const FIRST_YEAR: i32 = 2025;
 
 /// One delivery and what is known about it.
 #[derive(Debug, Clone)]
@@ -63,6 +68,7 @@ pub struct Order {
     pub replace: bool,
 }
 
+/// None of them may lie in another one.
 #[derive(Debug, Clone)]
 pub struct Folders {
     /// Holds one folder per delivery.
@@ -70,6 +76,48 @@ pub struct Folders {
     pub music: PathBuf,
     /// Must not be a folder the music servers read.
     pub bin: PathBuf,
+}
+
+/// Prepares the music folder and the bin, which must exist. To be called when
+/// the admin sets the folders, never before a [`sort`]: that one refuses to
+/// work where this was not done, as a folder that is not mounted looks like
+/// an empty one.
+pub fn set_up(folders: &Folders) -> Result<(), Problem> {
+    check_apart(folders)?;
+    for folder in [folders.music.join(WORKSHOP), folders.bin.join(BIN)] {
+        match fs::create_dir(&folder) {
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => check_set_up(&folder)?,
+            Err(err) if err.kind() == ErrorKind::NotFound => return Err(Problem::NotSetUp),
+            result => result?,
+        }
+    }
+    Ok(())
+}
+
+fn check_set_up(folder: &Path) -> Result<(), Problem> {
+    match fs::symlink_metadata(folder) {
+        Ok(found) if found.is_dir() => Ok(()),
+        Err(err) if err.kind() != ErrorKind::NotFound => Err(err.into()),
+        _ => Err(Problem::NotSetUp),
+    }
+}
+
+/// By what they are, not by their paths: one folder can be mounted twice.
+fn check_apart(folders: &Folders) -> Result<(), Problem> {
+    let same = |a: &Path, b: &Path| {
+        let of = |path| fs::metadata(path).map(|found| (found.dev(), found.ino()));
+        a == b || matches!((of(a), of(b)), (Ok(a), Ok(b)) if a == b && a.1 != 0)
+    };
+    let all = [&folders.incoming, &folders.music, &folders.bin];
+    for inner in all {
+        let real = inner.canonicalize().unwrap_or_else(|_| inner.clone());
+        for outer in all.into_iter().filter(|&outer| !std::ptr::eq(outer, inner)) {
+            if real.ancestors().any(|above| same(above, outer)) {
+                return Err(Problem::FoldersOverlap);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Sorts one delivery into the music folder. `today` names the folder in the
@@ -85,6 +133,8 @@ pub fn sort(
     today: NaiveDate,
 ) -> Result<Sorted, Problem> {
     sort_on(&Disk::real(), order, folders, tagger, today)
+        .map(Sorted::shown)
+        .map_err(Problem::shown)
 }
 
 /// The caller has stored the success of this order; the next [`sort`] looks
@@ -101,25 +151,39 @@ fn done_file(workshop: &Path, order: Uuid) -> PathBuf {
 }
 
 /// Deletes what has been in the bin for more than 30 days and returns how
-/// many folders that were. Looks only at the folder that [`sort`] made there.
-pub fn empty_bin(bin: &Path, today: NaiveDate) -> io::Result<usize> {
-    let Some(oldest) = today.checked_sub_days(Days::new(BIN_DAYS)) else {
+/// many folders that were. Looks only at the folder that [`set_up`] made
+/// there, and keeps what belongs to a job that is not finished.
+pub fn empty_bin(folders: &Folders, today: NaiveDate) -> io::Result<usize> {
+    // A clock that was never set would not tell what is old.
+    let oldest = today.checked_sub_days(Days::new(BIN_DAYS));
+    let Some(oldest) = oldest.filter(|_| today.year() >= FIRST_YEAR) else {
         return Ok(0);
     };
-    let entries = match fs::read_dir(bin.join(BIN)) {
-        Ok(entries) => entries,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(0),
-        Err(err) => return Err(err),
-    };
+    let mut open = Vec::new();
+    for run in fs::read_dir(folders.music.join(WORKSHOP))? {
+        match fs::read(run?.path().join(JOURNAL)) {
+            Ok(text) => match serde_json::from_slice::<Journal>(&text) {
+                Ok(journal) => open.push(journal.bin),
+                // Nobody knows what it needs.
+                Err(_) => return Ok(0),
+            },
+            Err(err) if matches!(err.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {}
+            Err(err) => return Err(err),
+        }
+    }
     let mut deleted = 0;
-    for entry in entries {
+    for entry in fs::read_dir(folders.bin.join(BIN))? {
         let entry = entry?;
         let date = entry
             .file_name()
             .to_str()
             .filter(|name| name.len() == 10)
             .and_then(|name| name.parse::<NaiveDate>().ok());
-        if entry.file_type()?.is_dir() && date.is_some_and(|date| date < oldest) {
+        if entry.file_type()?.is_dir()
+            // Nobody knows how long a file moved by a wrong clock is there.
+            && date.is_some_and(|date| date < oldest && date.year() >= FIRST_YEAR)
+            && !open.iter().any(|run| entry.path().join(run).exists())
+        {
             fs::remove_dir_all(entry.path())?;
             deleted += 1;
         }
@@ -135,9 +199,14 @@ fn sort_on(
     today: NaiveDate,
 ) -> Result<Sorted, Problem> {
     let workshop = folders.music.join(WORKSHOP);
-    disk.create_folder(&folders.music, WORKSHOP)?;
+    check_set_up(&workshop)?;
+    check_apart(folders)?;
     let _lock = lock(&workshop)?;
-    let stuck = recover(disk, &workshop, folders)?;
+    let stuck = recover(disk, &workshop, folders, today)?;
+    // By the album: half of its files moved, its folder may not be found.
+    if let Some((_, problem)) = stuck.iter().find(|(id, _)| *id == order.album.id) {
+        return Err(problem.clone());
+    }
     if let Some(done) = Done::of(&workshop, order.id)? {
         // An answer to another question does not count.
         if done.replace == order.replace {
@@ -168,11 +237,10 @@ fn sort_on(
     }
     let files = read_all(&delivered, &audio, tagger)?;
     let shelf = find(&folders.music, tagger, &order.album)?;
-    if let Some((_, detail)) = stuck.iter().find(|(f, _)| *f == shelf.folder) {
-        return Err(Problem::Unfinished {
-            folder: shelf.folder,
-            detail: detail.clone(),
-        });
+    // Another album of the same name: its folder may look empty now.
+    let in_folder = |problem: &Problem| matches!(problem, Problem::Unfinished { folder, .. } if *folder == shelf.folder);
+    if let Some((_, problem)) = stuck.into_iter().find(|(_, p)| in_folder(p)) {
+        return Err(problem);
     }
 
     let fit = match choose(&files, &order.album, shelf.release(), order.edition) {
@@ -199,15 +267,14 @@ fn sort_on(
         order,
         folders,
         tagger,
-        today,
         delivered,
         folder: folders
             .music
             .join(WORKSHOP)
             .join(Uuid::new_v4().to_string()),
     };
-    match run.prepare(&plan, &files, &audio, cover.as_deref()) {
-        Ok(journal) => commit(disk, folders, &run.folder, journal),
+    match run.prepare(&plan, &files, &audio, cover) {
+        Ok(journal) => commit(disk, folders, &run.folder, journal, today),
         Err(problem) => {
             // The journal may be there although writing it reported an error.
             let _ = clear_run(disk, &run.folder);
@@ -330,24 +397,39 @@ fn open_unchanged(root: &Path, path: &str, stamp: &str) -> Result<File, Problem>
     }
 }
 
+struct Cover {
+    bytes: Vec<u8>,
+    /// Path and stamp of the delivered file it is.
+    from: Option<(String, String)>,
+}
+
 /// The cover to use: the one of the order, else a delivered one.
-fn cover(order: &Order, delivered: &Path, listing: &Listing) -> Option<Vec<u8>> {
+fn cover(order: &Order, delivered: &Path, listing: &Listing) -> Option<Cover> {
     let usable = |bytes: &[u8]| bytes.len() <= MAX_COVER && cover_extension(bytes).is_some();
     if let Some(cover) = order.cover.as_ref().filter(|cover| usable(cover)) {
-        return Some(cover.clone());
+        return Some(Cover {
+            bytes: cover.clone(),
+            from: None,
+        });
     }
-    listing
+    let mut covers: Vec<&Entry> = listing
         .files
         .iter()
         .filter(|file| is_cover(&file.path) && file.size <= MAX_COVER as u64)
-        .find_map(|file| {
-            let (file, _) = disk::open_below(delivered, &file.path).ok()?;
-            let mut bytes = Vec::new();
-            file.take(MAX_COVER as u64 + 1)
-                .read_to_end(&mut bytes)
-                .ok()?;
-            usable(&bytes).then_some(bytes)
+        .collect();
+    // Rather that of the album than that of a disc.
+    covers.sort_by_key(|file| file.path.matches('/').count());
+    covers.into_iter().find_map(|entry| {
+        let (file, stamp) = disk::open_below(delivered, &entry.path).ok()?;
+        let mut bytes = Vec::new();
+        file.take(MAX_COVER as u64 + 1)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        usable(&bytes).then(|| Cover {
+            bytes,
+            from: Some((entry.path.clone(), stamp)),
         })
+    })
 }
 
 fn cover_extension(bytes: &[u8]) -> Option<&'static str> {
@@ -364,11 +446,15 @@ fn cover_extension(bytes: &[u8]) -> Option<&'static str> {
 #[derive(Debug, Serialize, Deserialize)]
 struct Journal {
     order: Uuid,
+    album: Uuid,
     /// The album's folder appears as a whole.
     whole: bool,
-    /// Old files: from below the music folder, to below the bin.
-    bin: Vec<(String, String)>,
+    /// The folder in the bin, below that of the day, for the files that
+    /// `result` says are replaced.
+    bin: String,
     files: Vec<StagedFile>,
+    /// Path and stamp of the delivered cover, if it was used.
+    cover: Option<(String, String)>,
     /// Below the incoming folder.
     delivered: String,
     replace: bool,
@@ -411,7 +497,6 @@ struct Run<'a> {
     order: &'a Order,
     folders: &'a Folders,
     tagger: &'a Tagger,
-    today: NaiveDate,
     delivered: PathBuf,
     folder: PathBuf,
 }
@@ -424,12 +509,12 @@ impl Run<'_> {
         plan: &Plan,
         files: &[AudioFile],
         audio: &[&Entry],
-        cover: Option<&[u8]>,
+        delivered_cover: Option<Cover>,
     ) -> Result<Journal, Problem> {
-        self.check_space(plan, audio, cover.map_or(0, <[u8]>::len))?;
+        let cover = delivered_cover.as_ref().map(|cover| &cover.bytes[..]);
+        self.check_target(plan, audio, cover.map_or(0, <[u8]>::len))?;
         let staged = self.folder.join(STAGED);
         self.disk.step()?;
-        fs::create_dir(&self.folder)?;
         fs::create_dir(&staged)?;
 
         let mut done = Vec::new();
@@ -481,21 +566,17 @@ impl Run<'_> {
                 }),
             });
         }
-        disk::sync_folder(&staged);
+        self.disk.sync_folder(&staged)?;
 
-        let folder = &plan.result.folder;
         // A name of its own: the same album may be replaced twice a day.
         let run = Uuid::new_v4().simple().to_string();
-        let bin = format!("{BIN}/{}/{}", self.today.format("%Y-%m-%d"), &run[..8]);
         let journal = Journal {
             order: self.order.id,
+            album: self.order.album.id,
             whole: plan.whole,
-            bin: plan
-                .bin
-                .iter()
-                .map(|old| (format!("{folder}/{old}"), format!("{bin}/{folder}/{old}")))
-                .collect(),
+            bin: run[..8].to_owned(),
             files: done,
+            cover: delivered_cover.and_then(|cover| cover.from),
             delivered: self.order.folder.clone(),
             replace: self.order.replace,
             result: plan.result.clone(),
@@ -506,11 +587,14 @@ impl Run<'_> {
         let part = self.folder.join("journal.part");
         self.write_file(&part, &text)?;
         self.disk.rename_new(&part, &self.folder.join(JOURNAL))?;
-        disk::sync_folder(&self.folder);
+        self.disk.sync_folder(&self.folder)?;
         Ok(journal)
     }
 
-    fn check_space(&self, plan: &Plan, audio: &[&Entry], cover: usize) -> Result<(), Problem> {
+    /// Is there room, and can files be moved to where they belong? Better
+    /// asked now than when the old ones are in the bin already. Creates the
+    /// folder of this run.
+    fn check_target(&self, plan: &Plan, audio: &[&Entry], cover: usize) -> Result<(), Problem> {
         let enough = |folder: &Path, needed: u64| {
             let free = self.disk.free(folder)?;
             if free < needed.saturating_add(KEEP_FREE) {
@@ -519,26 +603,92 @@ impl Run<'_> {
             Ok(())
         };
         let copies: u64 = plan.files.iter().map(|f| audio[f.file].size).sum();
-        let covers = cover as u64 * (plan.files.len() as u64 + 2);
-        enough(&self.folders.music, copies + covers)?;
-        // The last step is a rename: a folder on a disk of its own fails it.
-        let device = |path: &Path| fs::metadata(path).map(|found| found.dev());
+        let new = copies + cover as u64 * (plan.files.len() as u64 + 2);
+        enough(&self.folders.music, new)?;
+        self.disk.step()?;
+        fs::create_dir(&self.folder)?;
+
+        // The nearest folder that is there: the album, the artist, or all
+        // music.
         let target = self.folders.music.join(&plan.result.folder);
-        let nearest = target.ancestors().find(|path| path.exists());
-        if let Some(nearest) = nearest
-            && device(nearest)? != device(&self.folders.music)?
-        {
-            return Err(io::Error::from(ErrorKind::CrossesDevices).into());
+        let mut nearest = target.as_path();
+        while !is_there(nearest)? {
+            nearest = nearest
+                .parent()
+                .ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
         }
-        if !plan.bin.is_empty() {
-            fs::create_dir_all(&self.folders.bin)?;
-            if device(&self.folders.bin)? != device(&target)? {
-                let mut old = 0;
-                for path in &plan.bin {
-                    old += fs::symlink_metadata(target.join(path))?.len();
-                }
-                enough(&self.folders.bin, old)?;
+        let replaced = &plan.result.replaced;
+        // Old files can lie in folders below, as `CD1`.
+        let mut from: Vec<PathBuf> = replaced
+            .iter()
+            .filter_map(|old| target.join(old).parent().map(Path::to_owned))
+            .chain([nearest.to_owned()])
+            .collect();
+        from.sort();
+        from.dedup();
+        let mut apart = false;
+        for folder in from {
+            let (here, there) = (self.folder.join("probe"), folder.join(PROBE));
+            self.write_file(&here, b"")?;
+            self.remove_probe(&there)?;
+            self.disk.rename_new(&here, &there)?;
+            let result = if replaced.is_empty() {
+                Ok(false)
+            } else {
+                self.check_bin(&there, plan)
+            };
+            self.remove_probe(&there)?;
+            apart |= result?;
+        }
+        if apart {
+            let mut old = 0;
+            for path in replaced {
+                old += fs::symlink_metadata(target.join(path))?.len();
             }
+            // Two mounts of one disk, or two volumes in one pool, share
+            // their room; the latter show it only by how much there is.
+            let (bin, music) = (&self.folders.bin, &self.folders.music);
+            let device = |path: &Path| fs::metadata(path).map(|found| found.dev());
+            let shared = device(bin)? == device(music)?
+                || self.disk.free(bin)?.abs_diff(self.disk.free(music)?) < KEEP_FREE;
+            enough(bin, if shared { old + new } else { old })?;
+        }
+        Ok(())
+    }
+
+    /// Whether files must be copied to get into the bin, and whether it can
+    /// hold all of their names: some file systems refuse a few.
+    fn check_bin(&self, probe: &Path, plan: &Plan) -> Result<bool, Problem> {
+        let bin = self.folders.bin.join(BIN);
+        check_set_up(&bin)?;
+        let there = bin.join(PROBE);
+        if is_there(&there)? {
+            self.disk.remove_tree(&there)?;
+        }
+        self.disk.create_folder(&bin, PROBE)?;
+        let result = (|| {
+            let apart = match self.disk.rename_new(probe, &there.join(".probe")) {
+                Err(err) if err.kind() == ErrorKind::CrossesDevices => true,
+                result => {
+                    result?;
+                    false
+                }
+            };
+            for old in &plan.result.replaced {
+                let path = format!("{}/{old}", plan.result.folder);
+                let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+                self.disk.create_folder(&there, folder)?;
+                self.write_file(&there.join(path), b"")?;
+            }
+            Ok(apart)
+        })();
+        self.disk.remove_tree(&there)?;
+        result
+    }
+
+    fn remove_probe(&self, path: &Path) -> io::Result<()> {
+        if is_there(path)? {
+            self.disk.remove_file(path)?;
         }
         Ok(())
     }
@@ -572,13 +722,14 @@ impl Run<'_> {
     }
 }
 
-/// Finishes or clears away what earlier runs left. Returns the folders in
+/// Finishes or clears away what earlier runs left. Returns the albums of
 /// which one cannot be finished, and why.
 fn recover(
     disk: &Disk,
     workshop: &Path,
     folders: &Folders,
-) -> Result<Vec<(String, String)>, Problem> {
+    today: NaiveDate,
+) -> Result<Vec<(Uuid, Problem)>, Problem> {
     let mut stuck = Vec::new();
     for entry in fs::read_dir(workshop)? {
         let entry = entry?;
@@ -600,14 +751,23 @@ fn recover(
         // Starr makes no links.
         let linked = fs::symlink_metadata(run.join(STAGED)).is_ok_and(|found| found.is_symlink());
         let Some(journal) = journal.filter(|_| !linked) else {
+            if is_there(&run.join(JOURNAL))? {
+                // It may stand for files that are only in the bin now.
+                return Err(Problem::Unfinished {
+                    folder: format!("{WORKSHOP}/{}", entry.file_name().display()),
+                    detail: "the journal cannot be read".to_owned(),
+                });
+            }
             clear_run(disk, &run)?;
             continue;
         };
-        let folder = journal.result.folder.clone();
-        match commit(disk, folders, &run, journal) {
-            // `NameTaken`: given up, and the delivery is where it was.
-            Ok(_) | Err(Problem::NameTaken { .. }) => {}
-            Err(problem) => stuck.push((folder, problem.to_string())),
+        let album = journal.album;
+        if let Err(problem) = commit(disk, folders, &run, journal, today)
+            // Without the journal it was given up, and the delivery is where
+            // it was.
+            && is_there(&run.join(JOURNAL))?
+        {
+            stuck.push((album, problem));
         }
     }
     Ok(stuck)
@@ -618,7 +778,7 @@ fn recover(
 fn clear_run(disk: &Disk, run: &Path) -> io::Result<()> {
     if is_there(&run.join(JOURNAL))? {
         disk.remove_file(&run.join(JOURNAL))?;
-        disk::sync_folder(run);
+        disk.sync_folder(run)?;
     }
     let _ = disk.remove_tree(run);
     Ok(())
@@ -636,13 +796,13 @@ fn is_there(path: &Path) -> io::Result<bool> {
 impl Journal {
     /// Only names below the folders: the file lies where others can write.
     fn is_sane(&self) -> bool {
-        let album = format!("{}/", self.result.folder);
         disk::is_below(&self.result.folder)
             && disk::is_below(&self.delivered)
             && !self.delivered.contains('/')
-            && self.bin.iter().all(|(from, to)| {
-                from.starts_with(&album) && disk::is_below(from) && disk::is_below(to)
-            })
+            && !self.bin.is_empty()
+            && self.bin.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            && self.result.replaced.iter().all(|old| disk::is_below(old))
+            && self.cover.iter().all(|(path, _)| disk::is_below(path))
             && self.files.iter().all(|file| {
                 disk::is_below(&file.name)
                     && !file.name.contains('/')
@@ -661,6 +821,7 @@ fn commit(
     folders: &Folders,
     run: &Path,
     mut journal: Journal,
+    today: NaiveDate,
 ) -> Result<Sorted, Problem> {
     let folder = journal.result.folder.clone();
     let target = folders.music.join(&folder);
@@ -671,12 +832,12 @@ fn commit(
 
     // Afterwards, a new file may have the name of an old one: once is enough.
     let bin_done = run.join(BIN_DONE);
-    if !journal.bin.is_empty() && !is_there(&bin_done).map_err(unfinished)? {
-        to_bin(disk, folders, &journal.bin)
+    if !journal.result.replaced.is_empty() && !is_there(&bin_done).map_err(unfinished)? {
+        to_bin(disk, folders, &journal, today)
             .and_then(|()| disk.step())
             .and_then(|()| File::create(&bin_done)?.sync_all())
+            .and_then(|()| disk.sync_folder(run))
             .map_err(unfinished)?;
-        disk::sync_folder(run);
     }
     let placed = if journal.whole {
         place_folder(disk, folders, run, &folder)
@@ -689,16 +850,27 @@ fn commit(
         clear_run(disk, run).map_err(unfinished)?;
         return Err(Problem::NameTaken { path: folder });
     }
-    disk::sync_folder(&target);
-    if let Some(folder) = target.parent() {
-        disk::sync_folder(folder);
-    }
 
-    // The originals go only when their copies are seen in their places.
+    // The originals go only when their copies are seen in their places, and
+    // the disk says that they will stay there.
     for file in &mut journal.files {
         if !is_there(&target.join(&file.name)).map_err(unfinished)? {
             not_placed(&mut journal.result, file);
         }
+    }
+    if journal.files.iter().all(|file| file.source.is_none()) {
+        clear_run(disk, run).map_err(unfinished)?;
+        let detail = if journal.result.replaced.is_empty() {
+            "nothing was put into place"
+        } else {
+            "nothing was put into place, and the old files are in the bin"
+        };
+        return Err(Problem::Disk {
+            detail: detail.to_owned(),
+        });
+    }
+    for folder in target.ancestors().take(2) {
+        disk.sync_folder(folder).map_err(unfinished)?;
     }
     journal.result.left = clear_delivery(disk, &folders.incoming, &journal);
     remember(disk, run, &journal).map_err(unfinished)?;
@@ -754,26 +926,33 @@ fn not_placed(result: &mut Sorted, file: &mut StagedFile) {
     }
 }
 
-fn to_bin(disk: &Disk, folders: &Folders, files: &[(String, String)]) -> io::Result<()> {
-    fs::create_dir_all(&folders.bin)?;
-    for (from, to) in files {
+fn to_bin(disk: &Disk, folders: &Folders, journal: &Journal, today: NaiveDate) -> io::Result<()> {
+    let album = &journal.result.folder;
+    let bin = folders.bin.join(BIN);
+    // The day of the move, which can be a later one than that of the order.
+    let below = format!("{}/{}/{album}", today.format("%Y-%m-%d"), journal.bin);
+    for old in &journal.result.replaced {
+        let from = format!("{album}/{old}");
         // Only a real file, and none behind a link.
-        match disk::open_below(&folders.music, from) {
+        match disk::open_below(&folders.music, &from) {
             Ok(_) => {}
             Err(err) if err.kind() == ErrorKind::NotFound => continue,
             Err(err) => return Err(err),
         }
+        let to = format!("{below}/{old}");
         let folder = to.rsplit_once('/').map_or("", |(folder, _)| folder);
-        disk.create_folder(&folders.bin, folder)?;
-        let (from, to) = (folders.music.join(from), folders.bin.join(to));
+        disk.create_folder(&bin, folder)?;
+        let folder = bin.join(folder);
+        let (from, to) = (folders.music.join(from), bin.join(to));
         match disk.move_file(&from, &to) {
             // Copied to another disk; only the original was left to delete.
             Err(err) if err.kind() == ErrorKind::AlreadyExists && same_content(&from, &to)? => {
+                disk.sync_folder(&folder)?;
                 disk.remove_file(&from)?;
             }
             result => result?,
         }
-        disk::sync_folder(&folders.bin.join(folder));
+        disk.sync_folder(&folder)?;
     }
     Ok(())
 }
@@ -814,22 +993,25 @@ fn remember(disk: &Disk, run: &Path, journal: &Journal) -> io::Result<()> {
     file.sync_all()?;
     disk.step()?;
     fs::rename(&part, done_file(workshop, journal.order))?;
-    disk::sync_folder(workshop);
-    Ok(())
+    disk.sync_folder(workshop)
 }
 
-/// Deletes the delivered files that are sorted, and the folder once nothing
-/// of worth is left in it. Returns what is left. Nothing here can fail the
-/// order: the album is in its place.
-fn clear_delivery(disk: &Disk, incoming: &Path, journal: &Journal) -> Vec<String> {
+/// Deletes the delivered files that are in the album now, and the folder
+/// once nothing is left in it. Returns what is left. Nothing here can fail
+/// the order: the album is in its place.
+fn clear_delivery(disk: &Disk, incoming: &Path, journal: &Journal) -> Option<Vec<String>> {
     let root = &incoming.join(&journal.delivered);
-    for source in journal.files.iter().filter_map(|file| file.source.as_ref()) {
-        if disk::open_below(root, &source.path).is_ok_and(|(_, now)| now == source.stamp) {
-            let _ = disk.remove_below(root, &source.path, false);
+    let sources = journal.files.iter().filter_map(|file| file.source.as_ref());
+    let cover = journal.cover.iter().map(|(path, stamp)| (path, stamp));
+    for (path, stamp) in sources.map(|s| (&s.path, &s.stamp)).chain(cover) {
+        if disk::open_below(root, path).is_ok_and(|(_, now)| now == *stamp) {
+            let _ = disk.remove_below(root, path, false);
         }
     }
-    let Ok(listing) = disk::list(root) else {
-        return Vec::new();
+    let listing = match disk::list(root) {
+        Ok(listing) => listing,
+        Err(ListError::Io(err)) if err.kind() == ErrorKind::NotFound => return Some(Vec::new()),
+        Err(_) => return None,
     };
     let (rubbish, mut left): (Vec<_>, Vec<_>) = listing
         .files
@@ -848,19 +1030,14 @@ fn clear_delivery(disk: &Disk, incoming: &Path, journal: &Journal) -> Vec<String
             let _ = fs::remove_dir(root);
         }
     }
-    left
+    Some(left)
 }
 
-/// What accompanies a download and has no use without it.
+/// What file managers leave behind.
 fn is_rubbish(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
-    let lower = name.to_ascii_lowercase();
-    is_cover(name)
-        || name.starts_with("._")
-        || [".ds_store", "thumbs.db", "desktop.ini"].contains(&lower.as_str())
-        || lower.rsplit_once('.').is_some_and(|(_, extension)| {
-            ["m3u", "m3u8", "cue", "log", "nfo", "sfv", "md5"].contains(&extension)
-        })
+    name.starts_with("._")
+        || [".ds_store", "thumbs.db", "desktop.ini"].contains(&name.to_ascii_lowercase().as_str())
 }
 
 #[cfg(test)]

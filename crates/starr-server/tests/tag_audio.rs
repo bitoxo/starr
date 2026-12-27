@@ -9,7 +9,7 @@ use std::process::{Command, Output, Stdio};
 
 use starr_sort::album::{Album, Credit, Edition, Track};
 use starr_sort::report::{BadFile, BadReason};
-use starr_sort::{Folders, Order, Problem, Tagger, confirm, sort};
+use starr_sort::{Folders, Order, Problem, Tagger, confirm, set_up, sort};
 use uuid::Uuid;
 
 const STARR: &str = env!("CARGO_BIN_EXE_starr");
@@ -59,6 +59,8 @@ fn sorts_an_album_with_the_real_child() {
     let delivered = folders.incoming.join("1");
     fs::create_dir_all(&delivered).unwrap();
     fs::create_dir_all(&folders.music).unwrap();
+    fs::create_dir_all(&folders.bin).unwrap();
+    set_up(&folders).unwrap();
     let mut tracks = Vec::new();
     for (position, tone) in (1_u32..).zip(TONES) {
         // The MP3 says its title in a tag; the others only in their names.

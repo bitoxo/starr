@@ -216,7 +216,13 @@ fn restrain(child: &Child, file_size: u64, time: Duration) -> io::Result<()> {
             maximum: Some(most),
         };
         prlimit(Some(pid), Resource::As, limit(memory_limit(file_size)))?;
-        prlimit(Some(pid), Resource::Cpu, limit(time.as_secs()))?;
+        // First a signal that says why, a second later the end.
+        let seconds = time.as_secs().max(1);
+        let cpu = Rlimit {
+            current: Some(seconds),
+            maximum: Some(seconds + 1),
+        };
+        prlimit(Some(pid), Resource::Cpu, cpu)?;
         prlimit(Some(pid), Resource::Core, limit(0))?;
         // The first process to go when the machine runs out of memory.
         let _ = std::fs::write(
@@ -248,6 +254,7 @@ fn judge(status: ExitStatus, stdout: Vec<u8>, stderr: &[u8]) -> Result<Vec<u8>, 
                 | Signal::SYS,
             ),
         ) => Err(ChildError::Crashed),
+        (None, Some(Signal::XCPU)) => Err(ChildError::TooSlow),
         (Some(_), _) => Err(ChildError::Failed(reason(stderr))),
         (None, _) => Err(ChildError::Failed("stopped from outside".to_owned())),
     }
@@ -278,9 +285,13 @@ pub fn run(arguments: &[OsString]) -> i32 {
                 Err(_) => FAILED,
             }
         }
-        Err(Failure::File(err)) => {
+        Err(Failure::File(err)) if !matches!(err, TagError::Disk(_)) => {
             eprintln!("{err}");
             UNREADABLE
+        }
+        Err(Failure::File(err)) => {
+            eprintln!("{err}");
+            FAILED
         }
         Err(Failure::Other(err)) => {
             eprintln!("{err}");
@@ -342,13 +353,20 @@ mod tests {
         assert_eq!(run("exit 101"), Err(ChildError::Crashed));
         assert_eq!(run("kill -SEGV $$"), Err(ChildError::Crashed));
         assert_eq!(run("exec sleep 5"), Err(ChildError::TooSlow));
+        assert_eq!(run("kill -XCPU $$"), Err(ChildError::TooSlow));
         assert!(matches!(run("exit 1"), Err(ChildError::Failed(_))));
         assert!(matches!(run("kill -KILL $$"), Err(ChildError::Failed(_))));
     }
 
     #[test]
     fn a_flood_of_output_is_cut() {
-        assert!(!matches!(run("yes"), Ok(answer) if answer.len() as u64 > MAX_ANSWER));
+        let child = Tagger {
+            time_limit: Duration::from_mins(1),
+            ..Tagger::script("exec yes")
+        };
+        // Without a limit it would run into that of time.
+        let result = child.run(File::open("/dev/null").unwrap(), &[]);
+        assert!(matches!(result, Err(ChildError::Failed(_))), "{result:?}");
     }
 
     #[test]

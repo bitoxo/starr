@@ -8,11 +8,11 @@ use uuid::Uuid;
 
 use crate::album::{Album, credit_line};
 use crate::child::{ChildError, Tagger};
-use crate::clues::{AudioFile, Clues, Likeness, compare_titles};
+use crate::clues::{AudioFile, Clues, related, same_name as same_album};
 use crate::disk::{self, ListError};
 use crate::names::{album_folder, artist_folder, key};
 use crate::plan::{Shelf, is_cover};
-use crate::report::Problem;
+use crate::report::{BadFile, BadReason, Problem};
 
 /// Extensions of the formats Starr sorts.
 pub fn is_audio(path: &str) -> bool {
@@ -54,31 +54,44 @@ pub fn find(music: &Path, tagger: &Tagger, album: &Album) -> Result<Shelf, Probl
     let look = |folder: &str| look(music, tagger, &format!("{artist}/{folder}"), album.id);
 
     // The place it would get, under whatever spelling; then folders another
-    // program or an earlier title or year named.
+    // program or an earlier title or year named. IDs count before names.
+    let same = same_name(inside.clone(), &name);
+    let mut there = None;
     let mut other_album = false;
-    if let Some(found) = same_name(inside.clone(), &name) {
-        let shelf = look(&real(&format!("{artist}/{}", found.0), &found)?)?;
-        if !shelf.shelf.files.is_empty() || !shelf.other_album {
-            return Ok(shelf.shelf);
+    if let Some(found) = &same {
+        let found = look(&real(&format!("{artist}/{}", found.0), found)?)?;
+        if !found.shelf.files.is_empty() {
+            return Ok(found.shelf);
         }
-        other_album = true;
+        other_album = found.other_album;
+        there = (!other_album).then_some(found.shelf);
     }
-    for (folder, _) in inside
-        .iter()
-        .filter(|(folder, link)| !link && !folder.starts_with('.'))
-        .filter(|(folder, _)| {
-            let title = folder.split(" (").next().unwrap_or(folder);
-            // Generous: the tags inside decide.
-            let (one, other) = (key(title), key(&album.title));
-            one.contains(&other)
-                || other.contains(&one)
-                || compare_titles(title, &album.title, &[]) != Likeness::Different
-        })
-    {
-        let shelf = look(folder)?;
-        if !shelf.shelf.files.is_empty() {
-            return Ok(shelf.shelf);
+    let mut similar = None;
+    for (folder, _) in inside.iter().filter(|(folder, link)| {
+        !link && !folder.starts_with('.') && same.as_ref().is_none_or(|(same, _)| same != folder)
+    }) {
+        // Generous: the tags inside decide.
+        let title = folder.split(" (").next().unwrap_or(folder);
+        if !related(title, &album.title) {
+            continue;
         }
+        let shelf = look(folder)?.shelf;
+        if !shelf.files.is_empty() {
+            return Ok(shelf);
+        }
+        // Without IDs only the name counts: all of it, as `(Live)` is
+        // another album, also when `Live` is what comes, and so is another
+        // year.
+        if shelf.has_audio()
+            && same_album(folder, &album.title, &[])
+            && (year.is_none() || year_of(folder).is_none_or(|there| Some(there) == year))
+        {
+            similar.get_or_insert(shelf);
+        }
+    }
+    let empty = there.as_ref().is_none_or(|shelf| !shelf.has_audio());
+    if let Some(shelf) = similar.filter(|_| empty).or(there) {
+        return Ok(shelf);
     }
     let name = if other_album {
         let apart = album.id.simple().to_string();
@@ -94,6 +107,14 @@ pub fn find(music: &Path, tagger: &Tagger, album: &Album) -> Result<Shelf, Probl
         folder,
         ..Shelf::default()
     })
+}
+
+/// The `1999` of `Album (1999)`; the last one, if there are several.
+fn year_of(folder: &str) -> Option<u16> {
+    folder
+        .rsplit(['(', '['])
+        .filter_map(|part| part.get(..4).filter(|_| part[4..].starts_with([')', ']'])))
+        .find_map(|year| year.parse().ok())
 }
 
 /// Folders and links directly in `path`, sorted; `true` marks a link.
@@ -159,7 +180,17 @@ fn look(music: &Path, tagger: &Tagger, folder: &str, album: Uuid) -> Result<Look
         let facts = match tagger.read(file) {
             Ok(facts) => Some(facts),
             Err(ChildError::Failed(detail)) => return Err(Problem::Disk { detail }),
-            Err(_) => None,
+            Err(ChildError::Refused(_)) => None,
+            Err(err) => {
+                shelf.unread.push(BadFile {
+                    path: entry.path.clone(),
+                    reason: match err {
+                        ChildError::TooSlow => BadReason::TooSlow,
+                        _ => BadReason::Crashed,
+                    },
+                });
+                continue;
+            }
         };
         let file = facts.map(|facts| AudioFile {
             path: entry.path.clone(),
@@ -189,7 +220,7 @@ fn look(music: &Path, tagger: &Tagger, folder: &str, album: Uuid) -> Result<Look
         .cloned()
         .collect();
     Ok(Look {
-        other_album: others > 0 && shelf.files.is_empty() && shelf.unknown.is_empty(),
+        other_album: others > 0 && !shelf.has_audio(),
         shelf,
     })
 }

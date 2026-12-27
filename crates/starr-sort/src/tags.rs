@@ -4,8 +4,9 @@
 //! The names of the fields are those of `MusicBrainz` Picard, which
 //! Navidrome, Jellyfin and Emby read. `lofty` maps them for each format.
 
+use std::cell::Cell;
 use std::fs::File;
-use std::io::{BufReader, Seek};
+use std::io::{self, BufReader, Read, Seek, SeekFrom};
 
 use lofty::config::{ParseOptions, WriteOptions};
 use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
@@ -14,7 +15,7 @@ use lofty::probe::Probe;
 use lofty::tag::{ItemKey, ItemValue, Tag, TagItem, TagType};
 use serde::{Deserialize, Serialize};
 
-use crate::whole;
+use crate::{audio, whole};
 
 /// Most characters kept of one value and most values of one field: a
 /// hostile file must not flood whoever reads the answer.
@@ -101,18 +102,53 @@ pub enum TagError {
     Unreadable(String),
     #[error("cannot write: {0}")]
     Write(String),
+    /// The disk is at fault, not the file.
+    #[error("cannot read: {0}")]
+    Disk(io::ErrorKind),
 }
 
 fn options() -> ParseOptions {
     ParseOptions::new()
 }
 
+/// Remembers that the disk failed: `lofty` would call the file damaged.
+struct Watched<'a> {
+    file: &'a mut File,
+    failed: &'a Cell<Option<io::ErrorKind>>,
+}
+
+impl Read for Watched<'_> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        let result = self.file.read(bytes);
+        if let Err(err) = &result
+            && err.kind() != io::ErrorKind::Interrupted
+        {
+            self.failed.set(Some(err.kind()));
+        }
+        result
+    }
+}
+
+impl Seek for Watched<'_> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.file.seek(to)
+    }
+}
+
 fn parse(file: &mut File) -> Result<(Format, TaggedFile), TagError> {
-    let unreadable = |err: &dyn std::fmt::Display| TagError::Unreadable(err.to_string());
-    file.rewind().map_err(|err| unreadable(&err))?;
-    let probe = Probe::new(BufReader::new(file))
+    let failed = Cell::new(None);
+    let bad = |err: &dyn std::fmt::Display| match failed.get() {
+        Some(kind) => TagError::Disk(kind),
+        None => TagError::Unreadable(err.to_string()),
+    };
+    file.rewind().map_err(|err| TagError::Disk(err.kind()))?;
+    let watched = Watched {
+        file,
+        failed: &failed,
+    };
+    let probe = Probe::new(BufReader::new(watched))
         .guess_file_type()
-        .map_err(|err| unreadable(&err))?;
+        .map_err(|err| bad(&err))?;
     let format = match probe.file_type() {
         Some(FileType::Flac) => Format::Flac,
         Some(FileType::Mpeg) => Format::Mp3,
@@ -121,11 +157,12 @@ fn parse(file: &mut File) -> Result<(Format, TaggedFile), TagError> {
         Some(FileType::Opus) => Format::Opus,
         _ => return Err(TagError::Format),
     };
-    let tagged = probe
-        .options(options())
-        .read()
-        .map_err(|err| unreadable(&err))?;
-    Ok((format, tagged))
+    let tagged = probe.options(options()).read().map_err(|err| bad(&err))?;
+    // `lofty` takes some errors for the end of the tags.
+    match failed.get() {
+        Some(kind) => Err(TagError::Disk(kind)),
+        None => Ok((format, tagged)),
+    }
 }
 
 /// Reads one file.
@@ -146,8 +183,12 @@ pub fn read(file: &mut File) -> Result<FileFacts, TagError> {
         Format::Mp3 => whole::mp3_is_whole(file),
         _ => Ok(true),
     };
-    if !matches!(whole, Ok(true)) {
-        return Err(TagError::Unreadable("the end is missing".to_owned()));
+    match whole {
+        Ok(true) => {}
+        Err(err) if err.kind() != io::ErrorKind::UnexpectedEof => {
+            return Err(TagError::Disk(err.kind()));
+        }
+        _ => return Err(TagError::Unreadable("the end is missing".to_owned())),
     }
     // Not `first_tag`: an old ID3v1 beside the real tag cuts its texts.
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
@@ -163,7 +204,8 @@ pub fn read(file: &mut File) -> Result<FileFacts, TagError> {
 /// else the tags hold stays, unless the new fields contradict it.
 pub fn write(file: &mut File, tags: &Tags, cover: Option<&[u8]>) -> Result<(), TagError> {
     let write = |err: &dyn std::fmt::Display| TagError::Write(err.to_string());
-    let (_, mut tagged) = parse(file)?;
+    let (format, mut tagged) = parse(file)?;
+    let before = audio::sum(file, format).map_err(|err| write(&err))?;
     let cover = cover
         .map(|mut bytes| {
             let mut picture = Picture::from_reader(&mut bytes).map_err(|err| write(&err))?;
@@ -199,7 +241,11 @@ pub fn write(file: &mut File, tags: &Tags, cover: Option<&[u8]>) -> Result<(), T
     file.rewind().map_err(|err| write(&err))?;
     tagged
         .save_to(file, WriteOptions::new())
-        .map_err(|err| write(&err))
+        .map_err(|err| write(&err))?;
+    if audio::sum(file, format).ok() != Some(before) {
+        return Err(TagError::Write("the audio changed".to_owned()));
+    }
+    Ok(())
 }
 
 fn front_cover(tag: &Tag) -> Option<&Picture> {
