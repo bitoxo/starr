@@ -1482,6 +1482,8 @@
     "title": "Accounts on your media servers",
     "disabled_one": "{{service}}: {{count}} account is disabled. Its member has no other category there.",
     "disabled_other": "{{service}}: {{count}} accounts are disabled. Their members have no other category there.",
+    "disabledAgain_one": "{{service}}: {{count}} account is disabled. Its member has no category there or is not active.",
+    "disabledAgain_other": "{{service}}: {{count}} accounts are disabled. Their members have no category there or are not active.",
     "narrowed_one": "{{service}}: {{count}} account keeps only the libraries of its member's other categories.",
     "narrowed_other": "{{service}}: {{count}} accounts keep only the libraries of their members' other categories.",
     "chosen_one": "{{service}}: {{count}} account then sees only the libraries chosen for its member's categories.",
@@ -1492,6 +1494,7 @@
     "unchecked": "Starr cannot check your media servers right now. Where account writes are live, accounts can lose libraries or be disabled.",
     "scramble": "{{service}} has no off switch, so disabling an account sets a random password. The old password of a linked account is gone for good.",
     "scrambleBack": "If the member gets a category there again, their Starr password unlocks the account.",
+    "scrambleBackAgain": "Once the member is active and has a category there, their Starr password unlocks the account.",
     "held": "{{service}}: these are more than {{count}} changes at once, so the plan normally waits until you confirm it under Media stack → Accounts.",
     "released": "{{service}}: accounts stay as they are. No category uses the server any more, so Starr does not change them.",
     "notNow": {
@@ -1500,6 +1503,7 @@
       "tooOld": "{{service}}: no account changes now, because the server is older than Starr supports. The change can follow after its update."
     },
     "wayOut": "Starr does this within minutes, usually without asking again. To look first, select “Pause writes” for the server under Media stack → Accounts. Then make the change, read the plan there and resume.",
+    "noPlanYet": "No category uses this server right now, so there is no plan to look at first. If a category last used it more than an hour ago, the plan waits until you confirm it under Media stack → Accounts. Otherwise Starr does this within minutes, usually without asking.",
     "link": {
       "sees": "{{service}} is live: within minutes the account sees only these libraries, even if it sees more today: {{libraries}}.",
       "enables": "If the account is disabled today, Starr enables it.",

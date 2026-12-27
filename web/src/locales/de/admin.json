@@ -1482,6 +1482,8 @@
     "title": "Konten auf deinen Medienservern",
     "disabled_one": "{{service}}: {{count}} Konto wird deaktiviert. Sein Mitglied hat dort keine andere Kategorie.",
     "disabled_other": "{{service}}: {{count}} Konten werden deaktiviert. Ihre Mitglieder haben dort keine andere Kategorie.",
+    "disabledAgain_one": "{{service}}: {{count}} Konto wird deaktiviert. Sein Mitglied hat dort keine Kategorie oder ist nicht aktiv.",
+    "disabledAgain_other": "{{service}}: {{count}} Konten werden deaktiviert. Ihre Mitglieder haben dort keine Kategorie oder sind nicht aktiv.",
     "narrowed_one": "{{service}}: {{count}} Konto behält nur die Bibliotheken der anderen Kategorien seines Mitglieds.",
     "narrowed_other": "{{service}}: {{count}} Konten behalten nur die Bibliotheken der anderen Kategorien ihrer Mitglieder.",
     "chosen_one": "{{service}}: {{count}} Konto sieht dann nur noch die Bibliotheken, die für die Kategorien seines Mitglieds gewählt sind.",
@@ -1492,6 +1494,7 @@
     "unchecked": "Starr kann deine Medienserver gerade nicht prüfen. Wo Schreibzugriffe auf Konten live sind, können Konten Bibliotheken verlieren oder deaktiviert werden.",
     "scramble": "In {{service}} lassen sich Konten nicht ausschalten, deshalb setzt Starr beim Deaktivieren ein zufälliges Passwort. Das alte Passwort eines verknüpften Kontos ist endgültig weg.",
     "scrambleBack": "Bekommt das Mitglied dort wieder eine Kategorie, entsperrt sein Starr-Passwort das Konto.",
+    "scrambleBackAgain": "Sobald das Mitglied aktiv ist und dort eine Kategorie hat, entsperrt sein Starr-Passwort das Konto.",
     "held": "{{service}}: Das sind mehr als {{count}} Änderungen auf einmal, deshalb wartet der Plan normalerweise, bis du ihn unter Medien-Stack → Konten bestätigst.",
     "released": "{{service}}: Die Konten bleiben, wie sie sind. Keine Kategorie nutzt den Server mehr, deshalb ändert Starr sie nicht.",
     "notNow": {
@@ -1500,6 +1503,7 @@
       "tooOld": "{{service}}: Jetzt ändert sich kein Konto, denn der Server ist älter, als Starr unterstützt. Die Änderung kann nach seinem Update folgen."
     },
     "wayOut": "Starr macht das innerhalb von Minuten, meist ohne noch einmal zu fragen. Willst du es dir vorher ansehen, wähle beim Server unter Medien-Stack → Konten „Schreibzugriffe pausieren“. Mach dann die Änderung, lies dort den Plan und setze fort.",
+    "noPlanYet": "Zurzeit nutzt keine Kategorie diesen Server, deshalb gibt es vorher keinen Plan zum Ansehen. Hat ihn zuletzt vor mehr als einer Stunde eine Kategorie genutzt, wartet der Plan, bis du ihn unter Medien-Stack → Konten bestätigst. Sonst macht Starr das innerhalb von Minuten, meist ohne zu fragen.",
     "link": {
       "sees": "{{service}} ist live: Innerhalb von Minuten sieht das Konto nur noch diese Bibliotheken, auch wenn es heute mehr sieht: {{libraries}}.",
       "enables": "Ist das Konto heute deaktiviert, aktiviert Starr es.",

@@ -111,6 +111,20 @@ export function linked(serviceId: number, name: string, more: object = {}) {
   }
 }
 
+/** The account of a member as the server's own list has it (`/services/{id}/accounts`). */
+export const foreign = (member: { id: number; username: string }, more: object = {}) => ({
+  remoteId: `r-${member.username}`,
+  username: member.username,
+  linkedMember: { id: member.id, username: member.username },
+  enabled: true,
+  privileged: false,
+  lockedByService: false,
+  lockedByStarr: false,
+  serviceUser: false,
+  missingRuns: 0,
+  ...more,
+})
+
 export const undecided = (serviceId: number, more: object = {}) => ({
   serviceId,
   decision: 'undecided',

@@ -1,4 +1,4 @@
-import type { AccountCell, AccountMatrix } from '@/api/accounts'
+import type { AccountCell, AccountInventory, AccountMatrix } from '@/api/accounts'
 import type { CategoryName, CategorySettings } from '@/api/categories'
 import type { Entitlement, Member } from '@/api/members'
 import type { Service } from '@/api/services'
@@ -22,6 +22,9 @@ const mayBeLive = (now: WritesNow) => now === 'live' || now === 'unknown'
 
 /** The server does no more changes than this to accounts in an hour without asking (its cap). */
 export const CHANGES_WITHOUT_ASKING = 5
+
+/** How long the last scan of a server no category uses is believed. */
+const SCAN_HOLDS_MS = 60 * 60 * 1000
 
 export function writesNow(service: Pick<Service, 'writes' | 'lastError'>): WritesNow {
   const state = service.writes.state ?? 'planOnly'
@@ -49,6 +52,8 @@ export interface ServerChange {
   scrambles: boolean
   /** No category uses the server any more: Starr leaves its accounts as they are. */
   released: boolean
+  /** No category used the server so far: Starr starts to act on its accounts again. */
+  resumes?: boolean
 }
 
 type MappedLibrary = CategorySettings['consumers'][number]['libraries'][number]
@@ -148,7 +153,7 @@ export function accountChanges(
   after: CategorySettings[] | undefined,
   entitlementsAfter: (member: ChangingMember) => Entitlement[] = (m) => m.entitlements,
 ): ServerChange[] {
-  const { services, categories: before, matrix, members } = world
+  const { services, categories: before, members } = world
   if (!services) {
     if (!takesAway(world, after, entitlementsAfter)) return []
     const unknown = { serviceId: null, name: '', now: 'unknown' as const, counts: null }
@@ -175,6 +180,8 @@ export function accountChanges(
       now: writesNow(service),
       scrambles: scramblesOn(world, service.id),
     }
+    // Read before a category used the server: it knows nothing about it yet.
+    const matrix = world.matrix?.services.some((s) => s.id === id) ? world.matrix : undefined
     const cellOf = (memberId: number) =>
       matrix?.members.find((m) => m.id === memberId)?.cells.find((c) => c.serviceId === id)
 
@@ -201,6 +208,59 @@ export function accountChanges(
     if (counts.disabled + counts.narrowed === 0) return []
     return [{ ...base, released: false, counts: matrix ? counts : null }]
   })
+}
+
+/**
+ * What happens to accounts on a server no category uses, once members open `category` there. Starr
+ * left them alone and plans every linked one again: it is disabled unless its active member has the
+ * category, whose accounts wait for libraries (`accountChanges` says what choosing them does). The
+ * matrix leaves such a server out, so this goes by its own `inventory`. Nobody scans it either: an
+ * account that was off a while ago may be on again, so then there are no numbers. Not said: Starr
+ * deletes accounts it created whose member's deletion is due, which this list does not tell.
+ */
+export function changesOnceUsed(
+  world: AccountWorld,
+  service: Service,
+  category: CategoryName,
+  inventory: AccountInventory | undefined,
+): ServerChange[] {
+  const { categories, members } = world
+  if (service.writes.kind !== 'accounts' || !categories) return []
+  if (rolesOn(categories, service.id).length > 0) return []
+  const scrambles = scramblesOn(world, service.id)
+  const base = {
+    serviceId: service.id,
+    name: service.name,
+    now: writesNow(service),
+    scrambles,
+    released: false,
+    resumes: true,
+  }
+  if (!inventory || !members) return [{ ...base, counts: null }]
+  const offered = categories.some((c) => c.category === category && c.enabled)
+  const waits = (memberId: number) =>
+    offered &&
+    members.some(
+      (m) =>
+        m.id === memberId &&
+        m.status === 'active' &&
+        m.entitlements.some((e) => e.category === category && e.enabled),
+    )
+  const unwanted = inventory.accounts.filter(
+    (a) =>
+      a.linkedMember != null &&
+      !a.privileged &&
+      a.ignoredAt == null &&
+      a.goneSince == null &&
+      !waits(a.linkedMember.id),
+  )
+  // Without an off switch it is Starr's own record, which does not age.
+  const disabled = unwanted.filter((a) => (scrambles ? !a.lockedByStarr : a.enabled)).length
+  const scanned = inventory.scannedAt ? Date.parse(inventory.scannedAt) : 0
+  if (!scrambles && disabled < unwanted.length && Date.now() - scanned > SCAN_HOLDS_MS) {
+    return [{ ...base, counts: null }]
+  }
+  return disabled === 0 ? [] : [{ ...base, counts: { disabled, narrowed: 0 } }]
 }
 
 /** Whether Starr changes accounts by itself once the admin goes on. */

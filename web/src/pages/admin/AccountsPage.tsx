@@ -282,7 +282,7 @@ function Inventory({ service, inventory }: { service: Service; inventory: Accoun
               </li>
             ))}
           </ul>
-          <div className="relative hidden overflow-x-auto rounded-panel border border-line bg-night-1 md:block">
+          <div className="scrollbar-shown relative hidden overflow-x-auto rounded-panel border border-line bg-night-1 md:block">
             <table className="w-full border-separate border-spacing-0 min-w-[48rem] text-left text-base">
               <thead>
                 <tr className="type-label text-xs text-text-3 [&>th]:border-b [&>th]:border-line">

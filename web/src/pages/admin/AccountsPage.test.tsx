@@ -369,6 +369,8 @@ describe('Accounts', () => {
     const table = await screen.findByRole('table')
     const header = within(table).getAllByRole('columnheader')[0]
     expect(header.className).toContain('sticky')
+    // Holds the visually hidden header of the last column, which else widens the whole page.
+    expect(header.closest('.overflow-x-auto')?.className).toMatch(/\brelative\b/)
     expect(screen.getByRole('button', { name: /Scan now/ }).className).not.toContain('polaris')
   })
 

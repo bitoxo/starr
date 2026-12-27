@@ -10,6 +10,7 @@ import {
   NAVIDROME,
   SAM,
   WATCHED,
+  foreign,
   jellyfin,
   linked,
   matrixOf,
@@ -216,6 +217,76 @@ describe('changing what a category uses on a server', () => {
     ).toBeTruthy()
     fireEvent.click(kids)
     expect(within(dialog).queryByText('Accounts on your media servers')).toBeNull()
+  })
+})
+
+describe('adding a server to “Open in” that no category uses', () => {
+  beforeEach(() => {
+    answers['/api/v1/categories'] = WATCHED.map((c) =>
+      c.category === 'music' ? { ...c, consumers: [] } : c,
+    )
+    answers['/api/v1/services/{id}/accounts'] = {
+      serviceId: NAVIDROME,
+      accounts: [foreign(ALEX), foreign(SAM)],
+    }
+  })
+
+  async function choose() {
+    at('/admin/media/categories/:category', <CategoriesPage />, '/admin/media/categories/music')
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Add a media server' }), {
+      target: { value: String(NAVIDROME) },
+    })
+  }
+
+  it('says who is disabled before the server is added, and that there is no plan yet', async () => {
+    await choose()
+    expect(
+      await screen.findByText(/^Navidrome: 1 account is disabled. Its member has no category/),
+    ).toBeTruthy()
+    expect(screen.getByText(RANDOM)).toBeTruthy()
+    expect(screen.getByText(/^No category uses this server right now/)).toBeTruthy()
+    // The server is not under Accounts yet: its writes cannot be paused there.
+    expect(screen.queryByText(PAUSE_FIRST)).toBeNull()
+    expect(docsLinks()).toContain('/accounts/#when-starr-waits-for-your-approval')
+    expect(api.POST).not.toHaveBeenCalled()
+  })
+
+  it('says nothing where no account changes', async () => {
+    answers['/api/v1/services/{id}/accounts'] = { accounts: [foreign(ALEX)] }
+    await choose()
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/members', expect.anything()))
+    expect(screen.queryByText('Accounts on your media servers')).toBeNull()
+  })
+
+  it('says that nothing changes now where account writes are not live', async () => {
+    answers['/api/v1/services'] = [jellyfin(), navidrome('paused')]
+    await choose()
+    expect(await screen.findByText(/^Navidrome: no account changes now/)).toBeTruthy()
+    expect(screen.queryByText(/^No category uses this server right now/)).toBeNull()
+  })
+
+  it('warns without numbers when the accounts cannot be read', async () => {
+    answers['/api/v1/services/{id}/accounts'] = null
+    await choose()
+    expect(await screen.findByText(/^Navidrome: accounts can lose libraries/)).toBeTruthy()
+  })
+
+  it('names the accounts again when the first libraries are chosen', async () => {
+    answers['/api/v1/categories'] = WATCHED.map((c) =>
+      c.category === 'music'
+        ? { ...c, consumers: c.consumers.map((r) => ({ ...r, libraries: [] })) }
+        : c,
+    )
+    answers['/api/v1/services/{id}/libraries'] = {
+      libraries: [{ id: 'lib-Songs', name: 'Songs', content: 'music', category: null }],
+    }
+    at('/admin/media/categories/:category', <CategoriesPage />, '/admin/media/categories/music')
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose libraries' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: /Songs/ }))
+    expect(
+      await within(dialog).findByText(/^Navidrome: 1 account then sees only the libraries chosen/),
+    ).toBeTruthy()
   })
 })
 
