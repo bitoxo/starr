@@ -101,7 +101,7 @@ docker exec starr starr admin recover admin --reset-totp
 
 This signs the admin out everywhere, and only the new link lets them back in.
 
-"no admin account" means that the username is wrong. With `--create` and an unused username, the command creates another admin. The name of a removed admin stays taken. Every use of the command is in the audit log.
+"no admin account" means that the username is wrong. With `--create` and an unused username, the command creates another admin. The name of a removed admin stays taken. Every recovery is in the audit log.
 
 ## Connecting services
 

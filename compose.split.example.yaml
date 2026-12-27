@@ -31,6 +31,11 @@ services:
     container_name: starr-worker
     command: ["worker"]
     user: "1000:1000"
+    # The web container makes web.key at its first start; the worker looks for
+    # it only once, when it starts.
+    depends_on:
+      starr-web:
+        condition: service_healthy
     environment:
       - STARR_PUBLIC_URL=https://starr.example.com   # for links in emails and webhooks
       - STARR_SECRET_KEY_FILE=/worker-key/secret.key

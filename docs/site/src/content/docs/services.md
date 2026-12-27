@@ -71,14 +71,14 @@ MusicBrainz alone is enough. Its public server answers only about one request pe
 Add Deezer under **Services**, then as a catalog under **Media stack → Categories → Music**. There you also choose which of the two has priority 1:
 
 - **Deezer first:** search and the pages of albums and artists ask Deezer, and MusicBrainz if Deezer fails.
-- **MusicBrainz first:** Deezer steps in while MusicBrainz is overloaded or can't be reached, for albums and artists Starr has matched to Deezer before.
+- **MusicBrainz first:** Deezer steps in while MusicBrainz is overloaded or can't be reached: in search, and on the pages of albums and artists Starr has matched to Deezer before.
 - **Deezer as the only catalog:** MusicBrainz stays connected under Services, and Starr asks it only for requests and followed artists. There are no labels, no genre lanes and no "Show all", and Discover shows only Deezer's charts for music.
 
 In every case:
 
 - Starr searches songs on Deezer. It finds a song by its title alone; MusicBrainz needs title and artist together.
-- Labels and genre lanes come from MusicBrainz.
-- An album or artist from Deezer opens as the MusicBrainz one if MusicBrainz knows it, by its Deezer link or the album's barcode, never by name. It can then be requested. If MusicBrainz doesn't know it, the page says so and links to adding it there.
+- Labels and genre lanes come only from MusicBrainz, so they need it as a catalog.
+- An album or artist from Deezer opens as the MusicBrainz one if MusicBrainz knows it, by its Deezer link or the album's barcode, never by name. It can then be requested. If MusicBrainz doesn't know it, the page says that it can't be requested yet. Admins in the member view also get links to add it to MusicBrainz. **From 0.17.0** members can [note a missing album](https://github.com/bitoxo/starr#missing-albums).
 - Starr shows Deezer's data live and stores none of it, except which MusicBrainz ID belongs to an album or artist.
 
 Using Deezer is allowed for private, non-commercial purposes only, under [Deezer's terms](https://developers.deezer.com/termsofuse).

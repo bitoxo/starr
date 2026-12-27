@@ -43,13 +43,13 @@ Once live, Starr
 **Safeguards:**
 
 - Starr never touches administrators, accounts you ignore, or accounts you haven't decided on yet. It never lifts a lock the server set after failed logins.
-- It stops and asks for your approval when more than 5 accounts within an hour would be turned off, deleted or lose libraries, and when its last complete run is more than an hour old.
+- It stops and asks for your approval when more than 5 accounts on one server would be turned off, deleted or lose libraries within an hour, and when its last complete run is more than an hour old.
 - If a server lists its accounts incompletely, Starr changes nothing there.
 - **Pause writes** stops the changes on a live server. One that is already under way still finishes. Starr pauses by itself if an active admin has no two-step verification.
 
 ### Podcasts and playlists: without going live
 
-Two things are written even while a server is **Plan only**. You can pause each of them, and once the server is live they follow its account writes.
+Two things are written even while a server is **Plan only**. You can pause each of them: podcasts under **Media stack → Services**, playlists under **Media stack → Categories → Music → Mixes** (**from 0.17.0**, before that under Services). Once the server is live they follow its account writes.
 
 - **Podcasts in Audiobookshelf:** Starr adds an approved podcast, has its newest episode downloaded if there is none yet, and turns on automatic downloads. If nobody wants it any more, Starr turns these off, but only where it had turned them on itself. It never deletes a podcast or an episode.
 - **Mixes in Navidrome:** for members who turned mixes on, Starr keeps private playlists in their own account. It deletes only playlists it made itself, and leaves one alone once the member has changed its name, its tracks or who can see it.

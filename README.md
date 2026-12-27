@@ -311,7 +311,7 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 
 ## FAQ
 
-**Is it safe against my production servers?** That's what it's built for: Starr changes no account on a media server until you go live there, and never deletes media files. Approved requests do go out before that. [What Starr touches](https://bitoxo.github.io/starr/what-starr-touches/) has the details, the limits, and what happens if you stop using it.
+**Is it safe against my production servers?** That's what it's built for: Starr changes no account on a media server until you go live there, and never deletes media files. Approved requests and the playlists of [mixes](#mixes) do go out before that. [What Starr touches](https://bitoxo.github.io/starr/what-starr-touches/) has the details, the limits, and what happens if you stop using it.
 
 **Why no OIDC or SSO login?** Most of your people don't watch in a browser. Infuse, Swiftfin, the Emby apps and Subsonic clients log in to each server directly, and OIDC doesn't reach them. So every member gets one password, the same on every server.
 
