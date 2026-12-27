@@ -570,6 +570,7 @@
       "removed": "Es war in der Bibliothek und ist jetzt weg.",
       "failed": "Unterwegs ist etwas schiefgelaufen.",
       "awaiting_metadata": "Wartet, bis das Album in den Musikdaten bekannt ist (Tag {{day}} von 30). Starr versucht es jeden Tag erneut.",
+      "trying_again": "Freigegeben. Das Weitergeben dauert länger als sonst; Starr versucht es weiter.",
       "not_found_yet": "Bisher wurde nichts gefunden. Starr sucht weiter.",
       "not_found": "Bisher wurde nichts gefunden."
     },
@@ -604,6 +605,9 @@
       "failed": "Einreichen bei {{source}} ist fehlgeschlagen.",
       "failed_wishlist": "Es konnte nicht auf die Wunschliste.",
       "awaiting_metadata": "Wartet, bis die Metadaten von {{source}} dieses Album kennen (Tag {{day}} von 30). Starr versucht es täglich erneut und sagt dir nur Bescheid, wenn es nach 30 Tagen noch nicht klappt.",
+      "trying_again": "Die Übergabe an {{source}} hat noch nicht geklappt. Starr versucht es weiter.",
+      "try_next": "Nächster Versuch: kurz nach {{next}}.",
+      "try_due": "Der nächste Versuch folgt in wenigen Minuten.",
       "not_found_one": "Bisher nichts gefunden. Einmal gesucht, am {{last}}.",
       "not_found_other": "Bisher nichts gefunden. {{count}}-mal gesucht, zuletzt am {{last}}.",
       "search_next": "Nächste Suche: {{next}}.",

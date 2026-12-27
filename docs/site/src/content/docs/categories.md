@@ -93,12 +93,12 @@ If the page says "Discover ready" and a member still sees nothing of it, the cat
 
 ## Requests stay closed
 
-Members can look, but read "Requests in this category aren't open yet." On the category's page you see "Requests closed". Go through this list:
+Members can look, but read "Requests in this category aren't open yet." On the category's page you see "Requests closed", and the **Inbox** lists the category under **Fix**. Go through this list:
 
 1. **Is there a source?** Add one in the tab **Services**.
 2. **Are the source's settings saved?** In the tab **Source**, every list needs a choice: quality profile and root folder; for Lidarr also a metadata profile; for podcasts a library and a folder. If a list is empty, create what is missing in the service and select **Read again**.
 3. **For music: does it say "Needs MusicBrainz"?** Connect [MusicBrainz](/music/#1-connect-musicbrainz); requests need its IDs.
-4. **Did it work before?** The Inbox says that the category "stopped taking requests". Starr closes requests when a chosen profile or folder no longer exists, for example after you entered the address of another Radarr. Choose again and save.
+4. **Did it work before?** Starr closes requests when a chosen profile or folder no longer exists, for example after you entered the address of another Radarr. Choose again and save.
 
 Requests that members already made stay.
 

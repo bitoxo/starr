@@ -1,0 +1,1 @@
+- **Inbox**: a category that isn't set up yet no longer "stopped taking requests". The Inbox names the settings its source needs. (#80)

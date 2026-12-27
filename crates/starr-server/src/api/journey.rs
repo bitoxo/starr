@@ -68,7 +68,7 @@ from_core!(
     /// A sentence shown with a step.
     JourneyNote from Note {
         ByFollow, NewOnLabel, CanWithdraw, AdminTold, StuckAtImport, PartlyReady,
-        RequestAgain, AwaitingMetadata, NotFoundYet, NotFound,
+        RequestAgain, AwaitingMetadata, TryingAgain, NotFoundYet, NotFound,
     }
 );
 
@@ -130,6 +130,10 @@ pub struct JourneyStepDto {
     actor: Option<String>,
     /// With note `awaiting_metadata`: the day of the wait, from 1.
     wait_day: Option<u32>,
+    /// Admins only, with note `trying_again` (it could not be handed to the
+    /// source yet; `detail` says why): the next try, in the past when it is
+    /// due and goes out with the next run.
+    next_at: Option<DateTime<Utc>>,
     /// Admins only, with notes `not_found_yet` and `not_found`.
     not_found: Option<NotFoundDto>,
     /// Admins only, on the wishlist: the service the admin runs that said so
@@ -187,6 +191,7 @@ impl From<JourneyStep> for JourneyStepDto {
             detail: s.detail,
             actor: s.actor,
             wait_day: s.wait_day,
+            next_at: s.next_at,
             not_found: s.not_found.map(Into::into),
             reported: s.reported.map(|(status, at)| ReportedDto {
                 status: status.into(),
@@ -293,6 +298,7 @@ pub(crate) fn item_journey(
             available_at: a.available_at,
             stage_since: a.stage_since,
             metadata_wait_day: metadata_wait_day(a.metadata_wait_since),
+            next_attempt_at: a.next_attempt_at,
             not_found: a.search.and_then(|s| s.not_found(Utc::now())),
             report: a.report.as_ref().filter(|r| r.counts(Utc::now())),
         }),
@@ -322,6 +328,7 @@ pub(crate) fn acquisition_journey(a: &AcquisitionRecord) -> JourneyDto {
             available_at: a.available_at,
             stage_since: a.stage_since,
             metadata_wait_day: metadata_wait_day(a.metadata_wait_since),
+            next_attempt_at: a.next_attempt_at,
             not_found: a.search.and_then(|s| s.not_found(Utc::now())),
             // The list of acquisitions leaves the wishlist out.
             report: None,

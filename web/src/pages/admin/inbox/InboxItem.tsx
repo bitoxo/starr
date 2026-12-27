@@ -200,8 +200,10 @@ export function ItemBody({ item }: { item: AttentionItem }) {
             ? t(
                 c.category === 'podcasts'
                   ? 'inbox.closed.incompletePodcasts'
-                  : 'inbox.closed.incomplete',
-                { source: c.sourceName, category: name },
+                  : c.category === 'music'
+                    ? 'inbox.closed.incompleteMusic'
+                    : 'inbox.closed.incomplete',
+                { source: c.sourceName },
               )
             : t('inbox.closed.noSource', { category: name })}
         </p>
@@ -215,6 +217,15 @@ export function ItemBody({ item }: { item: AttentionItem }) {
                 defaultValue: t('services.errors.unknown'),
               })
             : t('inbox.service.hidden')}
+          {item.service && item.service.waiting > 0 && (
+            <>
+              {' '}
+              {t('inbox.service.waiting', { count: item.service.waiting })}
+              {/* Other errors are not tried again: the request comes back as failed. */}
+              {['transient', 'throttled'].includes(item.service.error) &&
+                ` ${t('inbox.service.keepsTrying')}`}
+            </>
+          )}
         </p>
       )
     case 'checks_overdue':

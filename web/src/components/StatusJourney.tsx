@@ -650,6 +650,16 @@ function Now({
     sentence = null
   } else if (step.note === 'awaiting_metadata') {
     sentence = t(`journey.${ns}.awaiting_metadata`, { ...names, day: step.waitDay ?? 1 })
+  } else if (step.note === 'trying_again') {
+    sentence = t(`journey.${ns}.trying_again`, names)
+    if (admin && step.nextAt) {
+      const ahead = new Date(step.nextAt).getTime() > Date.now()
+      sentence += ` ${
+        ahead
+          ? t('journey.adminExplain.try_next', { next: formatDateTime(step.nextAt) })
+          : t('journey.adminExplain.try_due')
+      }`
+    }
   } else if (step.note === 'not_found_yet' || step.note === 'not_found') {
     sentence = admin
       ? step.notFound
@@ -665,6 +675,7 @@ function Now({
     step.note !== 'new_on_label' &&
     step.note !== 'partly_ready' &&
     step.note !== 'awaiting_metadata' &&
+    step.note !== 'trying_again' &&
     step.note !== 'not_found_yet' &&
     step.note !== 'not_found'
       ? step.note

@@ -1,0 +1,1 @@
+- **Requests**: while Radarr or another source can't take an approved request, admins see when Starr tries again and why. The Inbox counts what waits for a failing service. (#80)

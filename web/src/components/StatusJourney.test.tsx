@@ -209,6 +209,39 @@ describe('JourneyChip', () => {
     ).toBeTruthy()
   })
 
+  it('says that Starr tries again: when and why to admins, neither to members', () => {
+    const trying = (step: Partial<Journey['steps'][number]>, source?: string): Journey => ({
+      source,
+      steps: [
+        { step: 'requested', status: 'done' },
+        { step: 'approved', status: 'current', note: 'trying_again', ...step },
+        { step: 'getting_it', status: 'upcoming' },
+        { step: 'arriving', status: 'upcoming' },
+        { step: 'ready', status: 'upcoming' },
+      ],
+    })
+    const member = chip([{ journey: trying({}) }])
+    keyboardFocus()
+    expect(
+      screen.getByText('Approved. Handing it on takes longer than usual; Starr keeps trying.'),
+    ).toBeTruthy()
+    member.unmount()
+    const detail = 'transient failure: connection refused'
+    const ahead = new Date(Date.now() + 8 * 60_000).toISOString()
+    const admin = chip([{ journey: trying({ nextAt: ahead, detail }, 'Radarr') }], true)
+    keyboardFocus()
+    expect(
+      screen.getByText(
+        /^It could not be handed to Radarr yet\. Starr keeps trying\. Next try: shortly after /,
+      ),
+    ).toBeTruthy()
+    expect(screen.getByText(detail)).toBeTruthy()
+    admin.unmount()
+    chip([{ journey: trying({ nextAt: '2026-11-02T12:00:00Z', detail }, 'Radarr') }], true)
+    keyboardFocus()
+    expect(screen.getByText(/The next try goes out within minutes\.$/)).toBeTruthy()
+  })
+
   it('says that an album was not found: plainly to members, with the searches to admins', () => {
     const at = (day: number) => `2026-11-${String(day).padStart(2, '0')}T12:00:00Z`
     const searching = (step: Partial<Journey['steps'][number]>, source?: string): Journey => ({

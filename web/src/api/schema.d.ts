@@ -5655,6 +5655,12 @@ export interface components {
       /** Format: int64 */
       serviceId: number
       serviceName: string
+      /**
+       * Format: int32
+       * @description Approved requests that wait to be handed to it (not those held by a
+       *     pause).
+       */
+      waiting: number
     }
     /**
      * @description Why an album or artist page shows other data than `MusicBrainz`'s
@@ -5970,6 +5976,7 @@ export interface components {
       | 'partly_ready'
       | 'request_again'
       | 'awaiting_metadata'
+      | 'trying_again'
       | 'not_found_yet'
       | 'not_found'
     /** @description One point of a status journey. */
@@ -5986,6 +5993,13 @@ export interface components {
        *     the label's name; for admins also the source's message or error.
        */
       detail?: string | null
+      /**
+       * Format: date-time
+       * @description Admins only, with note `trying_again` (it could not be handed to the
+       *     source yet; `detail` says why): the next try, in the past when it is
+       *     due and goes out with the next run.
+       */
+      nextAt?: string | null
       notFound?: components['schemas']['NotFoundDto'] | null
       note?: components['schemas']['JourneyNote'] | null
       /**

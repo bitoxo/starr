@@ -129,7 +129,7 @@ const FAILING: AttentionItem = {
   section: 'fix',
   since: '2026-11-04T10:00:00Z',
   redacted: false,
-  service: { serviceId: 5, serviceName: 'Navidrome', error: 'transient' },
+  service: { serviceId: 5, serviceName: 'Navidrome', error: 'transient', waiting: 0 },
 }
 
 const SETUP: AttentionItem = {
@@ -240,7 +240,7 @@ describe('Inbox', () => {
     const refused: AttentionItem = {
       ...FAILING,
       id: 'service:6',
-      service: { serviceId: 6, serviceName: 'Emby', error: 'credentials_invalid' },
+      service: { serviceId: 6, serviceName: 'Emby', error: 'credentials_invalid', waiting: 0 },
     }
     const hidden: AttentionItem = {
       ...FAILING,
@@ -261,22 +261,57 @@ describe('Inbox', () => {
     expect(links.map((l) => l.getAttribute('href'))).toEqual(Array(3).fill('/admin/media/services'))
   })
 
-  it('names the settings podcasts need, which are not those of a movie source', async () => {
-    const closed = (category: 'podcasts' | 'movies', sourceName: string): AttentionItem => ({
+  it('says how many requests a failing service keeps waiting', async () => {
+    const service = (
+      id: number,
+      serviceName: string,
+      waiting: number,
+      error = 'transient',
+    ): AttentionItem => ({
+      ...FAILING,
+      id: `service:${id}`,
+      service: { serviceId: id, serviceName, error, waiting },
+    })
+    serve([
+      service(5, 'Radarr', 2),
+      service(6, 'Sonarr', 0),
+      service(7, 'Lidarr', 1, 'credentials_invalid'),
+    ])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const row = (await screen.findByText('Radarr is not reachable')).closest('li')!
+    expect(
+      within(row).getByText(/2 approved requests wait for it\. Starr keeps trying\.$/),
+    ).toBeTruthy()
+    // A refused key is not tried again.
+    expect(screen.getByText(/1 approved request waits for it\.$/)).toBeTruthy()
+    const other = screen.getByText('Sonarr is not reachable').closest('li')!
+    expect(within(other).queryByText(/approved request/)).toBeNull()
+  })
+
+  it('names the settings each source needs, without claiming that requests were open', async () => {
+    const closed = (
+      category: 'podcasts' | 'movies' | 'music',
+      sourceName: string,
+    ): AttentionItem => ({
       id: `category:${category}`,
       kind: 'category_closed',
       section: 'fix',
       redacted: false,
       category: { category, sourceName },
     })
-    serve([closed('podcasts', 'Audiobookshelf'), closed('movies', 'Radarr')])
+    serve([
+      closed('podcasts', 'Audiobookshelf'),
+      closed('movies', 'Radarr'),
+      closed('music', 'Lidarr'),
+    ])
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    expect(await screen.findByText(/^Choose a library and a folder of Audiobookshelf/)).toBeTruthy()
+    expect(screen.getByText(/^Choose a quality profile and a root folder of Radarr/)).toBeTruthy()
     expect(
-      await screen.findByText(/^Audiobookshelf lacks a setting \(library or folder\)/),
+      screen.getByText(/^Choose a quality profile, a metadata profile and a root folder of Lidarr/),
     ).toBeTruthy()
-    expect(
-      screen.getByText(/^Radarr lacks a setting \(quality profile or root folder\)/),
-    ).toBeTruthy()
+    expect(screen.getByText('Requests are closed for Movies')).toBeTruthy()
+    expect(screen.queryByText(/stopped taking/)).toBeNull()
   })
 
   it('says once for all services that nobody checks them', async () => {
@@ -623,7 +658,7 @@ describe('Inbox', () => {
         recent: 0,
       } as unknown as AttentionItem['plan'],
     }
-    const old = { serviceId: 5, serviceName: 'Navidrome', error: 'version_unsupported' }
+    const old = { serviceId: 5, serviceName: 'Navidrome', error: 'version_unsupported', waiting: 0 }
     const cases: [AttentionItem, string[]][] = [
       [FAILING, ['/troubleshooting/#connecting-services']],
       [{ ...FAILING, service: old }, ['/services/#older-versions']],

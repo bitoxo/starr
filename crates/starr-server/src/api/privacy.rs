@@ -200,6 +200,8 @@ pub(crate) fn redact_request(r: &mut RequestRecord) {
             a.source_message = None;
             a.last_error = None;
             a.library_name = None;
+            // It would say that the private source does not work.
+            a.next_attempt_at = None;
         }
     }
 }
@@ -221,6 +223,7 @@ pub(crate) fn redact_acquisition(a: &mut AcquisitionRecord) {
     a.library_name = None;
     a.source_message = None;
     a.last_error = None;
+    a.next_attempt_at = None;
 }
 
 /// Whether something of `category` is shown as a neutral row to a session
