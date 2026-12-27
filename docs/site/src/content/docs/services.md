@@ -29,7 +29,7 @@ Notifications can go out by email, to Discord or to a webhook. You set these up 
 
 Some functions need more than the minimum:
 
-- **Navidrome 0.61** for the covers of mixes, and **0.64** for members who import their past plays from it.
+- **Navidrome 0.61** for the covers of mixes, and **0.64** for members who import their past plays from it. See [Plays, mixes and sound analysis](/plays-and-mixes/).
 - **Audiobookshelf 2.38.0** is what you should run. Older versions work, but Starr asks you to update, because 2.38.0 fixes access-control bugs.
 
 ### Newer versions

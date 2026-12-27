@@ -55,7 +55,7 @@ Two things are written even while a server is **Plan only**. You can pause each 
 - **Podcasts in Audiobookshelf:** Starr adds an approved podcast, has its newest episode downloaded if there is none yet, and turns on automatic downloads. If nobody wants it any more, Starr turns these off, but only where it had turned them on itself. It never deletes a podcast or an episode.
 - **Mixes in Navidrome:** for members who turned mixes on, Starr keeps private playlists in their own account. It deletes only playlists it made itself, and leaves one alone once the member has changed its name, its tracks or who can see it.
 
-The sound analysis is off until you turn it on. It reads your audio files through Navidrome and changes none.
+The [sound analysis](/plays-and-mixes/#sound-analysis) is off until you turn it on. It reads your audio files through Navidrome and changes none.
 
 ## The wishlist
 
@@ -78,7 +78,7 @@ Starr has no telemetry and no update check. It contacts:
 
 - The catalogs get search words, the IDs of titles and, if a member lets Starr find the artists they play often, the names of those artists. They don't learn which member it is about. They see the IP address of your server.
 - **Notifications** about requests contain the title and, for example, the reason of a rejection. Those to admins can also name the member. Titles from the adult category are never named.
-- **Your members' browsers** talk only to Starr, which also passes on all images. **From 0.17.0** you can let trailers play in Starr; the browser then contacts YouTube once somebody starts one. This is off by default. Links to other sites open only on a click.
+- **Your members' browsers** talk only to Starr, which also passes on all images. **From 0.17.0** you can [let trailers play in Starr](/categories/#let-trailers-play-in-starr); the browser then contacts YouTube once somebody starts one. This is off by default. Links to other sites open only on a click.
 
 Your services make their own connections. Radarr, for example, contacts your indexers, and Audiobookshelf the podcast feeds. Starr has no part in that.
 

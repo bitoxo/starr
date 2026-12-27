@@ -79,6 +79,7 @@ Without this, a finished album stays at "Arriving in Navidrome" (the name of you
 - **Discover** with trending and popular albums, fresh releases and genres. Charts and play counts come from ListenBrainz.
 - **Search** for artists, albums and songs.
 - **Artist pages** with albums and similar artists. Members can follow an artist; Starr then requests what comes out, by the member's usual approval and quota.
+- **For you**: what they listened to, and playlists made from it. See [Plays, mixes and sound analysis](/plays-and-mixes/) for your part.
 - **Available** or **Partly available** on albums you have. An album counts as partly available while your server has fewer tracks than MusicBrainz lists.
 
 ## Music you already have

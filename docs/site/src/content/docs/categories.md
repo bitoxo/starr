@@ -46,11 +46,39 @@ On one server, a library belongs to one category. If you add a library to the se
 
 **If it goes wrong:** with no library chosen, Starr counts everything on the server that no other category uses as available, and creates no account there for members with this category: under **Media stack → Accounts** they stand at "waits for libraries".
 
+## Links into your members' apps
+
+**From 0.17.0** members can choose [an app of their own](/using-starr/#open-titles-in-your-own-app) for "Open in", such as Infuse or Finamp. You don't have to set anything up beyond the **Public URL**. Good to know:
+
+- Where an app can't open a title, the button leads to the web page. Infuse needs the title's TMDB ID. Swiftfin needs the member's Jellyfin account to be linked to Starr, or created by it.
+- No link starts playback or contains a password or token. The link for Swiftfin contains the member's user ID on the Jellyfin server; only that member gets it.
+- The official Jellyfin and Audiobookshelf apps, Symfonium and Arpeggi are not offered: they had no link to a title that we could find (December 2026).
+
 ## Narrow down Discover
 
 The tab **Discover** has the filters. For movies and series they are languages, regions, streaming services and genres to hide; for music, release types; for podcasts, the country. They apply to every member. Search always finds everything, except that the country also decides which podcasts it finds.
 
 **Trending** follows only the original languages and the hidden genres. Trending music isn't filtered.
+
+## Let trailers play in Starr
+
+**Trailer** on a movie or series is a link to YouTube. **From 0.17.0** the trailer can play right there instead, in YouTube's player. This is off by default.
+
+Under **Media stack → Categories → Movies** or **Series**, open the tab **Discover** and turn on **Play trailers in the detail view**. It applies to both categories and every member.
+
+**You see** "Trailers now play in the detail view".
+
+**If it goes wrong:** pages that were already open need a reload. If your reverse proxy sets a `Content-Security-Policy` of its own, [it must allow YouTube's player too](/reverse-proxy/#headers-your-proxy-adds).
+
+Before you turn it on:
+
+- Nothing is loaded from YouTube before a member selects **Trailer**. From then on their browser contacts YouTube and Google, which see the member's IP address and the address of your Starr.
+- Starr uses YouTube's privacy-enhanced address (`www.youtube-nocookie.com`). By YouTube's description the view then isn't used to personalize what someone sees there. It does not mean that nothing is collected.
+- Informing your members is up to you. While it is on, their profile has a short note under **Preferences**.
+- [YouTube's rules](https://developers.google.com/youtube/terms/developer-policies) also ask that users agree before they use the player, and that every video is looked up for whether it is made for kids. Starr does neither.
+- [YouTube's Terms of Service](https://www.youtube.com/t/terms) and [Google's Privacy Policy](https://policies.google.com/privacy) apply.
+
+Some videos don't play on other sites, for example those with an age limit; the link to YouTube stands beside the player. Starr picks the trailer in the language of your movie and series data, else an English one.
 
 ## Discover stays closed
 

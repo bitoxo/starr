@@ -1,1 +1,1 @@
-- **Open in your own app**: choose Infuse, Emby, Finamp or another app per device, and "Open in" leads there. [Apps and what they need](https://github.com/bitoxo/starr#own-apps). (#5)
+- **Open in your own app**: choose Infuse, Emby, Finamp or another app per device, and "Open in" leads there. [Apps and what they need](https://bitoxo.github.io/starr/using-starr/#open-titles-in-your-own-app). (#5)

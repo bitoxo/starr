@@ -66,13 +66,13 @@
 
 - Request movies and series (TMDB, to Radarr and Sonarr) and albums (MusicBrainz, to Lidarr or, [without Lidarr](https://bitoxo.github.io/starr/music-without-lidarr/), on a wishlist (from 0.17.0)).
 - Follow a series or an artist; new seasons and releases get requested in their name.
-- Watch each request go from approval to "ready to watch", then open it in Jellyfin, Emby or Navidrome, or in [your own app](#own-apps) (from 0.17.0).
+- Watch each request go from approval to "ready to watch", then open it in Jellyfin, Emby or Navidrome, or in [your own app](https://bitoxo.github.io/starr/using-starr/#open-titles-in-your-own-app) (from 0.17.0).
 
 **For you**
 
 - One invite creates a member's accounts on Jellyfin, Emby and Navidrome, with one password and the right libraries. Suspend or remove them in one place.
 - Request quotas per category, with exceptions per member: over the quota a request waits for your approval instead of being refused, and members see their allowance before they ask.
-- Accounts are plan-only until you go live: Starr shows what it would change on each media server and changes no account before you say so. Requests and the playlists of [mixes](#mixes) don't wait for that: a request, once approved by you or automatically, goes straight to Radarr, Sonarr, Lidarr or whatever serves its category.
+- Accounts are plan-only until you go live: Starr shows what it would change on each media server and changes no account before you say so. Requests and the playlists of [mixes](https://bitoxo.github.io/starr/plays-and-mixes/#mixes-on-navidrome) don't wait for that: a request, once approved by you or automatically, goes straight to Radarr, Sonarr, Lidarr or whatever serves its category.
 - API keys encrypted at rest, optional web/worker split so the internet-facing part can't read them, TOTP, audit log, no telemetry.
 - One Rust binary with SQLite and the UI built in. Rolling back one release is changing the image tag. A fresh install idles at about 20 MB of RAM; the image is about 175 MB.
 
@@ -116,9 +116,12 @@ The **[quick start in the docs](https://bitoxo.github.io/starr/quick-start/)** g
 | [Music](https://bitoxo.github.io/starr/music/) | MusicBrainz, Lidarr, your music server and Deezer, up to a member's first album |
 | <a id="wishlist"></a><a id="missing-albums"></a>[Music without Lidarr](https://bitoxo.github.io/starr/music-without-lidarr/) | The wishlist for files you add yourself, and albums MusicBrainz doesn't have yet (from 0.17.0) |
 | [Your own MusicBrainz mirror](https://bitoxo.github.io/starr/musicbrainz-mirror/) | When it is worth it, what it costs, how to connect it |
-| [Categories](https://bitoxo.github.io/starr/categories/) | What you offer your members, and why Discover or requests stay closed |
+| <a id="trailers"></a>[Categories](https://bitoxo.github.io/starr/categories/) | What you offer your members, why Discover or requests stay closed, and [trailers in Starr](https://bitoxo.github.io/starr/categories/#let-trailers-play-in-starr) (from 0.17.0) |
 | [Members and requests](https://bitoxo.github.io/starr/members/) | Invitations, quotas, the Inbox, suspending and deleting |
 | [Accounts on your servers](https://bitoxo.github.io/starr/accounts/) | Deciding who gets which account, going live, holding, pausing, what each server can do |
+| <a id="live-plays"></a><a id="mixes"></a><a id="sound-analysis"></a>[Plays, mixes and sound analysis](https://bitoxo.github.io/starr/plays-and-mixes/) | Plays from Navidrome, playlists made from them, what you can see of it, and measuring how your music sounds |
+| <a id="own-apps"></a>[Using Starr](https://bitoxo.github.io/starr/using-starr/) | For your members: joining, requesting, following, and opening titles in their own app (from 0.17.0) |
+| [Your listening and mixes](https://bitoxo.github.io/starr/your-listening/) | For your members: importing past plays, and what each mix is |
 | <a id="supported-services"></a>[Services and versions](https://bitoxo.github.io/starr/services/) | What Starr works with, from which version, and which key it needs |
 | [What Starr touches](https://bitoxo.github.io/starr/what-starr-touches/) | What it reads and writes, what it never deletes, what leaves your house |
 | [Connect a service you run](https://bitoxo.github.io/starr/own-service/) | A program of yours reads the wishlist and reports progress (experimental, from 0.17.0) |
@@ -131,48 +134,6 @@ Something wrong or missing there? [Tell me](https://github.com/bitoxo/starr/issu
 
 These topics have no page in the docs yet.
 
-<a id="own-apps"></a>
-
-<details>
-<summary><b>Open titles in your own app</b> (from 0.17.0)</summary>
-
-"Open in" leads to the web page of your media server. If you watch or listen in an app, choose it under Profile → Preferences, or with "Use another app" beside "Open in". The choice belongs to the device you make it on, with one app for movies and series and one for music. "In the browser" stays beside the button.
-
-| App | Runs on | Opens | Needs | Tried on a device |
-|---|---|---|---|---|
-| Infuse | iPhone, iPad, Mac | movies and series from Jellyfin or Emby | the title's TMDB ID; the server added to Infuse's library, not in direct mode | yes |
-| Emby | iPhone, iPad | movies and series from Emby | | yes, on an iPhone |
-| Emby | Android | movies and series from Emby | | not yet |
-| Moonfin, Fladder | phone and computer | movies and series from Jellyfin | | not yet |
-| Swiftfin | iPhone, iPad | movies and series from Jellyfin | your Jellyfin account linked to Starr, or created by it | not yet |
-| Finamp | phone and computer | albums from Jellyfin | | not yet |
-| Tempus | Android | albums from Navidrome | | not yet |
-
-Starr offers only apps that work with your servers, and the server needs a public URL under Media stack → Services, as for every "Open in" link. Where an app can't open a title, the button leads to the web page. The app must be signed in to the same server. Starr can't tell whether an app is installed: on an iPhone or a computer the link then shows an error or does nothing, while browsers on Android should open the web page instead. No link starts playback or contains a password or token. The link for Swiftfin contains your user ID on the Jellyfin server; only you get it.
-
-The official Jellyfin and Audiobookshelf apps, Symfonium and Arpeggi had no link to a title that we could find (December 2026).
-
-</details>
-
-<a id="trailers"></a>
-
-<details>
-<summary><b>Trailers in the detail view</b> (from 0.17.0)</summary>
-
-"Trailer" on a movie or series is a link to YouTube. Turn on "Play trailers in the detail view" under Media stack → Categories → Movies or Series → Discover, and it plays right there, in YouTube's player. Off by default. Pages that were already open need a reload. If your reverse proxy sets a `Content-Security-Policy` of its own, it must allow `frame-src https://www.youtube-nocookie.com` too.
-
-What it means:
-
-- Nothing is loaded from YouTube before a member taps "Trailer". From then on their browser contacts YouTube and Google, which see the member's IP address and the address of your Starr.
-- Starr uses YouTube's privacy-enhanced address (`www.youtube-nocookie.com`). By YouTube's description the view then isn't used to personalise what someone sees there. It does not mean that nothing is collected.
-- Informing your members is up to you. While it is on, their profile has a short note under Preferences.
-- [YouTube's rules](https://developers.google.com/youtube/terms/developer-policies) also ask that users agree before they use the player, and that every video is looked up for whether it is made for kids. Starr does neither.
-- [YouTube's Terms of Service](https://www.youtube.com/t/terms) and [Google's Privacy Policy](https://policies.google.com/privacy) apply.
-
-Some videos don't play on other sites, for example those with an age limit; the link to YouTube is beside the player. Starr picks the trailer in the language of your movie and series data, else an English one.
-
-</details>
-
 <a id="announcements"></a>
 
 <details>
@@ -183,73 +144,6 @@ Under People → Announcements an admin tells everybody, the members of some cat
 - **Email** is a choice per announcement and needs an email server under System → Notifications. Unlike every other kind, members get these emails unless they switch them off in their profile under Notifications; each email says so.
 - **Taking back** removes an announcement from every page and bell and stops emails that still wait. Emails already sent stay sent, and an announcement cannot be changed: take it back and send it again as new.
 - The private category cannot be chosen: an announcement to it would tell who uses it. Emails leave Starr, so write nothing private in them.
-
-</details>
-
-<a id="live-plays"></a>
-
-<details>
-<summary><b>New plays from Navidrome</b></summary>
-
-Members with music have a page "For you" with their listening profile: their hours by year, what they played most and when they listen, their artists over the years, forgotten favourites, what played on this day in earlier years, and albums they played often that the library doesn't have. Nobody else can open it in Starr.
-
-**Following artists:** from this page, or at the end of an import, "Follow your artists" lists the artists a member plays most. They tick some, or take the top 25, the top 50 or all from five hours on. Starr asks MusicBrainz who the names are, only once the member opens that list; where a name fits several artists, the member picks one.
-
-**New plays:** to let Navidrome send Starr what members play, point its ListenBrainz support at Starr, in Navidrome's environment:
-
-```yaml
-      - ND_LISTENBRAINZ_ENABLED=true
-      - ND_LISTENBRAINZ_BASEURL=https://starr.example.com/listenbrainz/1/   # your Starr address
-```
-
-Restart Navidrome; it must be able to reach that address. Then each member who wants it turns on "New plays" in Starr and enters the token shown there in their personal settings in Navidrome, under ListenBrainz.
-
-- Starr can't see Navidrome's setting; "Connected" on the member's page means the token was used.
-- A play only comes if the member's music app reports it to Navidrome, which most apps call scrobbling. When none has come for two weeks, or none within three days of connecting, the page tells the member to check that setting (from 0.17.0).
-- The address applies to the whole Navidrome: while it points at Starr, nobody's plays go to listenbrainz.org.
-- Navidrome doesn't send songs without an artist tag.
-
-**Past plays** don't need this setup: members import them on that page with their Navidrome login (from Navidrome 0.64). They can also download their whole history there as a JSON file, or delete it.
-
-</details>
-
-<a id="mixes"></a>
-
-<details>
-<summary><b>Mixes in Navidrome</b></summary>
-
-Mixes are playlists Starr makes from what a member listened to, out of tracks your library has. Each has its own cover (from Navidrome 0.61) and renews by itself. A member with a history and an account on a connected Navidrome turns them on under "For you"; nobody gets any without that. They are played in the music app, not in Starr.
-
-| Mix | What is in it | Renewed |
-|---|---|---|
-| "On repeat" | what the member keeps playing at the moment | every Monday |
-| "Back then" | a month or a year of theirs | every Monday |
-| "Your day" | what they like to hear at this time of day | four times a day |
-| "Your mixes", up to five | one for each corner of their taste: artists they play in the same sessions, and share genres where your tracks are tagged | every day |
-| "Already here, never heard" | songs in your library they have never played, by artists they play and others close to them | every Monday |
-| "Around an artist" | an artist they play a lot, with about every fifth track, and the artists they play beside them in the same sessions | every Monday with another artist; each one's turn comes again only after the others' |
-| "Wind down", "Party", "Sport" (from 0.17.0) | songs that fit by their sound, first those the member plays, at most half new to them; needs the [sound analysis](#sound-analysis) | every Monday |
-
-With the [sound analysis](#sound-analysis), similar tracks follow each other more often in every mix (from 0.17.0).
-
-**For members:** "For you" shows why each mix exists, and its own page why each track is in it. A menu at each track offers "Not this artist" (none of their mixes has that artist any more) and "That was a phase" (what they played of the artist so far no longer counts for the next mixes). "For you" lists both, to take back; history, insights and follows stay as they are. "Keep this edition" saves the present tracks and cover as a second private playlist, named after the mix and its day. Starr never changes or removes that one, also when mixes are turned off.
-
-**For admins:** the playlists are private in the member's account. Other members don't see them; Navidrome's admins do. Once a member changes one, Starr leaves it alone for good. Starr uses the Navidrome login it already has; account writes need not be live for it. Once a member has mixes on that Navidrome, you can pause the playlists under Media stack → Categories → Music → Mixes (from 0.17.0), before that under Services; once account writes have been live there, pausing those holds the playlists too. Until you resume, none is written or deleted.
-
-</details>
-
-<a id="sound-analysis"></a>
-
-<details>
-<summary><b>Sound analysis</b></summary>
-
-Starr can measure how the tracks of your music library sound: tempo, loudness, key, figures on the sound and how a small neural network hears it. With this it orders the tracks of [mixes](#mixes) so that similar ones follow each other more often, and picks the songs for "Wind down", "Party" and "Sport" (from 0.17.0).
-
-It is off until you turn it on under Media stack → Categories → Music → Mixes (from 0.17.0), before that under Services. That needs a Navidrome that is connected and chosen for music.
-
-- **It stays on your server.** Starr reads every track from Navidrome, normally once and one after the other, and measures it itself. The network ([MusiCNN](crates/starr-audio/model/README.md)) comes with Starr, so nothing is downloaded either. It keeps only figures and changes no file.
-- **It works at night**, from 1 to 6 in the time zone of the browser you turn it on with unless you change the hours, at low priority. A large library can take several nights. Tracks that are added or change later follow by themselves. The page shows how far it is, about how many more nights it takes (from 0.17.0) and how many tracks can't be measured.
-- **Mixes use it** (from 0.17.0) when they are next renewed, as far as their tracks are measured. "Wind down", "Party" and "Sport" come once half of the songs are measured, or 1,000 in a larger library. Starr goes only by the sound, so a song can be out of place.
 
 </details>
 
@@ -284,13 +178,13 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 
 ## FAQ
 
-**Is it safe against my production servers?** That's what it's built for: Starr changes no account on a media server until you go live there, and never deletes media files. Approved requests and the playlists of [mixes](#mixes) do go out before that. [What Starr touches](https://bitoxo.github.io/starr/what-starr-touches/) has the details, the limits, and what happens if you stop using it.
+**Is it safe against my production servers?** That's what it's built for: Starr changes no account on a media server until you go live there, and never deletes media files. Approved requests and the playlists of [mixes](https://bitoxo.github.io/starr/plays-and-mixes/#mixes-on-navidrome) do go out before that. [What Starr touches](https://bitoxo.github.io/starr/what-starr-touches/) has the details, the limits, and what happens if you stop using it.
 
 **Why no OIDC or SSO login?** Most of your people don't watch in a browser. Infuse, Swiftfin, the Emby apps and Subsonic clients log in to each server directly, and OIDC doesn't reach them. So every member gets one password, the same on every server.
 
-**Does it phone home?** No telemetry, no update check, no analytics. [Every host Starr contacts](SECURITY.md#what-starr-connects-to) is listed; browsers only talk to Starr, unless you let [trailers](#trailers) play in it (from 0.17.0).
+**Does it phone home?** No telemetry, no update check, no analytics. [Every host Starr contacts](SECURITY.md#what-starr-connects-to) is listed; browsers only talk to Starr, unless you let [trailers](https://bitoxo.github.io/starr/categories/#let-trailers-play-in-starr) play in it (from 0.17.0).
 
-**AI?** No generative AI, and nothing goes to AI services. The optional [sound analysis](#sound-analysis) uses a small neural network that runs on your server. Any AI beyond that will be opt-in, off by default, and work with a model you host yourself.
+**AI?** No generative AI, and nothing goes to AI services. The optional [sound analysis](https://bitoxo.github.io/starr/plays-and-mixes/#sound-analysis) uses a small neural network that runs on your server. Any AI beyond that will be opt-in, off by default, and work with a model you host yourself.
 
 **API?** The OpenAPI description is at `/api/openapi.json`. To connect a program to the wishlist (from 0.17.0), see [a service you run](https://bitoxo.github.io/starr/own-service/).
 
@@ -298,7 +192,7 @@ In the docs: [locked out](https://bitoxo.github.io/starr/troubleshooting/#locked
 
 ## Roadmap
 
-New in 0.16.0: members **follow the artists they play most** in one go and keep an edition of a [mix](#mixes) they like; admins can turn on a [sound analysis](#sound-analysis). Earlier versions: [changelog](CHANGELOG.md) and [releases](https://github.com/bitoxo/starr/releases).
+New in 0.16.0: members **follow the artists they play most** in one go and keep an edition of a [mix](https://bitoxo.github.io/starr/plays-and-mixes/#mixes-on-navidrome) they like; admins can turn on a [sound analysis](https://bitoxo.github.io/starr/plays-and-mixes/#sound-analysis). Earlier versions: [changelog](CHANGELOG.md) and [releases](https://github.com/bitoxo/starr/releases).
 
 Next, in the order you vote for them: [audiobook requests](https://github.com/bitoxo/starr/issues/68) · more personal settings · kids accounts · your own logo and colours · a nerd corner with uptimes and read-only SQL · a second music metadata source · an iOS app · opt-in AI: requests from listening history, a monthly "new for you" letter.
 
