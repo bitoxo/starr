@@ -44,12 +44,12 @@ export default defineConfig({
       },
       // Only pages that exist: an unknown slug fails the build.
       sidebar: [
-        { label: 'Start', items: [{ label: 'Home', slug: 'index' }, 'quick-start'] },
+        { label: 'Start', items: [{ label: 'Home', slug: 'index' }, 'quick-start', 'what-starr-touches'] },
         {
           label: 'Run Starr',
           items: ['install', 'reverse-proxy', 'two-containers', 'backups', 'updates'],
         },
-        { label: 'Reference', items: ['troubleshooting', 'configuration'] },
+        { label: 'Reference', items: ['services', 'troubleshooting', 'configuration'] },
       ],
       plugins: [starlightLinksValidator()],
     }),

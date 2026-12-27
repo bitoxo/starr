@@ -13,9 +13,11 @@ docker logs --tail 50 starr
 
 ## Starting and signing in
 
-### "Something went wrong. Try again in a moment." at setup or sign-in
+### "This Starr is set up for another address." or "Something went wrong." at setup or sign-in
 
-You most likely opened Starr under another address than the one in `STARR_PUBLIC_URL`. Starr shows its pages under any address, but refuses every change that comes from an unknown one. Scheme, name and port must all match: `http://localhost:7979`, `http://192.168.1.10:7979` and `https://starr.example.com` are three different addresses.
+**From 0.17.0** the message names the cause. Up to 0.16.0 it only says "Something went wrong. Try again in a moment."
+
+You opened Starr under another address than the one in `STARR_PUBLIC_URL`. Starr shows its pages under any address, but refuses every change that comes from an unknown one. Scheme, name and port must all match: `http://localhost:7979`, `http://192.168.1.10:7979` and `https://starr.example.com` are three different addresses.
 
 Open Starr under the address in `STARR_PUBLIC_URL`. If it should work under a second one as well, add that to your Compose file:
 
@@ -74,7 +76,7 @@ If this hits people who typed nothing wrong, look at your reverse proxy. Without
 
 ### Sign-in fails behind a reverse proxy
 
-- **"Something went wrong. Try again in a moment."**: `STARR_PUBLIC_URL` must be the address in the browser, so usually `https://` and without a port, not the internal address the proxy uses.
+- **"This Starr is set up for another address."**, or up to 0.16.0 "Something went wrong. Try again in a moment.": `STARR_PUBLIC_URL` must be the address in the browser, so usually `https://` and without a port, not the internal address the proxy uses.
 - **The log says "STARR_PUBLIC_URL is https but STARR_BEHIND_PROXY is false"**: sign-in works, but Starr doesn't know that the connection is encrypted and can't tell visitors apart. Set `STARR_BEHIND_PROXY=true` if Starr can be reached only through the proxy.
 - **The log says "STARR_BEHIND_PROXY is set but a request had no usable X-Forwarded-For"**: the proxy doesn't pass on the visitor's address. Let it send `X-Forwarded-For` and `X-Forwarded-Proto`. The line also appears if somebody signs in directly, past the proxy.
 - **The log says "X-Forwarded-* came from a peer that is not a loopback or private address"**: the proxy reaches Starr from a public address, and Starr ignores what it says about visitors. Connect the two over a private network or a shared Docker network.
@@ -120,6 +122,10 @@ Copy the key again. In Radarr it is under **Settings → General**, in the **Sec
 ### "This is TMDB's API key. Paste the API Read Access Token instead"
 
 TMDB's API page shows two keys. Starr needs the long one, the **API Read Access Token**, not the short **API key**.
+
+### "This version is older than Starr supports. Starr stays read-only."
+
+Update the service. [Services and versions](/services/) lists the minimum for each one, and says what still works until then. Afterwards select **Check now** in the row of the service.
 
 ## Discover and requests
 
