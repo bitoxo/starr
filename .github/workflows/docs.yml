@@ -10,7 +10,8 @@ name: Docs
 # this workflow by hand (Actions > Docs > Run workflow).
 #
 # The paths are what the site is built from: its folder, the configuration
-# reference, and Cargo.toml for the number of the release it describes.
+# reference, and Cargo.toml for the number of the release it describes; and the
+# pages the app links to (web/src/lib/docs), which the check compares with it.
 on:
   push:
     branches: [main]
@@ -18,6 +19,7 @@ on:
       - 'docs/site/**'
       - 'docs/configuration.md'
       - 'Cargo.toml'
+      - 'web/src/lib/docs/**'
       - '.github/workflows/docs.yml'
   pull_request:
     paths: *paths
@@ -51,7 +53,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: docs/site/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      # Variable names, then the build with its check of links and anchors.
+      # Variable names, the build with its check of links and anchors, then the
+      # links from the app.
       - run: pnpm run check
       - if: env.PUBLISH == 'true'
         uses: actions/upload-pages-artifact@v5

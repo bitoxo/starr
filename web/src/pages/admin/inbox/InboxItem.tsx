@@ -42,6 +42,7 @@ import { serviceErrorKey } from '@/lib/services'
 import { cn } from '@/lib/utils'
 import { heldLabel } from '@/lib/writes'
 
+import { AdminDocsLink } from '../AdminDocsLink'
 import { AlbumSuggestions } from '../AlbumSuggestions'
 import { ConfirmPlanDialog } from '../AccountWrites'
 import { requestLabel, useApprovalFeedback } from '../approvals'
@@ -351,6 +352,7 @@ export function ItemBody({ item }: { item: AttentionItem }) {
               </li>
             ))}
           </ul>
+          <AdminDocsLink topic="quickStart" className="mt-2" />
         </div>
       )
     }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/api/client'
 import { setShortcutsEnabled } from '@/components/shell/prefs'
+import { docsLinks } from '@/test/docs'
 import { ok, renderWithProviders } from '@/test/render'
 
 import ProfilePage, {
@@ -88,6 +89,7 @@ describe('Profile', () => {
     expect(localStorage.getItem('starr.app.watch')).toBe('infuse')
     // Infuse opens titles from its library only; that is said where it is chosen.
     expect(screen.getByText(/direct mode/)).toBeTruthy()
+    expect(docsLinks()).toEqual(['/using-starr/#open-titles-in-your-own-app'])
     const listen = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Music' })
     expect(listen.value).toBe('')
     fireEvent.change(watch, { target: { value: '' } })

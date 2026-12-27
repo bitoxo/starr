@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { docsLinks } from '@/test/docs'
 import { expectFocusNotOnBody } from '@/test/focus'
 import { aMix, aroundNova, MIXES_OFF, mixesOn } from '@/test/mixes'
 import { fail, ok } from '@/test/render'
@@ -117,10 +118,12 @@ describe('mixes that are off', () => {
     expect(button.className).toContain('bg-polaris ')
     expect(screen.getByText(/Admins of the music server can see them/)).toBeTruthy()
     expect(screen.queryByRole('switch')).toBeNull()
+    expect(docsLinks()).toEqual(['/your-listening/#turn-on-mixes'])
     state = mixesOn()
     button.focus()
     fireEvent.click(button)
     await settings()
+    expect(docsLinks()).toEqual(['/your-listening/#turn-on-mixes'])
     const { timeZone } = state
     expect(api.PUT).toHaveBeenCalledWith('/api/v1/me/mixes', { body: { timeZone } })
     expectFocusNotOnBody()

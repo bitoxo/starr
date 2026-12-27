@@ -4,6 +4,7 @@ import { useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Service, ServiceType } from '@/api/services'
+import { docsLinks } from '@/test/docs'
 import { expectFocusNotOnBody } from '@/test/focus'
 import { fail, ok, renderWithProviders } from '@/test/render'
 
@@ -308,6 +309,7 @@ describe('Adding a service: connect', () => {
     await open()
     await choose('Sonarr')
     expect(screen.getByText(/API key of Sonarr: there, open Settings → General/)).toBeTruthy()
+    expect(docsLinks()).toEqual(['/services/#address-and-key'])
     expect(value('Name')).toBe('Sonarr')
     expect(screen.getByLabelText('URL').getAttribute('placeholder')).toBe('http://sonarr:8989')
     press('Connect and check')
@@ -340,6 +342,19 @@ describe('Adding a service: connect', () => {
       password: ' secret ',
       publicUrl: 'https://music.example.com',
     })
+  })
+
+  it('leads to the mirror guide for MusicBrainz, and nowhere where nothing is to be found', async () => {
+    await open()
+    await choose('MusicBrainz')
+    expect(docsLinks()).toEqual(['/musicbrainz-mirror/'])
+    press('Back')
+    await choose('Deezer')
+    expect(docsLinks()).toEqual([])
+    press('Back')
+    // Its text has the link to TMDB's own page.
+    await choose('TMDB')
+    expect(docsLinks()).toEqual([])
   })
 
   it('links the terms of a type that has them and adds it only once they are accepted', async () => {
@@ -452,6 +467,7 @@ describe('Adding a service: check', () => {
     expect(document.activeElement).toBe(failed)
     expect(screen.getByText(message)).toBeTruthy()
     await screen.findByText(/Nothing was saved/)
+    expect(docsLinks()).toEqual(['/troubleshooting/#connecting-services'])
     expect(server.services).toEqual([])
 
     press('Correct the details')
@@ -499,6 +515,7 @@ describe('Adding a service: check', () => {
     await connectRadarr()
     await heading('Radarr is connected, but needs a look')
     expect(screen.getByText(/older than Starr supports\. Starr stays read-only/)).toBeTruthy()
+    expect(docsLinks()).toEqual(['/services/#older-versions'])
     expect(api.DELETE).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Set up Movies' })).toBeTruthy()
   })

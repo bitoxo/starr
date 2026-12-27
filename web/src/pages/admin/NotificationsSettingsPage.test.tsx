@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { docsLinks } from '@/test/docs'
 import { fail, ok, renderWithProviders } from '@/test/render'
 
 import NotificationsSettingsPage from './NotificationsSettingsPage'
@@ -91,6 +92,19 @@ describe('Notification channels', () => {
     })
     fireEvent.click(within(elevation).getByRole('button', { name: 'Confirm' }))
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledTimes(2))
+  })
+
+  it('says what a webhook receives, for JSON only', async () => {
+    renderWithProviders(<NotificationsSettingsPage />, {
+      me: { kind: 'admin', username: 'root', elevatedUntil: '2099-01-01T00:00:00Z' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Add webhook' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add a webhook' })
+    expect(docsLinks()).toEqual([])
+    fireEvent.change(within(dialog).getByLabelText('Format'), { target: { value: 'webhook' } })
+    await waitFor(() =>
+      expect(docsLinks(dialog)).toEqual(['/notifications/#what-a-webhook-receives']),
+    )
   })
 
   it('asks before removing a webhook', async () => {

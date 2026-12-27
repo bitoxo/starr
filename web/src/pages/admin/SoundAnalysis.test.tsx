@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AudioAnalysis } from '@/api/audioAnalysis'
 import { timeZone } from '@/api/plays'
+import { docsLinks } from '@/test/docs'
 import { fail, ok, renderWithProviders } from '@/test/render'
 
 import { type Missing, SoundAnalysis } from './SoundAnalysis'
@@ -60,6 +61,7 @@ describe('SoundAnalysis', () => {
     expect(screen.getByText(/similar songs follow each other more often in mixes/)).toBeTruthy()
     expect(screen.getByText(/keeps only figures and changes no file/)).toBeTruthy()
     expect(screen.getByText(/^Every night from 0?1\D*AM to 0?6\D*AM ·/)).toBeTruthy()
+    expect(docsLinks()).toEqual(['/plays-and-mixes/#sound-analysis'])
     expect(screen.queryByLabelText('From')).toBeNull()
     expect(screen.queryByRole('progressbar')).toBeNull()
     api.PUT.mockResolvedValue(ok({ ...ON, timeZone: timeZone() }))
@@ -223,8 +225,9 @@ describe('SoundAnalysis', () => {
     fireEvent.click(on)
     expect(api.PUT).not.toHaveBeenCalled()
     const described = on.getAttribute('aria-describedby')?.split(' ') ?? []
-    expect(document.getElementById(described[1] ?? '')?.textContent).toBe(text)
-    expect(screen.getByRole('link').getAttribute('href')).toBe(to)
+    const note = document.getElementById(described[1] ?? '')
+    expect(note?.textContent).toBe(text)
+    expect(note?.querySelector('a')?.getAttribute('href')).toBe(to)
   })
 
   it('without a music server can still be turned off, and keeps the focus then', async () => {

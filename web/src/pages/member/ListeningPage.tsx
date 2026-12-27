@@ -22,6 +22,7 @@ import {
   usePlayServers,
 } from '@/api/plays'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { DocsLink } from '@/components/DocsLink'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
 import { StatusChip } from '@/components/StatusChip'
@@ -207,6 +208,7 @@ function YourData({
         {t('listening.data.title')}
       </h2>
       <Totals plays={plays} />
+      <DocsLink topic="listening" className="-mt-2" />
       <ul aria-label={t('listening.data.ways')} className="grid gap-4">
         <Receiving plays={plays} />
         <SpotifyCard

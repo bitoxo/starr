@@ -18,6 +18,8 @@ import {
 } from '@/lib/accountChanges'
 import { cn } from '@/lib/utils'
 
+import { AdminDocsLink } from './AdminDocsLink'
+
 /** Servers, categories and accounts, as far as they are loaded; the caller knows the member. */
 export function useAccountServers(): Omit<AccountWorld, 'members'> {
   const services = useServices().data
@@ -108,7 +110,12 @@ export function AccountChanges({
 
 function WayOut() {
   const { t } = useTranslation('admin')
-  return <p className="text-text-3">{t('accountChanges.wayOut')}</p>
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-text-3">{t('accountChanges.wayOut')}</p>
+      <AdminDocsLink topic="lookFirst" />
+    </div>
+  )
 }
 
 /** `AccountChanges` for a dialog about categories: what they are once the admin goes on. */

@@ -7,9 +7,12 @@ import { z } from 'zod'
 import type { Service, ServiceType } from '@/api/services'
 import { FormField } from '@/components/FormField'
 import { Checkbox } from '@/components/ui/checkbox'
+import { serviceErrorTopic } from '@/lib/docs/admin'
 import { useScrollIntoDialogView } from '@/lib/dialogView'
 import { exampleUrl, sameOrigin, serviceErrorKey } from '@/lib/services'
 import { required } from '@/lib/validation'
+
+import { AdminDocsLink } from './AdminDocsLink'
 
 /*
  * The connection of a service: name, address, key or login. The same fields for adding one (the
@@ -117,6 +120,7 @@ export function ConnectionFields({
         inputMode="url"
         {...form.register('baseUrl')}
       />
+      {typeId === 'musicbrainz' && <AdminDocsLink topic="mirror" className="-mt-3" />}
       {takesLogin(type) && (
         <>
           <FormField
@@ -245,6 +249,7 @@ function TermsField({ url, control }: { url: string; control: Control<Connection
 export function ErrorBanner({ code }: { code: string }) {
   const { t } = useTranslation('admin')
   const ref = useRef<HTMLDivElement>(null)
+  const help = serviceErrorTopic(code)
   useScrollIntoDialogView(ref)
   return (
     <div
@@ -253,7 +258,10 @@ export function ErrorBanner({ code }: { code: string }) {
       className="chip flex items-start gap-2.5 rounded-card px-4 py-3 text-base [--chip:var(--color-bad)]"
     >
       <CircleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-bad" />
-      <span>{t(serviceErrorKey(code), { defaultValue: t('services.errors.unavailable') })}</span>
+      <div className="flex min-w-0 flex-col gap-1">
+        <span>{t(serviceErrorKey(code), { defaultValue: t('services.errors.unavailable') })}</span>
+        {help && <AdminDocsLink topic={help} />}
+      </div>
     </div>
   )
 }

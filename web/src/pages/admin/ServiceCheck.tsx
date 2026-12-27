@@ -9,8 +9,11 @@ import { useJobRun, useRun } from '@/api/runs'
 import { Spinner } from '@/components/Spinner'
 import { ServiceNotices } from '@/components/ServiceStatusChip'
 import { TechnicalDetails } from '@/components/TechnicalDetails'
+import { serviceErrorTopic } from '@/lib/docs/admin'
 import { checkResult, serviceErrorKey } from '@/lib/services'
 import { cn } from '@/lib/utils'
+
+import { AdminDocsLink } from './AdminDocsLink'
 
 /*
  * The check of a service's connection, followed from the queued job to its outcome: for a new
@@ -172,6 +175,7 @@ export function useCheckOutcome({
 export function CheckResult({ outcome }: { outcome: CheckOutcome }) {
   const { t } = useTranslation('admin')
   const { tone } = outcome
+  const help = serviceErrorTopic(outcome.code)
   const icon = {
     info: <Spinner className="text-info" />,
     ok: <CircleCheckIcon aria-hidden className="size-4 shrink-0 text-ok" />,
@@ -200,6 +204,7 @@ export function CheckResult({ outcome }: { outcome: CheckOutcome }) {
       {outcome.notApplied && (
         <p className="pl-6.5 text-sm text-text-2">{t('services.check.notAppliedHint')}</p>
       )}
+      {help && <AdminDocsLink topic={help} className="ml-6.5" />}
       <ServiceNotices service={outcome} className="pl-6.5" />
       {outcome.extra && <TechnicalDetails text={outcome.extra} className="pl-6.5" />}
       {outcome.runId !== null && (

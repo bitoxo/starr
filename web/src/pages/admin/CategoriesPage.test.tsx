@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CategorySettings, SourceMove } from '@/api/categories'
+import { docsLinks } from '@/test/docs'
 import { ok, renderWithProviders } from '@/test/render'
 
 import CategoriesPage from './CategoriesPage'
@@ -108,6 +109,28 @@ describe('CategoriesPage', () => {
     // Whether trailers play here is set beside it.
     const trailers = await screen.findByRole('switch', { name: 'Play trailers in the detail view' })
     expect(trailers.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('leads to why Discover and requests are closed, only while they are', async () => {
+    let movies = { ...category('movies', true), enabled: true }
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/categories' ? [movies] : [])),
+    )
+    const pages = async (change: Partial<CategorySettings>) => {
+      movies = { ...movies, ...change }
+      const view = renderCategories('movies')
+      await screen.findByRole('switch', { name: 'Offer Movies to members' })
+      const found = docsLinks()
+      view.unmount()
+      return found
+    }
+    const discover = '/categories/#discover-stays-closed'
+    const requests = '/categories/#requests-stay-closed'
+    expect(await pages({})).toEqual([discover, requests])
+    expect(await pages({ discoverReady: true })).toEqual([requests])
+    expect(await pages({ requestsReady: true })).toEqual([])
+    // The switch beside it is the answer.
+    expect(await pages({ enabled: false, discoverReady: false, requestsReady: false })).toEqual([])
   })
 
   it('leaves the language of movie and series data out of music', async () => {
@@ -369,6 +392,7 @@ describe('CategoriesPage', () => {
   it('asks for the statement when adult was switched on without one', async () => {
     renderCategories('adult')
     expect(await screen.findByText('Statement missing')).toBeTruthy()
+    expect(docsLinks()).toEqual(['/private-category/'])
     fireEvent.click(screen.getByRole('button', { name: 'Confirm statement' }))
     expect(await screen.findByRole('dialog')).toBeTruthy()
   })
@@ -823,6 +847,10 @@ describe('how music gets its albums', () => {
       }),
     )
     expect(await option('Wishlist').findByText('In use')).toBeTruthy()
+    expect(docsLinks(screen.getByRole('region', { name: 'Wishlist' }))).toEqual([
+      '/music-without-lidarr/',
+      '/own-service/',
+    ])
   })
 
   it('needs a music server and says so', async () => {
@@ -925,6 +953,7 @@ describe('how music gets its albums', () => {
       renderCategories('music')
       const section = await service()
       expect(section.getByText(/still works for the albums left/)).toBeTruthy()
+      expect(docsLinks().filter((page) => page === '/own-service/')).toHaveLength(1)
       expect(section.getByRole('button', { name: 'Revoke key' })).toBeTruthy()
     })
   })

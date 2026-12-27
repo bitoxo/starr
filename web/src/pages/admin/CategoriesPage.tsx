@@ -57,6 +57,7 @@ import { cn } from '@/lib/utils'
 import { withoutCategory, withoutRole } from '@/lib/accountChanges'
 
 import { CategoryAccountChanges } from './AccountChanges'
+import { AdminDocsLink } from './AdminDocsLink'
 import {
   CategoryQuotaForm,
   ContentLanguageForm,
@@ -197,15 +198,19 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
         </label>
         <div className="flex flex-wrap items-center gap-2">
           <DiscoverState settings={settings} />
-          {settings.requestFlow && settings.enabled && !settings.requestsReady && (
+          {requestsClosed(settings) && (
             <StatusChip tone="warn">{t('categories.requests.closed')}</StatusChip>
           )}
           {statementMissing && (
             <StatusChip tone="warn">{t('categories.statement.missing')}</StatusChip>
           )}
         </div>
+        <WhyClosed settings={settings} />
         {category === 'adult' && (
-          <p className="basis-full text-sm text-text-3">{t('categories.adultOptIn')}</p>
+          <div className="flex basis-full flex-col gap-1">
+            <p className="text-sm text-text-3">{t('categories.adultOptIn')}</p>
+            <AdminDocsLink topic="privateCategory" />
+          </div>
         )}
         {settings.musicbrainzNeeded && (
           <div role="note" className="flex basis-full flex-wrap items-center gap-3">
@@ -448,6 +453,23 @@ function sourceSaved(settings: CategorySettings) {
     saved?.qualityProfileId != null &&
     Boolean(saved.rootFolderPath) &&
     saved.metadataProfileId != null
+  )
+}
+
+function requestsClosed(settings: CategorySettings) {
+  return settings.requestFlow && settings.enabled && !settings.requestsReady
+}
+
+/** Where to read what is missing. Nothing while the category is off: the switch is right there. */
+function WhyClosed({ settings }: { settings: CategorySettings }) {
+  const discover = settings.catalogFlow && settings.enabled && !settings.discoverReady
+  const requests = requestsClosed(settings)
+  if (!discover && !requests) return null
+  return (
+    <div className="flex basis-full flex-wrap gap-x-6 gap-y-1">
+      {discover && <AdminDocsLink topic="discoverClosed" />}
+      {requests && <AdminDocsLink topic="requestsClosed" />}
+    </div>
   )
 }
 
@@ -880,6 +902,7 @@ function MusicSource({
         )}
       </SourceOption>
       <SourceOption name={name} text={t('categories.wishlist.text')} used={wishlist}>
+        <AdminDocsLink topic="wishlist" className="-mt-2" />
         {wishlist ? (
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild>

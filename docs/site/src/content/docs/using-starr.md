@@ -1,6 +1,7 @@
 ---
 title: Using Starr
 description: For members. Join with your invitation, find and request something, see how far it is, and open it in your app.
+prev: false
 ---
 
 Somebody who runs a media server, your **admin**, has invited you to Starr. Here you ask for something to watch or listen to, see how far it is, and open it once it is there. What you see depends on what your admin has opened for you.

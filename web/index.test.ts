@@ -148,3 +148,13 @@ describe('glass', () => {
     expect(solid).toContain('@supports not ((backdrop-filter: blur(1px))')
   })
 })
+
+// The address of the page on the private category is in the list for admins.
+it('only admin pages load the links to the documentation for admins', () => {
+  const using = globSync('src/**/*.{ts,tsx}', { cwd: new URL('.', import.meta.url) })
+    .filter((path) => !/\.test\.tsx?$/.test(path))
+    .filter((path) => /docs\/admin'|\/AdminDocsLink'/.test(read(path).toString()))
+  expect(using).toContain('src/pages/admin/AdminDocsLink.tsx')
+  expect(using.filter((path) => !path.startsWith('src/pages/admin/'))).toEqual([])
+  expect(read('src/lib/docs/index.ts').toString()).not.toMatch(/private|adult|stashdb/i)
+})

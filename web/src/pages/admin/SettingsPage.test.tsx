@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { docsLinks } from '@/test/docs'
 import { ok, renderWithProviders } from '@/test/render'
 
 import SettingsPage from './SettingsPage'
@@ -15,6 +16,7 @@ describe('About', () => {
     expect(await screen.findByText('0.9.0')).toBeTruthy()
     expect(screen.getByText(/not endorsed, certified, or otherwise approved by TMDB/)).toBeTruthy()
     expect(screen.getByText(/provided by JustWatch/)).toBeTruthy()
+    expect(docsLinks()).toEqual(['/', '/updates/'])
     const links = screen.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])
     expect(links).toContainEqual(['CC0 1.0', 'https://creativecommons.org/publicdomain/zero/1.0/'])
     expect(links).toContainEqual([

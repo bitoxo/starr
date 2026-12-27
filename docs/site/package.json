@@ -6,7 +6,7 @@
     "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
     "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
-    "check": "node scripts/check-names.mjs && node scripts/check-services.mjs && pnpm build"
+    "check": "node scripts/check-names.mjs && node scripts/check-services.mjs && pnpm build && node scripts/check-app-links.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "0.43.4",

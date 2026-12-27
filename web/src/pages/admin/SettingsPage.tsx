@@ -10,6 +10,8 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { YouTubeTerms } from '@/components/YouTubeTerms'
 
+import { AdminDocsLink } from './AdminDocsLink'
+
 export default function SettingsPage() {
   const { t } = useTranslation(['admin', 'common'])
   const status = useQuery({
@@ -50,6 +52,11 @@ export default function SettingsPage() {
               ))}
           </dd>
         </dl>
+        <Separator />
+        <div className="flex flex-wrap gap-x-6 gap-y-1 px-5 py-3">
+          <AdminDocsLink topic="home" />
+          <AdminDocsLink topic="updates" />
+        </div>
       </Card>
       <Attribution />
     </>

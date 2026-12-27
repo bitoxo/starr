@@ -39,10 +39,11 @@ import { commonMotion, type RowMotion, useRows } from '@/lib/rows'
 import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
+import { AdminDocsLink } from './AdminDocsLink'
 import { useApprovalFeedback } from './approvals'
 import { Actions } from './inbox/Actions'
 import { ItemActions, ItemBody, ItemThumb, ItemWho, KindChip } from './inbox/InboxItem'
-import { useCategoryLabel, useItemTitle } from './inbox/items'
+import { itemTopic, useCategoryLabel, useItemTitle } from './inbox/items'
 import { ReasonDialog } from './ReasonDialog'
 
 /*
@@ -598,6 +599,7 @@ function DetailPanel({
   const journeyTitle = useJourneyTitle()
   const ref = useRef<HTMLHeadingElement>(null)
   const request = item.request
+  const topic = itemTopic(item)
   // Opening moves focus to the panel's heading; another item opened replaces it.
   useEffect(() => {
     if (ref.current) focusElement(ref.current)
@@ -655,6 +657,7 @@ function DetailPanel({
       ) : (
         <ItemBody item={item} />
       )}
+      {topic && <AdminDocsLink topic={topic} className="-mt-2" />}
       {facts.length > 0 && (
         <dl className="grid grid-cols-[max-content_1fr] gap-x-5 gap-y-1.5 text-sm">
           {facts.map(([label, value]) => (

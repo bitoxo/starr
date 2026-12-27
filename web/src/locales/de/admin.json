@@ -1110,7 +1110,6 @@
     "experimental": "Experimentell",
     "text": "Ein eigenes Programm kann diese Liste lesen und melden, wie weit es mit jedem Album ist. Es meldet sich mit diesem Schlüssel an, der sonst nichts in Starr öffnet. Angekommen ist ein Album weiterhin erst, wenn dein Musikserver es hat.",
     "textLeft": "Dieser Schlüssel gilt noch für die Alben, die auf der Wunschliste geblieben sind.",
-    "docs": "So bindest du einen an (Englisch)",
     "unavailable": "Starr kann gerade nicht sagen, ob ein Dienst von dir einen Schlüssel hat.",
     "since": "Schlüssel erstellt am {{when}}.",
     "lastUsed": "Zuletzt benutzt {{when}}.",
@@ -2147,7 +2146,6 @@
       "editionPartly": "Es ist eine andere Ausgabe mit weniger Tracks, als MusicBrainz zählt. Das ist hier wahrscheinlich: Dein Musikserver hat einen Teil der Tracks.",
       "tags": "Die Dateien haben keine MusicBrainz-Tags.",
       "undo": "Unter „Von Hand“ kannst du das zurücknehmen, solange Starr das Album nicht selbst erkennt.",
-      "help": "Musik ohne Lidarr: Dateien taggen (Englisch)",
       "confirm": "Als angekommen markieren",
       "done": "„{{title}}“ ist als angekommen markiert."
     },
@@ -2313,5 +2311,27 @@
       "byEmailTo_other": "{{count}} davon bekommen auch eine E-Mail.",
       "preview": "So sehen es die Mitglieder"
     }
+  },
+  "docs": {
+    "home": "Dokumentation",
+    "updates": "So aktualisierst du Starr",
+    "quickStart": "Starr Schritt für Schritt einrichten",
+    "addressAndKey": "Was du hier einträgst, Dienst für Dienst",
+    "connecting": "Hilfe, wenn sich ein Dienst nicht verbindet",
+    "olderVersions": "Was mit einer älteren Version noch geht",
+    "audiobookshelfRights": "Welche Rechte Starr in Audiobookshelf braucht",
+    "mirror": "So nutzt du einen MusicBrainz-Mirror",
+    "discoverClosed": "Warum Entdecken noch nicht offen ist",
+    "requestsClosed": "Warum Anfragen geschlossen sind",
+    "privateCategory": "Vor dem Einschalten, und wer was sieht",
+    "nothingArrives": "Freigegeben, aber es kommt nichts an: Das kannst du prüfen",
+    "wishlist": "So funktioniert die Wunschliste",
+    "tagFiles": "Musik ohne Lidarr: Dateien taggen",
+    "ownService": "So bindest du einen eigenen Dienst an",
+    "soundAnalysis": "So funktioniert die Klanganalyse",
+    "goLive": "Was passiert, wenn du live gehst",
+    "planWaits": "Warum ein Plan auf dich wartet",
+    "lookFirst": "So siehst du dir die Änderungen vorher an",
+    "webhook": "Was ein Webhook empfängt"
   }
 }
