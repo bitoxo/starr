@@ -727,3 +727,48 @@ async fn a_part_with_the_id_does_not_stand_in_for_the_whole() {
     s.decide(&asked[0], "refuse").await;
     assert_eq!(s.state(&s.noah).await, "partially_available");
 }
+
+/// What a match says is there no service gets; taken back, the album starts
+/// with the first service like a new order.
+#[tokio::test]
+async fn a_match_ends_the_turns_of_the_services_and_its_undo_starts_them_anew() {
+    let s = interface::setup().await;
+    s.listed(&s.noah, OK_COMPUTER).await;
+    s.counted().await;
+    let (_, first) = s.new_service("First", "adapter").await;
+    let (_, second) = s.new_service("Second", "adapter").await;
+    let order = interface::ids(&s.wanted(&first, None).await)[0];
+    s.reported(&first, order, json!({ "status": "not_found" }), "open")
+        .await;
+    let loading = json!({ "status": "downloading" });
+    s.reported(&second, order, loading.clone(), "open").await;
+
+    s.put_on_server(&[Untagged {
+        year: 2017,
+        ..CLEAR
+    }]);
+    s.read(1).await;
+    let asked = s.asked().await;
+    // While it is only asked about, the album is still wanted.
+    s.reported(&second, order, loading.clone(), "open").await;
+    s.decide(&asked[0], "confirm").await;
+    assert_eq!(s.state(&s.noah).await, "available");
+    assert_eq!(
+        s.count("SELECT count(*) FROM acquisition_offer").await
+            + s.count("SELECT count(*) FROM acquisition_pass").await,
+        0,
+        "at once, before any service calls"
+    );
+    // Taken back before any service called.
+    assert_eq!(s.unmark("OK Computer").await.status, StatusCode::NO_CONTENT);
+    assert_eq!(interface::ids(&s.wanted(&first, None).await), [order]);
+    s.reported(&second, order, loading.clone(), "withdrawn")
+        .await;
+
+    // Confirmed again, nobody gets it.
+    assert_eq!(s.mark("OK Computer").await.status, StatusCode::NO_CONTENT);
+    for key in [&first, &second] {
+        assert_eq!(interface::ids(&s.wanted(key, None).await), [0; 0]);
+        s.reported(key, order, loading.clone(), "arrived").await;
+    }
+}

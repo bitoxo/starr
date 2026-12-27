@@ -98,6 +98,6 @@ A note orders nothing. Starr looks for the album at MusicBrainz every day for 30
 
 Whoever notes an album also gets a link to add it to MusicBrainz. Only published music belongs there. A note from a Deezer page stores only the album's Deezer ID and its artist; title and cover are read live.
 
-## Let a program read the list
+## Let a program get the albums
 
-A program you run can read the wishlist and report how far it is with each album. This part is experimental: see [Connect a service you run](/own-service/).
+Programs you run can get the albums from Starr and report how far they are. You can have several, and Starr asks them in your order. This part is experimental: see [Connect a service you run](/own-service/).

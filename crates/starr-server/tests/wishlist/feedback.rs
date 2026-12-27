@@ -13,7 +13,7 @@ fn stored(at: DateTime<Utc>) -> String {
 
 impl Setup {
     /// Set `column` of every row of `table` to `ago` before now.
-    async fn date_back(&self, table: &str, column: &str, ago: TimeDelta) {
+    pub async fn date_back(&self, table: &str, column: &str, ago: TimeDelta) {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE {table} SET {column} = ? WHERE {column} IS NOT NULL"
         )))
@@ -25,7 +25,7 @@ impl Setup {
 
     /// Requested by Noah long before the clock of the server stood still:
     /// what happens to it now comes after it was put on the list.
-    async fn waits(&self, album: &str) {
+    pub async fn waits(&self, album: &str) {
         self.listed(&self.noah, album).await;
         self.date_back("acquisition", "submitted_at", TimeDelta::days(9))
             .await;
@@ -48,7 +48,7 @@ impl Setup {
             .await;
     }
 
-    async fn inbox(&self, kind: &str) -> Option<Value> {
+    pub async fn inbox(&self, kind: &str) -> Option<Value> {
         let res = self.admin(get("/api/v1/admin/attention")).await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
         let items = res.body["items"].as_array().unwrap();
@@ -61,7 +61,7 @@ impl Setup {
         item
     }
 
-    async fn order(&self, title: &str) -> i64 {
+    pub async fn order(&self, title: &str) -> i64 {
         self.entry(title).await["id"].as_i64().unwrap()
     }
 }
@@ -193,7 +193,7 @@ async fn delivered_albums_nobody_recognises_are_named_once() {
     s.date_back("acquisition_delivery", "delivered_at", TimeDelta::hours(25))
         .await;
     assert_eq!(s.inbox(DELIVERED).await.unwrap()["count"], 2);
-    assert_eq!(ids(&s.wanted(&key, None).await).len(), 2);
+    assert_eq!(ids(&s.wanted(&key, None).await).len(), 0, "done with them");
     assert_eq!(s.inbox(DELIVERED).await.unwrap()["count"], 2);
     for status in ["accepted", "delivered"] {
         s.reported(&key, orders[0], json!({ "status": status }), "open")
@@ -242,10 +242,7 @@ async fn failures_of_the_service_are_one_item_with_its_latest_words() {
         panic!("two albums");
     };
     let failed = |text: &str| json!({ "status": "failed", "message": text });
-    s.reported(&key, first, json!({ "status": "not_found" }), "open")
-        .await;
-    assert_eq!(s.inbox(FAILED).await, None, "no fault of the service");
-
+    assert_eq!(s.inbox(FAILED).await, None);
     s.reported(&key, first, failed("disk full"), "open").await;
     s.date_back("acquisition_offer", "reported_at", TimeDelta::minutes(61))
         .await;
@@ -253,6 +250,7 @@ async fn failures_of_the_service_are_one_item_with_its_latest_words() {
         .await;
     let item = s.inbox(FAILED).await.unwrap();
     assert_eq!(item["count"], 2, "{item}");
+    assert_eq!(item["ownService"], "Service");
     assert_eq!(item["message"], "login expired");
     // Private to admins like the list itself.
     let res = s.as_member(&s.noah, get("/api/v1/admin/attention")).await;
@@ -279,19 +277,20 @@ async fn a_service_gone_silent_is_told_once_while_albums_wait() {
     // A minute more: the clock of the server stands still.
     let day = TimeDelta::hours(24) + TimeDelta::minutes(1);
     let key = s.new_key().await;
-    s.date_back("acquisition_key", "created_at", TimeDelta::days(9))
+    s.date_back("acquisition_service", "created_at", TimeDelta::days(9))
         .await;
     assert_eq!(s.inbox(SILENT).await, None, "never used");
 
     s.wanted(&key, None).await;
     s.date_back(
-        "acquisition_key",
+        "acquisition_service",
         "last_used_at",
         day - TimeDelta::minutes(3),
     )
     .await;
     assert_eq!(s.inbox(SILENT).await, None);
-    s.date_back("acquisition_key", "last_used_at", day).await;
+    s.date_back("acquisition_service", "last_used_at", day)
+        .await;
     let item = s.inbox(SILENT).await.unwrap();
     assert_eq!(item["count"], 2, "{item}");
     assert!(item["since"].is_string());
@@ -299,14 +298,17 @@ async fn a_service_gone_silent_is_told_once_while_albums_wait() {
     // It calls again, or nothing waits for it, or it has no key any more.
     s.wanted(&key, None).await;
     assert_eq!(s.inbox(SILENT).await, None);
-    s.date_back("acquisition_key", "last_used_at", day).await;
+    s.date_back("acquisition_service", "last_used_at", day)
+        .await;
     for title in ["OK Computer", "A Moon Shaped Pool"] {
         assert_eq!(s.mark(title).await.status, StatusCode::NO_CONTENT);
     }
     assert_eq!(s.inbox(SILENT).await, None);
     assert_eq!(s.unmark("OK Computer").await.status, StatusCode::NO_CONTENT);
     assert_eq!(s.inbox(SILENT).await.unwrap()["count"], 1);
-    let res = s.admin(delete("/api/v1/admin/acquisition-key")).await;
+    let services = s.admin(get(interface::SERVICES)).await.body;
+    let path = format!("{}/{}", interface::SERVICES, services[0]["id"]);
+    let res = s.admin(delete(&path)).await;
     assert_eq!(res.status, StatusCode::NO_CONTENT);
     assert_eq!(s.inbox(SILENT).await, None);
 }

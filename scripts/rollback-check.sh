@@ -439,19 +439,33 @@ cur.execute(
     " FROM catalog_item WHERE title = 'Album W'",
     (wishlist, at, at),
 )
-# A service the admin runs: its key, and its report on the waiting album
-# (releases before 0.17.0 know neither).
+# Services the admin runs, one of which has the waiting album and another
+# passed it on (releases before 0.17.0 know none of it).
+for position, (name, role) in enumerate(
+    [("First", "adapter"), ("Second", "adapter"), ("Sorter", "sorter")], 1
+):
+    cur.execute(
+        "INSERT INTO acquisition_service (name, role, position, key_hash, created_at,"
+        " key_created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (name, role, position, bytes([position]) * 32, at, at, at),
+    )
 cur.execute(
-    "INSERT INTO acquisition_key (id, key_hash, created_at) VALUES (1, zeroblob(32), ?)",
-    (at,),
-)
-cur.execute(
-    "INSERT INTO acquisition_offer (acquisition_id, status, progress, message, reported_at)"
-    " SELECT id, 'downloading', 0.6, 'text', ? FROM acquisition"
+    "INSERT INTO acquisition_offer (acquisition_id, service_id, offered_at, status, progress,"
+    " message, reported_at) SELECT id, 2, ?1, 'downloading', 0.6, 'text', ?1 FROM acquisition"
     " WHERE root_folder_path = 'wishlist' AND state = 'submitted'",
     (at,),
 )
 assert cur.rowcount == 1, "no album to report on"
+for table, column in [("acquisition_pass", "how"), ("acquisition_again", "reason")]:
+    cur.execute(
+        f"INSERT INTO {table} (acquisition_id, service_id, {column}, at)"
+        " SELECT acquisition_id, 1, 'x', ? FROM acquisition_offer",
+        (at,),
+    )
+cur.execute(
+    "INSERT INTO acquisition_had (acquisition_id, service_id)"
+    " SELECT acquisition_id, service_id FROM acquisition_offer"
+)
 # An album on its way to the wishlist when the release was rolled back.
 cur.execute(
     "INSERT INTO acquisition_move (acquisition_id, requested_at, requested_by)"

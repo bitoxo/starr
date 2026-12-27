@@ -34,6 +34,7 @@ use starr_core::members::Category;
 use starr_core::requests::{
     self as rules, AcquisitionState, Availability, Decision, DownloadStage, RequestState,
 };
+use starr_db::acquisition_interface::WrongAlbum;
 use starr_db::catalog::{CatalogItem, ItemKind, Provenance};
 use starr_db::follows::Cutoff;
 use starr_db::jobs::NewJob;
@@ -54,6 +55,7 @@ use super::follows::follow_series;
 use super::journey::{JourneyDto, acquisition_journey, item_journey, metadata_wait_day};
 use super::notifications;
 use super::privacy;
+use super::stations::{AlbumWhereabouts, Stations};
 use crate::AppState;
 use crate::auth::{AdminSession, MemberSession, Session};
 use starr_worker::catalog::{Discography, DiscographyRead};
@@ -1644,6 +1646,9 @@ pub struct AdminRequestItem {
     journey: JourneyDto,
     /// It waited (or waits) for an admin because of the member's quota.
     over_quota: Option<OverQuotaDto>,
+    /// Music without a download service: where the album is, who has it and
+    /// what comes next.
+    whereabouts: Option<AlbumWhereabouts>,
 }
 
 /// A request with its owner (lists of others' records show the owner per
@@ -1689,7 +1694,12 @@ impl AdminRequest {
     /// The admin row of `r`; neutral when `redacted` (a private request
     /// the admin's session has not unlocked; `events` are redacted by the
     /// caller then).
-    fn new(mut r: RequestRecord, events: &[RequestEvent], redacted: bool) -> Option<Self> {
+    fn new(
+        mut r: RequestRecord,
+        events: &[RequestEvent],
+        stations: &Stations,
+        redacted: bool,
+    ) -> Option<Self> {
         if redacted {
             privacy::redact_request(&mut r);
         }
@@ -1700,6 +1710,7 @@ impl AdminRequest {
             .iter()
             .map(|i| item_journey(Audience::Admin, &r, i, events))
             .collect();
+        let whereabouts: Vec<_> = r.items.iter().map(|i| stations.of(&r, i)).collect();
         let poster = request_poster(&r);
         let title_id = title_id_of(&r);
         Some(Self {
@@ -1730,7 +1741,8 @@ impl AdminRequest {
                 .items
                 .into_iter()
                 .zip(journeys)
-                .map(|(i, journey)| {
+                .zip(whereabouts)
+                .map(|((i, journey), whereabouts)| {
                     let item_stage = stage(&i);
                     let item_progress = progress(&i);
                     let (acquisition_id, last_error, source_message, library) = match i.acquisition
@@ -1754,6 +1766,7 @@ impl AdminRequest {
                         source_message,
                         journey,
                         over_quota: i.over_quota.map(Into::into),
+                        whereabouts,
                     }
                 })
                 .collect(),
@@ -1771,6 +1784,7 @@ pub(crate) async fn admin_requests(
     let adult = privacy::adult_open(state, session).await?;
     let ids: Vec<i64> = requests.iter().map(|r| r.id).collect();
     let mut events = state.db.requests_events(&ids).await?;
+    let stations = Stations::for_requests(state, &requests).await?;
     Ok(requests
         .into_iter()
         .filter_map(|r| {
@@ -1779,7 +1793,7 @@ pub(crate) async fn admin_requests(
             if redacted {
                 privacy::redact_events(&mut history);
             }
-            AdminRequest::new(r, &history, redacted)
+            AdminRequest::new(r, &history, &stations, redacted)
         })
         .collect())
 }
@@ -2225,11 +2239,12 @@ pub async fn get_request(
         privacy::adult_open(&state, &session).await?,
     );
     let mut events = state.db.request_events(id).await?;
+    let stations = Stations::for_requests(&state, std::slice::from_ref(&request)).await?;
     if redacted {
         privacy::redact_events(&mut events);
     }
     Ok(Json(AdminRequestDetail {
-        request: AdminRequest::new(request, &events, redacted)
+        request: AdminRequest::new(request, &events, &stations, redacted)
             .ok_or(ApiError::NotFound("requests.not_found"))?,
         events: events.into_iter().map(Into::into).collect(),
     }))
@@ -2440,7 +2455,9 @@ pub(crate) async fn unlisted_albums(state: &AppState) -> Result<Vec<UnlistedAlbu
         .collect())
 }
 
-/// Start a failed acquisition over: submitted again by the worker.
+/// Start an acquisition over. A failed one is submitted again by the
+/// worker; an album no download service gets goes to the first of the
+/// services the admin runs at once, whoever has it.
 #[utoipa::path(post, path = "/api/v1/admin/acquisitions/{id}/retry", tag = "requests",
     params(("id" = i64, Path, description = "Acquisition id")),
     responses(
@@ -2465,6 +2482,20 @@ pub async fn retry_acquisition(
             .ok_or(ApiError::NotFound("acquisitions.not_found"))
     };
     let before = find(id).await?;
+    let adult = privacy::adult_open(&state, &session).await?;
+    if before.state != AcquisitionState::Failed
+        && state.db.start_order_over(id, state.clock.now()).await?
+    {
+        audit(
+            &state,
+            &session.subject,
+            "acquisition.start_over",
+            privacy::audit_title(before.category, &before.title),
+            Some(json!({ "acquisitionId": id })),
+        )
+        .await?;
+        return Ok(Json(AcquisitionDto::new(before, adult)));
+    }
     // Only used when its source was removed: it moves to the current one.
     let source = source_target(&state, before.category).await?;
     let target = match state
@@ -2496,8 +2527,45 @@ pub async fn retry_acquisition(
     )
     .await?;
     enqueue_submit(&state).await?;
-    let adult = privacy::adult_open(&state, &session).await?;
     Ok(Json(AcquisitionDto::new(find(target).await?, adult)))
+}
+
+/// Say that what a service you run delivered is another album: it gets the
+/// album again and is told so. The second time the next service gets it.
+#[utoipa::path(post, path = "/api/v1/admin/acquisitions/{id}/wrong-album", tag = "requests",
+    params(("id" = i64, Path, description = "Acquisition id")),
+    responses(
+        (status = 204, description = "Wanted again"),
+        (status = 404, body = ErrorBody, description = "`acquisitions.not_found` (also once it arrived, or when a download service gets it)"),
+        (status = 409, body = ErrorBody, description = "`acquisitions.nothing_delivered`"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn report_wrong_album(
+    AdminSession(session): AdminSession,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    const NOT_FOUND: ApiError = ApiError::NotFound("acquisitions.not_found");
+    match state.db.wrong_album(id, state.clock.now()).await? {
+        WrongAlbum::SentBack => {}
+        WrongAlbum::NotWanted => return Err(NOT_FOUND),
+        WrongAlbum::NothingDelivered => {
+            return Err(ApiError::Conflict("acquisitions.nothing_delivered"));
+        }
+    }
+    let found = state.db.list_acquisitions(Some(id), None).await?.pop();
+    let title = found.ok_or(NOT_FOUND)?.title;
+    audit(
+        &state,
+        &session.subject,
+        "acquisition.wrong_album",
+        Some(&title),
+        Some(json!({ "acquisitionId": id })),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]

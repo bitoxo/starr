@@ -292,6 +292,7 @@
       "not_a_source": "This service is not a source."
     },
     "services": {
+      "name_taken": "A service with this name already exists.",
       "not_found": "This service no longer exists.",
       "secrets_unavailable": "Starr isn't ready for this yet. Try again in a moment.",
       "nothing_to_activate": "Nothing waits for your password right now.",
@@ -328,6 +329,11 @@
       "unknown_scene_admin": "This scene isn't listed in the catalog.",
       "undo_too_late": "Too late to undo: it's on its way already.",
       "undo_too_late_admin": "Too late to undo: it went to the source already. Revoke the request instead."
+    },
+    "acquisition": {
+      "service_not_found": "This service no longer exists.",
+      "services_changed": "The services changed meanwhile. Try again.",
+      "sorter_taken": "There is a sorter already."
     },
     "acquisitions": {
       "not_found": "This acquisition no longer exists.",
@@ -582,7 +588,8 @@
       "awaiting_metadata": "Waiting until this album is known in the music data (day {{day}} of 30). Starr tries again every day.",
       "trying_again": "Approved. Handing it on takes longer than usual; Starr keeps trying.",
       "not_found_yet": "Nothing has been found yet. Starr keeps looking.",
-      "not_found": "Nothing has been found yet."
+      "not_found": "Nothing has been found yet.",
+      "unavailable": "It can't be had at the moment. Starr asks again later."
     },
     "adminExplain": {
       "awaiting_approval": "Waiting in the inbox.",
@@ -633,8 +640,14 @@
       "downloadingPercent": "Your service is downloading it, {{percent}}% done.",
       "importing": "Your service is importing it.",
       "delivered": "Your service has delivered it. It has arrived once it is in {{library}}.",
-      "not_found": "Your service found nothing. The album stays on the wishlist.",
-      "failed": "Your service reports a problem. The album stays on the wishlist.",
+      "not_found": "No service found it. They look again later.",
+      "unavailable": "No service can get it. They are asked again later.",
+      "failed": "Your service reports a problem. The album is still wanted.",
+      "sorting": "The files are being tagged and sorted.",
+      "sorted": "The files are sorted. It has arrived once it is in {{library}}.",
+      "unclear": "It is not clear which album or edition the files are.",
+      "rejected": "The files can't be sorted.",
+      "returned": "The files went back to the service that brought them.",
       "at": "Reported on {{when}}."
     },
     "note": {

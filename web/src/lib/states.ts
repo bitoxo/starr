@@ -389,14 +389,21 @@ export function reportState(report: components['schemas']['WishlistReport']): St
       return { key: 'onList' }
     case 'searching':
     case 'not_found':
+    case 'unavailable':
+    // The adapter brings something else.
+    case 'returned':
       return { key: 'searching' }
     case 'downloading':
       return { key: 'downloading', percent: report.progress }
     case 'importing':
       return { key: 'importing' }
     case 'delivered':
+    case 'sorting':
+    case 'sorted':
       return { key: 'arriving' }
     case 'failed':
+    case 'unclear':
+    case 'rejected':
       return { key: 'needsAttention' }
   }
 }

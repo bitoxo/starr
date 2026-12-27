@@ -877,84 +877,150 @@ describe('how music gets its albums', () => {
     )
   })
 
-  describe('a service the admin runs', () => {
-    const KEY = '/api/v1/admin/acquisition-key'
-    const USED = { createdAt: '2026-12-01T10:00:00Z', lastUsedAt: '2026-12-02T10:00:00Z' }
-    const serveKey = (source: unknown, key: unknown) =>
+  describe('the services the admin runs', () => {
+    const SERVICES = '/api/v1/admin/acquisition-services'
+    const service = (id: number, name: string, patch: object = {}) => ({
+      id,
+      name,
+      role: 'adapter',
+      state: 'connected',
+      keyCreatedAt: '2026-12-01T10:00:00Z',
+      lastUsedAt: '2026-12-02T10:00:00Z',
+      orders: 0,
+      ...patch,
+    })
+    const serve = (source: unknown, services: unknown[] | null) =>
       api.GET.mockImplementation((path: string) =>
         Promise.resolve(
-          ok(
-            path === KEY
-              ? { key }
-              : path === '/api/v1/categories'
-                ? [music({ consumers: [NAVIDROME], source } as Partial<CategorySettings>)]
-                : [],
-          ),
+          path === SERVICES && !services
+            ? { data: undefined, error: { code: 'internal' }, response: { status: 500 } }
+            : ok(
+                path === SERVICES
+                  ? services
+                  : path === `${SERVICES}/quality`
+                    ? { quality: 'best' }
+                    : path === '/api/v1/categories'
+                      ? [music({ consumers: [NAVIDROME], source } as Partial<CategorySettings>)]
+                      : [],
+              ),
         ),
       )
-    const service = async () =>
-      within(await screen.findByRole('region', { name: 'A service you run' }))
+    const section = async () =>
+      within(await screen.findByRole('region', { name: 'Services you run' }))
+    const row = async (name: string) => within((await section()).getByRole('listitem', { name }))
+    const choose = async (name: string, action: string) => {
+      const more = (await row(name)).getByRole('button', { name: `More for ${name}` })
+      fireEvent.keyDown(more, { key: 'Enter' })
+      fireEvent.click(await screen.findByRole('menuitem', { name: action }))
+    }
 
-    it('gets a key that is shown once', async () => {
-      serveKey(WISHLIST_SOURCE, null)
-      api.POST.mockResolvedValue(ok({ key: 'one-time-key' }))
+    it('adds one by name and shows its key once', async () => {
+      serve(WISHLIST_SOURCE, [])
+      api.POST.mockResolvedValue(ok({ id: 1, key: 'one-time-key' }))
       renderCategories('music')
-      fireEvent.click((await service()).getByRole('button', { name: 'Create key' }))
-      const dialog = within(await screen.findByRole('dialog'))
-      expect(api.POST).toHaveBeenCalledWith(KEY)
-      expect(dialog.getByText('one-time-key')).toBeTruthy()
-      expect(dialog.getByText(/\/api\/v1\/acquisition\/wanted$/)).toBeTruthy()
-      fireEvent.click(dialog.getByRole('button', { name: 'Done' }))
+      expect((await section()).queryByText(/acquisition\/wanted/)).toBeNull()
+      fireEvent.click((await section()).getByRole('button', { name: 'Add a service' }))
+      const ask = within(await screen.findByRole('dialog'))
+      fireEvent.click(ask.getByRole('button', { name: 'Create key' }))
+      expect(api.POST).not.toHaveBeenCalled()
+      fireEvent.change(ask.getByRole('textbox', { name: /Name/ }), { target: { value: ' First ' } })
+      fireEvent.click(ask.getByRole('button', { name: 'Create key' }))
+      expect(await screen.findByText('one-time-key')).toBeTruthy()
+      expect(api.POST).toHaveBeenCalledWith(SERVICES, { body: { name: 'First', role: 'adapter' } })
+      expect(screen.getByText(/\/api\/v1\/acquisition\/wanted$/)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }))
       await waitFor(() => expect(document.body.textContent).not.toContain('one-time-key'))
     })
 
-    it('says when the key was used, and asks before it revokes it', async () => {
-      serveKey(WISHLIST_SOURCE, USED)
+    it('shows how each one is, and the address at any time', async () => {
+      serve(WISHLIST_SOURCE, [
+        service(1, 'First', { orders: 2, version: '1.4' }),
+        service(2, 'Second', { state: 'attention', message: '<b>login</b> expired' }),
+        service(3, 'Sorter', { role: 'sorter', state: 'new', lastUsedAt: null }),
+      ])
+      renderCategories('music')
+      const first = await row('First')
+      expect(first.getByText('Connected')).toBeTruthy()
+      expect(first.getByText(/Last call .* · 2 albums · Version 1\.4/)).toBeTruthy()
+      const second = await row('Second')
+      expect(second.getByText('Needs attention')).toBeTruthy()
+      expect(second.getByText('<b>login</b> expired')).toBeTruthy()
+      const sorter = await row('Sorter')
+      expect(sorter.getByText(/Tags and sorts/)).toBeTruthy()
+      expect(sorter.queryByRole('button', { name: /Move/ })).toBeNull()
+      expect((await section()).getByText(/\/api\/v1\/acquisition\/wanted$/)).toBeTruthy()
+    })
+
+    it('puts them in another order', async () => {
+      serve(WISHLIST_SOURCE, [service(1, 'First'), service(2, 'Second'), service(3, 'Third')])
+      api.PUT.mockResolvedValue(ok(undefined))
+      renderCategories('music')
+      const up = (await row('First')).getByRole<HTMLButtonElement>('button', {
+        name: 'Move First up',
+      })
+      expect(up.disabled).toBe(true)
+      fireEvent.click((await row('Third')).getByRole('button', { name: 'Move Third up' }))
+      await waitFor(() =>
+        expect(api.PUT).toHaveBeenCalledWith(`${SERVICES}/order`, { body: { ids: [1, 3, 2] } }),
+      )
+    })
+
+    it('pauses at once and asks before it removes', async () => {
+      serve(WISHLIST_SOURCE, [service(1, 'First')])
+      api.PATCH.mockResolvedValue(ok(undefined))
       api.DELETE.mockResolvedValue(ok(undefined))
       renderCategories('music')
-      const section = await service()
-      expect(section.getByText(/Key created on .* Last used /)).toBeTruthy()
-      expect(section.getByRole('button', { name: 'Replace key' })).toBeTruthy()
-      fireEvent.click(section.getByRole('button', { name: 'Revoke key' }))
+      const params = { path: { id: 1 } }
+      await choose('First', 'Pause')
+      await waitFor(() =>
+        expect(api.PATCH).toHaveBeenCalledWith(`${SERVICES}/{id}`, {
+          params,
+          body: { paused: true },
+        }),
+      )
+      await choose('First', 'Remove')
       const confirm = within(await screen.findByRole('alertdialog'))
-      expect(api.DELETE).not.toHaveBeenCalledWith(KEY)
-      fireEvent.click(confirm.getByRole('button', { name: 'Revoke key' }))
-      await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith(KEY))
+      expect(api.DELETE).not.toHaveBeenCalled()
+      fireEvent.click(confirm.getByRole('button', { name: 'Remove' }))
+      await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith(`${SERVICES}/{id}`, { params }))
     })
 
-    it('says so when it cannot tell whether there is a key', async () => {
-      serveKey(WISHLIST_SOURCE, USED)
-      const answer = api.GET.getMockImplementation() as (path: string) => Promise<unknown>
-      api.GET.mockImplementation((path: string) =>
-        path === KEY
-          ? Promise.resolve({
-              data: undefined,
-              error: { code: 'internal' },
-              response: { status: 500 },
-            })
-          : answer(path),
+    it('tells them in which quality music is wanted', async () => {
+      serve(WISHLIST_SOURCE, [service(1, 'First')])
+      api.PUT.mockResolvedValue(ok(undefined))
+      renderCategories('music')
+      const quality = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Quality' })
+      expect(quality.value).toBe('best')
+      fireEvent.change(quality, { target: { value: 'lossless' } })
+      await waitFor(() =>
+        expect(api.PUT).toHaveBeenCalledWith(`${SERVICES}/quality`, {
+          body: { quality: 'lossless' },
+        }),
       )
+    })
+
+    it('says so when it cannot tell which there are', async () => {
+      serve(WISHLIST_SOURCE, null)
       renderCategories('music')
       expect(await screen.findByText(/can't say right now/)).toBeTruthy()
-      serveKey(WISHLIST_SOURCE, USED)
+      serve(WISHLIST_SOURCE, [service(1, 'First')])
       fireEvent.click(option('Wishlist').getByRole('button', { name: 'Try again' }))
-      expect((await service()).getByRole('button', { name: 'Revoke key' })).toBeTruthy()
+      expect((await row('First')).getByText('Connected')).toBeTruthy()
     })
 
-    it('is offered with the wishlist only, but a key stays revocable after it', async () => {
-      serveKey(LIDARR_SOURCE, null)
+    it('is offered with the wishlist only, but one that is left stays removable', async () => {
+      serve(LIDARR_SOURCE, [])
       const first = renderCategories('music')
       await screen.findByRole('region', { name: 'Wishlist' })
-      await waitFor(() => expect(api.GET).toHaveBeenCalledWith(KEY))
-      expect(screen.queryByRole('region', { name: 'A service you run' })).toBeNull()
+      await waitFor(() => expect(api.GET).toHaveBeenCalledWith(SERVICES))
+      expect(screen.queryByRole('region', { name: 'Services you run' })).toBeNull()
       first.unmount()
 
-      serveKey(LIDARR_SOURCE, USED)
+      serve(LIDARR_SOURCE, [service(1, 'First')])
       renderCategories('music')
-      const section = await service()
-      expect(section.getByText(/still works for the albums left/)).toBeTruthy()
+      expect((await section()).getByText(/still get the albums that are left/)).toBeTruthy()
       expect(docsLinks().filter((page) => page === '/own-service/')).toHaveLength(1)
-      expect(section.getByRole('button', { name: 'Revoke key' })).toBeTruthy()
+      expect((await row('First')).getByRole('button', { name: 'More for First' })).toBeTruthy()
     })
   })
 

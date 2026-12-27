@@ -13,6 +13,7 @@ pub mod audio;
 pub mod auth;
 pub mod catalog;
 pub mod categories;
+pub mod editions;
 pub mod follows;
 pub mod heard_artists;
 pub mod inventory;
@@ -33,8 +34,10 @@ pub mod quotas;
 pub mod requests;
 pub mod service_report;
 pub mod source;
+pub mod station;
 pub mod system;
 pub mod tracks;
+pub mod turns;
 
 /// Human-readable application name.
 pub const APP_NAME: &str = "Starr";

@@ -132,7 +132,7 @@ The **[quick start in the docs](https://bitoxo.github.io/starr/quick-start/)** g
 | [Your listening and mixes](https://bitoxo.github.io/starr/your-listening/) | For your members: importing past plays, and what each mix is |
 | <a id="supported-services"></a>[Services and versions](https://bitoxo.github.io/starr/services/) | What Starr works with, from which version, and which key it needs |
 | [What Starr touches](https://bitoxo.github.io/starr/what-starr-touches/) | What it reads and writes, what it never deletes, what leaves your house |
-| [Connect a service you run](https://bitoxo.github.io/starr/own-service/) | A program of yours reads the wishlist and reports progress (experimental, from 0.17.0) |
+| [Connect a service you run](https://bitoxo.github.io/starr/own-service/) | Programs of yours get the wanted albums and report progress (experimental, from 0.17.0) |
 | [Troubleshooting](https://bitoxo.github.io/starr/troubleshooting/) | Sorted by what you see, from the first start to being locked out |
 | [Configuration](https://bitoxo.github.io/starr/configuration/) | Every environment variable |
 
@@ -148,7 +148,7 @@ Something wrong or missing there? [Tell me](https://github.com/bitoxo/starr/issu
 
 **AI?** No generative AI, and nothing goes to AI services. The optional [sound analysis](https://bitoxo.github.io/starr/plays-and-mixes/#sound-analysis) uses a small neural network that runs on your server. Any AI beyond that will be opt-in, off by default, and work with a model you host yourself.
 
-**API?** The OpenAPI description is at `/api/openapi.json`. To connect a program to the wishlist (from 0.17.0), see [a service you run](https://bitoxo.github.io/starr/own-service/).
+**API?** The OpenAPI description is at `/api/openapi.json`. To connect a program that gets albums (from 0.17.0), see [a service you run](https://bitoxo.github.io/starr/own-service/).
 
 In the docs: [locked out](https://bitoxo.github.io/starr/troubleshooting/#locked-out-as-admin) · [music pages are slow](https://bitoxo.github.io/starr/troubleshooting/#music-pages-are-slow) · [an album I have can still be requested](https://bitoxo.github.io/starr/troubleshooting/#an-album-i-have-can-still-be-requested)
 

@@ -118,6 +118,9 @@ pub struct AppState {
     /// How often a service the admin runs called lately, and how often
     /// someone without its key.
     pub(crate) service_key_limits: Arc<auth::service_key::KeyLimits>,
+    /// How often services the admin runs read the editions of an album
+    /// lately, all together.
+    pub(crate) edition_limits: Arc<auth::service_key::KeyLimits>,
     /// How often members had Starr log in to their music server lately.
     pub(crate) play_login_limits: Arc<api::PlayLoginLimits>,
     /// Members whose export of plays is being sent: one at a time each.
@@ -152,6 +155,7 @@ impl AppState {
             trailers: Arc::default(),
             play_limits: Arc::default(),
             service_key_limits: Arc::default(),
+            edition_limits: Arc::default(),
             play_login_limits: Arc::default(),
             play_exports: Arc::default(),
             play_imports: None,

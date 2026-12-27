@@ -4,6 +4,7 @@
 mod account_writes;
 mod accounts;
 mod acquisition;
+mod acquisition_services;
 mod admins;
 mod album_matches;
 mod album_notes;
@@ -58,6 +59,7 @@ mod setup;
 mod similar_artists;
 mod songs;
 mod source_move;
+mod stations;
 mod system;
 mod title_facts;
 mod totp;
@@ -89,7 +91,7 @@ use crate::AppState;
         (name = "categories", description = "Categories, their service roles and settings"),
         (name = "catalog", description = "Catalog reference data and previews; source lists"),
         (name = "requests", description = "Requests, approvals and acquisitions"),
-        (name = "acquisition", description = "EXPERIMENTAL. For a service you run: read the albums on the wishlist and report how far it is, with its own key; and that key for admins"),
+        (name = "acquisition", description = "EXPERIMENTAL. For the services you run: read the albums of the wishlist they have and report how far they are, each with its own key; and these services for admins"),
         (name = "album notes", description = "Albums members miss that MusicBrainz does not have yet"),
         (name = "admin", description = "What needs an admin: the Inbox's attention model"),
         (name = "discover", description = "Browsing, search and title details for members"),
@@ -190,8 +192,9 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(requests::list_acquisitions))
         .routes(routes!(requests::list_unlisted_albums))
         .merge(waiting_album_routes())
-        .merge(acquisition::routes())
+        .merge(own_service_routes())
         .routes(routes!(requests::retry_acquisition))
+        .routes(routes!(requests::report_wrong_album))
         .merge(album_note_routes())
         .routes(routes!(follows::list_follows, follows::create_follow))
         .routes(routes!(follows::delete_follow))
@@ -204,6 +207,13 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(discover_routes())
         .merge(sign_in_page_routes())
         .merge(private_routes())
+}
+
+/// The services the admin runs, for them and for the admin.
+fn own_service_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .merge(acquisition::routes())
+        .merge(acquisition_services::routes())
 }
 
 /// The member's own music plays and the mixes made of them (`me`).

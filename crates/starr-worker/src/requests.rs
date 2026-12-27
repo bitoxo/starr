@@ -2188,6 +2188,11 @@ pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Repor
         tracing::warn!(error = %err, "asking for an early inventory.sync failed");
         refresh_failed = 1;
     }
+    // Also while no service calls: one that is switched off must not keep
+    // an album for ever. Nothing that was read depends on it.
+    if let Err(err) = ctx.db.give_out_orders(Utc::now()).await {
+        tracing::warn!(error = %err, "giving out the wishlist failed");
+    }
     // Last, and in a tally of its own: "synced" stays what was read.
     let searches = search_again(ctx, openers, std::mem::take(&mut counts.searches_due)).await?;
     let total = tally.input;

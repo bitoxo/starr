@@ -6,6 +6,8 @@ use starr_core::catalog::{
     ContentLanguage, DEFAULT_CONTENT_LANGUAGE, MediaKind, content_language, reads_content_language,
 };
 
+use starr_core::turns::WishedQuality;
+
 use crate::{Database, DbError};
 
 /// `app_meta` key of the instance's content language.
@@ -23,6 +25,9 @@ const AUDIO_ANALYSIS_KEY: &str = "audio_analysis";
 /// `app_meta` key: an admin dismissed the hint that there is a sound
 /// analysis.
 const ANALYSIS_HINT_DISMISSED_KEY: &str = "audio_analysis_hint_dismissed";
+
+/// `app_meta` key of the [`WishedQuality`] of music.
+const MUSIC_QUALITY_KEY: &str = "music_quality";
 
 impl Database {
     /// The instance's content language: the language movie and series
@@ -79,6 +84,19 @@ impl Database {
             .await
     }
 
+    /// In which quality the services an admin runs shall get music.
+    pub async fn music_quality(&self) -> Result<WishedQuality, DbError> {
+        let stored = self.meta_get(MUSIC_QUALITY_KEY).await?;
+        Ok(stored
+            .as_deref()
+            .and_then(WishedQuality::parse)
+            .unwrap_or_default())
+    }
+
+    pub async fn set_music_quality(&self, quality: WishedQuality) -> Result<(), DbError> {
+        self.meta_set(MUSIC_QUALITY_KEY, quality.as_str()).await
+    }
+
     /// Whether an admin dismissed the hint that there is a sound analysis;
     /// it counts for all of them.
     pub async fn analysis_hint_dismissed(&self) -> Result<bool, DbError> {
@@ -109,6 +127,18 @@ mod tests {
 
         db.meta_set(AUDIO_ANALYSIS_KEY, "{\"on\":2}").await.unwrap();
         assert_eq!(db.analysis_setting().await.unwrap(), off);
+    }
+
+    #[tokio::test]
+    async fn music_is_wanted_in_the_best_quality_until_an_admin_chooses() {
+        let db = Database::open_in_memory().await.unwrap();
+        assert_eq!(db.music_quality().await.unwrap(), WishedQuality::Best);
+        for wished in [WishedQuality::Compact, WishedQuality::Lossless] {
+            db.set_music_quality(wished).await.unwrap();
+            assert_eq!(db.music_quality().await.unwrap(), wished);
+        }
+        db.meta_set(MUSIC_QUALITY_KEY, "newer").await.unwrap();
+        assert_eq!(db.music_quality().await.unwrap(), WishedQuality::Best);
     }
 
     #[tokio::test]

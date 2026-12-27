@@ -109,6 +109,7 @@ pub(super) async fn arrive(
     .bind(id)
     .execute(&mut *tx)
     .await?;
+    crate::acquisition_interface::forget_turns(tx, id).await?;
     let line = format!("“{title}” {how}");
     for request in requests_wanting(tx, id).await? {
         note(tx, request, actor, &line, |_| true, now).await?;

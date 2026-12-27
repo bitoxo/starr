@@ -315,11 +315,9 @@ export function ItemBody({ item }: { item: AttentionItem }) {
       return (
         <div className="text-sm text-text-2">
           {item.message && (
-            <p className="break-words">
-              {t('inbox.ownFailed.says', { count: item.count ?? 1, message: item.message })}
-            </p>
+            <p className="break-words">{t('inbox.ownFailed.says', { message: item.message })}</p>
           )}
-          <p>{t('inbox.ownFailed.text')}</p>
+          {item.count && <p>{t('inbox.ownFailed.text')}</p>}
         </div>
       )
     case 'own_service_silent':
@@ -327,6 +325,12 @@ export function ItemBody({ item }: { item: AttentionItem }) {
         <p className="text-sm text-text-2">
           {item.since && t('inbox.ownSilent.last', { when: formatRelative(item.since) })}{' '}
           {t('inbox.ownSilent.waiting', { count: item.count ?? 0 })} {t('inbox.ownSilent.text')}
+        </p>
+      )
+    case 'own_service_paused':
+      return (
+        <p className="text-sm text-text-2">
+          {t('inbox.ownSilent.waiting', { count: item.count ?? 0 })} {t('inbox.ownPaused.text')}
         </p>
       )
     case 'albums_not_recognised':
@@ -612,15 +616,24 @@ export function ItemActions({
     case 'albums_not_recognised':
       return (
         <Actions>
-          <LinkButton
-            to="/admin/wishlist?show=attention"
-            variant={main}
-            label="inbox.notFound.open"
-          />
+          {item.kind === 'own_service_failed' && !item.count ? (
+            <LinkButton
+              to="/admin/media/categories/music"
+              variant={main}
+              label="inbox.ownSilent.open"
+            />
+          ) : (
+            <LinkButton
+              to="/admin/wishlist?show=attention"
+              variant={main}
+              label="inbox.notFound.open"
+            />
+          )}
           {openLink}
         </Actions>
       )
     case 'own_service_silent':
+    case 'own_service_paused':
       return (
         <Actions>
           <LinkButton

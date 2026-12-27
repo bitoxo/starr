@@ -112,6 +112,8 @@ pub enum Note {
     NotFoundYet,
     /// Nothing was found so far, and the source no longer looks for it.
     NotFound,
+    /// Nobody can get the album at the moment.
+    Unavailable,
 }
 
 /// One point with its status.
@@ -589,6 +591,9 @@ fn listed_steps(
     };
     let mut step = match report.status {
         ReportStatus::Failed if admin => on_the_list(StepStatus::Warning),
+        ReportStatus::Unavailable => {
+            JourneyStep::new(Step::Searching, StepStatus::Current).note(Note::Unavailable)
+        }
         ReportStatus::Accepted | ReportStatus::Failed => on_the_list(StepStatus::Current),
         ReportStatus::Searching => JourneyStep::new(Step::Searching, StepStatus::Current),
         ReportStatus::NotFound => {
@@ -596,9 +601,24 @@ fn listed_steps(
         }
         ReportStatus::Downloading => JourneyStep::new(Step::Downloading, StepStatus::Current),
         ReportStatus::Importing => JourneyStep::new(Step::Importing, StepStatus::Current),
-        ReportStatus::Delivered => {
+        // Sorting is the admin's business: members see the album arriving.
+        ReportStatus::Delivered
+        | ReportStatus::Sorting
+        | ReportStatus::Sorted
+        | ReportStatus::Unclear
+        | ReportStatus::Rejected
+        | ReportStatus::Returned => {
             steps.push(JourneyStep::new(Step::GettingIt, StepStatus::Done));
-            JourneyStep::new(Step::Arriving, StepStatus::Current)
+            let stuck = matches!(
+                report.status,
+                ReportStatus::Unclear | ReportStatus::Rejected
+            );
+            let status = if admin && stuck {
+                StepStatus::Warning
+            } else {
+                StepStatus::Current
+            };
+            JourneyStep::new(Step::Arriving, status)
         }
     };
     step.progress = report.progress;
@@ -773,6 +793,22 @@ mod tests {
                 None,
             ),
             (R::NotFound, vec![(Searching, Current)], None),
+            (R::Unavailable, vec![(Searching, Current)], None),
+            (
+                R::Sorting,
+                vec![(GettingIt, Done), (Arriving, Current)],
+                None,
+            ),
+            (
+                R::Sorted,
+                vec![(GettingIt, Done), (Arriving, Current)],
+                None,
+            ),
+            (
+                R::Unclear,
+                vec![(GettingIt, Done), (Arriving, Current)],
+                Some(vec![(GettingIt, Done), (Arriving, Warning)]),
+            ),
             (
                 R::Failed,
                 vec![(Listed, Current)],
@@ -782,6 +818,7 @@ mod tests {
             let report = ServiceReport {
                 status,
                 progress: (status == R::Downloading).then_some(0.6),
+                code: None,
                 text: Some("no source".to_owned()),
                 at: t(50),
             };
@@ -803,7 +840,12 @@ mod tests {
             let step = told(&j);
             assert_eq!((step.detail, step.reported), (None, None));
             assert_eq!(step.progress, report.progress);
-            assert_eq!(step.note, (status == R::NotFound).then_some(Note::NotFound));
+            let note = match status {
+                R::NotFound => Some(Note::NotFound),
+                R::Unavailable => Some(Note::Unavailable),
+                _ => None,
+            };
+            assert_eq!(step.note, note);
 
             f.audience = Audience::Admin;
             let j = journey(&f);

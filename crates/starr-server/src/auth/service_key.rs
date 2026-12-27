@@ -1,7 +1,7 @@
-//! The key of a service the admin runs (`Authorization: Bearer …`), which
-//! reads the wishlist and reports how far it is.
+//! The keys of the services an admin runs (`Authorization: Bearer …`), which
+//! read the wishlist and report how far they are.
 //!
-//! It opens the [`ENDPOINTS`] and nothing else: every other endpoint reads
+//! A key opens the [`ENDPOINTS`] and nothing else: every other endpoint reads
 //! only the session cookie. The other way round, these never read a cookie,
 //! so no session opens them, and a page in a browser cannot use one (which
 //! is why they need no `Origin`).
@@ -9,6 +9,8 @@
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, Method, header};
+
+use starr_db::acquisition_services::Caller;
 
 use super::crypto::hash_token;
 use super::{method_name, path_matches};
@@ -18,20 +20,24 @@ use crate::rate::RateLimits;
 
 /// The endpoints that take the key instead of a session.
 pub const ENDPOINTS: &[(&str, &str)] = &[
+    ("POST", "/api/v1/acquisition/hello"),
     ("GET", "/api/v1/acquisition/wanted"),
+    ("GET", "/api/v1/acquisition/wanted/{id}"),
+    ("GET", "/api/v1/acquisition/open"),
     ("POST", "/api/v1/acquisition/wanted/{id}/status"),
 ];
 
-/// Calls a minute with the key: a list every few seconds and the progress
+/// Calls a minute with one key: a list every few seconds and the progress
 /// of several albums.
 const CALLS_PER_MINUTE: usize = 120;
 
-/// Calls a minute without it, from everyone together. The key itself is
-/// checked first, so these never keep the service out.
+/// Calls a minute without one, from everyone together. The key itself is
+/// checked first, so these never keep a service out.
 const REFUSED_PER_MINUTE: usize = 30;
 
-/// What was used of both limits; whether the key was right is the sender.
-pub type KeyLimits = RateLimits<bool>;
+/// What was used of both limits, by service; `None` for everyone without a
+/// key.
+pub type KeyLimits = RateLimits<Option<i64>>;
 
 pub(super) fn is_endpoint(method: &Method, path: &str) -> bool {
     ENDPOINTS
@@ -39,37 +45,33 @@ pub(super) fn is_endpoint(method: &Method, path: &str) -> bool {
         .any(|(m, p)| *m == method_name(method) && path_matches(p, path))
 }
 
-/// The request came with the key. Placed by [`super::require_session`].
+/// The request came with the key of this service. Placed by [`super::require_session`].
 #[derive(Debug, Clone, Copy)]
-pub struct ServiceKey(());
+pub struct ServiceKey(pub Caller);
 
 /// Check the key of a request to one of the [`ENDPOINTS`].
 pub(super) async fn check(state: &AppState, headers: &HeaderMap) -> Result<ServiceKey, ApiError> {
     let now = state.clock.now();
-    let known = match presented(headers) {
+    let caller = match presented(headers) {
         Some(key) => {
             let hash = hash_token(key);
             state.db.use_acquisition_key(&hash, now).await?
         }
-        None => false,
+        None => None,
     };
-    let limit = if known {
+    let limit = if caller.is_some() {
         CALLS_PER_MINUTE
     } else {
         REFUSED_PER_MINUTE
     };
     state
         .service_key_limits
-        .spend(known, 1, limit, now)
+        .spend(caller.map(|c| c.id), 1, limit, now)
         .map_err(|retry_after| ApiError::RateLimited {
             code: "acquisition.too_many_requests",
             retry_after,
         })?;
-    if known {
-        Ok(ServiceKey(()))
-    } else {
-        Err(ApiError::Unauthenticated)
-    }
+    caller.map(ServiceKey).ok_or(ApiError::Unauthenticated)
 }
 
 fn presented(headers: &HeaderMap) -> Option<&str> {

@@ -22,9 +22,11 @@ use starr_core::categories::{RoleKind, has_request_flow, is_private};
 use starr_core::members::Category;
 use starr_core::provisioning::WritesMode;
 use starr_core::requests::AcquisitionState;
-use starr_core::service_report::{ReportStatus, SILENT_AFTER};
+use starr_core::service_report::ReportStatus;
+use starr_core::turns::ServiceRole;
 use starr_db::members::MemberFilter;
 use starr_db::requests::RequestFilter;
+use starr_db::wishlist::WishlistEntry;
 use starr_worker::adapters;
 use utoipa::ToSchema;
 
@@ -42,6 +44,7 @@ use super::requests::{
     AcquisitionDto, AdminRequest, UnlistedAlbumDto, admin_requests, source_target, unlisted_albums,
 };
 use super::services::{HeldAcquisitions, held_acquisitions};
+use super::wishlist::released;
 use super::writes::WritesKind;
 use crate::AppState;
 use crate::auth::{AdminSession, Session};
@@ -92,13 +95,19 @@ pub enum AttentionKind {
     /// Albums the music source has not found for a week or longer (`count`
     /// says how many; `since`: the first of them). One item for all.
     AlbumsNotFound,
-    /// The service the admin runs reports a problem with albums of the
-    /// wishlist (`count`; `message`: its latest words). One item for all.
+    /// A service the admin runs (`ownService`) needs them: it says so about
+    /// itself, or reports a problem with albums of the wishlist (`count`,
+    /// absent when there is none). `message`: its latest words. One item for
+    /// each service.
     OwnServiceFailed,
-    /// The service the admin runs has not called for a day (`since`: its
-    /// last call) while albums wait for it (`count`).
+    /// A service the admin runs (`ownService`) has not called for a day
+    /// (`since`: its last call; absent if there was none with its key) while
+    /// albums wait (`count`).
     OwnServiceSilent,
-    /// Albums it delivered an hour ago or longer (`since`: the first of
+    /// The sorter (`ownService`) is paused while albums wait for it
+    /// (`count`).
+    OwnServicePaused,
+    /// Albums delivered an hour ago or longer (`since`: the first of
     /// them) that no music server shows (`count`). One item for all.
     AlbumsNotRecognised,
     /// Writes to a service are paused (`writes`), with nothing held back
@@ -144,7 +153,9 @@ impl AttentionKind {
             | Self::OwnServiceFailed
             | Self::OwnServiceSilent
             | Self::AlbumsNotRecognised => AttentionSection::Fix,
-            Self::WritesPaused | Self::Held | Self::AccountPlanHeld => AttentionSection::Paused,
+            Self::OwnServicePaused | Self::WritesPaused | Self::Held | Self::AccountPlanHeld => {
+                AttentionSection::Paused
+            }
             Self::Setup => AttentionSection::Setup,
         }
     }
@@ -279,7 +290,10 @@ pub struct AttentionItem {
     /// them.
     #[serde(skip_serializing_if = "Option::is_none")]
     count: Option<u32>,
-    /// What the service the admin runs said, one line of plain text.
+    /// The name of the service the admin runs that the item is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    own_service: Option<String>,
+    /// What that service said, one line of plain text.
     #[serde(skip_serializing_if = "Option::is_none")]
     message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -312,6 +326,7 @@ impl AttentionItem {
             album_note: None,
             album_matches: None,
             count: None,
+            own_service: None,
             message: None,
             writes: None,
             plan: None,
@@ -372,7 +387,7 @@ pub async fn admin_attention(
     approvals(&state, &session, &mut items).await?;
     downloads(&state, &session, &mut items).await?;
     let asked = album_matches(&state, &mut items).await?;
-    own_service(&state, &asked, &mut items).await?;
+    own_services(&state, &asked, &mut items).await?;
     closed_categories(&state, &mut items).await?;
     services(&state, &session, &mut items).await?;
     accounts(&state, &mut items).await?;
@@ -539,11 +554,12 @@ async fn album_matches(
     Ok(orders)
 }
 
-/// What a service the admin runs left undone on the wishlist, each thing
-/// once for all albums: problems it reports, files Starr does not
-/// recognise, and that it does not call any more. Orders in `asked` are
-/// recognised but for an admin's word, which another item asks for.
-async fn own_service(
+/// What the services an admin runs left undone on the wishlist, each thing
+/// once for all albums: what a service needs or has a problem with, that it
+/// does not call any more, and files Starr does not recognise. Orders in
+/// `asked` are recognised but for an admin's word, which another item asks
+/// for.
+async fn own_services(
     state: &AppState,
     asked: &BTreeSet<i64>,
     items: &mut Vec<AttentionItem>,
@@ -552,33 +568,88 @@ async fn own_service(
     let mut list = state.db.wishlist().await?;
     // Marked as arrived by hand: nothing waits for them.
     list.retain(|e| e.state != AcquisitionState::Available);
-    if list.is_empty() {
-        return Ok(());
-    }
-    let mut push = |id: &str, kind, since, count: usize, message| {
-        let mut item = AttentionItem::new(id.to_owned(), kind, since);
-        item.count = Some(u32::try_from(count).unwrap_or(u32::MAX));
-        item.message = message;
-        items.push(item);
-    };
+    let number = |n: usize| Some(u32::try_from(n).unwrap_or(u32::MAX));
 
-    let failed: Vec<_> = list
-        .iter()
-        .filter_map(|e| e.report.as_ref())
-        .filter(|r| r.status == ReportStatus::Failed && r.counts(now))
-        .collect();
-    if !failed.is_empty() {
-        push(
-            "own-service-failed",
+    for service in state.db.acquisition_services().await? {
+        if service.paused && service.role == ServiceRole::Adapter {
+            continue;
+        }
+        let its: Vec<_> = list
+            .iter()
+            .filter(|e| e.service.as_ref().is_some_and(|s| s.id == service.id))
+            .collect();
+        if service.paused || service.silent(now) {
+            // What a silent adapter had goes to the next one: any album
+            // without files in place may wait for it.
+            let reported = |e: &WishlistEntry| e.report.as_ref().map(|r| r.status);
+            let waiting = match service.role {
+                ServiceRole::Adapter => list
+                    .iter()
+                    .filter(|e| released(e.release_date, now))
+                    .filter(|e| e.service.as_ref().is_none_or(|s| !s.sorter))
+                    .filter(|e| {
+                        let status = reported(e);
+                        !matches!(status, Some(ReportStatus::Delivered | ReportStatus::Sorted))
+                    })
+                    .count(),
+                // Paused, it may finish what it began.
+                ServiceRole::Sorter if service.paused => its
+                    .iter()
+                    .filter(|e| reported(e) == Some(ReportStatus::Delivered))
+                    .count(),
+                ServiceRole::Sorter => its
+                    .iter()
+                    .filter(|e| reported(e) != Some(ReportStatus::Sorted))
+                    .count(),
+            };
+            if waiting > 0 {
+                let mut item = if service.paused {
+                    let id = format!("own-service-paused:{}", service.id);
+                    AttentionItem::new(id, AttentionKind::OwnServicePaused, None)
+                } else {
+                    let id = format!("own-service-silent:{}", service.id);
+                    AttentionItem::new(id, AttentionKind::OwnServiceSilent, service.last_used_at)
+                };
+                item.count = number(waiting);
+                item.own_service = Some(service.name.clone());
+                items.push(item);
+            }
+            if !service.paused {
+                // What it said before is old news.
+                continue;
+            }
+        }
+        let failed: Vec<_> = its
+            .iter()
+            .filter_map(|e| e.report.as_ref())
+            .filter(|r| {
+                let stuck = matches!(
+                    r.status,
+                    ReportStatus::Failed | ReportStatus::Unclear | ReportStatus::Rejected
+                );
+                stuck && r.counts(now)
+            })
+            .collect();
+        let needs = service.needs_attention().cloned();
+        if needs.is_none() && failed.is_empty() {
+            continue;
+        }
+        let mut item = AttentionItem::new(
+            format!("own-service-failed:{}", service.id),
             AttentionKind::OwnServiceFailed,
             failed.iter().map(|r| r.at).min(),
-            failed.len(),
+        );
+        item.count = number(failed.len()).filter(|n| *n > 0);
+        // What it needs explains the rest.
+        item.message = needs.and_then(|hello| hello.text).or_else(|| {
             failed
                 .iter()
                 .filter(|r| r.text.is_some())
                 .max_by_key(|r| r.at)
-                .and_then(|r| r.text.clone()),
-        );
+                .and_then(|r| r.text.clone())
+        });
+        item.own_service = Some(service.name);
+        items.push(item);
     }
 
     let read_at = state.db.category_library_read_at(Category::Music).await?;
@@ -588,28 +659,13 @@ async fn own_service(
         .filter_map(|e| e.delivered_at)
         .collect();
     if !delivered.is_empty() {
-        push(
-            "albums-not-recognised",
+        let mut item = AttentionItem::new(
+            "albums-not-recognised".to_owned(),
             AttentionKind::AlbumsNotRecognised,
             delivered.iter().min().copied(),
-            delivered.len(),
-            None,
         );
-    }
-
-    let last_call = state
-        .db
-        .acquisition_key()
-        .await?
-        .and_then(|k| k.last_used_at);
-    if last_call.is_some_and(|at| now - at >= SILENT_AFTER) {
-        push(
-            "own-service-silent",
-            AttentionKind::OwnServiceSilent,
-            last_call,
-            list.len(),
-            None,
-        );
+        item.count = number(delivered.len());
+        items.push(item);
     }
     Ok(())
 }

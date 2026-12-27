@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reads Starr's wishlist and reports a state for each album. EXPERIMENTAL.
+"""Reads the albums Starr gives this service and reports a state for each. EXPERIMENTAL.
 
 An example for https://bitoxo.github.io/starr/own-service/: it gets no music. Python only, no packages.
 
@@ -15,12 +15,13 @@ import time
 import urllib.error
 import urllib.request
 
-WANTED = os.environ["STARR_URL"].rstrip("/") + "/api/v1/acquisition/wanted"
+API = os.environ["STARR_URL"].rstrip("/") + "/api/v1/acquisition"
+WANTED = f"{API}/wanted"
 KEY = os.environ["STARR_KEY"]
 STATUS = os.environ.get("STARR_STATUS", "accepted")
-VERSION = 1
+VERSION = 2
 EVERY = 60  # seconds
-FULL_EVERY = 24 * 60 * 60
+FULL_EVERY = 12 * 60 * 60  # twice a day: without news for one, an album goes to the next service
 
 
 def call(url, body=None):
@@ -36,6 +37,12 @@ def call(url, body=None):
             if error.code != 429:
                 raise
             time.sleep(int(error.headers.get("Retry-After", 60)))
+
+
+def hello():
+    """Tell the admin that this runs; "attention" with a "message" would ask for them."""
+    known_as = call(f"{API}/hello", {"version": "example", "state": "ready"})
+    print(f"Starr knows this service as {known_as['name']}.", flush=True)
 
 
 def orders(since):
@@ -54,15 +61,18 @@ def orders(since):
 def handle(order):
     """Your part goes here. This only says that the album was read."""
     answer = call(f"{WANTED}/{order['id']}/status", {"status": STATUS})
-    # "open": go on. "arrived" and "withdrawn": there is nothing left to do.
+    # "open": go on. "arrived" and "withdrawn": stop, there is nothing left to do.
     print(f"{order['artist']} – {order['title']}: {answer['order']}", flush=True)
 
 
 def main():
-    since, full_at = None, time.monotonic()
+    since, full_at, greeted = None, time.monotonic(), False
     while True:
         try:
-            # The whole list at the start and once a day, else what is new.
+            if not greeted:
+                hello()
+                greeted = True
+            # The whole list at the start and twice a day, else what is new.
             if time.monotonic() - full_at >= FULL_EVERY:
                 since, full_at = None, time.monotonic()
             found, following = orders(since)

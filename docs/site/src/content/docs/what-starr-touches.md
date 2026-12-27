@@ -59,7 +59,7 @@ The [sound analysis](/plays-and-mixes/#sound-analysis) is off until you turn it 
 
 ## The wishlist
 
-**From 0.17.0** you can use a [wishlist instead of Lidarr](/music-without-lidarr/). It stands in Starr and writes to no service. [A program of your own](/own-service/) can read it with a key you create; this part is experimental. The key opens only the list and the reports about it, and the list doesn't say who asked for an album.
+**From 0.17.0** you can use a [wishlist instead of Lidarr](/music-without-lidarr/). It stands in Starr and writes to no service. [Programs of your own](/own-service/) can get the albums on it, each with a key you create; this part is experimental. A key opens only that service's albums and the reports about them, and nothing says who asked for an album.
 
 ## What leaves your house
 

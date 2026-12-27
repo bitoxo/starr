@@ -292,6 +292,7 @@
       "not_a_source": "Dieser Dienst ist keine Quelle."
     },
     "services": {
+      "name_taken": "Einen Dienst mit diesem Namen gibt es schon.",
       "not_found": "Diesen Dienst gibt es nicht mehr.",
       "secrets_unavailable": "Starr ist dafür noch nicht bereit. Versuch es gleich noch einmal.",
       "nothing_to_activate": "Gerade wartet nichts auf dein Passwort.",
@@ -328,6 +329,11 @@
       "unknown_scene_admin": "Diese Szene steht nicht im Katalog.",
       "undo_too_late": "Zu spät zum Rückgängigmachen: Die Anfrage ist schon unterwegs.",
       "undo_too_late_admin": "Zu spät zum Rückgängigmachen: Die Anfrage ist schon bei der Quelle. Widerrufe sie stattdessen."
+    },
+    "acquisition": {
+      "service_not_found": "Diesen Dienst gibt es nicht mehr.",
+      "services_changed": "Die Dienste haben sich inzwischen geändert. Versuch es noch einmal.",
+      "sorter_taken": "Es gibt schon einen Sortierer."
     },
     "acquisitions": {
       "not_found": "Diese Beschaffung gibt es nicht mehr.",
@@ -582,7 +588,8 @@
       "awaiting_metadata": "Wartet, bis das Album in den Musikdaten bekannt ist (Tag {{day}} von 30). Starr versucht es jeden Tag erneut.",
       "trying_again": "Freigegeben. Das Weitergeben dauert länger als sonst; Starr versucht es weiter.",
       "not_found_yet": "Bisher wurde nichts gefunden. Starr sucht weiter.",
-      "not_found": "Bisher wurde nichts gefunden."
+      "not_found": "Bisher wurde nichts gefunden.",
+      "unavailable": "Im Moment ist es nicht zu bekommen. Starr fragt später wieder nach."
     },
     "adminExplain": {
       "awaiting_approval": "Wartet im Eingang.",
@@ -633,8 +640,14 @@
       "downloadingPercent": "Dein Dienst lädt es herunter, {{percent}}\u00a0% fertig.",
       "importing": "Dein Dienst importiert es.",
       "delivered": "Dein Dienst hat es geliefert. Angekommen ist es, sobald es in {{library}} ist.",
-      "not_found": "Dein Dienst hat nichts gefunden. Das Album bleibt auf der Wunschliste.",
-      "failed": "Dein Dienst meldet ein Problem. Das Album bleibt auf der Wunschliste.",
+      "not_found": "Kein Dienst hat es gefunden. Später wird noch einmal gesucht.",
+      "unavailable": "Kein Dienst kann es besorgen. Später wird noch einmal gefragt.",
+      "failed": "Dein Dienst meldet ein Problem. Das Album wird weiter gesucht.",
+      "sorting": "Die Dateien werden getaggt und einsortiert.",
+      "sorted": "Die Dateien sind einsortiert. Angekommen ist es, sobald es in {{library}} ist.",
+      "unclear": "Es ist nicht klar, welches Album oder welche Ausgabe die Dateien sind.",
+      "rejected": "Die Dateien lassen sich nicht einsortieren.",
+      "returned": "Die Dateien gingen zurück an den Dienst, der sie gebracht hat.",
       "at": "Gemeldet am {{when}}."
     },
     "note": {

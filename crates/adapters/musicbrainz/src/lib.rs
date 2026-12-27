@@ -19,12 +19,14 @@
 
 mod artist_names;
 pub mod covers;
+mod editions;
 mod mapping;
 mod similar;
 mod songs;
 mod titled;
 mod wire;
 
+pub use editions::EDITION_PAGES;
 pub use mapping::{BARCODE_BATCH, URL_BATCH, UrlLinks};
 pub use similar::SIMILAR_ARTISTS;
 pub use songs::SONGS;

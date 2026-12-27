@@ -197,7 +197,7 @@ macro_rules! delivered_at {
 macro_rules! report_columns {
     () => {
         "offer.status AS report_status, offer.progress AS report_progress,
-         offer.message AS report_text, offer.reported_at"
+         offer.code AS report_code, offer.message AS report_text, offer.reported_at"
     };
 }
 
@@ -213,6 +213,9 @@ macro_rules! known_categories {
 pub mod account_lifecycle;
 pub mod account_writes;
 pub mod acquisition_interface;
+#[cfg(test)]
+mod acquisition_interface_tests;
+pub mod acquisition_services;
 pub mod admins;
 pub mod album_notes;
 pub mod announcements;
@@ -348,6 +351,8 @@ pub enum DbError {
     UndoTooLate,
     #[error("a notification channel with this name (or an email channel) exists already")]
     ChannelTaken,
+    #[error("there is a service that sorts already")]
+    SorterTaken,
     #[error("the wishlist needs a music server that music listens in")]
     WishlistNeedsServer,
     #[error("the follow ended")]
@@ -924,6 +929,84 @@ mod tests {
         .execute(db.pool())
         .await
         .unwrap();
+    }
+
+    /// The one key a service had goes on working: the service keeps what it
+    /// was at, and what it did not find counts as passed on.
+    #[tokio::test]
+    async fn the_one_key_becomes_the_first_service() {
+        type Offer = (i64, Option<i64>, Option<String>, Option<i64>, bool);
+        const SERVICES: i64 = 20_261_227_210_415;
+        let dir = TempDir::new();
+        let before = Migrator::with_migrations(
+            EMBEDDED
+                .iter()
+                .filter(|m| m.version < SERVICES)
+                .cloned()
+                .collect(),
+        );
+        let db = Database::open_with(&dir.db(), &dir.backups(), &before)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO service_instance (id, adapter_type, name, base_url, credential_sealed,
+                 credential_recipient, created_at, updated_at)
+             VALUES (1, 'wishlist', 'List', 'http://a', x'', '', 't', 't');
+             INSERT INTO catalog_item (id, kind, parent_id, title, created_at, updated_at)
+             VALUES (9, 'artist', NULL, 'X', 't', 't'), (1, 'album', 9, 'A', 't', 't'),
+                    (2, 'album', 9, 'B', 't', 't'), (3, 'album', 9, 'C', 't', 't'),
+                    (4, 'album', 9, 'D', 't', 't');
+             INSERT INTO acquisition (id, catalog_item_id, category, service_instance_id, state,
+                 created_at, updated_at, quality_profile_id, root_folder_path)
+             SELECT id, id, 'music', 1, 'submitted', 't', 't', 0, 'wishlist' FROM catalog_item
+             WHERE kind = 'album';
+             INSERT INTO acquisition_key (id, key_hash, created_at, last_used_at)
+             VALUES (1, x'0A', 'c', 'u');
+             INSERT INTO acquisition_offer (acquisition_id, status, message, reported_at)
+             VALUES (1, 'downloading', 'm', 'r'), (2, 'not_found', 'n', 'r'),
+                    (3, 'delivered', NULL, 'r'), (4, NULL, NULL, NULL);",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        db.pool().close().await;
+
+        let db = Database::open(&dir.db(), &dir.backups()).await.unwrap();
+        let service: (i64, String, String, Vec<u8>, String) = sqlx::query_as(
+            "SELECT id, name, role, key_hash, last_used_at FROM acquisition_service",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        let expected = (
+            1,
+            "Service 1".into(),
+            "adapter".into(),
+            vec![10],
+            "u".into(),
+        );
+        assert_eq!(service, expected);
+        let has: Vec<Offer> = sqlx::query_as(
+            "SELECT acquisition_id, service_id, status, delivered_by, offered_at IS NOT NULL
+             FROM acquisition_offer ORDER BY seq",
+        )
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(
+            has,
+            [
+                (1, Some(1), Some("downloading".into()), None, true),
+                (3, Some(1), Some("delivered".into()), Some(1), true),
+                (4, Some(1), None, None, true),
+            ]
+        );
+        let passed: Vec<(i64, i64, String)> =
+            sqlx::query_as("SELECT acquisition_id, service_id, how FROM acquisition_pass")
+                .fetch_all(db.pool())
+                .await
+                .unwrap();
+        assert_eq!(passed, [(2, 1, "not_found".into())]);
     }
 
     /// The outage kinds rebuild the notification tables, join the choice of
