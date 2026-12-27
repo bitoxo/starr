@@ -21,11 +21,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { withLibraries } from '@/lib/accountChanges'
 import { formatRelative } from '@/lib/format'
 import { serviceErrorKey } from '@/lib/services'
 import { libraryAllowed, libraryFits } from '@/lib/libraries'
 import { showUndoToast } from '@/lib/undo'
 import { cn } from '@/lib/utils'
+
+import { CategoryAccountChanges } from './AccountChanges'
 
 type Consumer = CategorySettings['consumers'][number]
 
@@ -266,6 +269,19 @@ function LibraryChoice({
           </p>
         )}
       </DialogBody>
+      {/* Outside the scrolling list, and read out when a tick brings it. */}
+      <div aria-live="polite">
+        <CategoryAccountChanges
+          chosen
+          after={(all) =>
+            withLibraries(
+              all,
+              consumer.id,
+              [...chosen].map((id) => ({ id })),
+            )
+          }
+        />
+      </div>
       <DialogFooter>
         <Button variant="ghost" onClick={onClose}>
           {t('common:actions.cancel')}

@@ -24,6 +24,13 @@ import {
 } from '@/api/accounts'
 import { useApiErrorMessage } from '@/api/errors'
 import { ActionButton } from '@/components/ActionButton'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import {
+  type LinkEffect,
+  linkChangesNow,
+  linkEffect,
+  linkLosesPassword,
+} from '@/lib/accountChanges'
 import { ElevationCancelled, isElevated, useElevation, useEnsureElevated } from '@/lib/elevation'
 import { compareText, formatTime } from '@/lib/format'
 import {
@@ -43,12 +50,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 
+import { LinkEffects, useAccountWorld } from './AccountChanges'
 import { AccountNameNotes, CopyId, PlanStateChip } from './AccountPlan'
 
 /** Members × media servers: decisions, suggestions and planned states. */
 export function AccountMatrixView() {
   const { t } = useTranslation(['admin', 'common'])
   const matrix = useAccountMatrix()
+  const world = useAccountWorld()
   if (matrix.isPending) return <p className="text-text-3">{t('common:status.loading')}</p>
   if (matrix.isError) {
     return (
@@ -62,6 +71,10 @@ export function AccountMatrixView() {
   const services = matrix.data.services
     .map((service, index) => ({ ...service, index }))
     .sort((a, b) => compareText(a.name, b.name))
+  const effectOf: EffectOf = (member, serviceId) => {
+    const entitlements = world.members?.find((m) => m.id === member.id)?.entitlements
+    return linkEffect(world, serviceId, entitlements && { status: member.status, entitlements })
+  }
   const noOffSwitch = services.filter((s) => s.disablesByPassword).map((s) => s.name)
   // Audiobookshelf keeps sessions on suspension and password changes (only deleting the account
   // ends an old device's access) and hides explicit podcasts from new accounts.
@@ -94,14 +107,14 @@ export function AccountMatrixView() {
               <li key={m.id} className="rounded-panel border border-line bg-night-1 px-4 py-3">
                 <div className="mb-2 flex items-center justify-between gap-3">
                   <MemberName member={m} />
-                  <ConfirmButton member={m} />
+                  <ConfirmButton member={m} effectOf={effectOf} />
                 </div>
                 <dl className="flex flex-col gap-3">
                   {services.map((s) => (
                     <div key={s.id}>
                       <dt className="type-label mb-1 text-xs text-text-3">{s.name}</dt>
                       <dd>
-                        <Cell member={m} service={s} cell={m.cells[s.index]} />
+                        <Cell member={m} service={s} cell={m.cells[s.index]} effectOf={effectOf} />
                       </dd>
                     </div>
                   ))}
@@ -143,12 +156,12 @@ export function AccountMatrixView() {
                     </td>
                     {services.map((s) => (
                       <td key={s.id} className="min-w-56 px-4 py-3">
-                        <Cell member={m} service={s} cell={m.cells[s.index]} />
+                        <Cell member={m} service={s} cell={m.cells[s.index]} effectOf={effectOf} />
                       </td>
                     ))}
                     <td className="px-2 py-2">
                       <div className="flex justify-end">
-                        <ConfirmButton member={m} />
+                        <ConfirmButton member={m} effectOf={effectOf} />
                       </div>
                     </td>
                   </tr>
@@ -161,6 +174,9 @@ export function AccountMatrixView() {
     </section>
   )
 }
+
+/** What linking an account to a member does to it on that server. */
+type EffectOf = (member: MatrixMember, serviceId: number) => LinkEffect | null
 
 function MemberName({ member }: { member: MatrixMember }) {
   const { t } = useTranslation()
@@ -180,12 +196,15 @@ function MemberName({ member }: { member: MatrixMember }) {
   )
 }
 
-function ConfirmButton({ member }: { member: MatrixMember }) {
+function ConfirmButton({ member, effectOf }: { member: MatrixMember; effectOf: EffectOf }) {
   const { t } = useTranslation('admin')
   const confirm = useConfirmSuggestions()
   const message = useApiErrorMessage()
   const elevation = useElevation()
-  if (!member.cells.some((c) => c.suggestion)) return null
+  const [asking, setAsking] = useState(false)
+  const suggested = member.cells.filter((c) => c.suggestion)
+  if (suggested.length === 0) return null
+  const effects = suggested.flatMap((c) => effectOf(member, c.serviceId) ?? [])
   const run = async () => {
     try {
       // Linking adopts accounts: the admin confirms it's them.
@@ -201,13 +220,26 @@ function ConfirmButton({ member }: { member: MatrixMember }) {
       <ActionButton
         variant="secondary"
         size="sm"
-        onClick={run}
+        // On a live server the accounts change within minutes: say how first.
+        onClick={() => (effects.some(linkChangesNow) ? setAsking(true) : void run())}
         busy={confirm.isPending}
         aria-label={t('accounts.matrix.confirmFor', { name: member.username })}
         icon={<CheckCheckIcon aria-hidden />}
       >
         {t('accounts.matrix.confirm')}
       </ActionButton>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={t('accountChanges.link.confirmRow', { name: member.username })}
+        confirmLabel={t('accountChanges.link.confirm')}
+        onConfirm={() => {
+          setAsking(false)
+          void run()
+        }}
+      >
+        <LinkEffects effects={effects} member={member.username} />
+      </ConfirmDialog>
       {elevation.dialog}
     </>
   )
@@ -217,10 +249,12 @@ function Cell({
   member,
   service,
   cell,
+  effectOf,
 }: {
   member: MatrixMember
   service: MatrixService
   cell: AccountCell | undefined
+  effectOf: EffectOf
 }) {
   const { t } = useTranslation('admin')
   if (!cell) return null
@@ -232,7 +266,12 @@ function Cell({
         ) : (
           <span className="text-sm text-text-2">{t(`accounts.decision.${cell.decision}`)}</span>
         )}
-        <DecisionMenu member={member} service={service} cell={cell} />
+        <DecisionMenu
+          member={member}
+          service={service}
+          cell={cell}
+          effect={effectOf(member, service.id)}
+        />
       </div>
       <AccountNameNotes cell={cell} username={member.username} className="text-xs text-text-2" />
       {cell.lockedByStarr && (
@@ -272,10 +311,12 @@ function DecisionMenu({
   member,
   service,
   cell,
+  effect,
 }: {
   member: MatrixMember
   service: MatrixService
   cell: AccountCell
+  effect: LinkEffect | null
 }) {
   const { t } = useTranslation('admin')
   const decide = useDecideAccount()
@@ -284,6 +325,7 @@ function DecisionMenu({
   // Linking adopts an account: re-authenticate before the dialog, not on top of it.
   const beforeLink = useEnsureElevated()
   const [linking, setLinking] = useState(false)
+  const [asking, setAsking] = useState(false)
   const names = { member: member.username, server: service.name }
 
   const run = async (decision: AccountDecision, remoteId?: string) => {
@@ -315,7 +357,11 @@ function DecisionMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           {suggestion && (
-            <DropdownMenuItem onSelect={() => void run('linked', suggestion.remoteId)}>
+            <DropdownMenuItem
+              onSelect={() =>
+                linkChangesNow(effect) ? setAsking(true) : void run('linked', suggestion.remoteId)
+              }
+            >
               <LinkIcon aria-hidden />
               {t('accounts.matrix.linkSuggestion', {
                 name: suggestion.username ?? suggestion.remoteId,
@@ -355,7 +401,23 @@ function DecisionMenu({
         onLink={(remoteId) => void run('linked', remoteId)}
         busy={decide.isPending ? (decide.variables?.remoteId ?? null) : null}
         elevatedUntil={beforeLink.elevatedUntil}
+        effect={effect}
       />
+      <ConfirmDialog
+        open={asking && suggestion != null}
+        onOpenChange={setAsking}
+        title={t('accountChanges.link.confirmOne', {
+          name: suggestion?.username ?? suggestion?.remoteId ?? '',
+          server: service.name,
+        })}
+        confirmLabel={t('accountChanges.link.confirm')}
+        onConfirm={() => {
+          setAsking(false)
+          if (suggestion) void run('linked', suggestion.remoteId)
+        }}
+      >
+        {effect && <LinkEffects effects={[effect]} member={member.username} />}
+      </ConfirmDialog>
       {elevation.dialog}
       {beforeLink.dialog}
     </>
@@ -371,6 +433,7 @@ function LinkDialog({
   onLink,
   busy,
   elevatedUntil,
+  effect,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -380,6 +443,7 @@ function LinkDialog({
   /** The account whose link is on its way. */
   busy: string | null
   elevatedUntil: string | null
+  effect: LinkEffect | null
 }) {
   const { t } = useTranslation('admin')
   const accounts = useAccounts(open ? service.id : null)
@@ -397,9 +461,12 @@ function LinkDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{t('accounts.link.title', { server: service.name })}</DialogTitle>
-          <DialogDescription>
-            {t('accounts.link.description', { member: member.username })}
-          </DialogDescription>
+          {/* Not where the password is about to be lost. */}
+          {!linkLosesPassword(effect) && (
+            <DialogDescription>
+              {t('accounts.link.description', { member: member.username })}
+            </DialogDescription>
+          )}
           {isElevated(elevatedUntil) && elevatedUntil && (
             <p className="flex items-center gap-1.5 text-sm text-text-3">
               <ShieldCheckIcon aria-hidden className="size-4 text-ok" />
@@ -408,6 +475,7 @@ function LinkDialog({
           )}
         </DialogHeader>
         <DialogBody>
+          {effect && <LinkEffects effects={[effect]} member={member.username} />}
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}

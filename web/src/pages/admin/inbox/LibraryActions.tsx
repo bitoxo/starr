@@ -10,10 +10,12 @@ import { type UnmappedLibrary, useSetLibraryIgnored, useSetRoleLibraries } from 
 import { ActionButton } from '@/components/ActionButton'
 import { SelectField } from '@/components/MultiSelect'
 import { ATTENTION_KEY } from '@/lib/attention'
+import { withLibraries } from '@/lib/accountChanges'
 import { libraryFits } from '@/lib/libraries'
 import { showUndoToast } from '@/lib/undo'
 import { cn } from '@/lib/utils'
 
+import { CategoryAccountChanges } from '../AccountChanges'
 import { Actions } from './Actions'
 
 /**
@@ -124,6 +126,19 @@ export function LibraryActions({
             </p>
           )}
         </div>
+      )}
+      {picked && (
+        // The first library of a category ends the wait of accounts Starr left alone.
+        <CategoryAccountChanges
+          chosen
+          className="basis-full"
+          after={(all) =>
+            withLibraries(all, picked.role.id, [
+              ...picked.role.libraries,
+              { id: library.libraryId, name: library.name },
+            ])
+          }
+        />
       )}
       <Actions>
         {options.length > 0 && (

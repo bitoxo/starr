@@ -386,7 +386,11 @@ function CreateInvitationDialog({
                   />
                 </fieldset>
                 <NoCategoriesWarning entitlements={entitlements} />
-                <PresetAccountsPicker value={accounts} onChange={setAccounts} />
+                <PresetAccountsPicker
+                  value={accounts}
+                  onChange={setAccounts}
+                  entitlements={entitlements}
+                />
                 {music && (
                   <StarterArtistsPicker
                     value={starter}

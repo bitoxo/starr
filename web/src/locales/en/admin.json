@@ -169,7 +169,7 @@
       "baseUrlHintStashDb": "The stash-box address, usually https://stashdb.org. Starr asks it for at most two things per second and sends nothing about you.",
       "baseUrlHintDeezer": "Deezer's public API; keep the default. It takes no key and Starr sends no login, cookies or anything about you.",
       "termsTitle": "Deezer's API terms",
-      "termsSummary": "Deezer allows its API for private, non-commercial use only and forbids keeping copies of its data. Starr shows Deezer's results and covers live and stores none of them. Under Media → Categories → Music you choose whether Deezer or MusicBrainz comes first; requests always go by MusicBrainz.",
+      "termsSummary": "Deezer allows its API for private, non-commercial use only and forbids keeping copies of its data. Starr shows Deezer's results and covers live and stores none of them. Under Media stack → Categories → Music you choose whether Deezer or MusicBrainz comes first; requests always go by MusicBrainz.",
       "termsLink": "Read Deezer's terms of use",
       "termsAccept": "This server is private and non-commercial, and I accept Deezer's terms of use.",
       "termsRequired": "Accept Deezer's terms to add it."
@@ -346,16 +346,16 @@
       },
       "libraries": {
         "askHeading": "What is {{name}} used for?",
-        "askText": "Starr adds {{name}} to these categories and then reads its libraries. Nothing changes in {{name}}. You can also do this later under Media → Categories.",
-        "askOne": "Starr adds {{name}} to {{category}} and then reads its libraries. Nothing changes in {{name}}. You can also do this later under Media → Categories.",
+        "askText": "Starr adds {{name}} to these categories and then reads its libraries. Nothing changes in {{name}}. You can also do this later under Media stack → Categories.",
+        "askOne": "Starr adds {{name}} to {{category}} and then reads its libraries. Nothing changes in {{name}}. You can also do this later under Media stack → Categories.",
         "askLabel": "Categories",
         "read": "Read libraries",
         "readingHeading": "Reading the libraries",
-        "readingText": "This usually takes a few seconds. If you close this window, you can choose the libraries later under Media → Categories.",
+        "readingText": "This usually takes a few seconds. If you close this window, you can choose the libraries later under Media stack → Categories.",
         "failedHeading": "The libraries could not be read",
-        "failedText": "{{name}} itself is connected. Try again, or choose the libraries later under Media → Categories.",
+        "failedText": "{{name}} itself is connected. Try again, or choose the libraries later under Media stack → Categories.",
         "emptyHeading": "{{name}} has no libraries yet",
-        "emptyText": "Create them in {{name}} first, then choose them under Media → Categories.",
+        "emptyText": "Create them in {{name}} first, then choose them under Media stack → Categories.",
         "mapHeading": "Which library belongs where?",
         "mapText": "Members get exactly the libraries of the categories they are allowed to use. Starr has suggested what fits.",
         "undecided": "Decide later",
@@ -567,7 +567,7 @@
       "deezer": "Deezer",
       "deezerText": "With a Deezer service, music search and album and artist pages can show artists, albums and their covers from Deezer's API; members aren't told which service a result comes from. Starr shows them live and stores none of them, under",
       "deezerTerms": "Deezer's terms of use",
-      "youtubeText": "Trailers are videos on YouTube. They open there, or play in Starr if you turn that on under Media → Categories: a member's browser then contacts YouTube and Google once they start one."
+      "youtubeText": "Trailers are videos on YouTube. They open there, or play in Starr if you turn that on under Media stack → Categories: a member's browser then contacts YouTube and Google once they start one."
     }
   },
   "memberDetail": {
@@ -579,7 +579,7 @@
     "displayName": "Display name",
     "noEmail": "No email",
     "entitlements": "Entitlements",
-    "entitlementsDescription": "What this member can request per category. Takes effect once requests arrive.",
+    "entitlementsDescription": "What this member can request per category. Takes effect at once.",
     "adultHint": "Off by default. Only admins can switch it on.",
     "adultSince": "On since {{date}}.",
     "adultConfirm": {
@@ -589,6 +589,7 @@
       "thisMember": "this member"
     },
     "saveEntitlements": "Save entitlements",
+    "entitlementsConfirm": "Save the entitlements of {{name}}?",
     "entitlementsSaved": "Entitlements saved.",
     "quotas": {
       "title": "Request quotas",
@@ -902,7 +903,7 @@
     },
     "preview": {
       "title": "Trending preview",
-      "hint": "Trending follows TMDB's weekly trend and is filtered by original language only.",
+      "hint": "Trending follows TMDB's weekly trend and is filtered by original language and hidden genres only.",
       "hintMusic": "Trending is ListenBrainz' sitewide chart of the week; release types do not filter it.",
       "titleCharts": "Charts preview",
       "hintCharts": "Deezer's album charts, Discover's Top albums lane, filtered by these settings. Deezer's genres tell the kinds: Kids count as audio dramas, Films/Games as soundtracks, Comedy as spoken word, Audiobooks as audiobooks; Deezer marks compilations itself. Albums Deezer files under no genre, as it does many audio dramas and audiobooks, are left out. Until Starr has read a new album's genre (seconds, after a restart up to two minutes), it shows only while fewer than 50 checked albums fit these settings.",
@@ -910,7 +911,7 @@
       "updating": "Updating…",
       "count_one": "{{count}} title",
       "count_other": "{{count}} titles",
-      "empty": "No trending title matches these languages this week."
+      "empty": "No trending title fits these settings this week."
     },
     "source": {
       "settingsTitle": "Source settings",
@@ -936,17 +937,17 @@
       "saved": "Source settings saved",
       "requestsClosed": "Requests stay closed until a quality profile and root folder are saved.",
       "requestsClosedMetadata": "Requests stay closed until a quality profile, metadata profile and root folder are saved.",
+      "requestsClosedPodcasts": "Requests stay closed until a library and a folder are saved.",
       "metadataProfile": "Metadata profile",
       "metadataProfileHint": "Which release types Lidarr keeps for an artist Starr adds. Starr only monitors the albums members request.",
       "metadataProfileExcludes": "This profile drops albums or EPs: Lidarr may remove a requested album again on its next refresh. Pick one that allows Album, EP and Studio.",
       "metadataProfileNarrow": "drops albums or EPs",
       "podcastLibrary": "Podcast library",
-      "podcastLibraryHint": "Where Starr will subscribe podcasts members request.",
+      "podcastLibraryHint": "Where Starr adds the podcasts members request.",
       "noPodcastLibrary": "Audiobookshelf has no podcast library this key can see. Create one there, then read again.",
       "podcastLibraryGone": "The saved library is gone from Audiobookshelf. Pick another one.",
       "podcastFolder": "Folder",
-      "podcastFolderHint": "Each new podcast gets its own folder in here.",
-      "podcastRequestsLater": "Podcast requests follow in a later version. Until then Starr writes nothing to Audiobookshelf."
+      "podcastFolderHint": "Each new podcast gets its own folder in here."
     },
     "switch": {
       "title": "Switch source",
@@ -981,7 +982,7 @@
     },
     "offConfirm": {
       "title": "Switch {{name}} off?",
-      "text": "Members no longer see {{name}} in Discover or search and cannot request it. Open requests stay as they are; switching on again brings everything back.",
+      "text": "Members no longer see {{name}} in Discover or search and cannot request it. Open requests stay as they are; switching on again brings back Discover and requests.",
       "textAdult": "The private area closes for every member at once and the operator statement is cleared: switching on again asks for it. Cached private data is deleted.",
       "confirm": "Switch off"
     },
@@ -1478,6 +1479,43 @@
     },
     "title": "Notifications"
   },
+  "accountChanges": {
+    "title": "Accounts on your media servers",
+    "disabled_one": "{{service}}: {{count}} account is disabled. Its member has no other category there.",
+    "disabled_other": "{{service}}: {{count}} accounts are disabled. Their members have no other category there.",
+    "narrowed_one": "{{service}}: {{count}} account keeps only the libraries of its member's other categories.",
+    "narrowed_other": "{{service}}: {{count}} accounts keep only the libraries of their members' other categories.",
+    "chosen_one": "{{service}}: {{count}} account then sees only the libraries chosen for its member's categories.",
+    "chosen_other": "{{service}}: {{count}} accounts then see only the libraries chosen for their members' categories.",
+    "disabledMember": "{{service}}: the account of {{name}} is disabled. No category is left for it there.",
+    "narrowedMember": "{{service}}: the account of {{name}} keeps only the libraries of the other categories.",
+    "unknown": "{{service}}: accounts can lose libraries or be disabled. Starr cannot say how many right now.",
+    "unchecked": "Starr cannot check your media servers right now. Where account writes are live, accounts can lose libraries or be disabled.",
+    "scramble": "{{service}} has no off switch, so disabling an account sets a random password. The old password of a linked account is gone for good.",
+    "scrambleBack": "If the member gets a category there again, their Starr password unlocks the account.",
+    "held": "{{service}}: these are more than {{count}} changes at once, so the plan normally waits until you confirm it under Media stack → Accounts.",
+    "released": "{{service}}: accounts stay as they are. No category uses the server any more, so Starr does not change them.",
+    "notNow": {
+      "planOnly": "{{service}}: no account changes now, because account writes are not live there.",
+      "paused": "{{service}}: no account changes now, because account writes are paused. The change waits in the plan until you resume.",
+      "tooOld": "{{service}}: no account changes now, because the server is older than Starr supports. The change can follow after its update."
+    },
+    "wayOut": "Starr does this within minutes, usually without asking again. To look first, select “Pause writes” for the server under Media stack → Accounts. Then make the change, read the plan there and resume.",
+    "link": {
+      "sees": "{{service}} is live: within minutes the account sees only these libraries, even if it sees more today: {{libraries}}.",
+      "enables": "If the account is disabled today, Starr enables it.",
+      "disabledNoCategory": "{{service}} is live: within minutes the account is disabled, because {{member}} has no category there.",
+      "disabledNotActive": "{{service}} is live: within minutes the account is disabled, because {{member}} is not active.",
+      "unknown": "{{service}} is live: within minutes the account sees only the libraries of its member's categories, or is disabled if there are none.",
+      "unchecked": "Starr cannot check {{service}} right now. If account writes are live there, the account soon sees only the libraries of its member's categories, or is disabled if there are none.",
+      "waits": "{{service}}: the account stays as it is until libraries are chosen there for {{categories}}.",
+      "seesInvited": "{{service}} is live: once they accept, the account sees only these libraries, even if it sees more today: {{libraries}}.",
+      "disabledInvited": "{{service}} is live: once they accept, the account is disabled, because no category switched on above uses this server.",
+      "confirmOne": "Link “{{name}}” in {{server}}?",
+      "confirmRow": "Link the suggested accounts of {{name}}?",
+      "confirm": "Link"
+    }
+  },
   "accounts": {
     "copyId": {
       "label": "Copy the ID of {{name}}",
@@ -1490,7 +1528,7 @@
     "scan": "Scan now",
     "scanQueued": "Scanning your media servers…",
     "emptyTitle": "No media server with accounts",
-    "emptyDescription": "Connect Jellyfin or Emby under Services and let a category watch in it; Starr then lists its accounts here.",
+    "emptyDescription": "Connect Jellyfin, Emby, Navidrome or Audiobookshelf under Services and add it to a category under “Open in”; Starr then lists its accounts here.",
     "toServices": "Go to services",
     "neverScanned": "Not scanned yet. Starr scans these servers every 15 minutes, or now.",
     "noAccounts": "The last scan found no accounts.",
@@ -1668,7 +1706,7 @@
     "link": {
       "title": "Link an account in {{server}}",
       "confirmedUntil": "Confirmed until {{time}}: linking runs without asking again.",
-      "description": "The account keeps its password until {{member}} switches to the Starr password. Nothing is changed in the server now.",
+      "description": "The account keeps its password until {{member}} switches to the Starr password.",
       "search": "Search accounts",
       "empty": "No account can be linked: admins, ignored, gone and already linked accounts are left out.",
       "choose": "Link",
@@ -1676,10 +1714,10 @@
     },
     "writes": {
       "totp": {
-        "title": "Two-factor authentication first",
-        "you": "Going live, resuming and approving need two-factor authentication for every active admin. Set it up for your account first.",
-        "others": "Going live, resuming and approving need two-factor authentication for every active admin. Still without it: {{names}}.",
-        "setUp": "Set up two-factor authentication"
+        "title": "Two-step verification first",
+        "you": "Going live, resuming and approving need two-step verification for every active admin. Set it up for your account first.",
+        "others": "Going live, resuming and approving need two-step verification for every active admin. Still without it: {{names}}.",
+        "setUp": "Set up two-step verification"
       },
       "next": {
         "planOnly": "Nothing is written to {{name}}. Go live once the plan below is what you want.",
@@ -1739,7 +1777,7 @@
     }
   },
   "effects": {
-    "sourceSettingsRechecked": "{{category}} keeps its quality profile, root folder and metadata profile. Starr reads the lists at the new URL; if that server does not offer one of them (another {{service}}), Starr clears it, {{category}} stops taking requests until you choose again, and Needs you shows it.",
+    "sourceSettingsRechecked": "{{category}} keeps its quality profile, root folder and metadata profile. Starr reads the lists at the new URL; if that server does not offer one of them (another {{service}}), Starr clears it, {{category}} stops taking requests until you choose again, and the Inbox shows it.",
     "requestsClose": "{{category}} stops taking requests until it has a source again.",
     "openRequestsFinish_one": "{{count}} request already sent to {{service}} keeps finishing there.",
     "openRequestsFinish_other": "{{count}} requests already sent to {{service}} keep finishing there.",
@@ -1878,6 +1916,7 @@
     "closed": {
       "title": "{{category}} stopped taking requests",
       "incomplete": "{{source}} lacks a setting (quality profile or root folder), for example after its address changed. Choose it again to reopen {{category}}.",
+      "incompletePodcasts": "{{source}} lacks a setting (library or folder), for example after its address changed. Choose it again to reopen {{category}}.",
       "noSource": "{{category}} has no source. Add one to reopen it.",
       "open": "Open {{category}} source"
     },

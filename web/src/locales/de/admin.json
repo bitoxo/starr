@@ -169,7 +169,7 @@
       "baseUrlHintStashDb": "Die Adresse der stash-box, meist https://stashdb.org. Starr fragt dort höchstens zwei Dinge pro Sekunde an und schickt nichts über dich.",
       "baseUrlHintDeezer": "Deezers öffentliche API; behalte den Standard. Sie braucht keinen Schlüssel, und Starr schickt weder Login noch Cookies noch etwas über dich.",
       "termsTitle": "Deezers API-Bedingungen",
-      "termsSummary": "Deezer erlaubt seine API nur für private, nicht-kommerzielle Nutzung und verbietet, Kopien seiner Daten aufzubewahren. Starr zeigt Deezers Ergebnisse und Cover live und speichert nichts davon. Unter Medien → Kategorien → Musik legst du fest, ob Deezer oder MusicBrainz zuerst kommt; Anfragen laufen immer über MusicBrainz.",
+      "termsSummary": "Deezer erlaubt seine API nur für private, nicht-kommerzielle Nutzung und verbietet, Kopien seiner Daten aufzubewahren. Starr zeigt Deezers Ergebnisse und Cover live und speichert nichts davon. Unter Medien-Stack → Kategorien → Musik legst du fest, ob Deezer oder MusicBrainz zuerst kommt; Anfragen laufen immer über MusicBrainz.",
       "termsLink": "Deezers Nutzungsbedingungen lesen",
       "termsAccept": "Dieser Server ist privat und nicht-kommerziell, und ich akzeptiere Deezers Nutzungsbedingungen.",
       "termsRequired": "Akzeptiere Deezers Bedingungen, um es hinzuzufügen."
@@ -346,16 +346,16 @@
       },
       "libraries": {
         "askHeading": "Wofür nutzt ihr {{name}}?",
-        "askText": "Starr fügt {{name}} zu diesen Kategorien hinzu und liest dann die Bibliotheken ein. In {{name}} ändert sich nichts. Das geht auch später unter Medien → Kategorien.",
-        "askOne": "Starr fügt {{name}} zur Kategorie {{category}} hinzu und liest dann die Bibliotheken ein. In {{name}} ändert sich nichts. Das geht auch später unter Medien → Kategorien.",
+        "askText": "Starr fügt {{name}} zu diesen Kategorien hinzu und liest dann die Bibliotheken ein. In {{name}} ändert sich nichts. Das geht auch später unter Medien-Stack → Kategorien.",
+        "askOne": "Starr fügt {{name}} zur Kategorie {{category}} hinzu und liest dann die Bibliotheken ein. In {{name}} ändert sich nichts. Das geht auch später unter Medien-Stack → Kategorien.",
         "askLabel": "Kategorien",
         "read": "Bibliotheken einlesen",
         "readingHeading": "Bibliotheken werden eingelesen",
-        "readingText": "Das dauert meist ein paar Sekunden. Wenn du das Fenster schließt, kannst du die Bibliotheken später unter Medien → Kategorien wählen.",
+        "readingText": "Das dauert meist ein paar Sekunden. Wenn du das Fenster schließt, kannst du die Bibliotheken später unter Medien-Stack → Kategorien wählen.",
         "failedHeading": "Die Bibliotheken ließen sich nicht einlesen",
-        "failedText": "{{name}} selbst ist verbunden. Versuch es noch einmal oder wähle die Bibliotheken später unter Medien → Kategorien.",
+        "failedText": "{{name}} selbst ist verbunden. Versuch es noch einmal oder wähle die Bibliotheken später unter Medien-Stack → Kategorien.",
         "emptyHeading": "{{name}} hat noch keine Bibliotheken",
-        "emptyText": "Leg sie zuerst in {{name}} an und wähle sie dann unter Medien → Kategorien.",
+        "emptyText": "Leg sie zuerst in {{name}} an und wähle sie dann unter Medien-Stack → Kategorien.",
         "mapHeading": "Welche Bibliothek gehört wohin?",
         "mapText": "Mitglieder bekommen genau die Bibliotheken der Kategorien, die sie nutzen dürfen. Was passt, hat Starr schon vorgeschlagen.",
         "undecided": "Später entscheiden",
@@ -567,7 +567,7 @@
       "deezer": "Deezer",
       "deezerText": "Mit einem Deezer-Dienst zeigen die Musiksuche und Album- und Künstlerseiten Künstler und Alben samt Covern aus Deezers API; Mitglieder sehen nicht, von welchem Dienst ein Ergebnis kommt. Starr zeigt sie live und speichert nichts davon, gemäß",
       "deezerTerms": "Deezers Nutzungsbedingungen",
-      "youtubeText": "Trailer sind Videos auf YouTube. Sie öffnen sich dort oder laufen in Starr, wenn du das unter Medien → Kategorien einschaltest: Der Browser eines Mitglieds verbindet sich dann mit YouTube und Google, sobald es einen startet."
+      "youtubeText": "Trailer sind Videos auf YouTube. Sie öffnen sich dort oder laufen in Starr, wenn du das unter Medien-Stack → Kategorien einschaltest: Der Browser eines Mitglieds verbindet sich dann mit YouTube und Google, sobald es einen startet."
     }
   },
   "memberDetail": {
@@ -579,7 +579,7 @@
     "displayName": "Anzeigename",
     "noEmail": "Keine E-Mail",
     "entitlements": "Berechtigungen",
-    "entitlementsDescription": "Was dieses Mitglied pro Kategorie anfragen darf. Gilt, sobald Anfragen eingehen.",
+    "entitlementsDescription": "Was dieses Mitglied pro Kategorie anfragen darf. Gilt sofort.",
     "adultHint": "Standardmäßig aus. Nur Admins können es einschalten.",
     "adultSince": "Eingeschaltet seit {{date}}.",
     "adultConfirm": {
@@ -589,6 +589,7 @@
       "thisMember": "dieses Mitglied"
     },
     "saveEntitlements": "Berechtigungen speichern",
+    "entitlementsConfirm": "Berechtigungen von {{name}} speichern?",
     "entitlementsSaved": "Berechtigungen gespeichert.",
     "quotas": {
       "title": "Anfragekontingente",
@@ -902,7 +903,7 @@
     },
     "preview": {
       "title": "Vorschau: Im Trend",
-      "hint": "Im Trend folgt dem Wochentrend von TMDB und wird nur nach Originalsprache gefiltert.",
+      "hint": "Im Trend folgt dem Wochentrend von TMDB und wird nur nach Originalsprache und ausgeblendeten Genres gefiltert.",
       "hintMusic": "Im Trend sind die seitenweiten Wochencharts von ListenBrainz; Veröffentlichungstypen filtern sie nicht.",
       "titleCharts": "Vorschau: Charts",
       "hintCharts": "Die Album-Charts von Deezer, die Reihe „Top-Alben“ in Entdecken, gefiltert nach diesen Einstellungen. Die Arten erkennt Starr an Deezers Genres: Kinder zählt als Hörspiel, Filme/Games als Soundtrack, Comedy als Wortbeitrag, Hörbücher als Hörbuch; Kompilationen kennzeichnet Deezer selbst. Alben, die Deezer keinem Genre zuordnet, wie viele Hörspiele und Hörbücher, fallen weg. Bis Starr das Genre eines neuen Albums gelesen hat (Sekunden, nach einem Neustart bis zu zwei Minuten), erscheint es nur, solange weniger als 50 geprüfte Alben zu diesen Einstellungen passen.",
@@ -910,7 +911,7 @@
       "updating": "Wird aktualisiert\u00a0…",
       "count_one": "{{count}} Titel",
       "count_other": "{{count}} Titel",
-      "empty": "Diese Woche passt kein Titel im Trend zu diesen Sprachen."
+      "empty": "Diese Woche passt kein Titel im Trend zu diesen Einstellungen."
     },
     "source": {
       "settingsTitle": "Quelleneinstellungen",
@@ -936,17 +937,17 @@
       "saved": "Quelleneinstellungen gespeichert",
       "requestsClosed": "Anfragen bleiben geschlossen, bis ein Qualitätsprofil und ein Stammordner gespeichert sind.",
       "requestsClosedMetadata": "Anfragen bleiben geschlossen, bis ein Qualitätsprofil, ein Metadatenprofil und ein Stammordner gespeichert sind.",
+      "requestsClosedPodcasts": "Anfragen bleiben geschlossen, bis eine Bibliothek und ein Ordner gespeichert sind.",
       "metadataProfile": "Metadatenprofil",
       "metadataProfileHint": "Welche Veröffentlichungstypen Lidarr für einen Künstler behält, den Starr hinzufügt. Starr überwacht nur die Alben, die Mitglieder anfragen.",
       "metadataProfileExcludes": "Dieses Profil verwirft Alben oder EPs: Lidarr entfernt ein angefragtes Album womöglich bei der nächsten Aktualisierung wieder. Wähle eines, das Album, EP und Studio erlaubt.",
       "metadataProfileNarrow": "verwirft Alben oder EPs",
       "podcastLibrary": "Podcast-Bibliothek",
-      "podcastLibraryHint": "Wo Starr Podcasts abonnieren wird, die Mitglieder anfragen.",
+      "podcastLibraryHint": "Wo Starr die Podcasts hinzufügt, die Mitglieder anfragen.",
       "noPodcastLibrary": "Audiobookshelf hat keine Podcast-Bibliothek, die dieser Schlüssel sieht. Leg dort eine an und lies dann neu ein.",
       "podcastLibraryGone": "Die gespeicherte Bibliothek gibt es in Audiobookshelf nicht mehr. Wähle eine andere.",
       "podcastFolder": "Ordner",
-      "podcastFolderHint": "Jeder neue Podcast bekommt hier drin einen eigenen Ordner.",
-      "podcastRequestsLater": "Podcast-Anfragen kommen in einer späteren Version. Bis dahin schreibt Starr nichts in Audiobookshelf."
+      "podcastFolderHint": "Jeder neue Podcast bekommt hier drin einen eigenen Ordner."
     },
     "switch": {
       "title": "Quelle wechseln",
@@ -981,7 +982,7 @@
     },
     "offConfirm": {
       "title": "{{name}} ausschalten?",
-      "text": "Mitglieder sehen {{name}} nicht mehr in Entdecken oder in der Suche und können nichts davon anfragen. Offene Anfragen bleiben, wie sie sind; wieder einschalten bringt alles zurück.",
+      "text": "Mitglieder sehen {{name}} nicht mehr in Entdecken oder in der Suche und können nichts davon anfragen. Offene Anfragen bleiben, wie sie sind; wieder einschalten bringt Entdecken und Anfragen zurück.",
       "textAdult": "Der private Bereich schließt sofort für jedes Mitglied, und die Betreibererklärung wird gelöscht: Beim Wiedereinschalten wird sie neu abgefragt. Zwischengespeicherte private Daten werden gelöscht.",
       "confirm": "Ausschalten"
     },
@@ -1478,6 +1479,43 @@
     },
     "title": "Benachrichtigungen"
   },
+  "accountChanges": {
+    "title": "Konten auf deinen Medienservern",
+    "disabled_one": "{{service}}: {{count}} Konto wird deaktiviert. Sein Mitglied hat dort keine andere Kategorie.",
+    "disabled_other": "{{service}}: {{count}} Konten werden deaktiviert. Ihre Mitglieder haben dort keine andere Kategorie.",
+    "narrowed_one": "{{service}}: {{count}} Konto behält nur die Bibliotheken der anderen Kategorien seines Mitglieds.",
+    "narrowed_other": "{{service}}: {{count}} Konten behalten nur die Bibliotheken der anderen Kategorien ihrer Mitglieder.",
+    "chosen_one": "{{service}}: {{count}} Konto sieht dann nur noch die Bibliotheken, die für die Kategorien seines Mitglieds gewählt sind.",
+    "chosen_other": "{{service}}: {{count}} Konten sehen dann nur noch die Bibliotheken, die für die Kategorien ihrer Mitglieder gewählt sind.",
+    "disabledMember": "{{service}}: Das Konto von {{name}} wird deaktiviert. Dort bleibt keine Kategorie übrig.",
+    "narrowedMember": "{{service}}: Das Konto von {{name}} behält nur die Bibliotheken der anderen Kategorien.",
+    "unknown": "{{service}}: Konten können Bibliotheken verlieren oder deaktiviert werden. Wie viele, kann Starr gerade nicht sagen.",
+    "unchecked": "Starr kann deine Medienserver gerade nicht prüfen. Wo Schreibzugriffe auf Konten live sind, können Konten Bibliotheken verlieren oder deaktiviert werden.",
+    "scramble": "In {{service}} lassen sich Konten nicht ausschalten, deshalb setzt Starr beim Deaktivieren ein zufälliges Passwort. Das alte Passwort eines verknüpften Kontos ist endgültig weg.",
+    "scrambleBack": "Bekommt das Mitglied dort wieder eine Kategorie, entsperrt sein Starr-Passwort das Konto.",
+    "held": "{{service}}: Das sind mehr als {{count}} Änderungen auf einmal, deshalb wartet der Plan normalerweise, bis du ihn unter Medien-Stack → Konten bestätigst.",
+    "released": "{{service}}: Die Konten bleiben, wie sie sind. Keine Kategorie nutzt den Server mehr, deshalb ändert Starr sie nicht.",
+    "notNow": {
+      "planOnly": "{{service}}: Jetzt ändert sich kein Konto, denn Schreibzugriffe auf Konten sind dort nicht live.",
+      "paused": "{{service}}: Jetzt ändert sich kein Konto, denn Schreibzugriffe auf Konten sind pausiert. Die Änderung wartet im Plan, bis du fortsetzt.",
+      "tooOld": "{{service}}: Jetzt ändert sich kein Konto, denn der Server ist älter, als Starr unterstützt. Die Änderung kann nach seinem Update folgen."
+    },
+    "wayOut": "Starr macht das innerhalb von Minuten, meist ohne noch einmal zu fragen. Willst du es dir vorher ansehen, wähle beim Server unter Medien-Stack → Konten „Schreibzugriffe pausieren“. Mach dann die Änderung, lies dort den Plan und setze fort.",
+    "link": {
+      "sees": "{{service}} ist live: Innerhalb von Minuten sieht das Konto nur noch diese Bibliotheken, auch wenn es heute mehr sieht: {{libraries}}.",
+      "enables": "Ist das Konto heute deaktiviert, aktiviert Starr es.",
+      "disabledNoCategory": "{{service}} ist live: Innerhalb von Minuten wird das Konto deaktiviert, denn {{member}} hat dort keine Kategorie.",
+      "disabledNotActive": "{{service}} ist live: Innerhalb von Minuten wird das Konto deaktiviert, denn {{member}} ist nicht aktiv.",
+      "unknown": "{{service}} ist live: Innerhalb von Minuten sieht das Konto nur noch die Bibliotheken der Kategorien seines Mitglieds oder wird deaktiviert, wenn es keine gibt.",
+      "unchecked": "Starr kann {{service}} gerade nicht prüfen. Sind Schreibzugriffe auf Konten dort live, sieht das Konto bald nur noch die Bibliotheken der Kategorien seines Mitglieds oder wird deaktiviert, wenn es keine gibt.",
+      "waits": "{{service}}: Das Konto bleibt, wie es ist, bis dort Bibliotheken gewählt sind für: {{categories}}.",
+      "seesInvited": "{{service}} ist live: Sobald die Person annimmt, sieht das Konto nur noch diese Bibliotheken, auch wenn es heute mehr sieht: {{libraries}}.",
+      "disabledInvited": "{{service}} ist live: Sobald die Person annimmt, wird das Konto deaktiviert, denn keine der oben eingeschalteten Kategorien nutzt diesen Server.",
+      "confirmOne": "„{{name}}“ in {{server}} verknüpfen?",
+      "confirmRow": "Vorgeschlagene Konten von {{name}} verknüpfen?",
+      "confirm": "Verknüpfen"
+    }
+  },
   "accounts": {
     "copyId": {
       "label": "ID von {{name}} kopieren",
@@ -1490,7 +1528,7 @@
     "scan": "Jetzt neu einlesen",
     "scanQueued": "Deine Medienserver werden eingelesen\u00a0…",
     "emptyTitle": "Kein Medienserver mit Konten",
-    "emptyDescription": "Verbinde Jellyfin oder Emby unter Dienste und ordne den Server einer Kategorie zu; dann führt Starr hier seine Konten auf.",
+    "emptyDescription": "Verbinde Jellyfin, Emby, Navidrome oder Audiobookshelf unter Dienste und füge den Server bei einer Kategorie unter „Öffnen in“ hinzu; dann führt Starr hier seine Konten auf.",
     "toServices": "Zu den Diensten",
     "neverScanned": "Noch nicht eingelesen. Starr liest diese Server alle 15 Minuten ein, oder jetzt.",
     "noAccounts": "Beim letzten Einlesen wurden keine Konten gefunden.",
@@ -1668,7 +1706,7 @@
     "link": {
       "title": "Konto in {{server}} verknüpfen",
       "confirmedUntil": "Bestätigt bis {{time}}: Verknüpfen läuft ohne erneute Nachfrage.",
-      "description": "Das Konto behält sein Passwort, bis {{member}} zum Starr-Passwort wechselt. Auf dem Server ändert sich jetzt nichts.",
+      "description": "Das Konto behält sein Passwort, bis {{member}} zum Starr-Passwort wechselt.",
       "search": "Konten durchsuchen",
       "empty": "Kein Konto kann verknüpft werden: Admins sowie ignorierte, verschwundene und schon verknüpfte Konten sind ausgenommen.",
       "choose": "Verknüpfen",
@@ -1739,7 +1777,7 @@
     }
   },
   "effects": {
-    "sourceSettingsRechecked": "Die Kategorie {{category}} behält Qualitätsprofil, Stammordner und Metadatenprofil. Starr liest die Listen unter der neuen URL; bietet der Server dort eines davon nicht an (ein anderes {{service}}), löscht Starr es, die Kategorie {{category}} nimmt keine Anfragen mehr an, bis du neu wählst, und „Wartet auf dich“ zeigt es an.",
+    "sourceSettingsRechecked": "Die Kategorie {{category}} behält Qualitätsprofil, Stammordner und Metadatenprofil. Starr liest die Listen unter der neuen URL; bietet der Server dort eines davon nicht an (ein anderes {{service}}), löscht Starr es, die Kategorie {{category}} nimmt keine Anfragen mehr an, bis du neu wählst, und der Eingang zeigt es an.",
     "requestsClose": "Die Kategorie {{category}} nimmt keine Anfragen mehr an, bis sie wieder eine Quelle hat.",
     "openRequestsFinish_one": "{{count}} Anfrage, die schon bei {{service}} ist, läuft dort zu Ende.",
     "openRequestsFinish_other": "{{count}} Anfragen, die schon bei {{service}} sind, laufen dort zu Ende.",
@@ -1878,6 +1916,7 @@
     "closed": {
       "title": "Die Kategorie {{category}} nimmt keine Anfragen mehr an",
       "incomplete": "Bei {{source}} fehlt eine Einstellung (Qualitätsprofil oder Stammordner), zum Beispiel nachdem sich die Adresse geändert hat. Wähle sie neu, um {{category}} wieder zu öffnen.",
+      "incompletePodcasts": "Bei {{source}} fehlt eine Einstellung (Bibliothek oder Ordner), zum Beispiel nachdem sich die Adresse geändert hat. Wähle sie neu, um {{category}} wieder zu öffnen.",
       "noSource": "Die Kategorie {{category}} hat keine Quelle. Füge eine hinzu, um sie wieder zu öffnen.",
       "open": "Quelle von {{category}} öffnen"
     },

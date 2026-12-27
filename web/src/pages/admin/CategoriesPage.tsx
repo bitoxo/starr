@@ -54,7 +54,9 @@ import { formatDateTime, formatOrList } from '@/lib/format'
 import { KEEP_PLACE } from '@/lib/scrollPlaces'
 import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
+import { withoutCategory, withoutRole } from '@/lib/accountChanges'
 
+import { CategoryAccountChanges } from './AccountChanges'
 import {
   CategoryQuotaForm,
   ContentLanguageForm,
@@ -246,7 +248,9 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
           setTurningOff(false)
           void switchTo(false)
         }}
-      />
+      >
+        <CategoryAccountChanges after={(all) => withoutCategory(all, category)} />
+      </ConfirmDialog>
       {category === 'adult' && (
         <OperatorStatementDialog
           open={statement}
@@ -780,6 +784,7 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
               })}
             </p>
             {category === 'music' && <LastMusicServerNote serviceId={roleRemoval.serviceId} />}
+            <CategoryAccountChanges after={(all) => withoutRole(all, roleRemoval.id)} />
           </>
         )}
       </ConfirmDialog>

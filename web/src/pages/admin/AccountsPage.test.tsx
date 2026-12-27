@@ -424,15 +424,15 @@ describe('Accounts', () => {
     })
   })
 
-  it('asks for two-factor authentication first and leads there', async () => {
+  it('asks for two-step verification first and leads there', async () => {
     plan = { ...planWith(1), adminsWithoutTotp: ['root', 'ops'] }
     renderWithProviders(<AccountsPage />, { path: '/admin/media/accounts?service=2' })
     const goLive = await screen.findByRole('button', { name: 'Go live…' })
     expect((goLive as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText('Two-factor authentication first')).toBeTruthy()
+    expect(screen.getByText('Two-step verification first')).toBeTruthy()
     expect(screen.getByText(/Still without it: ops\./)).toBeTruthy()
     expect(
-      screen.getByRole('link', { name: 'Set up two-factor authentication' }).getAttribute('href'),
+      screen.getByRole('link', { name: 'Set up two-step verification' }).getAttribute('href'),
     ).toBe('/admin/system/security')
   })
 

@@ -45,11 +45,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { accountChanges, changesAccountsNow } from '@/lib/accountChanges'
 import { useElevation } from '@/lib/elevation'
 import { deviceLabel, formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/format'
 import { type QuotaDraft, draftSetting, quotaDraft, sameSetting } from '@/lib/quota'
 import { OWN_PLACE } from '@/lib/scrollPlaces'
 
+import { AccountChanges, useAccountServers } from './AccountChanges'
 import { AccountNameNotes, PlanStateChip, StepList } from './AccountPlan'
 
 export default function MemberDetailPage() {
@@ -207,7 +209,8 @@ const adultOn = (list: Entitlement[]) => list.some((e) => e.category === 'adult'
 /**
  * Entitlements: Save only with changes, a warning before leaving with unsaved ones, a toast after
  * saving. Switching Private on asks first, in the words of the operator statement; the hint then says
- * since when it is on.
+ * since when it is on. Taking a category away says what happens to the member's accounts, and asks
+ * before saving if that happens at once.
  */
 function EntitlementsSection({ member, disabled }: { member: MemberDetail; disabled: boolean }) {
   const { t } = useTranslation(['admin', 'common'])
@@ -215,6 +218,15 @@ function EntitlementsSection({ member, disabled }: { member: MemberDetail; disab
   const save = useSaveEntitlements(member.id)
   const errorMessage = useApiErrorMessage()
   const dirty = JSON.stringify(value) !== JSON.stringify(member.entitlements)
+  const servers = useAccountServers()
+  const changes = accountChanges({ ...servers, members: [member] }, servers.categories, () => value)
+  const [confirming, setConfirming] = useState(false)
+  const submit = () =>
+    // Promise callbacks: the section remounts with the saved entitlements.
+    save.mutateAsync(value).then(
+      () => toast(t('memberDetail.entitlementsSaved')),
+      (error: unknown) => toast.error(errorMessage(error)),
+    )
 
   const adultHint =
     member.adultSince && adultOn(value)
@@ -234,23 +246,30 @@ function EntitlementsSection({ member, disabled }: { member: MemberDetail; disab
         disabled={disabled}
         memberName={member.displayName}
       />
+      <AccountChanges changes={changes} member={member.displayName} />
       {!disabled && (
         <ActionButton
           className="self-start"
           busy={save.isPending}
           doing="saving"
           disabled={!dirty}
-          onClick={() =>
-            // Promise callbacks: the section remounts with the saved entitlements.
-            save.mutateAsync(value).then(
-              () => toast(t('memberDetail.entitlementsSaved')),
-              (error: unknown) => toast.error(errorMessage(error)),
-            )
-          }
+          onClick={() => (changesAccountsNow(changes) ? setConfirming(true) : void submit())}
         >
           {t('memberDetail.saveEntitlements')}
         </ActionButton>
       )}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('memberDetail.entitlementsConfirm', { name: member.displayName })}
+        confirmLabel={t('memberDetail.saveEntitlements')}
+        onConfirm={() => {
+          setConfirming(false)
+          void submit()
+        }}
+      >
+        <AccountChanges changes={changes} member={member.displayName} />
+      </ConfirmDialog>
     </Section>
   )
 }

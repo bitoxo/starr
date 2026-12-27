@@ -46,6 +46,7 @@ import { AlbumSuggestions } from '../AlbumSuggestions'
 import { ConfirmPlanDialog } from '../AccountWrites'
 import { requestLabel, useApprovalFeedback } from '../approvals'
 import { ResumeWritesDialog, WritesControl } from '../WritesControl'
+import { MemberLinkEffects } from '../AccountChanges'
 import { Actions } from './Actions'
 import { KIND, useCategoryLabel, useItemTitle } from './items'
 import { LibraryActions } from './LibraryActions'
@@ -195,7 +196,12 @@ export function ItemBody({ item }: { item: AttentionItem }) {
       return (
         <p className="text-sm text-text-2">
           {c.sourceName
-            ? t('inbox.closed.incomplete', { source: c.sourceName, category: name })
+            ? t(
+                c.category === 'podcasts'
+                  ? 'inbox.closed.incompletePodcasts'
+                  : 'inbox.closed.incomplete',
+                { source: c.sourceName, category: name },
+              )
             : t('inbox.closed.noSource', { category: name })}
         </p>
       )
@@ -1064,6 +1070,9 @@ function ConflictActions({
           {openLink}
         </Actions>
       </div>
+      {choice === 'link' && (
+        <MemberLinkEffects serviceId={c.serviceId} memberId={c.memberId} username={c.username} />
+      )}
       <RowError error={error} />
       {elevation.dialog}
     </>

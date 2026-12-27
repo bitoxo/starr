@@ -3,6 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AdminAttention, AttentionItem } from '@/api/attention'
 import type { AdminRequest } from '@/api/requests'
+import {
+  ALEX,
+  JELLYFIN,
+  MATRIX,
+  NAVIDROME,
+  SAM,
+  WATCHED,
+  jellyfin,
+  matrixOf,
+  navidrome,
+} from '@/test/accountWrites'
 import { expectFocusNotOnBody } from '@/test/focus'
 import { NO_JOURNEY, fail, ok, renderWithProviders } from '@/test/render'
 
@@ -176,11 +187,13 @@ const SERVICES = [
   },
 ]
 
-function serve(items: AttentionItem[]) {
+function serve(items: AttentionItem[], answers: Record<string, unknown> = {}) {
   let current = attention(items)
   api.GET.mockImplementation((path: string) => {
     if (path === '/api/v1/admin/attention') return Promise.resolve(ok(current))
+    if (path in answers) return Promise.resolve(ok(answers[path]))
     if (path === '/api/v1/services') return Promise.resolve(ok(SERVICES))
+    if (path === '/api/v1/accounts/matrix') return Promise.resolve(ok(matrixOf()))
     if (path === '/api/v1/categories') return Promise.resolve(ok([]))
     return Promise.resolve(ok([]))
   })
@@ -244,6 +257,24 @@ describe('Inbox', () => {
     expect(within(fix).getByText(/name stays hidden/)).toBeTruthy()
     const links = within(fix).getAllByRole('link', { name: 'Open services' })
     expect(links.map((l) => l.getAttribute('href'))).toEqual(Array(3).fill('/admin/media/services'))
+  })
+
+  it('names the settings podcasts need, which are not those of a movie source', async () => {
+    const closed = (category: 'podcasts' | 'movies', sourceName: string): AttentionItem => ({
+      id: `category:${category}`,
+      kind: 'category_closed',
+      section: 'fix',
+      redacted: false,
+      category: { category, sourceName },
+    })
+    serve([closed('podcasts', 'Audiobookshelf'), closed('movies', 'Radarr')])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    expect(
+      await screen.findByText(/^Audiobookshelf lacks a setting \(library or folder\)/),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(/^Radarr lacks a setting \(quality profile or root folder\)/),
+    ).toBeTruthy()
   })
 
   it('says once for all services that nobody checks them', async () => {
@@ -688,6 +719,47 @@ describe('Inbox', () => {
         body: { decision: 'linked', remoteId: 'r-ben' },
       }),
     )
+  })
+
+  it('says what a link does to the account on a live server, and what a first library does', async () => {
+    const world = {
+      '/api/v1/services': [jellyfin(), navidrome()],
+      '/api/v1/members': [ALEX, SAM],
+      '/api/v1/accounts/matrix': MATRIX,
+      // Series has no library yet: the accounts of its members wait.
+      '/api/v1/categories': WATCHED.map((c) => ({
+        ...c,
+        consumers: c.consumers.map((r) => (r.id === 12 ? { ...r, libraries: [] } : r)),
+      })),
+    }
+    const conflict = { ...CONFLICT, conflict: CONFLICT.conflict && { ...CONFLICT.conflict } }
+    if (conflict.conflict)
+      Object.assign(conflict.conflict, { serviceId: NAVIDROME, memberId: SAM.id })
+    const library: AttentionItem = {
+      id: 'library:2:lib-Shows',
+      kind: 'library_unmapped',
+      section: 'setup',
+      redacted: false,
+      library: {
+        serviceId: JELLYFIN,
+        serviceName: 'Jellyfin',
+        libraryId: 'lib-Shows',
+        name: 'Shows',
+        content: 'series',
+      },
+    } as AttentionItem
+    serve([conflict, library], world)
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const fix = await screen.findByRole('region', { name: /^Fix/ })
+    expect(await within(fix).findByText(/Navidrome is live: within minutes.*disabled/)).toBeTruthy()
+    fireEvent.click(within(fix).getByRole('radio', { name: 'No Navidrome account for ben' }))
+    expect(within(fix).queryByText(/Navidrome is live/)).toBeNull()
+
+    const pick = screen.getByRole('combobox', { name: /Shows/ })
+    fireEvent.change(pick, { target: { value: 'series' } })
+    expect(
+      screen.getByText(/^Jellyfin: 1 account then sees only the libraries chosen/),
+    ).toBeTruthy()
   })
 
   it('lists the setup checklist with the next step', async () => {
