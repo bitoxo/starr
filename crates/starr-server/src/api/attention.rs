@@ -12,6 +12,8 @@
 //! neutral rows while the session has not unlocked the private category:
 //! they are listed and counted, but name nothing.
 
+use std::collections::BTreeSet;
+
 use axum::Json;
 use axum::extract::State;
 use chrono::{DateTime, TimeDelta, Utc};
@@ -32,6 +34,7 @@ use super::account_writes::{
     AccountConflict, AccountDeviation, AccountWithoutPassword, FailedAccountWrite, HeldPlan,
     StaleLibrary, account_attention,
 };
+use super::album_matches::AlbumMatch;
 use super::album_notes_admin::AdminAlbumNote;
 use super::common::CategoryDto;
 use super::error::{ApiError, ErrorBody};
@@ -55,6 +58,10 @@ pub enum AttentionKind {
     /// An album members noted as missing may be one `MusicBrainz` has
     /// (`albumNote`, with its `suggestions`): confirm or refuse it.
     AlbumSuggested,
+    /// Albums without a `MusicBrainz` ID on a music server that may be
+    /// ordered ones, or were and are gone (`albumMatches`; `count`: the
+    /// orders). One item for all.
+    AlbumsMatched,
     /// A download failed at the source (`acquisition`): submit it again.
     Failed,
     /// A download is stuck, e.g. its import is blocked (`acquisition`).
@@ -129,7 +136,7 @@ impl AttentionKind {
     #[must_use]
     pub const fn section(self) -> AttentionSection {
         match self {
-            Self::Approval | Self::AlbumSuggested => AttentionSection::Decide,
+            Self::Approval | Self::AlbumSuggested | Self::AlbumsMatched => AttentionSection::Decide,
             Self::Failed
             | Self::Stuck
             | Self::CategoryClosed
@@ -277,6 +284,8 @@ pub struct AttentionItem {
     /// Without a title when it would have to be read from Deezer.
     #[serde(skip_serializing_if = "Option::is_none")]
     album_note: Option<AdminAlbumNote>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    album_matches: Option<Vec<AlbumMatch>>,
     /// How many albums the item stands for, where it is one for all of
     /// them.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -315,6 +324,7 @@ impl AttentionItem {
             stale_library: None,
             album: None,
             album_note: None,
+            album_matches: None,
             count: None,
             own_service: None,
             message: None,
@@ -376,7 +386,8 @@ pub async fn admin_attention(
     let mut items = Vec::new();
     approvals(&state, &session, &mut items).await?;
     downloads(&state, &session, &mut items).await?;
-    own_services(&state, &mut items).await?;
+    let asked = album_matches(&state, &mut items).await?;
+    own_services(&state, &asked, &mut items).await?;
     closed_categories(&state, &mut items).await?;
     services(&state, &session, &mut items).await?;
     accounts(&state, &mut items).await?;
@@ -522,10 +533,37 @@ async fn downloads(
     Ok(())
 }
 
+/// Albums on the music servers that may be ordered ones. Returns the orders.
+async fn album_matches(
+    state: &AppState,
+    items: &mut Vec<AttentionItem>,
+) -> Result<BTreeSet<i64>, ApiError> {
+    let open = state.db.open_matches().await?;
+    let matches: Vec<AlbumMatch> = open.into_iter().map(Into::into).collect();
+    let orders: BTreeSet<i64> = matches.iter().map(AlbumMatch::order_id).collect();
+    if let Some(since) = matches.iter().map(AlbumMatch::since).min() {
+        let mut item = AttentionItem::new(
+            "albums-matched".to_owned(),
+            AttentionKind::AlbumsMatched,
+            Some(since),
+        );
+        item.count = Some(u32::try_from(orders.len()).unwrap_or(u32::MAX));
+        item.album_matches = Some(matches);
+        items.push(item);
+    }
+    Ok(orders)
+}
+
 /// What the services an admin runs left undone on the wishlist, each thing
 /// once for all albums: what a service needs or has a problem with, that it
-/// does not call any more, and files Starr does not recognise.
-async fn own_services(state: &AppState, items: &mut Vec<AttentionItem>) -> Result<(), ApiError> {
+/// does not call any more, and files Starr does not recognise. Orders in
+/// `asked` are recognised but for an admin's word, which another item asks
+/// for.
+async fn own_services(
+    state: &AppState,
+    asked: &BTreeSet<i64>,
+    items: &mut Vec<AttentionItem>,
+) -> Result<(), ApiError> {
     let now = state.clock.now();
     let mut list = state.db.wishlist().await?;
     // Marked as arrived by hand: nothing waits for them.
@@ -554,6 +592,11 @@ async fn own_services(state: &AppState, items: &mut Vec<AttentionItem>) -> Resul
                         !matches!(status, Some(ReportStatus::Delivered | ReportStatus::Sorted))
                     })
                     .count(),
+                // Paused, it may finish what it began.
+                ServiceRole::Sorter if service.paused => its
+                    .iter()
+                    .filter(|e| reported(e) == Some(ReportStatus::Delivered))
+                    .count(),
                 ServiceRole::Sorter => its
                     .iter()
                     .filter(|e| reported(e) != Some(ReportStatus::Sorted))
@@ -568,11 +611,13 @@ async fn own_services(state: &AppState, items: &mut Vec<AttentionItem>) -> Resul
                     AttentionItem::new(id, AttentionKind::OwnServiceSilent, service.last_used_at)
                 };
                 item.count = number(waiting);
-                item.own_service = Some(service.name);
+                item.own_service = Some(service.name.clone());
                 items.push(item);
             }
-            // What it said before is old news.
-            continue;
+            if !service.paused {
+                // What it said before is old news.
+                continue;
+            }
         }
         let failed: Vec<_> = its
             .iter()
@@ -610,7 +655,7 @@ async fn own_services(state: &AppState, items: &mut Vec<AttentionItem>) -> Resul
     let read_at = state.db.category_library_read_at(Category::Music).await?;
     let delivered: Vec<_> = list
         .iter()
-        .filter(|e| e.not_recognised(read_at, now))
+        .filter(|e| !asked.contains(&e.id) && e.not_recognised(read_at, now))
         .filter_map(|e| e.delivered_at)
         .collect();
     if !delivered.is_empty() {

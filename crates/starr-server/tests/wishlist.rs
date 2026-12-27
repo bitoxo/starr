@@ -13,6 +13,8 @@ mod by_hand;
 mod feedback;
 #[path = "wishlist/interface.rs"]
 mod interface;
+#[path = "wishlist/matching.rs"]
+mod matching;
 #[path = "wishlist/moves.rs"]
 mod moves;
 #[path = "wishlist/rotation.rs"]

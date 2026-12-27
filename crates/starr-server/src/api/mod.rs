@@ -6,6 +6,7 @@ mod accounts;
 mod acquisition;
 mod acquisition_services;
 mod admins;
+mod album_matches;
 mod album_notes;
 mod album_notes_admin;
 mod announcements;
@@ -190,6 +191,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(requests::get_request))
         .routes(routes!(requests::list_acquisitions))
         .routes(routes!(requests::list_unlisted_albums))
+        .merge(waiting_album_routes())
         .merge(own_service_routes())
         .routes(routes!(requests::retry_acquisition))
         .routes(routes!(requests::report_wrong_album))
@@ -207,12 +209,9 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(private_routes())
 }
 
-/// Albums without a download service, and the services the admin runs for
-/// them.
+/// The services the admin runs, for them and for the admin.
 fn own_service_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(wishlist::list_wishlist))
-        .routes(routes!(wishlist::mark_arrived, wishlist::unmark_arrived))
         .merge(acquisition::routes())
         .merge(acquisition_services::routes())
 }
@@ -343,6 +342,18 @@ fn private_routes() -> OpenApiRouter<AppState> {
             private_follows::create_private_follow
         ))
         .routes(routes!(private_follows::restore_private_follow))
+}
+
+/// Albums that wait for a music server, and what may be them there.
+fn waiting_album_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(wishlist::list_wishlist))
+        .routes(routes!(wishlist::mark_arrived, wishlist::unmark_arrived))
+        .routes(routes!(album_matches::confirm_album_match))
+        .routes(routes!(
+            album_matches::refuse_album_match,
+            album_matches::unrefuse_album_match
+        ))
 }
 
 /// Albums members miss that `MusicBrainz` does not have yet.

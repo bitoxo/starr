@@ -124,8 +124,8 @@ export interface paths {
      * EXPERIMENTAL. One album the service has, with its editions and their
      *     tracks: what to compare files with. Read from `MusicBrainz`, so ask once
      *     for an album you work on, not for the whole list. Needs the service's key
-     *     (`Authorization: Bearer`), not a session; at most 10 calls a minute for
-     *     all services together.
+     *     (`Authorization: Bearer`), not a session; at most 5 calls a minute, and
+     *     10 for all services together.
      */
     get: operations['get_wanted']
     put?: never
@@ -345,6 +345,49 @@ export interface paths {
      */
     post: operations['report_wrong_album']
     delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/album-matches/{id}/confirm': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Say that the album on the music server is the ordered one: it has
+     *     arrived, and those who asked for it are told once. Of a `vanished` match:
+     *     the album is there all the same, and stays available.
+     */
+    post: operations['confirm_album_match']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/album-matches/{id}/refuse': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Say that it is not the ordered one: this album is not offered for it
+     *     again, and Starr matches nothing else with it without asking. Of a
+     *     `vanished` match: the order waits for its album again; nobody is told.
+     */
+    post: operations['refuse_album_match']
+    /** Take a refusal back: the album is suggested again. */
+    delete: operations['unrefuse_album_match']
     options?: never
     head?: never
     patch?: never
@@ -925,7 +968,8 @@ export interface paths {
     post: operations['mark_arrived']
     /**
      * Take the mark of an album back: it stands on the wishlist again. Nobody
-     *     is told. Not once Starr recognises it on the music server.
+     *     is told. Not once Starr recognises it on the music server. An album it was
+     *     matched with is not matched with it again.
      */
     delete: operations['unmark_arrived']
     options?: never
@@ -4952,10 +4996,38 @@ export interface components {
       year?: number | null
     }
     /**
+     * @description In what the two albums differ, or one of them does not say.
+     * @enum {string}
+     */
+    AlbumDifference: 'version' | 'year' | 'tracks'
+    /**
      * @description What led to an album.
      * @enum {string}
      */
     AlbumFoundBy: 'deezer' | 'barcode' | 'title' | 'admin'
+    /** @description An ordered album and one on a music server, for an admin to decide. */
+    AlbumMatch: {
+      /**
+       * @description Empty when everything agrees and Starr still asks, for example because
+       *     another album or order fits as well, a part of the album is there
+       *     under its ID, or a match of this order was refused before.
+       */
+      differences: components['schemas']['AlbumDifference'][]
+      /** Format: int64 */
+      id: number
+      listed: components['schemas']['ServerAlbum']
+      /**
+       * Format: int64
+       * @description The same for all matches of one order.
+       */
+      orderId: number
+      ordered: components['schemas']['OrderedAlbum']
+      /** Format: date-time */
+      since: string
+      state: components['schemas']['AlbumMatchState']
+    }
+    /** @enum {string} */
+    AlbumMatchState: 'suggested' | 'vanished'
     /**
      * @description What an admin can do next.
      * @enum {string}
@@ -5235,6 +5307,7 @@ export interface components {
       accountFailure?: components['schemas']['FailedAccountWrite'] | null
       acquisition?: components['schemas']['AcquisitionDto'] | null
       album?: components['schemas']['UnlistedAlbumDto'] | null
+      albumMatches?: components['schemas']['AlbumMatch'][] | null
       albumNote?: components['schemas']['AdminAlbumNote'] | null
       category?: components['schemas']['ClosedCategory'] | null
       conflict?: components['schemas']['AccountConflict'] | null
@@ -5282,6 +5355,7 @@ export interface components {
     AttentionKind:
       | 'approval'
       | 'album_suggested'
+      | 'albums_matched'
       | 'failed'
       | 'stuck'
       | 'category_closed'
@@ -6685,6 +6759,11 @@ export interface components {
        */
       album: string
     }
+    /** @description The album on the music server that an arrived order was matched with. */
+    MatchedAlbum: components['schemas']['ServerAlbum'] & {
+      /** @description Starr did it without asking an admin. */
+      automatic: boolean
+    }
     /** @description One row of the matrix. */
     MatrixMember: {
       /** @description One per instance, in the order of `services`. */
@@ -7928,6 +8007,22 @@ export interface components {
      * @enum {string}
      */
     OrderState: 'open' | 'arrived' | 'withdrawn'
+    /** @description An album somebody asked for. */
+    OrderedAlbum: {
+      artist: string
+      /** @description Reference for `/api/v1/images/caa/{size}/{ref}`. */
+      cover?: string | null
+      musicbrainzUrl?: string | null
+      secondaryTypes: components['schemas']['SecondaryType'][]
+      title: string
+      /** Format: int32 */
+      tracks?: number | null
+      /**
+       * Format: int32
+       * @description Of its first release.
+       */
+      year?: number | null
+    }
     /**
      * @description Why an item waits for an admin: request mode `auto` would have approved
      *     it, but the member had used `used` of `limit` units in the last `days`
@@ -9008,6 +9103,20 @@ export interface components {
       text: string
       /** @description One line, at most 80 characters. */
       title: string
+    }
+    /** @description An album as a music server lists it, without a `MusicBrainz` ID. */
+    ServerAlbum: {
+      artist?: string | null
+      /** @description The music server; `null` once it was removed from Starr. */
+      service?: string | null
+      title: string
+      /** Format: int32 */
+      tracks?: number | null
+      /**
+       * Format: int32
+       * @description What the server says: may be the year of an edition.
+       */
+      year?: number | null
     }
     /** @description A connected service. The API key is never returned. */
     Service: {
@@ -10159,6 +10268,7 @@ export interface components {
       /** @description Failed: why it could not be put on the list. */
       lastError?: string | null
       marked?: components['schemas']['WishlistMark'] | null
+      matched?: components['schemas']['MatchedAlbum'] | null
       /** @description The album at `MusicBrainz`; absent when it is not known there. */
       musicbrainzUrl?: string | null
       /**
@@ -10201,7 +10311,10 @@ export interface components {
     WishlistMark: {
       /** Format: date-time */
       at: string
-      /** @description The admin's username. */
+      /**
+       * @description The admin's username; "Starr" if it was matched without asking
+       *     (`matched.automatic`).
+       */
       by: string
     }
     /** @description The last report of a service the admin runs. */
@@ -11343,6 +11456,171 @@ export interface operations {
       }
       /** @description `acquisitions.nothing_delivered` */
       409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  confirm_album_match: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `AlbumMatch.id` */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_matches.not_open` (decided already, or nobody waits for the album any more) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  refuse_album_match: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `AlbumMatch.id` */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_matches.not_open` (decided already, or nobody waits for the album any more) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  unrefuse_album_match: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `AlbumMatch.id` of a refused suggestion */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `album_matches.not_refused` */
+      404: {
         headers: {
           [name: string]: unknown
         }

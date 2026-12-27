@@ -181,6 +181,18 @@ pub fn alike(a: &str, b: &str) -> bool {
     a.takes == b.takes && a.numbers() == b.numbers() && nearly(&a.key, &b.key)
 }
 
+/// Whether both are the title of one album, whatever version of it: the
+/// same without the notes ("Deluxe Edition", "Live"). Never another part.
+pub(crate) fn same_but_for_version(a: &str, b: &str) -> bool {
+    let (a, b) = (Compared::of(a), Compared::of(b));
+    a.parts == b.parts && (a.base == b.base || a.key == b.key)
+}
+
+/// Whether `title` speaks of a live, remix or other version.
+pub(crate) fn says_version(title: &str) -> bool {
+    album_takes(&spelling(title)) != 0
+}
+
 /// A title as words to compare.
 struct Compared {
     /// Without what only names the edition.

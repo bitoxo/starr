@@ -300,6 +300,8 @@ pub struct MediaItem {
     pub kind: ItemKind,
     pub provider_ids: ProviderIds,
     pub title: String,
+    /// Albums: whom the service says it is by.
+    pub artist: Option<String>,
     pub year: Option<u32>,
     /// What of it is present: episodes per season, or an album's tracks.
     pub units: UnitCounts,

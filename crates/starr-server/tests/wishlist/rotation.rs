@@ -685,6 +685,16 @@ async fn a_report_after_a_day_of_silence_still_counts() {
     s.pass(TimeDelta::hours(24));
     assert_eq!(s.has(&second).await, [order]);
     s.too_late(&first, order).await;
+
+    // Nor while the album rests: nobody has it.
+    s.retry(order).await;
+    s.says(&first, order, "not_found").await;
+    s.says(&second, order, "downloading").await;
+    s.pass(TimeDelta::hours(25));
+    assert_eq!(s.has(&first).await, NONE);
+    s.too_late(&first, order).await;
+    s.says(&second, order, "delivered").await;
+    s.at("waiting_for_server", Some("Second"), None).await;
 }
 
 #[tokio::test]
@@ -698,8 +708,10 @@ async fn a_part_seen_late_has_its_day_too() {
     s.scan(&[(OK_COMPUTER, 5)]).await;
     assert_eq!(s.has(&second).await, NONE);
     s.pass(TimeDelta::hours(23));
+    // To say the same again brings no new files.
+    s.says(&first, order, "delivered").await;
     assert_eq!(s.has(&second).await, NONE);
-    s.pass(TimeDelta::hours(1));
+    s.pass(TimeDelta::hours(2));
     assert_eq!(s.has(&second).await, [order]);
 }
 
@@ -723,6 +735,26 @@ async fn a_clock_set_back_loses_nothing() {
     assert_eq!(s.has(&second).await, [order]);
     s.says(&second, order, "delivered").await;
     s.at("waiting_for_server", Some("Second"), None).await;
+    let dated = "SELECT count(*) FROM acquisition_delivery d JOIN acquisition a
+                 ON a.id = d.acquisition_id WHERE d.delivered_at >= a.submitted_at";
+    assert_eq!(s.count(dated).await, 1);
+}
+
+/// Approved, but not on the list yet: what a service began then would be
+/// from before it was wanted.
+#[tokio::test]
+async fn an_album_is_given_out_once_it_stands_on_the_list() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    s.sql("UPDATE acquisition SET state = 'pending', submitted_at = NULL")
+        .await;
+    assert_eq!(s.has(&first).await, NONE);
+    s.sql(
+        "UPDATE acquisition SET state = 'submitted',
+             submitted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    )
+    .await;
+    assert_eq!(s.has(&first).await, [order]);
 }
 
 #[tokio::test]
@@ -766,7 +798,20 @@ async fn a_service_does_not_use_up_the_editions_of_the_others() {
     }
     assert_eq!(look(&first).await, limited);
     s.says(&first, order, "delivered").await;
-    assert_ne!(look(&sorter).await, limited);
+    for _ in 0..5 {
+        assert_ne!(look(&sorter).await, limited);
+    }
+    // All of the ten are used; being refused costs a third one nothing.
+    s.retry(order).await;
+    s.change(first.id, json!({ "paused": true })).await;
+    let second = s.adapter("Second").await;
+    assert_eq!(s.has(&second).await, [order]);
+    s.pass(TimeDelta::seconds(30));
+    for _ in 0..6 {
+        assert_eq!(look(&second).await, limited);
+    }
+    s.pass(TimeDelta::seconds(31));
+    assert_ne!(look(&second).await, limited);
 }
 
 /// The admin's own files, in the folder of the order: the sorter takes the
@@ -816,11 +861,26 @@ async fn a_sorter_takes_files_for_an_album_nobody_brought() {
     s.reported(&sorter.key, order, sorting.clone(), "withdrawn")
         .await;
     assert_eq!(s.has(&first).await, [order]);
+    // The sorter is removed: whose turn it was goes on.
+    s.retry(order).await;
+    s.says(&first, order, "searching").await;
+    s.says(&sorter, order, "sorting").await;
+    s.remove(&sorter).await;
+    assert_eq!(s.has(&first).await, [order]);
+    // What was sorted is not for another one.
+    let sorter = s.sorter().await;
+    s.says(&first, order, "delivered").await;
+    s.says(&sorter, order, "sorted").await;
+    s.remove(&sorter).await;
+    let sorter = s.sorter().await;
+    assert_eq!(open(&sorter).await["ids"], json!([]));
     // A paused sorter takes nothing new.
     s.retry(order).await;
     s.change(sorter.id, json!({ "paused": true })).await;
     assert_eq!(open(&sorter).await["ids"], json!([]));
-    s.reported(&sorter.key, order, sorting, "withdrawn").await;
+    let req = post(&format!("{WANTED}/{order}/status"), sorting);
+    let res = s.send(as_service(req, &sorter.key)).await;
+    assert_eq!(res.code(), "acquisition.order_not_found", "never had it");
 }
 
 /// Who holds something up is in the Inbox, also one that never called.
@@ -842,6 +902,14 @@ async fn the_inbox_names_who_never_called_and_a_paused_sorter() {
     let paused = item("own_service_paused", "Sorter", 1);
     assert_eq!(s.own_items().await, [paused]);
     s.at("sorting", Some("Sorter"), Some("resume_sorter")).await;
+    // It may finish what it began, and still ask for the admin.
+    s.says(&sorter, order, "sorting").await;
+    assert_eq!(s.own_items().await, NO_ITEMS);
+    s.at("sorting", Some("Sorter"), None).await;
+    let unclear = json!({ "status": "unclear", "code": "several_editions" });
+    s.reported(&sorter.key, order, unclear, "open").await;
+    let needs = item("own_service_failed", "Sorter", 1);
+    assert_eq!(s.own_items().await, [needs]);
     s.change(sorter.id, json!({ "paused": false })).await;
     s.says(&sorter, order, "sorted").await;
     s.change(sorter.id, json!({ "paused": true })).await;
@@ -1031,7 +1099,7 @@ async fn the_holder_reads_the_editions_of_an_album() {
     // Whoever does not have it learns nothing, and reads are limited, also
     // from the cache.
     assert_eq!(ask(&second).await.code(), "acquisition.order_not_found");
-    for _ in 0..9 {
+    for _ in 0..4 {
         assert_eq!(ask(&first).await.status, StatusCode::OK);
     }
     let res = ask(&first).await;

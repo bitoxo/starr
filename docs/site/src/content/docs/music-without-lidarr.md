@@ -36,15 +36,26 @@ You need a music server that Starr supports: Navidrome, Jellyfin or Emby. Starr 
 
 ## Tag your files
 
-Starr recognizes an album by its **MusicBrainz release group ID**, never by its name. A tagger that uses MusicBrainz, such as [MusicBrainz Picard](https://picard.musicbrainz.org/), writes it into the files.
+Starr recognizes an album for certain by its **MusicBrainz release group ID**. A tagger that uses MusicBrainz, such as [MusicBrainz Picard](https://picard.musicbrainz.org/), writes it into the files.
 
 If an album is on your music server and still on the list, it is usually one of these:
 
-- **The files have no MusicBrainz tags.** Tag them and scan again.
+- **The files have no MusicBrainz tags**, and it isn't clear that they are this album (see below). Answer the question in the **Inbox**, or tag them and scan again.
 - **The music server hasn't scanned the files yet.** Start a scan there, then select **Check now**.
 - **It is an edition with fewer tracks** than most releases of the album have. Select **Mark arrived** on the wishlist.
 
 After **Mark arrived** the album counts as available until you take that back, and whoever asked for it is told. The filter **By hand** shows these albums. **Put back on the list** takes it back, as long as Starr doesn't recognize the album.
+
+### Files without MusicBrainz tags
+
+For an album on the wishlist, Starr also looks at the albums on your music server that have no such ID:
+
+- **It is clear:** artist, title, year and number of tracks agree, and exactly one album and one request fit. The album counts as arrived, and whoever asked for it is told. The filter **Matched** shows these albums. **Undo** puts the album back on the list, and Starr doesn't match the two again.
+- **It is not clear:** artist and title agree, but the version, year or number of tracks differs or is unknown, or several albums fit. The **Inbox** then shows both sides, and you say whether it is the album. Many music servers show the year of the edition you have, not that of the first release, so remasters often end up here.
+
+If such an album disappears from your music server, Starr looks for it again. If it finds nothing, it asks you in the **Inbox**; until you answer, the album stays available. Once the files carry the ID, Starr goes by that.
+
+This works only for albums on the wishlist. Albums nobody asked for still need the ID.
 
 ## Switch between Lidarr and the wishlist
 
@@ -70,7 +81,7 @@ If you remove Lidarr earlier, the requests still open there fail. The members wh
 
 Removing Lidarr from Starr changes nothing in Lidarr. It keeps looking for what it monitors, also for albums you move only afterwards, until you turn that off there or stop Lidarr.
 
-The files Lidarr sorted stay where they are, and Starr keeps working with them. But Navidrome shows Starr only albums whose files carry MusicBrainz tags, and Lidarr doesn't write them by default. Albums without them don't show as available. Before you leave, you can let [Lidarr tag all files](/music/#6-let-lidarr-tag-the-files); afterwards, [tag them yourself](#tag-your-files). Then let Navidrome scan again.
+The files Lidarr sorted stay where they are, and Starr keeps working with them. But Navidrome shows Starr only albums whose files carry MusicBrainz tags, and Lidarr doesn't write them by default. Albums without them don't show as available, unless they were on the wishlist and [Starr matched them](#files-without-musicbrainz-tags). Before you leave, you can let [Lidarr tag all files](/music/#6-let-lidarr-tag-the-files); afterwards, [tag them yourself](#tag-your-files). Then let Navidrome scan again.
 
 ## Albums MusicBrainz doesn't have yet
 

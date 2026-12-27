@@ -98,13 +98,14 @@ struct WantedRow {
     again_text: Option<String>,
 }
 
-/// SQL: the acquisitions that stand on the wishlist.
+/// SQL: the acquisitions that stand on the wishlist: from when they were put
+/// there, not from the approval before that.
 macro_rules! wanted_ids {
     () => {
         concat!(
             "(SELECT a.id FROM acquisition a
               JOIN service_instance s ON s.id = a.service_instance_id
-              WHERE a.category = 'music' AND ",
+              WHERE a.category = 'music' AND a.state <> 'pending' AND ",
             on_the_list!(),
             ")"
         )
@@ -219,6 +220,10 @@ impl Database {
         // Before the time is looked at: news that come after a day are news,
         // as long as nobody else has the album.
         tidy(&mut tx).await?;
+        if rests_after_silence(&mut tx, id, caller.id).await? {
+            take_away(&mut tx, id).await?;
+            offer(&mut tx, id, caller.id, report.at).await?;
+        }
         if holder(&mut tx, id).await? != Some(caller.id) {
             give_out(&mut tx, report.at).await?;
         }
@@ -286,14 +291,7 @@ impl Database {
         if !is_wanted(&mut tx, id).await? {
             return Ok(false);
         }
-        for forgotten in [
-            "DELETE FROM acquisition_pass WHERE acquisition_id = ?",
-            "DELETE FROM acquisition_again WHERE acquisition_id = ?",
-        ] {
-            sqlx::query(forgotten).bind(id).execute(&mut *tx).await?;
-        }
-        not_in_place(&mut tx, id).await?;
-        take_away(&mut tx, id).await?;
+        forget_turns(&mut tx, id).await?;
         give_out(&mut tx, now).await?;
         tx.commit().await?;
         Ok(true)
@@ -354,6 +352,26 @@ async fn holder(conn: &mut SqliteConnection, id: i64) -> Result<Option<i64>, DbE
     Ok(row.and_then(|(holder,)| holder))
 }
 
+/// Order `id` rests, and service `by` was passed over because it said
+/// nothing.
+async fn rests_after_silence(
+    conn: &mut SqliteConnection,
+    id: i64,
+    by: i64,
+) -> Result<bool, DbError> {
+    let (rests,): (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM acquisition_offer o
+                        JOIN acquisition_pass p ON p.acquisition_id = o.acquisition_id
+                        WHERE o.acquisition_id = ? AND o.rest_until IS NOT NULL
+                          AND p.service_id = ? AND p.how = 'silent')",
+    )
+    .bind(id)
+    .bind(by)
+    .fetch_one(conn)
+    .await?;
+    Ok(rests)
+}
+
 /// [`Database::sorter_may_accept`]; only order `id`, if given.
 async fn acceptable(
     conn: &mut SqliteConnection,
@@ -368,7 +386,7 @@ async fn acceptable(
         wanted_ids!(),
         " AND (?3 IS NULL OR w.id = ?3)
           AND (f.service_id = ?1
-               OR NOT ?2 AND (f.service_id IS NULL
+               OR NOT ?2 AND (f.acquisition_id IS NULL OR f.rest_until IS NOT NULL
                               OR h.role = 'adapter'
                                  AND coalesce(f.status, 'accepted') IN ('accepted', 'searching')))
           ORDER BY w.id"
@@ -463,7 +481,7 @@ async fn take_report(
     }
     sqlx::query(
         "UPDATE acquisition_offer SET status = ?1, progress = ?2, code = ?3, message = ?4,
-             reported_at = ?5, part_since = NULL,
+             reported_at = ?5, part_since = iif(status = ?1, part_since, NULL),
              delivered_by = CASE WHEN ?1 = 'delivered' THEN service_id
                                  WHEN ?6 THEN NULL ELSE delivered_by END
          WHERE acquisition_id = ?7",
@@ -632,11 +650,12 @@ async fn had(conn: &mut SqliteConnection, id: i64, by: i64) -> Result<(), DbErro
 /// Keep since when the files of order `id` are in place: from the first
 /// time somebody said so, until work on it begins anew.
 async fn in_place(conn: &mut SqliteConnection, id: i64, now: DateTime<Utc>) -> Result<(), DbError> {
-    sqlx::query(
-        "INSERT INTO acquisition_delivery (acquisition_id, delivered_at) VALUES (?1, ?2)
-         ON CONFLICT (acquisition_id) DO UPDATE SET delivered_at = excluded.delivered_at
+    sqlx::query(concat!(
+        "INSERT INTO acquisition_delivery (acquisition_id, delivered_at) VALUES (?1, ",
+        not_before_wanted!("?2", "?1"),
+        ") ON CONFLICT (acquisition_id) DO UPDATE SET delivered_at = excluded.delivered_at
              WHERE delivered_at < (SELECT submitted_at FROM acquisition WHERE id = ?1)",
-    )
+    ))
     .bind(id)
     .bind(ts(now))
     .execute(conn)
@@ -652,6 +671,20 @@ async fn not_in_place(conn: &mut SqliteConnection, id: i64) -> Result<(), DbErro
     Ok(())
 }
 
+/// Order `id` has arrived by the word of an admin or a match: no service has
+/// it any more. Taken back, it starts with the first like a new one.
+pub(crate) async fn forget_turns(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
+    for forgotten in [
+        "DELETE FROM acquisition_offer WHERE acquisition_id = ?",
+        "DELETE FROM acquisition_pass WHERE acquisition_id = ?",
+        "DELETE FROM acquisition_again WHERE acquisition_id = ?",
+        "DELETE FROM acquisition_delivery WHERE acquisition_id = ?",
+    ] {
+        sqlx::query(forgotten).bind(id).execute(&mut *conn).await?;
+    }
+    Ok(())
+}
+
 /// Service `id` is about to be removed: if it is the sorter, what it had
 /// waits for the music server as if there had never been one.
 pub(crate) async fn sorter_removed(
@@ -663,6 +696,14 @@ pub(crate) async fn sorter_removed(
     sqlx::query(
         "UPDATE acquisition_offer SET service_id = NULL
          WHERE status = 'sorted' AND service_id = ?",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    // Files no adapter brought, or one that is gone: the adapters go on.
+    sqlx::query(
+        "DELETE FROM acquisition_offer WHERE delivered_by IS NULL AND service_id =
+             (SELECT id FROM acquisition_service WHERE id = ? AND role = 'sorter')",
     )
     .bind(id)
     .execute(&mut *conn)
@@ -894,10 +935,9 @@ async fn hand_to_adapters(conn: &mut SqliteConnection, now: DateTime<Utc>) -> Re
     let homeless: Vec<Homeless> = sqlx::query_as(concat!(
         "SELECT a.id, coalesce(a.submitted_at, a.created_at) AS submitted_at,
                 json_extract(c.metadata, '$.releaseDate') AS release_date
-         FROM acquisition a JOIN service_instance s ON s.id = a.service_instance_id
-         JOIN catalog_item c ON c.id = a.catalog_item_id
-         WHERE a.category = 'music' AND ",
-        on_the_list!(),
+         FROM acquisition a JOIN catalog_item c ON c.id = a.catalog_item_id
+         WHERE a.id IN ",
+        wanted_ids!(),
         " AND a.id NOT IN (SELECT acquisition_id FROM acquisition_offer)
           AND coalesce(json_extract(c.metadata, '$.releaseDate'), '') <= ?
           ORDER BY a.id"

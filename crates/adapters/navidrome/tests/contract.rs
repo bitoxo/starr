@@ -248,7 +248,7 @@ async fn probe_libraries_and_albums_with_one_login_and_only_reads() {
                 UnitCounts::Tracks(7),
                 Some("1b022e01-4da6-387b-8658-8678046e4cef".to_owned())
             ),
-            // No MBID tags: listed, never matched by name.
+            // No MBID tags: listed without an ID.
             (
                 "2Hs9pV4uAr0Xy5Nf7Jm1Db",
                 ItemKind::Album,
@@ -259,6 +259,11 @@ async fn probe_libraries_and_albums_with_one_login_and_only_reads() {
             ),
             // "In Rainbows" has only missing files: counted, not listed.
         ]
+    );
+    let artists: Vec<_> = albums.items.iter().map(|a| a.artist.as_deref()).collect();
+    assert_eq!(
+        artists,
+        [Some("Radiohead"), Some("Radiohead"), Some("Unknown Artist")]
     );
     assert_eq!(
         albums.items[0]

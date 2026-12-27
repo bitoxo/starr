@@ -426,6 +426,19 @@ cur.execute(
     "INSERT INTO album_match (catalog_item_id, marked_at, marked_by) VALUES (?, ?, 'admin')",
     (album, at),
 )
+# ... because of an album on a music server without a MusicBrainz ID.
+cur.execute(
+    "INSERT INTO server_album_match (catalog_item_id, service_instance_id, remote_id, state,"
+    " title, found_at, last_seen, decided_at) VALUES (?, ?, 'al-1', 'confirmed', 'Album H',"
+    " ?, ?, ?)",
+    (album, wishlist, at, at, at),
+)
+cur.execute(
+    "INSERT INTO server_album_match (catalog_item_id, service_instance_id, remote_id, state,"
+    " title, found_at, last_seen) SELECT id, ?, 'al-2', 'suggested', title, ?, ?"
+    " FROM catalog_item WHERE title = 'Album W'",
+    (wishlist, at, at),
+)
 # Services the admin runs, one of which has the waiting album and another
 # passed it on (releases before 0.17.0 know none of it).
 for position, (name, role) in enumerate(
@@ -449,6 +462,10 @@ for table, column in [("acquisition_pass", "how"), ("acquisition_again", "reason
         " SELECT acquisition_id, 1, 'x', ? FROM acquisition_offer",
         (at,),
     )
+cur.execute(
+    "INSERT INTO acquisition_had (acquisition_id, service_id)"
+    " SELECT acquisition_id, service_id FROM acquisition_offer"
+)
 # An album on its way to the wishlist when the release was rolled back.
 cur.execute(
     "INSERT INTO acquisition_move (acquisition_id, requested_at, requested_by)"

@@ -45,7 +45,9 @@ const ACQUISITION_STATE_ORDER = {
 } satisfies Record<AcquisitionState, true>
 export const ACQUISITION_STATES = Object.keys(ACQUISITION_STATE_ORDER) as AcquisitionState[]
 
-const KEY = ['requests'] as const
+/** Every query about requests and orders. */
+export const REQUESTS = ['requests'] as const
+const KEY = REQUESTS
 
 export type UnlistedAlbum = components['schemas']['UnlistedAlbumDto']
 

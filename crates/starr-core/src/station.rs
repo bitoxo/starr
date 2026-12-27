@@ -55,7 +55,7 @@ pub struct Whereabouts {
     pub report: Option<ReportStatus>,
     /// The sorter has it.
     pub with_sorter: bool,
-    /// The admin paused it.
+    /// The admin paused it before it began.
     pub sorter_paused: bool,
     /// There is an adapter that takes albums.
     pub adapters: bool,

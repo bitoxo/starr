@@ -13,6 +13,7 @@ use starr_db::wishlist::WishlistEntry;
 use utoipa::ToSchema;
 
 use super::acquisition::ReportStatusDto;
+use super::album_matches::MatchedAlbum;
 use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, file_name};
 use super::common::audit;
 use super::discover::DatePrecisionDto;
@@ -49,6 +50,10 @@ pub struct WishlistAlbum {
     /// Marked as arrived by an admin; Starr does not recognise it on the
     /// music server.
     marked: Option<MarkedDto>,
+    /// `marked` because of this album on a music server, which has no
+    /// `MusicBrainz` ID. Taking the mark back (`DELETE …/arrived`) also says
+    /// that it is another album.
+    matched: Option<MatchedAlbum>,
     /// When the first request for it was approved.
     since: DateTime<Utc>,
     /// The open requests for it, oldest first; what `POST
@@ -95,7 +100,8 @@ pub struct WishlistReport {
 #[serde(rename_all = "camelCase")]
 #[schema(as = WishlistMark)]
 pub struct MarkedDto {
-    /// The admin's username.
+    /// The admin's username; "Starr" if it was matched without asking
+    /// (`matched.automatic`).
     by: String,
     at: DateTime<Utc>,
 }
@@ -139,6 +145,7 @@ impl WishlistAlbum {
             released: released(e.release_date, now),
             state: e.state.into(),
             last_error: e.last_error,
+            matched: e.matched.map(Into::into),
             marked: e.marked.map(|m| MarkedDto { by: m.by, at: m.at }),
             since: e.since,
             requests: e
@@ -233,7 +240,8 @@ pub async fn mark_arrived(
 }
 
 /// Take the mark of an album back: it stands on the wishlist again. Nobody
-/// is told. Not once Starr recognises it on the music server.
+/// is told. Not once Starr recognises it on the music server. An album it was
+/// matched with is not matched with it again.
 #[utoipa::path(delete, path = "/api/v1/admin/wishlist/{id}/arrived", tag = "requests",
     params(("id" = i64, Path, description = "Id of an album marked as arrived")),
     responses(

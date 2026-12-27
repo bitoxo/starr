@@ -466,7 +466,7 @@ async fn count_arrivals(
 
 /// How many tracks `MusicBrainz` gives `album` (`None`: it does not say, or
 /// no longer knows the album), or why it could not be asked.
-async fn read_track_count(
+pub(crate) async fn read_track_count(
     ctx: &JobContext,
     openers: Openers<'_>,
     album: Uuid,

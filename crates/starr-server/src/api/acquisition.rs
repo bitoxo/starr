@@ -468,8 +468,8 @@ impl From<Edition> for EditionDto {
 /// EXPERIMENTAL. One album the service has, with its editions and their
 /// tracks: what to compare files with. Read from `MusicBrainz`, so ask once
 /// for an album you work on, not for the whole list. Needs the service's key
-/// (`Authorization: Bearer`), not a session; at most 10 calls a minute for
-/// all services together.
+/// (`Authorization: Bearer`), not a session; at most 5 calls a minute, and
+/// 10 for all services together.
 #[utoipa::path(get, path = "/api/v1/acquisition/wanted/{id}", tag = "acquisition",
     params(("id" = i64, Path, description = "ID of an order from the list")),
     responses(
@@ -514,13 +514,16 @@ async fn read_editions(
     service: i64,
     release_group: Uuid,
 ) -> Result<Editions, ApiError> {
-    for (sender, limit) in [
-        (Some(service), EDITION_READS_PER_SERVICE),
-        (None, EDITION_READS_PER_MINUTE),
+    for (sender, amount, limit) in [
+        // First whether any are left for all, which uses none: to be refused
+        // for the others costs a service nothing of its own.
+        (None, 0, EDITION_READS_PER_MINUTE - 1),
+        (Some(service), 1, EDITION_READS_PER_SERVICE),
+        (None, 1, EDITION_READS_PER_MINUTE),
     ] {
         state
             .edition_limits
-            .spend(sender, 1, limit, state.clock.now())
+            .spend(sender, amount, limit, state.clock.now())
             .map_err(|retry_after| ApiError::RateLimited {
                 code: "acquisition.too_many_requests",
                 retry_after,
