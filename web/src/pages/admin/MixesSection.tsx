@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 
 import type { CategorySettings } from '@/api/categories'
 import { type Service, useServiceTypes, useServices } from '@/api/services'
+import { ActionButton } from '@/components/ActionButton'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { serviceStatus } from '@/lib/services'
@@ -120,17 +121,15 @@ function PlaylistsRow({ service }: { service: Service }) {
       </div>
       {playlists &&
         (own ? (
-          <Button
+          <ActionButton
             variant="secondary"
             aria-label={`${label}: ${name}`}
-            // Not `disabled`, which would take the focus from the button just pressed.
-            aria-disabled={pending || undefined}
-            className="aria-disabled:cursor-default aria-disabled:opacity-50"
-            onClick={() => !pending && pause(!paused)}
+            busy={pending}
+            onClick={() => pause(!paused)}
+            icon={paused ? <PlayIcon aria-hidden /> : <PauseIcon aria-hidden />}
           >
-            {paused ? <PlayIcon aria-hidden /> : <PauseIcon aria-hidden />}
             {label}
-          </Button>
+          </ActionButton>
         ) : (
           <Button asChild variant="secondary">
             <Link to={`/admin/media/accounts?service=${service.id}`}>

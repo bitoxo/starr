@@ -20,6 +20,7 @@ import {
   useSessions,
   useUpdateProfile,
 } from '@/api/me'
+import { ActionButton } from '@/components/ActionButton'
 import { AllowanceList } from '@/components/Allowance'
 import { PageHeader } from '@/components/AppShell'
 import { FormField } from '@/components/FormField'
@@ -33,7 +34,6 @@ import {
   useAppChoice,
   useShortcutsEnabled,
 } from '@/components/shell/prefs'
-import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { YouTubeTerms } from '@/components/YouTubeTerms'
@@ -348,9 +348,15 @@ function DisplayNameForm({ current }: { current: string }) {
         autoComplete="nickname"
         {...register('displayName')}
       />
-      <Button type="submit" className="self-start" disabled={!isDirty || update.isPending}>
+      <ActionButton
+        type="submit"
+        className="self-start"
+        busy={update.isPending}
+        doing="saving"
+        disabled={!isDirty}
+      >
         {t('common:actions.save')}
-      </Button>
+      </ActionButton>
     </form>
   )
 }
@@ -417,9 +423,9 @@ function PasswordForm() {
         autoComplete="new-password"
         {...register('confirm')}
       />
-      <Button type="submit" className="self-start" disabled={isSubmitting}>
+      <ActionButton type="submit" className="self-start" busy={isSubmitting} doing="saving">
         {t('profile.changePassword')}
-      </Button>
+      </ActionButton>
     </form>
   )
 }
@@ -452,31 +458,32 @@ function Sessions() {
               </span>
             </div>
             {!s.current && (
-              <Button
+              <ActionButton
                 size="sm"
                 variant="ghost"
-                disabled={revoke.isPending}
+                busy={revoke.isPending && revoke.variables === s.id}
+                blocked={revoke.isPending}
                 onClick={() => revoke.mutate(s.id, { onError })}
               >
                 {t('profile.revoke')}
-              </Button>
+              </ActionButton>
             )}
           </li>
         ))}
       </ul>
       <div className="flex flex-col items-start gap-1.5">
-        <Button
-          disabled={everywhere.isPending}
+        <ActionButton
+          busy={everywhere.isPending}
           onClick={() =>
             everywhere.mutate(undefined, {
               onSuccess: () => navigate('/login', { replace: true }),
               onError,
             })
           }
+          icon={<LogOutIcon aria-hidden />}
         >
-          <LogOutIcon aria-hidden />
           {t('profile.logOutEverywhere')}
-        </Button>
+        </ActionButton>
         <p className="text-sm text-text-3">{t('profile.logOutEverywhereHint')}</p>
       </div>
     </>

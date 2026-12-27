@@ -3,9 +3,9 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { type KeptEdition, type MyMix, useKeepMix } from '@/api/mixes'
-import { Button } from '@/components/ui/button'
 
 import { focusHeading, useFailed } from './parts'
+import { ActionButton } from '@/components/ActionButton'
 
 /** "Keep this edition", and how that stands once the member asked for it. */
 export function Keep({ mix, canKeep }: { mix: MyMix; canKeep: boolean }) {
@@ -30,16 +30,16 @@ export function Keep({ mix, canKeep }: { mix: MyMix; canKeep: boolean }) {
       </p>
       {canKeep && (!kept || again) && (
         <>
-          <Button
+          <ActionButton
             aria-describedby={again ? undefined : hint}
-            disabled={keep.isPending}
+            busy={keep.isPending}
             onClick={() =>
               // The button goes with the answer. Not a callback of `mutate`: those end with it.
               void keep.mutateAsync(mix).then(focusHeading, failed)
             }
           >
             {t(again ? 'forYou.keep.again' : 'forYou.keep.button')}
-          </Button>
+          </ActionButton>
           {!again && (
             <p id={hint} className="mt-2 max-w-prose text-sm text-text-2">
               {t('forYou.keep.hint')}

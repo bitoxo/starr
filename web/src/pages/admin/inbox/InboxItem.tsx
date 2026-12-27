@@ -26,6 +26,8 @@ import {
   useRetryAcquisition,
 } from '@/api/requests'
 import { useServices, useSetWritesPaused } from '@/api/services'
+import { UnderWay } from '@/components/Spinner'
+import { ActionButton } from '@/components/ActionButton'
 import { Details } from '@/components/Disclosure'
 import { RequiredMark } from '@/components/FormField'
 import { PosterThumb } from '@/components/PosterThumb'
@@ -781,10 +783,10 @@ function ApprovalActions({
           >
             <EyeIcon aria-hidden className="size-4 shrink-0" />
             <span className="min-w-48 flex-1">{t('inbox.private.confirm')}</span>
-            <Button
+            <ActionButton
               ref={firstRef}
               size="sm"
-              disabled={unlock.isPending}
+              busy={unlock.isPending}
               onClick={() => {
                 // Set before asking: the refetch that names the title may land before
                 // the mutation's own callbacks run.
@@ -799,7 +801,7 @@ function ApprovalActions({
               }}
             >
               {t('inbox.private.confirmShow')}
-            </Button>
+            </ActionButton>
             <Button size="sm" variant="ghost" onClick={cancel}>
               {t('inbox.cancel')}
             </Button>
@@ -814,17 +816,17 @@ function ApprovalActions({
     <>
       {step !== 'decline' && (
         <Actions>
-          <Button
+          <ActionButton
             ref={approveRef}
             size="sm"
             variant={main}
-            disabled={approve.isPending}
+            busy={approve.isPending}
             aria-label={t('inbox.approveLabel', { title: label })}
             onClick={runApprove}
+            icon={<CheckIcon aria-hidden className={main === 'ghost' ? 'text-ok' : undefined} />}
           >
-            <CheckIcon aria-hidden className={main === 'ghost' ? 'text-ok' : undefined} />
             {t('inbox.approve')}
-          </Button>
+          </ActionButton>
           <Button
             ref={declineRef}
             size="sm"
@@ -873,14 +875,14 @@ function ApprovalActions({
             }}
             className="h-9 min-w-0 flex-1 basis-48 rounded-control border border-line bg-night-0 px-3 text-base text-text placeholder:text-text-3 focus-visible:border-polaris focus-visible:outline-2 focus-visible:outline-polaris/40"
           />
-          <Button
+          <ActionButton
             type="submit"
             size="sm"
             className="border-bad/60 text-bad hover:border-bad max-md:h-11"
-            disabled={reject.isPending}
+            busy={reject.isPending}
           >
             {t('inbox.declineSubmit')}
-          </Button>
+          </ActionButton>
           <Button type="button" size="sm" variant="ghost" className="max-md:h-11" onClick={cancel}>
             {t('inbox.cancel')}
           </Button>
@@ -920,10 +922,10 @@ function RetryAction({
   return (
     <>
       <Actions>
-        <Button
+        <ActionButton
           size="sm"
           variant={main}
-          disabled={retry.isPending}
+          busy={retry.isPending}
           aria-label={t('inbox.failed.submitLabel', { title })}
           onClick={() => {
             setError(null)
@@ -939,10 +941,10 @@ function RetryAction({
               onError: (e) => setError(errorMessage(e)),
             })
           }}
+          icon={<RotateCwIcon aria-hidden />}
         >
-          <RotateCwIcon aria-hidden />
           {t('inbox.failed.submit')}
-        </Button>
+        </ActionButton>
         <Button asChild size="sm" variant="ghost">
           {acquisition.journey.wishlist ? (
             <Link to="/admin/wishlist">{t('inbox.failed.openWishlist')}</Link>
@@ -1050,10 +1052,15 @@ function ConflictActions({
           </div>
         </fieldset>
         <Actions>
-          <Button size="sm" variant={main} disabled={decide.isPending} onClick={() => void apply()}>
-            <CheckIcon aria-hidden />
+          <ActionButton
+            size="sm"
+            variant={main}
+            busy={decide.isPending}
+            onClick={() => void apply()}
+            icon={<CheckIcon aria-hidden />}
+          >
             {t('inbox.conflict.apply')}
-          </Button>
+          </ActionButton>
           {openLink}
         </Actions>
       </div>
@@ -1128,17 +1135,17 @@ function ResumeActions({
   return (
     <>
       <Actions>
-        <Button
+        <ActionButton
           size="sm"
           variant={main}
-          disabled={setPaused.isPending}
+          busy={setPaused.isPending}
           onClick={() => (sendsSomething ? setConfirming(true) : resume())}
+          icon={<PlayIcon aria-hidden />}
         >
-          <PlayIcon aria-hidden />
           {t(playlists ? 'inbox.writes.resumePlaylists' : 'inbox.writes.resume', {
             service: writes.serviceName,
           })}
-        </Button>
+        </ActionButton>
         {openLink}
       </Actions>
       <RowError error={error} />
@@ -1202,7 +1209,7 @@ function AccountsResume({
       </Actions>
       {open && plan.isPending && (
         <p role="status" className="basis-full text-sm text-text-3">
-          {t('inbox.writes.loadingPlan')}
+          <UnderWay>{t('inbox.writes.loadingPlan')}</UnderWay>
         </p>
       )}
       <RowError error={error ?? (plan.isError ? errorMessage(plan.error) : null)} />

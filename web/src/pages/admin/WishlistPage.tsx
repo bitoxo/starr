@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { useCategories } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
 import { useUnmarkArrived, useWishlist, type WishlistAlbum } from '@/api/requests'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { type Column, DataTable } from '@/components/DataTable'
 import { PosterThumb } from '@/components/PosterThumb'
@@ -220,14 +221,15 @@ export default function WishlistPage() {
             </Button>
           )}
           {a.marked ? (
-            <Button
+            <ActionButton
               size="sm"
-              disabled={unmark.isPending}
+              busy={unmark.isPending && unmark.variables === a.id}
+              blocked={unmark.isPending}
               aria-label={t('wishlist.putBackLabel', { title: a.title })}
               onClick={() => void putBack(a)}
             >
               {t('wishlist.putBack')}
-            </Button>
+            </ActionButton>
           ) : (
             <>
               <Button

@@ -1,10 +1,34 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { api } from '@/api/client'
 import { mockReducedMotion } from '@/test/motion'
-import { renderWithProviders } from '@/test/render'
+import { ok, renderWithProviders } from '@/test/render'
 
-import { ArtistPicture, DetailHeader, DetailTabs, SelectionBar } from './parts'
+import { ArtistPicture, DetailHeader, DetailTabs, FollowButton, SelectionBar } from './parts'
+
+vi.mock('@/api/client', async (original) => ({
+  ...(await original<typeof import('@/api/client')>()),
+  api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() },
+}))
+
+describe('FollowButton', () => {
+  it('has both words in the page from the start and takes one press at a time', async () => {
+    vi.mocked(api.GET).mockResolvedValue(ok([]) as never)
+    vi.mocked(api.POST).mockReturnValue(new Promise(() => {}) as never)
+    renderWithProviders(<FollowButton titleRef={{ kind: 'artist', id: 'a1' }} name="Sample Trio" />)
+    const button = await screen.findByRole('button', { name: 'Follow' })
+    await waitFor(() => expect(button).toHaveProperty('disabled', false))
+    // The longer word keeps its room, so the button does not grow when it turns.
+    expect(screen.getByText('Following').getAttribute('aria-hidden')).toBe('true')
+    button.focus()
+    fireEvent.click(button)
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'))
+    fireEvent.click(button)
+    expect(api.POST).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(button)
+  })
+})
 
 describe('DetailTabs', () => {
   it('never scrolls vertically: only the overlay below the tab bar scrolls', () => {

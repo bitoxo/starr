@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 
 import { useApiErrorMessage } from '@/api/errors'
 import { type MyPlays, useStartReceiving, useStopReceiving } from '@/api/plays'
+import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Secret } from '@/components/Secret'
 import { StatusChip } from '@/components/StatusChip'
@@ -49,8 +50,8 @@ export function Receiving({ plays }: { plays: MyPlays }) {
         plays.receiving ? (
           <Button onClick={() => setStopping(true)}>{t('listening.live.turnOff')}</Button>
         ) : (
-          <Button
-            disabled={start.isPending}
+          <ActionButton
+            busy={start.isPending}
             onClick={() =>
               start.mutate(undefined, {
                 onSuccess: (token) => {
@@ -62,7 +63,7 @@ export function Receiving({ plays }: { plays: MyPlays }) {
             }
           >
             {t('listening.live.turnOn')}
-          </Button>
+          </ActionButton>
         )
       }
     >

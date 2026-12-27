@@ -10,6 +10,7 @@ import {
   useRejectRequests,
   useRevokeRequests,
 } from '@/api/requests'
+import { ActionButton } from '@/components/ActionButton'
 import { RequiredMark } from '@/components/FormField'
 import { ErrorNotice } from '@/components/members'
 import { Button } from '@/components/ui/button'
@@ -152,13 +153,13 @@ export function ReasonDialog({
               {t('common:actions.cancel')}
             </Button>
             {/* Declining and revoking are destructive: a bad outline, never gold. */}
-            <Button
+            <ActionButton
               type="submit"
               className="border-bad/60 text-bad hover:border-bad"
-              disabled={reject.isPending}
+              busy={reject.isPending}
             >
               {t(`${dialog}.submit`, { count })}
-            </Button>
+            </ActionButton>
           </DialogFooter>
         </form>
       </DialogContent>

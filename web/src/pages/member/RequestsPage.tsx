@@ -37,6 +37,7 @@ import {
 import { followCutoff, useFollows, useUnfollow, type Follow } from '@/api/follows'
 import { unitsLabel } from '@/api/requests'
 import { useApiErrorMessage } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { Marker } from '@/components/Marker'
 import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
@@ -177,9 +178,9 @@ function CancelDialog({ request, onClose }: { request: MyRequest | null; onClose
           <Button variant="ghost" disabled={cancel.isPending} onClick={onClose}>
             {t('requests.cancelKeep')}
           </Button>
-          <Button
+          <ActionButton
             variant="primary"
-            disabled={cancel.isPending}
+            busy={cancel.isPending}
             onClick={() =>
               request &&
               cancel.mutate(request.id, {
@@ -197,7 +198,7 @@ function CancelDialog({ request, onClose }: { request: MyRequest | null; onClose
             }
           >
             {t('requests.cancelConfirm')}
-          </Button>
+          </ActionButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -534,24 +535,29 @@ function RowActions({
 function IconAction({
   label,
   tooltip,
-  children,
   ...props
-}: Omit<ComponentProps<typeof Button>, 'aria-label'> & { label: string; tooltip: string }) {
+}: Omit<ComponentProps<typeof ActionButton>, 'aria-label'> & { label: string; tooltip: string }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button size="icon" variant="ghost" aria-label={label} className="size-8.5" {...props}>
-          {children}
-        </Button>
+        <ActionButton
+          size="icon"
+          variant="ghost"
+          aria-label={label}
+          className="size-8.5"
+          {...props}
+        />
       </TooltipTrigger>
       <TooltipContent>{tooltip}</TooltipContent>
     </Tooltip>
   )
 }
 
+const ROW_ACTION = { size: 'sm', variant: 'secondary' } as const
+
 /** A labelled row action: all of them in the same quiet style, icon and label. */
 function RowAction({ className, ...props }: ComponentProps<typeof Button>) {
-  return <Button size="sm" variant="secondary" className={cn('min-w-0', className)} {...props} />
+  return <Button {...ROW_ACTION} className={cn('min-w-0', className)} {...props} />
 }
 
 /** Partly there: one pill per season or album, the ready ones marked. */
@@ -823,21 +829,20 @@ function RequestRow({
             <IconAction
               label={t('requests.unhideLabel', { title: request.title })}
               tooltip={t('requests.unhide')}
-              disabled={hide.isPending}
+              busy={hide.isPending}
               onClick={() =>
                 hide.mutate(
                   { id: request.id, hidden: false },
                   { onError: (error) => notifyError(errorMessage(error)) },
                 )
               }
-            >
-              <EyeIcon aria-hidden />
-            </IconAction>
+              icon={<EyeIcon aria-hidden />}
+            />
           ) : (
             <IconAction
               label={t('requests.hideLabel', { title: request.title })}
               tooltip={t('requests.hideTooltip')}
-              disabled={hide.isPending}
+              busy={hide.isPending}
               onClick={() => {
                 arm()
                 hide.mutateAsync({ id: request.id, hidden: true }).then(
@@ -848,9 +853,8 @@ function RequestRow({
                   },
                 )
               }}
-            >
-              <EyeOffIcon aria-hidden />
-            </IconAction>
+              icon={<EyeOffIcon aria-hidden />}
+            />
           ))
         }
       >
@@ -867,8 +871,11 @@ function RequestRow({
           <InBrowser targets={[openIn]} className="px-2 max-lg:min-h-11" />
         )}
         {withdrawable ? (
-          <RowAction
-            disabled={withdraw.isPending}
+          <ActionButton
+            {...ROW_ACTION}
+            className="min-w-0"
+            busy={withdraw.isPending}
+            doing="withdrawing"
             aria-label={t('requests.withdrawLabel', { title: request.title })}
             onClick={() => {
               // Withdrawn, the row moves to "Closed": focus goes on to the next row.
@@ -882,10 +889,10 @@ function RequestRow({
                 },
               )
             }}
+            icon={<Undo2Icon aria-hidden />}
           >
-            <Undo2Icon aria-hidden />
             {t('requests.withdraw')}
-          </RowAction>
+          </ActionButton>
         ) : (
           request.canCancel && (
             <RowAction
@@ -969,8 +976,10 @@ function FollowRow({ follow, motion }: { follow: Follow; motion: RowMotion }) {
       </div>
       <div aria-hidden className="max-md:hidden" />
       <RowActions>
-        <RowAction
-          disabled={unfollow.isPending}
+        <ActionButton
+          {...ROW_ACTION}
+          className="min-w-0"
+          busy={unfollow.isPending}
           aria-label={t('follows.unfollowLabel', { title: follow.title })}
           onClick={() => {
             arm()
@@ -983,10 +992,10 @@ function FollowRow({ follow, motion }: { follow: Follow; motion: RowMotion }) {
               },
             )
           }}
+          icon={<CircleMinusIcon aria-hidden />}
         >
-          <CircleMinusIcon aria-hidden />
           {t('follows.unfollow')}
-        </RowAction>
+        </ActionButton>
       </RowActions>
     </MotionRow>
   )

@@ -110,6 +110,20 @@ describe('SoundAnalysis', () => {
     expect(document.activeElement).toBe(on)
   })
 
+  it('shows the wait only on the control that was used', async () => {
+    show(ON)
+    await change()
+    api.PUT.mockReturnValue(new Promise(() => {}))
+    const save = await screen.findByRole('button', { name: 'Save hours' })
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '07:30' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(save.getAttribute('aria-busy')).toBe('true'))
+    const on = await toggle()
+    expect(on.getAttribute('aria-busy')).toBeNull()
+    fireEvent.click(on)
+    expect(api.PUT).toHaveBeenCalledTimes(1)
+  })
+
   it('never saves a period of no length', async () => {
     show(ON)
     await change()

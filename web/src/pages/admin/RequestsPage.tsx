@@ -34,6 +34,7 @@ import {
   type RequestState,
 } from '@/api/requests'
 import { useSession } from '@/auth/session'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { CategoryDot } from '@/components/CategoryDot'
 import { type Column, DataTable } from '@/components/DataTable'
@@ -457,10 +458,10 @@ function RequestsView() {
             return (
               <>
                 {waiting.length > 0 && (
-                  <Button
+                  <ActionButton
                     size="sm"
                     variant="ghost"
-                    disabled={approve.isPending}
+                    busy={approve.isPending}
                     onClick={() =>
                       approve.mutate(waiting.map(refOf), {
                         onSuccess: (result) => {
@@ -470,10 +471,10 @@ function RequestsView() {
                         onError: (e) => toast.error(errorMessage(e)),
                       })
                     }
+                    icon={<CheckIcon aria-hidden className="text-ok" />}
                   >
-                    <CheckIcon aria-hidden className="text-ok" />
                     {t('requests.approveSelected', { count: waiting.length })}
-                  </Button>
+                  </ActionButton>
                 )}
                 {waiting.length > 0 && (
                   <Button size="sm" variant="ghost" onClick={() => setDeclining(waiting)}>
@@ -654,9 +655,9 @@ function RequestDetailPanel({
         ))}
         <div className="flex flex-wrap gap-2">
           {waiting && (
-            <Button
+            <ActionButton
               variant="primary"
-              disabled={approve.isPending}
+              busy={approve.isPending}
               onClick={() => {
                 setError(null)
                 approve.mutate([refOf(request)], {
@@ -664,10 +665,10 @@ function RequestDetailPanel({
                   onError: (e) => setError(errorMessage(e)),
                 })
               }}
+              icon={<CheckIcon aria-hidden />}
             >
-              <CheckIcon aria-hidden />
               {t('inbox.approve')}
-            </Button>
+            </ActionButton>
           )}
           {waiting && (
             <Button variant="ghost" onClick={() => onDecline(request)}>
@@ -681,10 +682,11 @@ function RequestDetailPanel({
             </Button>
           )}
           {failed.map((item) => (
-            <Button
+            <ActionButton
               key={item.id}
               variant="secondary"
-              disabled={retry.isPending}
+              busy={retry.isPending && retry.variables === item.acquisitionId}
+              blocked={retry.isPending}
               onClick={() => {
                 setError(null)
                 retry.mutate(item.acquisitionId as number, {
@@ -697,12 +699,12 @@ function RequestDetailPanel({
                   onError: (e) => setError(errorMessage(e)),
                 })
               }}
+              icon={<RotateCwIcon aria-hidden />}
             >
-              <RotateCwIcon aria-hidden />
               {t('requests.detail.submitAgain')}
               {item.season != null && ` ${seasonLabel([item.season])}`}
               {item.album && ` · ${item.album.title}`}
-            </Button>
+            </ActionButton>
           ))}
           {request.canRevoke && (
             <Button variant="ghost" onClick={() => onRevoke(request)}>
@@ -1159,9 +1161,9 @@ function AcquisitionDetailPanel({ acquisition }: { acquisition: Acquisition }) {
           <Reason tone="bad">{acquisition.lastError}</Reason>
           {acquisition.errorCode && <p className="text-xs text-text-3">{acquisition.errorCode}</p>}
           <div>
-            <Button
+            <ActionButton
               variant="primary"
-              disabled={retry.isPending}
+              busy={retry.isPending}
               onClick={() => {
                 setError(null)
                 retry.mutate(acquisition.id, {
@@ -1169,10 +1171,10 @@ function AcquisitionDetailPanel({ acquisition }: { acquisition: Acquisition }) {
                   onError: (e) => setError(errorMessage(e)),
                 })
               }}
+              icon={<RotateCwIcon aria-hidden />}
             >
-              <RotateCwIcon aria-hidden />
               {t('acquisitions.retry')}
-            </Button>
+            </ActionButton>
           </div>
           {error && (
             <p role="alert" className="text-sm text-bad">

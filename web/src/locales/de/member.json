@@ -371,7 +371,6 @@
     "similarArtists": "Ähnliche Künstler",
     "similarFollow": "Folgen: {{brings}}",
     "showAllReleases": "Alle zeigen",
-    "loadingAll": "Die ganze Diskografie wird geladen …",
     "allFailed": "Der Rest der Diskografie konnte nicht geladen werden.",
     "showFewer": "Weniger zeigen",
     "order": {
@@ -1396,8 +1395,7 @@
         "leads": "„{{title}}“ von {{artist}} führt mit {{plays}} an {{days}} verschiedenen Tagen.",
         "heard": "{{plays}}, zuletzt im {{month}}",
         "open": "Album öffnen",
-        "openLabel": "Album öffnen: „{{title}}“ von {{artist}}",
-        "looking": "Wird gesucht …"
+        "openLabel": "Album öffnen: „{{title}}“ von {{artist}}"
       },
       "day": {
         "title_one": "Heute vor einem Jahr",

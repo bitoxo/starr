@@ -865,3 +865,31 @@
     }
   }
 }
+
+/* From press to result (design README A2): what takes a button's place, `lib/result.ts`. */
+@layer components {
+  .result-in {
+    animation: result-in var(--dur-1) var(--ease-out);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .result-in {
+      animation-duration: var(--dur-2);
+    }
+    /* The icon of a status plaque or chip. */
+    .result-in > :first-child {
+      animation: result-settle var(--dur-4) var(--ease-playful);
+    }
+  }
+}
+
+@keyframes result-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes result-settle {
+  from {
+    scale: 0.7;
+  }
+}

@@ -8,6 +8,7 @@ import {
   useRevokeAcquisitionKey,
 } from '@/api/acquisitionKey'
 import { useApiErrorMessage } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Secret } from '@/components/Secret'
 import { StatusChip } from '@/components/StatusChip'
@@ -99,17 +100,17 @@ export function OwnService({ wishlist }: { wishlist: boolean }) {
       <div className="flex flex-wrap gap-2">
         {key ? (
           <>
-            <Button size="sm" disabled={create.isPending} onClick={() => setAsking('replace')}>
+            <ActionButton size="sm" busy={create.isPending} onClick={() => setAsking('replace')}>
               {t('ownService.replace')}
-            </Button>
+            </ActionButton>
             <Button size="sm" variant="ghost" onClick={() => setAsking('revoke')}>
               {t('ownService.revoke')}
             </Button>
           </>
         ) : (
-          <Button size="sm" disabled={create.isPending} onClick={() => void newKey()}>
+          <ActionButton size="sm" busy={create.isPending} onClick={() => void newKey()}>
             {t('ownService.create')}
-          </Button>
+          </ActionButton>
         )}
       </div>
       <ConfirmDialog

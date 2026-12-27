@@ -18,6 +18,7 @@ import {
 } from '@/api/heardArtists'
 import { useMyQuotas, useProfile } from '@/api/me'
 import { useHasListening, useMyPlays } from '@/api/plays'
+import { ActionButton } from '@/components/ActionButton'
 import { EmptyState } from '@/components/EmptyState'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
@@ -332,7 +333,8 @@ function Choice({
           <Bar
             plan={plan}
             terms={terms.text}
-            pending={follow.isPending || !terms.isKnown}
+            pending={follow.isPending}
+            ready={terms.isKnown}
             onFollow={followNow}
             onChoose={() => {
               const [name] = plan.toChoose
@@ -431,6 +433,7 @@ function Bar({
   plan,
   terms,
   pending,
+  ready,
   onFollow,
   onChoose,
 }: {
@@ -438,6 +441,8 @@ function Bar({
   /** What becomes of the requests a follow makes. */
   terms: string | null
   pending: boolean
+  /** Whether `terms` are known. */
+  ready: boolean
   onFollow: () => void
   onChoose: () => void
 }) {
@@ -473,19 +478,20 @@ function Bar({
           )}
         </div>
       </div>
-      <Button
+      <ActionButton
         id={FOLLOW_BUTTON}
         variant="primary"
         aria-describedby={`${FOLLOW_BUTTON}-terms`}
-        aria-disabled={pending || count === 0 || undefined}
-        aria-busy={pending || undefined}
-        className={cn((pending || count === 0) && 'opacity-50')}
+        busy={pending}
+        doing="saving"
+        aria-disabled={!ready || count === 0 || undefined}
+        className={cn(!pending && (!ready || count === 0) && 'opacity-50')}
         onClick={onFollow}
       >
         {count === 0
           ? t('followArtists.buttonNone')
           : t('followArtists.button', { count, number: formatNumber(count) })}
-      </Button>
+      </ActionButton>
     </div>
   )
 }

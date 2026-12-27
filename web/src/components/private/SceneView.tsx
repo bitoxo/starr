@@ -12,6 +12,7 @@ import {
   useCreatePrivateRequests,
   usePrivateRequests,
 } from '@/api/private'
+import { ActionButton } from '@/components/ActionButton'
 import { QuotaNote } from '@/components/Allowance'
 import { CategoryDot } from '@/components/CategoryDot'
 import { RequestCard } from '@/components/detail/parts'
@@ -20,7 +21,6 @@ import { EntityShape } from '@/components/private/EntityTile'
 import { DESKTOP, useMediaQuery } from '@/components/shell/useSidebar'
 import { Skeleton } from '@/components/Skeleton'
 import { StateChip } from '@/components/StateChip'
-import { Button } from '@/components/ui/button'
 import { waitingForApproval } from '@/lib/detail'
 import { formatDay, formatSeconds } from '@/lib/format'
 import { coverLift } from '@/lib/motion'
@@ -202,12 +202,12 @@ function SceneRequestCard({
       quota={<QuotaNote category="adult" units={1} />}
       action={
         canRequest ? (
-          <Button
+          <ActionButton
             variant="primary"
             className="w-full"
-            aria-disabled={create.isPending || undefined}
+            busy={create.isPending}
+            doing="requesting"
             onClick={(event) => {
-              if (create.isPending) return
               const hadFocus = event.currentTarget === document.activeElement
               create.mutate([scene.id], {
                 onSuccess: (created) => {
@@ -221,7 +221,7 @@ function SceneRequestCard({
             }}
           >
             {t('private.requestScene')}
-          </Button>
+          </ActionButton>
         ) : null
       }
     />
@@ -238,12 +238,12 @@ function SceneWithdraw({ id }: { id: string }) {
   if (!mine) return null
   return (
     <div className="-mx-1 flex flex-col items-start">
-      <Button
+      <ActionButton
         size="sm"
         variant="ghost"
-        aria-disabled={withdraw.isPending || undefined}
+        busy={withdraw.isPending}
+        doing="withdrawing"
         onClick={(event) => {
-          if (withdraw.isPending) return
           const hadFocus = event.currentTarget === document.activeElement
           const card = event.currentTarget.closest('section')
           withdraw
@@ -256,7 +256,7 @@ function SceneWithdraw({ id }: { id: string }) {
         }}
       >
         {t('detail.withdraw')}
-      </Button>
+      </ActionButton>
     </div>
   )
 }

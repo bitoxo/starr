@@ -8,6 +8,7 @@ import { type AccountPlan, useConfirmAccountPlan, usePauseAccountWrites } from '
 import { useApiErrorMessage } from '@/api/errors'
 import type { Service } from '@/api/services'
 import { useSession } from '@/auth/session'
+import { ActionButton } from '@/components/ActionButton'
 import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { Button } from '@/components/ui/button'
 import {
@@ -101,30 +102,34 @@ export function AccountWritesPanel({ plan, service }: { plan: AccountPlan; servi
       </div>
       <div className="flex shrink-0 flex-wrap gap-2">
         {writes.mode === 'live' && (
-          <Button variant="secondary" disabled={pause.isPending} onClick={runPause}>
-            <PauseIcon aria-hidden />
+          <ActionButton
+            variant="secondary"
+            busy={pause.isPending}
+            onClick={runPause}
+            icon={<PauseIcon aria-hidden />}
+          >
             {t('accounts.writes.pause')}
-          </Button>
+          </ActionButton>
         )}
         {ownPause && (
-          <Button
+          <ActionButton
             variant="secondary"
-            disabled={playlists.pending}
+            busy={playlists.pending}
             onClick={() => playlists.pause(!ownPause.paused)}
+            icon={ownPause.paused ? <PlayIcon aria-hidden /> : <PauseIcon aria-hidden />}
           >
-            {ownPause.paused ? <PlayIcon aria-hidden /> : <PauseIcon aria-hidden />}
             {t(`writes.playlists.${ownPause.paused ? 'resume' : 'pause'}`)}
-          </Button>
+          </ActionButton>
         )}
         {podcastsPause && (
-          <Button
+          <ActionButton
             variant="secondary"
-            disabled={podcasts.pending}
+            busy={podcasts.pending}
             onClick={() => podcasts.set(podcastsPause.paused)}
+            icon={podcastsPause.paused ? <PlayIcon aria-hidden /> : <PauseIcon aria-hidden />}
           >
-            {podcastsPause.paused ? <PlayIcon aria-hidden /> : <PauseIcon aria-hidden />}
             {t(`writes.podcasts.${podcastsPause.paused ? 'resume' : 'pause'}`)}
-          </Button>
+          </ActionButton>
         )}
         {action && (
           <Button
@@ -339,9 +344,9 @@ export function ConfirmPlanDialog({
           <Button variant="ghost" disabled={pending} onClick={onCancel}>
             {t('accounts.writes.confirm.cancel')}
           </Button>
-          <Button variant="primary" disabled={pending} onClick={onConfirm}>
+          <ActionButton variant="primary" busy={pending} onClick={onConfirm}>
             {t(`accounts.writes.confirm.${kind}.submit`)}
-          </Button>
+          </ActionButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

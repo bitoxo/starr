@@ -15,6 +15,7 @@ import {
   useRemoveAdmin,
   type Admin,
 } from '@/api/security'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { type Column, DataTable } from '@/components/DataTable'
@@ -114,9 +115,10 @@ export default function AdminsPage() {
       cell: (admin) =>
         admin.current ? null : (
           <div className="flex justify-end gap-1">
-            <Button
+            <ActionButton
               size="sm"
-              disabled={action.isPending}
+              busy={action.isPending && action.variables.id === admin.id}
+              blocked={action.isPending}
               onClick={() =>
                 admin.status === 'active'
                   ? elevated.ensure(() => setSuspending(admin))
@@ -129,7 +131,7 @@ export default function AdminsPage() {
               }
             >
               {admin.status === 'active' ? t('admins.suspend') : t('admins.reactivate')}
-            </Button>
+            </ActionButton>
             <Button
               size="sm"
               variant="ghost"
@@ -303,9 +305,9 @@ export function AddAdminDialog({
               <Button type="button" variant="ghost" onClick={() => close(false)}>
                 {t('common:actions.cancel')}
               </Button>
-              <Button type="submit" variant="primary" disabled={create.isPending}>
+              <ActionButton type="submit" variant="primary" busy={create.isPending}>
                 {t('admins.addDialog.submit')}
-              </Button>
+              </ActionButton>
             </DialogFooter>
           </form>
         )}
@@ -363,14 +365,15 @@ function RemoveAdminForm({ admin, onClose }: { admin: Admin; onClose: () => void
         <Button type="button" variant="ghost" onClick={onClose}>
           {t('common:actions.cancel')}
         </Button>
-        <Button
+        <ActionButton
           type="submit"
           className="border-bad text-bad"
-          disabled={!matches || remove.isPending}
+          busy={remove.isPending}
+          disabled={!matches}
+          icon={<Trash2Icon aria-hidden />}
         >
-          <Trash2Icon aria-hidden />
           {t('admins.remove')}
-        </Button>
+        </ActionButton>
       </DialogFooter>
     </form>
   )

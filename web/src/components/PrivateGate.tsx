@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from 'react-router'
 
 import { useSetPrivateUnlock } from '@/api/privacy'
 import { useSession } from '@/auth/session'
+import { ActionButton } from '@/components/ActionButton'
 import { Button } from '@/components/ui/button'
 import { formatTime } from '@/lib/format'
 import { gateClosedOf } from '@/lib/privateGate'
@@ -51,10 +52,10 @@ export function PrivateGateIndicator({ layout }: { layout: 'bar' | 'strip' }) {
           </time>
         </span>
       </span>
-      <Button
+      <ActionButton
         variant="ghost"
         size="sm"
-        disabled={lock.isPending}
+        busy={lock.isPending}
         aria-label={t('privateGate.closeLabel')}
         // The indicator goes with the gate: focus moves to the page, never to <body>. Not
         // `mutate`'s callback: that is dropped once this indicator has unmounted.
@@ -65,10 +66,10 @@ export function PrivateGateIndicator({ layout }: { layout: 'bar' | 'strip' }) {
           )
         }
         className={layout === 'strip' ? 'h-11' : undefined}
+        icon={<LockIcon aria-hidden />}
       >
-        <LockIcon aria-hidden />
         {t('privateGate.close')}
-      </Button>
+      </ActionButton>
     </div>
   )
 }
@@ -129,15 +130,15 @@ export function PrivateGateNotice() {
       </p>
       <div className="flex items-center gap-1">
         {mayUnlock && (
-          <Button
+          <ActionButton
             variant="ghost"
             size="sm"
             className="max-lg:h-11"
-            disabled={unlock.isPending}
+            busy={unlock.isPending}
             onClick={() => unlock.mutate(true, { onSuccess: dismiss })}
           >
             {t('privateGate.showAgain')}
-          </Button>
+          </ActionButton>
         )}
         <Button
           variant="ghost"

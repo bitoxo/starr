@@ -448,13 +448,13 @@ function Slide({
             onOpen={onOpen}
             focusAfter={detailsButton}
             className="h-11 px-5.5"
-            renderState={(shown) => (
+            renderState={(shown, arrival) => (
               <>
                 <StatusPlaque
                   state={shown}
                   detail={plaqueDetail(shown, item.journeys, openIn?.server)}
                   // On a phone the buttons wrap under the plaque.
-                  className="max-sm:basis-full"
+                  className={cn('max-sm:basis-full', arrival)}
                 />
                 <span aria-hidden className="mr-1 h-7 w-px bg-text/20 max-sm:hidden" />
               </>

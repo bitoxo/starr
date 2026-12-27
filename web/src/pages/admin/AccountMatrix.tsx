@@ -23,9 +23,9 @@ import {
   useDecideAccount,
 } from '@/api/accounts'
 import { useApiErrorMessage } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { ElevationCancelled, isElevated, useElevation, useEnsureElevated } from '@/lib/elevation'
 import { compareText, formatTime } from '@/lib/format'
-import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogBody,
@@ -198,16 +198,16 @@ function ConfirmButton({ member }: { member: MatrixMember }) {
   }
   return (
     <>
-      <Button
+      <ActionButton
         variant="secondary"
         size="sm"
         onClick={run}
-        disabled={confirm.isPending}
+        busy={confirm.isPending}
         aria-label={t('accounts.matrix.confirmFor', { name: member.username })}
+        icon={<CheckCheckIcon aria-hidden />}
       >
-        <CheckCheckIcon aria-hidden />
         {t('accounts.matrix.confirm')}
-      </Button>
+      </ActionButton>
       {elevation.dialog}
     </>
   )
@@ -300,18 +300,18 @@ function DecisionMenu({
     }
   }
   const suggestion = cell.suggestion
+  const [choosing, setChoosing] = useState(false)
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={choosing} onOpenChange={(open) => setChoosing(open && !decide.isPending)}>
         <DropdownMenuTrigger asChild>
-          <Button
+          <ActionButton
             variant="ghost"
             size="sm"
-            disabled={decide.isPending}
+            busy={decide.isPending}
             aria-label={t('accounts.matrix.decideFor', names)}
-          >
-            <ChevronDownIcon aria-hidden />
-          </Button>
+            icon={<ChevronDownIcon aria-hidden />}
+          />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           {suggestion && (
@@ -353,7 +353,7 @@ function DecisionMenu({
         service={service}
         member={member}
         onLink={(remoteId) => void run('linked', remoteId)}
-        busy={decide.isPending}
+        busy={decide.isPending ? (decide.variables?.remoteId ?? null) : null}
         elevatedUntil={beforeLink.elevatedUntil}
       />
       {elevation.dialog}
@@ -377,7 +377,8 @@ function LinkDialog({
   service: MatrixService
   member: MatrixMember
   onLink: (remoteId: string) => void
-  busy: boolean
+  /** The account whose link is on its way. */
+  busy: string | null
   elevatedUntil: string | null
 }) {
   const { t } = useTranslation('admin')
@@ -425,15 +426,16 @@ function LinkDialog({
                     </span>
                     <CopyId id={a.remoteId} name={a.username} />
                   </div>
-                  <Button
+                  <ActionButton
                     variant="secondary"
                     size="sm"
-                    disabled={busy}
+                    busy={busy === a.remoteId}
+                    blocked={busy !== null}
                     onClick={() => onLink(a.remoteId)}
                     aria-label={t('accounts.link.chooseFor', { name: a.username })}
                   >
                     {t('accounts.link.choose')}
-                  </Button>
+                  </ActionButton>
                 </li>
               ))}
             </ul>

@@ -14,6 +14,7 @@ import {
   useDiscoverList,
 } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { CategoryNotAvailable } from '@/components/CategoryNotAvailable'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorNotice } from '@/components/members'
@@ -357,19 +358,19 @@ function SeeAllGrid({ category, list }: { category: DiscoverCategory; list: Page
         </div>
       )}
       {query.hasNextPage && !query.isFetchNextPageError && (
-        <Button
+        <ActionButton
           ref={loadMore}
           variant="secondary"
           className="self-center max-lg:h-11"
-          aria-disabled={query.isFetchingNextPage || undefined}
+          busy={query.isFetchingNextPage}
+          doing="loading"
           onClick={() => {
-            if (query.isFetchingNextPage) return
             focusFrom.current = cards.length
             void query.fetchNextPage()
           }}
         >
           {t('category.grid.loadMore')}
-        </Button>
+        </ActionButton>
       )}
     </div>
   )

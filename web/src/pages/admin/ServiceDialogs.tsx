@@ -16,6 +16,7 @@ import {
   useServiceTypes,
   useUpdateService,
 } from '@/api/services'
+import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog, EffectList } from '@/components/ConfirmDialog'
 import { LastMusicServerNote } from '@/components/LastMusicServerNote'
 import {
@@ -193,9 +194,10 @@ function ServiceForm({
             <Button variant="ghost" autoFocus onClick={() => setPhase({ kind: 'form' })}>
               {t('services.confirmAddress.back')}
             </Button>
-            <Button
+            <ActionButton
               className="border-bad/60 text-bad hover:border-bad"
-              disabled={update.isPending}
+              busy={update.isPending}
+              doing="saving"
               onClick={() => {
                 setFailure(null)
                 save(target, { ...phase.body, confirm: true }).catch((error: unknown) =>
@@ -204,7 +206,7 @@ function ServiceForm({
               }}
             >
               {t('services.confirmAddress.confirm')}
-            </Button>
+            </ActionButton>
           </DialogFooter>
         </>
       ) : phase.kind === 'check' ? (
@@ -267,9 +269,14 @@ function ServiceForm({
             <Button type="button" variant="ghost" onClick={onClose}>
               {t('services.form.cancel')}
             </Button>
-            <Button type="submit" variant="primary" disabled={form.formState.isSubmitting}>
+            <ActionButton
+              type="submit"
+              variant="primary"
+              busy={form.formState.isSubmitting}
+              doing="checking"
+            >
               {t('services.form.submitSave')}
-            </Button>
+            </ActionButton>
           </DialogFooter>
         </form>
       )}

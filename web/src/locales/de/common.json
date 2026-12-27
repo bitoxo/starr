@@ -19,6 +19,15 @@
     "undo": "Rückgängig"
   },
   "status": {
+    "working": "Moment\u00a0…",
+    "saving": "Speichert\u00a0…",
+    "requesting": "Fragt an\u00a0…",
+    "lookingUp": "Schaut nach\u00a0…",
+    "withdrawing": "Zieht zurück\u00a0…",
+    "signingIn": "Meldet an\u00a0…",
+    "checking": "Prüft\u00a0…",
+    "scanning": "Liest ein\u00a0…",
+    "sending": "Sendet\u00a0…",
     "loading": "Lädt\u00a0…",
     "error": "Das konnte nicht geladen werden. Versuch es gleich noch einmal.",
     "technicalDetails": "Technische Details"

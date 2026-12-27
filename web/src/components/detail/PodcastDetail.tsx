@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { itunesImage } from '@/api/categories'
 import { type PodcastDetails, useCreateRequest, usePodcast } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { QuotaNote } from '@/components/Allowance'
 import { CoverFallback } from '@/components/CoverFallback'
 import { FramedImage } from '@/components/FadeImage'
@@ -190,17 +191,17 @@ function PodcastView({ podcast }: { podcast: PodcastDetails }) {
             }
             action={
               canRequest ? (
-                <Button
+                <ActionButton
                   variant="primary"
                   className="w-full"
-                  aria-disabled={create.isPending || undefined}
+                  busy={create.isPending}
+                  doing="requesting"
                   onClick={(event) => {
-                    if (create.isPending) return
                     request(event.currentTarget === document.activeElement ? card.current : null)
                   }}
                 >
                   {t('podcast.request')}
-                </Button>
+                </ActionButton>
               ) : (
                 appleFirst && apple('primary')
               )

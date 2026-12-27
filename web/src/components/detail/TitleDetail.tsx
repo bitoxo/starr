@@ -15,6 +15,7 @@ import {
   useTitle,
 } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { DetailLoad, MorphTarget } from '@/components/detail/states'
 import { useAdminBehind } from '@/auth/session'
 import { useDetailAmbient, useDetailDocumentTitle } from '@/lib/detailStage'
@@ -250,12 +251,12 @@ function TitleView({ details }: { details: TitleDetails }) {
               }
               action={
                 canRequestMovie ? (
-                  <Button
+                  <ActionButton
                     variant="primary"
                     className="w-full"
-                    aria-disabled={create.isPending || undefined}
+                    busy={create.isPending}
+                    doing="requesting"
                     onClick={(event) => {
-                      if (create.isPending) return
                       submit(
                         { kind: details.kind, titleId: details.id },
                         event.currentTarget === document.activeElement ? card.current : null,
@@ -263,7 +264,7 @@ function TitleView({ details }: { details: TitleDetails }) {
                     }}
                   >
                     {t('detail.requestMovie')}
-                  </Button>
+                  </ActionButton>
                 ) : anyOpen && tab !== 'seasons' ? (
                   <Button
                     variant="secondary"
@@ -655,12 +656,12 @@ function Seasons({
           }
           action={
             selected.size > 0 && (
-              <Button
+              <ActionButton
                 variant="primary"
                 size="sm"
-                aria-disabled={pending || undefined}
+                busy={pending}
+                doing="requesting"
                 onClick={(event) => {
-                  if (pending) return
                   const hadFocus = event.currentTarget === document.activeElement
                   onRequest(
                     hadFocus
@@ -670,7 +671,7 @@ function Seasons({
                 }}
               >
                 {t('title.requestSeasons', { count: selected.size })}
-              </Button>
+              </ActionButton>
             )
           }
         >

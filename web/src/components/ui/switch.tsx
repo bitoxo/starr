@@ -1,10 +1,22 @@
 import { Switch as SwitchPrimitive } from 'radix-ui'
 import type { ComponentProps } from 'react'
 
+import { Spinner } from '@/components/Spinner'
 import { cn } from '@/lib/utils'
+import { useWorking } from '@/lib/working'
 
 // Neutral when off, starlight when on: Polaris stays reserved for the primary action.
-export function Switch({ className, ...props }: ComponentProps<typeof SwitchPrimitive.Root>) {
+// `busy`: its change is on the way. It takes no second one but stays focusable, unlike `disabled`.
+// `blocked`: another switch of the list is `busy`; no turn meanwhile, but no change to see.
+export function Switch({
+  className,
+  busy = false,
+  blocked = false,
+  disabled = false,
+  onClick,
+  ...props
+}: ComponentProps<typeof SwitchPrimitive.Root> & { busy?: boolean; blocked?: boolean }) {
+  const working = useWorking(busy) !== 'rest'
   return (
     <SwitchPrimitive.Root
       data-slot="switch"
@@ -16,6 +28,11 @@ export function Switch({ className, ...props }: ComponentProps<typeof SwitchPrim
         className,
       )}
       {...props}
+      // Its own change on the way never takes the focus from it.
+      disabled={disabled && !busy}
+      aria-disabled={busy || blocked || props['aria-disabled'] || undefined}
+      aria-busy={busy || undefined}
+      onClick={(event) => (busy || blocked ? event.preventDefault() : onClick?.(event))}
     >
       <SwitchPrimitive.Thumb
         className={cn(
@@ -24,7 +41,13 @@ export function Switch({ className, ...props }: ComponentProps<typeof SwitchPrim
           // Pressed, the thumb stretches toward the other side.
           'before:absolute before:inset-0 before:origin-left before:rounded-full before:bg-inherit before:transition-[scale] data-[state=checked]:before:origin-right motion-safe:group-[:active:not(:disabled)]/switch:before:scale-x-128',
         )}
-      />
+      >
+        {working && (
+          <span className="absolute inset-0 grid place-items-center text-night-0 group-data-[state=checked]/switch:text-text">
+            <Spinner className="size-3" />
+          </span>
+        )}
+      </SwitchPrimitive.Thumb>
     </SwitchPrimitive.Root>
   )
 }

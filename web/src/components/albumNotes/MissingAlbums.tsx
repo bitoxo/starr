@@ -10,6 +10,7 @@ import {
   useWithdrawAlbumNote,
 } from '@/api/albumNotes'
 import { useApiErrorMessage } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { StateCell, ThumbSlot } from '@/components/RowCells'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
@@ -153,17 +154,17 @@ function MissingRow({ note, withArtist }: { note: MyAlbumNote; withArtist: boole
       <div className={withArtist ? 'col-start-2 md:col-start-auto' : undefined}>
         <NoteState note={note} />
       </div>
-      <Button
+      <ActionButton
         size="sm"
         variant="secondary"
         className={cn(
           'justify-self-start md:justify-self-end',
           withArtist && 'col-start-2 md:col-start-auto md:mr-9.5',
         )}
-        aria-disabled={withdraw.isPending || undefined}
+        busy={withdraw.isPending}
+        doing="withdrawing"
         aria-label={t(ended ? 'missing.dismissLabel' : 'missing.withdrawLabel', { title })}
         onClick={() => {
-          if (withdraw.isPending) return
           arm()
           withdraw.mutateAsync(note.id).then(
             () => {
@@ -175,10 +176,10 @@ function MissingRow({ note, withArtist }: { note: MyAlbumNote; withArtist: boole
             },
           )
         }}
+        icon={ended ? <XIcon aria-hidden /> : <Undo2Icon aria-hidden />}
       >
-        {ended ? <XIcon aria-hidden /> : <Undo2Icon aria-hidden />}
         {t(ended ? 'missing.dismiss' : 'missing.withdraw')}
-      </Button>
+      </ActionButton>
     </li>
   )
 }

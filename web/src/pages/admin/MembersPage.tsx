@@ -17,6 +17,7 @@ import {
   type Member,
   type MemberStatus,
 } from '@/api/members'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { type Column, DataTable } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
@@ -336,9 +337,9 @@ function AddMemberDialog({
               <Button type="button" variant="ghost" onClick={() => close(false)}>
                 {t('common:actions.cancel')}
               </Button>
-              <Button type="submit" variant="primary" disabled={isSubmitting}>
+              <ActionButton type="submit" variant="primary" busy={isSubmitting}>
                 {t('members.addDialog.submit')}
-              </Button>
+              </ActionButton>
             </DialogFooter>
           </form>
         )}

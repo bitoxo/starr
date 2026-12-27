@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { useApiErrorMessage } from '@/api/errors'
 import { elevate } from '@/api/security'
 import { ME_KEY, useSession } from '@/auth/session'
+import { ActionButton } from '@/components/ActionButton'
 import { FormField } from '@/components/FormField'
 import { ErrorNotice } from '@/components/members'
 import { Button } from '@/components/ui/button'
@@ -109,10 +110,15 @@ export function ElevationDialog({
             <Button type="button" variant="ghost" onClick={cancel}>
               {t('actions.cancel')}
             </Button>
-            <Button type="submit" variant="primary" disabled={isSubmitting}>
-              <ShieldIcon aria-hidden />
+            <ActionButton
+              type="submit"
+              variant="primary"
+              busy={isSubmitting}
+              doing="checking"
+              icon={<ShieldIcon aria-hidden />}
+            >
               {t('elevation.submit')}
-            </Button>
+            </ActionButton>
           </DialogFooter>
         </form>
       </DialogContent>

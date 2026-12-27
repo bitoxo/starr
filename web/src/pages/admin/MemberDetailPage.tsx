@@ -26,6 +26,7 @@ import {
   type MemberDetail,
   type MemberQuota,
 } from '@/api/members'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { CopyLink, EntitlementsEditor, ErrorNotice, MemberStatusChip } from '@/components/members'
@@ -169,9 +170,9 @@ function PendingDeletion({ member }: { member: MemberDetail }) {
           })}
         </p>
       </div>
-      <Button
+      <ActionButton
         // A banner action, not the page's primary one: neutral.
-        disabled={action.isPending}
+        busy={action.isPending}
         onClick={() =>
           action.mutate('restore', {
             // A restored member comes back suspended: say so and offer reactivation right there.
@@ -191,10 +192,10 @@ function PendingDeletion({ member }: { member: MemberDetail }) {
             onError: (error) => toast.error(errorMessage(error)),
           })
         }
+        icon={<RotateCcwIcon aria-hidden />}
       >
-        <RotateCcwIcon aria-hidden />
         {t('memberDetail.restore')}
-      </Button>
+      </ActionButton>
     </div>
   )
 }
@@ -232,9 +233,11 @@ function EntitlementsSection({ member, disabled }: { member: MemberDetail; disab
         memberName={member.displayName}
       />
       {!disabled && (
-        <Button
+        <ActionButton
           className="self-start"
-          disabled={!dirty || save.isPending}
+          busy={save.isPending}
+          doing="saving"
+          disabled={!dirty}
           onClick={() =>
             // Promise callbacks: the section remounts with the saved entitlements.
             save.mutateAsync(value).then(
@@ -244,7 +247,7 @@ function EntitlementsSection({ member, disabled }: { member: MemberDetail; disab
           }
         >
           {t('memberDetail.saveEntitlements')}
-        </Button>
+        </ActionButton>
       )}
     </Section>
   )
@@ -337,13 +340,15 @@ function QuotasSection({ member, disabled }: { member: MemberDetail; disabled: b
         })}
       </ul>
       {!disabled && (
-        <Button
+        <ActionButton
           className="self-start"
-          disabled={!dirty || !valid || save.isPending}
+          busy={save.isPending}
+          doing="saving"
+          disabled={!dirty || !valid}
           onClick={() => void onSave()}
         >
           {t('memberDetail.quotas.save')}
-        </Button>
+        </ActionButton>
       )}
     </Section>
   )
@@ -372,10 +377,13 @@ function Actions({ member }: { member: MemberDetail }) {
     <Section title={t('memberDetail.actions')}>
       {member.status === 'active' ? (
         <ActionRow hint={t('memberDetail.suspendHint')}>
-          <Button disabled={action.isPending} onClick={() => setSuspending(true)}>
-            <PauseIcon aria-hidden />
+          <ActionButton
+            busy={action.isPending}
+            onClick={() => setSuspending(true)}
+            icon={<PauseIcon aria-hidden />}
+          >
             {t('memberDetail.suspend')}
-          </Button>
+          </ActionButton>
           {/* Suspending ends every session at once. */}
           <ConfirmDialog
             open={suspending}
@@ -397,29 +405,29 @@ function Actions({ member }: { member: MemberDetail }) {
         </ActionRow>
       ) : (
         <ActionRow hint={t('memberDetail.reactivateHint')}>
-          <Button
-            disabled={action.isPending}
+          <ActionButton
+            busy={action.isPending}
             onClick={() =>
               action.mutate('reactivate', {
                 onSuccess: () => toast(t('memberDetail.reactivated')),
                 onError,
               })
             }
+            icon={<PlayIcon aria-hidden />}
           >
-            <PlayIcon aria-hidden />
             {t('memberDetail.reactivate')}
-          </Button>
+          </ActionButton>
         </ActionRow>
       )}
       {member.status === 'active' && (
         <ActionRow hint={t('memberDetail.resetPasswordHint')}>
-          <Button
-            disabled={reset.isPending}
+          <ActionButton
+            busy={reset.isPending}
             onClick={() => reset.mutate(undefined, { onSuccess: setLink, onError })}
+            icon={<KeyRoundIcon aria-hidden />}
           >
-            <KeyRoundIcon aria-hidden />
             {t('memberDetail.resetPassword')}
-          </Button>
+          </ActionButton>
         </ActionRow>
       )}
       <ActionRow hint={t('memberDetail.deleteHint')}>
@@ -564,14 +572,15 @@ function DeleteDialog({
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t('common:actions.cancel')}
             </Button>
-            <Button
+            <ActionButton
               type="submit"
               className="border-bad text-bad"
-              disabled={!matches || remove.isPending}
+              busy={remove.isPending}
+              disabled={!matches}
+              icon={<Trash2Icon aria-hidden />}
             >
-              <Trash2Icon aria-hidden />
               {t('memberDetail.deleteSubmit')}
-            </Button>
+            </ActionButton>
           </DialogFooter>
         </form>
       </DialogContent>

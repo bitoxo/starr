@@ -21,6 +21,7 @@ import {
 import { useDismissAnalysisHint } from '@/api/audioAnalysis'
 import { useApiErrorMessage } from '@/api/errors'
 import { type AdminRequest, refOf, useApproveRequests } from '@/api/requests'
+import { ActionButton } from '@/components/ActionButton'
 import { CategoryDot } from '@/components/CategoryDot'
 import { EmptyState } from '@/components/EmptyState'
 import { MotionRow } from '@/components/MotionRow'
@@ -117,6 +118,7 @@ export default function InboxPage() {
     pendingFocus.current = { kind: 'open', id }
   }
 
+  const [refreshing, setRefreshing] = useState(false)
   const header = (
     <div className="mb-2 flex flex-wrap items-end gap-x-5 gap-y-3">
       <div className="flex flex-col gap-1">
@@ -141,16 +143,20 @@ export default function InboxPage() {
               time: formatTime(new Date(attention.dataUpdatedAt).toISOString()),
             })}
           </span>
-          <Button
+          <ActionButton
             variant="ghost"
             size="icon"
             className="size-9"
             aria-label={t('inbox.refresh')}
-            disabled={attention.isFetching}
-            onClick={() => void attention.refetch()}
-          >
-            <RotateCwIcon aria-hidden />
-          </Button>
+            // Only when asked for: the list also reads itself anew.
+            busy={refreshing}
+            doing="loading"
+            onClick={() => {
+              setRefreshing(true)
+              void attention.refetch().finally(() => setRefreshing(false))
+            }}
+            icon={<RotateCwIcon aria-hidden />}
+          />
         </span>
       )}
     </div>
@@ -256,14 +262,11 @@ function SoundAnalysisHint({ onDismissed }: { onDismissed: () => void }) {
             {t('inbox.soundAnalysis.open')}
           </Link>
         </Button>
-        <Button
+        <ActionButton
           size="sm"
           variant="ghost"
-          // Not `disabled`, which would take the focus from the button just pressed.
-          aria-disabled={dismiss.isPending || undefined}
-          className="aria-disabled:cursor-default aria-disabled:opacity-50"
+          busy={dismiss.isPending}
           onClick={() => {
-            if (dismiss.isPending) return
             // Not `mutate` with callbacks: by then this hint is gone, and they with it.
             void dismiss.mutateAsync().then(
               () => {
@@ -275,7 +278,7 @@ function SoundAnalysisHint({ onDismissed }: { onDismissed: () => void }) {
           }}
         >
           {t('inbox.soundAnalysis.dismiss')}
-        </Button>
+        </ActionButton>
       </Actions>
     </section>
   )
@@ -450,10 +453,10 @@ function BulkBar({
         {t('inbox.selected', { count: items.length })}
       </span>
       <div className="ml-auto flex flex-wrap gap-2 max-md:grid max-md:w-full max-md:grid-cols-2 max-md:[&>*]:h-11">
-        <Button
+        <ActionButton
           size="sm"
           variant="ghost"
-          disabled={approve.isPending}
+          busy={approve.isPending}
           onClick={() => {
             setError(null)
             approve.mutate(requests.map(refOf), {
@@ -464,10 +467,10 @@ function BulkBar({
               onError: (e) => setError(errorMessage(e)),
             })
           }}
+          icon={<CheckIcon aria-hidden className="text-ok" />}
         >
-          <CheckIcon aria-hidden className="text-ok" />
           {t('inbox.approveSelected')}
-        </Button>
+        </ActionButton>
         <Button size="sm" variant="ghost" onClick={() => setDeclining(requests)}>
           <XIcon aria-hidden />
           {t('inbox.declineSelected')}

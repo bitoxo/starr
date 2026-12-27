@@ -8,6 +8,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useImperativeHandle,
+  type RefObject,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -19,6 +21,7 @@ import {
   useMyRequests,
   useWithdrawRequest,
 } from '@/api/discover'
+import { ActionButton } from '@/components/ActionButton'
 import { Marker } from '@/components/Marker'
 import { OpenInAnchor, OpenInMore, useOpenTargets } from '@/components/OpenIn'
 import type { UnitJourney } from '@/components/StatusJourney'
@@ -33,6 +36,7 @@ import {
 } from '@/api/follows'
 import type { components } from '@/api/schema'
 import { CategoryDot } from '@/components/CategoryDot'
+import { IconSwap } from '@/components/IconSwap'
 import { FadeImage, FramedImage } from '@/components/FadeImage'
 import { StateChip } from '@/components/StateChip'
 import { JourneyCard } from '@/components/StatusJourney'
@@ -40,6 +44,7 @@ import { Button } from '@/components/ui/button'
 import { HeldContent } from '@/components/ui/held-content'
 import { Switch } from '@/components/ui/switch'
 import { withdrawables } from '@/lib/detail'
+import { RESULT_IN } from '@/lib/result'
 import { scrollBehavior, useGlide, useMoving } from '@/lib/motion'
 import { focusElement } from '@/lib/returnFocus'
 import { formatDay, formatNumber } from '@/lib/format'
@@ -469,9 +474,16 @@ export function RequestCard({
   const { t } = useTranslation('member')
   const headingId = useId()
   const targets = useOpenTargets(openIn)
+  // Requested while the card is open: the status comes in where the button was.
+  const [wasRequested] = useState(journeys.length > 0)
+  const arrived = journeys.length > 0 && !wasRequested
+  // What a press changes in the card moves what is below it along.
+  const card = useRef<HTMLElement>(null)
+  useImperativeHandle(cardRef, () => card.current as HTMLElement)
+  useGlide(card, [journeys.length, Boolean(action), Boolean(outcome)].join())
   return (
     <section
-      ref={cardRef}
+      ref={card}
       tabIndex={-1}
       aria-labelledby={headingId}
       // The follow switch drops its divider when nothing sits above it (heading and live region).
@@ -482,7 +494,7 @@ export function RequestCard({
       </Heading>
       {(state || note) && (
         <div className="flex flex-col items-start gap-2">
-          {state && <StateChip state={state} />}
+          {state && <StateChip state={state} className={arrived ? RESULT_IN : undefined} />}
           {note && <p className="text-sm text-text-2">{note}</p>}
         </div>
       )}
@@ -516,7 +528,7 @@ export function RequestCard({
       </div>
       {journeys.length > 0 && summary && <div className="border-t border-line pt-4">{summary}</div>}
       {journeys.length > 0 && !summary && (
-        <div className="border-t border-line pt-4">
+        <div className={cn('border-t border-line pt-4', arrived && 'animate-in fade-in-0')}>
           <JourneyCard
             title={journeyTitle}
             units={journeys}
@@ -527,19 +539,21 @@ export function RequestCard({
           />
         </div>
       )}
-      {journeys.length > 0 && (withdraw ?? (target && <Withdraw target={target} />))}
+      {journeys.length > 0 && (withdraw ?? (target && <Withdraw target={target} card={card} />))}
       {children}
     </section>
   )
 }
 
 /** "Withdraw request" for each of the member's requests still waiting for approval. */
-function Withdraw({ target }: { target: TitleRef }) {
+function Withdraw({ target, card }: { target: TitleRef; card: RefObject<HTMLElement | null> }) {
   const { t } = useTranslation('member')
   const mine = useMyRequests()
   const withdraw = useWithdrawRequest()
   const errorMessage = useApiErrorMessage()
   const list = withdrawables(mine.data ?? [], target)
+  // The requests are read again after a new one, so its button comes a moment after the status.
+  useGlide(card, list.length)
   if (list.length === 0) return null
   const label = (w: (typeof list)[number]) =>
     // From an album's page, a request of several albums names them all: it takes back each.
@@ -554,29 +568,30 @@ function Withdraw({ target }: { target: TitleRef }) {
   return (
     <div className="-mx-1 flex flex-col items-start gap-1">
       {list.map((w) => (
-        <Button
+        <ActionButton
           key={w.id}
           size="sm"
           variant="ghost"
-          aria-disabled={withdraw.isPending || undefined}
+          busy={withdraw.isPending && withdraw.variables === w.id}
+          blocked={withdraw.isPending}
+          doing="withdrawing"
           onClick={(event) => {
-            if (withdraw.isPending) return
             const hadFocus = event.currentTarget === document.activeElement
             // The card itself, found now: after the refetch this button may be gone.
-            const card = event.currentTarget.closest('section')
+            const section = event.currentTarget.closest('section')
             // Not per-call callbacks: they never fire once the refetch unmounts this list.
             withdraw
               .mutateAsync(w.id)
               .then(() => {
                 toast(t('requests.withdrawn'))
                 // The button goes; focus stays in the card, never on <body>.
-                if (hadFocus && card?.isConnected) focusElement(card, { quiet: true })
+                if (hadFocus && section?.isConnected) focusElement(section, { quiet: true })
               })
               .catch((error: unknown) => toast.error(errorMessage(error)))
           }}
         >
           {label(w)}
-        </Button>
+        </ActionButton>
       ))}
     </div>
   )
@@ -619,27 +634,32 @@ export function FollowButton({
   // answered has no id to end yet.
   const busy = follow.isPending || unfollow.isPending || (current && isPending(current))
   const toggle = () => {
-    if (busy) return
     if (current) unfollow.mutate(current.id, { onError })
     else follow.mutate({ ref: titleRef, name }, { onError })
   }
-  const label = current ? t('follows.following') : t('follows.follow')
+  const following = current !== undefined
+  const label = following ? t('follows.following') : t('follows.follow')
   const button = (
-    <Button
+    <ActionButton
       size="sm"
       className={cn(current && 'border-text-3')}
       aria-label={compact ? `${label}: ${name}` : undefined}
       aria-describedby={
         compact ? (current ? undefined : describedBy) : brings ? `${id}-brings` : undefined
       }
-      aria-busy={busy || undefined}
+      busy={Boolean(busy)}
+      doing="saving"
       disabled={follows.isPending}
+      icon={<IconSwap swapped={following} from={<PlusIcon />} to={<CheckIcon />} />}
       tabIndex={tabIndex}
       onClick={toggle}
     >
-      {current ? <CheckIcon aria-hidden /> : <PlusIcon aria-hidden />}
-      {label}
-    </Button>
+      {/* Both words have their room, so nothing beside the button moves. */}
+      <span className="grid">
+        <FollowWord shown={!following}>{t('follows.follow')}</FollowWord>
+        <FollowWord shown={following}>{t('follows.following')}</FollowWord>
+      </span>
+    </ActionButton>
   )
   if (compact) return button
   return (
@@ -651,6 +671,20 @@ export function FollowButton({
         </span>
       )}
     </div>
+  )
+}
+
+function FollowWord({ shown, children }: { shown: boolean; children: ReactNode }) {
+  return (
+    <span
+      aria-hidden={!shown || undefined}
+      className={cn(
+        'col-start-1 row-start-1 transition-opacity duration-(--dur-1)',
+        !shown && 'opacity-0',
+      )}
+    >
+      {children}
+    </span>
   )
 }
 
@@ -676,7 +710,6 @@ export function FollowSwitch({
   const current = followOf(follows.data, titleRef)
   const context = titleRef.kind === 'label' ? titleRef.kind : undefined
   if (ended && !current) return null
-  const busy = follow.isPending || unfollow.isPending || follows.isPending
   const onError = (error: unknown) => toast.error(errorMessage(error))
   const hint = () => {
     if (ended) return t('detail.seriesEnded')
@@ -709,7 +742,8 @@ export function FollowSwitch({
           id={id}
           aria-describedby={`${id}-hint`}
           checked={current !== undefined}
-          disabled={busy}
+          busy={follow.isPending || unfollow.isPending}
+          disabled={follows.isPending}
           onCheckedChange={(on) =>
             on
               ? follow.mutate(

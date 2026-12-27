@@ -7,6 +7,7 @@ import type { CategoryName, CategorySettings } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
 import { useRescanLibraries, useServiceLibraries, useSetRoleLibraries } from '@/api/libraries'
 import { useServiceTypes } from '@/api/services'
+import { ActionButton } from '@/components/ActionButton'
 import { CategoryDot } from '@/components/CategoryDot'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
@@ -235,10 +236,12 @@ function LibraryChoice({
               })}
             </span>
           )}
-          <Button
+          <ActionButton
             variant="ghost"
             size="sm"
-            disabled={scan.isPending || scanSince !== null || types === undefined}
+            busy={scan.isPending || scanSince !== null}
+            doing="scanning"
+            disabled={types === undefined}
             onClick={() =>
               scan.mutate(
                 { serviceId: consumer.serviceId, withAccounts: withAccounts ?? true },
@@ -251,10 +254,10 @@ function LibraryChoice({
                 },
               )
             }
+            icon={<RefreshCwIcon aria-hidden />}
           >
-            <RefreshCwIcon aria-hidden />
             {t('categories.libraries.scan')}
-          </Button>
+          </ActionButton>
         </div>
 
         {failure && (
@@ -267,9 +270,10 @@ function LibraryChoice({
         <Button variant="ghost" onClick={onClose}>
           {t('common:actions.cancel')}
         </Button>
-        <Button
+        <ActionButton
           variant="primary"
-          disabled={save.isPending}
+          busy={save.isPending}
+          doing="saving"
           onClick={() => {
             const before = consumer.libraries.map((l) => l.id)
             // Promise callbacks: the dialog closes before the toast's undo is used.
@@ -293,7 +297,7 @@ function LibraryChoice({
           }}
         >
           {t('categories.libraries.save')}
-        </Button>
+        </ActionButton>
       </DialogFooter>
     </>
   )

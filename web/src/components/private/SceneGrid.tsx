@@ -10,6 +10,7 @@ import {
   type PrivateCard,
   useCreatePrivateRequests,
 } from '@/api/private'
+import { ActionButton } from '@/components/ActionButton'
 import { QuotaNote } from '@/components/Allowance'
 import { Cover } from '@/components/Poster'
 import { Skeleton } from '@/components/Skeleton'
@@ -266,11 +267,12 @@ export function SelectionBar({
         >
           {t('private.clearSelection')}
         </Button>
-        <Button
+        <ActionButton
           variant="primary"
           size="sm"
           className="max-sm:flex-1"
-          disabled={create.isPending}
+          busy={create.isPending}
+          doing="requesting"
           onClick={() =>
             create.mutate(selection.selected, {
               onSuccess: (created: CreatedPrivateRequests) => {
@@ -281,10 +283,10 @@ export function SelectionBar({
               onError: (error) => privateToast(errorMessage(error), {}, 'error'),
             })
           }
+          icon={<PlusIcon aria-hidden />}
         >
-          <PlusIcon aria-hidden />
           {t('private.requestSelected', { count })}
-        </Button>
+        </ActionButton>
       </div>
       <QuotaNote category="adult" units={count} className="basis-full" />
     </div>

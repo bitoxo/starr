@@ -1,4 +1,4 @@
-import { LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
+import { TriangleAlertIcon } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
@@ -13,6 +13,7 @@ import {
   useSetRoleLibraries,
 } from '@/api/libraries'
 import type { Service, ServiceType } from '@/api/services'
+import { UnderWay } from '@/components/Spinner'
 import { CategoryDot } from '@/components/CategoryDot'
 import { ErrorNotice } from '@/components/members'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -268,12 +269,8 @@ export function useLibrariesStep({
       heading: t('services.wizard.libraries.readingHeading'),
       content: (
         <>
-          <p role="status" className="flex items-center gap-2.5 text-base text-text">
-            <LoaderCircleIcon
-              aria-hidden
-              className="size-4 shrink-0 text-info motion-safe:animate-spin"
-            />
-            {name}
+          <p role="status" className="text-base text-text">
+            <UnderWay>{name}</UnderWay>
           </p>
           {text(t('services.wizard.libraries.readingText'))}
         </>

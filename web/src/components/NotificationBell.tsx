@@ -14,6 +14,7 @@ import {
   useNotificationHistory,
   useNotifications,
 } from '@/api/notifications'
+import { ActionButton } from '@/components/ActionButton'
 import { AnnouncementBody } from '@/components/Announcement'
 import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
 import { Cover } from '@/components/Poster'
@@ -718,20 +719,19 @@ export function NotificationHistory() {
         </>
       )}
       {history.hasNextPage && (
-        <Button
+        <ActionButton
           variant="secondary"
           className="self-start"
-          // Not disabled while loading: a disabled button would drop focus to <body>.
-          aria-busy={history.isFetchingNextPage}
+          busy={history.isFetchingNextPage}
+          doing="loading"
           onClick={() => {
-            if (history.isFetchingNextPage) return
             setFocusIndex(items.length)
             // On failure focus stays on this button; nothing jumps later.
             void history.fetchNextPage().then((r) => r.isError && setFocusIndex(null))
           }}
         >
-          {history.isFetchingNextPage ? t('status.loading') : t('notifications.showOlder')}
-        </Button>
+          {t('notifications.showOlder')}
+        </ActionButton>
       )}
       {history.isFetchNextPageError && (
         <p role="alert" className="text-sm text-text-2">

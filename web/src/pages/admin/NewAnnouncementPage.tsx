@@ -18,6 +18,7 @@ import {
 import { type CategoryName, useCategories } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
 import { useMembers } from '@/api/members'
+import { ActionButton } from '@/components/ActionButton'
 import { AnnouncementBody, AnnouncementStripView } from '@/components/Announcement'
 import { PageHeader } from '@/components/AppShell'
 import { FormField, RequiredMark } from '@/components/FormField'
@@ -401,12 +402,17 @@ function AnnouncementForm({
         )}
         {send.isError && <ErrorNotice>{errorMessage(send.error)}</ErrorNotice>}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <Button type="submit" variant="primary" aria-disabled={send.isPending || undefined}>
-            <SendIcon aria-hidden />
+          <ActionButton
+            type="submit"
+            variant="primary"
+            busy={send.isPending}
+            doing="sending"
+            icon={<SendIcon aria-hidden />}
+          >
             {reached
               ? t('announcements.form.sendTo', { count: reached.recipients })
               : t('announcements.form.send')}
-          </Button>
+          </ActionButton>
           <Button asChild variant="ghost">
             <Link to={LIST}>{t('common:actions.cancel')}</Link>
           </Button>

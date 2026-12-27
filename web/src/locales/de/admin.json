@@ -1423,7 +1423,6 @@
     },
     "test": {
       "send": "Test senden",
-      "running": "Wird gesendet\u00a0…",
       "sent": "Testnachricht gesendet.",
       "failed": "Der Test ist fehlgeschlagen. Der Grund steht beim Kanal.",
       "saveFirst": "Speichere zuerst deine Änderungen."
@@ -1490,7 +1489,6 @@
     "servers": "Medienserver",
     "scan": "Jetzt neu einlesen",
     "scanQueued": "Deine Medienserver werden eingelesen\u00a0…",
-    "scanning": "Wird eingelesen\u00a0…",
     "emptyTitle": "Kein Medienserver mit Konten",
     "emptyDescription": "Verbinde Jellyfin oder Emby unter Dienste und ordne den Server einer Kategorie zu; dann führt Starr hier seine Konten auf.",
     "toServices": "Zu den Diensten",

@@ -19,6 +19,15 @@
     "undo": "Undo"
   },
   "status": {
+    "working": "Working…",
+    "saving": "Saving…",
+    "requesting": "Requesting…",
+    "lookingUp": "Looking it up…",
+    "withdrawing": "Withdrawing…",
+    "signingIn": "Signing in…",
+    "checking": "Checking…",
+    "scanning": "Scanning…",
+    "sending": "Sending…",
     "loading": "Loading…",
     "error": "Couldn't load this. Try again in a moment.",
     "technicalDetails": "Technical details"
