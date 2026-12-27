@@ -47,8 +47,8 @@ You may skip releases: Starr makes up for all changes to the database in one go.
 If the new release changes the database, Starr first copies it to `config/backups`, then changes it, then starts. The log says "database backed up before migration" with the name of the copy, such as `starr-20261227T101500Z-pre-20261224214526.db`: the time (UTC) and the first change that followed, not the version.
 
 - The copy needs as much free space as the database.
-- Starr keeps the newest five copies.
-- If the log ends with an error instead of "Starr started", the container starts again and again. Your data is still there: go back to the old version as below, and [report it](https://github.com/bitoxo/starr/issues). Before you try the update again, make a backup and move the copy out of `config/backups`. Starr makes only one copy per change, and would keep the old one instead of saving the present state.
+- Starr keeps five copies. The oldest goes first; from 0.17.0 on, if there are several from before the same change, the oldest of those.
+- If the log ends with an error instead of "Starr started", the container starts again and again. Your data is still there: go back to the old version as below, and [report it](https://github.com/bitoxo/starr/issues). Before you try the update again, make a backup and move the copy out of `config/backups`: up to 0.16.0, Starr makes only one copy per change, and would keep the old one instead of saving the present state. From 0.17.0 on, it saves the present state again if anything has changed since.
 
 ## Go back one release
 
@@ -93,7 +93,7 @@ sudo cp -p aside/backups/starr-20261227T101500Z-pre-20261224214526.db config/sta
 
 This moves the present database and the folder `backups` to `aside`, and puts the copy in place of the database.
 
-- `backups` must go too: Starr makes only one copy per change to the database. If the old ones were still there at the next update, Starr would not save the state it has by then.
+- `backups` goes too because of releases up to 0.16.0: they make only one copy per change to the database. If the old ones were still there at the next update, they would not save the state Starr has by then. From 0.17.0 on, Starr saves it either way.
 - If it says that `aside` exists, use another name in its place. Look first whether `config/starr.db` is there: if not, an earlier try has put your database into `aside`.
 
 Leave `secret.key` and `web.key` where they are.

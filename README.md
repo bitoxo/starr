@@ -189,7 +189,7 @@ To restore a `.backup` file: stop Starr, put it in place as `starr.db` owned by 
 <details>
 <summary><a id="updates"></a><b>Updates and rollback</b></summary>
 
-Pull and restart; migrations run at start-up. Before migrating, Starr copies the database to `/config/backups` (newest five kept, database only, no key files).
+Pull and restart; migrations run at start-up. Before migrating, Starr copies the database to `/config/backups` (five kept, database only, no key files).
 
 A release `vX.Y.Z` publishes `X.Y.Z`, `X.Y` and `latest`; a pre-release like `v0.6.0-rc.1` publishes only `0.6.0-rc.1`. Pin `:0.16.0` or `:0.16` to update by hand. The [changelog](CHANGELOG.md) lists what changed.
 
