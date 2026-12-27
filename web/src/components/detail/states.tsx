@@ -1,5 +1,5 @@
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { type ReactNode, useLayoutEffect, useRef } from 'react'
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { TitleRef } from '@/api/discover'
@@ -9,26 +9,34 @@ import { Skeleton } from '@/components/Skeleton'
 import type { BrowseCategory } from '@/components/shell/nav'
 import { Button } from '@/components/ui/button'
 import { categoryOfKind, isNotFound, isNotReady } from '@/lib/detail'
+import { cssUrl, flownCover, landCover } from '@/lib/coverMorph'
 import { useDetailClose } from '@/lib/detailStage'
-import { COVER_MORPH, takeCoverMorph } from '@/lib/useTitleSheet'
+import { useTitleSheet } from '@/lib/useTitleSheet'
 import { cn } from '@/lib/utils'
 
 /**
- * The detail cover (or its skeleton): when a poster lent it the shared view-transition name
- * (`useTitleSheet().open`), it takes the name over while the new view renders, so the browser
- * morphs the poster into it (A7), and gives it up once the morph is done.
+ * The detail cover (or its skeleton), where the poster that opened the title lands
+ * (`lib/coverMorph.ts`). The poster's picture stays below what comes (`.flown-cover`), so the cover
+ * neither flashes nor fades in after landing.
  */
 export function MorphTarget({ children, className }: { children: ReactNode; className?: string }) {
   const node = useRef<HTMLSpanElement>(null)
+  const { raw } = useTitleSheet()
+  const [flown] = useState(() => flownCover(raw))
   useLayoutEffect(() => {
-    const el = node.current
-    if (!el || !takeCoverMorph()) return
-    el.style.setProperty('view-transition-name', COVER_MORPH)
-    const timer = window.setTimeout(() => el.style.removeProperty('view-transition-name'), 1000)
-    return () => window.clearTimeout(timer)
-  }, [])
+    if (node.current) landCover(node.current, raw)
+  }, [raw])
   return (
-    <span ref={node} className={cn('block', className)}>
+    <span
+      ref={node}
+      data-cover-target
+      className={cn(
+        'relative block',
+        flown && 'flown-cover **:data-skeleton:animate-none',
+        className,
+      )}
+      style={flown ? ({ '--flown-cover': cssUrl(flown) } as CSSProperties) : undefined}
+    >
       {children}
     </span>
   )

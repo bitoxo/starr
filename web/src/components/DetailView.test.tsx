@@ -17,6 +17,7 @@ import type {
 } from '@/api/discover'
 import type { Follow } from '@/api/follows'
 import type { MyQuota } from '@/api/me'
+import { flownCover } from '@/lib/coverMorph'
 import { useTitleSheet } from '@/lib/useTitleSheet'
 import { expectFocusNotOnBody } from '@/test/focus'
 import { FramedImage } from '@/components/FadeImage'
@@ -618,9 +619,20 @@ describe('DetailView: series', () => {
     expect(within(dialog).getByText('Season 1')).toBeTruthy()
   })
 
-  it('keeps focus on the bar after a request and brings it into view as it settles', async () => {
+  it.each([
+    ['brings it into view, its ring showing', true],
+    ['leaves the view where it is without a ring (mouse, touch)', false],
+  ])('keeps focus on the bar after a request and %s', async (_, ring) => {
     const scroll = vi.fn()
     HTMLElement.prototype.scrollIntoView = scroll
+    // jsdom does not know which device moved the focus.
+    const matches = HTMLElement.prototype.matches
+    const spy = vi.spyOn(HTMLElement.prototype, 'matches').mockImplementation(function (
+      this: HTMLElement,
+      selector: string,
+    ) {
+      return selector === ':focus-visible' ? ring : matches.call(this, selector)
+    })
     try {
       serve({ title: series() })
       api.POST.mockResolvedValueOnce(ok({ request: myRequest(), skipped: [] }, 201))
@@ -632,11 +644,13 @@ describe('DetailView: series', () => {
       const request = within(dialog).getByRole('button', { name: 'Request 1 season' })
       request.focus()
       fireEvent.click(request)
-      // The same element keeps focus; it is no longer stuck to the bottom, so it scrolls in.
+      // The same element keeps focus; once it is no longer stuck to the bottom, it scrolls in.
       await waitFor(() => expect(document.activeElement).toBe(bar))
-      expect(bar?.className).not.toMatch(/(^| )sticky( |$)/)
-      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+      await waitFor(() => expect(bar?.className).not.toMatch(/(^| )sticky( |$)/))
+      if (ring) expect(scroll).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' })
+      else expect(scroll).not.toHaveBeenCalled()
     } finally {
+      spy.mockRestore()
       delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
     }
   })
@@ -654,6 +668,34 @@ describe('DetailView: series', () => {
     expect(api.GET).toHaveBeenCalledWith('/api/v1/titles/series/{id}/seasons/{number}', {
       params: { path: { id: '1399', number: 3 } },
     })
+  })
+
+  it('opens the place for the episodes while they load, and closes it out of reach', async () => {
+    serve({ title: series() })
+    const served = api.GET.getMockImplementation()
+    let answer: () => void = () => {}
+    api.GET.mockImplementation((path: string, init: unknown) =>
+      path === '/api/v1/titles/series/{id}/seasons/{number}'
+        ? new Promise((resolve) => (answer = () => resolve(served?.(path, init))))
+        : served?.(path, init),
+    )
+    host('/?title=series-1399')
+    const dialog = await screen.findByRole('dialog', { name: 'Game of Thrones' })
+    fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Seasons' }))
+    const toggle = within(dialog).getByRole('button', { name: 'Episodes of Season 3' })
+    const place = document.getElementById(toggle.getAttribute('aria-controls') ?? '')
+    expect(place?.childElementCount).toBe(0)
+    fireEvent.click(toggle)
+    const opened = place?.querySelector('.disclosure')
+    expect(opened?.hasAttribute('data-moving')).toBe(true)
+    expect(opened?.querySelector('[aria-busy]')).toBeTruthy()
+    act(() => answer())
+    expect(await within(dialog).findByText('Valar Dohaeris')).toBeTruthy()
+    // The same place: the content changes inside it, it does not open again.
+    expect(place?.querySelector('.disclosure')).toBe(opened)
+    fireEvent.click(toggle)
+    expect(opened?.hasAttribute('inert')).toBe(true)
+    await waitFor(() => expect(place?.childElementCount).toBe(0))
   })
 
   it('says a season without listed episodes has none, without an error', async () => {
@@ -1158,7 +1200,7 @@ describe('DetailView: music', () => {
     const header = dialog.querySelector('header') as HTMLElement
     const picture = header.querySelector('img') as HTMLImageElement
     expect(picture.getAttribute('src')).toBe('/api/v1/images/deezer/500/artist-id:399')
-    expect(picture.className).toContain('rounded-full')
+    expect(picture.closest('[data-image-frame]')?.className).toContain('rounded-full')
     expect(within(header).queryByText('R')).toBeNull()
     // A picture that does not load gives way to the monogram.
     fireEvent.error(picture)
@@ -1776,6 +1818,7 @@ describe('DetailView: focus', () => {
 describe('DetailView: motion (A2)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     // @ts-expect-error: jsdom has no view transitions; the tests add and remove one.
     delete document.startViewTransition
   })
@@ -1820,6 +1863,92 @@ describe('DetailView: motion (A2)', () => {
     const img = clickPoster()
     expect(img?.style.getPropertyValue('view-transition-name')).toBe('')
     expect(img?.parentElement?.style.getPropertyValue('view-transition-name')).toBe('detail-cover')
+  })
+
+  /** The poster's image is loaded (`there`) or not, then its title opens in the overlay. */
+  async function flyIn(there: boolean) {
+    mockReducedMotion(false)
+    document.startViewTransition = vi.fn() as unknown as typeof document.startViewTransition
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(there)
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(there ? 342 : 0)
+    let answer: () => void = () => {}
+    serve({ title: movie() })
+    const served = api.GET.getMockImplementation()
+    api.GET.mockImplementation((path: string, init: unknown) =>
+      path === '/api/v1/titles/{kind}/{id}'
+        ? new Promise((resolve) => (answer = () => resolve(served?.(path, init))))
+        : served?.(path, init),
+    )
+    function Opener() {
+      const { open } = useTitleSheet()
+      return (
+        <button type="button" onClick={() => open({ kind: 'movie', id: '27205' })}>
+          <FramedImage src={`/api/v1/images/tmdb/w342/fly-${there}.jpg`} alt="" />
+          Poster
+        </button>
+      )
+    }
+    renderWithProviders(
+      <>
+        <Opener />
+        <DetailViewHost />
+      </>,
+    )
+    clickPoster()
+    const loading = await screen.findByRole('dialog', { name: 'Loading title…' })
+    const target = () => document.querySelector<HTMLElement>('[data-cover-target]')
+    const before = target()?.style.getPropertyValue('--flown-cover')
+    const flyer = target()?.querySelector('.cover-flyer') ?? null
+    await waitFor(() =>
+      expect(api.GET).toHaveBeenCalledWith('/api/v1/titles/{kind}/{id}', expect.anything()),
+    )
+    act(() => answer())
+    await waitFor(() => expect(loading.querySelector('header')).toBeTruthy())
+    const landed = target()?.querySelector('.cover-flyer') ?? null
+    return { before, after: target()?.style.getPropertyValue('--flown-cover'), flyer, landed }
+  }
+
+  it('keeps the picture that flew in below the skeleton and the cover until that is loaded', async () => {
+    const { before, after, flyer, landed } = await flyIn(true)
+    expect(before).toContain('/api/v1/images/tmdb/w342/fly-true.jpg')
+    expect(after).toBe(before)
+    // What flies is one element from the skeleton to the cover: the browser ends a flight whose
+    // element goes, and the title often arrives before it is over.
+    expect(flyer).not.toBeNull()
+    expect(landed).toBe(flyer)
+  })
+
+  it('hands the flight on when a Deezer album opens as MusicBrainz’s', () => {
+    mockReducedMotion(false)
+    document.startViewTransition = vi.fn() as unknown as typeof document.startViewTransition
+    let replace: ReturnType<typeof useTitleSheet>['replace'] = () => {}
+    function Opener() {
+      const sheet = useTitleSheet()
+      useEffect(() => {
+        replace = sheet.replace
+      })
+      return (
+        <button type="button" onClick={() => sheet.open({ kind: 'album', id: 'deezer:9000' })}>
+          <img src="/api/v1/images/deezer/250/album:1.jpg" alt="" />
+          Poster
+        </button>
+      )
+    }
+    renderWithProviders(<Opener />)
+    clickPoster()
+    expect(flownCover('album-deezer:9000')).toContain('album:1.jpg')
+    act(() => replace({ kind: 'album', id: RADIOHEAD }))
+    expect(flownCover(`album-${RADIOHEAD}`)).toContain('album:1.jpg')
+    expect(flownCover('album-deezer:9000')).toBeNull()
+  })
+
+  it('has no picture to keep when the poster was not loaded yet', async () => {
+    expect(await flyIn(false)).toEqual({
+      before: '',
+      after: '',
+      flyer: null,
+      landed: null,
+    })
   })
 
   it('does not move anything with reduced motion', () => {

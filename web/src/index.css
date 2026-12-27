@@ -794,3 +794,74 @@
     }
   }
 }
+
+/* The detail view (design README A2, A7). */
+@layer components {
+  /* The place for the selection card is kept free from the start: its button, padding and border,
+     and the quota's line where there is one. */
+  .selection-bar {
+    --selection-quota: 0px;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    min-height: calc(var(--spacing) * 14 + 2px + var(--selection-quota));
+  }
+  .selection-bar:has([data-quota]:not(:empty)) {
+    --selection-quota: calc(var(--spacing) * 3 + var(--text-sm) * var(--text-sm--line-height));
+  }
+  @media (width < 64rem) {
+    .selection-bar {
+      min-height: calc(var(--spacing) * 17 + 2px + var(--selection-quota));
+    }
+  }
+  .selection-card {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  .selection-card[data-open] {
+    opacity: 1;
+    transform: none;
+  }
+  /* Tabbing on through the list, a control never stops below the card. */
+  :has(> .selection-bar > .selection-card[data-open]) :is(button, a):not(.selection-bar *) {
+    scroll-margin-block-end: calc(var(--spacing) * 40);
+  }
+
+  /* The poster's picture, landed: below the skeleton and the cover until its own image is there. */
+  .flown-cover :is([data-skeleton], [data-image-frame]) {
+    background-image: var(--flown-cover);
+    background-position: center;
+    background-size: cover;
+  }
+  /* In flight, in place of the cover it lands on; the cover's shadow flies along. */
+  .cover-flyer {
+    position: absolute;
+    inset: 0;
+    background-position: center;
+    background-size: cover;
+    box-shadow: 0 12px 28px rgb(0 0 0 / 0.45);
+  }
+  .flown-cover:has(> .cover-flyer) > :not(.cover-flyer) {
+    visibility: hidden;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .selection-card[data-moving] {
+      transition:
+        opacity calc(var(--dur-3) * 0.7) var(--ease-out),
+        transform calc(var(--dur-3) * 0.7) var(--ease-out);
+    }
+    .selection-card[data-moving][data-open] {
+      transition-duration: var(--dur-3);
+    }
+    @starting-style {
+      .selection-card[data-moving][data-open] {
+        opacity: 0;
+        transform: translateY(14px);
+      }
+    }
+    /* It flew in: it does not settle from nothing once more. */
+    .detail-settle:has(.flown-cover) {
+      animation: none;
+    }
+  }
+}

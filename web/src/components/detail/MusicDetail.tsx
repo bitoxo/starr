@@ -52,6 +52,8 @@ import { QuotaNote } from '@/components/Allowance'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Tracklist } from '@/components/Tracklist'
 import { CoverFallback } from '@/components/CoverFallback'
+import { Glide } from '@/components/Disclosure'
+import { FramedImage } from '@/components/FadeImage'
 import { Cover } from '@/components/Poster'
 import { AvailabilityChip } from '@/components/RequestStatus'
 import { StatusChip } from '@/components/StatusChip'
@@ -254,7 +256,7 @@ function AlbumView({ album }: { album: AlbumDetails }) {
         cover={
           <MorphTarget>
             {album.cover && !failed ? (
-              <img
+              <FramedImage
                 src={coverImage(album.cover, '500')}
                 srcSet={`${coverImage(album.cover, '250')} 250w, ${coverImage(album.cover, '500')} 500w`}
                 sizes="(min-width: 640px) 176px, 112px"
@@ -262,7 +264,7 @@ function AlbumView({ album }: { album: AlbumDetails }) {
                 decoding="async"
                 onLoad={(event) => setTint(sampleCoverTint(event.currentTarget))}
                 onError={() => setFailed(true)}
-                className="aspect-square w-full rounded-card bg-night-2 object-cover shadow-[0_12px_28px_rgb(0_0_0/0.45)] ring-1 ring-text/10"
+                className="aspect-square w-full rounded-card shadow-[0_12px_28px_rgb(0_0_0/0.45)] ring-1 ring-text/10"
               />
             ) : (
               <CoverFallback
@@ -659,46 +661,50 @@ function ArtistView({
                       {t('music.noReleases')}
                     </p>
                   )}
-                  {groups.map(([group, items]) => {
-                    const open = items.filter(choosable).map((a) => a.id)
-                    const selectAll = open.every((albumId) => selected.has(albumId))
-                      ? t('title.selectNone')
-                      : t('title.selectAll')
-                    return (
-                      <div key={group} className="flex flex-col gap-3">
-                        <div className="flex items-center justify-between gap-3">
-                          <h4 className="text-sm font-medium text-text-2">
-                            {t(`music.groups.${group}`)}
-                          </h4>
-                          {open.length > 1 && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              aria-label={t('music.selectGroup', {
-                                action: selectAll,
-                                group: t(`music.groups.${group}`),
-                              })}
-                              onClick={() => setPicked([...toggleGroup(open, selected)])}
-                            >
-                              {selectAll}
-                            </Button>
-                          )}
-                        </div>
-                        <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-4">
-                          {items.map((album) => (
-                            <li key={album.id}>
-                              <AlbumTile
-                                album={album}
-                                showListens={order === 'played'}
-                                selected={choosable(album) ? selected.has(album.id) : null}
-                                onSelect={(on) => toggle(album.id, on)}
-                              />
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )
-                  })}
+                  {groups.length > 0 && (
+                    <Glide state={expanded} className="flex flex-col gap-6">
+                      {groups.map(([group, items]) => {
+                        const open = items.filter(choosable).map((a) => a.id)
+                        const selectAll = open.every((albumId) => selected.has(albumId))
+                          ? t('title.selectNone')
+                          : t('title.selectAll')
+                        return (
+                          <div key={group} className="flex flex-col gap-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <h4 className="text-sm font-medium text-text-2">
+                                {t(`music.groups.${group}`)}
+                              </h4>
+                              {open.length > 1 && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label={t('music.selectGroup', {
+                                    action: selectAll,
+                                    group: t(`music.groups.${group}`),
+                                  })}
+                                  onClick={() => setPicked([...toggleGroup(open, selected)])}
+                                >
+                                  {selectAll}
+                                </Button>
+                              )}
+                            </div>
+                            <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-4">
+                              {items.map((album) => (
+                                <li key={album.id}>
+                                  <AlbumTile
+                                    album={album}
+                                    showListens={order === 'played'}
+                                    selected={choosable(album) ? selected.has(album.id) : null}
+                                    onSelect={(on) => toggle(album.id, on)}
+                                  />
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )
+                      })}
+                    </Glide>
+                  )}
                   {/* Only an artist known by MBID: what is noted is looked for there. */}
                   {artist.requestable && !isDeezerId(artist.id) && (
                     <>

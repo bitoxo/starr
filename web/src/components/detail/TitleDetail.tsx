@@ -36,6 +36,8 @@ import {
 } from '@/components/detail/parts'
 import { TrailerBar, TrailerPlayer } from '@/components/detail/Trailer'
 import { QuotaNote } from '@/components/Allowance'
+import { Disclosure, Glide } from '@/components/Disclosure'
+import { FramedImage } from '@/components/FadeImage'
 import { Cover } from '@/components/Poster'
 import { AvailabilityChip, RequestStateChip } from '@/components/RequestStatus'
 import { JourneyStatusChip } from '@/components/StatusJourney'
@@ -412,11 +414,11 @@ function Overview({ details }: { details: TitleDetails }) {
                   {list.map((p) => (
                     <li key={p.id} className="flex w-[4.5rem] flex-col items-center gap-1.5">
                       {p.logo ? (
-                        <img
+                        <FramedImage
                           src={tmdbImage(p.logo, 'w92')}
                           alt=""
                           loading="lazy"
-                          className="size-12 rounded-card border border-line bg-night-2 object-cover"
+                          className="size-12 rounded-card border border-line"
                         />
                       ) : (
                         <Monogram name={p.name} className="size-12 rounded-card text-sm" />
@@ -471,11 +473,11 @@ function Cast({ details }: { details: TitleDetails }) {
               className="flex flex-col items-center gap-2 text-center"
             >
               {person.profile ? (
-                <img
+                <FramedImage
                   src={tmdbImage(person.profile, 'w185')}
                   alt=""
                   loading="lazy"
-                  className="aspect-square w-20 rounded-full border border-line bg-night-2 object-cover sm:w-24"
+                  className="aspect-square w-20 rounded-full border border-line sm:w-24"
                 />
               ) : (
                 <Monogram name={person.name} className="w-20 text-xl sm:w-24" />
@@ -772,8 +774,10 @@ function SeasonRow({
           />
         </Button>
       </div>
-      <div id={`${id}-episodes`} hidden={!expanded}>
-        {expanded && <Episodes seriesId={details.id} season={season.number} />}
+      <div id={`${id}-episodes`}>
+        <Disclosure open={expanded}>
+          <Episodes seriesId={details.id} season={season.number} />
+        </Disclosure>
       </div>
     </li>
   )
@@ -784,7 +788,8 @@ function Episodes({ seriesId, season }: { seriesId: string; season: number }) {
   const errorMessage = useApiErrorMessage()
   const episodes = useSeasonEpisodes(seriesId, season, true)
   return (
-    <div className="mx-3 mb-3 border-t border-line pt-2 sm:ml-12">
+    // Opens for the skeleton and goes on to the height of what comes.
+    <Glide state={episodes.status} className="mx-3 mb-3 border-t border-line pt-2 sm:ml-12">
       {episodes.isPending ? (
         <div aria-busy className="flex flex-col gap-2 py-1">
           <Skeleton className="h-4 w-2/3" />
@@ -823,6 +828,6 @@ function Episodes({ seriesId, season }: { seriesId: string; season: number }) {
           ))}
         </ol>
       )}
-    </div>
+    </Glide>
   )
 }

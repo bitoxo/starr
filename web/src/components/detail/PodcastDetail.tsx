@@ -8,6 +8,7 @@ import { type PodcastDetails, useCreateRequest, usePodcast } from '@/api/discove
 import { useApiErrorMessage } from '@/api/errors'
 import { QuotaNote } from '@/components/Allowance'
 import { CoverFallback } from '@/components/CoverFallback'
+import { FramedImage } from '@/components/FadeImage'
 import {
   CategoryLine,
   Credit,
@@ -119,7 +120,7 @@ function PodcastView({ podcast }: { podcast: PodcastDetails }) {
         cover={
           <MorphTarget>
             {podcast.poster && !failed ? (
-              <img
+              <FramedImage
                 src={itunesImage(podcast.poster, '500')}
                 srcSet={`${itunesImage(podcast.poster, '250')} 250w, ${itunesImage(podcast.poster, '500')} 500w`}
                 sizes="(min-width: 640px) 176px, 112px"
@@ -127,7 +128,7 @@ function PodcastView({ podcast }: { podcast: PodcastDetails }) {
                 decoding="async"
                 onLoad={(event) => setTint(sampleCoverTint(event.currentTarget))}
                 onError={() => setFailed(true)}
-                className="aspect-square w-full rounded-card bg-night-2 object-cover shadow-[0_12px_28px_rgb(0_0_0/0.45)] ring-1 ring-text/10"
+                className="aspect-square w-full rounded-card shadow-[0_12px_28px_rgb(0_0_0/0.45)] ring-1 ring-text/10"
               />
             ) : (
               <CoverFallback
