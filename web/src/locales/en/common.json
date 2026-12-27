@@ -695,7 +695,8 @@
     "countFiltered_other": "{{shown}} of {{total}} entries",
     "empty": "Nothing here yet.",
     "selected_one": "{{count}} selected",
-    "selected_other": "{{count}} selected"
+    "selected_other": "{{count}} selected",
+    "selectedWord": "selected"
   },
   "confirm": {
     "typeToConfirm": "Type {{phrase}} to confirm"
@@ -712,7 +713,8 @@
     "label": "Member view",
     "title": "Member view",
     "description": "You see Starr as your member profile.",
-    "back": "Back to admin"
+    "back": "Back to admin",
+    "backShort": "Back to admin"
   },
   "announcement": {
     "label": "Announcement",

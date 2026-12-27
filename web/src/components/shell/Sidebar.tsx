@@ -61,12 +61,12 @@ function NavItem({
   entry,
   rail,
   badge,
-  onNavigate,
+  onStay,
 }: {
   entry: NavEntry
   rail: boolean
   badge?: NavBadge
-  onNavigate?: () => void
+  onStay?: () => void
 }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
@@ -87,13 +87,14 @@ function NavItem({
         // The count is described, not part of the name: "Inbox", "3 items need you".
         aria-describedby={count ? descriptionId : undefined}
         state={tap.state}
+        replace={onStay && true}
         onClick={(event) => {
-          onNavigate?.()
           tap.onClick(event)
+          if (event.defaultPrevented) onStay?.()
         }}
         className={cn(
           itemBase,
-          'h-10 text-base',
+          'h-10 text-base max-lg:h-11',
           rail ? 'justify-center px-0' : entry.sub ? 'pr-3 pl-10 text-sm' : 'px-3',
           entry.sub && !rail && 'h-9',
           active && 'font-medium text-text hover:bg-transparent',
@@ -137,21 +138,27 @@ function NavItem({
   )
 }
 
-/** Groups with headings when expanded, hairlines between them in the rail. */
+/**
+ * Groups with headings when expanded, hairlines between them in the rail. In a layer with a history
+ * entry of its own `onStay` closes it: links take that entry, a tap on the open page stays on it.
+ */
 export function SidebarNav({
   label,
   groups,
   rail,
   badges = {},
-  onNavigate,
+  onStay,
+  className,
 }: {
   label: string
   groups: NavGroup[]
   rail: boolean
   badges?: Record<string, NavBadge>
-  onNavigate?: () => void
+  onStay?: () => void
+  className?: string
 }) {
   const { t } = useTranslation()
+  const id = useId()
   return (
     <nav
       // The rail builds its items anew: the marker starts there at once instead of gliding.
@@ -159,17 +166,17 @@ export function SidebarNav({
       aria-label={label}
       onKeyDown={onNavKeyDown}
       data-marker-row
-      className="nav-hold isolate flex flex-col"
+      className={cn('nav-hold isolate flex flex-col', className)}
     >
       {groups.map((group, index) => {
-        const headingId = `nav-group-${group.id}`
+        const headingId = `${id}-${group.id}`
         const items = group.items.map((entry) => (
           <NavItem
             key={entry.to}
             entry={entry}
             rail={rail}
             badge={badges[entry.to]}
-            onNavigate={onNavigate}
+            onStay={onStay}
           />
         ))
         return (

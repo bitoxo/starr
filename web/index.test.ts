@@ -111,15 +111,18 @@ describe('the edges of the screen', () => {
   })
 })
 
-// Glass is for the phone's header and menu alone, and has a solid twin (docs/design, "Glass").
+// Glass is for the phone's header and menu, and for what has their place, and has a solid twin (docs/design, "Glass").
 describe('glass', () => {
   const css = read('src/index.css').toString()
 
   it('is made in one place and used for navigation only', () => {
     const using = globSync('src/**/*.tsx', { cwd: new URL('.', import.meta.url) })
       .filter((path) => !path.endsWith('.test.tsx'))
-      .filter((path) => /className=(\{cn\(\s*)?['"]glass /.test(read(path).toString()))
+      .filter((path) => /['"]glass /.test(read(path).toString()))
     expect(using.sort()).toEqual([
+      'src/components/DetailView.tsx',
+      'src/components/SelectionBar.tsx',
+      'src/components/detail/Trailer.tsx',
       'src/components/shell/GlassMenu.tsx',
       'src/components/shell/MobileNav.tsx',
     ])

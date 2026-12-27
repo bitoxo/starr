@@ -13,6 +13,8 @@ import {
 import { ActionButton } from '@/components/ActionButton'
 import { QuotaNote } from '@/components/Allowance'
 import { Cover } from '@/components/Poster'
+import { MenuSelectionBar } from '@/components/SelectionBar'
+import { DESKTOP, useMediaQuery } from '@/components/shell/useSidebar'
 import { Skeleton } from '@/components/Skeleton'
 import { StateChip } from '@/components/StateChip'
 import { Button } from '@/components/ui/button'
@@ -223,15 +225,18 @@ export function SceneGrid({
   )
 }
 
-/** The bar goes away with its buttons: focus the grid's current scene, else its heading. */
-function focusGrid(heading: string) {
+/**
+ * The bar goes away with its buttons: focus the grid's current scene, else its heading. `quiet`
+ * leaves the page where it is.
+ */
+function focusGrid(heading: string, quiet: boolean) {
   const target =
     document.querySelector<HTMLElement>(`ul[aria-labelledby="${heading}"] a[tabindex="0"]`) ??
     document.getElementById(heading)
-  target?.focus()
+  target?.focus({ preventScroll: quiet })
 }
 
-/** The sticky bar of a selection: "n / 20 selected", Clear, and the one request. */
+/** The bar of a selection: "n / 20 selected", Clear, and the one request. */
 export function SelectionBar({
   selection,
   grid,
@@ -244,12 +249,55 @@ export function SelectionBar({
   const create = useCreatePrivateRequests()
   const errorMessage = useApiErrorMessage()
   const toastCreated = useRequestToast()
+  const wide = useMediaQuery(DESKTOP)
   const count = selection.selected.length
+  const label = t('private.selection', { count })
+  const onClear = () => {
+    focusGrid(grid, !wide)
+    selection.clear()
+  }
+  const request = (
+    <ActionButton
+      variant="primary"
+      size="sm"
+      busy={create.isPending}
+      doing="requesting"
+      onClick={() =>
+        create.mutate(selection.selected, {
+          onSuccess: (created: CreatedPrivateRequests) => {
+            toastCreated(created)
+            focusGrid(grid, !wide)
+            selection.clear()
+          },
+          onError: (error) => privateToast(errorMessage(error), {}, 'error'),
+        })
+      }
+      icon={<PlusIcon aria-hidden />}
+    >
+      {t('private.requestSelected', { count })}
+    </ActionButton>
+  )
+  const quota = <QuotaNote category="adult" units={count} className="basis-full" />
+  if (!wide) {
+    return (
+      <MenuSelectionBar
+        open={count > 0}
+        label={label}
+        count={count}
+        max={MAX_SCENES}
+        clearLabel={t('private.clearSelection')}
+        onClear={onClear}
+        note={quota}
+      >
+        {request}
+      </MenuSelectionBar>
+    )
+  }
   if (count === 0) return null
   return (
     <div
       role="region"
-      aria-label={t('private.selection', { count })}
+      aria-label={label}
       ref={toastsAbove}
       className="sticky bottom-[calc(var(--bar-room)+var(--spacing)*4)] z-20 mt-8 flex flex-wrap items-center gap-3 rounded-card border border-line bg-night-2 py-2.5 pr-2.5 pl-5"
     >
@@ -257,40 +305,14 @@ export function SelectionBar({
         {formatNumber(count)}
         <span className="text-text-3"> / {t('private.selectionOf', { max: MAX_SCENES })}</span>
       </p>
-      <p className="flex-1 text-sm text-text-3 max-sm:hidden">{t('private.selectionKeys')}</p>
-      <div className="flex gap-2 max-sm:w-full">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            focusGrid(grid)
-            selection.clear()
-          }}
-        >
+      <p className="flex-1 text-sm text-text-3">{t('private.selectionKeys')}</p>
+      <div className="flex gap-2">
+        <Button variant="ghost" size="sm" onClick={onClear}>
           {t('private.clearSelection')}
         </Button>
-        <ActionButton
-          variant="primary"
-          size="sm"
-          className="max-sm:flex-1"
-          busy={create.isPending}
-          doing="requesting"
-          onClick={() =>
-            create.mutate(selection.selected, {
-              onSuccess: (created: CreatedPrivateRequests) => {
-                toastCreated(created)
-                focusGrid(grid)
-                selection.clear()
-              },
-              onError: (error) => privateToast(errorMessage(error), {}, 'error'),
-            })
-          }
-          icon={<PlusIcon aria-hidden />}
-        >
-          {t('private.requestSelected', { count })}
-        </ActionButton>
+        {request}
       </div>
-      <QuotaNote category="adult" units={count} className="basis-full" />
+      {quota}
     </div>
   )
 }

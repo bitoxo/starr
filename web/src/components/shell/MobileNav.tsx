@@ -7,45 +7,48 @@ import {
   UsersIcon,
   ClapperboardIcon,
 } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 
 import { Logo } from '@/components/Logo'
 import { NotificationBell } from '@/components/NotificationBell'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { useLayerEntry } from '@/lib/layerEntry'
 import { focusTrigger } from '@/lib/returnFocus'
+import { pillRoom } from '@/lib/pillRoom'
 import { useNavTap } from '@/lib/scrollPlaces'
 
 import { AccountMenu, type ShellVariant } from './AccountMenu'
 import { GlassMenu, type MenuItem, type MenuSearch } from './GlassMenu'
-import { type AdminExtras, adminNav, FOR_YOU, isActive, type NavEntry } from './nav'
+import { ADMIN_INBOX, type AdminExtras, adminNav, FOR_YOU, isActive } from './nav'
+import { SidebarNav } from './Sidebar'
+import { DESKTOP, useMediaQuery } from './useSidebar'
 
 /**
  * Below 1024 px, over the page: the wordmark, and the bell with the account menu, each on glass.
- * No bar: what is between them is the page, which fades out above.
+ * No bar: what is between them is the page, which fades out above. The pills (`children`) say which
+ * mode Starr is in: below them, or between them where there is room.
  */
 export function MobileTopBar({
   variant,
   home,
   homeLabel,
   tag,
+  children,
 }: {
   variant: ShellVariant
   home: string
   homeLabel: string
   tag?: ReactNode
+  children?: ReactNode
 }) {
   const homeTap = useNavTap(home)
   return (
-    <header className="nav-hold pointer-events-none absolute inset-x-0 top-full flex h-14 items-center justify-between pr-[max(--spacing(3),var(--safe-right))] pl-[max(--spacing(3),var(--safe-left))] *:pointer-events-auto lg:hidden">
+    <header
+      ref={pillRoom}
+      className="nav-hold pointer-events-none absolute inset-x-0 top-0 flex min-h-14 flex-wrap items-start justify-between gap-1.5 py-1.5 pr-[max(--spacing(3),var(--safe-right))] pl-[max(--spacing(3),var(--safe-left))] [&>.glass]:pointer-events-auto"
+    >
       <div className="glass flex items-center rounded-full">
         <Link
           to={home}
@@ -58,9 +61,12 @@ export function MobileTopBar({
         </Link>
         {tag && <span className="pr-3.5">{tag}</span>}
       </div>
-      <div className="glass flex items-center rounded-full">
+      <div className="glass flex items-center rounded-full md:order-2 phone-flat:order-2">
         <NotificationBell scope={variant} />
         <AccountMenu variant={variant} layout="icon" />
+      </div>
+      <div className="flex basis-full flex-wrap justify-center gap-2 empty:hidden *:pointer-events-auto md:order-1 md:min-h-11 md:flex-1 md:basis-0 md:content-center phone-flat:order-1 phone-flat:min-h-11 phone-flat:flex-1 phone-flat:basis-0 phone-flat:content-center">
+        {children}
       </div>
     </header>
   )
@@ -123,46 +129,12 @@ export function MemberMenu({
   return <GlassMenu label={t('nav.member')} items={items} search={search} />
 }
 
-/** Admin pages with an item of their own; the others are in the More menu. */
-const TABBED = ['/admin/inbox', '/admin/requests', '/admin/people/members']
-const inMore = (entry: NavEntry) => !TABBED.includes(entry.to)
-
-function MoreItem({
-  entry,
-  active,
-  onTap,
-}: {
-  entry: NavEntry
-  active: boolean
-  onTap: () => void
-}) {
-  const { t } = useTranslation()
-  const Icon = entry.icon
-  const tap = useNavTap(entry.to)
-  return (
-    <DropdownMenuItem asChild>
-      <Link
-        to={entry.to}
-        state={tap.state}
-        onClick={(event) => {
-          // The menu closes by itself only when the tap leads to another page.
-          onTap()
-          tap.onClick(event)
-        }}
-        draggable={false}
-        aria-current={active ? 'page' : undefined}
-        className="min-h-11"
-      >
-        <Icon aria-hidden />
-        {t(entry.label as 'nav.about')}
-      </Link>
-    </DropdownMenuItem>
-  )
-}
+/** Admin pages with an item of their own; for the others the lens is on More. */
+const TABBED = [ADMIN_INBOX, '/admin/requests', '/admin/people/members']
 
 /**
- * The admin menu below 1024 px: Inbox with its count, Requests, People, and More, a menu
- * with every other admin page.
+ * The admin menu below 1024 px: Inbox with its count, Requests, People, and More, a sheet with all
+ * admin pages as the sidebar has them. Back closes it.
  */
 export function AdminMenu({ inbox, extras }: { inbox: number; extras: AdminExtras }) {
   const { t } = useTranslation()
@@ -189,61 +161,65 @@ export function AdminMenu({ inbox, extras }: { inbox: number; extras: AdminExtra
       active: pathname.startsWith('/admin/people/members'),
     },
   ]
-  const [moreOpen, setMoreOpen] = useState(false)
+  const [isMoreOpen, setMoreOpen] = useLayerEntry('admin-menu')
+  const desktop = useMediaQuery(DESKTOP)
   const more = useRef<HTMLButtonElement>(null)
   const groups = adminNav(extras)
-    .map((group) => ({ ...group, items: group.items.filter(inMore) }))
-    .filter((group) => group.items.length > 0)
-  const moreActive = groups.some((g) => g.items.some((entry) => isActive(entry, pathname)))
+  const inMore = groups
+    .flatMap((group) => group.items)
+    .some((entry) => !TABBED.includes(entry.to) && isActive(entry, pathname))
   items.push({
     to: 'more',
     icon: EllipsisIcon,
     label: t('nav.more'),
-    active: moreActive,
-    open: moreOpen,
+    active: inMore,
+    open: isMoreOpen,
     control: (face, className) => (
-      <DropdownMenu key="more" open={moreOpen} onOpenChange={setMoreOpen}>
-        <DropdownMenuTrigger
-          ref={more}
-          data-item="more"
-          aria-label={t('nav.moreLabel')}
-          aria-current={moreActive ? 'true' : undefined}
-          // On the click, not on the first touch: that may become a drag.
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={() => setMoreOpen(true)}
-          className={className}
-        >
-          <span aria-hidden className="contents">
-            {face}
-          </span>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          side="top"
-          align="end"
-          // Clear of the capsule around the item.
-          sideOffset={24}
-          onCloseAutoFocus={(event) => focusTrigger(event, more.current)}
-          className="nav-hold w-60"
-        >
-          {groups.map((group, index) => (
-            <div key={group.id}>
-              {index > 0 && <DropdownMenuSeparator />}
-              {group.heading && (
-                <DropdownMenuLabel>{t(group.heading as 'nav.about')}</DropdownMenuLabel>
-              )}
-              {group.items.map((entry) => (
-                <MoreItem
-                  key={entry.to}
-                  entry={entry}
-                  active={isActive(entry, pathname)}
-                  onTap={() => setMoreOpen(false)}
-                />
-              ))}
-            </div>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <button
+        key="more"
+        ref={more}
+        type="button"
+        data-item="more"
+        aria-label={t('nav.moreLabel')}
+        aria-current={inMore ? 'true' : undefined}
+        aria-haspopup="dialog"
+        aria-expanded={isMoreOpen}
+        onClick={() => setMoreOpen(true)}
+        className={className}
+      >
+        <span aria-hidden className="contents">
+          {face}
+        </span>
+      </button>
     ),
   })
-  return <GlassMenu label={t('nav.admin')} items={items} />
+  return (
+    <>
+      <GlassMenu label={t('nav.admin')} items={items} />
+      <Sheet open={isMoreOpen && !desktop} onOpenChange={setMoreOpen}>
+        <SheetContent
+          side="bottom"
+          aria-describedby={undefined}
+          onCloseAutoFocus={(event) => focusTrigger(event, more.current)}
+        >
+          <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-text-3/60" />
+          <SheetTitle className="type-display shrink-0 pt-2 pr-14 pb-2 pl-7 text-xl font-bold">
+            {t('nav.admin')}
+          </SheetTitle>
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(--spacing(4),var(--safe-bottom))]">
+            <SidebarNav
+              label={t('nav.admin')}
+              groups={groups}
+              rail={false}
+              badges={{
+                [ADMIN_INBOX]: { count: inbox, label: t('nav.inboxBadge', { count: inbox }) },
+              }}
+              onStay={() => setMoreOpen(false)}
+              className="sm:block sm:columns-2 sm:gap-6 sm:*:break-inside-avoid"
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
+  )
 }

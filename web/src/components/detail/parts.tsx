@@ -40,12 +40,14 @@ import { IconSwap } from '@/components/IconSwap'
 import { FadeImage, FramedImage } from '@/components/FadeImage'
 import { StateChip } from '@/components/StateChip'
 import { JourneyCard } from '@/components/StatusJourney'
+import { DESKTOP } from '@/components/shell/useSidebar'
 import { Button } from '@/components/ui/button'
 import { HeldContent } from '@/components/ui/held-content'
 import { Switch } from '@/components/ui/switch'
 import { withdrawables } from '@/lib/detail'
 import { RESULT_IN } from '@/lib/result'
 import { scrollBehavior, useGlide, useMoving } from '@/lib/motion'
+import { matchesMedia } from '@/lib/media'
 import { focusElement } from '@/lib/returnFocus'
 import { formatDay, formatNumber } from '@/lib/format'
 import { followBrings } from '@/lib/follows'
@@ -258,7 +260,9 @@ export function DetailTabs({
     const active = document.activeElement
     // On the dialog itself, or lost with the view it was in (a discography tile): the first tab.
     if (dialog && (active === dialog || active === document.body || !dialog.contains(active))) {
-      list.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus()
+      const tab = list.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')
+      // On phones without scrolling to it: the tabs may be below the fold.
+      if (tab) focusElement(tab, { quiet: !matchesMedia(DESKTOP) })
     }
   }, [])
   return (

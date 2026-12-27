@@ -5,25 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppShell } from '@/components/AppShell'
 import { ok, renderWithProviders, UNLOCKED_MEMBER, LOCKED_MEMBER } from '@/test/render'
+import { setWidth } from '@/test/width'
 
 import { LegacyRedirect } from './LegacyRedirect'
 import { setShortcutsEnabled } from './prefs'
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
-
-/** Pretend the window is `width` px wide for the shell's media queries. */
-function setWidth(width: number) {
-  window.matchMedia = ((query: string) => {
-    const min = Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0)
-    return {
-      matches: query.includes('min-width') && width >= min,
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }
-  }) as unknown as typeof window.matchMedia
-}
 
 function serve(me: unknown, extra: Record<string, unknown> = {}) {
   api.GET.mockImplementation((path: string) => {
@@ -38,8 +26,6 @@ function serve(me: unknown, extra: Record<string, unknown> = {}) {
 const MEMBER = { kind: 'member', username: 'mia', displayName: 'Mia' }
 const ADMIN = { kind: 'admin', username: 'lena', displayName: 'Lena', totpEnabled: true }
 
-const original = window.matchMedia
-
 beforeEach(() => {
   api.GET.mockReset()
   api.PUT.mockReset()
@@ -48,7 +34,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
-  window.matchMedia = original
   localStorage.clear()
   setShortcutsEnabled(true)
   document.title = ''
@@ -350,9 +335,9 @@ describe('the menu on phones', () => {
     await waitFor(() => expect(chosen(nav)?.textContent).toBe('People'))
     // The touch alone may become a drag.
     fireEvent.pointerDown(more, { button: 0 })
-    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
     fireEvent.click(more)
-    expect(await screen.findByRole('menu')).toBeTruthy()
+    expect(await screen.findByRole('dialog')).toBeTruthy()
     expect(chosen(nav)).toBe(more)
   })
 
@@ -411,18 +396,21 @@ describe('the menu on phones', () => {
     expect(less.getAttribute('aria-checked')).toBe('true')
     expect(document.querySelector('[data-solid] .glass-menu')).not.toBeNull()
     expect(localStorage.getItem('starr.transparency')).toBe('less')
+    // The detail view is outside of the shell: it has to be on the root.
+    expect(document.documentElement.hasAttribute('data-solid')).toBe(true)
   })
 
-  it('goes to the top from the active page of "More": the menu closes, focus stays quiet', async () => {
+  it('goes to the top from the active page of "More": the sheet closes, focus stays quiet', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     serve(ADMIN)
     renderWithProviders(<AppShell variant="admin" />, { path: '/admin/media/services' })
     const more = await screen.findByRole('button', { name: 'More admin pages' })
     const focus = vi.spyOn(more, 'focus')
-    fireEvent.keyDown(more, { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Services' }))
+    fireEvent.click(more)
+    const sheet = await screen.findByRole('dialog', { name: 'Administration' })
+    fireEvent.click(within(sheet).getByRole('link', { name: 'Services' }))
     expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 0 }))
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     // Focusing would scroll the page, even to what sticks to the screen.
     await waitFor(() => expect(focus).toHaveBeenLastCalledWith({ preventScroll: true }))
     expect(document.activeElement).toBe(more)
@@ -487,18 +475,180 @@ describe('"For you"', () => {
 })
 
 describe('member view', () => {
-  it('shows a persistent strip with the way back to admin', async () => {
+  it('shows a persistent strip, or a pill on phones, with the way back to admin', async () => {
     serve({ ...MEMBER, switchedFrom: { displayName: 'Lena', totpEnabled: true } })
     renderWithProviders(<AppShell variant="member" />)
-    const strip = await screen.findByRole('region', { name: 'Member view' })
-    fireEvent.click(within(strip).getByRole('button', { name: 'Back to admin' }))
-    expect(await screen.findByRole('dialog', { name: 'Back to admin' })).toBeTruthy()
+    const both = await screen.findAllByRole('region', { name: 'Member view' })
+    // Each says it at its widths only.
+    expect(
+      both.map((el) => [Boolean(el.closest('header')), /(^| )lg:hidden/.test(el.className)]),
+    ).toEqual([
+      [false, false],
+      [true, true],
+    ])
+    expect(both[0]!.className).toContain('max-lg:hidden')
+    for (const place of both) {
+      fireEvent.click(within(place).getByRole('button', { name: 'Back to admin' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Back to admin' })
+      fireEvent.keyDown(dialog, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
   })
 
   it('is absent for ordinary members', async () => {
     renderWithProviders(<AppShell variant="member" />)
     await screen.findAllByRole('button', { name: /Mia/ })
     expect(screen.queryByRole('region', { name: 'Member view' })).toBeNull()
+  })
+})
+
+describe('the pills on phones', () => {
+  const pills = () =>
+    Array.from(document.querySelectorAll('header section'), (el) => el.textContent ?? '')
+
+  it('say every mode Starr is in, and nothing without one', async () => {
+    const switchedFrom = { displayName: 'Lena', totpEnabled: true }
+    for (const [me, expected] of [
+      [LOCKED_MEMBER, []],
+      [UNLOCKED_MEMBER, ['Private']],
+      [{ ...LOCKED_MEMBER, switchedFrom }, ['Member view']],
+      [{ ...UNLOCKED_MEMBER, switchedFrom }, ['Member view', 'Private']],
+    ] as const) {
+      serve(me)
+      const { unmount } = renderWithProviders(<AppShell variant="member" />)
+      await screen.findAllByRole('button', { name: /Cara/ })
+      expect(pills()).toEqual(expected.map((name) => expect.stringContaining(name)))
+      unmount()
+    }
+  })
+
+  it('close the private area', async () => {
+    serve(UNLOCKED_MEMBER)
+    api.PUT.mockResolvedValue(ok({ ...LOCKED_MEMBER }))
+    renderWithProviders(<AppShell variant="member" />)
+    const pill = await waitFor(() => {
+      const found = document.querySelectorAll<HTMLElement>('header section')
+      expect(found).toHaveLength(1)
+      return found[0]!
+    })
+    fireEvent.click(within(pill).getByRole('button', { name: /Close/ }))
+    await waitFor(() =>
+      expect(api.PUT).toHaveBeenCalledWith('/api/v1/auth/private', { body: { unlocked: false } }),
+    )
+  })
+})
+
+describe('the sheet behind "More"', () => {
+  const attention = (wishlist: boolean, albumNotes: boolean) => ({
+    total: 3,
+    wishlist,
+    albumNotes,
+    sections: { decide: 3, fix: 0, paused: 0, setup: 0 },
+    items: [],
+  })
+  const entries = (nav: HTMLElement) =>
+    within(nav)
+      .getAllByRole('group')
+      .map((group) => [
+        document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ??
+          group.getAttribute('aria-label'),
+        ...within(group)
+          .getAllByRole('link')
+          .map((a) => [a.textContent, a.getAttribute('href')]),
+      ])
+
+  it('has what the sidebar has, for every setup', async () => {
+    for (const [wishlist, albumNotes] of [
+      [false, false],
+      [true, false],
+      [false, true],
+      [true, true],
+    ] as const) {
+      serve(ADMIN, { '/api/v1/admin/attention': attention(wishlist, albumNotes) })
+      const { unmount } = renderWithProviders(<AppShell variant="admin" />, {
+        path: '/admin/inbox',
+      })
+      const [sidebar] = await screen.findAllByRole('navigation', { name: 'Administration' })
+      await waitFor(() =>
+        expect(
+          within(sidebar!).getByRole('link', { name: 'Inbox' }).getAttribute('aria-describedby'),
+        ).toBeTruthy(),
+      )
+      const wanted = entries(sidebar!)
+      expect(JSON.stringify(wanted).includes('/admin/wishlist')).toBe(wishlist)
+      expect(JSON.stringify(wanted).includes('/admin/album-notes')).toBe(albumNotes)
+      fireEvent.click(screen.getByRole('button', { name: 'More admin pages' }))
+      const sheet = await screen.findByRole('dialog', { name: 'Administration' })
+      expect(entries(within(sheet).getByRole('navigation'))).toEqual(wanted)
+      const inbox = within(sheet).getByRole('link', { name: 'Inbox' })
+      const count = document.getElementById(inbox.getAttribute('aria-describedby') ?? '')
+      expect(count?.textContent).toBe('3 items need you')
+      unmount()
+    }
+  })
+
+  function admin(path: string) {
+    serve(ADMIN)
+    const page = { element: <AppShell variant="admin" /> }
+    const router = createMemoryRouter(
+      [
+        { path: '/before', element: null },
+        { path: '*', ...page },
+      ],
+      { initialEntries: ['/before', path] },
+    )
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+    return router
+  }
+  const open = async () => {
+    const more = await screen.findByRole('button', { name: 'More admin pages' })
+    // Tapped twice in a hurry it is one step.
+    act(() => {
+      more.click()
+      more.click()
+    })
+    await screen.findByRole('dialog')
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    return more
+  }
+  const closed = async (more: HTMLElement) => {
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(more))
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+  }
+
+  it('closes with Back and with Escape, which both leave the page as it was', async () => {
+    const router = admin('/admin/media/services?q=a')
+    let more = await open()
+    act(() => void router.navigate(-1))
+    await closed(more)
+    expect(router.state.location.pathname + router.state.location.search).toBe(
+      '/admin/media/services?q=a',
+    )
+    more = await open()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await closed(more)
+    expect(router.state.location.search).toBe('?q=a')
+    // Nothing of it is left behind: Back leaves the page.
+    act(() => void router.navigate(-1))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/before'))
+  })
+
+  it('goes with the page chosen in it, and Back does not open it again', async () => {
+    const router = admin('/admin/inbox')
+    await open()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('link', { name: 'Categories' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.pathname).toBe('/admin/media/categories')
+    act(() => void router.navigate(-1))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/inbox'))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 

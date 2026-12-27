@@ -9,9 +9,11 @@ import { AlbumDetail, ArtistDetail, LabelDetail } from '@/components/detail/Musi
 import { PodcastDetail } from '@/components/detail/PodcastDetail'
 import { NotFound } from '@/components/detail/states'
 import { TitleDetail } from '@/components/detail/TitleDetail'
+import { DESKTOP } from '@/components/shell/useSidebar'
 import { forgetFlownCover } from '@/lib/coverMorph'
 import { type DetailStage, DetailStageContext } from '@/lib/detailStage'
-import { useReturnFocus } from '@/lib/returnFocus'
+import { matchesMedia } from '@/lib/media'
+import { focusElement, useReturnFocus } from '@/lib/returnFocus'
 import { titleRefParam } from '@/lib/seasons'
 import { useTitleSheet } from '@/lib/useTitleSheet'
 import { cn } from '@/lib/utils'
@@ -74,14 +76,15 @@ export function DetailView({
         </DialogPrimitive.Overlay>
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          // Focus starts on the dialog; once the tabs are there the first one takes it (A7).
+          // Focus starts on the dialog; once the tabs are there the first one takes it (A7). On
+          // phones the view stays at its top, also where the tabs are further down (landscape).
           onOpenAutoFocus={(event) => {
             event.preventDefault()
             const dialog = event.currentTarget
             if (!(dialog instanceof HTMLElement)) return
             // Cached data: the tabs are already there.
             const tab = dialog.querySelector<HTMLElement>('[role="tab"][data-state="active"]')
-            ;(tab ?? dialog).focus()
+            focusElement(tab ?? dialog, { quiet: !matchesMedia(DESKTOP) })
           }}
           onCloseAutoFocus={focus.onCloseAutoFocus}
           className={cn(
@@ -97,7 +100,7 @@ export function DetailView({
             {/* Sticky, so the way out stays in reach however far the view scrolls; it scrolls along
                 while a trailer plays, since nothing may cover YouTube's player. */}
             <div className="sticky top-0 z-30 h-0 group-has-data-[player-place=open]/detail:relative">
-              <DialogPrimitive.Close className="absolute top-3 right-safe-5 grid size-11 cursor-pointer place-items-center rounded-full bg-night-0/85 text-text-2 transition-colors duration-(--dur-1) hover:text-text lg:top-4 lg:right-10">
+              <DialogPrimitive.Close className="glass over-image absolute top-3 right-safe-5 grid size-11 cursor-pointer place-items-center rounded-full transition-colors duration-(--dur-1) lg:top-4 lg:right-10 lg:bg-night-0/85 lg:text-text-2 lg:hover:text-text">
                 <XIcon aria-hidden className="size-5" />
                 <span className="sr-only">{t('actions.close')}</span>
               </DialogPrimitive.Close>

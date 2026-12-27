@@ -16,6 +16,7 @@ import {
 } from '@/test/accountWrites'
 import { expectFocusNotOnBody } from '@/test/focus'
 import { NO_JOURNEY, fail, ok, renderWithProviders } from '@/test/render'
+import { setWidth } from '@/test/width'
 
 import InboxPage from './InboxPage'
 
@@ -775,6 +776,7 @@ describe('Inbox', () => {
   })
 
   it('approves a selection from a bar that names its actions', async () => {
+    setWidth(1440)
     serve([approval(INCEPTION), approval(THRONES)])
     api.POST.mockResolvedValue(ok({ decided: [1, 2], skipped: [], undoable: false, held: [] }))
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
@@ -797,6 +799,20 @@ describe('Inbox', () => {
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith('2 requests approved', { id: undefined }),
     )
+  })
+
+  it('has the same actions in the bar on phones, with their count, and says what went wrong', async () => {
+    serve([approval(INCEPTION), approval(THRONES)])
+    api.POST.mockResolvedValue(fail('unavailable', 503))
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Inception' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Game of Thrones' }))
+    const bar = screen.getByRole('region', { name: '2 selected' })
+    expect(within(bar).getByRole('button', { name: 'Decline 2' })).toBeTruthy()
+    fireEvent.click(within(bar).getByRole('button', { name: 'Approve 2' }))
+    expect(await within(bar).findByRole('alert')).toBeTruthy()
+    fireEvent.click(within(bar).getByRole('button', { name: 'Clear selection' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: /selected/ })).toBeNull())
   })
 
   it('stacks rows as cards with full-width actions on phones', async () => {

@@ -134,13 +134,15 @@
        that has to stay clear of them; only the edges from 1024 px, where there are no bars. */
     --header-room: var(--safe-top);
     --bar-room: var(--safe-bottom);
+    /* What the pills under the phone's header take beyond its line (`lib/pillRoom.ts`). */
+    --pill-room: 0px;
     /* The lower edge of the toasts. */
     --toast-bottom: calc(var(--bar-room) + var(--spacing) * 6);
   }
   @media (width < 64rem) {
     :root {
       /* MobileTopBar: 56 px. */
-      --header-room: calc(var(--safe-top) + 56px);
+      --header-room: calc(var(--safe-top) + 56px + var(--pill-room));
       /* GlassMenu: it floats 12 px above the edge, or as far into the home line's zone. */
       --menu-height: 60px;
       --menu-gap: max(12px, calc(var(--safe-bottom) - 12px));
@@ -240,8 +242,7 @@
   }
   @media (width < 64rem) {
     html {
-      /* Member-view strip and gate strip can stack above the header (44 + 44 px). */
-      scroll-padding-top: calc(var(--header-room) + 96px);
+      scroll-padding-top: calc(var(--header-room) + var(--spacing) * 4);
       scroll-padding-bottom: calc(var(--bar-room) + var(--spacing) * 6);
     }
   }
@@ -576,65 +577,72 @@
   }
 }
 
-/* Glass (design README, "Glass"): the phone's header and menu, and nothing else. What is behind
+/* Glass (design README, "Glass"): the phone's header and menu, a selection's bar in the menu's
+   place and the buttons over the detail view's image, below 1024 px and nothing else. What is behind
    shows through blurred, more colourful and at about half its brightness, over a darker middle.
    Contrast is a hard rule here: at least 4.5:1 for every label and icon over any page, pure white
    included, measured on the pixels. Less shade, more sheen or a brighter lens breaks it.
    The surface is a layer of its own (`::before`), so nothing on the glass lies in a filter. */
 @layer components {
-  .glass {
-    --glass-shade: 26%;
-    --glass-sheen: 8%;
-    --glass-ink: color-mix(in srgb, var(--color-night-0) 70%, transparent);
-    --chip-ground: color-mix(in oklab, var(--color-warn) 24%, var(--color-night-1));
-    position: relative;
-    z-index: 0;
-    border-radius: 99px;
-    color: var(--color-text);
-    box-shadow:
-      0 14px 36px rgb(0 0 0 / 0.36),
-      0 2px 8px rgb(0 0 0 / 0.2);
-    text-shadow:
-      0 0 6px var(--glass-ink),
-      0 1px 1px var(--glass-ink);
-  }
-  .glass::before,
-  .glass::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    pointer-events: none;
-  }
-  .glass::before {
-    -webkit-backdrop-filter: blur(9px) saturate(1.9) brightness(0.52);
-    backdrop-filter: blur(9px) saturate(1.9) brightness(0.52);
-    background:
-      linear-gradient(
-        rgb(255 255 255 / var(--glass-sheen)),
-        transparent 34%,
-        transparent 82%,
-        rgb(255 255 255 / calc(var(--glass-sheen) / 2))
-      ),
-      color-mix(in srgb, var(--color-night-0) var(--glass-shade), transparent);
-    box-shadow:
-      inset 0 0 9px 1px rgb(255 255 255 / 0.14),
-      inset 0 9px 12px -9px rgb(255 255 255 / 0.3);
-  }
-  /* The light rim: a gradient, cut out to 1.3 px. */
-  .glass::after {
-    padding: 1.3px;
-    background: linear-gradient(
-      165deg,
-      rgb(255 255 255 / 0.6),
-      rgb(255 255 255 / 0.1) 32%,
-      rgb(255 255 255 / 0.04) 58%,
-      rgb(255 255 255 / 0.28)
-    );
-    mask:
-      linear-gradient(#000 0 0) content-box exclude,
-      linear-gradient(#000 0 0);
+  @media (width < 64rem) {
+    .glass {
+      --glass-shade: 26%;
+      --glass-sheen: 8%;
+      --glass-ink: color-mix(in srgb, var(--color-night-0) 70%, transparent);
+      --chip-ground: color-mix(in oklab, var(--color-warn) 24%, var(--color-night-1));
+      position: relative;
+      z-index: 0;
+      border-radius: 99px;
+      color: var(--color-text);
+      box-shadow:
+        0 14px 36px rgb(0 0 0 / 0.36),
+        0 2px 8px rgb(0 0 0 / 0.2);
+      text-shadow:
+        0 0 6px var(--glass-ink),
+        0 1px 1px var(--glass-ink);
+    }
+    /* Over an image without the header's fade between them: a darker middle, for the contrast. */
+    .over-image {
+      --glass-shade: 38%;
+    }
+    .glass::before,
+    .glass::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+    .glass::before {
+      -webkit-backdrop-filter: blur(9px) saturate(1.9) brightness(0.52);
+      backdrop-filter: blur(9px) saturate(1.9) brightness(0.52);
+      background:
+        linear-gradient(
+          rgb(255 255 255 / var(--glass-sheen)),
+          transparent 34%,
+          transparent 82%,
+          rgb(255 255 255 / calc(var(--glass-sheen) / 2))
+        ),
+        color-mix(in srgb, var(--color-night-0) var(--glass-shade), transparent);
+      box-shadow:
+        inset 0 0 9px 1px rgb(255 255 255 / 0.14),
+        inset 0 9px 12px -9px rgb(255 255 255 / 0.3);
+    }
+    /* The light rim: a gradient, cut out to 1.3 px. */
+    .glass::after {
+      padding: 1.3px;
+      background: linear-gradient(
+        165deg,
+        rgb(255 255 255 / 0.6),
+        rgb(255 255 255 / 0.1) 32%,
+        rgb(255 255 255 / 0.04) 58%,
+        rgb(255 255 255 / 0.28)
+      );
+      mask:
+        linear-gradient(#000 0 0) content-box exclude,
+        linear-gradient(#000 0 0);
+    }
   }
 
   /* Content fades into the ground below the header and the menu: calm ends, no lines. Above the
@@ -645,7 +653,7 @@
   }
   .edge-top {
     position: absolute;
-    inset: 100% 0 auto;
+    inset: 0 0 auto;
     height: 56px;
     background: linear-gradient(
       var(--color-night-0),
@@ -886,6 +894,47 @@
     opacity: 1;
   }
 
+  /* A selection's bar, in the menu's place and shape. */
+  .selection-menu {
+    flex-direction: column;
+    height: auto;
+  }
+  .selection-row {
+    display: flex;
+    gap: inherit;
+    height: var(--menu-height);
+  }
+  .selection-capsule {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    padding: var(--menu-pad);
+  }
+  .selection-count {
+    flex: none;
+    min-width: 52px;
+    padding-inline: 12px 8px;
+  }
+  /* What does not fit scrolls; the last one in sight is cut, so there is more to see. */
+  .selection-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(max-content, 1fr);
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    border-radius: 99px;
+  }
+  .selection-note {
+    padding: 10px 14px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+    background-color: var(--color-night-2);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  }
+
   /* A tap on the search: its field has the focus before its page is there (`AppShell`). */
   .search-row[data-opening] {
     /* Over the utilities that hide the row on every other page: what is hidden takes no focus. */
@@ -916,11 +965,20 @@
       font-stretch: 76%;
       letter-spacing: -0.01em;
     }
+    .selection-count {
+      min-width: 44px;
+      padding-inline: 8px 4px;
+    }
   }
 
   @media (prefers-reduced-motion: no-preference) {
     .glass-menu {
       transition: translate var(--dur-3) var(--ease-out);
+    }
+    @starting-style {
+      .selection-menu {
+        translate: 0 calc(100% + var(--menu-gap) + 24px);
+      }
     }
     .lens-rest,
     .lens,
@@ -1033,11 +1091,70 @@
     }
   }
   /* Forced colours drop backgrounds and shadows. */
-  @media (forced-colors: active) {
+  @media (forced-colors: active) and (width < 64rem) {
     .glass {
       border: 1px solid CanvasText;
       background: Canvas;
     }
+  }
+}
+
+/* The actions of a selection's bar look like the menu's items: icon above label, all of its
+   height. Not in a layer: this goes over the buttons' utilities. */
+@media (width < 64rem) {
+  .selection-actions > button {
+    height: auto;
+    min-width: 56px;
+    padding-inline: 8px;
+    outline-offset: -2px;
+    font-size: var(--text-xs);
+    line-height: 1.3;
+    font-stretch: 88%;
+  }
+  .selection-actions > button:not(:only-child, :has([data-slot='icon-swap'])),
+  .selection-actions > button:not(:only-child) span:has(> [data-slot='icon-swap']) {
+    flex-direction: column;
+    gap: 3px;
+  }
+  .selection-actions > button:not([class*='bg-polaris']),
+  .selection-actions > button:not([class*='bg-polaris']) svg {
+    background-color: transparent;
+    color: var(--color-text);
+  }
+  .selection-actions > button :is(svg, [data-slot='icon-swap']),
+  .selection-actions > button > svg {
+    width: 20px;
+    height: 20px;
+  }
+  .selection-actions > button:not([class*='bg-polaris']):active {
+    background-color: color-mix(in srgb, var(--color-text) 10%, transparent);
+  }
+  /* The spinner says it; for the words there is no room. */
+  .selection-actions [data-working-label] {
+    display: none;
+  }
+  .selection-actions span:has(> [data-slot='icon-swap']) {
+    opacity: 1;
+  }
+}
+@media (width < 64rem) and (height <= 30rem) {
+  .selection-actions > button:not(:only-child, :has([data-slot='icon-swap'])),
+  .selection-actions > button:not(:only-child) span:has(> [data-slot='icon-swap']) {
+    flex-direction: row;
+    gap: 7px;
+  }
+}
+@media (width < 26rem) {
+  .selection-actions > button {
+    padding-inline: 5px;
+    font-stretch: 82%;
+  }
+}
+@media (width < 22rem) {
+  .selection-actions > button {
+    padding-inline: 3px;
+    font-stretch: 76%;
+    letter-spacing: -0.01em;
   }
 }
 
