@@ -14,7 +14,7 @@ use starr_core::playlists::Playlists;
 use starr_core::plays::PlayHistory;
 use starr_core::source::{
     AddOutcome, AddRequest, Lookup, MetadataProfile, MonitorScope, NaturalKey, Progress,
-    QualityProfile, RootFolder, Source, SourceLibrary, WriteReport,
+    QualityProfile, RootFolder, Source, SourceLibrary, WatchedArtist, WriteReport,
 };
 use starr_core::tracks::TrackInventory;
 
@@ -262,6 +262,29 @@ pub(crate) async fn source_lists(
         ),
         _ => None,
     }
+}
+
+/// Whether sources of adapter type `type_id` look for new albums of artists
+/// by themselves and say of which (Lidarr).
+#[must_use]
+pub fn watches_artists(type_id: &str) -> bool {
+    type_id == starr_adapter_lidarr::DESCRIPTOR.type_id
+}
+
+/// The artists a source looks for new albums of; `None` if adapter type
+/// `type_id` does no such thing ([`watches_artists`]).
+pub(crate) async fn watched_artists(
+    type_id: &str,
+    client: ServiceClient,
+) -> Option<Result<Vec<WatchedArtist>, AdapterError>> {
+    if !watches_artists(type_id) {
+        return None;
+    }
+    Some(
+        starr_adapter_lidarr::Lidarr::new(client)
+            .watched_artists()
+            .await,
+    )
 }
 
 /// A source adapter of one of the known types. [`Source`] is not object

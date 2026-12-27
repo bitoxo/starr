@@ -868,7 +868,7 @@ pub struct LibraryFolderDto {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ListsQueued {
-    job_id: i64,
+    pub(super) job_id: i64,
 }
 
 async fn require_source(state: &AppState, id: i64) -> Result<String, ApiError> {

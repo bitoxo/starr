@@ -20,6 +20,7 @@
 //! section "Lidarr".
 
 use std::collections::{BTreeSet, HashMap};
+use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -28,7 +29,7 @@ use starr_core::adapters::{AdapterError, Listing, Probe};
 use starr_core::source::{
     AddOutcome, AddRequest, Files, LibraryItem, Lookup, MetadataProfile, MonitorScope, NaturalKey,
     Progress, QualityProfile, QueueEntry, RootFolder, Source, UnitId, UnitMonitoring, UnitProgress,
-    WriteReport, check_added, check_extended, check_stopped,
+    WatchedArtist, WriteReport, check_added, check_extended, check_stopped,
 };
 use uuid::Uuid;
 
@@ -45,6 +46,60 @@ struct Artist {
     quality_profile_id: i64,
     #[serde(default)]
     root_folder_path: Option<String>,
+}
+
+/// What `monitorNewItems` says when Lidarr leaves new albums alone; the other
+/// values are `all` and `new` (`NewItemMonitorTypes`).
+const NO_NEW_ITEMS: &str = "none";
+
+/// Largest answer to `GET /artist` accepted: every artist comes with its
+/// overview, links, pictures and two albums, 10 KB and more each.
+const MAX_ARTISTS_BODY: usize = 64 * 1024 * 1024;
+
+/// How long that answer may take: Lidarr computes the statistics of the whole
+/// library first. Less than the minute `sources.lists` has.
+const ARTISTS_TIMEOUT: Duration = Duration::from_secs(45);
+
+/// The part of an `ArtistResource` that says whether Lidarr looks for new
+/// albums.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListedArtist {
+    #[serde(default)]
+    artist_name: Option<String>,
+    #[serde(default)]
+    foreign_artist_id: Option<String>,
+    monitored: bool,
+    /// Lidarr always sends it (since its schema 56, long before 3.0).
+    #[serde(default)]
+    monitor_new_items: Option<String>,
+}
+
+impl ListedArtist {
+    /// A new album is monitored unless `monitorNewItems` is `none`
+    /// (`MonitorNewAlbumService`), and nothing of an unmonitored artist is
+    /// fetched (`MonitoredAlbumSpecification`). Starr adds artists with
+    /// `none` ([`new_artist`]), so one that is there only for a request is
+    /// not watched.
+    fn watched(&self) -> bool {
+        self.monitored
+            && self
+                .monitor_new_items
+                .as_deref()
+                .is_none_or(|new| !new.eq_ignore_ascii_case(NO_NEW_ITEMS))
+    }
+}
+
+impl From<ListedArtist> for WatchedArtist {
+    fn from(a: ListedArtist) -> Self {
+        Self {
+            name: a.artist_name.unwrap_or_default(),
+            mbid: a
+                .foreign_artist_id
+                .and_then(|id| Uuid::parse_str(&id).ok())
+                .filter(|id| !id.is_nil()),
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -396,6 +451,20 @@ impl Lidarr {
         Ok(true)
     }
 
+    /// The artists Lidarr looks for new albums of, in Lidarr's order: one
+    /// `GET /artist` for the whole library, nothing per artist and no write.
+    pub async fn watched_artists(&self) -> Result<Vec<WatchedArtist>, AdapterError> {
+        let artists: Vec<ListedArtist> = self
+            .client
+            .get_json_large("api/v1/artist", MAX_ARTISTS_BODY, ARTISTS_TIMEOUT)
+            .await?;
+        Ok(artists
+            .into_iter()
+            .filter(ListedArtist::watched)
+            .map(WatchedArtist::from)
+            .collect())
+    }
+
     /// Monitor `wanted` under the artist as `found`: albums Lidarr has but
     /// does not monitor are switched on, albums it does not have (not
     /// refreshed yet, or outside the artist's metadata profile) are added
@@ -504,7 +573,7 @@ fn new_artist(
     artist.insert("monitored".into(), json!(true));
     // New albums are Starr's business (follows): without this Lidarr would
     // pick them up by itself, unrequested and unattributed.
-    artist.insert("monitorNewItems".into(), json!("none"));
+    artist.insert("monitorNewItems".into(), json!(NO_NEW_ITEMS));
     artist.insert(
         "addOptions".into(),
         json!({

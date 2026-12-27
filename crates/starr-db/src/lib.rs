@@ -257,6 +257,7 @@ mod test_support;
 mod tolerant_tests;
 pub mod track_sound;
 pub mod tracks;
+pub mod watched_artists;
 pub mod wishlist;
 pub mod worker_lease;
 

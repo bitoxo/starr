@@ -360,6 +360,10 @@ impl TryFrom<CandidateRow> for CandidateConnection {
 async fn drop_source_lists(tx: &mut sqlx::SqliteConnection, id: i64) -> Result<(), DbError> {
     sqlx::query("DELETE FROM source_lists WHERE service_instance_id = ?")
         .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM source_watched_artists WHERE service_instance_id = ?")
+        .bind(id)
         .execute(tx)
         .await?;
     Ok(())

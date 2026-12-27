@@ -98,6 +98,15 @@ pub struct QualityProfile {
     pub name: String,
 }
 
+/// An artist a source looks for new albums of by itself (Lidarr).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WatchedArtist {
+    pub name: String,
+    /// The `MusicBrainz` artist ID; `None` when the source has none, so that
+    /// Starr cannot follow the artist.
+    pub mbid: Option<Uuid>,
+}
+
 /// A metadata profile offered by the source (Lidarr): which release types
 /// an artist keeps after a refresh. Radarr and Sonarr have none.
 #[derive(Debug, Clone, PartialEq, Eq)]
