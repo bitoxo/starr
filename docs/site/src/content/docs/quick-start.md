@@ -183,6 +183,8 @@ Go back to the window where you are the admin, open the **Inbox**, and select **
 - **Protect your admin account:** turn on two-step verification under **System → Security**. It is the last open point of the checklist in the Inbox.
 - **Use Starr as admin and member:** link your member profile, also under **System → Security**. You can then switch to the member view without a second sign-in.
 - **Show what is there:** add Jellyfin or Emby under **Media stack → Services**. Starr asks which categories the server is for. [Services and versions](/services/) lists everything you can connect.
+- **Invite the others:** [Members and requests](/members/) covers invitations, quotas and the Inbox.
+- **Create accounts for them:** Starr can manage [accounts on your servers](/accounts/), once you let it.
 - **Offer music:** [Music](/music/) goes from MusicBrainz and Lidarr to the first album, or [without Lidarr](/music-without-lidarr/).
 - **Know what Starr does with your keys:** [What Starr touches](/what-starr-touches/) says what it reads and writes, and what it never deletes.
 - **Let people in from outside:** put a [reverse proxy with HTTPS](/reverse-proxy/) in front first.

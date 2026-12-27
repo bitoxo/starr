@@ -116,6 +116,9 @@ The **[quick start in the docs](https://bitoxo.github.io/starr/quick-start/)** g
 | [Music](https://bitoxo.github.io/starr/music/) | MusicBrainz, Lidarr, your music server and Deezer, up to a member's first album |
 | <a id="wishlist"></a><a id="missing-albums"></a>[Music without Lidarr](https://bitoxo.github.io/starr/music-without-lidarr/) | The wishlist for files you add yourself, and albums MusicBrainz doesn't have yet (from 0.17.0) |
 | [Your own MusicBrainz mirror](https://bitoxo.github.io/starr/musicbrainz-mirror/) | When it is worth it, what it costs, how to connect it |
+| [Categories](https://bitoxo.github.io/starr/categories/) | What you offer your members, and why Discover or requests stay closed |
+| [Members and requests](https://bitoxo.github.io/starr/members/) | Invitations, quotas, the Inbox, suspending and deleting |
+| [Accounts on your servers](https://bitoxo.github.io/starr/accounts/) | Deciding who gets which account, going live, holding, pausing, what each server can do |
 | <a id="supported-services"></a>[Services and versions](https://bitoxo.github.io/starr/services/) | What Starr works with, from which version, and which key it needs |
 | [What Starr touches](https://bitoxo.github.io/starr/what-starr-touches/) | What it reads and writes, what it never deletes, what leaves your house |
 | [Connect a service you run](https://bitoxo.github.io/starr/own-service/) | A program of yours reads the wishlist and reports progress (experimental, from 0.17.0) |
@@ -275,7 +278,7 @@ Seerr (formerly Overseerr and Jellyseerr) is mature and does things Starr doesn'
 
 Seerr column from its README and docs as of November 2026; corrections welcome.
 
-Switching: connect the Radarr and Sonarr you already use (Starr recognises what's there and never removes anything), connect Jellyfin or Emby and map libraries to categories, link existing accounts in plan-only mode, invite members, go live per server. Seerr's request history isn't imported; open requests need to be requested again. Members who want one password switch their existing account to it themselves under "My services".
+Switching: connect the Radarr and Sonarr you already use (Starr recognises what's there and never removes anything), connect Jellyfin or Emby and map libraries to categories, link existing accounts in plan-only mode, invite members, [go live per server](https://bitoxo.github.io/starr/accounts/#go-live). Seerr's request history isn't imported; open requests need to be requested again. Members who want one password switch their existing account to it themselves under "My services".
 
 </details>
 
