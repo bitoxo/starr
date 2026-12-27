@@ -85,7 +85,7 @@ docker logs starr 2>&1 | grep "SETUP TOKEN"
 
 **You see** the **Inbox** with "Finish setting up Starr".
 
-**If it goes wrong:** "Something went wrong. Try again in a moment." means that you opened Starr under another address than the one in `STARR_PUBLIC_URL`, for example `localhost` or the machine's name. Use exactly that address.
+**If it goes wrong:** "This Starr is set up for another address." (up to 0.16.0: "Something went wrong. Try again in a moment.") means that you opened Starr under another address than the one in `STARR_PUBLIC_URL`, for example `localhost` or the machine's name. Use exactly that address.
 
 ## Connect TMDB and Radarr
 
@@ -182,7 +182,8 @@ Go back to the window where you are the admin, open the **Inbox**, and select **
 
 - **Protect your admin account:** turn on two-step verification under **System → Security**. It is the last open point of the checklist in the Inbox.
 - **Use Starr as admin and member:** link your member profile, also under **System → Security**. You can then switch to the member view without a second sign-in.
-- **Show what is there:** add Jellyfin or Emby under **Media stack → Services**. Starr asks which categories the server is for.
+- **Show what is there:** add Jellyfin or Emby under **Media stack → Services**. Starr asks which categories the server is for. [Services and versions](/services/) lists everything you can connect.
+- **Know what Starr does with your keys:** [What Starr touches](/what-starr-touches/) says what it reads and writes, and what it never deletes.
 - **Let people in from outside:** put a [reverse proxy with HTTPS](/reverse-proxy/) in front first.
 - **Keep it safe:** [back up](/backups/) the whole folder `config`.
 - **Stay up to date:** [update](/updates/) when you choose to, and go back if you have to.
