@@ -200,7 +200,7 @@ Separate several addresses with commas. Each needs its scheme and, if it is not 
 
 Starr sends its own security headers, among them a strict `Content-Security-Policy`. Don't set another one in the proxy: a browser obeys both, so yours can only forbid more.
 
-If you have to set one, it must allow what Starr's own does. **From 0.17.0**, that includes `frame-src https://www.youtube-nocookie.com` if you let trailers play in Starr. Otherwise the player stays empty.
+If you have to set one, it must allow what Starr's own does. **From 0.17.0**, that includes `frame-src https://www.youtube-nocookie.com` if you [let trailers play in Starr](/categories/#let-trailers-play-in-starr). Otherwise members see a request to reload the page instead of the trailer, and reloading doesn't help.
 
 Starr leaves `Strict-Transport-Security` to the proxy.
 
