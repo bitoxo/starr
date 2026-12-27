@@ -5,8 +5,10 @@ import {
   isShortcutTarget,
   readSidebarMode,
   setAppChoice,
+  setLessTransparency,
   setShortcutsEnabled,
   useAppChoice,
+  useLessTransparency,
   useShortcutsEnabled,
   writeSidebarMode,
 } from './prefs'
@@ -110,5 +112,18 @@ describe('the app titles open in (per device)', () => {
     localStorage.setItem('starr.app.listen', 'infuse')
     const { result } = renderHook(() => useAppChoice())
     expect(result.current).toEqual({ watch: null, listen: null })
+  })
+})
+
+describe('less transparency (per device)', () => {
+  it('is off by default, remembered, and leaves nothing behind when switched off', () => {
+    const { result } = renderHook(() => useLessTransparency())
+    expect(result.current).toBe(false)
+    act(() => setLessTransparency(true))
+    expect(result.current).toBe(true)
+    expect(localStorage.getItem('starr.transparency')).toBe('less')
+    act(() => setLessTransparency(false))
+    expect(result.current).toBe(false)
+    expect(localStorage.getItem('starr.transparency')).toBeNull()
   })
 })

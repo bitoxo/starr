@@ -55,8 +55,8 @@ More color comes into the member area only from the title being shown, and only 
 
 - **Ambient layer** (Discover hero, movie/series detail overlay, scene page): the current title's backdrop, scaled to cover the page, blurred (≈ 70 px), slightly saturated and dimmed, behind the content as a non-interactive `aria-hidden` layer; it cross-fades with `--dur-ambient` when the title changes (the blur is static, only opacity changes). Its opacity has a **hard cap in CSS** (not per image) so that `text`, `text-2` and `text-3` keep ≥ 4.5:1 against the darkest to lightest pixels it can produce over `night-0`, measured on sample images.
 - **Flat tint** (album detail overlay, genre tiles): one color sampled from the cover in the browser (8×8 canvas from the proxied cover, averaged in OKLCH, kept in memory) fills the surface as `color-mix(in oklch, var(--tint) 22%, var(--night-1))`, the tint clamped to OKLCH lightness ≤ 0.30 and chroma ≤ 0.08. No gradient. A unit test covers the clamp and the contrast of all text tokens against the clamped extremes.
-- **Image blend:** a backdrop may fade into the ground with one mask at its edge, and text on an image sits on an image-level scrim. These belong to the image, not to chrome, and are the only gradients allowed.
-- **Never** on sidebar, header, tab bar, buttons, chips, dialog chrome or admin screens; the primary button never takes the cover color; category colors stay dots and chips.
+- **Image blend:** a backdrop may fade into the ground with one mask at its edge, and text on an image sits on an image-level scrim. These belong to the image, not to chrome. Beside them there are only the two edge fades and the light on the glass of the phone's navigation (see "Glass").
+- **Never** on sidebar, header, menu, buttons, chips, dialog chrome or admin screens; the primary button never takes the cover color; category colors stay dots and chips. What shines through the phone's glass is the page behind it, never a colour taken for the navigation.
 - **Private:** only inside the unlocked private area; nothing sampled from an adult image is stored (no `localStorage`, no server field).
 - **Fallback:** without an image the surface stays `night-0` / `night-1`, never a category color.
 
@@ -98,16 +98,17 @@ Motion explains where something came from and where it goes. Text, form and colo
 | `--dur-1` | 120 ms | press, hover tint, icon swap |
 | `--dur-2` | 200 ms | toggle, tick, image fade, menus, popovers, cover lift, focus ring |
 | `--dur-3` | 320 ms | preview card, sidebar, moving marker (tabs, segments), rows that arrive or leave, disclosure, selection bar, dialog, a state's colour |
-| `--dur-4` | 480 ms | progress and line fill, the tick at "ready", detail overlay and scene page entrance, page transition |
+| `--dur-4` | 480 ms | the lens of the phone's menu, progress and line fill, the tick at "ready", detail overlay and scene page entrance, page transition |
 | `--dur-flow` | 2 400 ms | one round of the flow and pulse in the string of beads |
 | `--dur-ambient` | 1 200 ms | ambient layer cross-fade |
 | `--dur-hero` | 7 s dwell, 600 ms cross-fade | hero auto-advance |
 | `--ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | entrances, reveals; the default |
 | `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | moves, sidebar, cross-fades, progress |
-| `--ease-playful` | `cubic-bezier(0.34, 1.4, 0.64, 1)` | at most one element per view: the detail cover or scene image "settling", a success tick |
+| `--ease-playful` | `cubic-bezier(0.34, 1.4, 0.64, 1)` | at most one element per view: the detail cover or scene image "settling", a success tick; the lens swelling as it is lifted |
+| `--ease-lens` | `cubic-bezier(0.3, 1.25, 0.5, 1)` | the lens's way to another item |
 
 - **Only tokens.** The defaults of Tailwind (`transition-*`) and tw-animate-css (`animate-in`, `animate-out`) are bound to them, so a class without a duration is on a token too. No literal durations or curves in components.
-- **`transform` and `opacity` only.** Exceptions: colours; a progress ring's stroke; the corners of a moving marker, which make up for its scaling so that round ends stay round; the preview card's area, which grows out of the cover through `clip-path` (A3); and the height of a place the user opens or closes (a disclosure, a selection bar), never of anything that changes by itself. Text blocks of an entrance stagger 40 ms per block, at most 8.
+- **`transform` and `opacity` only** (with `translate` and `scale`). Exceptions: colours; a progress ring's stroke; the corners of a moving marker, which make up for its scaling so that round ends stay round; the preview card's area, which grows out of the cover through `clip-path` (A3); and the height of a place the user opens or closes (a disclosure, a selection bar), never of anything that changes by itself. Text blocks of an entrance stagger 40 ms per block, at most 8.
 - **Progress glides forwards only** (`ProgressFill`, `useFell`): to a higher value with `--dur-4`. On first paint, at a lower value (the next season, a second try) and with reduced motion it is there at once. Never an invented percentage; the text beside the bar carries the figure.
 - **Moving marker** (`Marker`): the surface or line of the chosen tab, segment, pill or navigation entry glides there from the one before (`--dur-3`), also into another line of a wrapped row, and only when the choice changes: never on first paint, on resizing or with another language. Content switches at once. Filters with several choices keep plain toggles.
 - **Press feedback:** a pressed button gives way at once (scale 0.97, `--dur-1`), and a control changes its own state in place: the switch's thumb slides, the checkbox's tick appears with `--dur-2`.
@@ -134,7 +135,7 @@ Motion explains where something came from and where it goes. Text, form and colo
 - One full-bleed backdrop at a time, cross-fading with `--dur-hero`; the ambient layer follows the slide. Lower left, on an image scrim: rank line ("#3 Trending this week"), category chip, title in the display face, facts with tabular figures (rating · year · runtime or seasons · certification · genres), a two-line synopsis, and the actions: Request (Polaris) when not requested; otherwise the **status plaque**: borderless, 44 px high like the buttons, a 36 px icon circle in the state's tone (while downloading a progress ring with the percentage) and two lines, the state from the state table and a detail the API provides ("in Jellyfin since Nov 3", "requested Nov 2", "62% downloaded"; one line when there is none), then a hairline before the buttons; when available or partly available (the hero then offers no request), **"Open in \<server\>" is the slide's one Polaris action**; plus a ghost "Details" that opens the detail overlay. All hero buttons are 44 px. At 390 px the action row wraps under the plaque.
 - **Top-10 strip** below the copy: ten poster thumbnails as a tab list ("Choose title"), the current one `aria-current` with the dwell progress as a 3 px bar along its bottom edge; previous/next and pause/play beside it. At 390 px the strip scrolls horizontally and the copy sits below the image.
 - Discover shows the mixed top 10 of movies and series the member may see (never music, it has no backdrops); category pages show the category's own top 10.
-- Size 62 vh at ≥ 1024 px (max 620 px), 16:9 at 390 px. Backdrops `w1280` (≥ 1024 px) or `w780`, thumbnails `w154`, through the image proxy; the first slide eager, the rest after idle. Text contrast measured for 4.5:1 on the actual pixels of sample slides.
+- Size 62 vh at ≥ 1024 px (max 620 px); below 16:9, on phones 4:3, because the header floats on the image, and at most 70 % of the screen's height. Backdrops `w1280` (≥ 1024 px) or `w780`, thumbnails `w154`, through the image proxy; the first slide eager, the rest after idle. Text contrast measured for 4.5:1 on the actual pixels of sample slides.
 
 ### Carousels (A5: the hero and any later carousel)
 
@@ -144,12 +145,26 @@ Motion explains where something came from and where it goes. Text, form and colo
 - Keyboard: Tab reaches the slide's actions and the controls; Left/Right move slides while focus is in the carousel. Touch: native scroll snap, no scroll hijacking.
 - Reduced motion: no auto-advance (a quiet "Autoplay off" next to the controls), instant switch instead of the cross-fade.
 
-### Scrolling and the bottom bar
+### Glass: the phone's header and menu
+
+Below 1024 px the content is the whole screen and the navigation floats on it. Glass (`.glass` in `index.css`) is the material of that one layer: the header, the menu, and buttons that float over an image in the same way. **Never in the content, never on dialogs, sheets, toasts or menus that open, never glass on glass, never from 1024 px.** At most three places on a screen: wordmark, bell with account, menu (its search button included).
+
+- **Material:** what is behind, blurred by 9 px, saturation 1.9, brightness 0.52, over a darker middle (`night-0`, 26 %), a light rim and a soft sheen at the top. What has a surface of its own on the glass (a badge, the avatar) is opaque.
+- **Contrast is a hard rule:** at least 4.5:1 for every label and icon, the chosen one, the lens and the badge included, over any page: white, black and strong colours. It is measured on the pixels behind the glyphs, not worked out from tokens; measure again after any change to the material. The chosen item gets greyer, not just lighter, because a white veil over a white page breaks the rule.
+- **Menu** (`GlassMenu`): a capsule 60 px high, 16 px from the sides and at most 460 px wide with the search, 12 px above the edge or up to 12 px into the home line's zone. Discover, For you, Requests, Profile, and Private while it is open; the search is a round button beside them. Admins: Inbox, Requests, People, More. A phone on its side: 48 px, icon beside label.
+- **It stays put** while the page scrolls. It leaves only while a text field has the focus (`useTyping`), and by moving: under an opacity glass loses what is behind it.
+- **The lens** (`shell/lens.ts`) marks the chosen item. It glides to a tapped one at once, before the page is there, and back if the page does not come. A finger can drag it: it follows, enlarges what is below it with a fine colour fringe, gives a little at the ends, and opens the nearest item when let go; a cancelled gesture goes back. What it enlarges are copies, hidden from assistive technology and without text of their own. Dragging is an extra: tap, keyboard and screen reader do everything.
+- **Header:** no bar and no line. The hero and the ambient layer reach up under it, to below the clock.
+- **Edge fades:** content fades into `night-0` under the header and the menu, without blur or line. They never lie on a selection bar.
+- **Solid instead** (`solid:` variant): with the member's switch "Less transparency" (Preferences; for admins in the account menu; per device), with `prefers-contrast: more` or `prefers-reduced-transparency`, and where the browser cannot blur what is behind. Same shapes, `night-2`.
+- **Reduced motion:** the lens is in its new place at once, and nothing is enlarged or stretched.
+
+### Scrolling and the menu
 
 - **Every page has its place** (`lib/scrollPlaces.ts`). Opened anew it starts at its top. A navigation entry and a link back (`OWN_PLACE`) return to where that page was, Back and Forward to where that history entry was, also when the content comes later. A filtered list has a place of its own.
 - **Within a page nothing scrolls by itself:** opening and closing a title, filters, typing a search, tabs (`KEEP_PLACE` where they are routes). A layer that closes gives the focus back without moving the page.
 - **A tap on the active entry** of the navigation goes to the top, smoothly, at once with reduced motion. Once there, the next tap takes the filters off. From a page below it leads to the entry's start page.
-- **Room of the bars:** `--header-room` (top bar) and `--bar-room` (bottom tab bar), each with what the screen keeps for itself there; from 1024 px, without bars, only that. Everything that sticks to the upper or lower edge is placed with them. Toasts stand 12 px above the bar, and above a selection bar while one shows (`toastsAbove`).
+- **Room of the bars:** `--header-room` (header) and `--bar-room` (menu), each with what the screen keeps for itself there; from 1024 px, without them, only that. Everything that sticks to the upper or lower edge is placed with them. Toasts stand 12 px above the menu, and above a selection bar while one shows (`toastsAbove`).
 - **Long press:** navigation (`nav-hold`) neither selects its text nor opens a link preview. Content does both as usual.
 
 ### The screen's edges
@@ -236,11 +251,11 @@ For a member's own figures ("Your listening"), in plain HTML, without a chart li
 
 ## Components
 
-shadcn/ui as the base (copied into `web/src/components/ui/`, restyled to these tokens), Radix primitives underneath (Dialog, AlertDialog, Tooltip, Tabs, ToggleGroup; not HoverCard, which is not keyboard-reachable). Starr components: `AppShell` (member and admin variants), `BottomTabBar`, `Poster`, `CoverCard` (cover + state chip, no caption), `Swimlane`, `PreviewCard`, `InfoStrip`, `Hero`, `EntityTile`, `GenreTile`, `CategoryDot`, `StateChip` (driven by the one state table in `web/src/lib/states.ts`), `DetailView`, `Tracklist`, `ProviderSwitcher`, `DataTable`, `ConfirmDialog`, `Wizard`, `UndoToast`, `PrivateGateNotice`.
+shadcn/ui as the base (copied into `web/src/components/ui/`, restyled to these tokens), Radix primitives underneath (Dialog, AlertDialog, Tooltip, Tabs, ToggleGroup; not HoverCard, which is not keyboard-reachable). Starr components: `AppShell` (member and admin variants), `GlassMenu`, `Poster`, `CoverCard` (cover + state chip, no caption), `Swimlane`, `PreviewCard`, `InfoStrip`, `Hero`, `EntityTile`, `GenreTile`, `CategoryDot`, `StateChip` (driven by the one state table in `web/src/lib/states.ts`), `DetailView`, `Tracklist`, `ProviderSwitcher`, `DataTable`, `ConfirmDialog`, `Wizard`, `UndoToast`, `PrivateGateNotice`.
 
 ## Never
 
-- Gradients, glow or glass as chrome decoration.
+- Gradients, glow or glass as chrome decoration. Glass and edge fades belong to the phone's navigation layer alone.
 - Color from a title outside that title's hero, overlay, scene page or tile.
 - More than one Polaris action per view or focused context; gold on rows of equal rank.
 - Category colors as large surfaces.

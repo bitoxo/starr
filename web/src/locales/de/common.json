@@ -71,7 +71,6 @@
     "privateFollowing": "Gefolgt",
     "collapseSidebar": "Seitenleiste einklappen",
     "expandSidebar": "Seitenleiste ausklappen",
-    "openSearch": "Suchen",
     "privateBrowse": "Stöbern",
     "forYou": "Für dich",
     "followArtists": "Folge deinen Künstlern",
@@ -91,7 +90,9 @@
     "privateHintLocked": "Für diese Sitzung. Schließt nach 30 Minuten ohne Aktivität.",
     "privateHintOpen": "Geöffnet bis {{time}}. Schließt nach 30 Minuten ohne Aktivität.",
     "shortcuts": "Tastenkürzel",
-    "shortcutsHint": "[ blendet die Seitenleiste ein und aus, / springt zur Suche"
+    "shortcutsHint": "[ blendet die Seitenleiste ein und aus, / springt zur Suche",
+    "lessTransparency": "Weniger Transparenz",
+    "lessTransparencyHint": "Menü und Kopfzeile ohne Glas auf diesem Gerät"
   },
   "language": {
     "title": "Sprache",

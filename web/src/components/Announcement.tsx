@@ -178,7 +178,7 @@ export function AnnouncementStrip() {
         {announcement && t('announcement.announced', { title: announcement.title })}
       </p>
       {!announcement && place.kept && (
-        // Not see-through: on phones the top bar is below it, and the page scrolls behind both.
+        // Not see-through: on phones the page scrolls behind it.
         <div aria-hidden className="max-lg:bg-night-0">
           <div className="invisible">
             <AnnouncementStripView title="" />
@@ -189,7 +189,8 @@ export function AnnouncementStrip() {
         <div
           className={cn(
             !place.kept &&
-              'absolute inset-x-0 top-full motion-safe:animate-in motion-safe:duration-(--dur-2) motion-safe:fade-in',
+              // Below the phone's header, which floats there.
+              'absolute inset-x-0 top-full max-lg:mt-14 motion-safe:animate-in motion-safe:duration-(--dur-2) motion-safe:fade-in',
           )}
         >
           <AnnouncementStripView

@@ -5,7 +5,7 @@ export function Toaster(props: ToasterProps) {
     <Sonner
       theme="dark"
       position="bottom-right"
-      // Clear of the tab bar, of a selection bar and of the screen's edges (`index.css`).
+      // Clear of the menu, of a selection bar and of the screen's edges (`index.css`).
       offset={{ bottom: 'var(--toast-bottom)', right: 'calc(var(--safe-right) + 24px)' }}
       mobileOffset={{
         bottom: 'var(--toast-bottom)',

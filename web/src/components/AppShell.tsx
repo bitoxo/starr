@@ -3,6 +3,8 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -25,7 +27,7 @@ import { PrivateSearchPill } from '@/components/private/PrivateSearchPill'
 import { SearchPill } from '@/components/SearchPill'
 import { AccountMenu, type ShellVariant } from '@/components/shell/AccountMenu'
 import { MemberViewStrip } from '@/components/shell/MemberViewStrip'
-import { AdminTabBar, MemberTabBar, MobileTopBar } from '@/components/shell/MobileNav'
+import { AdminMenu, MemberMenu, MobileTopBar } from '@/components/shell/MobileNav'
 import {
   ADMIN_INBOX,
   type AdminExtras,
@@ -34,7 +36,11 @@ import {
   isBrowseCategory,
   memberNav,
 } from '@/components/shell/nav'
-import { isShortcutTarget, useShortcutsEnabled } from '@/components/shell/prefs'
+import {
+  isShortcutTarget,
+  useLessTransparency,
+  useShortcutsEnabled,
+} from '@/components/shell/prefs'
 import { useRouteTitle } from '@/components/shell/routeTitle'
 import { Sidebar, SidebarNav } from '@/components/shell/Sidebar'
 import { useSidebar, type SidebarState } from '@/components/shell/useSidebar'
@@ -102,14 +108,14 @@ function LazyDetailView() {
 function AdminTag() {
   const { t } = useTranslation()
   return (
-    <span className="rounded-full border border-line px-2 py-0.5 text-xs text-text-2">
+    <span className="rounded-full border border-line px-2 py-0.5 text-xs text-text-2 max-lg:border-text/40 max-lg:text-text">
       {t('account.roleAdmin')}
     </span>
   )
 }
 
 /**
- * What waits for an admin: one count from the attention list for the sidebar badge, the tab bar,
+ * What waits for an admin: one count from the attention list for the sidebar badge, the menu,
  * the Inbox heading and counters, the bell and `document.title`. The same answer says which
  * pages have something to show.
  */
@@ -165,7 +171,7 @@ function useSearchTarget(): string {
   return usePrivateSearchHere() ? '/private/search' : '/search'
 }
 
-/** Arriving with `FOCUS_SEARCH` (top bar search button, `/`) puts focus into the field. */
+/** Arriving with `FOCUS_SEARCH` (the menu's search button, `/`) puts focus into the field. */
 function useFocusSearchOnArrival() {
   const location = useLocation()
   // Only on the way there, not when Back returns to that entry (no surprise keyboard).
@@ -222,19 +228,37 @@ function MemberShell() {
   const { pathname } = useLocation()
   const privateSearch = usePrivateSearchHere()
   const searchTo = useSearchTarget()
-  // Below 1024 px the search lives behind the top bar's button and on its own page.
+  // Below 1024 px the search lives behind the menu's round button and on its own page.
   const onSearch = pathname === '/search' || (privateSearch && pathname === '/private/search')
+  const searchRow = useRef<HTMLDivElement>(null)
+  // Phones open the keyboard only for a focus within the tap itself, when the page is not there
+  // yet: until then the field has the focus unseen (`index.css`).
+  const openSearch = () => {
+    // On the search page the field is in sight already.
+    if (!onSearch) searchRow.current?.setAttribute('data-opening', '')
+    searchRow.current?.querySelector('input')?.focus({ preventScroll: true })
+  }
+  useLayoutEffect(() => {
+    if (onSearch) searchRow.current?.removeAttribute('data-opening')
+  }, [onSearch])
   return (
     <Frame
       variant="member"
-      searchTo={searchTo}
       nav={(rail) => <MemberSidebarNav rail={rail} />}
-      tabBar={<MemberTabBar forYou={forYou} privateOpen={unlocked} />}
+      menu={
+        <MemberMenu
+          forYou={forYou}
+          privateOpen={unlocked}
+          search={{ to: searchTo, active: onSearch, onOpen: openSearch }}
+        />
+      }
       header={
         // Above the Discover hero, which reaches up under this row.
         <div
+          ref={searchRow}
+          onBlur={() => searchRow.current?.removeAttribute('data-opening')}
           className={cn(
-            'relative z-10 mb-8 flex items-center gap-4 lg:mb-10',
+            'search-row relative z-10 mb-8 flex items-center gap-4 lg:mb-10',
             !onSearch && 'max-lg:hidden',
           )}
         >
@@ -257,7 +281,7 @@ function AdminShell() {
     <Frame
       variant="admin"
       nav={(rail) => <AdminSidebarNav rail={rail} inbox={inbox} extras={extras} />}
-      tabBar={<AdminTabBar inbox={inbox} extras={extras} />}
+      menu={<AdminMenu inbox={inbox} extras={extras} />}
       header={<AdminGateBar />}
       titleCount={inbox}
     />
@@ -265,28 +289,26 @@ function AdminShell() {
 }
 
 /**
- * The shell: collapsible sidebar at ≥ 1024 px, top bar and bottom tab bar below, the private gate's
+ * The shell: collapsible sidebar at ≥ 1024 px, a floating header and menu below, the private gate's
  * indicator and notice, the member-view strip, and per-route `document.title`.
  */
 function Frame({
   variant,
   nav,
-  tabBar,
+  menu,
   header,
   titleCount = 0,
-  searchTo = '/search',
 }: {
   variant: ShellVariant
-  /** Where the top bar's search button goes. */
-  searchTo?: string
   nav: (rail: boolean) => ReactNode
-  tabBar: ReactNode
+  menu: ReactNode
   header: ReactNode
   /** Admins: the Inbox count leads the tab title. */
   titleCount?: number
 }) {
   const { t } = useTranslation()
   const sidebar = useSidebar()
+  const solid = useLessTransparency()
   const home = homePath(variant)
   const homeLabel = variant === 'admin' ? t('app.adminHome') : t('app.home')
   usePrivateGate(home)
@@ -299,6 +321,7 @@ function Frame({
   return (
     <div
       style={{ '--sidebar-width': column } as CSSProperties}
+      data-solid={solid || undefined}
       className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[calc(var(--sidebar-width)+var(--safe-left))_minmax(0,1fr)] lg:motion-safe:transition-[grid-template-columns] lg:motion-safe:duration-(--dur-3) lg:motion-safe:ease-in-out"
     >
       <a
@@ -327,22 +350,27 @@ function Frame({
           container, so the sticky bars keep sticking to the viewport. From 1024 px the sidebar has
           the left edge. */}
       <div className="flex min-w-0 flex-1 flex-col overflow-y-clip lg:[--safe-left:0px]">
-        {/* One sticky stack, so the strips never overlap each other or the top bar. */}
+        {/* One sticky stack, so the strips never overlap each other or the header. That floats
+            below them, over the page. */}
         <div className="sticky top-0 z-40 pt-safe-0">
           {variant === 'member' && <MemberViewStrip />}
           {variant === 'member' && <AnnouncementStrip />}
+          <PrivateGateIndicator layout="strip" />
+          <div aria-hidden className="edge-top lg:hidden" />
           <MobileTopBar
             variant={variant}
             home={home}
             homeLabel={homeLabel}
             tag={variant === 'admin' ? <AdminTag /> : undefined}
-            searchTo={searchTo}
           />
-          <PrivateGateIndicator layout="strip" />
         </div>
         <PrivateGateAnnouncer />
 
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none lg:pb-(--safe-bottom)">
+        <main
+          id="main"
+          tabIndex={-1}
+          className="min-w-0 flex-1 pt-14 pb-(--bar-room) outline-none lg:pt-0"
+        >
           <div
             className={cn(
               'mx-auto w-full px-gutter',
@@ -356,7 +384,8 @@ function Frame({
             <Outlet />
           </div>
         </main>
-        {tabBar}
+        <div aria-hidden className="edge-bottom lg:hidden" />
+        {menu}
       </div>
       {variant === 'member' && <LazyDetailView />}
     </div>

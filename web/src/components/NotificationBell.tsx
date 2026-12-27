@@ -116,8 +116,11 @@ export function NotificationBell({
     <PopoverTrigger
       ref={bell}
       className={cn(
-        'relative shrink-0 cursor-pointer text-text-2 transition-colors hover:bg-night-2 hover:text-text data-[state=open]:bg-night-2 data-[state=open]:text-text',
-        layout === 'icon' && 'grid size-11 place-items-center rounded-full',
+        'relative shrink-0 cursor-pointer transition-colors',
+        layout === 'icon'
+          ? // On glass (the phone's header).
+            'grid size-11 place-items-center rounded-full text-text hover:bg-text/10 data-[state=open]:bg-text/10'
+          : 'text-text-2 hover:bg-night-2 hover:text-text data-[state=open]:bg-night-2 data-[state=open]:text-text',
         layout === 'row' && 'flex h-10 w-full items-center gap-3 rounded-card px-3 text-base',
         layout === 'rail' && 'grid h-10 w-full place-items-center rounded-card',
       )}

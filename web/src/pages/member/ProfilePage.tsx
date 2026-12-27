@@ -30,8 +30,10 @@ import { CategoryList, ErrorNotice } from '@/components/members'
 import { NotificationHistory } from '@/components/NotificationBell'
 import {
   setAppChoice,
+  setLessTransparency,
   setShortcutsEnabled,
   useAppChoice,
+  useLessTransparency,
   useShortcutsEnabled,
 } from '@/components/shell/prefs'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -80,7 +82,7 @@ const tabClass = ({ isActive }: { isActive: boolean }) =>
 
 /**
  * Profile with its sections as routes: Account, Notifications, Sessions, Preferences. Below 1024
- * px, where the tab bar has no room for it, My services is reached from here too.
+ * px, where the menu has no room for it, My services is reached from here too.
  */
 export default function ProfilePage() {
   const { t } = useTranslation('member')
@@ -249,9 +251,40 @@ export function ProfilePreferences() {
           </div>
         </div>
       </Panel>
+      <LessTransparency />
       <OwnApps />
       <TrailerNote />
     </>
+  )
+}
+
+/** Solid surfaces instead of glass, on this device. From 1024 px there is no glass to switch off. */
+function LessTransparency() {
+  const { t } = useTranslation('member')
+  const less = useLessTransparency()
+  const id = useId()
+  return (
+    <div className="lg:hidden">
+      <Panel title={t('profile.preferences.display')}>
+        <div className="flex items-start gap-3">
+          <Switch
+            id={id}
+            checked={less}
+            onCheckedChange={setLessTransparency}
+            aria-describedby={`${id}-hint`}
+            className="mt-1"
+          />
+          <div className="flex flex-col gap-1">
+            <label htmlFor={id} className="text-base font-medium text-text">
+              {t('profile.preferences.lessTransparency')}
+            </label>
+            <p id={`${id}-hint`} className="text-sm text-text-2">
+              {t('profile.preferences.lessTransparencyHint')}
+            </p>
+          </div>
+        </div>
+      </Panel>
+    </div>
   )
 }
 

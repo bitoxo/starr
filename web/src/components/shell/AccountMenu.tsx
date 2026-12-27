@@ -1,5 +1,6 @@
 import {
   ArrowLeftRightIcon,
+  BlendIcon,
   CheckIcon,
   ChevronsUpDownIcon,
   EyeIcon,
@@ -29,7 +30,12 @@ import { formatTime } from '@/lib/format'
 import { focusTrigger } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
-import { setShortcutsEnabled, useShortcutsEnabled } from './prefs'
+import {
+  setLessTransparency,
+  setShortcutsEnabled,
+  useLessTransparency,
+  useShortcutsEnabled,
+} from './prefs'
 import { RailTip } from './Sidebar'
 
 export type ShellVariant = 'member' | 'admin'
@@ -37,7 +43,7 @@ export type ShellVariant = 'member' | 'admin'
 /**
  * The account button and its menu: member view switch, the private unlock switch (only for
  * accounts that may unlock it), Profile, sign-out. `row` in the expanded sidebar, `rail` as the
- * avatar alone, `icon` in the mobile top bar.
+ * avatar alone, `icon` in the phone's header.
  */
 export function AccountMenu({
   variant,
@@ -57,8 +63,9 @@ export function AccountMenu({
   // Only accounts that may unlock the private category get it.
   const privateCategory = session.me?.privateCategory
   const setPrivate = useSetPrivateUnlock()
-  // Members switch shortcuts under Profile → Preferences; admins have no profile page.
+  // Members find these under Profile → Preferences; admins have no profile page.
   const shortcuts = useShortcutsEnabled()
+  const lessTransparency = useLessTransparency()
 
   const avatar = (
     <span
@@ -76,7 +83,11 @@ export function AccountMenu({
           <DropdownMenuTrigger
             ref={trigger}
             className={cn(
-              'flex shrink-0 cursor-pointer items-center gap-3 text-left text-text-2 transition-colors hover:bg-night-2/60 hover:text-text data-[state=open]:bg-night-2 [&_svg]:size-4',
+              'flex shrink-0 cursor-pointer items-center gap-3 text-left text-text-2 transition-colors hover:text-text [&_svg]:size-4',
+              layout === 'icon'
+                ? // On glass (the phone's header).
+                  'hover:bg-text/10 data-[state=open]:bg-text/10'
+                : 'hover:bg-night-2/60 data-[state=open]:bg-night-2',
               layout === 'row' && 'h-12 w-full rounded-card px-3',
               layout === 'rail' && 'h-12 w-full justify-center rounded-card',
               layout === 'icon' && 'size-11 justify-center rounded-full',
@@ -176,6 +187,24 @@ export function AccountMenu({
                 <span className="text-xs text-text-3">{t('account.shortcutsHint')}</span>
               </span>
               <CheckIcon aria-hidden className={cn('mt-0.5', !shortcuts && 'invisible')} />
+            </DropdownMenuItem>
+          )}
+          {variant === 'admin' && layout === 'icon' && (
+            <DropdownMenuItem
+              role="menuitemcheckbox"
+              aria-checked={lessTransparency}
+              onSelect={(event) => {
+                event.preventDefault()
+                setLessTransparency(!lessTransparency)
+              }}
+              className="items-start"
+            >
+              <BlendIcon aria-hidden className="mt-0.5" />
+              <span className="flex flex-1 flex-col">
+                {t('account.lessTransparency')}
+                <span className="text-xs text-text-3">{t('account.lessTransparencyHint')}</span>
+              </span>
+              <CheckIcon aria-hidden className={cn('mt-0.5', !lessTransparency && 'invisible')} />
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />

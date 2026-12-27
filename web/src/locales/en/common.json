@@ -71,7 +71,6 @@
     "privateFollowing": "Following",
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
-    "openSearch": "Search",
     "privateBrowse": "Browse",
     "forYou": "For you",
     "followArtists": "Follow your artists",
@@ -91,7 +90,9 @@
     "privateHintLocked": "For this session. Closes after 30 minutes without activity.",
     "privateHintOpen": "Open until {{time}}. Closes after 30 minutes without activity.",
     "shortcuts": "Keyboard shortcuts",
-    "shortcutsHint": "[ toggles the sidebar, / jumps to search"
+    "shortcutsHint": "[ toggles the sidebar, / jumps to search",
+    "lessTransparency": "Less transparency",
+    "lessTransparencyHint": "Solid menu and header on this device"
   },
   "language": {
     "title": "Language",

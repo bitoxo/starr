@@ -23,7 +23,7 @@ export const DESKTOP = '(min-width: 1024px)'
 export const WIDE = '(min-width: 1280px)'
 
 export interface SidebarState {
-  /** ≥ 1024 px: a sidebar exists at all (below: top bar and tab bar). */
+  /** ≥ 1024 px: a sidebar exists at all (below: header and menu). */
   desktop: boolean
   /** Labels shown (expanded) rather than icons only (rail). */
   expanded: boolean

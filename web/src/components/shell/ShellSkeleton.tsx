@@ -8,7 +8,7 @@ import { useMediaQuery, WIDE } from './useSidebar'
 const block = 'rounded-card bg-night-2/70 motion-safe:animate-pulse'
 
 /**
- * The shell's shape while `/auth/me` is still on its way: sidebar or top and tab bar, a search line
+ * The shell's shape while `/auth/me` is still on its way: sidebar or header and menu, a search line
  * and a lane of covers, so the page never starts blank and nothing jumps when the real shell
  * arrives. No router hooks: it also stands in while the first route loads.
  */
@@ -40,10 +40,9 @@ export function ShellSkeleton({ variant }: { variant: 'member' | 'admin' }) {
         </div>
       </div>
       <div aria-hidden className="flex min-w-0 flex-1 flex-col lg:pt-safe-0 lg:[--safe-left:0px]">
-        <div className="flex h-(--header-room) items-center gap-3 border-b border-line pt-safe-0 pr-safe-4 pl-safe-4 lg:hidden">
-          <div className={cn(block, 'h-7 w-24')} />
-          <div className={cn(block, 'ml-auto size-9 rounded-full')} />
-          <div className={cn(block, 'size-9 rounded-full')} />
+        <div className="flex h-(--header-room) items-center justify-between pt-safe-0 pr-[max(--spacing(3),var(--safe-right))] pl-[max(--spacing(3),var(--safe-left))] lg:hidden">
+          <div className={cn(block, 'h-11 w-28 rounded-full')} />
+          <div className={cn(block, 'h-11 w-22 rounded-full')} />
         </div>
         <div
           className={cn(
@@ -72,10 +71,11 @@ export function ShellSkeleton({ variant }: { variant: 'member' | 'admin' }) {
             </>
           )}
         </div>
-        <div className="flex h-[calc(var(--safe-bottom)+56px)] items-center justify-around border-t border-line bg-night-1 pb-(--safe-bottom) lg:hidden">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className={cn(block, 'size-6 rounded-full')} />
-          ))}
+        <div className="glass-menu lg:hidden">
+          <div className={cn(block, 'flex-1 rounded-full')} />
+          {variant === 'member' && (
+            <div className={cn(block, 'h-full w-(--menu-height) rounded-full')} />
+          )}
         </div>
       </div>
     </div>

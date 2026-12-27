@@ -1,0 +1,1 @@
+- **Glass menu on phones**: menu and header float over the page as glass. Tap an item or drag the lens to it. Prefer it solid? Switch on "Less transparency". (#231)

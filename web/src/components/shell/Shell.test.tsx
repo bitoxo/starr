@@ -334,16 +334,85 @@ describe('the marker of the current page', () => {
     await waitFor(() => expect(marked(sidebar())?.textContent).toContain('Requests'))
     expect(animate).toHaveBeenCalled()
   })
+})
 
-  it('marks "More" in the admin tab bar for the pages in it', async () => {
+describe('the menu on phones', () => {
+  const chosen = (nav: HTMLElement) =>
+    nav.querySelector('[data-item] [data-chosen]')?.closest('a, button')
+
+  it('has the lens on "More" for the pages in it, and while it is open', async () => {
     serve(ADMIN)
     renderWithProviders(<AppShell variant="admin" />, { path: '/admin/media/services' })
     const more = await screen.findByRole('button', { name: 'More admin pages' })
-    expect(marked(more.closest('nav') as HTMLElement)).toBe(more)
+    const nav = more.closest('nav') as HTMLElement
+    expect(chosen(nav)).toBe(more)
+    fireEvent.click(within(nav).getByRole('link', { name: 'People' }))
+    await waitFor(() => expect(chosen(nav)?.textContent).toBe('People'))
+    // The touch alone may become a drag.
+    fireEvent.pointerDown(more, { button: 0 })
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(more)
+    expect(await screen.findByRole('menu')).toBeTruthy()
+    expect(chosen(nav)).toBe(more)
   })
-})
 
-describe('mobile tab bar', () => {
+  it('makes room while a text field has the focus', async () => {
+    renderWithProviders(<AppShell variant="member" />, { path: '/search' })
+    await screen.findAllByRole('button', { name: /Mia/ })
+    const nav = screen.getAllByRole('navigation', { name: 'Main' }).at(-1) as HTMLElement
+    const field = screen.getByRole('searchbox')
+    act(() => field.focus())
+    await waitFor(() => expect(nav.hasAttribute('data-away')).toBe(true))
+    act(() => field.blur())
+    await waitFor(() => expect(nav.hasAttribute('data-away')).toBe(false))
+  })
+
+  it('puts the focus into the search field within the tap on the search', async () => {
+    renderWithProviders(<AppShell variant="member" />)
+    await screen.findAllByRole('button', { name: /Mia/ })
+    const nav = screen.getAllByRole('navigation', { name: 'Main' }).at(-1) as HTMLElement
+    fireEvent.click(within(nav).getByRole('link', { name: 'Search' }))
+    const field = screen.getByRole('searchbox')
+    expect(document.activeElement).toBe(field)
+    // Its page is there: the field stands in it again.
+    await waitFor(() => expect(field.closest('[data-opening]')).toBeNull())
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('leaves the field in sight when the tap only takes the words off', async () => {
+    renderWithProviders(<AppShell variant="member" />, { path: '/search?q=foo' })
+    await screen.findAllByRole('button', { name: /Mia/ })
+    const nav = screen.getAllByRole('navigation', { name: 'Main' }).at(-1) as HTMLElement
+    fireEvent.click(within(nav).getByRole('link', { name: 'Search' }))
+    const field = screen.getByRole('searchbox')
+    expect(document.activeElement).toBe(field)
+    expect(field.closest('[data-opening]')).toBeNull()
+  })
+
+  it('leads to the search of the private area inside it', async () => {
+    serve(UNLOCKED_MEMBER)
+    renderWithProviders(<AppShell variant="member" />, { path: '/private' })
+    await screen.findAllByRole('button', { name: /Cara/ })
+    const nav = screen.getAllByRole('navigation', { name: 'Main' }).at(-1) as HTMLElement
+    const search = within(nav).getByRole('link', { name: 'Search' })
+    expect(search.getAttribute('href')).toBe('/private/search')
+  })
+
+  it('is solid with less transparency, which admins switch in the account menu', async () => {
+    serve(ADMIN)
+    renderWithProviders(<AppShell variant="admin" />, { path: '/admin/inbox' })
+    const accounts = await screen.findAllByRole('button', { name: /Lena/ })
+    const phone = accounts.find((button) => button.closest('header')) as HTMLElement
+    fireEvent.keyDown(phone, { key: 'Enter' })
+    const less = await screen.findByRole('menuitemcheckbox', { name: /Less transparency/ })
+    expect(less.getAttribute('aria-checked')).toBe('false')
+    expect(document.querySelector('[data-solid]')).toBeNull()
+    fireEvent.click(less)
+    expect(less.getAttribute('aria-checked')).toBe('true')
+    expect(document.querySelector('[data-solid] .glass-menu')).not.toBeNull()
+    expect(localStorage.getItem('starr.transparency')).toBe('less')
+  })
+
   it('goes to the top from the active page of "More": the menu closes, focus stays quiet', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     serve(ADMIN)
@@ -359,7 +428,7 @@ describe('mobile tab bar', () => {
     expect(document.activeElement).toBe(more)
   })
 
-  it('has Discover, Search, Requests, Profile, and Private only while unlocked', async () => {
+  it('has Discover, Requests, Profile, Private only while unlocked, and the search', async () => {
     for (const me of [LOCKED_MEMBER, UNLOCKED_MEMBER]) {
       serve(me)
       const { unmount } = renderWithProviders(<AppShell variant="member" />, {
@@ -370,12 +439,12 @@ describe('mobile tab bar', () => {
       await screen.findAllByRole('button', { name: /Cara/ })
       const names = within(bar)
         .getAllByRole('link')
-        .map((l) => l.textContent)
+        .map((l) => l.getAttribute('aria-label') ?? l.textContent)
       const unlocked = me === UNLOCKED_MEMBER
       expect(names).toEqual(
         unlocked
-          ? ['Discover', 'Search', 'Requests', 'Profile', 'Private']
-          : ['Discover', 'Search', 'Requests', 'Profile'],
+          ? ['Discover', 'Requests', 'Profile', 'Private', 'Search']
+          : ['Discover', 'Requests', 'Profile', 'Search'],
       )
       // Discover stays active on the category pages.
       expect(within(bar).getByRole('link', { name: 'Discover' }).getAttribute('aria-current')).toBe(
@@ -387,7 +456,7 @@ describe('mobile tab bar', () => {
 })
 
 describe('"For you"', () => {
-  it('is in the tab bar for members with music', async () => {
+  it('is in the menu for members with music', async () => {
     api.GET.mockImplementation((path: string) => {
       if (path === '/api/v1/auth/me') return Promise.resolve(ok(MEMBER))
       if (path.includes('notifications'))

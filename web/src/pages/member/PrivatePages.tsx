@@ -541,7 +541,7 @@ export function PrivateScenePage() {
       {scene.data && (
         <Ambient
           src={image ? privateImage(image, '300') : null}
-          className="-top-20 -right-(--gutter-right) -left-(--gutter-left) h-[64rem] [mask-image:linear-gradient(#000_45%,transparent)] [mask-repeat:no-repeat] lg:-top-[140px]"
+          className="-top-22 -right-(--gutter-right) -left-(--gutter-left) h-[64rem] [mask-image:linear-gradient(#000_45%,transparent)] [mask-repeat:no-repeat] lg:-top-[140px]"
         />
       )}
       <Back />

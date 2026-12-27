@@ -110,3 +110,41 @@ describe('the edges of the screen', () => {
     expect(using(/100vh|\d(lvh|lvb)\b|\b(min-|max-)?h-(screen|lvh)\b/)).toEqual([])
   })
 })
+
+// Glass is for the phone's header and menu alone, and has a solid twin (docs/design, "Glass").
+describe('glass', () => {
+  const css = read('src/index.css').toString()
+
+  it('is made in one place and used for navigation only', () => {
+    const using = globSync('src/**/*.tsx', { cwd: new URL('.', import.meta.url) })
+      .filter((path) => !path.endsWith('.test.tsx'))
+      .filter((path) => /className=(\{cn\(\s*)?['"]glass /.test(read(path).toString()))
+    expect(using.sort()).toEqual([
+      'src/components/shell/GlassMenu.tsx',
+      'src/components/shell/MobileNav.tsx',
+    ])
+    const filters = globSync('src/**/*.tsx', { cwd: new URL('.', import.meta.url) }).filter(
+      (path) => /backdrop-(blur|filter|saturate)/.test(read(path).toString()),
+    )
+    expect(filters).toEqual([])
+  })
+
+  it('has the prefixed filter too, which Safari needs before 18', () => {
+    const own = [...css.matchAll(/(?<!-webkit-)backdrop-filter: ([^;)]+\)?.*);/g)].map((m) => m[1])
+    const prefixed = [...css.matchAll(/-webkit-backdrop-filter: (.+);/g)].map((m) => m[1])
+    expect(own.length).toBeGreaterThan(1)
+    expect(prefixed).toEqual(own)
+  })
+
+  it('has no list of selectors with a pseudo-element before `solid`, which would lose it', () => {
+    expect(css).not.toMatch(/::(before|after),\n[^{}]*\{\s*@variant solid/)
+    expect(css).not.toMatch(/,\n[^{},]*::(before|after) \{\s*@variant solid/)
+  })
+
+  it('becomes solid by choice, by the system and without the filter', () => {
+    const solid = /@custom-variant solid \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
+    expect(solid).toContain('[data-solid] &')
+    expect(solid).toContain('(prefers-contrast: more), (prefers-reduced-transparency: reduce)')
+    expect(solid).toContain('@supports not ((backdrop-filter: blur(1px))')
+  })
+})

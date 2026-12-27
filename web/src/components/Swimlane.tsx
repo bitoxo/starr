@@ -107,7 +107,7 @@ export function CoverLane({
   const pointer = useRef('')
   const stripBox = useRef<HTMLDivElement>(null)
   // Keyboard focus arrived: bring the strip into view with the cover, so its actions are seen.
-  // A tap selected a cover: the same, so the strip it filled is not hidden below the tab bar.
+  // A tap selected a cover: the same, so the strip it filled is not hidden below the menu.
   // An open preview card follows the cover through that scroll instead of closing.
   const { keyed, close: closePreview } = preview
   // Its card lives outside the inert lane.
