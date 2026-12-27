@@ -11,6 +11,7 @@ import {
   useRestorePrivateFollow,
   useUnfollowPrivate,
 } from '@/api/private'
+import { ActionButton } from '@/components/ActionButton'
 import { EntityTileBody } from '@/components/private/EntityTile'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
@@ -149,16 +150,17 @@ export function PrivateFollowControl({
           {follow?.cappedScenes != null && <CappedHint follow={follow} link={false} />}
         </div>
       </div>
-      <Button
+      <ActionButton
         size="sm"
         variant={follow ? 'ghost' : 'secondary'}
         className="shrink-0 self-start"
-        disabled={busy}
+        busy={busy}
+        doing="saving"
         aria-pressed={follow != null}
         onClick={toggle}
       >
         {follow ? t('follows.unfollow') : t('follows.follow')}
-      </Button>
+      </ActionButton>
     </section>
   )
 }
@@ -191,11 +193,11 @@ function FollowCard({ follow }: { follow: PrivateFollow }) {
           ? t('privateFollows.after', { date: formatDay(follow.knownThrough) })
           : t('follows.since', { date: formatDate(follow.createdAt) })}
       </span>
-      <Button
+      <ActionButton
         size="sm"
         variant="ghost"
         className={round ? 'self-center' : '-ml-3 self-start'}
-        disabled={remove.pending}
+        busy={remove.pending}
         aria-label={t('follows.unfollowLabel', { title: follow.name })}
         onClick={() => {
           arm()
@@ -203,7 +205,7 @@ function FollowCard({ follow }: { follow: PrivateFollow }) {
         }}
       >
         {t('follows.unfollow')}
-      </Button>
+      </ActionButton>
     </li>
   )
 }

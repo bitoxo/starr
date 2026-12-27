@@ -7,6 +7,7 @@ import { z } from 'zod'
 
 import { useApiErrorMessage } from '@/api/errors'
 import { elevate, switchAccount } from '@/api/security'
+import { ActionButton } from '@/components/ActionButton'
 import { FormField } from '@/components/FormField'
 import { ErrorNotice } from '@/components/members'
 import { Button } from '@/components/ui/button'
@@ -108,10 +109,15 @@ export function BackToAdminDialog({
             <Button type="button" variant="ghost" onClick={() => close(false)}>
               {t('actions.cancel')}
             </Button>
-            <Button type="submit" variant="primary" disabled={isSubmitting}>
-              <ShieldIcon aria-hidden />
+            <ActionButton
+              type="submit"
+              variant="primary"
+              busy={isSubmitting}
+              doing="checking"
+              icon={<ShieldIcon aria-hidden />}
+            >
               {t('backToAdmin.submit')}
-            </Button>
+            </ActionButton>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -1,0 +1,1 @@
+- **Buttons**: buttons show that they are working, then turn into their result in the same place. Nothing jumps, and a second press does nothing. (#80)

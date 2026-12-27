@@ -4,8 +4,8 @@ import { useNavigate } from 'react-router'
 
 import { useAlbum, useDiscoverCategories, useFindAlbum } from '@/api/discover'
 import type { ListeningSummary } from '@/api/plays'
+import { ActionButton } from '@/components/ActionButton'
 import { StateChip } from '@/components/StateChip'
-import { Button } from '@/components/ui/button'
 import { albumQuery } from '@/lib/findAlbum'
 import { formatMonth, formatNumber } from '@/lib/format'
 import { cardState } from '@/lib/states'
@@ -66,28 +66,22 @@ export function MissingHere({ albums }: { albums: MissingAlbum[] }) {
               </div>
               {canSearch && (
                 <div className="flex flex-wrap items-center gap-3">
-                  <Button
+                  <ActionButton
                     size="sm"
-                    aria-disabled={looking === key || undefined}
-                    aria-label={
-                      looking === key
-                        ? undefined
-                        : t('listening.figures.missing.openLabel', {
-                            title: album.title,
-                            artist: album.artist,
-                          })
-                    }
-                    className="aria-disabled:cursor-default aria-disabled:opacity-50"
+                    busy={looking === key}
+                    doing="lookingUp"
+                    aria-label={t('listening.figures.missing.openLabel', {
+                      title: album.title,
+                      artist: album.artist,
+                    })}
                     onClick={(e) => {
                       // Safari does not focus a clicked button; the album's page returns focus here.
                       e.currentTarget.focus({ preventScroll: true })
                       void open(album)
                     }}
                   >
-                    {looking === key
-                      ? t('listening.figures.missing.looking')
-                      : t('listening.figures.missing.open')}
-                  </Button>
+                    {t('listening.figures.missing.open')}
+                  </ActionButton>
                   {found[key] && <AlbumState id={found[key]} />}
                 </div>
               )}
@@ -95,9 +89,6 @@ export function MissingHere({ albums }: { albums: MissingAlbum[] }) {
           )
         })}
       </ol>
-      <p role="status" className="sr-only">
-        {looking !== null && t('listening.figures.missing.looking')}
-      </p>
     </section>
   )
 }

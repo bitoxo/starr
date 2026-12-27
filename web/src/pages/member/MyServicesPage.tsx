@@ -15,6 +15,7 @@ import {
   useMyServices,
   useUseStarrPassword,
 } from '@/api/me'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { CopyButton } from '@/components/CopyButton'
 import { EmptyState } from '@/components/EmptyState'
@@ -297,10 +298,15 @@ function PasswordDialog({ asking, onClose }: { asking: Asking | null; onClose: (
             <Button type="button" variant="ghost" onClick={close}>
               {t('common:actions.cancel')}
             </Button>
-            <Button type="submit" variant="primary" disabled={isSubmitting}>
-              <KeyRoundIcon aria-hidden />
+            <ActionButton
+              type="submit"
+              variant="primary"
+              busy={isSubmitting}
+              doing="checking"
+              icon={<KeyRoundIcon aria-hidden />}
+            >
               {asking?.kind === 'switch' ? t('services.switch') : t('services.activate')}
-            </Button>
+            </ActionButton>
           </DialogFooter>
         </form>
       </DialogContent>

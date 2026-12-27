@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { CircleAlertIcon, CircleCheckIcon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
+import { CircleAlertIcon, CircleCheckIcon, TriangleAlertIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 
 import { api } from '@/api/client'
 import { unwrap } from '@/api/errors'
 import { useJobRun, useRun } from '@/api/runs'
+import { Spinner } from '@/components/Spinner'
 import { ServiceNotices } from '@/components/ServiceStatusChip'
 import { TechnicalDetails } from '@/components/TechnicalDetails'
 import { checkResult, serviceErrorKey } from '@/lib/services'
@@ -172,12 +173,7 @@ export function CheckResult({ outcome }: { outcome: CheckOutcome }) {
   const { t } = useTranslation('admin')
   const { tone } = outcome
   const icon = {
-    info: (
-      <LoaderCircleIcon
-        aria-hidden
-        className="size-4 shrink-0 motion-safe:animate-spin text-info"
-      />
-    ),
+    info: <Spinner className="text-info" />,
     ok: <CircleCheckIcon aria-hidden className="size-4 shrink-0 text-ok" />,
     warn: <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-warn" />,
     bad: <CircleAlertIcon aria-hidden className="size-4 shrink-0 text-bad" />,

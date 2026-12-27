@@ -20,6 +20,7 @@ import {
   useSimilarArtists,
 } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { ArtistLane } from '@/components/ArtistLane'
 import {
   MissingAlbumButton,
@@ -328,12 +329,12 @@ function AlbumView({ album }: { album: AlbumDetails }) {
               }
               action={
                 requestable && (
-                  <Button
+                  <ActionButton
                     variant="primary"
                     className="w-full"
-                    aria-disabled={create.isPending || undefined}
+                    busy={create.isPending}
+                    doing={deezerId === null ? 'requesting' : 'lookingUp'}
                     onClick={(event) => {
-                      if (create.isPending) return
                       const hadFocus = event.currentTarget === document.activeElement
                       create.mutate(
                         { kind: 'album', titleId: album.id },
@@ -357,7 +358,7 @@ function AlbumView({ album }: { album: AlbumDetails }) {
                     }}
                   >
                     {t('detail.requestAlbum')}
-                  </Button>
+                  </ActionButton>
                 )
               }
             >
@@ -517,11 +518,7 @@ function ArtistView({
     }
     setAll(!all)
   }
-  const toggleLabel = !all
-    ? t('music.showAllReleases')
-    : loadingAll
-      ? t('music.loadingAll')
-      : t('music.showFewer')
+  const toggleLabel = t(all && !loadingAll ? 'music.showFewer' : 'music.showAllReleases')
   const toggle = (albumId: string, on: boolean) => {
     const next = new Set(selected)
     if (on) next.add(albumId)
@@ -633,14 +630,16 @@ function ArtistView({
                     <div className="flex flex-wrap items-center gap-2">
                       {anyListens && <OrderChoice value={order} onChange={setOrder} />}
                       {artist.showAll && !onlyOthers && (all || artist.albums.length > 0) && (
-                        <Button
+                        <ActionButton
                           variant="ghost"
                           size="sm"
-                          aria-pressed={expanded || loadingAll}
+                          busy={loadingAll}
+                          doing="loading"
+                          aria-pressed={expanded}
                           onClick={collapse}
                         >
                           {toggleLabel}
-                        </Button>
+                        </ActionButton>
                       )}
                     </div>
                   </div>
@@ -720,12 +719,12 @@ function ArtistView({
                       quota={anyChoosable && quotaNote}
                       action={
                         selected.size > 0 && (
-                          <Button
+                          <ActionButton
                             variant="primary"
                             size="sm"
-                            aria-disabled={create.isPending || undefined}
+                            busy={create.isPending}
+                            doing="requesting"
                             onClick={(event) => {
-                              if (create.isPending) return
                               const button = event.currentTarget
                               const bar = button.closest<HTMLElement>('[data-selection-bar]')
                               if (selected.size >= CONFIRM_FROM) {
@@ -739,7 +738,7 @@ function ArtistView({
                             }}
                           >
                             {t('music.requestAlbums', { count: selected.size })}
-                          </Button>
+                          </ActionButton>
                         )
                       }
                     >

@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { type AudioAnalysis, useAudioAnalysis, useSetAudioAnalysis } from '@/api/audioAnalysis'
 import { useApiErrorMessage } from '@/api/errors'
 import { timeZone } from '@/api/plays'
+import { ActionButton } from '@/components/ActionButton'
 import { Disclosure } from '@/components/Disclosure'
 import { ProgressFill } from '@/components/ProgressFill'
 import { QueryError } from '@/components/QueryError'
@@ -26,6 +27,7 @@ import {
   formatTime,
   formatWeekday,
 } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 /** What keeps the tracks from being measured, as the services tell, and which it is about. */
 export type Missing =
@@ -76,6 +78,8 @@ export function SoundAnalysis({
   const set = useSetAudioAnalysis()
   const errorMessage = useApiErrorMessage()
   const [typed, setTyped] = useState<Typed>({})
+  // Which of the two is being saved: only the control that was pressed shows it.
+  const [saving, setSaving] = useState<'switch' | 'hours' | null>(null)
   const data = analysis.data
   // Without a server it can only be turned off.
   const impossible = missing?.what === 'connect' || missing?.what === 'choose'
@@ -125,15 +129,17 @@ export function SoundAnalysis({
         </div>
         {data && (
           <Switch
-            className="mt-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            className={cn('mt-1', !data.on && impossible && 'cursor-not-allowed opacity-50')}
             checked={data.on}
             // Not `disabled`, which would take the focus from it when it is turned off.
             aria-disabled={(!data.on && impossible) || undefined}
-            aria-busy={set.isPending}
+            busy={set.isPending && saving === 'switch'}
+            blocked={set.isPending}
             aria-labelledby={`${id}-title`}
             aria-describedby={`${id}-about${missing ? ` ${id}-missing` : ''}`}
             onCheckedChange={(on) => {
               if (on && impossible) return
+              setSaving('switch')
               // Turned on with the hours in the fields, saved or not.
               void (on
                 ? save(true, typed, t('soundAnalysis.onToast'))
@@ -155,7 +161,11 @@ export function SoundAnalysis({
               analysis={data}
               typed={typed}
               onType={setTyped}
-              onSave={() => save(data.on, typed, t('soundAnalysis.hoursToast'))}
+              saving={set.isPending && saving === 'hours'}
+              onSave={() => {
+                setSaving('hours')
+                return save(data.on, typed, t('soundAnalysis.hoursToast'))
+              }}
             />
             <LeftOut tracks={data.tracks} />
           </>
@@ -376,12 +386,14 @@ function Hours({
   analysis,
   typed,
   onType,
+  saving,
   onSave,
 }: {
   analysis: AudioAnalysis
   /** Only what was typed; else the fields show what is saved. */
   typed: Typed
   onType: (typed: Typed) => void
+  saving: boolean
   onSave: () => Promise<boolean>
 }) {
   const { t } = useTranslation('admin')
@@ -450,9 +462,9 @@ function Hours({
       <div className="flex flex-wrap items-end gap-3">
         {field('from', start, (start) => onType({ ...typed, start }))}
         {field('to', end, (end) => onType({ ...typed, end }))}
-        <Button type="submit" disabled={same}>
+        <ActionButton type="submit" busy={saving} doing="saving" disabled={same}>
           {t('soundAnalysis.saveHours')}
-        </Button>
+        </ActionButton>
         <Button
           type="button"
           variant="ghost"

@@ -7,8 +7,8 @@ import { toast } from 'sonner'
 import { type CategoryName, useCategories } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
 import { type UnmappedLibrary, useSetLibraryIgnored, useSetRoleLibraries } from '@/api/libraries'
+import { ActionButton } from '@/components/ActionButton'
 import { SelectField } from '@/components/MultiSelect'
-import { Button } from '@/components/ui/button'
 import { ATTENTION_KEY } from '@/lib/attention'
 import { libraryFits } from '@/lib/libraries'
 import { showUndoToast } from '@/lib/undo'
@@ -127,18 +127,20 @@ export function LibraryActions({
       )}
       <Actions>
         {options.length > 0 && (
-          <Button
+          <ActionButton
             size="sm"
             variant={primary ? 'primary' : 'ghost'}
+            busy={assign.isPending}
             disabled={!picked || busy}
             onClick={() => void runAssign()}
           >
             {t('needsYou.libraries.assign')}
-          </Button>
+          </ActionButton>
         )}
-        <Button
+        <ActionButton
           size="sm"
           variant="ghost"
+          busy={ignore.isPending}
           disabled={busy}
           aria-label={t('needsYou.libraries.ignoreOne', { name: library.name })}
           onClick={() => {
@@ -159,10 +161,10 @@ export function LibraryActions({
               (e: unknown) => setError(errorMessage(e)),
             )
           }}
+          icon={<EyeOffIcon aria-hidden />}
         >
-          <EyeOffIcon aria-hidden />
           {t('needsYou.libraries.ignore')}
-        </Button>
+        </ActionButton>
         {children}
       </Actions>
       {error && (

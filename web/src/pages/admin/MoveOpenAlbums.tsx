@@ -4,8 +4,8 @@ import { toast } from 'sonner'
 
 import { type SourceMove, useMoveOpenAlbums, useSourceMove } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { Button } from '@/components/ui/button'
 
 /** Reasons Starr has a sentence for; the others show what the service said. */
 const REASONS = [
@@ -101,13 +101,14 @@ export function MoveOpenAlbums() {
       )}
       {albums > 0 && moving === 0 && (
         <>
-          <Button
+          <ActionButton
             className="self-start"
-            disabled={!ready || move.isPending}
+            busy={move.isPending}
+            disabled={!ready}
             onClick={() => setAsking(true)}
           >
             {t('categories.move.confirm', { count: albums })}
-          </Button>
+          </ActionButton>
           {!ready && (
             <p className="text-sm text-text-3">
               {t('categories.move.notReady', { service, context })}

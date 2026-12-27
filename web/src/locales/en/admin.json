@@ -1423,7 +1423,6 @@
     },
     "test": {
       "send": "Send test",
-      "running": "Sending…",
       "sent": "Test message sent.",
       "failed": "The test failed. The reason is shown with the channel.",
       "saveFirst": "Save your changes first."
@@ -1490,7 +1489,6 @@
     "servers": "Media servers",
     "scan": "Scan now",
     "scanQueued": "Scanning your media servers…",
-    "scanning": "Scanning…",
     "emptyTitle": "No media server with accounts",
     "emptyDescription": "Connect Jellyfin or Emby under Services and let a category watch in it; Starr then lists its accounts here.",
     "toServices": "Go to services",

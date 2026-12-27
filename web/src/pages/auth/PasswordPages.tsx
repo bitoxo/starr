@@ -9,6 +9,8 @@ import type { z } from 'zod'
 import { api } from '@/api/client'
 import { errorCode, unwrap, useApiErrorMessage } from '@/api/errors'
 import { homePath, ME_KEY, PASSWORD_TOKEN_KEY, signedInAs, type Me } from '@/auth/session'
+import { UnderWay } from '@/components/Spinner'
+import { ActionButton } from '@/components/ActionButton'
 import { AuthLayout } from '@/components/AuthLayout'
 import { FormField } from '@/components/FormField'
 import { ErrorNotice } from '@/components/members'
@@ -35,7 +37,7 @@ export function AcceptInvitePage() {
     return (
       <AuthLayout eyebrow={t('invite.eyebrow')} title={t('invite.title')} description="">
         <p className="text-base text-text-2" role="status">
-          {t('invite.checking')}
+          <UnderWay>{t('invite.checking')}</UnderWay>
         </p>
       </AuthLayout>
     )
@@ -168,9 +170,9 @@ function AcceptInviteForm({
         <p className="text-sm text-text-3">
           {t('invite.expires', { date: formatDate(invitation.expiresAt) })}
         </p>
-        <Button type="submit" variant="primary" disabled={isSubmitting} className="self-start">
+        <ActionButton type="submit" variant="primary" busy={isSubmitting} className="self-start">
           {t('invite.submit')}
-        </Button>
+        </ActionButton>
       </form>
     </AuthLayout>
   )
@@ -202,7 +204,7 @@ export function SetPasswordPage() {
     return (
       <AuthLayout title={t('setPassword.title')} description="">
         <p className="text-base text-text-2" role="status">
-          {t('setPassword.checking')}
+          <UnderWay>{t('setPassword.checking')}</UnderWay>
         </p>
       </AuthLayout>
     )
@@ -223,14 +225,15 @@ export function SetPasswordPage() {
     return (
       <AuthLayout title={t('setPassword.checkFailedTitle')} description={errorMessage(check.error)}>
         <div className="flex flex-wrap items-center gap-3">
-          <Button
+          <ActionButton
             type="button"
             variant="primary"
-            disabled={check.isFetching}
+            busy={check.isFetching}
+            doing="checking"
             onClick={() => void check.refetch()}
           >
             {t('setPassword.retry')}
-          </Button>
+          </ActionButton>
           <Button asChild variant="ghost">
             <Link to="/login">{t('setPassword.goToLogin')}</Link>
           </Button>
@@ -296,9 +299,15 @@ function SetPasswordForm({ token, expiresAt }: { token: string; expiresAt: strin
         <p className="text-sm text-text-3">
           {t('setPassword.expires', { date: formatDate(expiresAt) })}
         </p>
-        <Button type="submit" variant="primary" disabled={isSubmitting} className="self-start">
+        <ActionButton
+          type="submit"
+          variant="primary"
+          busy={isSubmitting}
+          doing="saving"
+          className="self-start"
+        >
           {t('setPassword.submit')}
-        </Button>
+        </ActionButton>
       </form>
     </AuthLayout>
   )

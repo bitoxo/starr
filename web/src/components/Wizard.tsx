@@ -2,6 +2,7 @@ import { CheckIcon, ExternalLinkIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -143,13 +144,14 @@ export function Wizard({
                 </Button>
               )}
               {step.next && (
-                <Button
+                <ActionButton
                   type="submit"
                   variant={goldNext ? 'primary' : 'secondary'}
-                  disabled={pending || step.ready === false}
+                  busy={pending}
+                  disabled={step.ready === false}
                 >
                   {step.next}
-                </Button>
+                </ActionButton>
               )}
               {onBack && (
                 <Button type="button" variant="secondary" disabled={pending} onClick={onBack}>

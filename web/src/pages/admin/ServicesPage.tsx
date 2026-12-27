@@ -1,5 +1,4 @@
 import {
-  LoaderCircleIcon,
   PencilIcon,
   PlusIcon,
   RefreshCwIcon,
@@ -20,6 +19,8 @@ import {
   useServiceTypes,
   useServices,
 } from '@/api/services'
+import { UnderWay } from '@/components/Spinner'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { type Column, DataTable } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
@@ -143,7 +144,10 @@ export default function ServicesPage() {
           <IconAction
             label={t('services.actions.check')}
             name={service.name}
-            disabled={checking[service.id] !== undefined}
+            busy={
+              checking[service.id] !== undefined ||
+              (check.isPending && check.variables === service.id)
+            }
             onClick={async () => {
               try {
                 const jobId = await check.mutateAsync(service.id)
@@ -258,12 +262,8 @@ function CandidateNote({ service }: { service: Service }) {
       )}
     >
       {candidate.error == null ? (
-        <p className="flex items-center gap-1.5 text-sm text-text-2">
-          <LoaderCircleIcon
-            aria-hidden
-            className="size-3.5 shrink-0 text-info motion-safe:animate-spin"
-          />
-          {t('services.candidate.checking')}
+        <p className="text-sm text-text-2">
+          <UnderWay>{t('services.candidate.checking')}</UnderWay>
         </p>
       ) : (
         <>
@@ -284,12 +284,12 @@ function CandidateNote({ service }: { service: Service }) {
       {!candidate.baseUrl && candidate.credential && (
         <p className="text-xs text-text-3">{t('services.candidate.newCredential')}</p>
       )}
-      <Button
+      <ActionButton
         size="sm"
         variant="secondary"
         className="mt-1"
         aria-label={t('services.candidate.discardLabel', { name: service.name })}
-        disabled={discard.isPending}
+        busy={discard.isPending}
         onClick={async () => {
           // The button goes with the change: focus moves to the row's name.
           const row = ref.current?.closest('tr')
@@ -304,7 +304,7 @@ function CandidateNote({ service }: { service: Service }) {
         }}
       >
         {t('services.candidate.discard')}
-      </Button>
+      </ActionButton>
     </div>
   )
 }
@@ -314,14 +314,14 @@ function IconAction({
   label,
   name,
   className,
-  disabled,
+  busy = false,
   onClick,
   children,
 }: {
   label: string
   name: string
   className?: string
-  disabled?: boolean
+  busy?: boolean
   onClick: () => void
   children: ReactNode
 }) {
@@ -329,16 +329,16 @@ function IconAction({
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button
+          <ActionButton
             variant="ghost"
             size="icon"
             aria-label={`${label}: ${name}`}
             className={className}
-            disabled={disabled}
+            busy={busy}
+            doing="checking"
             onClick={onClick}
-          >
-            {children}
-          </Button>
+            icon={children}
+          />
         </TooltipTrigger>
         <TooltipContent>{label}</TooltipContent>
       </Tooltip>

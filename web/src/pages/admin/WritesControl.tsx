@@ -11,8 +11,9 @@ import {
   useFetchHeld,
   useSetWritesPaused,
 } from '@/api/services'
-import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
+import { ActionButton } from '@/components/ActionButton'
+import { StatusChip } from '@/components/StatusChip'
 import {
   Dialog,
   DialogBody,
@@ -163,7 +164,7 @@ function PlaylistsSwitch({ service }: { service: WritesService }) {
   return (
     <Switch
       checked={!service.writes.playlists?.paused}
-      disabled={pending}
+      busy={pending}
       aria-label={t('writes.playlists.label', { name: service.name })}
       onCheckedChange={(on) => pause(!on)}
     />
@@ -250,7 +251,7 @@ function SourceSwitch({ service }: { service: WritesService }) {
     <>
       <Switch
         checked={service.writes.state !== 'paused'}
-        disabled={pause.pending}
+        busy={pause.pending}
         aria-label={t('writes.label', { name: service.name })}
         onCheckedChange={pause.set}
       />
@@ -272,7 +273,7 @@ function PodcastsSwitch({ service }: { service: WritesService }) {
     <>
       <Switch
         checked={!service.writes.podcasts?.paused}
-        disabled={pause.pending}
+        busy={pause.pending}
         aria-label={t('writes.podcasts.label', { name: service.name })}
         onCheckedChange={pause.set}
       />
@@ -354,9 +355,9 @@ export function ResumeWritesDialog({
           <Button variant="ghost" disabled={pending} onClick={onCancel}>
             {t('writes.confirmCancel')}
           </Button>
-          <Button variant="primary" disabled={pending} onClick={onConfirm}>
+          <ActionButton variant="primary" busy={pending} onClick={onConfirm}>
             {t('writes.confirmResume')}
-          </Button>
+          </ActionButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

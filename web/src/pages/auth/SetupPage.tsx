@@ -8,10 +8,10 @@ import { z } from 'zod'
 import { useApiErrorCodeMessage } from '@/api/errors'
 import type { components } from '@/api/schema'
 import { AuthError, setUpAdmin, type AuthErrorCode } from '@/auth/session'
+import { ActionButton } from '@/components/ActionButton'
 import { AuthLayout } from '@/components/AuthLayout'
 import { FormField } from '@/components/FormField'
 import { ErrorNotice } from '@/components/members'
-import { Button } from '@/components/ui/button'
 import { newPassword, PASSWORD_MIN, required, username } from '@/lib/validation'
 
 const schema = z.object({
@@ -108,9 +108,14 @@ export default function SetupPage() {
           autoComplete="new-password"
           {...register('password')}
         />
-        <Button type="submit" variant="primary" disabled={isSubmitting} className="mt-2 self-start">
+        <ActionButton
+          type="submit"
+          variant="primary"
+          busy={isSubmitting}
+          className="mt-2 self-start"
+        >
           {t('setup.submit')}
-        </Button>
+        </ActionButton>
       </form>
       <section
         aria-labelledby="setup-next"

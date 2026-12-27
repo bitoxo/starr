@@ -27,6 +27,7 @@ import {
   usePrivateScene,
   usePrivateSearch,
 } from '@/api/private'
+import { ActionButton } from '@/components/ActionButton'
 import { Ambient } from '@/components/Ambient'
 import { CategoryDot } from '@/components/CategoryDot'
 import { EmptyState } from '@/components/EmptyState'
@@ -121,9 +122,9 @@ function MoreButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
   const { t } = useTranslation('member')
   return (
     <div className="mt-10 flex justify-center">
-      <Button variant="ghost" disabled={busy} onClick={onClick}>
+      <ActionButton variant="ghost" busy={busy} doing="loading" onClick={onClick}>
         {t('private.more')}
-      </Button>
+      </ActionButton>
     </div>
   )
 }
@@ -186,8 +187,8 @@ function ListGrid({ list, requestable }: { list: PrivateList; requestable: boole
         selection={requestable ? selection : undefined}
         loading={query.isPending ? 8 : query.isFetchingNextPage ? 4 : 0}
       />
-      {query.hasNextPage && !query.isFetchingNextPage && (
-        <MoreButton onClick={() => void query.fetchNextPage()} busy={query.isFetching} />
+      {query.hasNextPage && (
+        <MoreButton onClick={() => void query.fetchNextPage()} busy={query.isFetchingNextPage} />
       )}
       {requestable && <SelectionBar selection={selection} grid="private-grid" />}
     </>
@@ -451,8 +452,11 @@ export function PrivateSearchPage() {
                 loading={search.isPending ? 8 : search.isFetchingNextPage ? 4 : 0}
               />
             )}
-            {search.hasNextPage && !search.isFetchingNextPage && (
-              <MoreButton onClick={() => void search.fetchNextPage()} busy={search.isFetching} />
+            {search.hasNextPage && (
+              <MoreButton
+                onClick={() => void search.fetchNextPage()}
+                busy={search.isFetchingNextPage}
+              />
             )}
           </section>
           {requestable && <SelectionBar selection={selection} grid="private-scenes" />}

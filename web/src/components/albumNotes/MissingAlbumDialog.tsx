@@ -13,6 +13,8 @@ import {
 } from '@/api/albumNotes'
 import type { TitleCard } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
+import { UnderWay } from '@/components/Spinner'
+import { ActionButton } from '@/components/ActionButton'
 import { FormField } from '@/components/FormField'
 import { ErrorNotice } from '@/components/members'
 import { PosterThumb } from '@/components/PosterThumb'
@@ -78,7 +80,7 @@ function Step({
   children,
 }: {
   title: string
-  description?: string
+  description?: ReactNode
   actions?: ReactNode
   children?: ReactNode
 }) {
@@ -217,7 +219,9 @@ function Steps({
       <Step
         key="look"
         title={t('missing.compare.title')}
-        description={similar.isError ? undefined : t('missing.compare.looking')}
+        description={
+          similar.isError ? undefined : <UnderWay>{t('missing.compare.looking')}</UnderWay>
+        }
         actions={cancel}
       >
         {similar.isError && (
@@ -246,6 +250,7 @@ function Steps({
         similar={similar.data}
         typed={typed}
         busy={note.isPending}
+        joining={note.variables?.joinNote}
         error={note.isError ? errorMessage(note.error) : null}
         onClose={onClose}
         onWrite={() =>
@@ -348,6 +353,7 @@ function CompareStep({
   similar,
   typed,
   busy,
+  joining,
   error,
   onClose,
   onWrite,
@@ -357,6 +363,8 @@ function CompareStep({
   similar: SimilarAlbums
   typed: TypedAlbum | null
   busy: boolean
+  /** The noted album the one being sent is said to be. */
+  joining: number | null | undefined
   error: string | null
   onClose: () => void
   onWrite: () => void
@@ -379,9 +387,15 @@ function CompareStep({
           <Button variant="ghost" disabled={busy} onClick={onWrite}>
             {typed ? t('missing.compare.back') : t('missing.compare.change')}
           </Button>
-          <Button variant="primary" disabled={busy} onClick={() => onNote()}>
+          <ActionButton
+            variant="primary"
+            busy={busy && joining == null}
+            disabled={busy}
+            doing="saving"
+            onClick={() => onNote()}
+          >
             {any ? t('missing.compare.noteOther') : t('missing.compare.note')}
-          </Button>
+          </ActionButton>
         </>
       }
     >
@@ -429,14 +443,16 @@ function CompareStep({
                 {n.mine ? (
                   <span className="shrink-0 text-sm text-text-2">{t('missing.compare.mine')}</span>
                 ) : (
-                  <Button
+                  <ActionButton
                     size="sm"
+                    busy={busy && joining === n.id}
                     disabled={busy}
+                    doing="saving"
                     aria-label={t('missing.compare.sameLabel', { title: titleOf(n) })}
                     onClick={() => onNote(n.id)}
                   >
                     {t('missing.compare.same')}
-                  </Button>
+                  </ActionButton>
                 )}
               </li>
             ))}

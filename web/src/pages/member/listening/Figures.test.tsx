@@ -402,7 +402,7 @@ describe('the figures of Your listening', () => {
       name: 'Open album: “Lorem Ipsum” by Sample Trio',
     })
     fireEvent.click(open)
-    expect(screen.getAllByText('Looking for it…')).toHaveLength(2)
+    expect(open.getAttribute('aria-busy')).toBe('true')
     await waitFor(() => expect(where()).toBe('/?title=album-a1'))
     expect(asked('/api/v1/search').map(([, options]) => options)).toEqual([
       expect.objectContaining({
@@ -461,7 +461,7 @@ describe('the figures of Your listening', () => {
     state.found = () => new Promise((resolve) => (answer = resolve))
     fireEvent.click(await button('“Dolor”'))
     fireEvent.click(await button('“Lorem Ipsum”'))
-    expect(screen.queryByText('Looking for it…')).toBeNull()
+    expect((await button('“Dolor”')).getAttribute('aria-busy')).toBeNull()
     await act(async () =>
       answer(ok({ items: [album('a3', 'Dolor')], next: null, unavailable: [] })),
     )

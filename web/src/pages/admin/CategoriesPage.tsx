@@ -31,6 +31,7 @@ import {
 } from '@/api/categories'
 import { ConfirmRequired, type Effect, useApiErrorMessage } from '@/api/errors'
 import { type Service, type ServiceType, useServiceTypes, useServices } from '@/api/services'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { CategoryDot } from '@/components/CategoryDot'
 import { ConfirmDialog, EffectList } from '@/components/ConfirmDialog'
@@ -176,7 +177,7 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
         <label className="flex cursor-pointer items-center gap-3 text-base font-medium text-text">
           <Switch
             checked={settings.enabled}
-            disabled={setEnabled.isPending}
+            busy={setEnabled.isPending}
             onCheckedChange={(enabled) => {
               if (enabled && category === 'adult') setStatement(true)
               else if (enabled) void switchTo(true)
@@ -617,27 +618,31 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
                       {t('categories.roles.priority', { rank: index + 1 })}
                     </StatusChip>
                     {!c.isDefault && (
-                      <Button
+                      <ActionButton
                         variant="ghost"
                         size="sm"
+                        busy={setDefault.isPending && setDefault.variables === c.id}
+                        blocked={setDefault.isPending}
+                        icon={<ArrowUpIcon aria-hidden />}
                         onClick={() => run(() => setDefault.mutateAsync(c.id))}
                       >
-                        <ArrowUpIcon aria-hidden />
                         {t('categories.roles.makeFirst')}
-                      </Button>
+                      </ActionButton>
                     )}
                   </>
                 ) : c.isDefault ? (
                   <StatusChip tone="neutral">{t('categories.roles.default')}</StatusChip>
                 ) : (
-                  <Button
+                  <ActionButton
                     variant="ghost"
                     size="sm"
+                    busy={setDefault.isPending && setDefault.variables === c.id}
+                    blocked={setDefault.isPending}
+                    icon={<StarIcon aria-hidden />}
                     onClick={() => run(() => setDefault.mutateAsync(c.id))}
                   >
-                    <StarIcon aria-hidden />
                     {t('categories.roles.makeDefault')}
-                  </Button>
+                  </ActionButton>
                 )
               }
               onRemove={() => setRoleRemoval({ id: c.id, name: c.serviceName, kind: 'catalog' })}
@@ -882,14 +887,15 @@ function MusicSource({
           </div>
         ) : (
           <>
-            <Button
+            <ActionButton
               className="self-start"
-              disabled={noServer || choose.isPending}
+              busy={choose.isPending}
+              disabled={noServer}
               aria-describedby={noServer ? missingId : undefined}
               onClick={() => void use()}
             >
               {t('categories.wishlist.use')}
-            </Button>
+            </ActionButton>
             {noServer && (
               <p id={missingId} className="flex items-start gap-2 text-sm text-warn">
                 <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -1140,9 +1146,10 @@ function SwitchSourceDialog({
           <Button variant="ghost" onClick={() => close(false)}>
             {t('categories.switch.cancel')}
           </Button>
-          <Button
+          <ActionButton
             variant="primary"
-            disabled={!preview || setSource.isPending}
+            busy={setSource.isPending}
+            disabled={!preview}
             onClick={async () => {
               try {
                 await setSource.mutateAsync(Number(choice))
@@ -1153,7 +1160,7 @@ function SwitchSourceDialog({
             }}
           >
             {t('categories.switch.confirm')}
-          </Button>
+          </ActionButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -1210,9 +1217,9 @@ export function OperatorStatementDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             {t('categories.statement.cancel')}
           </Button>
-          <Button variant="primary" disabled={!agreed || pending} onClick={onConfirm}>
+          <ActionButton variant="primary" busy={pending} disabled={!agreed} onClick={onConfirm}>
             {t('categories.statement.confirm')}
-          </Button>
+          </ActionButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

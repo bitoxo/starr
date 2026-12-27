@@ -21,6 +21,7 @@ import mix2 from '@/assets/mixes/mix-2.webp'
 import mix3 from '@/assets/mixes/mix-3.webp'
 import mix5 from '@/assets/mixes/mix-5.webp'
 import year from '@/assets/mixes/year.webp'
+import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
@@ -129,10 +130,10 @@ function Intro({ mixes }: { mixes: MyMixes }) {
         </p>
       )}
       {mixes.availability === 'available' && (
-        <Button
+        <ActionButton
           variant="primary"
           className="self-start"
-          disabled={turnOn.isPending}
+          busy={turnOn.isPending}
           onClick={() =>
             turnOn.mutate(undefined, {
               // The button that had the focus is gone.
@@ -142,7 +143,7 @@ function Intro({ mixes }: { mixes: MyMixes }) {
           }
         >
           {t('forYou.intro.button')}
-        </Button>
+        </ActionButton>
       )}
       <p className="max-w-prose text-sm text-text-2">{t('forYou.settings.privacy')}</p>
     </section>

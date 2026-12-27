@@ -10,6 +10,7 @@ import {
   useDismissAnnouncement,
 } from '@/api/announcements'
 import { useApiErrorMessage } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -203,9 +204,12 @@ export function AnnouncementStrip() {
         announcement={announcement?.id === reading ? announcement : null}
         onClose={() => setReading(null)}
       >
-        <Button disabled={dismiss.isPending} onClick={() => announcement && close(announcement.id)}>
+        <ActionButton
+          busy={dismiss.isPending}
+          onClick={() => announcement && close(announcement.id)}
+        >
           {t('announcement.done')}
-        </Button>
+        </ActionButton>
       </AnnouncementDialog>
     </>
   )

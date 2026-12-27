@@ -5,8 +5,8 @@ import { toast } from 'sonner'
 
 import { type AdminAlbumNote, type SuggestedAlbum, useAlbumNoteAction } from '@/api/albumNotes'
 import { useApiErrorMessage } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { useNoteDetails } from '@/components/albumNotes/facts'
-import { Button } from '@/components/ui/button'
 import { albumPage } from '@/lib/albumNotes'
 
 /** An album's name as a link to its page at MusicBrainz, with artist, type and date. */
@@ -50,6 +50,10 @@ export function AlbumSuggestions({
   const act = useAlbumNoteAction()
   const errorMessage = useApiErrorMessage()
   const [error, setError] = useState<string | null>(null)
+  // Which of the buttons is at work.
+  const { variables: sent } = act
+  const isConfirming = (id: string) => act.isPending && sent?.act === 'match' && sent.album === id
+  const isRefusing = (id: string) => act.isPending && sent?.act === 'refuse' && sent.albumId === id
   const run = (album: SuggestedAlbum, confirm: boolean) => {
     if (act.isPending) return
     setError(null)
@@ -77,24 +81,26 @@ export function AlbumSuggestions({
           >
             <MusicBrainzAlbum album={album} />
             <div className="flex flex-wrap items-center gap-2">
-              <Button
+              <ActionButton
                 size="sm"
                 variant={primary && index === 0 ? 'primary' : 'secondary'}
-                aria-disabled={act.isPending || undefined}
+                busy={isConfirming(album.id)}
+                blocked={act.isPending}
                 aria-label={t('albumNotes.confirmLabel', { title: album.title })}
                 onClick={() => run(album, true)}
               >
                 {t('albumNotes.confirm')}
-              </Button>
-              <Button
+              </ActionButton>
+              <ActionButton
                 size="sm"
                 variant="ghost"
-                aria-disabled={act.isPending || undefined}
+                busy={isRefusing(album.id)}
+                blocked={act.isPending}
                 aria-label={t('albumNotes.refuseLabel', { title: album.title })}
                 onClick={() => run(album, false)}
               >
                 {t('albumNotes.refuse')}
-              </Button>
+              </ActionButton>
             </div>
           </li>
         ))}

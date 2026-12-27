@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 
 import { type AdminAlbumNote, type NoteAction, useAlbumNoteAction } from '@/api/albumNotes'
 import { useApiErrorMessage } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { AddReleaseLink, CopyFact } from '@/components/albumNotes/AddToMusicBrainz'
 import { AlbumForm } from '@/components/albumNotes/AlbumForm'
 import { useNoteDetails, useNoteTitle } from '@/components/albumNotes/facts'
@@ -112,9 +113,15 @@ function Content({
         </DialogBody>
         <DialogFooter>
           {back}
-          <Button type="submit" form={id} variant="primary" disabled={act.isPending}>
+          <ActionButton
+            type="submit"
+            form={id}
+            variant="primary"
+            busy={act.isPending}
+            doing="saving"
+          >
             {t('common:actions.save')}
-          </Button>
+          </ActionButton>
         </DialogFooter>
       </>
     )
@@ -140,15 +147,16 @@ function Content({
         </DialogBody>
         <DialogFooter>
           {back}
-          <Button
+          <ActionButton
             variant="primary"
-            disabled={!into || act.isPending}
+            busy={act.isPending}
+            disabled={!into}
             onClick={() =>
               run({ act: 'join', id: note.id, into: Number(into) }, t('albumNotes.joined'))
             }
           >
             {t('albumNotes.join')}
-          </Button>
+          </ActionButton>
         </DialogFooter>
       </>
     )
@@ -178,9 +186,9 @@ function Content({
         </DialogBody>
         <DialogFooter>
           {back}
-          <Button
+          <ActionButton
             className="border-bad/60 text-bad hover:border-bad"
-            disabled={act.isPending}
+            busy={act.isPending}
             onClick={() =>
               run(
                 { act: 'close', id: note.id, reason: reason.trim() || null },
@@ -189,7 +197,7 @@ function Content({
             }
           >
             {t('albumNotes.close')}
-          </Button>
+          </ActionButton>
         </DialogFooter>
       </>
     )
@@ -269,9 +277,9 @@ function Content({
                   aria-describedby={`${id}-link-hint`}
                   onChange={(e) => setLink(e.target.value)}
                 />
-                <Button type="submit" disabled={!link.trim() || act.isPending}>
+                <ActionButton type="submit" busy={act.isPending} disabled={!link.trim()}>
                   {t('albumNotes.use')}
-                </Button>
+                </ActionButton>
               </div>
               <p id={`${id}-link-hint`} className="text-sm text-text-3">
                 {t('albumNotes.linkHint')}
@@ -297,12 +305,12 @@ function Content({
             <Button onClick={() => go('correct')}>{t('albumNotes.correct')}</Button>
           </>
         ) : (
-          <Button
-            disabled={act.isPending}
+          <ActionButton
+            busy={act.isPending}
             onClick={() => run({ act: 'reopen', id: note.id }, t('albumNotes.reopened'))}
           >
             {t('albumNotes.reopen')}
-          </Button>
+          </ActionButton>
         )}
       </DialogFooter>
     </>

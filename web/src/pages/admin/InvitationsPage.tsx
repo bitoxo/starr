@@ -17,6 +17,7 @@ import {
   type Invitation,
   type Link as OneTimeLink,
 } from '@/api/members'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { type Column, DataTable } from '@/components/DataTable'
@@ -398,9 +399,9 @@ function CreateInvitationDialog({
                 <Button type="button" variant="ghost" onClick={() => close(false)}>
                   {t('common:actions.cancel')}
                 </Button>
-                <Button type="submit" variant="primary" disabled={isSubmitting}>
+                <ActionButton type="submit" variant="primary" busy={isSubmitting}>
                   {t('invitations.dialog.submit')}
-                </Button>
+                </ActionButton>
               </DialogFooter>
             </form>
           )}

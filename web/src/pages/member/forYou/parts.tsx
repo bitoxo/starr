@@ -5,8 +5,8 @@ import { toast } from 'sonner'
 
 import { useApiErrorMessage } from '@/api/errors'
 import { mixCover, type MyMix, useSetMix } from '@/api/mixes'
+import { ActionButton } from '@/components/ActionButton'
 import { FadeImage } from '@/components/FadeImage'
-import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { firstHeading, focusElement } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
@@ -64,16 +64,16 @@ export function AgainButton({ mix, title }: { mix: MyMix; title: string }) {
   const set = useSetMix()
   const failed = useFailed()
   return (
-    <Button
+    <ActionButton
       aria-label={t('forYou.state.againLabel', { title })}
-      disabled={set.isPending}
+      busy={set.isPending}
       onClick={() =>
         // Not a callback of `mutate`: those end with the button.
         void set.mutateAsync({ family: mix.family, enabled: true }).then(focusHeading, failed)
       }
     >
       {t('forYou.state.again')}
-    </Button>
+    </ActionButton>
   )
 }
 
@@ -107,10 +107,8 @@ export function KindSwitch({
         id={id}
         aria-describedby={`${id}-text`}
         checked={mixes.some(({ enabled }) => enabled)}
-        // Not disabled meanwhile: that would take the focus from it.
-        onCheckedChange={(enabled) => {
-          if (!set.isPending) set.mutate({ family, enabled }, { onError: failed })
-        }}
+        busy={set.isPending}
+        onCheckedChange={(enabled) => set.mutate({ family, enabled }, { onError: failed })}
       />
     </div>
   )

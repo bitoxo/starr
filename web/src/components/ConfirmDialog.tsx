@@ -3,6 +3,7 @@ import { type ReactNode, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { Effect } from '@/api/errors'
+import { ActionButton } from '@/components/ActionButton'
 import { Button } from '@/components/ui/button'
 import { DialogBody } from '@/components/ui/dialog'
 import { HeldContent } from '@/components/ui/held-content'
@@ -144,17 +145,18 @@ export function ConfirmDialog({
                   {t('actions.cancel')}
                 </Button>
               </AlertDialog.Cancel>
-              <Button
+              <ActionButton
                 variant={tone === 'primary' ? 'primary' : 'secondary'}
                 className={cn(
                   'max-sm:h-11',
                   tone === 'bad' && 'border-bad/60 text-bad hover:border-bad',
                 )}
-                disabled={pending || !confirmed}
+                busy={pending}
+                disabled={!confirmed}
                 onClick={onConfirm}
               >
                 {confirmLabel}
-              </Button>
+              </ActionButton>
             </div>
           </HeldContent>
         </AlertDialog.Content>

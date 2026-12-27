@@ -1,5 +1,5 @@
 import { BellIcon, MailIcon, MailXIcon } from 'lucide-react'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -44,6 +44,8 @@ function followScope(follows: string[]): FollowScope {
 export function NotificationPreferences() {
   const { t } = useTranslation('member')
   const prefs = useNotificationPreferences()
+  /** The kind turned last: its switch shows the wait. */
+  const [toggled, setToggled] = useState<MemberKind | null>(null)
   const update = useUpdateNotificationPreferences()
   const errorMessage = useApiErrorMessage()
   const privateOpen = useSession().me?.privateCategory?.unlocked === true
@@ -59,11 +61,13 @@ export function NotificationPreferences() {
   const music = prefs.data.follows.includes('music')
   const capScope: CapScope = !privateOpen ? 'music' : music ? 'both' : 'private'
 
-  const toggle = (kind: MemberKind) =>
+  const toggle = (kind: MemberKind) => {
+    setToggled(kind)
     // The switch itself is the confirmation; only failures speak up.
     update.mutate(toggleKind(memberKinds(email), kind, offered), {
       onError: (error) => toast.error(errorMessage(error)),
     })
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -103,7 +107,8 @@ export function NotificationPreferences() {
             capScope={capScope}
             checked={memberKinds(email).includes(kind)}
             canEmail={canEmail}
-            disabled={update.isPending}
+            busy={update.isPending && toggled === kind}
+            blocked={update.isPending}
             onToggle={() => toggle(kind)}
           />
         ))}
@@ -118,7 +123,8 @@ function KindRow({
   capScope,
   checked,
   canEmail,
-  disabled,
+  busy,
+  blocked,
   onToggle,
 }: {
   kind: MemberKind
@@ -126,7 +132,8 @@ function KindRow({
   capScope: CapScope
   checked: boolean
   canEmail: boolean
-  disabled: boolean
+  busy: boolean
+  blocked: boolean
   onToggle: () => void
 }) {
   const { t } = useTranslation('member')
@@ -164,7 +171,8 @@ function KindRow({
       <Switch
         id={id}
         checked={checked}
-        disabled={disabled}
+        busy={busy}
+        blocked={blocked}
         onCheckedChange={onToggle}
         aria-label={t('notifications.emailFor', { kind: label })}
       />

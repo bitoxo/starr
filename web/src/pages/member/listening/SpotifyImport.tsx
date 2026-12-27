@@ -13,6 +13,7 @@ import {
   useEndImport,
   useWaitForSpotify,
 } from '@/api/plays'
+import { UnderWay } from '@/components/Spinner'
 import { ErrorNotice } from '@/components/members'
 import { Wizard, type WizardStep } from '@/components/Wizard'
 import { formatLongDate } from '@/lib/format'
@@ -216,7 +217,7 @@ export function SpotifyImport({
           <p className="text-base text-text-2">{t('listening.spotify.upload.text')}</p>
           {busy ? (
             <p className="rounded-card bg-night-1 px-4 py-3 text-base text-text">
-              {t('listening.spotify.upload.busy')}
+              <UnderWay>{t('listening.spotify.upload.busy')}</UnderWay>
             </p>
           ) : (
             <DropZone

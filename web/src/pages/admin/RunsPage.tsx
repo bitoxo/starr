@@ -12,6 +12,7 @@ import {
   useRun,
   useRuns,
 } from '@/api/runs'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { type Column, DataTable } from '@/components/DataTable'
 import { Details } from '@/components/Disclosure'
@@ -243,13 +244,14 @@ export default function RunsPage() {
         />
       )}
       {runs.hasNextPage && (
-        <Button
+        <ActionButton
           className="mt-4"
-          disabled={runs.isFetchingNextPage}
+          busy={runs.isFetchingNextPage}
+          doing="loading"
           onClick={() => void runs.fetchNextPage()}
         >
           {t('runs.loadMore')}
-        </Button>
+        </ActionButton>
       )}
 
       <Sheet open={selected !== 0} onOpenChange={(open) => !open && setSelected(0)}>

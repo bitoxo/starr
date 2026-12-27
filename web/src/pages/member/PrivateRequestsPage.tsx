@@ -12,6 +12,7 @@ import {
 } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
 import { usePrivateRequests } from '@/api/private'
+import { ActionButton } from '@/components/ActionButton'
 import { CategoryDot } from '@/components/CategoryDot'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Marker } from '@/components/Marker'
@@ -206,10 +207,11 @@ function RequestRow({
             </Button>
           ))}
         {waitingOnly ? (
-          <Button
+          <ActionButton
             size="sm"
             variant="ghost"
-            disabled={withdraw.isPending}
+            busy={withdraw.isPending}
+            doing="withdrawing"
             aria-label={t('requests.withdrawLabel', { title: request.title })}
             onClick={() => {
               arm()
@@ -225,7 +227,7 @@ function RequestRow({
             }}
           >
             {t('requests.withdraw')}
-          </Button>
+          </ActionButton>
         ) : (
           request.canCancel && (
             <Button
@@ -239,10 +241,10 @@ function RequestRow({
           )
         )}
         {request.canHide && (
-          <Button
+          <ActionButton
             size="sm"
             variant="ghost"
-            disabled={hide.isPending}
+            busy={hide.isPending}
             aria-label={t(request.hidden ? 'requests.unhideLabel' : 'requests.hideLabel', {
               title: request.title,
             })}
@@ -261,7 +263,7 @@ function RequestRow({
             }}
           >
             {t(request.hidden ? 'requests.unhide' : 'requests.hide')}
-          </Button>
+          </ActionButton>
         )}
       </div>
     </MotionRow>

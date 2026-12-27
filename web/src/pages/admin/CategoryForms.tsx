@@ -1,4 +1,4 @@
-import { InfoIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react'
+import { InfoIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -29,6 +29,8 @@ import {
 } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
 import type { ReleaseType, SecondaryType } from '@/api/discover'
+import { UnderWay } from '@/components/Spinner'
+import { ActionButton } from '@/components/ActionButton'
 import { FormField } from '@/components/FormField'
 import { UnsavedChangesGuard } from '@/components/UnsavedChanges'
 import { MultiSelect, SelectField } from '@/components/MultiSelect'
@@ -254,12 +256,15 @@ export function RelevanceEditor({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="primary" disabled={save.isPending || !reference.data}>
-            {save.isPending && (
-              <LoaderCircleIcon aria-hidden className="motion-safe:animate-spin" />
-            )}
+          <ActionButton
+            type="submit"
+            variant="primary"
+            busy={save.isPending}
+            doing="saving"
+            disabled={!reference.data}
+          >
             {saved ? t('categories.relevance.save') : t('categories.relevance.saveFirst')}
-          </Button>
+          </ActionButton>
           {dirty && saved && (
             <Button type="button" variant="ghost" onClick={() => setDraft(saved)}>
               {t('categories.relevance.reset')}
@@ -418,12 +423,9 @@ export function MusicRelevanceEditor({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="primary" disabled={save.isPending}>
-            {save.isPending && (
-              <LoaderCircleIcon aria-hidden className="motion-safe:animate-spin" />
-            )}
+          <ActionButton type="submit" variant="primary" busy={save.isPending} doing="saving">
             {saved ? t('categories.relevance.save') : t('categories.relevance.saveFirst')}
-          </Button>
+          </ActionButton>
           {dirty && saved && (
             <Button type="button" variant="ghost" onClick={() => setDraft(saved)}>
               {t('categories.relevance.reset')}
@@ -514,12 +516,9 @@ export function PodcastRelevanceEditor({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="primary" disabled={save.isPending}>
-            {save.isPending && (
-              <LoaderCircleIcon aria-hidden className="motion-safe:animate-spin" />
-            )}
+          <ActionButton type="submit" variant="primary" busy={save.isPending} doing="saving">
             {saved ? t('categories.relevance.save') : t('categories.relevance.saveFirst')}
-          </Button>
+          </ActionButton>
           {dirty && saved && (
             <Button type="button" variant="ghost" onClick={() => setCountry(saved)}>
               {t('categories.relevance.reset')}
@@ -562,10 +561,7 @@ export function TrendingPreview({
         </h3>
         <span className="text-sm text-text-3">
           {preview.isFetching ? (
-            <span className="inline-flex items-center gap-1.5">
-              <LoaderCircleIcon aria-hidden className="size-3.5 motion-safe:animate-spin" />
-              {t('categories.preview.updating')}
-            </span>
+            <UnderWay>{t('categories.preview.updating')}</UnderWay>
           ) : (
             t('categories.preview.count', { count: items.length })
           )}
@@ -803,16 +799,17 @@ export function SourceSettingsForm({
         ) : data?.fetchedAt ? (
           <StatusChip tone="ok">{t('categories.source.readOk')}</StatusChip>
         ) : null}
-        <Button
+        <ActionButton
           type="button"
           variant="ghost"
           size="sm"
           onClick={() => void reread()}
-          disabled={reading}
+          busy={reading}
+          doing="loading"
+          icon={<RefreshCwIcon aria-hidden />}
         >
-          <RefreshCwIcon aria-hidden className={cn(reading && 'motion-safe:animate-spin')} />
           {t('categories.source.reread')}
-        </Button>
+        </ActionButton>
       </div>
       {/* Podcasts say below that requests follow; no other roadmap text. */}
       {requestFlow && !requestsReady && (
@@ -953,9 +950,9 @@ export function SourceSettingsForm({
         </p>
       )}
       <div>
-        <Button type="submit" variant="secondary" disabled={save.isPending}>
+        <ActionButton type="submit" variant="secondary" busy={save.isPending} doing="saving">
           {t('categories.source.save')}
-        </Button>
+        </ActionButton>
       </div>
     </form>
   )
@@ -1018,9 +1015,15 @@ export function FollowCapForm({
       {!valid && <p className="text-sm text-bad">{t('categories.followCap.range')}</p>}
       {failure && <p className="text-sm text-bad">{failure}</p>}
       <div>
-        <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
+        <ActionButton
+          type="submit"
+          size="sm"
+          busy={save.isPending}
+          doing="saving"
+          disabled={!dirty}
+        >
           {t('categories.followCap.save')}
-        </Button>
+        </ActionButton>
       </div>
     </form>
   )
@@ -1073,9 +1076,15 @@ export function CategoryQuotaForm({ settings }: { settings: CategorySettings }) 
       <p className="max-w-prose text-sm text-text-3">{t('categories.quota.hint')}</p>
       {failure && <p className="text-sm text-bad">{failure}</p>}
       <div>
-        <Button type="submit" size="sm" disabled={!dirty || !setting || save.isPending}>
+        <ActionButton
+          type="submit"
+          size="sm"
+          busy={save.isPending}
+          doing="saving"
+          disabled={!dirty || !setting}
+        >
           {t('categories.quota.save')}
-        </Button>
+        </ActionButton>
       </div>
     </form>
   )
@@ -1127,9 +1136,15 @@ export function ContentLanguageForm({ settings }: { settings: ContentLanguageSet
       </SelectField>
       {failure && <p className="text-sm text-bad">{failure}</p>}
       <div>
-        <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
+        <ActionButton
+          type="submit"
+          size="sm"
+          busy={save.isPending}
+          doing="saving"
+          disabled={!dirty}
+        >
           {t('categories.contentLanguage.save')}
-        </Button>
+        </ActionButton>
       </div>
     </form>
   )
@@ -1146,7 +1161,6 @@ export function TrailerPlayerSwitch({ on }: { on: boolean }) {
   const id = useId()
 
   const onChange = async (next: boolean) => {
-    if (save.isPending) return
     try {
       await save.mutateAsync(next)
       toast(t(next ? 'categories.trailers.onToast' : 'categories.trailers.offToast'))
@@ -1161,8 +1175,7 @@ export function TrailerPlayerSwitch({ on }: { on: boolean }) {
         id={id}
         className="mt-0.5"
         checked={on}
-        // Not `disabled`, which would take the focus from it.
-        aria-busy={save.isPending}
+        busy={save.isPending}
         aria-describedby={`${id}-off ${id}-means`}
         onCheckedChange={(next) => void onChange(next)}
       />

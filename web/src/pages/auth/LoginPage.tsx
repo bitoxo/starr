@@ -7,6 +7,7 @@ import { z } from 'zod'
 
 import { useApiErrorCodeMessage } from '@/api/errors'
 import { AuthError, completeTotpSignIn, signIn, type AuthErrorCode } from '@/auth/session'
+import { ActionButton } from '@/components/ActionButton'
 import { FormField } from '@/components/FormField'
 import { ErrorNotice } from '@/components/members'
 import { Button } from '@/components/ui/button'
@@ -121,9 +122,9 @@ function PasswordStep({
           {...register('password')}
         />
         <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-3">
-          <Button type="submit" variant="primary" disabled={isSubmitting}>
+          <ActionButton type="submit" variant="primary" busy={isSubmitting} doing="signingIn">
             {t('login.submit')}
-          </Button>
+          </ActionButton>
           <Link
             to="/forgot-password"
             className="inline-flex min-h-6 items-center rounded-control text-sm font-medium text-text-2 underline-offset-4 transition-colors hover:text-text hover:underline max-md:min-h-11"
@@ -192,9 +193,9 @@ export function CodeStep({
           {...register('code')}
         />
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="primary" disabled={isSubmitting}>
+          <ActionButton type="submit" variant="primary" busy={isSubmitting} doing="signingIn">
             {t('totpLogin.submit')}
-          </Button>
+          </ActionButton>
           <Button type="button" variant="ghost" onClick={onBack}>
             {t('totpLogin.back')}
           </Button>

@@ -29,6 +29,7 @@ import {
   type TotpEnrollment,
 } from '@/api/security'
 import { useSession } from '@/auth/session'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormField } from '@/components/FormField'
@@ -148,9 +149,9 @@ export function PasswordCard() {
           autoComplete="new-password"
           {...register('confirm')}
         />
-        <Button type="submit" className="self-start" disabled={isSubmitting}>
+        <ActionButton type="submit" className="self-start" busy={isSubmitting} doing="saving">
           {t('security.changePassword')}
-        </Button>
+        </ActionButton>
       </form>
     </SecurityCard>
   )
@@ -188,11 +189,12 @@ export function SessionsCard() {
                   </span>
                 </div>
                 {!s.current && (
-                  <Button
+                  <ActionButton
                     size="sm"
                     variant="ghost"
                     aria-label={t('security.signOutDevice', { device })}
-                    disabled={revoke.isPending}
+                    busy={revoke.isPending && revoke.variables === s.id}
+                    blocked={revoke.isPending}
                     onClick={() =>
                       revoke.mutate(s.id, {
                         onSuccess: () => toast(t('security.signedOut', { device })),
@@ -201,7 +203,7 @@ export function SessionsCard() {
                     }
                   >
                     {t('security.signOut')}
-                  </Button>
+                  </ActionButton>
                 )}
               </li>
             )
@@ -300,15 +302,15 @@ function TotpCard() {
         <>
           <p className="text-text-2">{t('security.totpOffText')}</p>
           {enroll.isError && <ErrorNotice>{errorMessage(enroll.error)}</ErrorNotice>}
-          <Button
+          <ActionButton
             variant="primary"
             className="self-start"
-            disabled={enroll.isPending}
+            busy={enroll.isPending}
             onClick={() => enroll.mutate()}
+            icon={<ShieldCheckIcon aria-hidden />}
           >
-            <ShieldCheckIcon aria-hidden />
             {t('security.enable')}
-          </Button>
+          </ActionButton>
         </>
       )}
       <DisableTotpDialog open={disabling} onOpenChange={setDisabling} />
@@ -383,9 +385,15 @@ export function ConfirmTotpForm({ onConfirmed }: { onConfirmed: (codes: string[]
         className="type-data max-w-48 tracking-widest"
         {...register('code')}
       />
-      <Button type="submit" variant="primary" className="self-start" disabled={confirm.isPending}>
+      <ActionButton
+        type="submit"
+        variant="primary"
+        className="self-start"
+        busy={confirm.isPending}
+        doing="checking"
+      >
         {t('security.confirm')}
-      </Button>
+      </ActionButton>
     </form>
   )
 }
@@ -511,9 +519,9 @@ export function DisableTotpDialog({
             <Button type="button" variant="ghost" onClick={() => close(false)}>
               {t('common:actions.cancel')}
             </Button>
-            <Button type="submit" className="border-bad text-bad" disabled={disable.isPending}>
+            <ActionButton type="submit" className="border-bad text-bad" busy={disable.isPending}>
               {t('security.disable')}
-            </Button>
+            </ActionButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -589,9 +597,9 @@ export function RegenerateCodesDialog({
             <Button type="button" variant="ghost" onClick={() => close(false)}>
               {t('common:actions.cancel')}
             </Button>
-            <Button type="submit" variant="primary" disabled={regenerate.isPending}>
+            <ActionButton type="submit" variant="primary" busy={regenerate.isPending}>
               {t('security.regenerateSubmit')}
-            </Button>
+            </ActionButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -622,13 +630,13 @@ function LinkedMemberCard() {
             <span className="text-sm text-text-3">{linked.username}</span>
           </span>
           {!linked.active && <StatusChip tone="warn">{t('security.memberSuspended')}</StatusChip>}
-          <Button
+          <ActionButton
             className="ml-auto"
-            disabled={setLinked.isPending}
+            busy={setLinked.isPending}
             onClick={() => setUnlinking(true)}
           >
             {t('security.unlink')}
-          </Button>
+          </ActionButton>
           {/* Relinking needs the member's password, so unlinking asks first. */}
           <ConfirmDialog
             open={unlinking}
@@ -689,9 +697,14 @@ function LinkedMemberCard() {
               onChange={(e) => setMemberPassword(e.target.value)}
             />
           </div>
-          <Button type="submit" disabled={!choice || !memberPassword || setLinked.isPending}>
+          <ActionButton
+            type="submit"
+            busy={setLinked.isPending}
+            doing="checking"
+            disabled={!choice || !memberPassword}
+          >
             {t('security.link')}
-          </Button>
+          </ActionButton>
         </form>
       )}
     </SecurityCard>

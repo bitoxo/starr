@@ -28,6 +28,7 @@ import {
   useUpdateChannel,
 } from '@/api/notifications'
 import { useJobRun } from '@/api/runs'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { EmptyState } from '@/components/EmptyState'
 import { FormField } from '@/components/FormField'
@@ -475,37 +476,39 @@ function EmailCard({ channel, onDirty }: { channel?: Channel; onDirty: DirtyRepo
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-4">
-          <Button
+          <ActionButton
             type="submit"
             variant="primary"
             // A stored channel saves only changes; a new one shows what is missing.
-            disabled={create.isPending || update.isPending || (channel !== undefined && !dirty)}
+            busy={create.isPending || update.isPending}
+            doing="saving"
+            disabled={channel !== undefined && !dirty}
           >
             {t('common:actions.save')}
-          </Button>
+          </ActionButton>
           {channel && (
             <>
-              <Button
+              <ActionButton
                 type="button"
-                disabled={test.pending || dirty}
+                busy={test.pending}
+                doing="sending"
+                disabled={dirty}
                 title={dirty ? t('notificationSettings.test.saveFirst') : undefined}
                 onClick={() => test.start(channel.id)}
+                icon={<SendIcon aria-hidden />}
               >
-                <SendIcon aria-hidden />
-                {test.pending
-                  ? t('notificationSettings.test.running')
-                  : t('notificationSettings.test.send')}
-              </Button>
-              <Button
+                {t('notificationSettings.test.send')}
+              </ActionButton>
+              <ActionButton
                 type="button"
                 variant="ghost"
                 className="ml-auto"
-                disabled={remove.isPending}
+                busy={remove.isPending}
                 onClick={() => setRemoving(true)}
+                icon={<Trash2Icon aria-hidden />}
               >
-                <Trash2Icon aria-hidden />
                 {t('notificationSettings.remove')}
-              </Button>
+              </ActionButton>
               <ConfirmDialog
                 open={removing}
                 onOpenChange={setRemoving}
@@ -611,9 +614,11 @@ function WebhookRow({ channel, onDirty }: { channel: Channel; onDirty: DirtyRepo
       <ChannelStatus channel={channel} />
       <EventChoice value={events} disabled={update.isPending} onChange={setEvents} />
       <div className="flex flex-wrap gap-2">
-        <Button
+        <ActionButton
           size="sm"
-          disabled={!dirty || update.isPending}
+          busy={update.isPending}
+          doing="saving"
+          disabled={!dirty}
           onClick={() =>
             update
               .mutateAsync({ id: channel.id, body: { enabled, adminEvents: events } })
@@ -621,28 +626,28 @@ function WebhookRow({ channel, onDirty }: { channel: Channel; onDirty: DirtyRepo
           }
         >
           {t('common:actions.save')}
-        </Button>
-        <Button
+        </ActionButton>
+        <ActionButton
           size="sm"
-          disabled={test.pending || !channel.enabled || dirty}
+          busy={test.pending}
+          doing="sending"
+          disabled={!channel.enabled || dirty}
           title={dirty ? t('notificationSettings.test.saveFirst') : undefined}
           onClick={() => test.start(channel.id)}
+          icon={<SendIcon aria-hidden />}
         >
-          <SendIcon aria-hidden />
-          {test.pending
-            ? t('notificationSettings.test.running')
-            : t('notificationSettings.test.send')}
-        </Button>
-        <Button
+          {t('notificationSettings.test.send')}
+        </ActionButton>
+        <ActionButton
           size="sm"
           variant="ghost"
           className="ml-auto"
-          disabled={remove.isPending}
+          busy={remove.isPending}
           onClick={() => setRemoving(true)}
+          icon={<Trash2Icon aria-hidden />}
         >
-          <Trash2Icon aria-hidden />
           {t('notificationSettings.remove')}
-        </Button>
+        </ActionButton>
       </div>
       <ConfirmDialog
         open={removing}
@@ -744,9 +749,9 @@ function WebhookFormBody({ onClose }: { onClose: () => void }) {
         <Button type="button" variant="ghost" onClick={onClose}>
           {t('common:actions.cancel')}
         </Button>
-        <Button type="submit" variant="primary" disabled={create.isPending}>
+        <ActionButton type="submit" variant="primary" busy={create.isPending} doing="saving">
           {t('notificationSettings.hooks.save')}
-        </Button>
+        </ActionButton>
       </DialogFooter>
     </form>
   )

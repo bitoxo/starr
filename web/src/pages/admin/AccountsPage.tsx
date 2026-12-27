@@ -14,6 +14,7 @@ import {
 import { useJobRun } from '@/api/runs'
 import { useCategories } from '@/api/categories'
 import { type Service, useServiceTypes, useServices } from '@/api/services'
+import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { EmptyState } from '@/components/EmptyState'
 import { Marker } from '@/components/Marker'
@@ -73,13 +74,14 @@ export default function AccountsPage() {
         actions={
           withAccounts.length > 0 ? (
             // Neutral: "Go live" is this view's one gold action.
-            <Button onClick={startScan} disabled={scanJob !== null}>
-              <RefreshCwIcon
-                aria-hidden
-                className={cn(scanJob !== null && 'motion-safe:animate-spin')}
-              />
-              {scanJob !== null ? t('accounts.scanning') : t('accounts.scan')}
-            </Button>
+            <ActionButton
+              onClick={startScan}
+              busy={scan.isPending || scanJob !== null}
+              doing="scanning"
+              icon={<RefreshCwIcon aria-hidden />}
+            >
+              {t('accounts.scan')}
+            </ActionButton>
           ) : undefined
         }
       />
@@ -455,17 +457,17 @@ function IgnoreButton({ serviceId, account }: { serviceId: number; account: Fore
   const label = t(ignored ? 'accounts.unignore' : 'accounts.ignore')
   if (account.linkedMember) return null
   return (
-    <Button
+    <ActionButton
       variant="ghost"
       size="sm"
-      disabled={setIgnored.isPending}
+      busy={setIgnored.isPending}
       onClick={toggle}
       aria-label={t(ignored ? 'accounts.unignoreFor' : 'accounts.ignoreFor', {
         name: account.username,
       })}
+      icon={ignored ? <EyeIcon aria-hidden /> : <EyeOffIcon aria-hidden />}
     >
-      {ignored ? <EyeIcon aria-hidden /> : <EyeOffIcon aria-hidden />}
       {label}
-    </Button>
+    </ActionButton>
   )
 }
