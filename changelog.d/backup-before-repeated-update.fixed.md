@@ -1,0 +1,1 @@
+- **Backup before an update**: repeating an update after going back or after a failed try now saves the present database again, instead of keeping only the old copy.

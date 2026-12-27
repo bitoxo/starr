@@ -28,7 +28,7 @@ Not in there: your movies and music, and the accounts on your media servers. The
 
 ## The automatic copies are not a backup
 
-Before an update changes the database, Starr copies it to `config/backups` and keeps the newest five copies. They help you [go back after an update](/updates/#go-back-further). They don't replace a backup:
+Before an update changes the database, Starr copies it to `config/backups` and keeps five copies. They help you [go back after an update](/updates/#go-back-further). They don't replace a backup:
 
 - Starr makes them only when an update changes the database, not every day,
 - they don't contain the key files,

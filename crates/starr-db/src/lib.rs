@@ -232,8 +232,8 @@ pub mod tracks;
 pub mod wishlist;
 pub mod worker_lease;
 
-use std::ffi::OsStr;
 use std::fs::{File, TryLockError};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::Duration;
@@ -248,6 +248,12 @@ use tokio::sync::OnceCell;
 
 /// How many pre-migration backups are kept in the backup directory.
 const BACKUPS_TO_KEEP: usize = 5;
+
+/// Name of a backup while it is written; not one [`list_backups`] finds.
+const UNFINISHED_BACKUP: &str = "starr-backup.tmp";
+
+/// How much of two backups is compared at once.
+const COMPARE_BUFFER: usize = 64 * 1024;
 
 /// Errors from the persistence layer.
 #[derive(Debug, thiserror::Error)]
@@ -546,7 +552,18 @@ async fn applied_versions(pool: &SqlitePool) -> Result<Vec<i64>, DbError> {
     Ok(versions.into_iter().map(|(v,)| v).collect())
 }
 
-/// Write `starr-<UTC timestamp>-pre-<version>.db` into `dir` and prune old backups.
+/// Save the present state as `starr-<UTC timestamp>-pre-<version>.db` in
+/// `dir`, unless a backup for this migration holds it already, and prune old
+/// backups.
+///
+/// A failing migration restarted in a loop (Docker restart policy) must not
+/// add a backup per restart, but an update repeated weeks later must save
+/// what happened since. File times and names cannot tell the two apart
+/// (restored files, clock changes), so the content decides: the copy is
+/// written first and dropped if it equals an existing backup. `VACUUM INTO`
+/// writes the same bytes for the same content. SQLite does not promise that,
+/// but equal files are always the same state; were they ever to differ
+/// without a change, the cost is a superfluous backup, never a missing one.
 async fn backup(pool: &SqlitePool, dir: &Path, first_pending: i64) -> Result<(), DbError> {
     let io_err = |source| DbError::Backup {
         path: dir.to_path_buf(),
@@ -554,42 +571,99 @@ async fn backup(pool: &SqlitePool, dir: &Path, first_pending: i64) -> Result<(),
     };
     std::fs::create_dir_all(dir).map_err(io_err)?;
 
-    // A failing migration restarted in a loop (Docker restart policy) must not
-    // push older backups out of the retention window: one backup per version.
-    let suffix = format!("-pre-{first_pending}.db");
-    // An empty file is what a failed `VACUUM INTO` left behind: no backup.
-    if list_backups(dir).map_err(io_err)?.iter().any(|p| {
-        p.to_str().is_some_and(|p| p.ends_with(&suffix))
-            && std::fs::metadata(p).is_ok_and(|m| m.len() > 0)
-    }) {
-        tracing::info!(
-            version = first_pending,
-            "backup for this migration already exists"
-        );
-        return Ok(());
+    // Under its final name only once it is complete. The migration lock is
+    // held: what is there under this name was left by a killed process.
+    let unfinished = dir.join(UNFINISHED_BACKUP);
+    remove_if_exists(&unfinished).map_err(io_err)?;
+    let saved = save_state(pool, dir, &unfinished, first_pending).await;
+    if saved.is_err() {
+        let _ = std::fs::remove_file(&unfinished);
     }
+    // Only now, with the present state safe, may an older backup go.
+    prune_backups(dir, BACKUPS_TO_KEEP, &saved?).map_err(io_err)
+}
 
-    let (timestamp,): (String,) = sqlx::query_as("SELECT strftime('%Y%m%dT%H%M%SZ', 'now')")
-        .fetch_one(pool)
-        .await?;
-    let target = dir.join(format!("starr-{timestamp}-pre-{first_pending}.db"));
-    let Some(target_str) = target.to_str() else {
-        return Err(DbError::NonUtf8Path(target));
+/// Copy the database to `unfinished` and return the backup in `dir` that
+/// holds its state: an existing one for the same migration, or the new one.
+async fn save_state(
+    pool: &SqlitePool,
+    dir: &Path,
+    unfinished: &Path,
+    first_pending: i64,
+) -> Result<PathBuf, DbError> {
+    let io_err = |source| DbError::Backup {
+        path: dir.to_path_buf(),
+        source,
+    };
+    let Some(unfinished_str) = unfinished.to_str() else {
+        return Err(DbError::NonUtf8Path(unfinished.to_path_buf()));
     };
     // `VACUUM INTO` accepts an empty file: created 0600 first, so the copy
     // is private from the start.
-    create_private(&target).map_err(io_err)?;
-    if let Err(err) = sqlx::query("VACUUM INTO ?")
-        .bind(target_str)
+    create_private(unfinished).map_err(io_err)?;
+    sqlx::query("VACUUM INTO ?")
+        .bind(unfinished_str)
         .execute(pool)
-        .await
-    {
-        let _ = std::fs::remove_file(&target);
-        return Err(err.into());
-    }
-    tracing::info!(path = %target.display(), "database backed up before migration");
+        .await?;
 
-    prune_backups(dir, BACKUPS_TO_KEEP).map_err(io_err)
+    let version = first_pending.to_string();
+    for existing in list_backups(dir).map_err(io_err)? {
+        // One that cannot be read is no backup to rely on.
+        if backup_version(&existing) == Some(&version)
+            && same_content(unfinished, &existing).unwrap_or(false)
+        {
+            std::fs::remove_file(unfinished).map_err(io_err)?;
+            tracing::info!(path = %existing.display(), "database unchanged since its last backup");
+            return Ok(existing);
+        }
+    }
+
+    File::options()
+        .write(true)
+        .open(unfinished)
+        .and_then(|file| file.sync_all())
+        .map_err(io_err)?;
+    let target = loop {
+        let timestamp = Utc::now().format("%Y%m%dT%H%M%SZ");
+        let target = dir.join(format!("starr-{timestamp}-pre-{version}.db"));
+        // Never replace a backup made in the same second.
+        if !target.try_exists().map_err(io_err)? {
+            break target;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    std::fs::rename(unfinished, &target).map_err(io_err)?;
+    tracing::info!(path = %target.display(), "database backed up before migration");
+    Ok(target)
+}
+
+fn remove_if_exists(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
+}
+
+/// Whether two files hold the same bytes.
+fn same_content(a: &Path, b: &Path) -> std::io::Result<bool> {
+    let (a, b) = (File::open(a)?, File::open(b)?);
+    if a.metadata()?.len() != b.metadata()?.len() {
+        return Ok(false);
+    }
+    let mut a = BufReader::with_capacity(COMPARE_BUFFER, a);
+    let mut b = BufReader::with_capacity(COMPARE_BUFFER, b);
+    loop {
+        let (left, right) = (a.fill_buf()?, b.fill_buf()?);
+        let len = left.len().min(right.len());
+        if left[..len] != right[..len] {
+            return Ok(false);
+        }
+        if len == 0 {
+            return Ok(left.len() == right.len());
+        }
+        a.consume(len);
+        b.consume(len);
+    }
 }
 
 /// Create `path` as an empty file only its owner can read and write (0600),
@@ -606,13 +680,30 @@ fn create_private(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Delete all but the newest `keep` backups. Names start with a sortable UTC
-/// timestamp, so lexical order is chronological order.
-fn prune_backups(dir: &Path, keep: usize) -> std::io::Result<()> {
-    let backups = list_backups(dir)?;
-    let excess = backups.len().saturating_sub(keep);
-    for old in &backups[..excess] {
-        std::fs::remove_file(old)?;
+/// Delete backups until `keep` are left, but never `saved`, which holds the
+/// present state. The oldest goes first (names start with a sortable UTC
+/// timestamp), and before any other the oldest of a migration with several:
+/// repeated updates must not cost the only backup from before another one.
+fn prune_backups(dir: &Path, keep: usize, saved: &Path) -> std::io::Result<()> {
+    let mut backups = list_backups(dir)?;
+    while backups.len() > keep {
+        let repeated = |path: &PathBuf| {
+            let version = backup_version(path);
+            backups
+                .iter()
+                .filter(|p| backup_version(p) == version)
+                .count()
+                > 1
+        };
+        let Some(index) = backups
+            .iter()
+            .position(|p| p != saved && repeated(p))
+            .or_else(|| backups.iter().position(|p| p != saved))
+        else {
+            break;
+        };
+        let old = backups.remove(index);
+        std::fs::remove_file(&old)?;
         tracing::debug!(path = %old.display(), "removed old database backup");
     }
     Ok(())
@@ -632,15 +723,21 @@ fn list_backups(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
 }
 
 fn is_backup_file(path: &Path) -> bool {
-    path.extension() == Some(OsStr::new("db"))
-        && path
-            .file_stem()
-            .and_then(OsStr::to_str)
-            .is_some_and(|stem| stem.starts_with("starr-") && stem.contains("-pre-"))
+    backup_version(path).is_some()
+}
+
+/// The migration a backup was made before, from its file name
+/// (`starr-<UTC timestamp>-pre-<version>.db`); `None` for other files.
+fn backup_version(path: &Path) -> Option<&str> {
+    let name = path.file_name()?.to_str()?;
+    let stem = name.strip_prefix("starr-")?.strip_suffix(".db")?;
+    Some(stem.rsplit_once("-pre-")?.1)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Seek, SeekFrom, Write};
+
     use sqlx::SqlSafeStr;
     use sqlx::migrate::{Migration, MigrationType};
 
@@ -2160,18 +2257,285 @@ mod tests {
         assert!(next.is_none(), "backup must predate the new migration");
     }
 
-    #[tokio::test]
-    async fn repeated_attempts_at_the_same_migration_back_up_once() {
-        let dir = TempDir::new();
-        open_and_close(&dir, &migrator()).await;
+    /// The embedded migrations plus one that writes and then fails.
+    fn failing_migrator() -> Migrator {
+        let mut migrations: Vec<Migration> = EMBEDDED.iter().cloned().collect();
+        migrations.push(Migration::new(
+            NEXT_VERSION,
+            "next".into(),
+            MigrationType::Simple,
+            "CREATE TABLE next_thing (id INTEGER PRIMARY KEY) STRICT;
+             INSERT INTO missing_table VALUES (1);"
+                .into_sql_str(),
+            false,
+        ));
+        let mut migrator = Migrator::with_migrations(migrations);
+        migrator.set_ignore_missing(true);
+        migrator
+    }
+
+    /// An update whose migration fails, as one start of a restart loop.
+    async fn failed_update(dir: &TempDir) {
+        let result = Database::open_with(&dir.db(), &dir.backups(), &failing_migrator()).await;
+        assert!(matches!(result, Err(DbError::Migrate(_))));
+    }
+
+    /// Run the current version for a while: it leaves `note` in the database.
+    async fn use_starr(dir: &TempDir, note: &str) {
+        let db = Database::open_with(&dir.db(), &dir.backups(), &migrator())
+            .await
+            .unwrap();
+        sqlx::query("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('note', ?)")
+            .bind(note)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        db.pool().close().await;
+    }
+
+    /// The note in the backup `name`, read without changing the file.
+    async fn note_in(dir: &TempDir, name: &str) -> String {
+        let options = SqliteConnectOptions::new()
+            .filename(dir.backups().join(name))
+            .read_only(true);
+        let pool = SqlitePool::connect_with(options).await.unwrap();
+        let (note,): (String,) = sqlx::query_as("SELECT value FROM app_meta WHERE key = 'note'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        note
+    }
+
+    /// Put files with these names into the backup directory.
+    fn write_backups(dir: &TempDir, names: &[&str]) {
         std::fs::create_dir_all(dir.backups()).unwrap();
-        // An earlier start already backed up before this migration, then failed.
-        let earlier = format!("starr-20200101T000000Z-pre-{NEXT_VERSION}.db");
-        std::fs::write(dir.backups().join(&earlier), b"earlier").unwrap();
+        for name in names {
+            std::fs::write(dir.backups().join(name), b"old").unwrap();
+        }
+    }
+
+    const OTHER_MIGRATIONS: [&str; 4] = [
+        "starr-20200101T000000Z-pre-1.db",
+        "starr-20200102T000000Z-pre-2.db",
+        "starr-20200103T000000Z-pre-3.db",
+        "starr-20200104T000000Z-pre-4.db",
+    ];
+
+    /// Update, go back by restoring the backup, keep using the old version,
+    /// update again: the second update saves what happened in between.
+    #[tokio::test]
+    async fn updating_again_after_going_back_saves_the_present_state() {
+        let dir = TempDir::new();
+        use_starr(&dir, "first").await;
+        open_and_close(&dir, &newer_migrator()).await;
+        let first = dir.backup_names();
+        assert_eq!(first.len(), 1, "{first:?}");
+
+        std::fs::remove_file(dir.db()).unwrap();
+        std::fs::copy(dir.backups().join(&first[0]), dir.db()).unwrap();
+        use_starr(&dir, "weeks later").await;
+        open_and_close(&dir, &newer_migrator()).await;
+
+        let names = dir.backup_names();
+        assert_eq!(names.len(), 2, "{names:?}");
+        assert_eq!(names[0], first[0]);
+        assert_eq!(note_in(&dir, &names[0]).await, "first");
+        assert_eq!(note_in(&dir, &names[1]).await, "weeks later");
+    }
+
+    /// Docker restarts a container whose migration fails again and again:
+    /// one backup, also of a database larger than SQLite's page cache with
+    /// free pages and content that is only in the WAL.
+    #[tokio::test]
+    async fn a_restart_loop_backs_up_an_unchanged_database_once() {
+        let dir = TempDir::new();
+        write_backups(&dir, &OTHER_MIGRATIONS);
+        let db = Database::open_with(&dir.db(), &dir.backups(), &migrator())
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "CREATE TABLE filler (id INTEGER PRIMARY KEY, data BLOB, word TEXT);
+             CREATE INDEX filler_word ON filler (word);
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 6000)
+             INSERT INTO filler SELECT i, randomblob(1 + abs(random()) % 2000), hex(randomblob(20)) FROM n;
+             DELETE FROM filler WHERE id % 3 = 0;",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        // Small enough to stay in the WAL, as `db` stays open: closing the last
+        // connection would move it to the database file.
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO app_meta (key, value) VALUES ('note', 'only in the WAL')")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        for _ in 0..10 {
+            failed_update(&dir).await;
+        }
+
+        let names = dir.backup_names();
+        assert_eq!(names.len(), 5, "{names:?}");
+        assert_eq!(names[..4], OTHER_MIGRATIONS);
+        assert_eq!(note_in(&dir, &names[4]).await, "only in the WAL");
+        db.pool().close().await;
+    }
+
+    /// The first of two pending migrations is applied, the second fails: one
+    /// backup from before each, however often Starr restarts.
+    #[tokio::test]
+    async fn a_restart_loop_after_a_partial_update_backs_up_once_per_migration() {
+        let dir = TempDir::new();
+        use_starr(&dir, "present").await;
+        let mut migrations: Vec<Migration> = newer_migrator().iter().cloned().collect();
+        migrations.push(Migration::new(
+            NEXT_VERSION + 1,
+            "fails".into(),
+            MigrationType::Simple,
+            "INSERT INTO missing_table VALUES (1)".into_sql_str(),
+            false,
+        ));
+        let migrator = Migrator::with_migrations(migrations);
+
+        for _ in 0..4 {
+            let result = Database::open_with(&dir.db(), &dir.backups(), &migrator).await;
+            assert!(matches!(result, Err(DbError::Migrate(_))));
+        }
+
+        let names = dir.backup_names();
+        assert_eq!(names.len(), 2, "{names:?}");
+        for version in [NEXT_VERSION, NEXT_VERSION + 1] {
+            let suffix = format!("-pre-{version}.db");
+            assert!(names.iter().any(|n| n.ends_with(&suffix)), "{names:?}");
+        }
+    }
+
+    /// The state differs at every attempt: each one is saved, and only
+    /// backups of this migration make room for it.
+    #[tokio::test]
+    async fn repeated_backups_of_one_migration_leave_the_others_alone() {
+        let dir = TempDir::new();
+        write_backups(&dir, &OTHER_MIGRATIONS);
+        for attempt in ["one", "two", "three"] {
+            use_starr(&dir, attempt).await;
+            failed_update(&dir).await;
+
+            let names = dir.backup_names();
+            assert_eq!(names.len(), 5, "{names:?}");
+            assert_eq!(names[..4], OTHER_MIGRATIONS);
+            assert_eq!(note_in(&dir, &names[4]).await, attempt);
+        }
+    }
+
+    /// Many backups of one migration, then the backup of the next one: a
+    /// repeated one goes, not the only one of an older migration.
+    #[test]
+    fn pruning_takes_repeated_backups_first() {
+        let dir = TempDir::new();
+        write_backups(
+            &dir,
+            &[
+                "starr-20200101T000000Z-pre-1.db",
+                "starr-20200102T000000Z-pre-2.db",
+                "starr-20200103T000000Z-pre-2.db",
+                "starr-20200104T000000Z-pre-2.db",
+                "starr-20200105T000000Z-pre-2.db",
+                "starr-20200106T000000Z-pre-3.db",
+            ],
+        );
+        let newest = dir.backups().join("starr-20200106T000000Z-pre-3.db");
+        prune_backups(&dir.backups(), 5, &newest).unwrap();
+        let names = dir.backup_names();
+        assert_eq!(names.len(), 5, "{names:?}");
+        assert!(!names.contains(&"starr-20200102T000000Z-pre-2.db".to_owned()));
+    }
+
+    /// The clock was years ahead when the kept backups were made: the new
+    /// backup sorts before them, survives, and is recognised at a restart.
+    #[tokio::test]
+    async fn a_backup_older_by_name_than_the_others_is_kept() {
+        let dir = TempDir::new();
+        use_starr(&dir, "present").await;
+        let ahead: Vec<String> = (0..5)
+            .map(|i| format!("starr-2999010{}T000000Z-pre-{NEXT_VERSION}.db", i + 1))
+            .collect();
+        write_backups(&dir, &ahead.iter().map(String::as_str).collect::<Vec<_>>());
+
+        failed_update(&dir).await;
+        let names = dir.backup_names();
+        assert_eq!(names.len(), 5, "{names:?}");
+        assert_eq!(note_in(&dir, &names[0]).await, "present");
+
+        failed_update(&dir).await;
+        assert_eq!(dir.backup_names(), names);
+    }
+
+    /// Starr was killed while it wrote a backup: the next start neither
+    /// trips over the partial file nor takes it for a backup.
+    #[tokio::test]
+    async fn an_interrupted_backup_is_replaced() {
+        let dir = TempDir::new();
+        use_starr(&dir, "present").await;
+        write_backups(&dir, &[UNFINISHED_BACKUP, "starr-backup.tmp-journal"]);
 
         open_and_close(&dir, &newer_migrator()).await;
 
-        assert_eq!(dir.backup_names(), vec![earlier]);
+        let names = dir.backup_names();
+        assert_eq!(names.len(), 1, "{names:?}");
+        assert_eq!(note_in(&dir, &names[0]).await, "present");
+    }
+
+    /// No backup, no migration, and the older backups stay.
+    #[tokio::test]
+    async fn a_failed_backup_stops_the_migration_and_deletes_nothing() {
+        let dir = TempDir::new();
+        let same_migration = format!("starr-20200106T000000Z-pre-{NEXT_VERSION}.db");
+        // One more than is kept: pruning would delete one.
+        let mut kept = OTHER_MIGRATIONS.to_vec();
+        kept.extend(["starr-20200105T000000Z-pre-5.db", &same_migration]);
+        write_backups(&dir, &kept);
+        let db = Database::open_with(&dir.db(), &dir.backups(), &migrator())
+            .await
+            .unwrap();
+        // A damaged page that only the backup reads makes it fail half-way.
+        sqlx::raw_sql(
+            "CREATE TABLE damaged (data BLOB); INSERT INTO damaged VALUES (randomblob(9));",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let (offset,): (i64,) = sqlx::query_as(
+            "SELECT (rootpage - 1) * (SELECT page_size FROM pragma_page_size)
+             FROM sqlite_master WHERE name = 'damaged'",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        db.pool().close().await;
+        let mut file = File::options().write(true).open(dir.db()).unwrap();
+        file.seek(SeekFrom::Start(offset.try_into().unwrap()))
+            .unwrap();
+        file.write_all(&[0xFF; 512]).unwrap();
+        drop(file);
+
+        let result = Database::open_with(&dir.db(), &dir.backups(), &newer_migrator()).await;
+
+        assert!(matches!(result, Err(DbError::Sqlx(_))));
+        assert_eq!(dir.backup_names(), kept);
+        let db = Database::open_with(&dir.db(), &dir.backups(), &migrator())
+            .await
+            .unwrap();
+        assert!(
+            !applied_versions(db.pool())
+                .await
+                .unwrap()
+                .contains(&NEXT_VERSION)
+        );
     }
 
     #[tokio::test]
