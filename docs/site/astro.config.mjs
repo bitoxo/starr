@@ -53,6 +53,7 @@ export default defineConfig({
           label: 'Connect your stack',
           items: ['music', 'music-without-lidarr', 'musicbrainz-mirror'],
         },
+        { label: 'Look after it', items: ['categories', 'members', 'accounts'] },
         { label: 'Reference', items: ['services', 'own-service', 'troubleshooting', 'configuration'] },
       ],
       plugins: [starlightLinksValidator()],

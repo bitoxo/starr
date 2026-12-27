@@ -30,7 +30,7 @@ The optional adult category works the same way with Whisparr.
 
 ### Accounts: only after you go live
 
-Every server starts as **Plan only**: under **Media stack → Accounts** you see what Starr would do, and it does none of it. **Go live** applies the plan you see and keeps the server in sync from then on. It asks for your password again if you haven't confirmed it in the last five minutes, and every active admin needs two-step verification.
+Every server starts as **Plan only**: under **Media stack → Accounts** you see what Starr would do, and it does none of it. **Go live** applies the plan you see and keeps the server in sync from then on. Every active admin needs two-step verification for that. [Accounts on your servers](/accounts/) shows how to decide, go live, approve and pause.
 
 Once live, Starr
 

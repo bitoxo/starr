@@ -131,11 +131,7 @@ Update the service. [Services and versions](/services/) lists the minimum for ea
 
 ### "Discover is still being set up"
 
-Members see this instead of titles when none of their categories is ready. Open **Media stack → Categories** and the category. The top of the page says what is missing:
-
-- **"Switched off"**: turn on the switch **Offer … to members**.
-- **"Needs a catalog"**: add TMDB (movies, series) under **Services** on that page.
-- **"Discover waits for a saved relevance"**: open the tab **Discover** and select **Save and turn on Discover**. You don't have to change anything there.
+Members see this instead of titles when none of their categories is ready. Open **Media stack → Categories** and the category. The top of the page says what is missing, most often "Discover waits for a saved relevance": open the tab **Discover** and select **Save and turn on Discover**. [Discover stays closed](/categories/#discover-stays-closed) goes through all the messages.
 
 ### "The sky is still dark"
 
@@ -145,11 +141,11 @@ This member has no category. Invitations have none switched on by default. Open 
 
 The category has no source, or the source lacks a setting. The admin sees "Requests closed" on the category's page. Set the source there, then choose a quality profile and a root folder in the tab **Source** and select **Save source settings**.
 
-This happens again when a chosen root folder or profile no longer fits, for example after Radarr's address changed. The **Inbox** then says that the category "stopped taking requests".
+If it worked before, or that doesn't help, see [Requests stay closed](/categories/#requests-stay-closed).
 
 ### I can't find the request button as admin
 
-Admins can't request. Invite yourself as a member, or link your member profile under **System → Security** and switch to it.
+Admins can't request. Invite yourself as a member, then link that profile and [switch to the member view](/members/#admins-are-not-members).
 
 ### Approved, but nothing arrives
 
