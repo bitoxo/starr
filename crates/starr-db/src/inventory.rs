@@ -123,6 +123,49 @@ impl Database {
         Ok(rows.into_iter().map(|(id,)| id).collect())
     }
 
+    /// Remember that the libraries of `instance_id` were read at `now`.
+    pub async fn record_library_read(
+        &self,
+        instance_id: i64,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError> {
+        sqlx::query("UPDATE service_instance SET library_read_at = ? WHERE id = ?")
+            .bind(ts(now))
+            .bind(instance_id)
+            .execute(self.pool())
+            .await?;
+        Ok(())
+    }
+
+    /// When the libraries of `instance_id` were last read.
+    pub async fn library_read_at(
+        &self,
+        instance_id: i64,
+    ) -> Result<Option<DateTime<Utc>>, DbError> {
+        let row: Option<(Option<DateTime<Utc>>,)> =
+            sqlx::query_as("SELECT library_read_at FROM service_instance WHERE id = ?")
+                .bind(instance_id)
+                .fetch_optional(self.pool())
+                .await?;
+        Ok(row.and_then(|(at,)| at))
+    }
+
+    /// When a server `category` watches in was last read, whichever it was.
+    pub async fn category_library_read_at(
+        &self,
+        category: Category,
+    ) -> Result<Option<DateTime<Utc>>, DbError> {
+        let (at,): (Option<DateTime<Utc>>,) = sqlx::query_as(
+            "SELECT max(s.library_read_at) FROM service_instance s
+             JOIN service_role r ON r.service_instance_id = s.id
+             WHERE r.kind = 'consume' AND r.category = ?",
+        )
+        .bind(category.as_str())
+        .fetch_one(self.pool())
+        .await?;
+        Ok(at)
+    }
+
     /// Every inventory row of one instance, by natural key.
     pub async fn inventory(&self, instance_id: i64) -> Result<Vec<InventoryRow>, DbError> {
         let rows: Vec<Row> = sqlx::query_as(

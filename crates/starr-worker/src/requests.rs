@@ -20,7 +20,9 @@
 //! [`LIBRARY_REFRESH_WINDOW`] of arriving: Starr does not make the media
 //! server scan, so a title it never lists (library not covering the folder,
 //! no provider IDs, scans every 12 hours) falls back to the hourly schedule
-//! instead of a full library walk every few minutes forever.
+//! instead of a full library walk every few minutes forever. The same goes
+//! for an album of the wishlist whose files a service the admin runs says
+//! it delivered ([`look_for_delivered`]).
 //!
 //! Removing requests: submission remembers what Starr changed in the
 //! source (added the title, switched a unit's monitoring on), and sends
@@ -59,6 +61,7 @@ use starr_db::requests::{
     Actor, EventTrigger, FEED_FAILING, SceneFile, SourceChange, StopUnit, SubmitUnit, SyncUnit,
     TitlePresence,
 };
+use starr_db::{Database, DbError};
 use uuid::Uuid;
 
 use starr_db::services::ServiceConnection;
@@ -1939,26 +1942,36 @@ impl SyncCounts {
 /// forward); the "gone after two complete runs" rule is the inventory's
 /// and stays untouched. The run shows as scheduled (trigger `schedule`),
 /// like the hourly one it pulls forward.
-async fn refresh_library(ctx: &JobContext, now: DateTime<Utc>) -> Result<(), JobError> {
+async fn refresh_library(db: &Database, now: DateTime<Utc>) -> Result<(), DbError> {
     let kind = JobKind::InventorySync;
-    let run_after = match ctx.db.last_run_started(kind.name()).await? {
+    let run_after = match db.last_run_started(kind.name()).await? {
         Some(last) => (last + LIBRARY_REFRESH_INTERVAL).max(now),
         None => now,
     };
     let key = kind.unique_key();
-    ctx.db
-        .enqueue_job(
-            &NewJob {
-                kind: kind.name(),
-                payload: "{}",
-                unique_key: Some(&key),
-                trigger: Trigger::Schedule,
-                run_after,
-                max_attempts: kind.spec().max_attempts,
-            },
-            now,
-        )
-        .await?;
+    db.enqueue_job(
+        &NewJob {
+            kind: kind.name(),
+            payload: "{}",
+            unique_key: Some(&key),
+            trigger: Trigger::Schedule,
+            run_after,
+            max_attempts: kind.spec().max_attempts,
+        },
+        now,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Ask for an early `inventory.sync`, by the limits of units that arrive,
+/// while a service the admin runs delivered an album of the wishlist within
+/// [`LIBRARY_REFRESH_WINDOW`]. Every sync asks again until then: the music
+/// server may not have scanned the files yet.
+pub async fn look_for_delivered(db: &Database, now: DateTime<Utc>) -> Result<(), DbError> {
+    if db.delivered_since(now - LIBRARY_REFRESH_WINDOW).await? {
+        refresh_library(db, now).await?;
+    }
     Ok(())
 }
 
@@ -2157,9 +2170,12 @@ pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Repor
     // Every observation is stored already: a failed request for the early
     // refresh must not fail (and repeat) the whole sync.
     let mut refresh_failed = 0u64;
-    if counts.arriving_recently > 0
-        && let Err(err) = refresh_library(ctx, Utc::now()).await
-    {
+    let refreshed = if counts.arriving_recently > 0 {
+        refresh_library(&ctx.db, Utc::now()).await
+    } else {
+        look_for_delivered(&ctx.db, Utc::now()).await
+    };
+    if let Err(err) = refreshed {
         tracing::warn!(error = %err, "asking for an early inventory.sync failed");
         refresh_failed = 1;
     }

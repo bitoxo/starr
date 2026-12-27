@@ -4819,7 +4819,8 @@ export interface components {
       conflict?: components['schemas']['AccountConflict'] | null
       /**
        * Format: int32
-       * @description How many `albums_not_found` stands for.
+       * @description How many albums the item stands for, where it is one for all of
+       *     them.
        */
       count?: number | null
       deviation?: components['schemas']['AccountDeviation'] | null
@@ -4830,6 +4831,8 @@ export interface components {
       id: string
       kind: components['schemas']['AttentionKind']
       library?: components['schemas']['UnmappedLibrary'] | null
+      /** @description What the service the admin runs said, one line of plain text. */
+      message?: string | null
       plan?: components['schemas']['HeldPlan'] | null
       /**
        * @description About the private category while this session has not unlocked it:
@@ -4869,6 +4872,9 @@ export interface components {
       | 'library_stale'
       | 'album_unlisted'
       | 'albums_not_found'
+      | 'own_service_failed'
+      | 'own_service_silent'
+      | 'albums_not_recognised'
       | 'writes_paused'
       | 'held'
       | 'account_plan_held'
@@ -5160,6 +5166,11 @@ export interface components {
        *     another category, and members get no library here.
        */
       libraries: components['schemas']['MappedLibraryDto'][]
+      /**
+       * Format: date-time
+       * @description When Starr last read what the instance has; absent until it did.
+       */
+      libraryReadAt?: string | null
       /** Format: int64 */
       serviceId: number
       serviceName: string
@@ -9498,8 +9509,16 @@ export interface components {
        *     there.
        */
       releaseGroup?: string | null
+      /** @description `false` only when it is known to come out later. */
+      released: boolean
       secondaryTypes: components['schemas']['SecondaryType'][]
       title: string
+      /**
+       * Format: int32
+       * @description How many of its tracks the music server has already (with several
+       *     servers, the one with the most).
+       */
+      tracksOnServer: number
     }
     /** @description Albums on the wishlist, up to 100. */
     WantedPage: {
@@ -9536,6 +9555,12 @@ export interface components {
       artist: string
       /** @description Reference for `/api/v1/images/caa/{size}/{ref}`. */
       cover?: string | null
+      /**
+       * Format: date-time
+       * @description Since when that service says that the files are in place. Outlives
+       *     `report`; absent once it begins anew with the album.
+       */
+      deliveredAt?: string | null
       /** Format: int64 */
       id: number
       /** @description Failed: why it could not be put on the list. */
@@ -9543,6 +9568,12 @@ export interface components {
       marked?: components['schemas']['WishlistMark'] | null
       /** @description The album at `MusicBrainz`; absent when it is not known there. */
       musicbrainzUrl?: string | null
+      /**
+       * @description Delivered an hour ago or longer, and no music server shows any of it
+       *     though its libraries were read since: usually the files have no
+       *     `MusicBrainz` tags, or the server did not scan them.
+       */
+      notRecognised: boolean
       primaryType?: components['schemas']['ReleaseType'] | null
       /** Format: date */
       releaseDate?: string | null

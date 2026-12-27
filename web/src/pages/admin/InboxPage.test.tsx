@@ -351,6 +351,38 @@ describe('Inbox', () => {
     expect(link.getAttribute('href')).toBe('/admin/downloads?show=not_found')
   })
 
+  it('says once what a service of the admin left undone, and where to look', async () => {
+    const own = (kind: AttentionItem['kind'], count: number, message?: string): AttentionItem => ({
+      id: kind,
+      kind,
+      section: 'fix',
+      since: '2026-11-04T10:00:00Z',
+      redacted: false,
+      count,
+      message,
+    })
+    serve([
+      own('own_service_failed', 3, '<b>disk</b> full'),
+      own('albums_not_recognised', 2),
+      own('own_service_silent', 1),
+    ])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const failed = await screen.findByText('Your service has a problem with 3 albums')
+    const row = (title: HTMLElement) => within(title.closest('li')!)
+    expect(row(failed).getByText('Its latest message: “<b>disk</b> full”')).toBeTruthy()
+    const unknown = screen.getByText('2 delivered albums not recognised')
+    expect(row(unknown).getByText(/no MusicBrainz tags.*hasn't scanned/)).toBeTruthy()
+    for (const title of [failed, unknown]) {
+      const link = row(title).getByRole('link', { name: 'Show albums' })
+      expect(link.getAttribute('href')).toBe('/admin/wishlist?show=attention')
+    }
+    const silent = screen.getByText('The service you run no longer calls')
+    expect(row(silent).getByText(/1 album waits for it\./)).toBeTruthy()
+    expect(
+      row(silent).getByRole('link', { name: 'Open the music category' }).getAttribute('href'),
+    ).toBe('/admin/media/categories/music')
+  })
+
   it('asks whether an album MusicBrainz has is the one members miss', async () => {
     const row: AttentionItem = {
       id: 'album-note:3',

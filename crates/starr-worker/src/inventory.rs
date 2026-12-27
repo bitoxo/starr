@@ -19,13 +19,14 @@ use std::collections::{BTreeSet, HashMap};
 use chrono::{DateTime, Utc};
 use starr_core::adapters::{AdapterError, Listing};
 use starr_core::inventory::{self, AbsencePolicy, Entry, Observation, Transition};
-use starr_core::jobs::{Expectation, ItemOutcome, Report, ReportItem};
+use starr_core::jobs::{Expectation, ItemOutcome, JobKind, Report, ReportItem, Trigger};
 use starr_core::library::{
     InventoryKey, ItemKind, Library, LibraryContent, MediaItem, MediaLibrary, seasons_map,
 };
 use starr_core::members::Category;
-use starr_db::Database;
 use starr_db::inventory::InventoryRow;
+use starr_db::jobs::NewJob;
+use starr_db::{Database, DbError};
 
 use crate::services::{Failure, Openers, instance_client};
 use crate::{JobContext, JobError, adapters};
@@ -173,6 +174,14 @@ pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Repor
         items.push(outcome.into_item());
     }
 
+    // What was read decides whether an album on the wishlist has arrived: no
+    // need to wait for the next check. Failing to ask for it costs no more.
+    if ok > 0
+        && let Err(err) = follow_up(&ctx.db, Utc::now()).await
+    {
+        tracing::warn!(error = %err, "asking for acquisitions.sync failed");
+    }
+
     let total = ok + failed + skipped;
     let expectation = if total == skipped {
         Expectation::NotApplicable
@@ -196,6 +205,27 @@ pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Repor
         report = report.with_item(item);
     }
     Ok(report)
+}
+
+/// Queue `acquisitions.sync` now while albums stand on the wishlist.
+async fn follow_up(db: &Database, now: DateTime<Utc>) -> Result<(), DbError> {
+    if !db.wishlist_waits().await? {
+        return Ok(());
+    }
+    let kind = JobKind::AcquisitionsSync;
+    db.enqueue_job(
+        &NewJob {
+            kind: kind.name(),
+            payload: "{}",
+            unique_key: Some(&kind.unique_key()),
+            trigger: Trigger::Schedule,
+            run_after: now,
+            max_attempts: kind.spec().max_attempts,
+        },
+        now,
+    )
+    .await?;
+    Ok(())
 }
 
 /// How one instance's sync ended.
@@ -319,6 +349,7 @@ async fn sync_one(
             reason: "removed while the sync ran",
         });
     }
+    db.record_library_read(id, now).await?;
     tracing::info!(
         service = id,
         complete,
