@@ -22,7 +22,7 @@ export function AuthLayout({
   children: ReactNode
 }) {
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-hidden px-4 py-6 sm:px-8">
+    <div className="relative flex min-h-dvh flex-col gutter-4 overflow-hidden px-gutter pt-safe-6 pb-[max(--spacing(6),var(--safe-bottom))] sm:gutter-8">
       {art}
       <header className="relative">
         <Logo markClassName="size-7" />

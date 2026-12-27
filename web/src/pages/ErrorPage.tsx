@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 
 function Frame({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col gap-10 px-4 py-6 sm:px-8">
+    <div className="flex min-h-dvh gutter-4 flex-col gap-10 px-gutter pt-safe-6 pb-[max(--spacing(6),var(--safe-bottom))] sm:gutter-8">
       <Logo markClassName="size-7" />
       <main className="mx-auto w-full max-w-2xl">{children}</main>
     </div>

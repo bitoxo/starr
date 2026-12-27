@@ -209,7 +209,7 @@ export function DataTable<T>({
         <div
           role="region"
           aria-label={t('table.selected', { count: chosen.length })}
-          className="sticky top-14 z-20 flex flex-wrap items-center gap-3 rounded-card border border-line bg-night-2 px-4 py-2.5 lg:top-2"
+          className="sticky top-(--header-room) z-20 flex flex-wrap items-center gap-3 rounded-card border border-line bg-night-2 px-4 py-2.5 lg:top-[calc(var(--header-room)+--spacing(2))]"
         >
           <span className="text-sm font-medium text-text" aria-live="polite">
             {t('table.selected', { count: chosen.length })}

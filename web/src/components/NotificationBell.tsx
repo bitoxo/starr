@@ -192,7 +192,7 @@ export function NotificationBell({
           else focusTrigger(event, bell.current)
         }}
         side={layout === 'icon' ? 'bottom' : 'right'}
-        className="flex max-h-[min(32rem,80dvh)] w-[min(24rem,calc(100vw-2rem))] flex-col p-0"
+        className="flex max-h-[min(32rem,80dvh,var(--radix-popover-content-available-height))] w-[min(24rem,calc(100vw-2rem))] flex-col p-0"
       >
         <NotificationList scope={scope} onNavigate={() => setOpen(false)} />
       </PopoverContent>

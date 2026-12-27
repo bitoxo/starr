@@ -25,7 +25,7 @@ function useUnlockedUntil(): string | null {
 
 /**
  * "Private open until 21:14 · Close". `bar` sits beside the search in the header (≥ 1024 px),
- * `strip` is a sticky line under the mobile top bar.
+ * `strip` is a line under the mobile top bar, which sticks with it.
  */
 export function PrivateGateIndicator({ layout }: { layout: 'bar' | 'strip' }) {
   const { t } = useTranslation()
@@ -39,7 +39,7 @@ export function PrivateGateIndicator({ layout }: { layout: 'bar' | 'strip' }) {
         'flex items-center gap-2.5 text-sm whitespace-nowrap text-text-2',
         layout === 'bar'
           ? 'h-10 rounded-full border border-line bg-night-1 pr-1 pl-4'
-          : 'sticky top-14 z-30 justify-between border-b border-line bg-night-1 py-1.5 pr-2 pl-4 lg:hidden',
+          : 'justify-between border-b border-line bg-night-1 py-1.5 pr-safe-2 pl-safe-4 lg:hidden',
       )}
     >
       <span className="flex items-center gap-2">

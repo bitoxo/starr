@@ -427,7 +427,7 @@ function AnnouncementForm({
       <section aria-label={t('announcements.form.preview')} className="flex min-w-0 flex-col gap-3">
         <h2 className="type-label text-xs text-text-3">{t('announcements.form.preview')}</h2>
         {/* Looks like the strip; its buttons do nothing here. */}
-        <div inert className="overflow-hidden rounded-card border border-line">
+        <div inert className="safe-none overflow-hidden rounded-card border border-line">
           <AnnouncementStripView title={draft.title.trim() || t('announcements.form.titleField')} />
         </div>
         <div className="flex flex-col gap-3 rounded-panel border border-line bg-night-2 p-6">

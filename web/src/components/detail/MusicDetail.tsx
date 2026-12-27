@@ -821,7 +821,10 @@ function SimilarArtists({ id, followable }: { id: string; followable: boolean })
   if (!similar.data?.length) return null
   const title = t('music.similarArtists')
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-1 px-5 pb-12 sm:px-10">
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-1 px-gutter pb-[max(--spacing(12),var(--safe-bottom)+--spacing(4))]"
+    >
       <SectionHeading id={headingId}>{title}</SectionHeading>
       {brings && (
         <p id={bringsId} className="text-sm text-text-3">

@@ -26,6 +26,7 @@ import {
   stepState,
 } from '@/lib/states'
 import { LAYER_MOTION } from '@/lib/motion'
+import { useEdgePadding } from '@/lib/safeArea'
 import { cn } from '@/lib/utils'
 
 export type { Journey, JourneyStep }
@@ -92,6 +93,7 @@ export function JourneyChip({
   const anchor = useRef<HTMLButtonElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const contentId = useId()
+  const edges = useEdgePadding(16)
   // Escape from inside the card hands focus back to the chip, which must not
   // reopen the card then.
   const returnFocus = useRef(false)
@@ -170,7 +172,7 @@ export function JourneyChip({
           side="top"
           align="center"
           sideOffset={8}
-          collisionPadding={16}
+          collisionPadding={edges}
           ref={content}
           id={contentId}
           tabIndex={-1}
@@ -204,7 +206,7 @@ export function JourneyChip({
           }}
           onClick={(e) => e.stopPropagation()}
           className={cn(
-            'z-50 w-[min(30rem,calc(100vw-2rem))] [--beads-ground:var(--color-night-2)] rounded-panel border border-line bg-night-2 p-4 text-text outline-hidden',
+            'z-50 max-h-(--radix-popover-content-available-height) w-[min(30rem,calc(100vw-2rem))] overflow-y-auto [--beads-ground:var(--color-night-2)] rounded-panel border border-line bg-night-2 p-4 text-text outline-hidden',
             LAYER_MOTION,
             'origin-(--radix-popover-content-transform-origin)',
           )}

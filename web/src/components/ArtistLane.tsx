@@ -69,7 +69,7 @@ export function ArtistLane<A extends LaneArtist>({
       aria-label={label}
       aria-busy={isPending}
       onKeyDown={roving.onKeyDown}
-      className="-mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pt-3 pb-4 [scrollbar-width:thin] sm:-mx-10 sm:scroll-px-10 sm:gap-5 sm:px-10"
+      className="lane-gutter flex snap-x gap-4 overflow-x-auto pt-3 pb-4 [scrollbar-width:thin] sm:gap-5"
     >
       {artists.map((artist, i) => (
         // Focus on the artist's action, too, makes them the row's current one.

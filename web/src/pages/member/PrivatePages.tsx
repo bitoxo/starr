@@ -235,7 +235,7 @@ function EntityLane({
       <ul
         aria-labelledby={id}
         onKeyDown={onKeyDown}
-        className="-mx-4 flex snap-x scroll-px-4 gap-5 overflow-x-auto px-4 pt-1.5 pb-3 [scrollbar-width:thin] sm:-mx-10 sm:scroll-px-10 sm:px-10"
+        className="lane-gutter flex snap-x gap-5 overflow-x-auto pt-1.5 pb-3 [scrollbar-width:thin]"
       >
         {items.map((card, index) => {
           const pressed = filter?.id === card.id
@@ -541,7 +541,7 @@ export function PrivateScenePage() {
       {scene.data && (
         <Ambient
           src={image ? privateImage(image, '300') : null}
-          className="-inset-x-4 -top-20 h-[64rem] [mask-image:linear-gradient(#000_45%,transparent)] [mask-repeat:no-repeat] sm:-inset-x-10 lg:-top-[140px]"
+          className="-top-20 -right-(--gutter-right) -left-(--gutter-left) h-[64rem] [mask-image:linear-gradient(#000_45%,transparent)] [mask-repeat:no-repeat] lg:-top-[140px]"
         />
       )}
       <Back />

@@ -1,0 +1,1 @@
+- **Phone screens**: Starr fills the whole screen, upright and on its side, and nothing lies under the clock, the home line or the rounded corners. (#231)

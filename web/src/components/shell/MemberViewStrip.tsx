@@ -19,7 +19,7 @@ export function MemberViewStrip() {
     <section
       aria-label={t('memberView.label')}
       data-member-view
-      className="flex items-center gap-3 border-b border-line bg-night-2 py-1 pr-2 pl-4 text-sm text-text-2"
+      className="flex items-center gap-3 border-b border-line bg-night-2 py-1 pr-safe-2 pl-safe-4 text-sm text-text-2"
     >
       <ShieldIcon aria-hidden className="size-4 shrink-0 text-text-3" strokeWidth={1.75} />
       <p className="min-w-0 flex-1">

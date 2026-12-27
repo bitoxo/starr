@@ -3,6 +3,7 @@ import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
 import type { ComponentProps } from 'react'
 
 import { LAYER_MOTION } from '@/lib/motion'
+import { useEdgePadding } from '@/lib/safeArea'
 import { cn } from '@/lib/utils'
 
 export function DropdownMenu(props: ComponentProps<typeof DropdownMenuPrimitive.Root>) {
@@ -16,15 +17,17 @@ export function DropdownMenuTrigger(props: ComponentProps<typeof DropdownMenuPri
 export function DropdownMenuContent({
   className,
   sideOffset = 6,
+  collisionPadding = 0,
   ...props
-}: ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+}: ComponentProps<typeof DropdownMenuPrimitive.Content> & { collisionPadding?: number }) {
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
+        collisionPadding={useEdgePadding(collisionPadding)}
         className={cn(
-          'z-50 min-w-48 overflow-hidden rounded-card border border-line bg-night-2 p-1 text-text',
+          'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-48 overflow-x-hidden overflow-y-auto rounded-card border border-line bg-night-2 p-1 text-text',
           LAYER_MOTION,
           'origin-(--radix-dropdown-menu-content-transform-origin)',
           className,

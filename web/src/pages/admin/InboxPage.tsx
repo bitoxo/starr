@@ -228,7 +228,7 @@ export default function InboxPage() {
       ) : openItem ? (
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)] items-start gap-6">
           {sections}
-          <div className="sticky top-4 mt-6">{panel}</div>
+          <div className="sticky top-[calc(var(--header-room)+--spacing(4))] mt-6">{panel}</div>
         </div>
       ) : (
         sections
@@ -447,7 +447,7 @@ function BulkBar({
     <div
       role="region"
       aria-label={t('inbox.selected', { count: items.length })}
-      className="sticky top-14 z-20 mb-3 flex flex-wrap items-center gap-3 rounded-panel border border-line bg-night-2 px-4 py-2.5 lg:top-2"
+      className="sticky top-(--header-room) z-20 mb-3 flex flex-wrap items-center gap-3 rounded-panel border border-line bg-night-2 px-4 py-2.5 lg:top-[calc(var(--header-room)+--spacing(2))]"
     >
       <span className="text-sm font-medium text-text" aria-live="polite">
         {t('inbox.selected', { count: items.length })}

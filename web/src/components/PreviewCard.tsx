@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button'
 import { cssTime, useReducedMotion } from '@/lib/motion'
 import { type Peek, type PeekFact, peekOf } from '@/lib/peek'
 import type { PreviewAnchor } from '@/lib/preview'
+import { safeInsets } from '@/lib/safeArea'
 import { cardState, STATES, stateLabel, type StateTone, type StateView } from '@/lib/states'
 import { sampleCoverTint } from '@/lib/tint'
 import { cn } from '@/lib/utils'
@@ -175,14 +176,16 @@ export function PreviewCard({
     const root = cardRef.current
     if (!root) return
     const rect = coverOf(el).getBoundingClientRect()
+    const edges = safeInsets()
     const frame = document.getElementById('main')?.getBoundingClientRect()
-    const minLeft = (frame?.left ?? 0) + MARGIN
-    const maxLeft = (frame?.right ?? window.innerWidth) - geo.width - MARGIN
+    const minLeft = Math.max(frame?.left ?? 0, edges.left) + MARGIN
+    const maxLeft =
+      Math.min(frame?.right ?? Infinity, window.innerWidth - edges.right) - geo.width - MARGIN
     const left = Math.max(minLeft, Math.min(maxLeft, rect.left + rect.width / 2 - geo.width / 2))
     const top = Math.max(
-      MARGIN,
+      edges.top + MARGIN,
       Math.min(
-        window.innerHeight - root.offsetHeight - MARGIN,
+        window.innerHeight - edges.bottom - root.offsetHeight - MARGIN,
         rect.top + rect.height / 2 - root.offsetHeight / 2,
       ),
     )

@@ -93,7 +93,7 @@ export function AnnouncementStripView({
   return (
     <section
       aria-label={t('announcement.label')}
-      className="flex items-center gap-2 border-b border-line bg-night-2 py-1 pr-2 pl-4 text-sm"
+      className="flex items-center gap-2 border-b border-line bg-night-2 py-1 pr-safe-2 pl-safe-4 text-sm"
     >
       <MessageSquareTextIcon
         aria-hidden

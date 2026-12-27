@@ -42,7 +42,7 @@ function open(withForm: boolean) {
 describe('DialogContent', () => {
   it('is bounded by the viewport with a margin, and scrolls itself as a last resort', () => {
     const dialog = open(false)
-    expect(dialog.className).toContain('max-h-[calc(100dvh-48px)]')
+    expect(dialog.className).toContain('max-h-[calc(var(--safe-height)-48px)]')
     expect(dialog.className).toContain('overflow-y-auto')
     expect(dialog.className).toContain('flex-col')
   })
