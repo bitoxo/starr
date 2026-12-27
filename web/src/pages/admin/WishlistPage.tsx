@@ -178,7 +178,7 @@ export default function WishlistPage() {
           {a.report && a.state === 'submitted' ? (
             <Reported report={a.report} />
           ) : (
-            <AcquisitionStateChip state={a.state} wishlist />
+            <AcquisitionStateChip state={a.state} wishlist tracks={a.tracks} />
           )}
           {a.marked && (
             <span className="text-sm text-text-2">

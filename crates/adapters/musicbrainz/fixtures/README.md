@@ -9,7 +9,7 @@ Later additions (read in the API docs 2026-11-06):
 
 | File | Added |
 | --- | --- |
-| `ws2/release_group_ok_computer.json` | `genres[] {id, name, count, disambiguation}` (`inc=genres`), with ties in count |
+| `ws2/release_group_ok_computer.json` | `genres[] {id, name, count, disambiguation}` (`inc=genres`), with ties in count; `releases[].media[]` (`inc=media`: `format`, `disc-count`, `track-count`; shape seen live 2026-12-27, counts made up) |
 | `ws2/release_ok_computer_media.json` | `media[].tracks[]` (`inc=recordings+artist-credits`: `position`, `number`, `title`, `length` in ms, `artist-credit`, `recording`), a bonus disc listed out of order with one track credited to another artist and one without length; `label-info[]` (`inc=labels`). Track titles are public core data (CC0); ids are made up. |
 | `ws2/artist_radiohead.json` | `genres[]` (`inc=genres`) |
 | `ws2/search_release_group_genre_rock.json` | a genre lane's search answer (the release-group search shape); a third, made-up release group without listens (dropped by the ranking) |

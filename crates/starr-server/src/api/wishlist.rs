@@ -16,6 +16,7 @@ use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, file_name};
 use super::common::audit;
 use super::discover::DatePrecisionDto;
 use super::error::{ApiError, ErrorBody};
+use super::journey::TracksThereDto;
 use super::requests::{AcquisitionStateDto, RequestOwner, admin_actor};
 use crate::AppState;
 use crate::auth::AdminSession;
@@ -51,6 +52,9 @@ pub struct WishlistAlbum {
     /// The open requests for it, oldest first; what `POST
     /// /api/v1/admin/requests/revoke` takes to withdraw it.
     requests: Vec<WishlistRequestDto>,
+    /// `partially_available`: how many of its tracks are there; absent while
+    /// that is not known.
+    tracks: Option<TracksThereDto>,
     /// What a service the admin runs reported last, for 24 hours. It says
     /// nothing about `state`.
     report: Option<WishlistReport>,
@@ -123,6 +127,7 @@ impl WishlistAlbum {
                     },
                 })
                 .collect(),
+            tracks: e.tracks.map(Into::into),
             report: e.report.filter(|r| r.counts(now)).map(|r| WishlistReport {
                 status: r.status.into(),
                 progress: r.progress,

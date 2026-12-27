@@ -630,9 +630,9 @@
         "jump": "zur Freigabe"
       },
       "ready": {
-        "title": "Bereit zum Anschauen",
-        "lead": "In deiner Bibliothek. Viel Spaß.",
-        "jump": "bereit zum Anschauen"
+        "title": "Bereit",
+        "lead": "In deiner Bibliothek, ganz oder zum Teil. Viel Spaß.",
+        "jump": "bereit"
       },
       "closed": {
         "title": "Abgeschlossen",

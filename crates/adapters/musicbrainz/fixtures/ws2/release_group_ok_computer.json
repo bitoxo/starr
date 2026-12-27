@@ -31,25 +31,45 @@
   "secondary-types": [],
   "releases": [
     {
+      "id": "9d1f0c3b-2e4a-4b6c-8d7e-5f6a7b8c9d0e",
+      "title": "OK Computer",
+      "status": "Official",
+      "date": "1997",
+      "country": "AR",
+      "media": [
+        { "format": "CD", "disc-count": 1, "track-count": 17 }
+      ]
+    },
+    {
       "id": "6f3c1b4e-9a2d-4c1f-8e7b-1a2b3c4d5e6f",
       "title": "OK Computer",
       "status": "Bootleg",
       "date": "1997-01",
-      "country": "XE"
+      "country": "XE",
+      "media": [
+        { "format": "CD", "disc-count": 1, "track-count": 12 }
+      ]
     },
     {
       "id": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29",
       "title": "OK Computer",
       "status": "Official",
       "date": "1997-05-21",
-      "country": "GB"
+      "country": "GB",
+      "media": [
+        { "format": "CD", "disc-count": 1, "track-count": 12 },
+        { "format": "CD", "disc-count": 1, "track-count": 2 }
+      ]
     },
     {
       "id": "e3c5b1a2-7d4f-4b8e-9c1a-0f2e3d4c5b6a",
       "title": "OK Computer",
       "status": "Official",
       "date": "2009-03-24",
-      "country": "US"
+      "country": "US",
+      "media": [
+        { "format": "CD", "disc-count": 1, "track-count": 14 }
+      ]
     }
   ],
   "genres": [

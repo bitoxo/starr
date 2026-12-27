@@ -508,7 +508,7 @@ function ArtistView({
   const order = anyListens ? chosenOrder : 'newest'
   const groups = discographyGroups(artist.albums, expanded, order)
   const anyChoosable = artist.albums.some(choosable)
-  const state = unitsState(artist.journeys)
+  const state = unitsState(artist.journeys, { tracks: false })
 
   // Showing fewer drops the hidden albums from the choice: nothing goes out unseen.
   const collapse = () => {

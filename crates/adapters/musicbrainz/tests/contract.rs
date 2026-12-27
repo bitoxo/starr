@@ -643,11 +643,11 @@ async fn an_artist_search_is_not_ranked() {
 }
 
 #[tokio::test]
-async fn album_details_count_the_tracks_of_the_earliest_official_release() {
+async fn album_details_count_the_tracks_of_the_usual_release() {
     let (mb, lb) = (MockServer::start().await, MockServer::start().await);
-    // Two requests as before, with more `inc`.
+    // Two requests: the first one tells the sizes of the releases.
     ws(&format!("release-group/{OK_COMPUTER}"))
-        .and(query_param("inc", "artist-credits+releases+genres"))
+        .and(query_param("inc", "artist-credits+releases+genres+media"))
         .respond_with(json("ws2/release_group_ok_computer.json"))
         .expect(1)
         .mount(&mb)
@@ -703,7 +703,7 @@ async fn album_details_count_the_tracks_of_the_earliest_official_release() {
     let release = facts.tracklist_release.as_ref().unwrap();
     assert_eq!(release.date, chrono::NaiveDate::from_ymd_opt(1997, 5, 21));
     assert_eq!(release.country.as_deref(), Some("GB"));
-    assert_eq!(release.release_count, 3);
+    assert_eq!(release.release_count, 4);
     // Genres, most voted first (ties by name), at most five.
     assert_eq!(
         facts.genres,

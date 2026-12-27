@@ -260,8 +260,10 @@ pub const NO_SIMILAR_TTL: Duration = Duration::from_hours(7 * 24);
 /// 0.2 to 2.5 s when seen live, and a slot in either budget).
 pub const SIMILAR_WAIT: Duration = Duration::from_secs(8);
 
-/// `inc` of the album's release-group lookup.
-pub const ALBUM_INC: &str = "artist-credits+releases+genres";
+/// `inc` of the album's release-group lookup. `media` gives the track count
+/// of each release listed (`MusicBrainz` lists 25 at most), without the
+/// tracks.
+pub const ALBUM_INC: &str = "artist-credits+releases+genres+media";
 /// `inc` of the counted release's lookup: track count, tracklist, label.
 pub const RELEASE_INC: &str = "media+recordings+artist-credits+labels";
 

@@ -17,7 +17,9 @@
 
 use chrono::{DateTime, Utc};
 
-use crate::requests::{AcquisitionState, Decision, DownloadStage, NotFound, SearchStop};
+use crate::requests::{
+    AcquisitionState, Decision, DownloadStage, NotFound, SearchStop, TracksThere,
+};
 use crate::service_report::{ReportStatus, ServiceReport};
 
 /// Who looks at the journey.
@@ -137,6 +139,8 @@ pub struct JourneyStep {
     /// Admins only: the step is where a service the admin runs says the
     /// album is, and when it said so; `detail` is its text.
     pub reported: Option<(ReportStatus, DateTime<Utc>)>,
+    /// With [`Note::PartlyReady`]: how much of the album is there, if known.
+    pub tracks: Option<TracksThere>,
 }
 
 impl JourneyStep {
@@ -153,6 +157,7 @@ impl JourneyStep {
             next_at: None,
             not_found: None,
             reported: None,
+            tracks: None,
         }
     }
 
@@ -234,6 +239,8 @@ pub struct AcquisitionFacts<'a> {
     /// On the wishlist: the last report of a service the admin runs, while
     /// it counts ([`ServiceReport::counts`]).
     pub report: Option<&'a ServiceReport>,
+    /// Partly available: how much of the album is there, if known.
+    pub tracks: Option<TracksThere>,
 }
 
 /// Everything the journey is derived from.
@@ -537,7 +544,10 @@ fn acquisition_steps(facts: &JourneyFacts<'_>, phase: &Phase, steps: &mut Vec<Jo
         }
         Phase::PartlyReady => {
             steps.push(JourneyStep::new(got, StepStatus::Done));
-            steps.push(JourneyStep::new(Step::Ready, StepStatus::Current).note(Note::PartlyReady));
+            let mut ready =
+                JourneyStep::new(Step::Ready, StepStatus::Current).note(Note::PartlyReady);
+            ready.tracks = acquisition.and_then(|a| a.tracks);
+            steps.push(ready);
         }
         Phase::Ready => {
             steps.push(JourneyStep::new(got, StepStatus::Done));
@@ -744,6 +754,7 @@ mod tests {
             next_attempt_at: None,
             not_found: None,
             report: None,
+            tracks: None,
         }
     }
 
