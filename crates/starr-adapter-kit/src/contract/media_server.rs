@@ -86,6 +86,8 @@ struct State {
     policy_writes_left: Option<u32>,
     /// Answer deletes with 204 but keep the account.
     ignore_deletes: bool,
+    /// The version `/System/Info` reports (`None`: the recorded one).
+    version: Option<String>,
 }
 
 #[derive(Clone)]
@@ -245,7 +247,15 @@ impl Responder {
 
     fn get(&self, path: &str) -> ResponseTemplate {
         match path {
-            "/System/Info" => text(200, &self.recorded.system_info),
+            "/System/Info" => {
+                let Some(version) = self.lock().version.clone() else {
+                    return text(200, &self.recorded.system_info);
+                };
+                let mut info: Value = serde_json::from_str(&self.recorded.system_info)
+                    .unwrap_or_else(|e| panic!("{e}"));
+                info["Version"] = Value::String(version);
+                json_reply(200, &info)
+            }
             "/Library/VirtualFolders" => text(200, &self.recorded.virtual_folders),
             "/Users" => json_reply(200, &Value::Array(self.lock().users.clone())),
             _ => match path.strip_prefix("/Users/") {
@@ -356,6 +366,7 @@ impl MediaServerFake {
             fail_policy_writes: false,
             policy_writes_left: None,
             ignore_deletes: false,
+            version: None,
         }));
         let server = MockServer::start().await;
         Mock::given(any())
@@ -462,6 +473,11 @@ impl MediaServerFake {
     /// Answer deletes with 204 but keep the account.
     pub fn ignore_deletes(&self) {
         self.lock().ignore_deletes = true;
+    }
+
+    /// Report this server version from now on.
+    pub fn serve_version(&self, version: &str) {
+        self.lock().version = Some(version.to_owned());
     }
 
     /// Every request other than `GET`, in order.

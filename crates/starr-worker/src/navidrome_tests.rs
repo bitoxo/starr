@@ -526,3 +526,59 @@ async fn a_failed_read_back_after_the_scramble_still_leaves_the_lock() {
         vec![(Action::SetPassword, Reason::LockedByStarr)]
     );
 }
+
+/// Below the minimum version nothing is written, without a login per run;
+/// the suspension and the password go out once the server is updated.
+#[tokio::test]
+async fn below_the_minimum_version_nothing_is_written_until_the_update() {
+    let nd = setup().await;
+    let alex = nd.member("alex").await;
+    nd.db
+        .decide_service_account(
+            alex,
+            nd.id,
+            DecisionChange::Link { remote_id: ALEX },
+            "root",
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+    let mia = nd.member("mia").await;
+    nd.db
+        .initial_service_accounts(mia, &[nd.id], &[], Utc::now())
+        .await
+        .unwrap();
+    nd.confirm().await;
+    nd.run(JobKind::AccountsReconcile).await;
+
+    nd.fake.serve_version("0.57.9 (abc1234)");
+    nd.db.suspend_member(alex).await.unwrap();
+    nd.handoff(mia, MIA_PASSWORD).await;
+    for kind in [
+        JobKind::AccountsScan,
+        JobKind::AccountsPassword,
+        JobKind::AccountsReconcile,
+        JobKind::AccountsPassword,
+        JobKind::AccountsReconcile,
+    ] {
+        let report = nd.run(kind).await;
+        let unsupported = report
+            .items()
+            .iter()
+            .any(|i| i.code.as_deref() == Some("version_unsupported"));
+        assert_eq!(unsupported, kind != JobKind::AccountsScan, "{report:?}");
+    }
+    assert_eq!(nd.fake.writes().await, vec![]);
+    assert_eq!(nd.fake.logins(), 1, "one session for every run");
+    assert_eq!(
+        nd.steps(alex).await,
+        vec![(Action::Disable, Reason::Suspended)]
+    );
+    assert!(nd.db.has_password_handoff(mia, Utc::now()).await.unwrap());
+
+    nd.fake.serve_version("0.58.0 (abc1234)");
+    nd.run(JobKind::AccountsReconcile).await;
+    nd.run(JobKind::AccountsPassword).await;
+    assert!(nd.locked(alex).await);
+    assert!(nd.fake.login_works("mia", MIA_PASSWORD));
+}

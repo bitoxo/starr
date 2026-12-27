@@ -88,6 +88,8 @@ struct State {
     break_user_writes: bool,
     /// User objects come without `libraries`.
     users_without_libraries: bool,
+    /// The version the ping reports (`None`: the derived one).
+    version: Option<String>,
 }
 
 fn json_reply(status: u16, body: &Value) -> ResponseTemplate {
@@ -294,8 +296,11 @@ impl Respond for Responder {
         let body: Value = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
         match (method, path.as_str()) {
             ("GET", "/rest/ping") => {
-                let ping: Value =
+                let mut ping: Value =
                     serde_json::from_str(&self.derived.ping).unwrap_or_else(|e| panic!("{e}"));
+                if let Some(version) = &state.version {
+                    ping["subsonic-response"]["serverVersion"] = Value::String(version.clone());
+                }
                 return json_reply(200, &ping);
             }
             ("POST", "/auth/login") => return state.login(&body, &self.derived.login),
@@ -526,6 +531,11 @@ impl NavidromeFake {
     /// Show users without their `libraries`.
     pub fn users_without_libraries(&self) {
         self.lock().users_without_libraries = true;
+    }
+
+    /// Report this server version from now on.
+    pub fn serve_version(&self, version: &str) {
+        self.lock().version = Some(version.to_owned());
     }
 
     /// How many logins reached the fake.

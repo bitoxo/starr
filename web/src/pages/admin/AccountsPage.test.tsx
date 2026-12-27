@@ -371,6 +371,23 @@ describe('Accounts', () => {
     expect(screen.getByRole('button', { name: /Scan now/ }).className).not.toContain('polaris')
   })
 
+  it.each([
+    ['live', 'execute'],
+    ['live', 'held'],
+    ['paused', 'paused'],
+    ['planOnly', 'planOnly'],
+  ])('says that nothing is written to a server that is too old (%s, %s)', async (mode, next) => {
+    plan = planWith(1, { ...WRITES, mode, next, holdReason: 'noRecentRun' })
+    service = { ...SERVICE, lastError: 'version_unsupported' }
+    renderWithProviders(<AccountsPage />, { path: '/admin/media/accounts?service=2' })
+    expect(
+      await screen.findByText('This version is older than Starr supports. Starr stays read-only.'),
+    ).toBeTruthy()
+    expect(screen.queryByText(/the next run applies/)).toBeNull()
+    expect(screen.queryByText(/Waits for you/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Approve…|Resume…|Go live…/ })).toBeNull()
+  })
+
   it('goes live only after confirming the plan shown, its first five steps, and the password', async () => {
     plan = planWith(7)
     const live = planWith(7, { ...WRITES, mode: 'live', next: 'execute', approved: true })

@@ -557,7 +557,8 @@ pub(crate) async fn account_attention(state: &AppState) -> Result<AccountAttenti
 }
 
 /// The stored `plan` of instance (id, name) if it waits for an admin's
-/// approval (the Inbox's held plans and the service's writes).
+/// approval (the Inbox's held plans and the service's writes). Not while
+/// the service is too old for writes: no approval would let it run.
 async fn held_plan_of(
     state: &AppState,
     (id, name): (i64, String),
@@ -571,6 +572,9 @@ async fn held_plan_of(
     let (NextDto::Held, Some(reason)) = (dto.next, dto.hold_reason) else {
         return Ok(None);
     };
+    if state.db.get_service(id).await?.is_some_and(|s| s.too_old()) {
+        return Ok(None);
+    }
     Ok(Some(HeldPlan {
         service_id: id,
         service_name: name,

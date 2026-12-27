@@ -520,3 +520,243 @@ async fn an_account_no_longer_owned_when_its_create_returns_is_disabled() {
         .unwrap();
     assert_eq!(details["result"], json!("unowned"));
 }
+
+/// The versions right below and at the minimum of each media server.
+const MINIMUMS: [(FakeFlavor, &str, &str); 2] = [
+    (FakeFlavor::Jellyfin, "10.10.99", "10.11.0"),
+    (FakeFlavor::Emby, "4.9.99.0", "4.10.0.0"),
+];
+
+fn codes(report: &Report) -> Vec<Option<&str>> {
+    report.items().iter().map(|i| i.code.as_deref()).collect()
+}
+
+/// Below the minimum version a live server gets no account and no password
+/// written; both wait and go out by themselves once it is updated.
+#[tokio::test]
+async fn below_the_minimum_version_nothing_is_written_until_the_update() {
+    for (flavor, below, minimum) in MINIMUMS {
+        let s = setup(flavor, 0).await;
+        let friend = s.linked("friend", "friend").await;
+        let mia = s.newcomer("mia").await;
+        s.confirm().await;
+        s.reconcile().await;
+        let before = s.fake.writes().await.len();
+
+        s.fake.serve_version(below);
+        s.db.suspend_member(friend).await.unwrap();
+        s.handoff(mia, PASSWORD).await;
+        // Reads and plans go on.
+        let scan = s.jobs.run(JobKind::AccountsScan, ctx(&s.db)).await.unwrap();
+        assert!(
+            matches!(scan.expectation(), Expectation::Met(_)),
+            "{flavor:?}: {scan:?}"
+        );
+        sqlx::query("DELETE FROM job")
+            .execute(s.db.pool())
+            .await
+            .unwrap();
+        let report = s.passwords().await;
+        assert_eq!(
+            codes(&report),
+            [Some("version_unsupported")],
+            "{flavor:?}: {report:?}"
+        );
+        // Nothing changed, so nothing is planned anew: with another live
+        // server the two jobs would queue each other without a pause.
+        let queued: Vec<(String,)> = sqlx::query_as("SELECT kind FROM job")
+            .fetch_all(s.db.pool())
+            .await
+            .unwrap();
+        assert_eq!(queued, [], "{flavor:?}");
+        let report = s.reconcile().await;
+        assert_eq!(
+            codes(&report),
+            [Some("version_unsupported")],
+            "{flavor:?}: {report:?}"
+        );
+        let plan = s.plan().await;
+        assert!(plan.complete);
+        assert_eq!(plan.executable_steps().0, 1, "the suspension stays planned");
+        assert_eq!(s.fake.writes().await.len(), before, "{flavor:?}");
+        assert!(s.db.has_password_handoff(mia, Utc::now()).await.unwrap());
+
+        // The minimum itself is enough.
+        s.fake.serve_version(minimum);
+        s.reconcile().await;
+        s.passwords().await;
+        let friend = s.fake.user("friend").unwrap();
+        assert_eq!(friend["Policy"]["IsDisabled"], json!(true), "{flavor:?}");
+        assert!(s.fake.user("mia").is_some(), "{flavor:?}");
+        assert_eq!(s.row(mia).await.password_written, Some(0), "{flavor:?}");
+        assert!(!s.db.has_password_handoff(mia, Utc::now()).await.unwrap());
+    }
+}
+
+/// A server whose version cannot be read right now is in trouble like any
+/// other: nothing is written, the password waits for a later run.
+#[tokio::test]
+async fn an_unanswered_version_check_keeps_the_password_for_later() {
+    use wiremock::matchers::path;
+    let s = setup(FakeFlavor::Jellyfin, 0).await;
+    let mia = s.newcomer("mia").await;
+    s.confirm().await;
+    s.reconcile().await;
+    s.handoff(mia, PASSWORD).await;
+    wiremock::Mock::given(path("/System/Info"))
+        .respond_with(wiremock::ResponseTemplate::new(500))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&s.fake.server)
+        .await;
+    sqlx::query("DELETE FROM job")
+        .execute(s.db.pool())
+        .await
+        .unwrap();
+    let report = s.passwords().await;
+    assert_eq!(codes(&report), [Some("transient")], "{report:?}");
+    // Tried again soon, but not at once.
+    let queued: Vec<(String, bool)> =
+        sqlx::query_as("SELECT kind, run_after > created_at FROM job")
+            .fetch_all(s.db.pool())
+            .await
+            .unwrap();
+    assert_eq!(queued, [("accounts.reconcile".to_owned(), true)]);
+    assert_eq!(s.fake.writes().await, vec![]);
+    assert!(s.db.has_password_handoff(mia, Utc::now()).await.unwrap());
+    let report = s.passwords().await;
+    assert_eq!(report.counter("created"), Some(1), "{report:?}");
+    assert_eq!(s.row(mia).await.password_written, Some(0));
+}
+
+/// Nobody is asked for a password that could not be written: the member is
+/// told once the server is updated, also if the plan waits for an admin.
+#[tokio::test]
+async fn members_are_asked_for_their_password_only_after_the_update() {
+    let s = setup(FakeFlavor::Jellyfin, 0).await;
+    let friend = s.linked("friend", "friend").await;
+    s.confirm().await;
+    s.reconcile().await;
+    let mia = s.newcomer("mia").await;
+    s.fake.serve_version("10.10.99");
+    s.reconcile().await;
+    assert_eq!(s.notification_kinds(mia).await, Vec::<String>::new());
+
+    // Over an hour later the pending change waits for an approval.
+    s.jobs
+        .run(JobKind::ServicesCheck, ctx(&s.db))
+        .await
+        .unwrap();
+    s.db.suspend_member(friend).await.unwrap();
+    let fingerprint = s.fingerprint().await;
+    s.db.record_live_run(s.id, &fingerprint, Utc::now() - TimeDelta::hours(2))
+        .await
+        .unwrap();
+    let report = s.reconcile().await;
+    assert_eq!(report.counter("held"), Some(1), "{report:?}");
+    assert_eq!(s.notification_kinds(mia).await, Vec::<String>::new());
+
+    s.fake.serve_version("10.11.0");
+    s.jobs
+        .run(JobKind::ServicesCheck, ctx(&s.db))
+        .await
+        .unwrap();
+    s.reconcile().await;
+    assert_eq!(s.notification_kinds(mia).await, ["account_activate"]);
+}
+
+/// One live server too old, one that refuses the member's account for good:
+/// the password job queues no plan run, which would queue it again at once.
+#[tokio::test]
+async fn a_too_old_server_next_to_a_refusing_one_starts_no_loop() {
+    let s = setup(FakeFlavor::Jellyfin, 0).await;
+    let old = setup(FakeFlavor::Jellyfin, 0).await;
+    let second =
+        s.db.create_service(
+            &starr_db::services::NewServiceInstance {
+                adapter_type: "jellyfin",
+                name: "old",
+                base_url: &old.fake.server.uri(),
+                public_url: None,
+                credential: &crate::account_writes_tests::seal(
+                    &s.jobs.credentials,
+                    crate::account_writes_tests::KEY,
+                ),
+            },
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .id;
+    s.db.add_role(
+        &starr_db::categories::NewRole {
+            category: Category::Movies,
+            kind: starr_core::categories::RoleKind::Consume,
+            service_instance_id: second,
+            offered: &[starr_core::adapters::Capability::Libraries],
+        },
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+    let role =
+        s.db.list_roles(None)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|r| r.service_instance_id == second)
+            .unwrap();
+    s.db.set_consume_libraries(
+        role.id,
+        &starr_core::libraries::ConsumeSettings {
+            libraries: vec![starr_core::libraries::MappedLibrary {
+                id: JF_MOVIES.to_owned(),
+                grant_id: JF_MOVIES.to_owned(),
+            }],
+        },
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+    s.jobs.run(JobKind::AccountsScan, ctx(&s.db)).await.unwrap();
+    let mia = s.newcomer("mia").await;
+    s.db.initial_service_accounts(mia, &[second], &[], Utc::now())
+        .await
+        .unwrap();
+    s.confirm().await;
+    let fingerprint =
+        s.db.account_plan(second)
+            .await
+            .unwrap()
+            .unwrap()
+            .fingerprint;
+    s.db.confirm_account_plan(second, &fingerprint, "root", Utc::now())
+        .await
+        .unwrap();
+    s.reconcile().await;
+
+    // Somebody made an account of that name since the scan.
+    let mut taken = s.fake.user("friend").unwrap();
+    taken["Name"] = json!("mia");
+    taken["Id"] = json!("aa".repeat(16));
+    s.fake.add_user(taken);
+    old.fake.serve_version("10.10.99");
+    s.handoff(mia, PASSWORD).await;
+    sqlx::query("DELETE FROM job")
+        .execute(s.db.pool())
+        .await
+        .unwrap();
+    let report = s.passwords().await;
+    assert_eq!(
+        codes(&report),
+        [Some("write_failed"), Some("version_unsupported")],
+        "{report:?}"
+    );
+    let (queued,): (i64,) = sqlx::query_as("SELECT count(*) FROM job")
+        .fetch_one(s.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(queued, 0);
+    assert_eq!(old.fake.writes().await, vec![]);
+    assert!(s.db.has_password_handoff(mia, Utc::now()).await.unwrap());
+}

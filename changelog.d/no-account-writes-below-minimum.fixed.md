@@ -1,0 +1,1 @@
+- **Servers that are too old**: Starr now really stays read-only on Jellyfin, Emby and Navidrome below the minimum version. Accounts and passwords follow after the update.

@@ -385,8 +385,10 @@ function PasswordForm() {
       toast(t('profile.passwordChanged'))
     }
   })
-  // Say which services sign the member's devices out.
-  const starrPassword = (useMyServices().data?.services ?? []).filter((s) => s.usesStarrPassword)
+  // Say which services sign the member's devices out; only those Starr writes to now.
+  const starrPassword = (useMyServices().data?.services ?? []).filter(
+    (s) => s.usesStarrPassword && s.acceptsPassword,
+  )
   const signsOut = starrPassword.filter((s) => s.passwordChangeSignsOut).map((s) => s.name)
   const keepsSessions = starrPassword.filter((s) => !s.passwordChangeSignsOut).map((s) => s.name)
   return (

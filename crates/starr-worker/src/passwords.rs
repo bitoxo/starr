@@ -18,15 +18,16 @@
 //! - deletes the handoff when nothing is left that a later run could
 //!   still do: written, refused, or failed for a reason a retry would not
 //!   change. Trouble with the service itself (unreachable, throttled, key
-//!   refused) or a gate that holds keeps it for a later run within the hour
-//!   (queued by the next live plan run).
+//!   refused, older than the minimum version) or a gate that holds keeps it
+//!   for a later run within the hour (queued by the next live plan run).
 //!
 //! The plaintext lives only in memory for the run (`SecretString`); it is
 //! never logged, never in a report, an audit entry or an error.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
-use chrono::Utc;
+use chrono::{TimeDelta, Utc};
 use serde_json::json;
 use starr_core::accounts::{CreateOutcome, DisableMode, NewAccount, NonEmpty, RemoteAccount};
 use starr_core::adapters::AdapterError;
@@ -44,13 +45,16 @@ use crate::account_writes::{
     self, Executed, NotExecuted, Target, WithPassword, audit, service_trouble,
 };
 use crate::adapters::AnyAccounts;
-use crate::provisioning::{Planned, enqueue_reconcile, gate_of, replan};
+use crate::provisioning::{Planned, enqueue_reconcile, enqueue_reconcile_in, gate_of, replan};
 use crate::secrets::CredentialKey;
 use crate::services::Openers;
 use crate::{JobContext, JobError};
 
 /// Rounds of handoffs one run takes (new ones arrive while it runs).
 const MAX_ROUNDS: usize = 5;
+
+/// When an instance that did not answer is tried again.
+const AGAIN_AFTER: TimeDelta = TimeDelta::minutes(1);
 
 /// What one member × instance unit came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +67,9 @@ enum Unit {
     /// Not tried: the decision or ownership changed since the plan, or the
     /// member is not active any more.
     Skipped,
+    /// Starr may not write to the instance now (unreachable, too old, …;
+    /// the failure's code): nothing tried, the handoff waits.
+    Unavailable(&'static str),
     /// Failed; `retry`: trouble with the service, a later run may succeed.
     Failed { retry: bool },
 }
@@ -74,6 +81,10 @@ struct Tally {
     waiting: u64,
     skipped: u64,
     failed: u64,
+    /// Of `failed`: not even tried, see [`Unit::Unavailable`].
+    unavailable: u64,
+    /// One of them may answer again any moment (not reached, throttled).
+    brief: bool,
     created: u64,
     passwords: u64,
     handoffs_used: u64,
@@ -99,6 +110,16 @@ impl Tally {
             Unit::Skipped => {
                 self.skipped += 1;
                 (ItemOutcome::Skipped, None, "changed since the plan")
+            }
+            Unit::Unavailable(code) => {
+                self.failed += 1;
+                self.unavailable += 1;
+                self.brief |= matches!(code, "transient" | "throttled");
+                (
+                    ItemOutcome::Failed,
+                    Some(code.to_owned()),
+                    "not written; retried within the hour",
+                )
             }
             Unit::Failed { retry } => {
                 self.failed += 1;
@@ -165,7 +186,8 @@ fn observed(account: &RemoteAccount) -> ObservedAccount {
 struct Instances<'a> {
     openers: Openers<'a>,
     gates: HashMap<i64, Gate>,
-    adapters: HashMap<i64, Option<AnyAccounts>>,
+    /// Or the code of why Starr may not write there now.
+    adapters: HashMap<i64, Result<AnyAccounts, &'static str>>,
 }
 
 impl Instances<'_> {
@@ -178,22 +200,26 @@ impl Instances<'_> {
         Ok(gate)
     }
 
-    async fn adapter(&mut self, db: &Database, id: i64) -> Result<Option<&AnyAccounts>, JobError> {
-        if !self.adapters.contains_key(&id) {
-            let adapter = match account_writes::open(db, self.openers, id).await? {
-                Ok(adapter) => Some(adapter),
-                Err(NotExecuted::Unavailable(failure)) => {
+    async fn adapter(
+        &mut self,
+        db: &Database,
+        id: i64,
+    ) -> Result<Result<&AnyAccounts, &'static str>, JobError> {
+        let adapter = match self.adapters.entry(id) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(new) => {
+                let opened = account_writes::open(db, self.openers, id).await?;
+                new.insert(opened.map_err(|NotExecuted::Unavailable(failure)| {
                     tracing::warn!(
                         service = id,
                         code = failure.code,
                         "instance unavailable for passwords"
                     );
-                    None
-                }
-            };
-            self.adapters.insert(id, adapter);
-        }
-        Ok(self.adapters.get(&id).and_then(Option::as_ref))
+                    failure.code
+                }))
+            }
+        };
+        Ok(adapter.as_ref().map_err(|code| *code))
     }
 }
 
@@ -252,10 +278,15 @@ pub(crate) async fn run(
             }
         }
     }
-    if tally.done > 0 || tally.failed > 0 {
+    if tally.done > 0 || (tally.failed > 0 && tally.unavailable == 0) {
         // Enable what got its password, plan what is left.
         enqueue_reconcile(db, Trigger::Manual).await?;
+    } else if tally.brief {
+        enqueue_reconcile_in(db, Trigger::Manual, AGAIN_AFTER).await?;
     }
+    // Else an unavailable instance keeps the handoff: with another live one,
+    // a plan run now would queue this job again at once, and so on for the
+    // handoff's hour. The next scan's plan run is soon enough.
     tally.report()
 }
 
@@ -310,15 +341,18 @@ async fn member_handoff(
         let name = format!("{}:{}", p.service_name, member.username);
         let unit = if instances.gate(db, p).await? == Gate::Execute {
             match instances.adapter(db, p.service_id).await? {
-                Some(adapter) => {
+                Ok(adapter) => {
                     member_steps(db, adapter, &ctx.cancel, target, entry, &with, tally).await?
                 }
-                None => Unit::Failed { retry: true },
+                Err(code) => Unit::Unavailable(code),
             }
         } else {
             Unit::Waiting
         };
-        keep |= matches!(unit, Unit::Waiting | Unit::Failed { retry: true });
+        keep |= matches!(
+            unit,
+            Unit::Waiting | Unit::Unavailable(_) | Unit::Failed { retry: true }
+        );
         tally.record(name, unit);
     }
     Ok(keep)

@@ -150,17 +150,20 @@ pub enum WaitingForDto {
     /// Starr does not write to the service yet (plan only or paused).
     WritesOff,
     /// Something else only an admin can settle (libraries not mapped, an
-    /// incomplete account listing, a privileged or missing account).
+    /// incomplete account listing, a privileged or missing account, a
+    /// server older than Starr supports).
     Admin,
 }
 
 /// The member's state on one instance with what it waits for: "being set
 /// up" from [`member_view`] splits into Starr at work and an admin to
-/// act, so a taken name never reads as "a moment".
+/// act, so a taken name never reads as "a moment". Nor does a service that
+/// is `too_old` for writes, even with a password on its way.
 fn shown_state(
     view: MemberView,
     entry: Option<&PlanEntry>,
     live: bool,
+    too_old: bool,
     handoff: bool,
 ) -> (MyServiceStateDto, Option<WaitingForDto>) {
     let waiting = |reason| (MyServiceStateDto::Waiting, Some(reason));
@@ -177,6 +180,7 @@ fn shown_state(
             Some(PlanState::Conflict { .. } | PlanState::Waiting { .. }) => {
                 waiting(WaitingForDto::Admin)
             }
+            _ if too_old => waiting(WaitingForDto::Admin),
             // A handoff is on its way: the worker writes it shortly.
             _ if handoff => (MyServiceStateDto::SettingUp, None),
             _ if !live => waiting(WaitingForDto::WritesOff),
@@ -205,8 +209,9 @@ pub struct MyService {
     uses_starr_password: bool,
     /// Writing a password there signs out every device of the account.
     password_change_signs_out: bool,
-    /// Starr writes to this service now (account writes live): "activate"
-    /// and "use my Starr password here" take effect right away.
+    /// Starr writes to this service now (account writes live, the server
+    /// not older than Starr supports): "activate" and "use my Starr
+    /// password here" take effect right away.
     accepts_password: bool,
     /// Starr locked the account with a random password (the service has no
     /// off switch, Navidrome): the member's next password unlocks it
@@ -229,6 +234,15 @@ pub(super) fn has_public_category(
     enabled: &[Category],
 ) -> bool {
     categories.any(|c| !is_private(c) && libraries::entitled(entitlements, enabled, c))
+}
+
+/// Whether an admin switched the account writes of the instance live.
+async fn writes_live(state: &AppState, id: i64) -> Result<bool, ApiError> {
+    Ok(state
+        .db
+        .account_writes(id)
+        .await?
+        .is_some_and(|w| w.mode() == WritesMode::Live))
 }
 
 async fn my_services(state: &AppState, member_id: i64) -> Result<MyServices, ApiError> {
@@ -262,11 +276,8 @@ async fn my_services(state: &AppState, member_id: i64) -> Result<MyServices, Api
         };
         let row = rows.iter().find(|r| r.service_instance_id == id);
         let password = row.and_then(|r| r.password);
-        let live = state
-            .db
-            .account_writes(id)
-            .await?
-            .is_some_and(|w| w.mode() == WritesMode::Live);
+        let too_old = service.too_old();
+        let live = !too_old && writes_live(state, id).await?;
         let entry = plan.entries.iter().find(|e| e.member_id == member_id);
         let view = match entry {
             Some(entry) => member_view(&MemberViewInput {
@@ -285,7 +296,7 @@ async fn my_services(state: &AppState, member_id: i64) -> Result<MyServices, Api
                 .map(|_| MemberView::SettingUp),
         };
         let shown = match view {
-            Some(view) => shown_state(view, entry, live, handoff),
+            Some(view) => shown_state(view, entry, live, too_old, handoff),
             // Nobody decided yet although the member has a category there:
             // listed so the member knows it is coming. The private category
             // never counts, so no service hints at it.
@@ -422,7 +433,7 @@ pub async fn activate(
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not a member)", body = ErrorBody),
         (status = 404, description = "`services.not_found` (no account of the member there)", body = ErrorBody),
-        (status = 409, description = "`services.already_starr_password`, `services.nothing_to_activate` (account writes are off there)", body = ErrorBody),
+        (status = 409, description = "`services.already_starr_password`, `services.nothing_to_activate` (Starr writes no accounts there now)", body = ErrorBody),
         (status = 422, description = "`auth.current_password_invalid`", body = ErrorBody),
         (status = 429, description = "`auth.too_many_attempts`", body = ErrorBody),
         (status = 503, description = "`services.secrets_unavailable` (the worker is not running yet)", body = ErrorBody),
@@ -436,14 +447,14 @@ pub async fn use_starr_password(
 ) -> Result<Json<MyServices>, ApiError> {
     let password = checked_password(&state, &client, &session, body.password).await?;
     let member_id = session.subject.id;
-    // Only where Starr writes now (live, the same rule as
-    // `acceptsPassword`): nothing waits for a paused or plan-only server.
-    let writes_on = state
+    // Only where Starr writes now (the same rule as `acceptsPassword`):
+    // nothing waits for a paused, plan-only or too old server.
+    let too_old = state
         .db
-        .account_writes(service_id)
+        .get_service(service_id)
         .await?
-        .is_some_and(|w| w.mode() == WritesMode::Live);
-    if !writes_on {
+        .is_some_and(|s| s.too_old());
+    if too_old || !writes_live(&state, service_id).await? {
         return Err(ApiError::Conflict("services.nothing_to_activate"));
     }
     match state
@@ -498,7 +509,13 @@ mod tests {
         live: bool,
         handoff: bool,
     ) -> (MyServiceStateDto, Option<WaitingForDto>) {
-        shown_state(MemberView::SettingUp, Some(&entry(state)), live, handoff)
+        shown_state(
+            MemberView::SettingUp,
+            Some(&entry(state)),
+            live,
+            false,
+            handoff,
+        )
     }
 
     #[test]
@@ -545,8 +562,13 @@ mod tests {
         assert_eq!(shown(PlanState::Managed, true, false), (SettingUp, None));
         // Decided, not planned yet: no entry, Starr is on it.
         assert_eq!(
-            shown_state(MemberView::SettingUp, None, true, false),
+            shown_state(MemberView::SettingUp, None, true, false, false),
             (SettingUp, None)
+        );
+        // Too old for writes: no "a moment", even with a password on its way.
+        assert_eq!(
+            shown_state(MemberView::SettingUp, None, false, true, true),
+            (Waiting, Some(WaitingForDto::Admin))
         );
         // Other views pass through without a reason.
         assert_eq!(
@@ -556,6 +578,7 @@ mod tests {
                     reason: HandsOffReason::NoAccount
                 })),
                 true,
+                false,
                 false
             ),
             (MyServiceStateDto::Ready, None)

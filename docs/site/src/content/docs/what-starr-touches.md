@@ -45,6 +45,7 @@ Once live, Starr
 - Starr never touches administrators, accounts you ignore, or accounts you haven't decided on yet. It never lifts a lock the server set after failed logins.
 - It stops and asks for your approval when more than 5 accounts on one server would be turned off, deleted or lose libraries within an hour, and when its last complete run is more than an hour old.
 - If a server lists its accounts incompletely, Starr changes nothing there.
+- **From 0.17.0** Starr changes no account on a server that is [older than it supports](/services/#older-versions).
 - **Pause writes** stops the changes on a live server. One that is already under way still finishes. Starr pauses by itself if an active admin has no two-step verification.
 
 ### Podcasts and playlists: without going live

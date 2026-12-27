@@ -20,10 +20,10 @@
 //! admins are told once about managed accounts that gained admin rights or
 //! were locked by the service.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use starr_core::accounts::DisableMode;
@@ -573,9 +573,16 @@ pub(crate) async fn reconcile(ctx: &JobContext, openers: Openers<'_>) -> Result<
     let mut tally = Tally::default();
     let mut items = Vec::with_capacity(planned.len());
     let mut executed = false;
+    let mut unavailable = HashSet::new();
     for p in &planned {
         let outcome = run_instance(ctx, openers, p, &usernames, now).await?;
-        executed |= matches!(outcome, Outcome::Executed(_));
+        match outcome {
+            Outcome::Executed(_) => executed = true,
+            Outcome::Unavailable(_) => {
+                unavailable.insert(p.service_id);
+            }
+            Outcome::NotRun(_) => {}
+        }
         items.push(tally.record(p, outcome));
     }
     // Plan again from the read-backs, so the pages show what is left.
@@ -584,7 +591,7 @@ pub(crate) async fn reconcile(ctx: &JobContext, openers: Openers<'_>) -> Result<
     } else {
         planned
     };
-    let notified = after_live_run(&ctx.db, &planned, executed).await?;
+    let notified = after_live_run(&ctx.db, &planned, executed, &unavailable).await?;
     let admins_notified = notify_attention(&ctx.db, &planned, &usernames).await?;
     Ok(tally
         .report(planned.len() as u64, items)?
@@ -636,11 +643,14 @@ async fn notify_attention(
 /// Members whose account waits for their password: with a handoff in
 /// flight, `accounts.password` takes it (queued when a live plan ran);
 /// without one, on an instance whose writes are live, the member is told
-/// once per instance and password generation ("activate").
+/// once per instance and password generation ("activate"). Not while Starr
+/// cannot write there (`unavailable` in this run, or older than the minimum
+/// version by its last check): the password would wait for nothing.
 async fn after_live_run(
     db: &Database,
     planned: &[Planned],
     executed: bool,
+    unavailable: &HashSet<i64>,
 ) -> Result<u64, DbError> {
     let now = Utc::now();
     let handoffs = db.members_with_password_handoff(now).await?;
@@ -653,7 +663,14 @@ async fn after_live_run(
             .account_writes(p.service_id)
             .await?
             .is_some_and(|w| w.mode() == WritesMode::Live);
-        if !live || !p.plan.complete {
+        if !live || !p.plan.complete || unavailable.contains(&p.service_id) {
+            continue;
+        }
+        if db
+            .get_service(p.service_id)
+            .await?
+            .is_none_or(|s| s.too_old())
+        {
             continue;
         }
         for entry in &p.plan.entries {
@@ -769,6 +786,16 @@ pub async fn enqueue_password(db: &Database) -> Result<(), DbError> {
 
 /// Queue `accounts.reconcile` (deduplicated with a pending one).
 pub async fn enqueue_reconcile(db: &Database, trigger: Trigger) -> Result<(), DbError> {
+    enqueue_reconcile_in(db, trigger, TimeDelta::zero()).await
+}
+
+/// [`enqueue_reconcile`], to run after `delay` (a pending one keeps its time
+/// if that is earlier).
+pub(crate) async fn enqueue_reconcile_in(
+    db: &Database,
+    trigger: Trigger,
+    delay: TimeDelta,
+) -> Result<(), DbError> {
     let now = Utc::now();
     let kind = JobKind::AccountsReconcile;
     let key = kind.unique_key();
@@ -778,7 +805,7 @@ pub async fn enqueue_reconcile(db: &Database, trigger: Trigger) -> Result<(), Db
             payload: "{}",
             unique_key: Some(&key),
             trigger,
-            run_after: now,
+            run_after: now + delay,
             max_attempts: kind.spec().max_attempts,
         },
         now,

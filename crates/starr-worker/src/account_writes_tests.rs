@@ -41,7 +41,7 @@ pub(crate) fn ctx(db: &Database) -> JobContext {
     }
 }
 
-fn seal(key: &CredentialKey, value: &str) -> StoredCredential {
+pub(crate) fn seal(key: &CredentialKey, value: &str) -> StoredCredential {
     let sealer = starr_secrets::CredentialSealer::parse(key.recipient()).unwrap();
     let (recipient, ciphertext) = sealer
         .seal(&SecretString::from(value.to_owned()))
