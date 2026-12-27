@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useRef } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   coverLift,
@@ -7,6 +8,7 @@ import {
   glideHeight,
   prefersReducedMotion,
   scrollBehavior,
+  useGlide,
   useReducedMotion,
 } from '@/lib/motion'
 import { mockReducedMotion } from '@/test/motion'
@@ -98,6 +100,85 @@ describe('glideHeight', () => {
     const { el, now, animate } = list()
     glideHeight(el, () => void (now.height = 300))
     expect(now.height).toBe(300)
+    expect(animate).not.toHaveBeenCalled()
+  })
+})
+
+describe('useGlide', () => {
+  let resized: () => void = () => {}
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+  })
+
+  const now = { height: 72 }
+  const animate = vi.fn((_frames: Keyframe[]) => ({ cancel: vi.fn() }))
+  function Place({ state }: { state: string }) {
+    const node = useRef<HTMLDivElement>(null)
+    useGlide(node, state)
+    return (
+      <div
+        ref={(el) => {
+          node.current = el
+          if (!el) return
+          Object.defineProperty(el, 'offsetHeight', { get: () => now.height, configurable: true })
+          Object.assign(el, { animate })
+        }}
+      />
+    )
+  }
+  const heights = () => animate.mock.calls.map(([frames]) => frames.map(({ height }) => height))
+  afterEach(() => {
+    animate.mockClear()
+    now.height = 72
+  })
+
+  it('glides once from the height it had, not on the first look', () => {
+    const { rerender } = render(<Place state="loading" />)
+    act(() => resized())
+    expect(animate).not.toHaveBeenCalled()
+    now.height = 300
+    rerender(<Place state="loaded" />)
+    expect(heights()).toEqual([['72px', '300px']])
+  })
+
+  it('turns from where it is when it changes again on the way', () => {
+    const { rerender } = render(<Place state="loading" />)
+    act(() => resized())
+    now.height = 300
+    rerender(<Place state="loaded" />)
+    now.height = 180
+    act(() => resized())
+    now.height = 72
+    rerender(<Place state="failed" />)
+    expect(animate.mock.results[0]?.value.cancel).toHaveBeenCalledOnce()
+    expect(heights().at(-1)).toEqual(['180px', '72px'])
+  })
+
+  it('leaves a height alone that changed by itself', () => {
+    const { rerender } = render(<Place state="loaded" />)
+    act(() => resized())
+    now.height = 90
+    rerender(<Place state="loaded" />)
+    act(() => resized())
+    rerender(<Place state="other" />)
+    expect(animate).not.toHaveBeenCalled()
+  })
+
+  it('is at its new height at once with reduced motion', () => {
+    mockReducedMotion(true)
+    const { rerender } = render(<Place state="loading" />)
+    act(() => resized())
+    now.height = 300
+    rerender(<Place state="loaded" />)
     expect(animate).not.toHaveBeenCalled()
   })
 })

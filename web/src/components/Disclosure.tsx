@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useRef } from 'react'
 
-import { duration, useReducedMotion } from '@/lib/motion'
+import { useGlide, useMoving } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 /*
@@ -24,18 +24,7 @@ export function Disclosure({
   instant?: boolean
   children: ReactNode
 }) {
-  const reduced = useReducedMotion()
-  const [was, setWas] = useState(open)
-  const [moving, setMoving] = useState(false)
-  if (open !== was) {
-    setWas(open)
-    setMoving(!instant && !reduced)
-  }
-  useEffect(() => {
-    if (!moving) return
-    const timer = window.setTimeout(() => setMoving(false), duration('--dur-3'))
-    return () => window.clearTimeout(timer)
-  }, [moving, open])
+  const moving = useMoving(open, instant)
   if (!open && !moving) return null
   return (
     <div
@@ -46,6 +35,28 @@ export function Disclosure({
       aria-hidden={!open || undefined}
     >
       <div>{children}</div>
+    </div>
+  )
+}
+
+/**
+ * A place whose content becomes another because the user asked (it loaded, "Show all" arrived): it
+ * glides once to its new height when `state` changes.
+ */
+export function Glide({
+  state,
+  className,
+  children,
+}: {
+  state: unknown
+  className?: string
+  children: ReactNode
+}) {
+  const place = useRef<HTMLDivElement>(null)
+  useGlide(place, state)
+  return (
+    <div ref={place} className={className}>
+      {children}
     </div>
   )
 }

@@ -1,0 +1,1 @@
+- **Detail view**: choosing seasons or albums no longer makes the page jump, episodes open smoothly, and pictures fade in while the cover flies in without a flash. (#80)

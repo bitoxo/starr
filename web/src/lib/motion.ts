@@ -1,4 +1,11 @@
-import { useSyncExternalStore } from 'react'
+import {
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { flushSync } from 'react-dom'
 
 /*
@@ -97,6 +104,26 @@ export function easeOut(): string {
   return token || 'cubic-bezier(0.2, 0.8, 0.2, 1)'
 }
 
+/**
+ * Whether what `open` shows is on its way in or out, for `--dur-3` after it changed: closed and no
+ * longer moving, it can be taken out of the page. `instant`: this change goes without motion.
+ */
+export function useMoving(open: boolean, instant = false): boolean {
+  const reduced = useReducedMotion()
+  const [was, setWas] = useState(open)
+  const [moving, setMoving] = useState(false)
+  if (open !== was) {
+    setWas(open)
+    setMoving(!instant && !reduced)
+  }
+  useEffect(() => {
+    if (!moving) return
+    const timer = window.setTimeout(() => setMoving(false), duration('--dur-3'))
+    return () => window.clearTimeout(timer)
+  }, [moving, open])
+  return moving
+}
+
 const gliding = new WeakMap<HTMLElement, Animation>()
 
 /**
@@ -107,8 +134,35 @@ export function glideHeight(el: HTMLElement | null, change: () => void) {
   if (typeof el?.animate !== 'function' || prefersReducedMotion()) return change()
   // Toggled again on the way: from where it is now.
   const from = el.offsetHeight
-  gliding.get(el)?.cancel()
   flushSync(change)
+  glideFrom(el, from)
+}
+
+/**
+ * The same for a place whose content follows later (it loads, "Show all" arrives): when `state`
+ * changes, it glides from the height it had. A height that changes by itself is left alone.
+ */
+export function useGlide(ref: RefObject<HTMLElement | null>, state: unknown) {
+  const height = useRef<number | null>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    // Also on the way, so a change meanwhile starts from where it is.
+    const observer = new ResizeObserver(() => {
+      height.current = el.offsetHeight
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ref])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (height.current === null || typeof el?.animate !== 'function') return
+    if (!prefersReducedMotion()) glideFrom(el, height.current)
+  }, [ref, state])
+}
+
+function glideFrom(el: HTMLElement, from: number) {
+  gliding.get(el)?.cancel()
   const to = el.offsetHeight
   if (from === to) return
   // `overflow: clip` leaves the sides alone: the rows' hover surface is wider than the list.

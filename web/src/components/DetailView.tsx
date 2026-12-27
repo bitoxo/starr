@@ -9,6 +9,7 @@ import { AlbumDetail, ArtistDetail, LabelDetail } from '@/components/detail/Musi
 import { PodcastDetail } from '@/components/detail/PodcastDetail'
 import { NotFound } from '@/components/detail/states'
 import { TitleDetail } from '@/components/detail/TitleDetail'
+import { forgetFlownCover } from '@/lib/coverMorph'
 import { type DetailStage, DetailStageContext } from '@/lib/detailStage'
 import { useReturnFocus } from '@/lib/returnFocus'
 import { titleRefParam } from '@/lib/seasons'
@@ -60,7 +61,9 @@ export function DetailView({
   }, [open, capture])
   // Nothing of a closed overlay lingers into the next one.
   useEffect(() => {
-    if (!open) memory.clear()
+    if (open) return
+    memory.clear()
+    forgetFlownCover()
   }, [open, memory])
 
   return (

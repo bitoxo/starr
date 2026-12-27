@@ -2,44 +2,8 @@ import type { MouseEvent } from 'react'
 import { type To, useLocation, useNavigate, useSearchParams } from 'react-router'
 
 import type { TitleRef } from '@/api/discover'
-import { prefersReducedMotion } from '@/lib/motion'
+import { lendCoverMorph, passFlownCover } from '@/lib/coverMorph'
 import { parseTitleRef, titleRefParam } from '@/lib/seasons'
-
-/** The view-transition name the opening poster and the detail cover share (A7). */
-export const COVER_MORPH = 'detail-cover'
-
-/**
- * Lends the opening poster's image the shared name, so the browser morphs it into the detail
- * cover (View Transitions, only with motion allowed). The detail cover takes the name back from
- * it while the new view renders (`takeCoverMorph`): two elements may not share it.
- */
-function lendCoverMorph(): boolean {
-  if (typeof document.startViewTransition !== 'function' || prefersReducedMotion()) return false
-  const opener = document.activeElement
-  const img = opener instanceof HTMLElement ? opener.querySelector('img') : null
-  // Not loaded yet, the image is transparent: its placeholder flies instead.
-  const image = img?.dataset.fade === 'wait' ? img.closest<HTMLElement>('[data-image-frame]') : img
-  if (!image) return false
-  image.style.setProperty('view-transition-name', COVER_MORPH)
-  image.dataset.coverMorph = ''
-  // Nothing took it (no cover rendered): give it up, so the next open has no duplicate name.
-  window.setTimeout(() => {
-    if (image.dataset.coverMorph === undefined) return
-    image.style.removeProperty('view-transition-name')
-    delete image.dataset.coverMorph
-  }, 1000)
-  return true
-}
-
-/** Takes the shared name from the poster that lent it; true when a morph is under way. */
-export function takeCoverMorph(): boolean {
-  const lent = document.querySelectorAll<HTMLElement>('[data-cover-morph]')
-  lent.forEach((el) => {
-    el.style.removeProperty('view-transition-name')
-    delete el.dataset.coverMorph
-  })
-  return lent.length > 0
-}
 
 /**
  * The open detail view lives in `?title=movie-27205`, so it is linkable and Back closes it. `raw`
@@ -55,24 +19,29 @@ export function useTitleSheet() {
   // How many entries the overlay pushed (artist → album → …): closing goes back past all of
   // them, so Back afterwards does not reopen it. A deep link has none.
   const depth = overlayDepth(location.state)
-  const open = (next: TitleRef) =>
+  const open = (next: TitleRef) => {
+    const title = titleRefParam({ kind: next.kind, id: next.id })
     setParams(
       (p) => {
-        p.set('title', titleRefParam({ kind: next.kind, id: next.id }))
+        p.set('title', title)
         return p
       },
-      { viewTransition: lendCoverMorph(), state: { [DEPTH]: depth + 1 } },
+      { viewTransition: lendCoverMorph(title), state: { [DEPTH]: depth + 1 } },
     )
+  }
   // Swaps the open view for another in place (a Deezer title MusicBrainz knows opens as
   // MusicBrainz's): same history entry, same depth, so Back and close behave as before.
-  const replace = (next: TitleRef) =>
+  const replace = (next: TitleRef) => {
+    const title = titleRefParam({ kind: next.kind, id: next.id })
+    passFlownCover(raw, title)
     setParams(
       (p) => {
-        p.set('title', titleRefParam({ kind: next.kind, id: next.id }))
+        p.set('title', title)
         return p
       },
       { replace: true, state: location.state },
     )
+  }
   const close = () => {
     if (depth > 0) {
       navigate(-depth)

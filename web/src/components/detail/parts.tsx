@@ -33,11 +33,14 @@ import {
 } from '@/api/follows'
 import type { components } from '@/api/schema'
 import { CategoryDot } from '@/components/CategoryDot'
+import { FadeImage, FramedImage } from '@/components/FadeImage'
 import { StateChip } from '@/components/StateChip'
 import { JourneyCard } from '@/components/StatusJourney'
 import { Button } from '@/components/ui/button'
+import { HeldContent } from '@/components/ui/held-content'
 import { Switch } from '@/components/ui/switch'
 import { withdrawables } from '@/lib/detail'
+import { scrollBehavior, useGlide, useMoving } from '@/lib/motion'
 import { focusElement } from '@/lib/returnFocus'
 import { formatDay, formatNumber } from '@/lib/format'
 import { followBrings } from '@/lib/follows'
@@ -92,7 +95,7 @@ export function DetailHeader({
 }) {
   const hasPlayer = player !== undefined
   const image = backdrop && (
-    <img
+    <FadeImage
       src={backdrop.src}
       srcSet={backdrop.srcSet}
       sizes="(min-width: 1024px) 1120px, 100vw"
@@ -396,14 +399,14 @@ export function ArtistPicture({
     return <Monogram name={name} className={cn('w-full', className)} />
   }
   return (
-    <img
+    <FramedImage
       src={coverImage(picture, '500')}
       srcSet={`${coverImage(picture, '250')} 250w, ${coverImage(picture, '500')} 500w`}
       sizes={sizes}
       alt=""
       decoding="async"
       onError={() => setFailed(picture)}
-      className="aspect-square w-full rounded-full bg-night-2 object-cover shadow-[0_12px_28px_rgb(0_0_0/0.45)] ring-1 ring-text/10"
+      className="aspect-square w-full rounded-full shadow-[0_12px_28px_rgb(0_0_0/0.45)] ring-1 ring-text/10"
     />
   )
 }
@@ -729,11 +732,12 @@ export function FollowSwitch({
 }
 
 /**
- * The bar under a selectable list (seasons, albums): a hint until something is chosen, then the
- * gold request action; "Everything is available" when nothing can be chosen. Only while it
- * carries the action is it a card that sticks to the bottom of the view; without one it is a
- * quiet line after the list, so it never covers the tiles. It stays one element either way:
- * focus parked on it after a request survives the switch.
+ * The bar under a selectable list (seasons, albums): a hint until something is chosen, then a card
+ * with the gold request action, sticking to the bottom of the view; "Everything is available" when
+ * nothing can be chosen. The card's place is kept free from the start (`.selection-bar`), so it
+ * rises and goes without moving anything, and at the end of the list it covers no row. Without the
+ * action nothing sticks or covers the tiles. The bar stays one element either way: focus parked on
+ * it after a request survives the switch.
  */
 export function SelectionBar({
   children,
@@ -745,14 +749,27 @@ export function SelectionBar({
   /** The member's quota for the request (`QuotaNote`), on its own line in the bar. */
   quota?: ReactNode
 }) {
-  const raised = Boolean(action)
+  const up = Boolean(action)
+  const moving = useMoving(up)
+  const raised = up || moving
   const bar = useRef<HTMLDivElement>(null)
   const wasRaised = useRef(raised)
-  // After a request the button goes and focus is parked on the bar: no longer stuck to the
-  // bottom, it drops back behind the list, so bring it (and its focus ring) into view.
+  const [wasUsed, setWasUsed] = useState(up)
+  if (up && !wasUsed) setWasUsed(true)
+  // A long quota line needs more than the place kept free: then it opens smoothly.
+  useGlide(bar, raised && children)
   useLayoutEffect(() => {
-    if (wasRaised.current && !raised && bar.current === document.activeElement) {
-      bar.current?.scrollIntoView?.({ block: 'nearest' })
+    const active = document.activeElement
+    // The button goes while it has focus (its last album was taken meanwhile).
+    if (!up && active !== bar.current && bar.current?.contains(active)) {
+      focusElement(bar.current, { quiet: true })
+    }
+  }, [up])
+  // Focus parked here after a request: no longer stuck to the bottom, the bar is back behind the
+  // list. Who works with the keyboard is taken there, so the focus ring is never out of sight.
+  useLayoutEffect(() => {
+    if (wasRaised.current && !raised && bar.current?.matches(':focus-visible')) {
+      bar.current.scrollIntoView?.({ block: 'nearest', behavior: scrollBehavior() })
     }
     wasRaised.current = raised
   }, [raised])
@@ -762,18 +779,49 @@ export function SelectionBar({
       data-selection-bar
       tabIndex={-1}
       className={cn(
-        'mt-4 flex flex-wrap items-center justify-between',
-        raised
-          ? 'sticky bottom-0 z-10 -mx-1 gap-3 rounded-card border border-line bg-night-2 py-3 pr-3 pl-4 max-lg:bottom-3'
-          : 'gap-x-3 gap-y-1',
+        'selection-bar -mx-1 mt-4 grid rounded-card',
+        raised && 'sticky bottom-0 z-10 max-lg:bottom-3',
       )}
     >
-      <div className={cn('min-w-0 text-sm', raised ? 'text-text-2' : 'text-text-3')}>
-        {children}
-      </div>
-      {action}
-      {/* Hidden while the note renders nothing (no quota in the category). */}
-      <div className="basis-full empty:hidden">{quota}</div>
+      {raised ? (
+        <div
+          // An element of its own, not the hint's: only a new one rises.
+          key="card"
+          className="selection-card flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-night-2 py-3 pr-3 pl-4"
+          data-open={up || undefined}
+          data-moving={moving || undefined}
+          inert={!up || undefined}
+          aria-hidden={!up || undefined}
+        >
+          <HeldContent open={up}>
+            <div className="min-w-0 text-sm text-text-2">{children}</div>
+            {action}
+            <SelectionQuota>{quota}</SelectionQuota>
+          </HeldContent>
+        </div>
+      ) : (
+        <div
+          key="hint"
+          className={cn(
+            'flex min-w-0 flex-col gap-1 px-1 text-sm text-text-3',
+            // Back after the card, not on opening the view.
+            wasUsed &&
+              'motion-safe:animate-[detail-fade-in_var(--dur-2)_var(--ease-out)_backwards]',
+          )}
+        >
+          <div>{children}</div>
+          <SelectionQuota>{quota}</SelectionQuota>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Its own line, and none while the note renders nothing (no quota in the category). */
+function SelectionQuota({ children }: { children: ReactNode }) {
+  return (
+    <div data-quota className="basis-full empty:hidden">
+      {children}
     </div>
   )
 }
