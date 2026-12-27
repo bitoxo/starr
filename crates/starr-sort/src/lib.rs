@@ -1,0 +1,33 @@
+//! Turns a folder of delivered audio files into a tagged, named and sorted
+//! album in the music folder.
+//!
+//! [`sort`] does it all for one delivery:
+//! 1. read the files ([`child`]: in a process of their own, as nobody has
+//!    checked them),
+//! 2. find the edition and which file is which track ([`choose`]),
+//! 3. plan names, tags and moves ([`plan`]),
+//! 4. work on copies, read them back and move them into place ([`run`]).
+//!
+//! Nothing is guessed: what is unclear comes back as a [`Problem`], and the
+//! delivery stays as it was. No network and no database.
+
+#![cfg(unix)]
+
+pub mod album;
+pub mod child;
+pub mod choose;
+mod clues;
+mod disk;
+mod library;
+mod names;
+mod plan;
+pub mod report;
+mod run;
+mod tags;
+#[cfg(test)]
+mod testing;
+mod whole;
+
+pub use child::Tagger;
+pub use report::{Problem, Sorted};
+pub use run::{Folders, Order, confirm, empty_bin, sort};

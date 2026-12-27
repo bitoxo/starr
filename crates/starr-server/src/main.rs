@@ -35,6 +35,12 @@ fn main() -> anyhow::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("analyse-audio") {
         std::process::exit(starr_server::analyse_audio::run());
     }
+    // Child process of the sorter: reads or writes the tags of one file.
+    #[cfg(unix)]
+    if std::env::args_os().nth(1).as_deref() == Some(starr_sort::child::COMMAND.as_ref()) {
+        let arguments: Vec<_> = std::env::args_os().skip(2).collect();
+        std::process::exit(starr_sort::child::run(&arguments));
+    }
     serve()
 }
 
