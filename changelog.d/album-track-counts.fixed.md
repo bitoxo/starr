@@ -1,0 +1,1 @@
+- **Albums stuck at "Partly available"**: Starr expects the usual number of tracks, not a bonus edition's, reads disc folders in Jellyfin 12, and shows "11 of 12 tracks".

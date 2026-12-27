@@ -27,7 +27,7 @@ use starr_core::members::{Category, RequestMode};
 use starr_core::quotas::{self as quota_rules, OverQuota, Quota};
 use starr_core::requests::{
     self as rules, AcquisitionState, Admission, AlbumSearch, ConsumePresence, Decision,
-    DecisionAction, DownloadStage, MetadataWait, Observed, RequestState, Unwanted,
+    DecisionAction, DownloadStage, MetadataWait, Observed, RequestState, TracksThere, Unwanted,
 };
 use starr_core::service_report::ServiceReport;
 
@@ -256,6 +256,8 @@ pub struct AcquisitionBrief {
     /// On the wishlist: the last report of a service the admin runs,
     /// whether or not it still counts.
     pub report: Option<ServiceReport>,
+    /// Partly available: how much of the album is there, if known.
+    pub tracks: Option<TracksThere>,
 }
 
 /// The album a music request item asks for.
@@ -418,6 +420,8 @@ pub struct AcquisitionRecord {
     pub metadata_wait_since: Option<DateTime<Utc>>,
     /// Submitted, without anything found so far: its search (albums).
     pub search: Option<AlbumSearch>,
+    /// Partly available: how much of the album is there, if known.
+    pub tracks: Option<TracksThere>,
 }
 
 /// An acquisition due for submission, with what the source needs.
@@ -1628,6 +1632,8 @@ struct ItemRow {
     search: SearchRow,
     #[sqlx(flatten)]
     report: ReportRow,
+    tracks_have: Option<i64>,
+    tracks_total: Option<i64>,
     quota_used: Option<i64>,
     quota_limit: Option<i64>,
     quota_days: Option<i64>,
@@ -1666,6 +1672,7 @@ impl ItemRow {
                         .filter(|_| state == AcquisitionState::Pending),
                     search: self.search.read(state),
                     report: self.report.read(),
+                    tracks: TracksThere::partly(self.tracks_have, self.tracks_total),
                 })
             }
             _ => None,
@@ -1748,6 +1755,8 @@ struct AcquisitionRow {
     metadata_wait_since: Option<DateTime<Utc>>,
     #[sqlx(flatten)]
     search: SearchRow,
+    tracks_have: Option<i64>,
+    tracks_total: Option<i64>,
 }
 
 impl TryFrom<AcquisitionRow> for AcquisitionRecord {
@@ -1801,6 +1810,7 @@ impl TryFrom<AcquisitionRow> for AcquisitionRecord {
                 .metadata_wait_since
                 .filter(|_| state == AcquisitionState::Pending),
             search: row.search.read(state),
+            tracks: TracksThere::partly(row.tracks_have, row.tracks_total),
         })
     }
 }
@@ -2622,6 +2632,8 @@ impl Database {
             search_columns!("u"),
             ", ",
             report_columns!(),
+            ", ",
+            tracks_columns!("u", "u.id"),
             " FROM request_item i JOIN catalog_item u ON u.id = i.catalog_item_id
              LEFT JOIN acquisition a ON a.id = i.acquisition_id
              LEFT JOIN acquisition_offer offer ON offer.acquisition_id = a.id
@@ -2787,6 +2799,8 @@ impl Database {
                     s.writes_paused_at IS NOT NULL AS writes_paused, a.stop_requested_at,
                     a.stopped_at, a.metadata_wait_since, ",
             search_columns!("c"),
+            ", ",
+            tracks_columns!("c", "c.id"),
             " FROM acquisition a
              JOIN catalog_item c ON c.id = a.catalog_item_id
              LEFT JOIN catalog_item p ON p.id = c.parent_id

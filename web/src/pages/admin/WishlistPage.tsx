@@ -201,7 +201,7 @@ export default function WishlistPage() {
       cell: (a) => (
         <StateCell>
           {(a.state !== 'submitted' || !a.report) && (
-            <AcquisitionStateChip state={a.state} wishlist />
+            <AcquisitionStateChip state={a.state} wishlist tracks={a.tracks} />
           )}
           {a.report && !a.marked && !(a.notRecognised && a.report.status === 'not_found') && (
             <Reported report={a.report} beside={a.state !== 'submitted'} />

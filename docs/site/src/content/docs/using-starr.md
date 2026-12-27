@@ -36,7 +36,7 @@ Depending on your admin's settings, a request waits for approval or is approved 
 
 - **Waiting for approval**: your admin has to say yes. Until then you can select **Withdraw**.
 - **On its way**: approved. New or rare titles can take a while. You can stop it as long as it shows **Cancel request**.
-- **Ready to watch**: it is there, also if it is music. Select **Open in …**.
+- **Ready**: it is there, all of it or a part. Select **Open in …**.
 - **Closed**: declined, withdrawn, or no longer there. If your admin declined it, you see the reason.
 
 If something gets stuck, Starr tells your admin.

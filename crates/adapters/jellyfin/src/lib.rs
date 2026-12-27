@@ -10,7 +10,7 @@ use std::time::Duration;
 use secrecy::SecretString;
 use starr_adapter_kit::mediabrowser::writes::{self, Flavor};
 use starr_adapter_kit::mediabrowser::{
-    self, GrantKey, LibraryContents, LibraryUser, Lockout, SystemInfo, VirtualFolder,
+    self, AlbumTracks, GrantKey, LibraryContents, LibraryUser, Lockout, SystemInfo, VirtualFolder,
 };
 use starr_adapter_kit::{AuthScheme, ServiceClient};
 use starr_core::accounts::{
@@ -36,6 +36,11 @@ const INFO_PATH: &str = "System/Info";
 
 /// A Jellyfin lockout after failed logins sets `IsDisabled` (`capabilities.md`).
 const LOCKOUT: Lockout = Lockout::DisablesAccount;
+
+/// From here on `ChildCount` counts the disc folders of an album that has
+/// some, not its tracks (seen on 12.0 and 12.4; 10.11.0 and 10.11.11 count
+/// the tracks).
+const COUNTS_DISC_FOLDERS: Version = Version::new(12, 0, 0, 0);
 
 pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     type_id: "jellyfin",
@@ -92,6 +97,27 @@ impl Jellyfin {
             )),
         }
     }
+
+    async fn version(&self) -> Result<Version, AdapterError> {
+        let info = self.info().await?;
+        info.version.parse().map_err(|_| {
+            AdapterError::Unknown(format!(
+                "unparseable version {:?}",
+                self.client.redactor().redact(&info.version)
+            ))
+        })
+    }
+
+    /// How this server tells the tracks of an album. Not the same question
+    /// for all: Jellyfin 10.11.0 took 40 ms per album for the recursive
+    /// count, longer for a page of them than Starr waits; 12.4 takes 0.1 ms.
+    async fn album_tracks(&self) -> Result<AlbumTracks, AdapterError> {
+        Ok(if self.version().await? < COUNTS_DISC_FOLDERS {
+            AlbumTracks::Children
+        } else {
+            AlbumTracks::Recursive
+        })
+    }
 }
 
 impl Probe for Jellyfin {
@@ -100,13 +126,7 @@ impl Probe for Jellyfin {
     }
 
     async fn probe(&self) -> Result<ProbeReport, AdapterError> {
-        let info = self.info().await?;
-        let version: Version = info.version.parse().map_err(|_| {
-            AdapterError::Unknown(format!(
-                "unparseable version {:?}",
-                self.client.redactor().redact(&info.version)
-            ))
-        })?;
+        let version = self.version().await?;
         DESCRIPTOR.check_version(version)?;
         Ok(ProbeReport { version })
     }
@@ -128,7 +148,20 @@ impl Library for Jellyfin {
     /// adapter has not listed counts as one of movies and series).
     async fn items(&self, library_id: &str) -> Result<Listing<MediaItem>, AdapterError> {
         let user = [("UserId", self.user.get(&self.client).await?)];
-        mediabrowser::library_items(&self.client, "Items", library_id, &user, &self.contents).await
+        let tracks = if self.contents.is_music(library_id) {
+            self.album_tracks().await?
+        } else {
+            AlbumTracks::Children
+        };
+        mediabrowser::library_items(
+            &self.client,
+            "Items",
+            library_id,
+            &user,
+            &self.contents,
+            tracks,
+        )
+        .await
     }
 
     /// `…/web/#/details?id=<id>&serverId=<serverId>`, as jellyfin-web's

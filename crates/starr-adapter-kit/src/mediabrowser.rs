@@ -365,9 +365,14 @@ pub struct Item {
     index_number_end: Option<u32>,
     #[serde(default)]
     location_type: Option<String>,
-    /// Music albums: their tracks (`Fields=ChildCount`).
+    /// Music albums: their tracks, or the disc folders where there are any
+    /// (`Fields=ChildCount`; [`AlbumTracks`]).
     #[serde(default)]
     child_count: Option<u32>,
+    /// Music albums in Jellyfin: their tracks, also those in disc folders
+    /// ([`AlbumTracks::Recursive`]).
+    #[serde(default)]
+    recursive_item_count: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -379,13 +384,25 @@ struct ItemsPage {
     total_record_count: Option<u64>,
 }
 
+/// How a server tells the tracks of an album.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlbumTracks {
+    /// `ChildCount` counts them (Emby, Jellyfin 10.11).
+    Children,
+    /// `ChildCount` counts the disc folders of an album that has some
+    /// (Jellyfin 12); `RecursiveItemCount` counts the tracks. Jellyfin works
+    /// it out together with the user data and leaves it out without. That
+    /// data (what the library user played) is never read.
+    Recursive,
+}
+
 /// What kind of items an item query asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemQuery {
     MoviesAndSeries,
     Episodes,
     /// Music albums with their provider IDs and track counts.
-    Albums,
+    Albums(AlbumTracks),
 }
 
 fn query_params(
@@ -394,6 +411,7 @@ fn query_params(
     start: usize,
     extra: &[(&'static str, String)],
 ) -> Vec<(&'static str, String)> {
+    let user_data = what == ItemQuery::Albums(AlbumTracks::Recursive);
     let mut query = vec![
         ("ParentId", library_id.to_owned()),
         ("Recursive", "true".to_owned()),
@@ -406,7 +424,7 @@ fn query_params(
         ("SortOrder", "Ascending".to_owned()),
         ("EnableTotalRecordCount", "true".to_owned()),
         ("EnableImages", "false".to_owned()),
-        ("EnableUserData", "false".to_owned()),
+        ("EnableUserData", user_data.to_string()),
         ("StartIndex", start.to_string()),
         ("Limit", PAGE_SIZE.to_string()),
     ];
@@ -419,9 +437,13 @@ fn query_params(
             query.push(("IncludeItemTypes", "Episode".to_owned()));
             query.push(("IsMissing", "false".to_owned()));
         }
-        ItemQuery::Albums => {
+        ItemQuery::Albums(tracks) => {
+            let fields = match tracks {
+                AlbumTracks::Children => "ProviderIds,ChildCount",
+                AlbumTracks::Recursive => "ProviderIds,ChildCount,RecursiveItemCount",
+            };
             query.push(("IncludeItemTypes", "MusicAlbum".to_owned()));
-            query.push(("Fields", "ProviderIds,ChildCount".to_owned()));
+            query.push(("Fields", fields.to_owned()));
         }
     }
     query.extend(extra.iter().cloned());
@@ -547,7 +569,9 @@ pub fn assemble(primary: Listing<Item>, episodes: Option<Listing<Item>>) -> List
                 }
                 // An album without a track count is listed with none: it
                 // never counts as complete (positive evidence only).
-                ItemKind::Album => UnitCounts::Tracks(item.child_count.unwrap_or(0)),
+                ItemKind::Album => {
+                    UnitCounts::Tracks(item.recursive_item_count.or(item.child_count).unwrap_or(0))
+                }
                 _ => UnitCounts::Whole,
             };
             Some(MediaItem {
@@ -588,27 +612,30 @@ impl LibraryContents {
         }
     }
 
-    fn of(&self, library_id: &str) -> Option<LibraryContent> {
+    /// Whether `library_id` was listed as a music library.
+    pub fn is_music(&self, library_id: &str) -> bool {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(library_id)
-            .copied()
+            == Some(&LibraryContent::Music)
     }
 }
 
 /// The items of one library at item query `path`: albums of a music
 /// library, else movies and series with the episodes of the series.
-/// `extra` carries the library user where the path does not.
+/// `extra` carries the library user where the path does not; `tracks` says
+/// how the server counts the tracks of an album.
 pub async fn library_items(
     client: &ServiceClient,
     path: &str,
     library_id: &str,
     extra: &[(&'static str, String)],
     contents: &LibraryContents,
+    tracks: AlbumTracks,
 ) -> Result<Listing<MediaItem>, AdapterError> {
-    if contents.of(library_id) == Some(LibraryContent::Music) {
-        let albums = list_items(client, path, library_id, ItemQuery::Albums, extra).await?;
+    if contents.is_music(library_id) {
+        let albums = list_items(client, path, library_id, ItemQuery::Albums(tracks), extra).await?;
         return Ok(assemble(albums, None));
     }
     let primary = list_items(client, path, library_id, ItemQuery::MoviesAndSeries, extra).await?;
@@ -629,6 +656,8 @@ mod tests {
         let primary = Listing {
             items: [
                 r#"{"Id":"a1","Name":"OK Computer","Type":"MusicAlbum","ProductionYear":1997,"ChildCount":12,"ProviderIds":{"MusicBrainzReleaseGroup":"b1392450-e666-3926-a536-22c65f834433","MusicBrainzAlbumArtist":"a74b1b7f-71a5-4011-9441-d0b5e4122711","MusicBrainzAlbum":"x"}}"#,
+                // In two disc folders.
+                r#"{"Id":"a3","Name":"Double","Type":"MusicAlbum","ChildCount":2,"RecursiveItemCount":30,"UserData":{"PlayCount":3,"IsFavorite":true}}"#,
                 // Not tagged: listed, but without a release group.
                 r#"{"Id":"a2","Name":"Untagged","Type":"MusicAlbum"}"#,
                 r#"{"Id":"t1","Name":"Track","Type":"Audio"}"#,
@@ -640,7 +669,7 @@ mod tests {
         };
         let listing = assemble(primary, None);
         assert!(listing.complete);
-        assert_eq!(listing.items.len(), 2);
+        assert_eq!(listing.items.len(), 3);
         let ok = &listing.items[0];
         assert_eq!(ok.kind, ItemKind::Album);
         assert_eq!(ok.units, UnitCounts::Tracks(12));
@@ -649,8 +678,37 @@ mod tests {
             ok.provider_ids.mb_release_group.map(|u| u.to_string()),
             Some("b1392450-e666-3926-a536-22c65f834433".to_owned())
         );
-        assert_eq!(listing.items[1].units, UnitCounts::Tracks(0));
-        assert!(listing.items[1].provider_ids.is_empty());
+        assert_eq!(listing.items[1].units, UnitCounts::Tracks(30));
+        assert_eq!(listing.items[2].units, UnitCounts::Tracks(0));
+        assert!(listing.items[2].provider_ids.is_empty());
+    }
+
+    /// Only Jellyfin's albums ask for user data: the count comes with it.
+    #[test]
+    fn user_data_is_asked_for_the_tracks_of_albums_alone() {
+        let asked = |what| {
+            let query = query_params("lib", what, 0, &[]);
+            let value = |name| {
+                query
+                    .iter()
+                    .find(|(k, _)| *k == name)
+                    .map(|(_, v)| v.clone())
+            };
+            (value("EnableUserData").unwrap(), value("Fields"))
+        };
+        for what in [
+            ItemQuery::MoviesAndSeries,
+            ItemQuery::Episodes,
+            ItemQuery::Albums(AlbumTracks::Children),
+        ] {
+            assert_eq!(asked(what).0, "false", "{what:?}");
+        }
+        let (user_data, fields) = asked(ItemQuery::Albums(AlbumTracks::Recursive));
+        assert_eq!(user_data, "true");
+        assert_eq!(
+            fields.as_deref(),
+            Some("ProviderIds,ChildCount,RecursiveItemCount")
+        );
     }
 
     fn item(json: &str) -> Item {

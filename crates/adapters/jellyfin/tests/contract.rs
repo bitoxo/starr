@@ -191,6 +191,74 @@ async fn jellyfin_passes_the_library_contract() {
     .await;
 }
 
+/// Jellyfin 12 counts the disc folders of an album as its children: the
+/// tracks come from the recursive count, which it tells only with the user
+/// data. 10.11 counts the tracks, and would take minutes for the other.
+#[tokio::test]
+async fn albums_in_disc_folders_have_all_their_tracks() {
+    use starr_core::library::Library;
+    use wiremock::matchers::{method, path, query_param};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    const MUSIC: &str = "7e64e319657a9516ec78490da03edccb";
+    for (version, user_data, fields, counts) in [
+        (
+            "10.11.11",
+            "false",
+            "ProviderIds,ChildCount",
+            r#""ChildCount":30"#,
+        ),
+        (
+            "12.0.0",
+            "true",
+            "ProviderIds,ChildCount,RecursiveItemCount",
+            r#""ChildCount":2,"RecursiveItemCount":30,"UserData":{"PlayCount":3}"#,
+        ),
+    ] {
+        let server = MockServer::start().await;
+        for (route, body) in [
+            (
+                "/System/Info",
+                read("12.4.0", "system_info.json").replace("12.4.0", version),
+            ),
+            ("/Users", read(LIBRARY_VERSION, "users.json")),
+            (
+                "/Library/VirtualFolders",
+                read(LIBRARY_VERSION, "virtual_folders.json"),
+            ),
+        ] {
+            Mock::given(method("GET"))
+                .and(path(route))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(body, "application/json"))
+                .mount(&server)
+                .await;
+        }
+        let albums = format!(
+            r#"{{"Items":[{{"Id":"a1","Name":"Double","Type":"MusicAlbum",{counts}}}],"TotalRecordCount":1}}"#
+        );
+        Mock::given(method("GET"))
+            .and(path("/Items"))
+            .and(query_param("IncludeItemTypes", "MusicAlbum"))
+            .and(query_param("EnableUserData", user_data))
+            .and(query_param("Fields", fields))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(albums, "application/json"))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let endpoint = starr_adapter_kit::Endpoint {
+            base_url: url::Url::parse(&server.uri()).unwrap(),
+            auth: AUTH,
+            credential: "placeholder".to_owned().into(),
+        };
+        let client = starr_adapter_kit::ServiceClient::new(&DESCRIPTOR, endpoint).unwrap();
+        let jellyfin = Jellyfin::new(client);
+        jellyfin.libraries().await.unwrap();
+        let albums = jellyfin.items(MUSIC).await.unwrap();
+        assert!(albums.complete, "{version}");
+        assert_eq!(albums.items[0].units, UnitCounts::Tracks(30), "{version}");
+    }
+}
+
 #[test]
 fn descriptor_declares_libraries_accounts_and_a_minimum_version() {
     use starr_core::adapters::{Capability, Version};

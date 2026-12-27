@@ -124,7 +124,7 @@ impl Database {
             "SELECT c.id, c.title, ",
             recognised!(),
             ", ",
-            tracks_there!(),
+            tracks_there!("c.id"),
             " FROM acquisition a
              JOIN service_instance s ON s.id = a.service_instance_id
              JOIN catalog_item c ON c.id = a.catalog_item_id

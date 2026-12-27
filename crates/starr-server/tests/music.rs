@@ -713,7 +713,7 @@ async fn artist_and_album_views_show_the_discography_and_album_facts() {
     );
     assert_eq!(
         album.body["tracklistRelease"],
-        json!({ "date": "1997-05-21", "country": "GB", "releaseCount": 3 })
+        json!({ "date": "1997-05-21", "country": "GB", "releaseCount": 4 })
     );
     assert_eq!(album.body["genres"][0], "alternative rock");
     assert_eq!(album.body["attributions"][0]["source"], "MusicBrainz");
