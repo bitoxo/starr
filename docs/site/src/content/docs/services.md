@@ -25,6 +25,8 @@ This page says which services Starr supports, which ones a category needs, and w
 
 "Any" stands for public services on the internet: there is no version for you to choose.
 
+Notifications can go out by email, to Discord or to a webhook. You set these up under **System → Notifications**, not under Services.
+
 Some functions need more than the minimum:
 
 - **Navidrome 0.61** for the covers of mixes, and **0.64** for members who import their past plays from it.
@@ -54,19 +56,40 @@ Starr checks address, key and version when you add or change a service, and when
 | Music | MusicBrainz, Deezer | Lidarr |
 | Podcasts | Apple Podcasts directory | Audiobookshelf |
 
-- Members can request once the category is on and allowed for them, has a catalog and a source, and you chose the source's profile and folder (for podcasts, library and folder). A media server is optional: with one, Starr also shows what is already there.
-- **Music always needs MusicBrainz**, the public server or your own mirror, even if members search in Deezer. Requests and followed artists go by MusicBrainz IDs.
+- Members can request once the category is on and allowed for them, has a catalog and a source, and you chose the source's profile and folder (for Lidarr also a metadata profile, for podcasts a library and a folder). A media server is optional: with one, Starr also shows what is already there.
+- **Music always needs MusicBrainz**, the public server or your own mirror, even if members search in Deezer. Requests and followed artists go by MusicBrainz IDs. Without it, the page of the category says "Music isn't ready".
 - **From 0.17.0** music works without Lidarr: approved albums then stand on a [wishlist](https://github.com/bitoxo/starr#wishlist) until your music server has them. For this, a music server is required.
 - Audiobooks can't be requested. Starr shows what is there and manages who sees which of these libraries.
 - You can connect several servers of the same kind. Only MusicBrainz, Deezer, the Apple Podcasts directory and StashDB exist once.
 
 The adult category is off by default. It uses Whisparr 3 (version 2 is not supported) and StashDB, needs a statement from you as the operator, and you allow it member by member.
 
+## Deezer as a second music catalog
+
+MusicBrainz alone is enough. Its public server answers only about one request per second, so an artist page or a search that nobody opened before takes a second or two. Deezer's public API is faster, and adds a lane with its album charts to Discover.
+
+Add Deezer under **Services**, then as a catalog under **Media stack → Categories → Music**. There you also choose which of the two has priority 1:
+
+- **Deezer first:** search and the pages of albums and artists ask Deezer, and MusicBrainz if Deezer fails.
+- **MusicBrainz first:** Deezer steps in while MusicBrainz is overloaded or can't be reached: in search, and on the pages of albums and artists Starr has matched to Deezer before.
+- **Deezer as the only catalog:** MusicBrainz stays connected under Services, and Starr asks it only for requests and followed artists. There are no labels, no genre lanes and no "Show all", and Discover shows only Deezer's charts for music.
+
+In every case:
+
+- Starr searches songs on Deezer. It finds a song by its title alone; MusicBrainz needs title and artist together.
+- Labels and genre lanes come only from MusicBrainz, so they need it as a catalog.
+- An album or artist from Deezer opens as the MusicBrainz one if MusicBrainz knows it, by its Deezer link or the album's barcode, never by name. It can then be requested. If MusicBrainz doesn't know it, the page says that it can't be requested yet. Admins in the member view also get links to add it to MusicBrainz. **From 0.17.0** members can [note a missing album](https://github.com/bitoxo/starr#missing-albums).
+- Starr shows Deezer's data live and stores none of it, except which MusicBrainz ID belongs to an album or artist.
+
+Using Deezer is allowed for private, non-commercial purposes only, under [Deezer's terms](https://developers.deezer.com/termsofuse).
+
 ## Address and key
 
 **The URL** is the address at which Starr itself reaches the service, such as `http://192.168.1.10:7878`. If the service runs under a path, add it: `http://192.168.1.10:7878/radarr`. `localhost` doesn't work from inside a container.
 
 **The public URL** is optional and exists for media servers only. It is the address your members open. Without it they get no "Open in" link.
+
+Where you can, give Starr a key or user of its own, and keep your own admin account on each server. You can then take Starr's access away without losing yours.
 
 If you move a service to another host, port or scheme, enter its key again. Starr checks the new details first and keeps the old ones if the check fails.
 

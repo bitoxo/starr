@@ -1,9 +1,9 @@
 ---
 title: Web and worker as two containers
-description: Why to split Starr into two containers, and how to switch over and back without losing the keys.
+description: Why to split Starr into two containers, how to start that way, and how to switch over and back without losing the keys.
 ---
 
-Starr normally runs as one container. You can split it into two from the same image: **web** answers browsers, **worker** talks to your services. This page switches an existing Starr over, and back.
+Starr normally runs as one container. You can split it into two from the same image: **web** answers browsers, **worker** talks to your services. This page says how to start with two, and how to switch an existing Starr over and back.
 
 ## Why
 
@@ -14,6 +14,10 @@ If somebody breaks into the web container, they still get the database, the two-
 It is worth it if Starr is open to the internet and creates accounts on your media servers. At home, one container is fine.
 
 It costs a second container and two more folders to back up.
+
+## Start with two containers right away
+
+If you have no Starr yet, take [`compose.split.example.yaml`](https://github.com/bitoxo/starr/blob/main/compose.split.example.yaml), save it as `compose.yaml` and enter your address in both places. The file expects a [reverse proxy](/reverse-proxy/) on the same machine; without one, change it as [described below](#4-replace-the-compose-file). Create the folders as the comment at its top says, run `docker compose up -d` and go on with [the setup token](/quick-start/#4-copy-the-setup-token), which is in the log of `starr-web`. Then read [what is different](#what-is-different-now) with two containers.
 
 ## Switch from one container to two
 
@@ -79,6 +83,9 @@ services:
     container_name: starr-worker
     command: ["worker"]
     user: "1000:1000"
+    depends_on:
+      starr-web:
+        condition: service_healthy
     environment:
       - STARR_PUBLIC_URL=https://starr.example.com
       - STARR_SECRET_KEY_FILE=/worker-key/secret.key
@@ -119,7 +126,8 @@ docker logs starr-worker
 - The setup token and everything about sign-in are in the log of `starr-web`; jobs and your services are in that of `starr-worker`.
 - Commands go to the web container: `docker exec starr-web starr admin recover admin`.
 - A [backup](/backups/#make-a-backup) needs the folders `worker-key` and `web-key` too.
-- Always update both together, to the same version.
+- Always update both together, to the same version. The database is changed only once.
+- Only one worker runs jobs at a time. A second one on the same folder does no harm: it waits, and takes over within about 15 seconds when the first stops, or a little over a minute after a crash.
 - Keep backups that contain `secret.key` out of `config`, because the web container can read everything in there.
 
 ## Switch back to one container

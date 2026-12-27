@@ -36,6 +36,6 @@ An optional category for adult content is off until you turn it on, and only mem
 The latest one. Its number stands beside the logo on every page, and your own is under **System → About** in Starr.
 
 - **From the next release** marks what is finished but not in a release yet. You don't have it, even on `latest`.
-- **From 0.17.0**, or another number, marks what came with that release. If yours is older, you don't have it.
+- **From 0.17.0**, or another number, marks what comes with that release. If yours is older, you don't have it. The number can stand here shortly before the release is out.
 
 The changes of each release are in the [changelog](https://github.com/bitoxo/starr/blob/main/CHANGELOG.md).

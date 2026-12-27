@@ -2,10 +2,11 @@
 # Same image, same /config volume (a local disk, not a network share).
 # Only the worker can read secret.key (opens service API keys). The web
 # container owns web.key (TOTP secrets, TMDB read token); the worker reads it
-# read-only to check TMDB. See the README, "Hardened setup".
+# read-only to check TMDB. Why, and how to switch from one container:
+# https://bitoxo.github.io/starr/two-containers/
 #
 # Create the directories first, owned by the user below:
-#   mkdir -p config worker-key web-key && chown 1000:1000 config worker-key web-key
+#   mkdir -p config worker-key web-key && sudo chown 1000:1000 config worker-key web-key
 services:
   starr-web:
     image: ghcr.io/bitoxo/starr:latest
@@ -14,7 +15,7 @@ services:
     user: "1000:1000"
     environment:
       - STARR_PUBLIC_URL=https://starr.example.com
-      - STARR_BEHIND_PROXY=true    # TLS reverse proxy in front, see the README
+      - STARR_BEHIND_PROXY=true    # TLS reverse proxy in front: https://bitoxo.github.io/starr/reverse-proxy/
       - STARR_WEB_KEY_FILE=/web-key/web.key
     volumes:
       - ./config:/config
@@ -30,6 +31,11 @@ services:
     container_name: starr-worker
     command: ["worker"]
     user: "1000:1000"
+    # The web container makes web.key at its first start; the worker looks for
+    # it only once, when it starts.
+    depends_on:
+      starr-web:
+        condition: service_healthy
     environment:
       - STARR_PUBLIC_URL=https://starr.example.com   # for links in emails and webhooks
       - STARR_SECRET_KEY_FILE=/worker-key/secret.key
