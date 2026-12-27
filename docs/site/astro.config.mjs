@@ -49,7 +49,11 @@ export default defineConfig({
           label: 'Run Starr',
           items: ['install', 'reverse-proxy', 'two-containers', 'backups', 'updates'],
         },
-        { label: 'Reference', items: ['services', 'troubleshooting', 'configuration'] },
+        {
+          label: 'Connect your stack',
+          items: ['music', 'music-without-lidarr', 'musicbrainz-mirror'],
+        },
+        { label: 'Reference', items: ['services', 'own-service', 'troubleshooting', 'configuration'] },
       ],
       plugins: [starlightLinksValidator()],
     }),
