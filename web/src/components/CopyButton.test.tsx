@@ -19,4 +19,17 @@ describe('CopyButton', () => {
     expect(Array.from(button.querySelectorAll('svg'))).toEqual(icons)
     expect(screen.getByRole('status').textContent).toBe('Copied.')
   })
+
+  it('selects the value beside it when the browser copies nothing', async () => {
+    vi.stubGlobal('navigator', { platform: 'Win32' })
+    render(
+      <p>
+        Address <span>https://kino.example.org</span>
+        <CopyButton value="https://kino.example.org" label="Copy address" />
+      </p>,
+    )
+    await act(async () => fireEvent.click(screen.getByRole('button')))
+    expect(screen.getByRole('status').textContent).toMatch(/selected.*Ctrl\+C/)
+    expect(getSelection()?.toString()).toBe('https://kino.example.org')
+  })
 })

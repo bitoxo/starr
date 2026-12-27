@@ -18,6 +18,12 @@
     "download": "Download",
     "undo": "Undo"
   },
+  "copy": {
+    "done": "Copied.",
+    "mac": "Couldn't copy. The text is selected: press Cmd+C.",
+    "other": "Couldn't copy. The text is selected: press Ctrl+C.",
+    "touch": "Couldn't copy. The text is selected: touch and hold it, then choose Copy."
+  },
   "status": {
     "working": "Working…",
     "saving": "Saving…",

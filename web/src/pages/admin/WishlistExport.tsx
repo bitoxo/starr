@@ -10,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { copyText } from '@/lib/copy'
 import { saveFile, wishlistCsv, wishlistText } from '@/lib/wishlistExport'
 
 /** Take the albums the page shows along: as CSV, as text, or on the clipboard. */
@@ -24,13 +25,8 @@ export function WishlistExport({
   const text = () => wishlistText(albums, types)
   const name = t('wishlist.export.file')
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text())
-      toast(t('wishlist.export.copied', { count: albums.length }))
-    } catch {
-      // Clipboard blocked (plain http, permissions).
-      toast.error(t('wishlist.export.copyFailed'))
-    }
+    if (await copyText(text())) toast(t('wishlist.export.copied', { count: albums.length }))
+    else toast.error(t('wishlist.export.copyFailed'))
   }
   return (
     <DropdownMenu>

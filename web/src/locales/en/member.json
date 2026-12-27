@@ -250,9 +250,7 @@
     },
     "opensInNewTab": "(opens in a new tab)",
     "copyAddress": "Copy the server address of {{name}}",
-    "copyUsername": "Copy your username in {{name}}",
-    "copied": "Copied.",
-    "copyFailed": "Couldn't copy. Select the text and copy it yourself."
+    "copyUsername": "Copy your username in {{name}}"
   },
   "profile": {
     "title": "Profile",

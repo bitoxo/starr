@@ -1,0 +1,1 @@
+- **Category switches**: selecting a category's name now switches it too, when you create an invitation or edit a member. (#80)
