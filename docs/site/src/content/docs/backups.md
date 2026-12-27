@@ -62,6 +62,10 @@ Stopping matters: Starr writes to several files at once, and a copy of `starr.db
 
 ### Without stopping Starr
 
+:::caution[Not with Docker Desktop for Mac]
+If `config` is a folder of your Mac, [stop Starr](#make-a-backup) for every backup. When `sqlite3` on the Mac opens the database while Starr runs, Starr can answer every change with an error until you restart it, the copy can lack the newest entries, and the database can be damaged. The reason is [the same as with two containers](/two-containers/#docker-desktop-for-mac).
+:::
+
 This needs the program `sqlite3` on your machine (Debian and Ubuntu: `sudo apt install sqlite3`). It makes a clean copy of the database while Starr runs:
 
 ```sh

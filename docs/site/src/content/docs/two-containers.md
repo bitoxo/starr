@@ -15,6 +15,10 @@ It is worth it if Starr is open to the internet and creates accounts on your med
 
 It costs a second container and two more folders to back up.
 
+:::caution[Not with a folder of your Mac]
+With Docker Desktop for Mac, don't let two containers share a folder such as `./config`. It can damage the database: the log says "database disk image is malformed", or entries are missing without any message. Use one container, or put `config` into [a Docker volume](#docker-desktop-for-mac).
+:::
+
 ## Start with two containers right away
 
 If you have no Starr yet, take [`compose.split.example.yaml`](https://github.com/bitoxo/starr/blob/main/compose.split.example.yaml), save it as `compose.yaml` and enter your address in both places. The file expects a [reverse proxy](/reverse-proxy/) on the same machine; without one, change it as [described below](#4-replace-the-compose-file). Create the folders as the comment at its top says, run `docker compose up -d` and go on with [the setup token](/quick-start/#4-copy-the-setup-token), which is in the log of `starr-web`. Then read [what is different](#what-is-different-now) with two containers.
@@ -129,6 +133,67 @@ docker logs starr-worker
 - Always update both together, to the same version. The database is changed only once.
 - Only one worker runs jobs at a time. A second one on the same folder does no harm: it waits, and takes over within about 15 seconds when the first stops, or a little over a minute after a crash.
 - Keep backups that contain `secret.key` out of `config`, because the web container can read everything in there.
+
+## Docker Desktop for Mac
+
+SQLite, the database in Starr, relies on file locks to keep two programs from writing at the same time. Docker Desktop shares the folders of your Mac with its containers in a way that loses some of these locks: two programs can both hold the same one. We saw this with Docker Desktop 4.97 and its default file sharing, VirtioFS. In our tests, one container on such a folder kept its data intact as long as nothing else opened the database, and so did two containers on a Docker volume, which lies inside Docker's own Linux system. We haven't tested Docker Desktop for Windows.
+
+If you already run two containers on such a folder, begin with steps 1 and 2. Then either [switch back to one container](#switch-back-to-one-container), which is simpler, or go on and move `config` into a volume.
+
+If you are switching from one container, do [steps 1 to 4 above](#switch-from-one-container-to-two) first, without the line `sudo chown`, which macOS doesn't understand. If you have no Starr yet, run only `docker volume create starr-config` and do step 4.
+
+1. Stop and remove both containers:
+
+   ```sh
+   docker compose down
+   ```
+
+2. Check the database, which macOS can do without installing anything:
+
+   ```sh
+   test -s config/starr.db && sqlite3 config/starr.db "PRAGMA integrity_check"
+   ```
+
+   **You see** `ok`. That doesn't prove that no entry is missing.
+
+   **If it goes wrong:** after "unable to open database file", put `sudo` before `sqlite3`. Any other answer means that the database is damaged, and moving doesn't repair it. Rename `config` to `config-damaged`, unpack an older [backup](/backups/) in another place, and put its folder `config` here instead. Then check again.
+
+3. Copy the folder into a new volume:
+
+   ```sh
+   docker volume create starr-config &&
+   docker run --rm --user 0 --entrypoint sh \
+     -v "$PWD/config:/from:ro" -v starr-config:/to \
+     ghcr.io/bitoxo/starr:0.16.0 \
+     -c '[ -z "$(ls -A /to)" ] || { echo "The volume is not empty."; exit 1; }
+         cp -R /from/. /to/ && chown -R 1000:1000 /to && echo Copied.'
+   ```
+
+   **You see** `Copied.`
+
+4. In `compose.yaml`, replace `./config:/config` with `starr-config:/config` in **both** containers, and add this at the end of the file, not indented:
+
+   ```yaml
+   volumes:
+     starr-config:
+       external: true
+   ```
+
+5. Run `docker compose up -d` and sign in. Your members and settings are there, and `starr-web` shows no `SETUP TOKEN`. Then rename the old folder, so that nobody starts Starr on it: `mv config config-old`.
+
+From now on, commands on other pages that name the folder `config` don't reach the data. For a backup, copy the volume into a folder:
+
+```sh
+docker compose stop &&
+mkdir -m 700 config-copy &&
+docker cp starr-web:/config/. config-copy/
+docker compose start
+```
+
+If one line shows an error, the copy is missing or incomplete. Keep `config-copy` together with `worker-key`, `web-key` and `compose.yaml`, and move it away before the next backup.
+
+- **To restore it**, run `docker compose down` and `docker volume rm starr-config`, which deletes what Starr has now. Rename the copy to `config` and repeat steps 3 and 5.
+- **To go back to one container**, make such a copy, run `docker compose down`, rename the copy to `config`, and then follow the next section.
 
 ## Switch back to one container
 

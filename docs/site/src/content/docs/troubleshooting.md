@@ -68,6 +68,14 @@ sudo chown -R 1000:1000 config
 docker compose restart
 ```
 
+### The log says "database disk image is malformed"
+
+The database is damaged, and Starr can't repair it. Stop Starr and find the cause before you [restore a backup](/backups/#restore), or it happens again:
+
+- **Docker Desktop for Mac with [two containers](/two-containers/)** that share a folder of your Mac: follow [Docker Desktop for Mac](/two-containers/#docker-desktop-for-mac) instead, which includes the backup.
+- **Docker Desktop for Mac with one container:** something else opened the database while Starr ran, such as `sqlite3` or [`starr admin recover`](#locked-out-as-admin).
+- **Any other setup:** look whether `config` lies on a [network share](/install/#what-starr-needs), or whether a second Starr uses the same folder.
+
 ### "Too many failed attempts. Wait 15 minutes and try again."
 
 Five wrong passwords for one username, or twenty from one address, close the sign-in for 15 minutes.
@@ -89,6 +97,14 @@ Starr sends no reset emails. Another admin can make you a new link. If no admin 
 
 ```sh
 docker exec starr starr admin recover admin
+```
+
+With Docker Desktop for Mac and a folder of your Mac, stop Starr for this, because the command can crash a busy Starr and [damage the database](/two-containers/#docker-desktop-for-mac):
+
+```sh
+docker compose stop
+docker compose run --rm starr admin recover admin
+docker compose start
 ```
 
 It prints a link to set a new password. The link works once, within 7 days; your old password stays valid until then. The command also lets a suspended admin in again.
