@@ -1,27 +1,28 @@
 ---
 title: Connect a service you run
-description: The experimental interface with which a program of yours reads the wishlist and reports how far it is with each album.
+description: The experimental interface with which programs of yours get the albums Starr wants and report how far they are.
 ---
 
 :::caution[Experimental, from 0.17.0]
-This interface can change in any release until this page says otherwise. Every list carries the version of the interface, which is `1` in 0.17.0. Let your program stop when it reads another one.
+This interface can change in any release until this page says otherwise. Every answer with albums carries the version of the interface, which is `2` in 0.17.0. Let your program stop when it reads another one.
 :::
 
-With the [wishlist](/music-without-lidarr/) as the source of music, approved albums stand on a list until your music server has them. A service you run, a small script for example, can read that list and tell Starr how far it is with each album. Admins see that under **Requests → Wishlist** and in the request; members see the progress in their request.
+With the [wishlist](/music-without-lidarr/) as the source of music, approved albums wait until your music server has them. A service you run, a small script for example, can get these albums from Starr, bring the files and report how far it is. You can run several, and Starr asks them one after the other. This page is all you need to write one.
 
 - Your service calls Starr. Starr never calls your service, needs no address of it, and learns nothing about how it works.
 - Starr says what the album is, and never who wants it or how many do.
+- **An album is with one service at a time.** An album in your list is yours until you pass it on.
 - **A report never finishes a request.** An album has arrived when your music server has it, which Starr reads there itself, or when an admin selects **Mark arrived**.
 
 What you add to your library, and whether you may, is up to you.
 
-## The key
+## Add a service
 
-1. Open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Wishlist**, find **A service you run**.
-2. Select **Create key** and confirm with your admin password, and with a code if two-step verification is on.
+1. Open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Wishlist**, find **Services you run**.
+2. Select **Add a service**, give it a name, and confirm with your admin password, and with a code if two-step verification is on.
 3. Copy the key and the **Address of the list** into your service.
 
-Starr shows the key once and stores only its hash. There is one key; **Replace key** makes the old one stop at once. The page says when the key was last used.
+Starr shows the key once and stores only its hash. **New key** in the menu of a service makes the old one stop at once.
 
 Send it with every call:
 
@@ -29,11 +30,49 @@ Send it with every call:
 Authorization: Bearer <key>
 ```
 
-It opens the two calls below and nothing else in Starr, and a login to Starr doesn't open them. Never put it in an address: addresses end up in logs. Use HTTPS unless both run on the same machine or in a network of yours.
+It opens the four calls on this page and nothing else in Starr, and a login to Starr doesn't open them. Never put it in an address: addresses end up in logs. Use HTTPS unless both run on the same machine or in a network of yours.
 
-If you go back to Lidarr, the key stays and keeps working for the albums left on the wishlist. Select **Revoke key** when you no longer need it.
+If you restore a backup of Starr, look at the list of services afterwards: keys you replaced or removed since the backup work again.
 
-## Read the list
+### Several services
+
+Each album goes to the first service in your order. The next one gets it when the service that has it
+
+- reports `not_found` or `unavailable`,
+- says nothing about the album for 24 hours, also when it never fetched it, or
+- delivered only a part of the album, a day after that.
+
+When all had their turn, the album rests. It starts again with the first service on the same days on which Starr searches again for an album Lidarr didn't find: 1, 3, 7, 14 and 30 days after it was wanted, then every month. If no service said anything at all, it starts again at once.
+
+| You | What happens to the albums |
+| --- | --- |
+| add a service | It comes last, and gets at once the albums that rest. |
+| change the order | Every service keeps what it has. The new order counts from the next album or turn. |
+| pause a service | It gets nothing new. Albums it hasn't reported on go to the next one; those it has begun it may finish. |
+| remove a service | Its key stops at once, and its albums go to the next one. |
+
+An album that isn't out yet goes to nobody before its release date. If the date is unknown, it goes out at once.
+
+If you go back to Lidarr, your services stay and still get the albums that are left. Remove them when you no longer need them.
+
+## Say hello
+
+```http
+POST /api/v1/acquisition/hello
+Content-Type: application/json
+
+{ "version": "1.4", "state": "attention", "message": "The login expired" }
+```
+
+Call it when your service starts, and whenever its state changes. `state` is `ready`, or `attention` if the service can't go on without the admin. `message` says what for, in one line of at most 200 characters; it counts with `attention` only. `version` is your own, at most 40 characters. Both are optional.
+
+The answer says what Starr knows you as:
+
+```json
+{ "version": 2, "name": "First", "role": "adapter", "paused": false }
+```
+
+## Get your albums
 
 ```http
 GET /api/v1/acquisition/wanted
@@ -42,7 +81,7 @@ GET /api/v1/acquisition/wanted?since=<next>
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "orders": [
     {
       "id": 42,
@@ -53,9 +92,12 @@ GET /api/v1/acquisition/wanted?since=<next>
       "secondaryTypes": [],
       "releaseDate": "1997-05-21",
       "releaseDatePrecision": null,
-      "barcodes": [],
       "released": true,
-      "tracksOnServer": 0
+      "tracks": 12,
+      "tracksOnServer": 0,
+      "quality": "best",
+      "status": null,
+      "again": null
     }
   ],
   "next": "17",
@@ -68,18 +110,19 @@ GET /api/v1/acquisition/wanted?since=<next>
 | `id` | Starr's ID of the order, and what you report with. An album that comes back keeps it. |
 | `releaseGroup` | The release group ID at MusicBrainz. May be `null`. Your files need it [as a tag](/music-without-lidarr/#tag-your-files), or Starr doesn't recognize the album on your music server. |
 | `primaryType`, `secondaryTypes` | `album`, `single`, `ep`, `broadcast`, `other` or `null`, and for example `live` or `compilation`. |
-| `releaseDate`, `releaseDatePrecision` | May be `null`, and may be in the future. With the precision `month` or `year` only that part is known. |
-| `barcodes` | Barcodes of its editions, as far as Starr knows them. Always empty in version 1. |
-| `released` | `false` only if the album is known to come out later. Then there is nothing to find yet. |
-| `tracksOnServer` | How many of its tracks your music server has already. More than 0 means that only a part is missing, or that yours is another edition. |
+| `releaseDate`, `releaseDatePrecision` | May be `null`. With the precision `month` or `year` only that part is known. |
+| `released` | `false` only if the date changed to a later one after you got the album. |
+| `tracks` | How many tracks the album should have. May be `null`. |
+| `tracksOnServer` | How many of them your music server has already. More than 0 means that only a part is missing, or that yours is another edition. |
+| `quality` | What the admin chose under **Quality**: `best` (the best you can get), `lossless` (lossless or nothing) or `compact` (compressed, to save space). If you can't get it so, report `not_found`. |
+| `status` | What you reported last. `null` if the album is new to you, or came back. |
+| `again` | Usually `null`. Otherwise you delivered this album before and it wasn't right: `reason` is `wrong_album` or `incomplete`, and `message` may say more. Bring something else. If that isn't right either, the next service gets the album. |
 
 Starr can add fields without a new version, so ignore those you don't know.
 
 ### Ask only for what changed
 
-Pass `next` of the last answer as `since` to get only what came after it. An album is in that list when it came on the wishlist after that answer, came back on it, or had no news from you for 24 hours after a report. Don't compute with the value. Without `since` you get the whole list.
-
-A list has at most 100 albums. While `more` is `true`, ask again at once with the `next` you just got.
+Pass `next` of the last answer as `since` to get only the albums you got after it. Don't compute with the value. Without `since` you get everything you have. A list has at most 100 albums. While `more` is `true`, ask again at once with the `next` you just got.
 
 So that you miss nothing:
 
@@ -87,7 +130,62 @@ So that you miss nothing:
 - Ask without `since` when your service starts, and about once a day.
 - Go by `id`, since an album can come more than once.
 
-Albums that left the list are not announced, and neither is a change to `released` or `tracksOnServer`: the whole list has their current values. You learn that an album is no longer wanted from the answer to your next report, or because the whole list no longer has it.
+Albums you no longer have are not announced, and neither is a change to a field: the whole list has the current values. You learn it from the answer to your next report, or because the whole list no longer has the album.
+
+## Look closely at one album
+
+```http
+GET /api/v1/acquisition/wanted/<id>
+```
+
+For an album you have, this gives the order again and its editions with all their tracks, so that you can tell whether the files are right:
+
+```json
+{
+  "version": 2,
+  "order": { "id": 42 },
+  "artists": [
+    { "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711", "name": "Radiohead", "join": "" }
+  ],
+  "editions": [
+    {
+      "id": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29",
+      "title": "OK Computer",
+      "date": "1997-06-16",
+      "country": "GB",
+      "status": "Official",
+      "barcode": "724385522925",
+      "tracks": 12,
+      "media": [
+        {
+          "position": 1,
+          "format": "CD",
+          "tracks": [
+            {
+              "id": "9f9cf187-d6f9-437f-9d98-d59cdbd52757",
+              "recording": "9f9cf187-d6f9-437f-9d98-d59cdbd52757",
+              "position": 1,
+              "title": "Airbag",
+              "lengthMs": 284000,
+              "artists": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "editionsComplete": true
+}
+```
+
+- `order` has the same fields as in the list.
+- The first edition is the likeliest: it has as many tracks as the album should have, and is official and early. Any other will do too, if your music server then has at least `tracks` tracks.
+- `join` is what stands between an artist and the next, such as ` & `. A track without `artists` is by the artists of the album.
+- `date` can be only a year or a month. Not every `format` holds music: a `DVD-Video` doesn't.
+- `date`, `country`, `status`, `barcode`, `format`, `recording` and `lengthMs` can be `null`.
+- `editionsComplete` is `false` when there are more editions than Starr reads, about 100 of a usual album.
+
+Starr reads this from MusicBrainz, which allows one request a second for all of Starr. So ask only for an album you are working on. All your services together can ask **10 times a minute**. Without a `releaseGroup` there are no editions.
 
 ## Report how far you are
 
@@ -104,9 +202,10 @@ Content-Type: application/json
 | `searching` | You are looking for it. | Searching |
 | `downloading` | It is on its way; with `progress` from 0 to 1 if you know it. | Downloading 60% |
 | `importing` | You are tagging or moving the files. | Importing |
-| `delivered` | The files are where your music server finds them. | Arriving in Navidrome (the name of your music server), until the server has it |
-| `not_found` | You found nothing. | Searching, "Nothing has been found yet." |
-| `failed` | Something went wrong. | On the list; admins see "Needs attention" |
+| `delivered` | The files are complete and in place. You are done. | Arriving in Navidrome (the name of your music server), until the server has it |
+| `not_found` | You found nothing now, maybe later. The next service gets the album. | Searching |
+| `unavailable` | You can't get this album at all. The next service gets it. | Searching |
+| `failed` | Something went wrong, and you will try again. The album stays yours. | On the list; admins see "Needs attention" |
 
 `message` is optional: one line of plain text, at most 200 characters, for admins only. Put no secrets in it. Other fields are refused.
 
@@ -114,25 +213,42 @@ The answer says where the order stands in Starr, as `{ "order": "open" }`:
 
 | `order` | Meaning |
 | --- | --- |
-| `open` | Still wanted. The report was taken. |
-| `arrived` | Your music server has it, or an admin said so. Nothing left to do. |
-| `withdrawn` | No longer wanted from you: the requests were canceled or revoked, or the album moved to Lidarr. Stop working on it. |
+| `open` | The report was taken. |
+| `arrived` | Your music server has the album, or an admin said so. Nothing left to do. |
+| `withdrawn` | It isn't yours, or not any more: nobody wants it, it moved to Lidarr, or another service has it. The report was not taken. Stop working on it. |
 
-The last report counts, whatever came before, and repeating one does no harm.
+Repeating a report does no harm. After `not_found` or `unavailable` the album is no longer yours, so a repeated one is answered `withdrawn`.
 
-After `delivered` Starr reads your libraries early, at most every 5 minutes and for an hour, instead of once an hour. Report it only when the files are complete and in place, and let your music server scan them: Starr doesn't start its scan. Repeating `delivered` doesn't start a new hour: if you bring new files, report `downloading` or `importing` first.
+**Report at least once a day during long work.** After 24 hours without news the next service gets the album.
 
-**Without news for 24 hours an album counts as open again**: the report is no longer shown, and the list offers the album once more. So repeat your report during long work. If an album comes back after `delivered`, the files are probably there already but your music server or Starr doesn't recognize them. Check their tags before you do anything else.
+After `delivered` the album leaves your list and stays with you until your music server has it, however long that takes. Starr reads your libraries early then, at most every 5 minutes and for an hour, instead of once an hour. Let your music server scan the files: Starr doesn't start its scan. If you bring new files later, report `downloading` or `importing` first, then `delivered` again.
 
-## What the Inbox tells you
+An admin can say that you delivered the wrong album. Then it comes back to you with `again`. An admin can also start an album over with the first service, whoever has it.
 
-Under **Fix**, one entry each, however many albums it is about:
+## Where the files go
 
-- **Your service has a problem:** it reported `failed`. The entry shows its latest `message`, and goes away with the next other report or after 24 hours without one.
-- **Delivered albums not recognized:** an hour after `delivered`, your music server still shows nothing of them. Usually the files have no [MusicBrainz tags](/music-without-lidarr/#tag-your-files), or the server hasn't scanned them. The entry stays when the report runs out after 24 hours.
-- **The service you run no longer calls:** it has used its key before, albums wait for it, and it hasn't called for 24 hours. If you don't use it any more, revoke the key.
+Put them where your music server finds them, [with their tags](/music-without-lidarr/#tag-your-files), and report `delivered`.
 
-`not_found` is no fault and doesn't stand there. On the wishlist, the filter **Nothing found** shows these albums, and **Needs attention** those of the first two entries, and albums that couldn't be put on the list.
+:::note[Planned: a sorter]
+Starr is to get a sorter of its own that tags the files and puts them in place. It isn't there yet, and nothing below is needed or read today. If you want to be ready for it:
+
+- Put all files of an album into the folder `incoming/<id>/`, with the `id` of the order.
+- When all of them are there and complete, add an empty file named `.done`, and only then report `delivered`.
+
+How a service learns where `incoming` is will be described here with the sorter. The interface knows its role already: a sorter gets only what was delivered. It reports `sorting` and `sorted`, or `unclear`, `rejected` and `returned` with a `code` that says why. The page doesn't offer a sorter so far.
+:::
+
+## What Starr tells you
+
+In the list of services, each one is **Connected**, **Not used yet**, **Paused**, **Silent** (no call for 24 hours) or **Needs attention** (it said so itself).
+
+The Inbox has entries under **Fix**, however many albums they are about:
+
+- **A service needs you or has a problem:** it said hello with `attention`, or reported `failed`. One entry for each service, with its latest `message`. It goes away with the next hello or report, or 24 hours after `failed`.
+- **A service no longer calls:** it has used its key before, albums wait, and it hasn't called for 24 hours. If you don't use it any more, pause or remove it.
+- **Delivered albums not recognized:** an hour after `delivered`, your music server still shows nothing of them. Usually the files have no [MusicBrainz tags](/music-without-lidarr/#tag-your-files), or the server hasn't scanned them.
+
+`not_found` and `unavailable` are no fault and don't stand there.
 
 ## Errors
 
@@ -140,17 +256,21 @@ The body is `{ "code": "…" }`.
 
 | Status | Meaning | `code` |
 | --- | --- | --- |
-| 401 | No key, or not the current one. | `auth.unauthenticated` |
-| 404 | There is no order with this ID on the wishlist, and never was. | `acquisition.order_not_found` |
-| 413 | The report is larger than 16 KB. | `acquisition.report_too_large` |
+| 401 | No key, or not a current one. | `auth.unauthenticated` |
+| 404 | Reporting: Starr never knew an order with this ID. Looking closely: you don't have it. | `acquisition.order_not_found` |
+| 409 | Starr has no MusicBrainz to read the editions from. | `requests.category_not_ready` |
+| 413 | The body is larger than 16 KB. | `acquisition.report_too_large` |
 | 422 | `since` is not from an answer of Starr. | `acquisition.since_invalid` |
-| 422 | Not JSON, or an unknown status or field. | `acquisition.report_invalid` |
+| 422 | Not JSON, or an unknown status, state or field. | `acquisition.report_invalid` |
+| 422 | Only a sorter reports this status. | `acquisition.status_of_other_role` |
 | 422 | `progress` is not between 0 and 1. | `acquisition.progress_invalid` |
-| 422 | `message` is longer than 200 characters. | `acquisition.message_too_long` |
-| 429 | More than 120 calls a minute, or 30 without a valid key. Wait the seconds in `Retry-After`. | `acquisition.too_many_requests` |
+| 422 | `message` or `version` is too long. | `acquisition.message_too_long` |
+| 422 | A sorter's `code` is missing or not a short word. | `acquisition.code_invalid` |
+| 429 | More than 120 calls a minute with one key, 10 for editions, or 30 without a valid key. Wait the seconds in `Retry-After`. | `acquisition.too_many_requests` |
+| 503 | MusicBrainz doesn't answer. Try again later. | `catalog.unavailable` |
 
 Asking once a minute is plenty: albums usually wait for a person's approval anyway.
 
 ## An example
 
-[own-service-example.py](https://github.com/bitoxo/starr/blob/main/docs/own-service-example.py) needs only Python. It reads the list, prints each album and reports `accepted` for it. It gets no music: that part is yours. The first lines of the file say how to start it with your address and key.
+[own-service-example.py](https://github.com/bitoxo/starr/blob/main/docs/own-service-example.py) needs only Python. It says hello, prints each album it gets and reports `accepted` for it. It gets no music: that part is yours. The first lines of the file say how to start it with your address and key.

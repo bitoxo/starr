@@ -16,6 +16,7 @@ use starr_core::categories::WISHLIST;
 use starr_core::members::Category;
 use starr_core::requests::AcquisitionState;
 use starr_core::service_report::{ServiceReport, not_recognised};
+use starr_core::station::Whereabouts;
 use uuid::Uuid;
 
 use crate::acquisition_interface::ReportRow;
@@ -54,12 +55,22 @@ pub struct WishlistEntry {
     pub since: DateTime<Utc>,
     /// The open requests for it, oldest first.
     pub requests: Vec<WishlistRequest>,
-    /// The last report of a service the admin runs, whether or not it still
-    /// counts.
+    /// The last report on it, whether or not it still counts.
     pub report: Option<ServiceReport>,
-    /// Since when that service says that the files are in place. Outlives
-    /// the report.
+    /// The service the admin runs that has it.
+    pub service: Option<ServiceName>,
+    /// No service has it: when the first one gets it again.
+    pub next_try_at: Option<DateTime<Utc>>,
+    /// Since when the files are said to be in place. Outlives the report.
     pub delivered_at: Option<DateTime<Utc>>,
+}
+
+/// One of the services an admin runs, by its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceName {
+    pub id: i64,
+    pub name: String,
+    pub sorter: bool,
 }
 
 impl WishlistEntry {
@@ -75,6 +86,29 @@ impl WishlistEntry {
             && self
                 .delivered_at
                 .is_some_and(|at| not_recognised(at, library_read_at, now))
+    }
+
+    /// What its station is read from; `adapters`: there is one that takes
+    /// albums.
+    #[must_use]
+    pub fn whereabouts(
+        &self,
+        library_read_at: Option<DateTime<Utc>>,
+        adapters: bool,
+        now: DateTime<Utc>,
+    ) -> Whereabouts {
+        Whereabouts {
+            state: self.state,
+            released: self.release_date.is_none_or(|d| d <= now.date_naive()),
+            report: self
+                .report
+                .as_ref()
+                .filter(|r| r.counts(now))
+                .map(|r| r.status),
+            with_sorter: self.service.as_ref().is_some_and(|s| s.sorter),
+            adapters,
+            not_recognised: self.not_recognised(library_read_at, now),
+        }
     }
 }
 
@@ -116,6 +150,10 @@ struct EntryRow {
     since: DateTime<Utc>,
     requests: String,
     delivered_at: Option<DateTime<Utc>>,
+    service_id: Option<i64>,
+    service_name: Option<String>,
+    service_sorts: Option<bool>,
+    next_try_at: Option<DateTime<Utc>>,
     #[sqlx(flatten)]
     report: ReportRow,
 }
@@ -261,12 +299,14 @@ impl Database {
                      JOIN member m ON m.id = r.member_id
                      WHERE i.acquisition_id = a.id AND i.decision = 'approved') AS requests, ",
             delivered_at!(),
-            " AS delivered_at, ",
+            " AS delivered_at, holder.id AS service_id, holder.name AS service_name,
+                    holder.role = 'sorter' AS service_sorts, offer.rest_until AS next_try_at, ",
             report_columns!(),
             "
              FROM service_instance s
              JOIN acquisition a ON a.service_instance_id = s.id
              LEFT JOIN acquisition_offer offer ON offer.acquisition_id = a.id
+             LEFT JOIN acquisition_service holder ON holder.id = offer.service_id
              JOIN catalog_item c ON c.id = a.catalog_item_id
              LEFT JOIN catalog_item p ON p.id = c.parent_id
              LEFT JOIN album_match k ON k.catalog_item_id = c.id
@@ -408,6 +448,15 @@ fn entry(row: EntryRow) -> Result<WishlistEntry, DbError> {
         requests: serde_json::from_str(&row.requests)?,
         report: row.report.read(),
         delivered_at: row.delivered_at,
+        service: row
+            .service_id
+            .zip(row.service_name)
+            .map(|(id, name)| ServiceName {
+                id,
+                name,
+                sorter: row.service_sorts == Some(true),
+            }),
+        next_try_at: row.next_try_at,
     })
 }
 

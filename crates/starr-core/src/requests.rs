@@ -922,6 +922,28 @@ pub const NOT_FOUND_DAYS: i64 = 7;
 /// as "nothing found".
 const SEARCH_ANSWER: TimeDelta = TimeDelta::hours(1);
 
+/// What the days of the search schedule are counted from: the submission or
+/// the release, whichever is later.
+#[must_use]
+pub fn search_start(submitted_at: DateTime<Utc>, release_date: Option<NaiveDate>) -> DateTime<Utc> {
+    release_date
+        .map(|day| day.and_time(NaiveTime::MIN).and_utc())
+        .map_or(submitted_at, |day| day.max(submitted_at))
+}
+
+/// The first day of the search schedule from `start` that is not before
+/// `earliest`.
+#[must_use]
+pub fn search_day(start: DateTime<Utc>, earliest: DateTime<Utc>) -> DateTime<Utc> {
+    let monthly = (2..=1200).map(|n| n * SEARCH_EVERY_DAYS);
+    SEARCH_AGAIN_DAYS
+        .into_iter()
+        .chain(monthly)
+        .map(|day| start + TimeDelta::days(day))
+        .find(|at| *at >= earliest)
+        .unwrap_or(earliest)
+}
+
 /// An album its source searches without having found anything yet: neither
 /// a download nor a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -975,9 +997,7 @@ impl AlbumSearch {
     /// whichever is later.
     #[must_use]
     pub fn start(&self) -> DateTime<Utc> {
-        self.release_date
-            .map(|day| day.and_time(NaiveTime::MIN).and_utc())
-            .map_or(self.submitted_at, |day| day.max(self.submitted_at))
+        search_start(self.submitted_at, self.release_date)
     }
 
     /// When it is searched again: on the first day of the schedule at least
@@ -989,14 +1009,7 @@ impl AlbumSearch {
         let Some(last) = self.last_repeat_at else {
             return start + TimeDelta::days(SEARCH_AGAIN_DAYS[0]);
         };
-        let earliest = last + TimeDelta::days(1);
-        let monthly = (2..=1200).map(|n| n * SEARCH_EVERY_DAYS);
-        SEARCH_AGAIN_DAYS
-            .into_iter()
-            .chain(monthly)
-            .map(|day| start + TimeDelta::days(day))
-            .find(|at| *at >= earliest)
-            .unwrap_or(earliest)
+        search_day(start, last + TimeDelta::days(1))
     }
 
     /// When the search of [`Self::next_at`] is sent: right then, and after

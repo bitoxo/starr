@@ -660,7 +660,11 @@ function Now({
           : t('journey.adminExplain.try_due')
       }`
     }
-  } else if (step.note === 'not_found_yet' || step.note === 'not_found') {
+  } else if (
+    step.note === 'not_found_yet' ||
+    step.note === 'not_found' ||
+    step.note === 'unavailable'
+  ) {
     sentence = admin
       ? step.notFound
         ? notFoundText(step.notFound, names.source, t)
@@ -677,7 +681,8 @@ function Now({
     step.note !== 'awaiting_metadata' &&
     step.note !== 'trying_again' &&
     step.note !== 'not_found_yet' &&
-    step.note !== 'not_found'
+    step.note !== 'not_found' &&
+    step.note !== 'unavailable'
       ? step.note
       : null
   return (

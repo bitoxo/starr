@@ -2960,3 +2960,65 @@ async fn artists_named_come_with_what_tells_them_apart() {
         assert_eq!(a.cached_artists_named(name).await, None);
     }
 }
+
+/// A page holds whole releases with up to 500 tracks together, so the next
+/// one starts after as many as came, whatever the limit.
+#[tokio::test]
+async fn editions_are_read_page_by_page_and_no_further() {
+    let server = MockServer::start().await;
+    let credit = |id: &str| {
+        serde_json::json!([{ "name": "Somebody", "joinphrase": " & ",
+                             "artist": { "id": id, "name": "Some Body" } }])
+    };
+    let release = |n: u32| {
+        serde_json::json!({
+            "id": format!("00000000-0000-4000-a000-{n:012}"), "title": "Album",
+            "status": null, "date": "", "country": null, "barcode": "",
+            "release-group": { "id": OK_COMPUTER, "artist-credit": credit(RADIOHEAD) },
+            "media": [
+                { "position": 1, "format": "CD", "tracks": [
+                    { "id": OK_COMPUTER_RELEASE, "position": 1, "title": "One", "length": null,
+                      "recording": { "id": OK_COMPUTER }, "artist-credit": credit(OK_COMPUTER) },
+                    { "id": OK_COMPUTER, "position": 2, "title": "Two", "length": 1000,
+                      "artist-credit": credit(RADIOHEAD) }] },
+                { "position": 2, "format": null }],
+        })
+    };
+    let page = |releases: Vec<serde_json::Value>| {
+        ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "release-count": 9, "release-offset": 0, "releases": releases }))
+    };
+    for (offset, releases) in [("0", vec![1, 2]), ("2", vec![3]), ("3", vec![4])] {
+        Mock::given(path("/ws/2/release"))
+            .and(query_param("release-group", OK_COMPUTER))
+            .and(query_param(
+                "inc",
+                "recordings+artist-credits+media+release-groups",
+            ))
+            .and(query_param("offset", offset))
+            .and(header("user-agent", USER_AGENT))
+            .respond_with(page(releases.into_iter().map(release).collect()))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let mb = MusicBrainz::new(mb_client(&server.uri(), fast()));
+    let found = mb.editions(OK_COMPUTER.parse().unwrap()).await.unwrap();
+    assert!(!found.complete, "nine there are");
+    assert_eq!(found.editions.len(), 4);
+    assert_eq!(found.artists[0].name, "Somebody");
+    assert_eq!(found.artists[0].join, " & ");
+    let first = &found.editions[0];
+    assert_eq!(
+        (&first.date, &first.status, &first.barcode),
+        (&None, &None, &None)
+    );
+    let tracks = &first.media[0].tracks;
+    assert_eq!(tracks[0].artists[0].id.to_string(), OK_COMPUTER);
+    assert!(tracks[1].artists.is_empty(), "the album's");
+    assert_eq!(
+        (tracks[0].length_ms, tracks[1].length_ms),
+        (None, Some(1000))
+    );
+    assert!(first.media[1].tracks.is_empty());
+}

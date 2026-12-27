@@ -26,7 +26,8 @@ const LISTED: [&str; 6] = [
             (2, 'album', 1, 'Album', '2026-11-01', '2026-11-01')",
     "INSERT INTO acquisition (id, catalog_item_id, category, service_instance_id, state,
                               created_at, updated_at, quality_profile_id, root_folder_path)
-     VALUES (1, 2, 'music', 1, 'submitted', '2026-11-01', '2026-11-01', 0, 'wishlist')",
+     VALUES (1, 2, 'music', 1, 'submitted', '2026-11-01T00:00:00.000Z',
+             '2026-11-01T00:00:00.000Z', 0, 'wishlist')",
     "INSERT INTO request (id, member_id, catalog_item_id, category, state, created_at, updated_at)
      VALUES (1, 1, 1, 'music', 'submitted', '2026-11-01', '2026-11-01')",
     "INSERT INTO request_item (request_id, member_id, catalog_item_id, decision, acquisition_id)
@@ -61,10 +62,13 @@ async fn the_key_and_the_texts_never_reach_the_logs() {
     let app = test_app().await;
     let admin = setup_admin(&app).await;
     elevate_in_place(&app, &admin).await;
-    let res = post("/api/v1/admin/acquisition-key", json!({}))
-        .cookie(&admin)
-        .send(&app)
-        .await;
+    let res = post(
+        "/api/v1/admin/acquisition-services",
+        json!({ "name": "First", "role": "adapter" }),
+    )
+    .cookie(&admin)
+    .send(&app)
+    .await;
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
     let key = res.body["key"].as_str().unwrap().to_owned();
     let send = |req: Req| {
@@ -81,6 +85,10 @@ async fn the_key_and_the_texts_never_reach_the_logs() {
     let report = || json!({ "status": "failed", "message": TEXT });
     let res = send(post(&status, report())).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
+    let hello = "/api/v1/acquisition/hello";
+    let attention = json!({ "state": "attention", "message": TEXT, "version": TEXT });
+    let res = send(post(hello, attention)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     // An album on the wishlist: the text is stored.
     for statement in LISTED {
         sqlx::query(statement)
@@ -102,11 +110,12 @@ async fn the_key_and_the_texts_never_reach_the_logs() {
         .execute(app.state.db.pool())
         .await
         .unwrap();
-    for req in [get(WANTED), post(&status, report())] {
+    let one = format!("{WANTED}/1");
+    for req in [get(WANTED), get(&one), post(&status, report())] {
         let res = send(req).await;
         assert_eq!(res.status, StatusCode::INTERNAL_SERVER_ERROR);
     }
-    sqlx::query("DROP TABLE acquisition_key")
+    sqlx::query("DROP TABLE acquisition_service")
         .execute(app.state.db.pool())
         .await
         .unwrap();

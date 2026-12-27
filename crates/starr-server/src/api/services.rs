@@ -358,7 +358,7 @@ fn login_for(given: GivenCredential<'_>) -> Result<SecretString, ApiError> {
     Ok(adapters::login_credential(&username, password))
 }
 
-fn validate_name(raw: &str) -> Result<&str, ApiError> {
+pub(super) fn validate_name(raw: &str) -> Result<&str, ApiError> {
     let name = raw.trim();
     let len = name.chars().count();
     if len == 0 || len > NAME_MAX_CHARS || name.chars().any(char::is_control) {

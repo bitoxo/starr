@@ -18,6 +18,7 @@ use super::common::audit;
 use super::discover::DatePrecisionDto;
 use super::error::{ApiError, ErrorBody};
 use super::requests::{AcquisitionStateDto, RequestOwner, admin_actor};
+use super::stations::{AlbumWhereabouts, StationFacts};
 use crate::AppState;
 use crate::auth::AdminSession;
 
@@ -52,11 +53,14 @@ pub struct WishlistAlbum {
     /// The open requests for it, oldest first; what `POST
     /// /api/v1/admin/requests/revoke` takes to withdraw it.
     requests: Vec<WishlistRequestDto>,
-    /// What a service the admin runs reported last, for 24 hours. It says
-    /// nothing about `state`.
+    /// Where it is, who has it and what comes next.
+    whereabouts: Option<AlbumWhereabouts>,
+    /// What was reported on it last; work on it (`accepted`, `searching`,
+    /// `downloading`, `importing`, `failed`) for 24 hours. It says nothing
+    /// about `state`.
     report: Option<WishlistReport>,
-    /// Since when that service says that the files are in place. Outlives
-    /// `report`; absent once it begins anew with the album.
+    /// Since when the files are said to be in place. Outlives `report`;
+    /// absent once work on the album begins anew.
     delivered_at: Option<DateTime<Utc>>,
     /// Delivered an hour ago or longer, and no music server shows any of it
     /// though its libraries were read since: usually the files have no
@@ -75,6 +79,8 @@ pub struct WishlistReport {
     status: ReportStatusDto,
     /// Downloading: fraction 0–1, if reported.
     progress: Option<f64>,
+    /// `unclear`, `rejected`: why, as a short word.
+    code: Option<String>,
     /// The service's own words, one line of plain text.
     message: Option<String>,
     at: DateTime<Utc>,
@@ -109,7 +115,12 @@ pub(super) fn released(date: Option<NaiveDate>, now: DateTime<Utc>) -> bool {
 
 impl WishlistAlbum {
     /// `library_read_at`: when a music server was last read.
-    fn new(e: WishlistEntry, library_read_at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> Self {
+    fn new(
+        e: WishlistEntry,
+        whereabouts: Option<AlbumWhereabouts>,
+        library_read_at: Option<DateTime<Utc>>,
+        now: DateTime<Utc>,
+    ) -> Self {
         Self {
             not_recognised: e.not_recognised(library_read_at, now),
             delivered_at: e.delivered_at,
@@ -139,9 +150,11 @@ impl WishlistAlbum {
                     },
                 })
                 .collect(),
+            whereabouts,
             report: e.report.filter(|r| r.counts(now)).map(|r| WishlistReport {
                 status: r.status.into(),
                 progress: r.progress,
+                code: r.code,
                 message: r.text,
                 at: r.at,
             }),
@@ -170,6 +183,7 @@ pub async fn list_wishlist(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<WishlistAlbum>>, ApiError> {
     let now = state.clock.now();
+    let facts = StationFacts::read(&state).await?;
     let read_at = state.db.category_library_read_at(Category::Music).await?;
     Ok(Json(
         state
@@ -177,7 +191,10 @@ pub async fn list_wishlist(
             .wishlist()
             .await?
             .into_iter()
-            .map(|e| WishlistAlbum::new(e, read_at, now))
+            .map(|e| {
+                let whereabouts = facts.of(&e);
+                WishlistAlbum::new(e, whereabouts, read_at, now)
+            })
             .collect(),
     ))
 }

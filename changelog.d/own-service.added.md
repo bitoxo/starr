@@ -1,1 +1,1 @@
-- **A service you run**: a program of your own can read the wishlist and report progress, with its own key. Experimental. [How to connect one](https://bitoxo.github.io/starr/own-service/).
+- **Services you run**: programs of your own get the wanted albums, one after the other in your order, and report progress. Experimental. [How to connect one](https://bitoxo.github.io/starr/own-service/).

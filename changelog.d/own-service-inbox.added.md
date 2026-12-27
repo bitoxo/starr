@@ -1,1 +1,1 @@
-- **Inbox, a service you run**: tells you when it reports problems, stops calling, or delivers albums your music server does not show. The wishlist has filters for them.
+- **Inbox, services you run**: tells you when one needs you, reports problems or stops calling, and when your music server does not show delivered albums.

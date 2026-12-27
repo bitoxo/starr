@@ -9,8 +9,9 @@ use crate::common::music::music_at_wall_clock;
 use crate::common::{Req, elevate_in_place};
 use axum::http::Method;
 
-const WANTED: &str = "/api/v1/acquisition/wanted";
-const KEY: &str = "/api/v1/admin/acquisition-key";
+pub const WANTED: &str = "/api/v1/acquisition/wanted";
+pub const SERVICES: &str = "/api/v1/admin/acquisition-services";
+const HELLO: &str = "/api/v1/acquisition/hello";
 const UNAUTHENTICATED: &str = "auth.unauthenticated";
 /// No order.
 const NONE: [i64; 0] = [];
@@ -22,7 +23,7 @@ pub async fn setup() -> Setup {
 }
 
 /// As a program sends it: no cookie, no origin.
-fn as_service(req: Req, key: &str) -> Req {
+pub fn as_service(req: Req, key: &str) -> Req {
     req.origin(None)
         .header("authorization", &format!("Bearer {key}"))
 }
@@ -32,14 +33,30 @@ fn status_path(id: i64) -> String {
 }
 
 impl Setup {
+    /// The only service, an adapter: its key.
     pub async fn new_key(&self) -> String {
-        elevate_in_place(&self.m.env.app, &self.m.env.admin).await;
-        let res = self.admin(post(KEY, json!({}))).await;
-        assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
-        res.body["key"].as_str().unwrap().to_owned()
+        self.new_service("Service", "adapter").await.1
     }
 
-    async fn send(&self, req: Req) -> TestResponse {
+    /// The ID and the key of a new service.
+    pub async fn new_service(&self, name: &str, role: &str) -> (i64, String) {
+        elevate_in_place(&self.m.env.app, &self.m.env.admin).await;
+        let body = json!({ "name": name, "role": role });
+        let res = self.admin(post(SERVICES, body)).await;
+        assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+        (
+            res.body["id"].as_i64().unwrap(),
+            res.body["key"].as_str().unwrap().to_owned(),
+        )
+    }
+
+    pub async fn change(&self, service: i64, body: Value) {
+        let path = format!("{SERVICES}/{service}");
+        let res = self.admin(Req::new(Method::PATCH, &path, Some(body))).await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    }
+
+    pub async fn send(&self, req: Req) -> TestResponse {
         req.send(&self.m.env.app).await
     }
 
@@ -50,7 +67,7 @@ impl Setup {
         res.body
     }
 
-    async fn report(&self, key: &str, id: i64, body: Value) -> TestResponse {
+    pub async fn report(&self, key: &str, id: i64, body: Value) -> TestResponse {
         self.send(as_service(post(&status_path(id), body), key))
             .await
     }
@@ -95,51 +112,121 @@ fn titles(page: &Value) -> Vec<&str> {
 }
 
 #[tokio::test]
-async fn an_admin_manages_the_one_key() {
+async fn an_admin_manages_services_and_their_keys() {
     let s = setup().await;
-    let info = async || s.admin(get(KEY)).await.body;
-    assert_eq!(info().await, json!({ "key": null }));
+    let list = async || s.admin(get(SERVICES)).await.body;
+    assert_eq!(list().await, json!([]));
 
     // Opening Starr to a program needs a fresh login.
-    let res = s.admin(post(KEY, json!({}))).await;
+    let new = |name: &str, role: &str| post(SERVICES, json!({ "name": name, "role": role }));
+    let res = s.admin(new("First", "adapter")).await;
     assert_eq!(res.code(), "auth.elevation_required");
-    let first = s.new_key().await;
-    assert!(first.len() >= 43, "256 bits");
-    let shown = s.admin(get(KEY)).await;
-    assert!(shown.body["key"]["createdAt"].is_string(), "{}", shown.raw);
-    assert_eq!(shown.body["key"]["lastUsedAt"], Value::Null);
-    assert!(!shown.raw.contains(&first), "shown only once");
+    let (first, key) = s.new_service("First", "adapter").await;
+    assert!(key.len() >= 43, "256 bits");
+    let shown = s.admin(get(SERVICES)).await;
+    assert!(!shown.raw.contains(&key), "shown only once");
+    let service = &shown.body[0];
+    assert!(service["keyCreatedAt"].is_string(), "{}", shown.raw);
+    assert_eq!(service["lastUsedAt"], Value::Null);
+    assert_eq!(
+        (&service["name"], &service["role"], &service["state"]),
+        (&json!("First"), &json!("adapter"), &json!("new"))
+    );
     // Only its hash is kept.
-    let (hash,): (Vec<u8>,) = sqlx::query_as("SELECT key_hash FROM acquisition_key")
+    let (hash,): (Vec<u8>,) = sqlx::query_as("SELECT key_hash FROM acquisition_service")
         .fetch_one(s.m.env.app.state.db.pool())
         .await
         .unwrap();
     assert_eq!(
         hash,
-        starr_server::auth::crypto::hash_token(&first).as_slice()
+        starr_server::auth::crypto::hash_token(&key).as_slice()
+    );
+    s.wanted(&key, None).await;
+    let service = &list().await[0];
+    assert!(service["lastUsedAt"].is_string());
+    assert_eq!(service["state"], "connected");
+
+    // Names are single lines and used once; there is one sorter.
+    for bad in ["", "  ", "two\nlines", &"x".repeat(65)] {
+        let res = s.admin(new(bad, "adapter")).await;
+        assert_eq!(res.code(), "validation.service_name", "{bad:?}");
+    }
+    assert_eq!(
+        s.admin(new("first", "adapter")).await.code(),
+        "services.name_taken"
+    );
+    let (sorter, _) = s.new_service("Sorter", "sorter").await;
+    assert_eq!(
+        s.admin(new("Another", "sorter")).await.code(),
+        "acquisition.sorter_taken"
+    );
+    let (second, _) = s.new_service("Second", "adapter").await;
+    let order = async || {
+        let list = list().await;
+        let ids = list.as_array().unwrap().iter();
+        ids.map(|s| s["id"].as_i64().unwrap()).collect::<Vec<_>>()
+    };
+    assert_eq!(order().await, [first, second, sorter]);
+
+    // The order is that of the adapters, all of them.
+    let put = |ids: &[i64]| {
+        Req::new(
+            Method::PUT,
+            &format!("{SERVICES}/order"),
+            Some(json!({ "ids": ids })),
+        )
+    };
+    for bad in [
+        &[first][..],
+        &[first, first],
+        &[first, second, sorter],
+        &[first, 99],
+    ] {
+        let res = s.admin(put(bad)).await;
+        assert_eq!(res.code(), "acquisition.services_changed", "{bad:?}");
+    }
+    let res = s.admin(put(&[second, first])).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    assert_eq!(order().await, [second, first, sorter]);
+
+    s.change(first, json!({ "name": "Renamed", "paused": true }))
+        .await;
+    let service = list().await[1].clone();
+    assert_eq!(
+        (&service["name"], &service["state"]),
+        (&json!("Renamed"), &json!("paused"))
     );
 
-    s.wanted(&first, None).await;
-    assert!(info().await["key"]["lastUsedAt"].is_string());
-
-    // A new key replaces it at once.
-    let second = s.new_key().await;
-    let res = s.send(as_service(get(WANTED), &first)).await;
+    // A new key replaces the one before at once.
+    let renewed = s
+        .admin(post(&format!("{SERVICES}/{first}/key"), json!({})))
+        .await;
+    assert_eq!(renewed.status, StatusCode::CREATED, "{}", renewed.raw);
+    let res = s.send(as_service(get(WANTED), &key)).await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
-    assert_eq!(info().await["key"]["lastUsedAt"], Value::Null);
-    s.wanted(&second, None).await;
+    let key = renewed.body["key"].as_str().unwrap();
+    s.wanted(key, None).await;
 
-    // Revoked, none works. Revoking again changes nothing.
-    for _ in 0..2 {
-        let res = s.admin(delete(KEY)).await;
-        assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
-    }
-    let res = s.send(as_service(get(WANTED), &second)).await;
+    // Removed, it is gone.
+    let remove = || delete(&format!("{SERVICES}/{first}"));
+    assert_eq!(s.admin(remove()).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        s.admin(remove()).await.code(),
+        "acquisition.service_not_found"
+    );
+    let res = s.send(as_service(get(WANTED), key)).await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
-    assert_eq!(info().await, json!({ "key": null }));
-    for (action, times) in [("created", 1), ("replaced", 1), ("revoked", 1)] {
+    assert_eq!(order().await, [second, sorter]);
+    for (action, times) in [
+        ("added", 3),
+        ("reordered", 1),
+        ("renamed", 1),
+        ("paused", 1),
+        ("key_replaced", 1),
+        ("removed", 1),
+    ] {
         let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM audit_log WHERE action = ?")
-            .bind(format!("acquisition_key.{action}"))
+            .bind(format!("acquisition_service.{action}"))
             .fetch_one(s.m.env.app.state.db.pool())
             .await
             .unwrap();
@@ -147,10 +234,69 @@ async fn an_admin_manages_the_one_key() {
     }
 
     // Admins only.
-    for method in [Method::GET, Method::POST, Method::DELETE] {
-        let res = s.as_member(&s.noah, Req::new(method, KEY, None)).await;
-        assert_eq!(res.code(), "auth.forbidden");
+    let quality = format!("{SERVICES}/quality");
+    for req in [
+        get(SERVICES),
+        new("Mine", "adapter"),
+        put(&[second]),
+        delete(&format!("{SERVICES}/{second}")),
+        post(&format!("{SERVICES}/{second}/key"), json!({})),
+        get(&quality),
+        post("/api/v1/admin/acquisitions/1/wrong-album", json!({})),
+    ] {
+        assert_eq!(s.as_member(&s.noah, req).await.code(), "auth.forbidden");
     }
+}
+
+#[tokio::test]
+async fn a_service_introduces_itself_and_the_admin_reads_it() {
+    let s = setup().await;
+    let (_, key) = s.new_service("First", "adapter").await;
+    let hello = |body: Value| s.send(as_service(post(HELLO, body), &key));
+    let res = hello(json!({
+        "version": "tool 1.4\n",
+        "state": "attention",
+        "message": "The login\nexpired",
+    }))
+    .await;
+    assert_eq!(
+        res.body,
+        json!({ "version": 2, "name": "First", "role": "adapter", "paused": false }),
+        "{}",
+        res.raw
+    );
+    let shown = async || s.admin(get(SERVICES)).await.body[0].clone();
+    let service = shown().await;
+    assert_eq!(
+        (&service["state"], &service["message"], &service["version"]),
+        (
+            &json!("attention"),
+            &json!("The login expired"),
+            &json!("tool 1.4")
+        )
+    );
+    hello(json!({ "state": "ready", "message": "all fine" })).await;
+    let service = shown().await;
+    assert_eq!(
+        (&service["state"], &service["message"], &service["version"]),
+        (&json!("connected"), &Value::Null, &Value::Null)
+    );
+    for (bad, code) in [
+        (json!({}), "acquisition.report_invalid"),
+        (json!({ "state": "fine" }), "acquisition.report_invalid"),
+        (
+            json!({ "state": "ready", "name": "Other" }),
+            "acquisition.report_invalid",
+        ),
+        (
+            json!({ "state": "ready", "version": "x".repeat(41) }),
+            "acquisition.message_too_long",
+        ),
+    ] {
+        assert_eq!(hello(bad).await.code(), code);
+    }
+    s.m.env.app.clock.advance(chrono::TimeDelta::hours(25));
+    assert_eq!(shown().await["state"], "silent");
 }
 
 #[tokio::test]
@@ -162,7 +308,15 @@ async fn the_key_and_sessions_never_work_in_each_others_place() {
     let body = || json!({ "status": "accepted" });
 
     // No key, a wrong one, one that is not a Bearer key, or a session.
-    let calls = || [get(WANTED), post(&status_path(order), body())];
+    let one = format!("{WANTED}/{order}");
+    let calls = || {
+        [
+            get(WANTED),
+            get(&one),
+            post(&status_path(order), body()),
+            post(HELLO, json!({ "state": "ready" })),
+        ]
+    };
     for req in calls() {
         assert_eq!(s.send(req.origin(None)).await.code(), UNAUTHENTICATED);
     }
@@ -198,7 +352,7 @@ async fn the_key_and_sessions_never_work_in_each_others_place() {
 
     // And the key opens nothing else.
     for path in [
-        KEY,
+        SERVICES,
         "/api/v1/admin/wishlist",
         "/api/v1/auth/me",
         "/api/v1/requests",
@@ -223,7 +377,7 @@ async fn the_list_names_albums_and_nobody() {
     s.listed(&s.noah, OK_COMPUTER).await;
     let key = s.new_key().await;
     let page = s.wanted(&key, None).await;
-    assert_eq!(page["version"], 1);
+    assert_eq!(page["version"], 2);
     assert_eq!(page["more"], false);
     let id = s.entry("OK Computer").await["id"].as_i64().unwrap();
     assert_eq!(
@@ -237,9 +391,12 @@ async fn the_list_names_albums_and_nobody() {
             "secondaryTypes": [],
             "releaseDate": "1997-05-21",
             "releaseDatePrecision": null,
-            "barcodes": [],
             "released": true,
+            "tracks": null,
             "tracksOnServer": 0,
+            "quality": "best",
+            "status": null,
+            "again": null,
         }])
     );
     let raw = page.to_string();
@@ -362,10 +519,6 @@ async fn members_see_progress_and_only_the_music_server_ends_it() {
             ],
         ),
         (
-            json!({ "status": "not_found", "message": text }),
-            [&[("searching", "current")][..], &ahead].concat(),
-        ),
-        (
             json!({ "status": "failed", "message": text }),
             vec![("listed", "current"), ("ready", "upcoming")],
         ),
@@ -377,6 +530,11 @@ async fn members_see_progress_and_only_the_music_server_ends_it() {
         (
             json!({ "status": "downloading", "progress": 0.2, "message": text }),
             [&[("downloading", "current")][..], &ahead].concat(),
+        ),
+        // The only service: nobody else gets it, and it rests.
+        (
+            json!({ "status": "not_found", "message": text }),
+            [&[("searching", "current")][..], &ahead].concat(),
         ),
     ] {
         let status = report["status"].clone();
@@ -416,7 +574,9 @@ async fn members_see_progress_and_only_the_music_server_ends_it() {
         assert_eq!(live["reported"]["status"], status, "{}", detail.raw);
         assert_eq!(live["detail"], "<b>source 7</b> is slow");
     }
-    assert_eq!(s.entry("OK Computer").await["report"]["progress"], 0.2);
+    // Passed on, it is not the service's any more.
+    let late = json!({ "status": "downloading", "progress": 0.2 });
+    s.reported(&key, id, late, "withdrawn").await;
     assert_eq!(s.kinds(&s.noah).await, Vec::<String>::new());
 
     s.scan(&[(OK_COMPUTER, 40)]).await;
@@ -504,6 +664,10 @@ async fn an_unusable_report_changes_nothing() {
             json!({ "status": "failed", "message": "x".repeat(201) }),
             "acquisition.message_too_long",
         ),
+        (
+            json!({ "status": "sorted" }),
+            "acquisition.status_of_other_role",
+        ),
     ] {
         let res = s.report(&key, id, body).await;
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.raw);
@@ -514,33 +678,6 @@ async fn an_unusable_report_changes_nothing() {
     assert_eq!(res.status, StatusCode::PAYLOAD_TOO_LARGE, "{}", res.raw);
     assert_eq!(res.code(), "acquisition.report_too_large");
     assert_eq!(s.entry("OK Computer").await["report"], Value::Null);
-}
-
-#[tokio::test]
-async fn after_a_day_without_news_an_order_is_open_again() {
-    let s = setup().await;
-    s.listed(&s.noah, OK_COMPUTER).await;
-    let key = s.new_key().await;
-    let page = s.wanted(&key, None).await;
-    let next = page["next"].as_str().unwrap().to_owned();
-    let id = ids(&page)[0];
-    s.reported(&key, id, json!({ "status": "delivered" }), "open")
-        .await;
-    let back = |hours| {
-        let at = chrono::Utc::now() - chrono::TimeDelta::hours(hours);
-        sqlx::query("UPDATE acquisition_offer SET reported_at = ?")
-            .bind(at.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
-            .execute(s.m.env.app.state.db.pool())
-    };
-    back(23).await.unwrap();
-    assert_eq!(ids(&s.wanted(&key, Some(&next)).await), NONE);
-    assert_eq!(steps(&s.journey(&s.noah).await)[3], ("arriving", "current"));
-
-    back(25).await.unwrap();
-    // No longer shown, whether or not the service ever comes back.
-    assert_eq!(steps(&s.journey(&s.noah).await)[2], ("listed", "current"));
-    assert_eq!(s.entry("OK Computer").await["report"], Value::Null);
-    assert_eq!(ids(&s.wanted(&key, Some(&next)).await), [id]);
 }
 
 #[tokio::test]

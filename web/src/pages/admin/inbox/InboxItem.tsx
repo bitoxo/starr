@@ -312,11 +312,9 @@ export function ItemBody({ item }: { item: AttentionItem }) {
       return (
         <div className="text-sm text-text-2">
           {item.message && (
-            <p className="break-words">
-              {t('inbox.ownFailed.says', { count: item.count ?? 1, message: item.message })}
-            </p>
+            <p className="break-words">{t('inbox.ownFailed.says', { message: item.message })}</p>
           )}
-          <p>{t('inbox.ownFailed.text')}</p>
+          {item.count && <p>{t('inbox.ownFailed.text')}</p>}
         </div>
       )
     case 'own_service_silent':
@@ -598,11 +596,19 @@ export function ItemActions({
     case 'albums_not_recognised':
       return (
         <Actions>
-          <LinkButton
-            to="/admin/wishlist?show=attention"
-            variant={main}
-            label="inbox.notFound.open"
-          />
+          {item.kind === 'own_service_failed' && !item.count ? (
+            <LinkButton
+              to="/admin/media/categories/music"
+              variant={main}
+              label="inbox.ownSilent.open"
+            />
+          ) : (
+            <LinkButton
+              to="/admin/wishlist?show=attention"
+              variant={main}
+              label="inbox.notFound.open"
+            />
+          )}
           {openLink}
         </Actions>
       )

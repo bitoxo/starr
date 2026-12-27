@@ -69,6 +69,7 @@ from_core!(
     JourneyNote from Note {
         ByFollow, NewOnLabel, CanWithdraw, AdminTold, StuckAtImport, PartlyReady,
         RequestAgain, AwaitingMetadata, TryingAgain, NotFoundYet, NotFound,
+        Unavailable,
     }
 );
 

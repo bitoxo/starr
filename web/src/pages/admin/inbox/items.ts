@@ -122,9 +122,12 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
     case 'albums_not_found':
       return t('inbox.notFound.title', { count: item.count ?? 0 })
     case 'own_service_failed':
-      return t('inbox.ownFailed.title', { count: item.count ?? 0 })
+      return t('inbox.ownFailed.title', {
+        service: item.ownService,
+        ...(item.count ? { count: item.count } : {}),
+      })
     case 'own_service_silent':
-      return t('inbox.ownSilent.title')
+      return t('inbox.ownSilent.title', { service: item.ownService })
     case 'albums_not_recognised':
       return t('inbox.notRecognised.title', { count: item.count ?? 0 })
     case 'held':
