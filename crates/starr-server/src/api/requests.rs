@@ -2566,6 +2566,7 @@ mod tests {
                 available_at: None,
                 stage_since: None,
                 metadata_wait_since: None,
+                next_attempt_at: None,
                 search: None,
                 report: None,
             }),

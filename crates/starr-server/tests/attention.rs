@@ -11,6 +11,7 @@ use common::media::{put, setup};
 use common::services::delete;
 use common::{get, post};
 use serde_json::{Value, json};
+use starr_db::requests::{Actor, EventTrigger};
 
 fn refs(requests: &[(i64, i64)]) -> Value {
     json!({
@@ -352,7 +353,7 @@ async fn a_failing_service_is_listed_until_it_works_again() {
     assert_eq!(item["since"], "2026-11-01T10:00:00Z");
     assert_eq!(
         item["service"],
-        json!({ "serviceId": s.radarr, "serviceName": "radarr", "error": "transient" })
+        json!({ "serviceId": s.radarr, "serviceName": "radarr", "error": "transient", "waiting": 0 })
     );
     let service = s
         .admin(get(&format!("/api/v1/services/{}", s.radarr)))
@@ -379,6 +380,132 @@ async fn a_failing_service_is_listed_until_it_works_again() {
     assert_eq!(busy(None).await, vec!["service_failing", "setup"]);
 
     assert_eq!(kinds(&set(None).await.body), vec!["setup"]);
+}
+
+/// A request that could not be handed to its source says when Starr tries
+/// again, to admins with the reason; the failing service says how many wait.
+#[tokio::test]
+async fn a_request_the_source_did_not_take_yet_says_that_starr_tries_again() {
+    let s = setup().await;
+    s.request_movie(&s.noah).await;
+    let db = &s.env.app.state.db;
+    let id = db.list_acquisitions(None, None).await.unwrap()[0].id;
+    let now = s.env.app.clock.now();
+    let next = now + TimeDelta::minutes(8);
+    let reason = "transient failure: connection refused";
+    assert!(
+        db.record_submit_failure(
+            id,
+            "transient",
+            reason,
+            Some(next),
+            Actor {
+                trigger: EventTrigger::System,
+                name: "requests.submit",
+            },
+            now
+        )
+        .await
+        .unwrap()
+    );
+    let step = |item: &Value| {
+        item["journey"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["status"] == "current")
+            .cloned()
+            .unwrap()
+    };
+
+    let list = s.admin(get("/api/v1/admin/requests")).await;
+    let current = step(&list.body[0]["items"][0]);
+    assert_eq!(current["note"], "trying_again", "{}", list.raw);
+    assert_eq!(current["detail"], reason);
+    let at: DateTime<Utc> = current["nextAt"].as_str().unwrap().parse().unwrap();
+    assert_eq!(at, next);
+
+    // The member: that it takes longer, not where or why.
+    let mine = s.as_member(&s.noah, get("/api/v1/requests")).await;
+    let current = step(&mine.body[0]["items"][0]);
+    assert_eq!(current["note"], "trying_again", "{}", mine.raw);
+    assert_eq!(current["detail"], Value::Null);
+    assert_eq!(current["nextAt"], Value::Null);
+    assert!(!mine.raw.contains("refused") && !mine.raw.contains("radarr"));
+
+    sqlx::query("UPDATE service_instance SET last_error = 'transient' WHERE id = ?")
+        .bind(s.radarr)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let attention = s.admin(get("/api/v1/admin/attention")).await;
+    assert_eq!(kinds(&attention.body), vec!["service_failing", "setup"]);
+    assert_eq!(attention.body["items"][0]["service"]["waiting"], 1);
+
+    // Requests are counted: two for the same movie are two, one for two
+    // seasons is one; an album waiting for metadata is none.
+    let mia = s.request_movie(&s.mia).await;
+    let mia = mia.body["request"]["id"].as_i64().unwrap();
+    s.admin(post(
+        "/api/v1/admin/approvals/approve",
+        refs(&[(mia, s.mia.id)]),
+    ))
+    .await;
+    assert_eq!(db.requests_waiting_for(s.radarr).await.unwrap(), 2);
+    s.request_seasons(&s.noah, &[1, 2]).await;
+    let (sonarr,): (i64,) =
+        sqlx::query_as("SELECT id FROM service_instance WHERE adapter_type = 'sonarr'")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(db.requests_waiting_for(sonarr).await.unwrap(), 1);
+    sqlx::query("UPDATE acquisition SET metadata_wait_since = ? WHERE service_instance_id = ?")
+        .bind(now.to_rfc3339())
+        .bind(sonarr)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(db.requests_waiting_for(sonarr).await.unwrap(), 0);
+
+    // Paused: it waits for the admin instead, and says so there.
+    s.admin(put(
+        &format!("/api/v1/services/{}/writes-paused", s.radarr),
+        json!({ "paused": true }),
+    ))
+    .await;
+    let attention = s.admin(get("/api/v1/admin/attention")).await;
+    assert_eq!(
+        kinds(&attention.body),
+        vec!["service_failing", "held", "setup"]
+    );
+    assert_eq!(attention.body["items"][0]["service"]["waiting"], 0);
+}
+
+/// While no service is connected at all, the checklist asks for one; a
+/// category without a source is not listed beside it.
+#[tokio::test]
+async fn a_category_without_a_source_waits_for_the_first_service() {
+    let env = common::services::env().await;
+    let res = env
+        .send(common::Req::new(
+            axum::http::Method::PATCH,
+            "/api/v1/categories/movies",
+            Some(json!({ "enabled": true })),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let attention = env.send(get("/api/v1/admin/attention")).await;
+    assert_eq!(kinds(&attention.body), vec!["setup"], "{}", attention.raw);
+
+    // With a first service, the category that was never set up is listed.
+    common::media::service(&env, "radarr", "http://127.0.0.1:9", "key").await;
+    let attention = env.send(get("/api/v1/admin/attention")).await;
+    assert_eq!(
+        kinds(&attention.body),
+        vec!["category_closed", "setup"],
+        "{}",
+        attention.raw
+    );
 }
 
 /// Services nobody has checked for over an hour are one item for all of

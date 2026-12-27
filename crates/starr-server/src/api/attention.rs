@@ -185,6 +185,9 @@ pub struct FailingService {
     service_name: String,
     /// Error code of its last check, as the service's `lastError`.
     error: String,
+    /// Approved requests that wait to be handed to it (not those held by a
+    /// pause).
+    waiting: u32,
 }
 
 /// One step of the first-run checklist.
@@ -484,11 +487,16 @@ async fn downloads(
     Ok(())
 }
 
-/// Switched-on categories with a request flow but no ready source.
+/// Switched-on categories with a request flow but no ready source, whether
+/// they were never set up or lost a setting. None while no service is
+/// connected: the checklist asks for the first one.
 async fn closed_categories(
     state: &AppState,
     items: &mut Vec<AttentionItem>,
 ) -> Result<(), ApiError> {
+    if state.db.list_services().await?.is_empty() {
+        return Ok(());
+    }
     for category in Category::ALL {
         if !has_request_flow(category) || !state.db.category_state(category).await?.enabled {
             continue;
@@ -581,6 +589,7 @@ async fn services(
                 service_id: service.id,
                 service_name: service.name,
                 error,
+                waiting: state.db.requests_waiting_for(service.id).await?,
             });
         }
         items.push(item);

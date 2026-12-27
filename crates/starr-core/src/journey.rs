@@ -101,6 +101,10 @@ pub enum Note {
     /// An album the source's metadata does not know yet: tried again daily
     /// ([`JourneyStep::wait_day`] says which day).
     AwaitingMetadata,
+    /// It could not be handed to the source yet, and Starr keeps trying
+    /// (admins: [`JourneyStep::next_at`], and why in
+    /// [`JourneyStep::detail`]).
+    TryingAgain,
     /// Nothing was found so far, and Starr keeps looking
     /// ([`JourneyStep::not_found`] has the admins' details).
     NotFoundYet,
@@ -125,6 +129,8 @@ pub struct JourneyStep {
     pub actor: Option<String>,
     /// With [`Note::AwaitingMetadata`]: the day of the wait, from 1.
     pub wait_day: Option<u32>,
+    /// Admins only, with [`Note::TryingAgain`]: the next try.
+    pub next_at: Option<DateTime<Utc>>,
     /// Admins only, with [`Note::NotFoundYet`] and [`Note::NotFound`]: how
     /// often it was searched and when it is searched next.
     pub not_found: Option<NotFound>,
@@ -144,6 +150,7 @@ impl JourneyStep {
             detail: None,
             actor: None,
             wait_day: None,
+            next_at: None,
             not_found: None,
             reported: None,
         }
@@ -209,8 +216,10 @@ pub struct AcquisitionFacts<'a> {
     pub held: bool,
     /// The source's message about a queue warning.
     pub source_message: Option<&'a str>,
-    /// Why the submission failed.
+    /// Why the submission failed (the last one, while it is tried again).
     pub last_error: Option<&'a str>,
+    /// Pending: when a failed submission is tried again.
+    pub next_attempt_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub submitted_at: Option<DateTime<Utc>>,
     pub available_at: Option<DateTime<Utc>>,
@@ -306,12 +315,19 @@ pub fn journey(facts: &JourneyFacts<'_>) -> Journey {
         steps.push(JourneyStep::new(Step::Approved, decided).at(at));
         true
     };
-    if let (Phase::Waiting { held: false }, Some(day)) =
-        (&phase, facts.acquisition.and_then(|a| a.metadata_wait_day))
+    if let (Phase::Waiting { held: false }, Some(a)) = (&phase, facts.acquisition)
         && let Some(step) = steps.iter_mut().find(|s| s.status == StepStatus::Current)
     {
-        step.note = Some(Note::AwaitingMetadata);
-        step.wait_day = Some(day);
+        if let Some(day) = a.metadata_wait_day {
+            step.note = Some(Note::AwaitingMetadata);
+            step.wait_day = Some(day);
+        } else if let Some(next) = a.next_attempt_at {
+            step.note = Some(Note::TryingAgain);
+            if admin {
+                step.next_at = Some(next);
+                step.detail = a.last_error.map(str::to_owned);
+            }
+        }
     }
     if approved {
         acquisition_steps(facts, &phase, &mut steps);
@@ -725,6 +741,7 @@ mod tests {
             available_at: None,
             stage_since: None,
             metadata_wait_day: None,
+            next_attempt_at: None,
             not_found: None,
             report: None,
         }
@@ -873,6 +890,35 @@ mod tests {
                 .all(|s| s.note != Some(Note::AwaitingMetadata))
         );
         assert_eq!(j.steps.last().map(|s| s.status), Some(Failed));
+    }
+
+    #[test]
+    fn a_failed_submission_says_when_it_is_tried_again_and_why_to_admins() {
+        let mut trying = acquisition(A::Pending);
+        trying.next_attempt_at = Some(t(35));
+        trying.last_error = Some("transient failure: connection refused");
+        let step = |audience, a| {
+            let j = journey(&facts(audience, Some(auto()), Some(a)));
+            j.steps.into_iter().find(|s| s.status == Current)
+        };
+        let admin = step(Audience::Admin, trying).unwrap();
+        assert_eq!(admin.note, Some(Note::TryingAgain));
+        assert_eq!(admin.next_at, Some(t(35)));
+        assert_eq!(admin.detail.as_deref(), trying.last_error);
+        // Members: that it takes longer, not why or when.
+        let member = step(Audience::Member, trying).unwrap();
+        assert_eq!(member.note, Some(Note::TryingAgain));
+        assert_eq!((member.next_at, member.detail), (None, None));
+        // The wait for metadata and a pause say so instead.
+        let mut waiting = trying;
+        waiting.metadata_wait_day = Some(1);
+        assert_eq!(
+            step(Audience::Admin, waiting).unwrap().note,
+            Some(Note::AwaitingMetadata)
+        );
+        let mut held = trying;
+        held.held = true;
+        assert_eq!(step(Audience::Member, held).unwrap().note, None);
     }
 
     fn facts<'a>(

@@ -1360,6 +1360,7 @@
     "shared_one": "{{count}} request",
     "shared_other": "shared by {{count}} requests",
     "retrying": "Retrying {{when}}",
+    "retryingSoon": "Retrying shortly",
     "awaitingMetadata": "Waiting for {{name}}'s metadata (day {{day}} of 30)",
     "notFound_one": "Nothing found so far, searched once",
     "notFound_other": "Nothing found so far, searched {{count}} times",
@@ -1917,16 +1918,20 @@
       "openDownload": "Open download"
     },
     "closed": {
-      "title": "{{category}} stopped taking requests",
-      "incomplete": "{{source}} lacks a setting (quality profile or root folder), for example after its address changed. Choose it again to reopen {{category}}.",
-      "incompletePodcasts": "{{source}} lacks a setting (library or folder), for example after its address changed. Choose it again to reopen {{category}}.",
-      "noSource": "{{category}} has no source. Add one to reopen it.",
+      "title": "Requests are closed for {{category}}",
+      "incomplete": "Choose a quality profile and a root folder of {{source}} to open requests. An earlier choice can get lost, for example when the address changes.",
+      "incompleteMusic": "Choose a quality profile, a metadata profile and a root folder of {{source}} to open requests. An earlier choice can get lost, for example when the address changes.",
+      "incompletePodcasts": "Choose a library and a folder of {{source}} to open requests. An earlier choice can get lost, for example when the address changes.",
+      "noSource": "{{category}} has no source. Add one to open requests.",
       "open": "Open {{category}} source"
     },
     "service": {
       "unreachable": "{{service}} is not reachable",
       "attention": "{{service}} needs attention",
       "private": "Private category · service",
+      "waiting_one": "{{count}} approved request waits for it.",
+      "waiting_other": "{{count}} approved requests wait for it.",
+      "keepsTrying": "Starr keeps trying.",
       "hidden": "A service of the private category does not work. Its name stays hidden until you open the private area.",
       "open": "Open services"
     },

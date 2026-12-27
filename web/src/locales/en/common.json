@@ -576,6 +576,7 @@
       "removed": "It was in the library and is gone now.",
       "failed": "Something went wrong on the way.",
       "awaiting_metadata": "Waiting until this album is known in the music data (day {{day}} of 30). Starr tries again every day.",
+      "trying_again": "Approved. Handing it on takes longer than usual; Starr keeps trying.",
       "not_found_yet": "Nothing has been found yet. Starr keeps looking.",
       "not_found": "Nothing has been found yet."
     },
@@ -610,6 +611,9 @@
       "failed": "Submitting to {{source}} failed.",
       "failed_wishlist": "It could not go on the wishlist.",
       "awaiting_metadata": "Waiting for {{source}}'s metadata to know this album (day {{day}} of 30). Starr tries again daily and tells you only if it still fails after 30 days.",
+      "trying_again": "It could not be handed to {{source}} yet. Starr keeps trying.",
+      "try_next": "Next try: shortly after {{next}}.",
+      "try_due": "The next try goes out within minutes.",
       "not_found_one": "Nothing found so far. Searched once, on {{last}}.",
       "not_found_other": "Nothing found so far. Searched {{count}} times, last on {{last}}.",
       "search_next": "Next search: {{next}}.",

@@ -1156,6 +1156,33 @@ async fn the_inbox_counts_private_items_as_neutral_rows_until_unlocked() {
     assert_eq!(approval["request"]["items"][0]["overQuota"]["used"], 5);
 }
 
+/// A private request Starr tries to hand over again says so only while the
+/// private area is open: it would tell that the private source fails.
+#[tokio::test]
+async fn a_private_request_tried_again_says_so_only_when_unlocked() {
+    let p = privacy().await;
+    sqlx::query(
+        "UPDATE acquisition SET state = 'pending', last_error = 'transient failure: refused',
+             next_attempt_at = '2026-11-01T12:30:00.000Z' WHERE id = ?",
+    )
+    .bind(p.acquisition)
+    .execute(p.pool())
+    .await
+    .unwrap();
+    for path in ["/api/v1/admin/requests", "/api/v1/admin/acquisitions"] {
+        let locked = p.admin(get(path)).await;
+        assert_eq!(locked.status, StatusCode::OK, "{}", locked.raw);
+        assert!(!locked.raw.contains("trying_again"), "{}", locked.raw);
+        assert!(!locked.raw.contains("2026-11-01T12:30"), "{}", locked.raw);
+        assert!(!locked.raw.contains("refused"), "{}", locked.raw);
+    }
+    assert_eq!(p.set_unlocked(&p.ops, true).await.status, StatusCode::OK);
+    for path in ["/api/v1/admin/requests", "/api/v1/admin/acquisitions"] {
+        let open = p.ops(get(path)).await;
+        assert!(open.raw.contains("trying_again"), "{}", open.raw);
+    }
+}
+
 /// A private service that fails is a neutral row for a locked admin: no
 /// name, no reason.
 #[tokio::test]

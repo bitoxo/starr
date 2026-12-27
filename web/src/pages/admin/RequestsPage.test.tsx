@@ -120,6 +120,32 @@ describe('admin Requests on the DataTable', () => {
     toast.mockReset()
   })
 
+  it('says when a request that could not be handed over is tried again', async () => {
+    const waiting = (id: number, title: string, nextAt: string) =>
+      request(id, title, {
+        state: 'approved',
+        items: [
+          item(id * 10, {
+            decision: 'approved',
+            state: 'approved',
+            journey: {
+              source: 'Radarr',
+              steps: [
+                { step: 'requested', status: 'done' },
+                { step: 'approved', status: 'current', note: 'trying_again', nextAt },
+              ],
+            },
+          }),
+        ],
+      })
+    const ahead = new Date(Date.now() + 8.2 * 60_000).toISOString()
+    serve([waiting(1, 'Inception', ahead), waiting(2, 'Arrival', '2026-11-02T12:00:00Z'), FAILED])
+    page()
+    expect(await screen.findByText('Retrying in 8 minutes')).toBeTruthy()
+    expect(screen.getByText('Retrying shortly')).toBeTruthy()
+    expect(screen.getAllByText(/^Retrying/)).toHaveLength(2)
+  })
+
   it('searches, filters and sorts with everything in the URL and a count', async () => {
     serve([WAITING, APPROVED, FAILED])
     page('/admin/requests?sort=-title')

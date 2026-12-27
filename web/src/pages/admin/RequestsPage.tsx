@@ -7,6 +7,7 @@ import {
   RotateCwIcon,
   XIcon,
 } from 'lucide-react'
+import type { TFunction } from 'i18next'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
@@ -204,11 +205,20 @@ function DetailLine({ children }: { children: string }) {
   )
 }
 
+/** When a request that could not be handed to its source is tried again. */
+function retryLine(nextAt: string, t: TFunction<['admin', 'common']>): string {
+  // A try that is due goes out with the next run, every five minutes.
+  return new Date(nextAt).getTime() > Date.now()
+    ? t('acquisitions.retrying', { when: formatRelative(nextAt) })
+    : t('acquisitions.retryingSoon')
+}
+
 /**
  * A request's state like the member rows': the chip from the state table on top (a plain one, the
  * journey is in the detail: one tab stop per row), then one detail line where there is one: the
  * download's progress, what a held request waits for, the decline or revoke reason, the source's
- * message for a failed or stuck one, or that the member's quota holds it.
+ * message for a failed or stuck one, when Starr tries again to hand it over, or that the member's
+ * quota holds it.
  */
 function RequestStateCell({ request }: { request: AdminRequest }) {
   const { t } = useTranslation(['admin', 'common'])
@@ -250,6 +260,12 @@ function RequestStateCell({ request }: { request: AdminRequest }) {
       detail = <DetailLine>{sourceMessage ?? t('requests.row.stuck')}</DetailLine>
       break
   }
+  // Not handed to the source yet: when Starr tries again (the details say why).
+  const nextTry = request.items
+    .map((i) => focusStep(i.journey))
+    .flatMap((step) => (step?.note === 'trying_again' && step.nextAt ? [step.nextAt] : []))
+    .sort()[0]
+  if (!detail && nextTry) detail = <DetailLine>{retryLine(nextTry, t)}</DetailLine>
   // Waiting because of the member's quota: say so, so the admin can decide.
   const over = detail ? null : overQuotaOf(request.items)
   if (over) {
@@ -1054,7 +1070,7 @@ function AcquisitionsView() {
 
 /** The one line that explains an acquisition's situation, if any. */
 function AcquisitionNote({ acquisition }: { acquisition: Acquisition }) {
-  const { t } = useTranslation('admin')
+  const { t } = useTranslation(['admin', 'common'])
   const source = acquisition.serviceName ?? '–'
   if (acquisition.stopPending) {
     return (
@@ -1086,11 +1102,7 @@ function AcquisitionNote({ acquisition }: { acquisition: Acquisition }) {
     )
   }
   if (acquisition.state === 'pending' && acquisition.lastError && acquisition.nextAttemptAt) {
-    return (
-      <span className="line-clamp-2 text-warn">
-        {t('acquisitions.retrying', { when: formatRelative(acquisition.nextAttemptAt) })}
-      </span>
-    )
+    return <span className="line-clamp-2 text-warn">{retryLine(acquisition.nextAttemptAt, t)}</span>
   }
   if (acquisition.sourceMessage) {
     return <span className="line-clamp-2 text-warn">{acquisition.sourceMessage}</span>

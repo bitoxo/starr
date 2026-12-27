@@ -1360,6 +1360,7 @@
     "shared_one": "{{count}} Anfrage",
     "shared_other": "von {{count}} Anfragen geteilt",
     "retrying": "Neuer Versuch {{when}}",
+    "retryingSoon": "Neuer Versuch gleich",
     "awaitingMetadata": "Wartet auf die Metadaten von {{name}} (Tag {{day}} von 30)",
     "notFound_one": "Bisher nichts gefunden, einmal gesucht",
     "notFound_other": "Bisher nichts gefunden, {{count}}-mal gesucht",
@@ -1917,16 +1918,20 @@
       "openDownload": "Download öffnen"
     },
     "closed": {
-      "title": "Die Kategorie {{category}} nimmt keine Anfragen mehr an",
-      "incomplete": "Bei {{source}} fehlt eine Einstellung (Qualitätsprofil oder Stammordner), zum Beispiel nachdem sich die Adresse geändert hat. Wähle sie neu, um {{category}} wieder zu öffnen.",
-      "incompletePodcasts": "Bei {{source}} fehlt eine Einstellung (Bibliothek oder Ordner), zum Beispiel nachdem sich die Adresse geändert hat. Wähle sie neu, um {{category}} wieder zu öffnen.",
-      "noSource": "Die Kategorie {{category}} hat keine Quelle. Füge eine hinzu, um sie wieder zu öffnen.",
+      "title": "Anfragen für {{category}} sind geschlossen",
+      "incomplete": "Wähle ein Qualitätsprofil und einen Stammordner von {{source}}, um Anfragen zu öffnen. Eine frühere Auswahl kann verloren gehen, zum Beispiel wenn sich die Adresse ändert.",
+      "incompleteMusic": "Wähle ein Qualitätsprofil, ein Metadatenprofil und einen Stammordner von {{source}}, um Anfragen zu öffnen. Eine frühere Auswahl kann verloren gehen, zum Beispiel wenn sich die Adresse ändert.",
+      "incompletePodcasts": "Wähle eine Bibliothek und einen Ordner von {{source}}, um Anfragen zu öffnen. Eine frühere Auswahl kann verloren gehen, zum Beispiel wenn sich die Adresse ändert.",
+      "noSource": "Die Kategorie {{category}} hat keine Quelle. Füge eine hinzu, um Anfragen zu öffnen.",
       "open": "Quelle von {{category}} öffnen"
     },
     "service": {
       "unreachable": "{{service}} ist nicht erreichbar",
       "attention": "{{service}} braucht Aufmerksamkeit",
       "private": "Private Kategorie · Dienst",
+      "waiting_one": "{{count}} freigegebene Anfrage wartet auf diesen Dienst.",
+      "waiting_other": "{{count}} freigegebene Anfragen warten auf diesen Dienst.",
+      "keepsTrying": "Starr versucht es weiter.",
       "hidden": "Ein Dienst der privaten Kategorie funktioniert nicht. Sein Name bleibt verborgen, bis du den privaten Bereich öffnest.",
       "open": "Dienste öffnen"
     },

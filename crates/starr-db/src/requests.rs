@@ -249,6 +249,8 @@ pub struct AcquisitionBrief {
     /// Pending: since when it waits for the source's metadata to know the
     /// album (tried again daily).
     pub metadata_wait_since: Option<DateTime<Utc>>,
+    /// Pending: when a failed submission is tried again.
+    pub next_attempt_at: Option<DateTime<Utc>>,
     /// Submitted, without anything found so far: its search (albums).
     pub search: Option<AlbumSearch>,
     /// On the wishlist: the last report of a service the admin runs,
@@ -1609,6 +1611,7 @@ struct ItemRow {
     available_at: Option<DateTime<Utc>>,
     download_stage_since: Option<DateTime<Utc>>,
     metadata_wait_since: Option<DateTime<Utc>>,
+    next_attempt_at: Option<DateTime<Utc>>,
     #[sqlx(flatten)]
     search: SearchRow,
     #[sqlx(flatten)]
@@ -1645,6 +1648,9 @@ impl ItemRow {
                     stage_since: self.download_stage_since,
                     metadata_wait_since: self
                         .metadata_wait_since
+                        .filter(|_| state == AcquisitionState::Pending),
+                    next_attempt_at: self
+                        .next_attempt_at
                         .filter(|_| state == AcquisitionState::Pending),
                     search: self.search.read(state),
                     report: self.report.read(),
@@ -2597,7 +2603,7 @@ impl Database {
                     s.name AS service_name, s.adapter_type = 'wishlist' AS wishlist,
                     s.writes_paused_at IS NOT NULL AS writes_paused,
                     a.created_at AS acquisition_created_at, a.submitted_at, a.available_at,
-                    a.download_stage_since, a.metadata_wait_since, i.quota_used, i.quota_limit,
+                    a.download_stage_since, a.metadata_wait_since, a.next_attempt_at, i.quota_used, i.quota_limit,
                     i.quota_days, ",
             media_servers!("a.category"),
             " AS library_name, ",
@@ -2901,6 +2907,22 @@ impl Database {
         .fetch_all(self.pool())
         .await?;
         Ok(rows.into_iter().map(|(id,)| id).collect())
+    }
+
+    /// How many approved requests wait to be handed to source `instance_id`:
+    /// not those a pause holds, nor albums its metadata does not know yet.
+    pub async fn requests_waiting_for(&self, instance_id: i64) -> Result<u32, DbError> {
+        let (waiting,): (i64,) = sqlx::query_as(
+            "SELECT count(DISTINCT i.request_id) FROM acquisition a
+             JOIN request_item i ON i.acquisition_id = a.id AND i.decision = 'approved'
+             JOIN service_instance s ON s.id = a.service_instance_id
+             WHERE a.service_instance_id = ? AND a.state = 'pending'
+               AND a.metadata_wait_since IS NULL AND s.writes_paused_at IS NULL",
+        )
+        .bind(instance_id)
+        .fetch_one(self.pool())
+        .await?;
+        Ok(count(waiting))
     }
 
     /// What resuming the paused writes of source `instance_id` sends out:
