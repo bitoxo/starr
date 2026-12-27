@@ -1,0 +1,1 @@
+- **Accounts page**: on narrow windows and tablets only the table of members and servers scrolls sideways, no longer the whole page. (#80)

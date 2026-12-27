@@ -122,8 +122,9 @@ export function AccountMatrixView() {
               </li>
             ))}
           </ul>
-          {/* Inner scroll with the member column kept in view, never a wider page. */}
-          <div className="hidden max-w-full min-w-0 overflow-x-auto rounded-panel border border-line bg-night-1 md:block">
+          {/* Inner scroll with the member column kept in view (also beside what gets the focus), never
+              a wider page: `relative`, or the hidden header at the end is laid out past the box. */}
+          <div className="scrollbar-shown relative hidden scroll-pl-48 overflow-x-auto rounded-panel border border-line bg-night-1 md:block">
             <table className="w-full border-separate border-spacing-0 text-left text-base">
               <thead>
                 <tr className="type-label text-xs text-text-3 [&>th]:border-b [&>th]:border-line">

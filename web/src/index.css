@@ -362,6 +362,19 @@
   scroll-padding-left: var(--gutter-left);
 }
 
+/* Where the browser lets us (not Firefox, not iOS), a box that scrolls sideways shows its bar as long as there is more to see: a cut between two
+ * columns looks like the end, and macOS hides its own bar until one scrolls. */
+@utility scrollbar-shown {
+  &::-webkit-scrollbar {
+    height: 10px;
+  }
+  &::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background: var(--color-text-3) padding-box;
+  }
+}
+
 /* Navigation: a long press neither selects its text nor opens the browser's link preview.
    Content keeps both. */
 @utility nav-hold {

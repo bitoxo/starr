@@ -56,7 +56,7 @@ import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 import { withoutCategory, withoutRole } from '@/lib/accountChanges'
 
-import { CategoryAccountChanges } from './AccountChanges'
+import { AddedServerChanges, CategoryAccountChanges } from './AccountChanges'
 import { AdminDocsLink } from './AdminDocsLink'
 import {
   CategoryQuotaForm,
@@ -761,6 +761,7 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
             settings.consumers.map((c) => c.serviceId),
           )}
           onAdd={(serviceId) => run(() => addRole.mutateAsync({ kind: 'consume', serviceId }))}
+          note={(service) => <AddedServerChanges service={service} category={category} />}
         />
       </RoleRow>
       <ConfirmDialog
@@ -1053,6 +1054,7 @@ function AddRole({
   onAdd,
   hasItems = false,
   empty,
+  note,
 }: {
   kind: RoleKind
   options: Service[]
@@ -1061,36 +1063,47 @@ function AddRole({
   hasItems?: boolean
   /** Replaces the "none connected" text where no kind of service fits yet. */
   empty?: string
+  /** What adding the chosen service does, said before. */
+  note?: (service: Service) => ReactNode
 }) {
   const { t } = useTranslation('admin')
   const [choice, setChoice] = useState('')
+  const chosen = options.find((s) => String(s.id) === choice)
   if (options.length === 0) {
     return hasItems ? null : (
       <p className="text-sm text-text-3">{empty ?? t(`categories.roles.noCandidates.${kind}`)}</p>
     )
   }
   return (
-    <div className="flex flex-wrap items-end gap-2">
-      <div className="min-w-56 flex-1">
-        <SelectField label={t(`categories.roles.add.${kind}`)} value={choice} onChange={setChoice}>
-          <option value="">{t('categories.roles.choose')}</option>
-          {options.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </SelectField>
+    <div>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-56 flex-1">
+          <SelectField
+            label={t(`categories.roles.add.${kind}`)}
+            value={choice}
+            onChange={setChoice}
+          >
+            <option value="">{t('categories.roles.choose')}</option>
+            {options.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        <Button
+          disabled={choice === ''}
+          onClick={() => {
+            onAdd(Number(choice))
+            setChoice('')
+          }}
+        >
+          <PlusIcon aria-hidden />
+          {t('categories.roles.addButton')}
+        </Button>
       </div>
-      <Button
-        disabled={choice === ''}
-        onClick={() => {
-          onAdd(Number(choice))
-          setChoice('')
-        }}
-      >
-        <PlusIcon aria-hidden />
-        {t('categories.roles.addButton')}
-      </Button>
+      {/* Read out when a choice brings it. */}
+      {note && <div aria-live="polite">{chosen && note(chosen)}</div>}
     </div>
   )
 }

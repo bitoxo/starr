@@ -1,10 +1,10 @@
 import { TriangleAlertIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { useAccountMatrix } from '@/api/accounts'
-import { type CategorySettings, useCategories } from '@/api/categories'
+import { useAccountMatrix, useAccounts } from '@/api/accounts'
+import { type CategoryName, type CategorySettings, useCategories } from '@/api/categories'
 import { useMembers } from '@/api/members'
-import { useServices } from '@/api/services'
+import { type Service, useServices } from '@/api/services'
 import {
   type AccountWorld,
   CHANGES_WITHOUT_ASKING,
@@ -12,6 +12,7 @@ import {
   type ServerChange,
   accountChanges,
   changesAccountsNow,
+  changesOnceUsed,
   linkChangesNow,
   linkEffect,
   linkLosesPassword,
@@ -71,11 +72,12 @@ export function AccountChanges({
           lines(change).map((line) => <li key={`${change.serviceId}-${line}`}>{line}</li>),
         )}
       </ul>
-      {changesAccountsNow(changes) && <WayOut />}
+      {changesAccountsNow(changes) && (changes.some((c) => c.resumes) ? <NoPlanYet /> : <WayOut />)}
     </section>
   )
 
-  function lines({ name: service, now, counts, scrambles, released }: ServerChange): string[] {
+  function lines(change: ServerChange): string[] {
+    const { name: service, now, counts, scrambles, released, resumes } = change
     if (released) return [t('accountChanges.released', { service })]
     if (now === 'unknown') return [t('accountChanges.unchecked')]
     if (now !== 'live') return [t(`accountChanges.notNow.${now}`, { service })]
@@ -85,7 +87,10 @@ export function AccountChanges({
       out.push(
         member
           ? t('accountChanges.disabledMember', { service, name: member })
-          : t('accountChanges.disabled', { service, count: counts.disabled }),
+          : t(resumes ? 'accountChanges.disabledAgain' : 'accountChanges.disabled', {
+              service,
+              count: counts.disabled,
+            }),
       )
     }
     if (counts?.narrowed) {
@@ -99,7 +104,9 @@ export function AccountChanges({
       )
     }
     if (scrambles && (!counts || counts.disabled > 0)) {
-      out.push(`${t('accountChanges.scramble', { service })} ${t('accountChanges.scrambleBack')}`)
+      out.push(
+        `${t('accountChanges.scramble', { service })} ${t(resumes ? 'accountChanges.scrambleBackAgain' : 'accountChanges.scrambleBack')}`,
+      )
     }
     if (counts && counts.disabled + counts.narrowed > CHANGES_WITHOUT_ASKING) {
       out.push(t('accountChanges.held', { service, count: CHANGES_WITHOUT_ASKING }))
@@ -114,6 +121,17 @@ function WayOut() {
     <div className="flex flex-col gap-1">
       <p className="text-text-3">{t('accountChanges.wayOut')}</p>
       <AdminDocsLink topic="lookFirst" />
+    </div>
+  )
+}
+
+/** Instead of `WayOut` on a server no category uses: it has no plan to read and no “Pause writes”. */
+function NoPlanYet() {
+  const { t } = useTranslation('admin')
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-text-3">{t('accountChanges.noPlanYet')}</p>
+      <AdminDocsLink topic="planWaits" />
     </div>
   )
 }
@@ -134,6 +152,28 @@ export function CategoryAccountChanges({
       changes={accountChanges(world, world.categories && after(world.categories))}
       chosen={chosen}
       className={className}
+    />
+  )
+}
+
+/** `AccountChanges` before `service` is added to “Open in” of `category`. */
+export function AddedServerChanges({
+  service,
+  category,
+}: {
+  service: Service
+  category: CategoryName
+}) {
+  const servers = useAccountServers()
+  const members = useMembers({})
+  const accounts = useAccounts(service.writes.kind === 'accounts' ? service.id : null)
+  // Nothing is said before it is known; what cannot be read is said without numbers.
+  if (accounts.isPending || members.isPending) return null
+  const world = { ...servers, members: members.data }
+  return (
+    <AccountChanges
+      changes={changesOnceUsed(world, service, category, accounts.data)}
+      className="mt-3"
     />
   )
 }

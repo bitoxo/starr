@@ -1,0 +1,1 @@
+- **Open in**: before you add a media server that no category used, Starr says how many linked accounts this turns off where account writes are live. (#80)

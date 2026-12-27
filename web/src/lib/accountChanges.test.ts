@@ -4,6 +4,7 @@ import {
   type AccountWorld,
   accountChanges,
   changesAccountsNow,
+  changesOnceUsed,
   linkChangesNow,
   linkEffect,
   withLibraries,
@@ -19,6 +20,7 @@ import {
   SAM,
   WATCHED,
   entitlements,
+  foreign,
   jellyfin,
   linked,
   matrixOf,
@@ -201,6 +203,96 @@ describe('what a change of categories does to accounts', () => {
     expect(changesAccountsNow(off(navidrome('live', 'version_unsupported')))).toBe(false)
     expect(changesAccountsNow(accountChanges(world(), withoutRole(categories(), 13)))).toBe(false)
     expect(changesAccountsNow([])).toBe(false)
+  })
+})
+
+describe('what happens on a server no category uses once one opens in it', () => {
+  // Music was taken off Navidrome: its accounts are left alone.
+  const unused = withoutRole(categories(), 13)
+  type Args = Parameters<typeof changesOnceUsed>
+  const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
+  const added = (
+    accounts: object[] | undefined,
+    over: object = {},
+    server: object = navidrome(),
+    scannedAt = minutesAgo(10),
+  ) =>
+    changesOnceUsed(
+      world({ categories: unused, ...over }),
+      server as Args[1],
+      'music',
+      (accounts && { accounts, scannedAt }) as Args[3],
+    )
+
+  it('counts the accounts whose members do not have the category', () => {
+    // Alex has music: that account waits for libraries.
+    expect(added([foreign(ALEX), foreign(SAM)])).toMatchObject([
+      {
+        serviceId: NAVIDROME,
+        now: 'live',
+        counts: { disabled: 1, narrowed: 0 },
+        scrambles: true,
+        resumes: true,
+      },
+    ])
+    expect(added([foreign(ALEX)])).toEqual([])
+  })
+
+  it('counts everybody while the category is switched off, and who is not active', () => {
+    const off = withoutCategory(unused, 'music')
+    expect(added([foreign(ALEX), foreign(SAM)], { categories: off })).toMatchObject([
+      { counts: { disabled: 2 } },
+    ])
+    const members = [{ ...ALEX, status: 'suspended' }, SAM]
+    expect(added([foreign(ALEX)], { members })).toMatchObject([{ counts: { disabled: 1 } }])
+  })
+
+  it('leaves out accounts that are off already, unlinked, or that Starr does not touch', () => {
+    const off = { enabled: false }
+    expect(added([foreign(SAM, { lockedByStarr: true })])).toEqual([])
+    // Navidrome reports every account as enabled; elsewhere the switch counts.
+    expect(added([foreign(SAM, off)])).toHaveLength(1)
+    const noJellyfin = { categories: withoutRole(withoutRole(categories(), 11), 12) }
+    expect(added([foreign(SAM)], noJellyfin, jellyfin())).toHaveLength(1)
+    expect(added([foreign(SAM, off)], noJellyfin, jellyfin())).toEqual([])
+    for (const more of [
+      { linkedMember: null },
+      { privileged: true },
+      { ignoredAt: '2026-11-01T12:00:00Z' },
+      { goneSince: '2026-11-01T12:00:00Z' },
+    ]) {
+      expect(added([foreign(SAM, more)])).toEqual([])
+    }
+  })
+
+  it('gives no numbers when an account that was off may be on again since the last scan', () => {
+    const noJellyfin = { categories: withoutRole(withoutRole(categories(), 11), 12) }
+    const off = [foreign(SAM, { enabled: false })]
+    expect(added(off, noJellyfin, jellyfin(), minutesAgo(90))).toMatchObject([{ counts: null }])
+    // What Starr locked itself it knows for good.
+    const locked = [foreign(SAM, { lockedByStarr: true })]
+    expect(added(locked, {}, navidrome(), minutesAgo(90))).toEqual([])
+  })
+
+  it('says nothing where a category uses the server already, or it has no accounts', () => {
+    expect(added([foreign(SAM)], { categories: categories() })).toEqual([])
+    expect(added([foreign(SAM)], {}, { ...navidrome(), writes: { kind: 'none' } })).toEqual([])
+  })
+
+  it('gives no numbers while the accounts are not known', () => {
+    expect(added(undefined)).toMatchObject([{ counts: null, resumes: true }])
+    expect(added([foreign(SAM)], { members: undefined })).toMatchObject([{ counts: null }])
+  })
+
+  it('gives no numbers for the first libraries while the matrix does not know the server', () => {
+    const waiting = withLibraries(categories(), 13, [])
+    const matrix = { ...MATRIX, services: MATRIX.services.filter((s) => s.id !== NAVIDROME) }
+    expect(
+      accountChanges(
+        world({ categories: waiting, matrix }),
+        withLibraries(waiting, 13, [{ id: 'lib-Songs' }]),
+      ),
+    ).toMatchObject([{ serviceId: NAVIDROME, counts: null }])
   })
 })
 
