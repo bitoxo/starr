@@ -325,6 +325,32 @@ async fn shared_scenes_attach_and_the_last_cancel_unmonitors_the_scene_once() {
     s.assert_nothing_forbidden();
 }
 
+/// An admin who has not unlocked the private category reads how many
+/// requests are open at Whisparr, never which.
+#[tokio::test]
+async fn removing_whisparr_counts_the_open_requests_without_titles() {
+    let s = scenes().await;
+    let res = s.request(&s.dora, &[SCENE_A]).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    let services = s.p.admin(get("/api/v1/services")).await;
+    let whisparr = services
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["adapterType"] == "whisparr")
+        .unwrap()["id"]
+        .clone();
+    let res =
+        s.p.admin(get(&format!("/api/v1/services/{whisparr}/removal")))
+            .await;
+    assert_eq!(
+        res.body,
+        json!({ "open": [{ "category": "adult", "requests": 1, "waiting": 1, "underWay": 0 }] })
+    );
+    assert_clean("root (locked): removal", &res);
+}
+
 /// Scenes already in Whisparr: with a file → available with zero
 /// writes; unmonitored without a file → exactly one monitor write (plus
 /// Whisparr's search), read back.

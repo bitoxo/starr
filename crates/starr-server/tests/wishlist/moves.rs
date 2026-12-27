@@ -512,6 +512,46 @@ async fn switching_back_after_an_interrupted_move_submits_again() {
     }
 }
 
+/// Before Lidarr is removed the admin hears what is open there, and which of
+/// it can still move. Removing it all the same tells the members.
+#[tokio::test]
+async fn a_removal_says_before_what_is_open_at_lidarr() {
+    let l = at_lidarr(&[OK_COMPUTER, MOON_SHAPED_POOL]).await;
+    let s = &l.s;
+    let path = format!("/api/v1/services/{}", l.lidarr_id);
+    let removal = format!("{path}/removal");
+    let res = s.admin(get(&removal)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(
+        res.body["open"],
+        json!([{ "category": "music", "requests": 3, "waiting": 3, "underWay": 0 }])
+    );
+    // Noah's and Mia's album begins to load: it can't move any more.
+    s.sql(
+        "UPDATE acquisition SET state = 'downloading' WHERE catalog_item_id =
+             (SELECT id FROM catalog_item WHERE title = 'OK Computer')",
+    )
+    .await;
+    let res = s.admin(get(&removal)).await;
+    assert_eq!(
+        res.body["open"],
+        json!([{ "category": "music", "requests": 3, "waiting": 1, "underWay": 2 }])
+    );
+    assert_eq!(s.offer().await["albums"], 1);
+
+    let failed = "request_failed".to_owned();
+    assert!(!s.kinds(&s.m.mia).await.contains(&failed));
+    let res = s.admin(delete(&path)).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    for who in [&s.m.mia, &s.noah] {
+        assert_eq!(s.my_requests(who).await[0]["state"], "failed");
+        assert!(s.kinds(who).await.contains(&failed));
+    }
+    let res = s.admin(get(&removal)).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    assert_eq!(res.code(), "services.not_found");
+}
+
 /// Lidarr is gone from Starr: nobody is left to ask, and the albums that
 /// failed with it move.
 #[tokio::test]

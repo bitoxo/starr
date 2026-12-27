@@ -206,7 +206,23 @@
         "source": "{{category}}: the source requests go to (requests close until you set another)",
         "consume": "{{category}}: where members watch, and the accounts Starr manages there"
       },
-      "musicNeedsIt": "Music: the MusicBrainz IDs requests and follows need. Music isn't ready until you add MusicBrainz again."
+      "musicNeedsIt": "Music: the MusicBrainz IDs requests and follows need. Music isn't ready until you add MusicBrainz again.",
+      "open": {
+        "title": "Open requests",
+        "count_one": "{{category}}: {{count}} request is still open at {{service}}.",
+        "count_other": "{{category}}: {{count}} requests are still open at {{service}}.",
+        "underWay_one": "For {{count}} of them, something is loading there or partly there.",
+        "underWay_other": "For {{count}} of them, something is loading there or partly there.",
+        "move": "Move the albums to the wishlist first.",
+        "moveAfterSwitch": "Albums can move to the wishlist first: choose it as the source, then move them under “Open albums”.",
+        "wait": "What is loading or partly there can't move: wait until it is done. If an album is complete at {{service}} but never arrives, its files probably have no MusicBrainz tags.",
+        "toMove": "Go to “Open albums”",
+        "toSource": "Go to the Music category",
+        "fails": "If you remove {{service}} now, open requests fail. The members who made them see that and usually get a message. {{service}} keeps looking for and loading what Starr gave it, but Starr no longer follows it.",
+        "moveLater": "Failed albums can still move to the wishlist afterwards.",
+        "submitAgain": "If the category has a source, you can submit failed requests again afterwards, one by one.",
+        "unknown": "Starr could not check whether requests are still open there. If you remove it, open requests fail, and the members who made them see that and usually get a message."
+      }
     },
     "errors": {
       "credentials_invalid": "The service rejected the API key.",
@@ -2144,6 +2160,7 @@
     "backGone": "“{{title}}” is no longer marked. Nobody has a request for it any more.",
     "emptyMarked": "No album is marked by hand.",
     "lastServer": "Albums are still on the wishlist. Without a music server Starr can't see any more when they arrive: you can then only mark them by hand or revoke them.",
+    "lastServerMove": "You can move them to {{service}} first, under “Open albums” in the Music category.",
     "arrived": {
       "action": "Mark arrived",
       "label": "Mark {{title}} as arrived",

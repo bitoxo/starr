@@ -319,3 +319,97 @@ describe('Removing a service in use', () => {
     expect(screen.queryByText(/until you add MusicBrainz again/)).toBeNull()
   })
 })
+
+describe('Removing a service with open requests', () => {
+  type Open = { category: string; requests: number; waiting: number; underWay: number }
+
+  function serve(open: Open[] | 'fails', musicSource: string | null) {
+    api.GET.mockImplementation((path: string) => {
+      if (path === '/api/v1/services/{id}/removal') {
+        return Promise.resolve(open === 'fails' ? fail('internal', 500) : ok({ open }))
+      }
+      return Promise.resolve(
+        ok([
+          {
+            category: 'music',
+            catalogs: [],
+            source: musicSource && {
+              id: 1,
+              serviceId: musicSource === 'wishlist' ? 99 : 3,
+              serviceName: musicSource,
+              adapterType: musicSource,
+            },
+            consumers: [],
+          },
+        ]),
+      )
+    })
+  }
+
+  const removing = (name: string) => {
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <DeleteServiceDialog service={{ id: 3, name } as Service} onOpenChange={onOpenChange} />,
+    )
+    return onOpenChange
+  }
+  const remove = () => screen.getByRole('button', { name: 'Remove' })
+
+  it('leads to the open albums first and asks for the name, though Lidarr is no source any more', async () => {
+    serve([{ category: 'music', requests: 3, waiting: 2, underWay: 1 }], 'wishlist')
+    const onOpenChange = removing('Lidarr')
+    expect(await screen.findByText(/Music: 3 requests are still open at Lidarr/)).toBeTruthy()
+    expect(screen.getByText(/For 1 of them, something is loading there/)).toBeTruthy()
+    expect(screen.getByText(/open requests fail. The members who made them see that/)).toBeTruthy()
+    expect(remove()).toHaveProperty('disabled', true)
+    fireEvent.change(screen.getByLabelText(/Type Lidarr/), { target: { value: 'Lidarr' } })
+    expect(remove()).toHaveProperty('disabled', false)
+
+    const link = await screen.findByRole('link', { name: 'Go to “Open albums”' })
+    expect(link.getAttribute('href')).toBe('/admin/media/categories/music#open-albums')
+    fireEvent.click(link)
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('says to choose the wishlist before while Lidarr is still the source', async () => {
+    serve([{ category: 'music', requests: 1, waiting: 1, underWay: 0 }], 'lidarr')
+    removing('Lidarr')
+    expect(await screen.findByText(/choose it as the source, then move them/)).toBeTruthy()
+    // Its block “Open albums” could still offer the way back to Lidarr.
+    expect(
+      screen.getByRole('link', { name: 'Go to the Music category' }).getAttribute('href'),
+    ).toBe('/admin/media/categories/music')
+    expect(screen.queryByText(/wait until it is done/)).toBeNull()
+  })
+
+  it('only says to wait when nothing can move', async () => {
+    serve([{ category: 'music', requests: 1, waiting: 0, underWay: 1 }], 'wishlist')
+    removing('Lidarr')
+    expect(await screen.findByText(/wait until it is done/)).toBeTruthy()
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('says for other sources that failed requests can be submitted again', async () => {
+    serve([{ category: 'adult', requests: 2, waiting: 2, underWay: 0 }], null)
+    removing('Whisparr')
+    expect(await screen.findByText(/Private: 2 requests are still open at Whisparr/)).toBeTruthy()
+    expect(screen.getByText(/submit failed requests again/)).toBeTruthy()
+    expect(screen.queryByText(/wishlist/)).toBeNull()
+    expect(remove()).toHaveProperty('disabled', true)
+  })
+
+  it('asks for the name when it cannot tell what is open', async () => {
+    serve('fails', null)
+    removing('Radarr')
+    expect(await screen.findByText(/could not check whether requests are still open/)).toBeTruthy()
+    expect(remove()).toHaveProperty('disabled', true)
+  })
+
+  it('needs no name without open requests and without a role', async () => {
+    serve([], null)
+    removing('Radarr')
+    await waitFor(() => expect(remove().getAttribute('aria-busy')).toBeNull())
+    expect(remove()).toHaveProperty('disabled', false)
+    expect(screen.queryByText('Open requests')).toBeNull()
+  })
+})

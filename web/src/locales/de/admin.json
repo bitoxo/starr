@@ -206,7 +206,23 @@
         "source": "{{category}}: die Quelle, an die Anfragen gehen (Anfragen sind geschlossen, bis du eine andere festlegst)",
         "consume": "{{category}}: der Ort, an dem Mitglieder schauen, und die Konten, die Starr dort verwaltet"
       },
-      "musicNeedsIt": "Musik: die MusicBrainz-IDs, die Anfragen und gefolgte Künstler brauchen. Musik ist nicht bereit, bis du MusicBrainz wieder hinzufügst."
+      "musicNeedsIt": "Musik: die MusicBrainz-IDs, die Anfragen und gefolgte Künstler brauchen. Musik ist nicht bereit, bis du MusicBrainz wieder hinzufügst.",
+      "open": {
+        "title": "Offene Anfragen",
+        "count_one": "{{category}}: {{count}} Anfrage ist bei {{service}} noch offen.",
+        "count_other": "{{category}}: {{count}} Anfragen sind bei {{service}} noch offen.",
+        "underWay_one": "Bei {{count}} davon lädt dort gerade etwas oder ist ein Teil schon da.",
+        "underWay_other": "Bei {{count}} davon lädt dort gerade etwas oder ist ein Teil schon da.",
+        "move": "Zieh die Alben zuerst auf die Wunschliste um.",
+        "moveAfterSwitch": "Alben können vorher auf die Wunschliste umziehen: Wähl sie als Quelle und zieh die Alben dann unter „Offene Alben“ um.",
+        "wait": "Was gerade lädt oder zum Teil da ist, kann nicht umziehen: Warte, bis es fertig ist. Ist ein Album bei {{service}} vollständig und kommt trotzdem nie an, fehlen seinen Dateien wahrscheinlich die MusicBrainz-Tags.",
+        "toMove": "Zu „Offene Alben“",
+        "toSource": "Zur Kategorie Musik",
+        "fails": "Wenn du {{service}} jetzt entfernst, schlagen offene Anfragen fehl. Wer sie gestellt hat, sieht das und bekommt meist eine Nachricht. {{service}} sucht und lädt weiter, was Starr dort in Auftrag gegeben hat, aber Starr verfolgt es nicht mehr.",
+        "moveLater": "Fehlgeschlagene Alben können auch danach noch auf die Wunschliste umziehen.",
+        "submitAgain": "Hat die Kategorie eine Quelle, kannst du fehlgeschlagene Anfragen danach einzeln erneut einreichen.",
+        "unknown": "Starr konnte nicht prüfen, ob dort noch Anfragen offen sind. Wenn du den Dienst entfernst, schlagen offene Anfragen fehl; wer sie gestellt hat, sieht das und bekommt meist eine Nachricht."
+      }
     },
     "errors": {
       "credentials_invalid": "Der Dienst hat den API-Schlüssel abgelehnt.",
@@ -2144,6 +2160,7 @@
     "backGone": "„{{title}}“ ist nicht mehr markiert. Es gibt keine offene Anfrage mehr dafür.",
     "emptyMarked": "Kein Album ist von Hand markiert.",
     "lastServer": "Auf der Wunschliste stehen noch Alben. Ohne Musikserver sieht Starr nicht mehr, wann sie da sind: Du kannst sie dann nur noch von Hand markieren oder widerrufen.",
+    "lastServerMove": "Du kannst sie vorher zu {{service}} umziehen, unter „Offene Alben“ in der Kategorie Musik.",
     "arrived": {
       "action": "Ist da",
       "label": "{{title}} als angekommen markieren",
