@@ -1,14 +1,17 @@
 //! `sources.lists`: read the quality profiles, root folders, (Lidarr)
 //! metadata profiles and (Audiobookshelf) podcast libraries with their folders
 //! of one source instance for the category settings and store them, or the
-//! error, in `source_lists`. Service credentials are opened here,
-//! in the worker.
+//! error, in `source_lists`. Or, when an admin asked for them
+//! ([`enqueue_watched_artists`]), only the artists the source looks for new
+//! albums of. Service credentials are opened here, in the worker.
 
 use chrono::Utc;
+use serde_json::{Value, json};
 use starr_core::adapters::Listing;
 use starr_core::jobs::{Expectation, ItemOutcome, JobKind, Report, ReportItem, Trigger};
 use starr_core::source::{MetadataProfile, QualityProfile, RootFolder, SourceLibrary};
 use starr_db::jobs::NewJob;
+use starr_db::services::ServiceConnection;
 use starr_db::source_lists::ListsRead;
 use starr_db::{Database, DbError};
 
@@ -18,15 +21,33 @@ use crate::{JobContext, JobError, adapters};
 /// Queue `sources.lists` for instance `id` (deduplicated per instance) and
 /// return the job's id.
 pub async fn enqueue_lists(db: &Database, id: i64) -> Result<i64, DbError> {
+    let key = format!("{}:{id}", JobKind::SourcesLists.name());
+    enqueue(db, &key, &json!({ "instanceId": id })).await
+}
+
+/// Payload key of a run that reads the watched artists instead of the lists.
+const WATCHED_ARTISTS: &str = "watchedArtists";
+
+/// Queue `sources.lists` to read the artists instance `id` looks for new
+/// albums of (deduplicated per instance) and return the job's id.
+pub async fn enqueue_watched_artists(db: &Database, id: i64) -> Result<i64, DbError> {
+    let key = format!("{}:{id}:watched-artists", JobKind::SourcesLists.name());
+    enqueue(
+        db,
+        &key,
+        &json!({ "instanceId": id, WATCHED_ARTISTS: true }),
+    )
+    .await
+}
+
+async fn enqueue(db: &Database, key: &str, payload: &Value) -> Result<i64, DbError> {
     let now = Utc::now();
     let kind = JobKind::SourcesLists;
-    let key = format!("{}:{id}", kind.name());
-    let payload = serde_json::json!({ "instanceId": id }).to_string();
     db.enqueue_job(
         &NewJob {
             kind: kind.name(),
-            payload: &payload,
-            unique_key: Some(&key),
+            payload: &payload.to_string(),
+            unique_key: Some(key),
             trigger: Trigger::Manual,
             run_after: now,
             max_attempts: kind.spec().max_attempts,
@@ -85,6 +106,9 @@ pub(crate) async fn lists(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
         );
     };
     let target = format!("{} ({})", conn.name, conn.adapter_type);
+    if ctx.payload.get(WATCHED_ARTISTS) == Some(&Value::Bool(true)) {
+        return watched_artists(ctx, openers, &conn, target).await;
+    }
     let read = async {
         let (_, client) = instance_client(openers, &conn)?;
         adapters::source_lists(&conn.adapter_type, client)
@@ -149,19 +173,67 @@ pub(crate) async fn lists(ctx: &JobContext, openers: Openers<'_>) -> Result<Repo
                 .store_source_lists_error(id, failure.code, now)
                 .await?;
             tracing::warn!(service = id, code = failure.code, detail = %failure.detail, "reading source lists failed");
-            Ok(Report::new(
-                1,
-                0,
-                1,
-                0,
-                Expectation::Unmet(format!("reading the lists failed: {}", failure.code)),
-            )?
-            .with_item(ReportItem {
-                target,
-                outcome: ItemOutcome::Failed,
-                code: Some(failure.code.to_owned()),
-                detail: Some(failure.detail),
-            }))
+            failed(target, "the lists", failure)
+        }
+    }
+}
+
+/// The report of a run that could not read `what`.
+fn failed(target: String, what: &str, failure: Failure) -> Result<Report, JobError> {
+    let unmet = Expectation::Unmet(format!("reading {what} failed: {}", failure.code));
+    Ok(Report::new(1, 0, 1, 0, unmet)?.with_item(ReportItem {
+        target,
+        outcome: ItemOutcome::Failed,
+        code: Some(failure.code.to_owned()),
+        detail: Some(failure.detail),
+    }))
+}
+
+/// Read and store the artists source `conn` looks for new albums of. The
+/// report counts them and names none.
+async fn watched_artists(
+    ctx: &JobContext,
+    openers: Openers<'_>,
+    conn: &ServiceConnection,
+    target: String,
+) -> Result<Report, JobError> {
+    let read = async {
+        let (_, client) = instance_client(openers, conn)?;
+        adapters::watched_artists(&conn.adapter_type, client)
+            .await
+            .ok_or_else(|| {
+                Failure::starr(
+                    CODE_ADAPTER_UNKNOWN,
+                    format!("{} watches no artists", conn.adapter_type),
+                )
+            })?
+            .map_err(Failure::from)
+    };
+    let result = tokio::select! {
+        result = read => result,
+        () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
+    };
+    let now = Utc::now();
+    match result {
+        Ok(artists) => {
+            let count = artists.len();
+            ctx.db.store_watched_artists(conn.id, artists, now).await?;
+            let met = Expectation::Met("watched artists read".to_owned());
+            Ok(Report::new(1, 1, 0, 0, met)?
+                .with_counter("watched_artists", count as u64)
+                .with_item(ReportItem {
+                    target,
+                    outcome: ItemOutcome::Succeeded,
+                    code: None,
+                    detail: Some(format!("{count} watched artists")),
+                }))
+        }
+        Err(failure) => {
+            ctx.db
+                .store_watched_artists_error(conn.id, failure.code, now)
+                .await?;
+            tracing::warn!(service = conn.id, code = failure.code, detail = %failure.detail, "reading watched artists failed");
+            failed(target, "the watched artists", failure)
         }
     }
 }

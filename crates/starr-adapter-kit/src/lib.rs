@@ -644,6 +644,25 @@ impl ServiceClient {
         self.decode(&Method::GET, path, &response.body)
     }
 
+    /// [`Self::get_json`] for a list of a whole library the service computes
+    /// in one go: at most `max_body` bytes, and `timeout` for all of it
+    /// instead of the usual one.
+    pub async fn get_json_large<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        max_body: usize,
+        timeout: Duration,
+    ) -> Result<T, AdapterError> {
+        let extra = Extra {
+            timeout: Some(timeout),
+            ..Extra::default()
+        };
+        let response = self
+            .request_with(Method::GET, path, &[], None, None, max_body, extra)
+            .await?;
+        self.decode(&Method::GET, path, &response.body)
+    }
+
     /// `GET` a path with query parameters and decode the JSON body. With a
     /// cache, a fresh cached body is used without a request, and a fetched
     /// body is stored for its `Cache-Control` lifetime clamped by the
@@ -1484,6 +1503,9 @@ impl ServiceClient {
                 .extend_pairs(query.iter().map(|(k, v)| (*k, v.as_str())));
         }
         let mut builder = self.builder(method.clone(), url, extra.anonymous);
+        if let Some(timeout) = extra.timeout {
+            builder = builder.timeout(timeout);
+        }
         if let Some(accept) = accept {
             builder = builder.header(ACCEPT, accept);
         }
@@ -1726,6 +1748,8 @@ struct Extra {
     unmetered: bool,
     /// The retry after a brief 503; no further one.
     retried: bool,
+    /// Instead of [`REQUEST_TIMEOUT`].
+    timeout: Option<Duration>,
     /// Of the request body, if it is not JSON.
     content_type: Option<&'static str>,
 }
