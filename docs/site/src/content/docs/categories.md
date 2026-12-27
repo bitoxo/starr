@@ -5,7 +5,7 @@ description: What a category is, how to offer one to your members, and what to d
 
 A category is one kind of media: Movies, Series, Music, Podcasts or Audiobooks. For each of them you decide which services do the work, what Discover shows, and which members may use it. This page explains the parts, and what to do when one is missing.
 
-You find them under **Media stack → Categories**, with a tab for each one. The optional adult category is off by default, and you allow it member by member.
+You find them under **Media stack → Categories**, with a tab for each one. The optional [adult category](/private-category/) is off by default, and you allow it member by member.
 
 ## What a category is made of
 
@@ -33,7 +33,7 @@ You need the services connected under **Media stack → Services**.
 
 **You see** "Discover ready" at the top, and no "Requests closed".
 
-The [quick start](/quick-start/#open-the-category-movies) shows this step by step for movies, and [Music](/music/) for albums.
+The [quick start](/quick-start/#open-the-category-movies) shows this step by step for movies. [Movies and series](/movies-and-series/), [Music](/music/) and [Podcasts](/podcasts/) have the rest.
 
 ## Choose the libraries
 

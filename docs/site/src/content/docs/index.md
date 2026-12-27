@@ -21,15 +21,16 @@ It is not the right tool if you
 - look for something that downloads, indexes or streams: Starr leaves that to the services you connect, and never deletes media files,
 - need software that has settled: Starr is younger than 1.0 and has one maintainer.
 
-An optional category for adult content is off until you turn it on, and only members you allow can see it.
+An optional category for adult content is off until you [turn it on](/private-category/), and only members you allow can see it.
 
 ## Where to start
 
 - **Try it.** The [quick start](/quick-start/) goes from an empty folder to the first approved request. You need Docker, Radarr and a free TMDB account.
 - **Decide.** [What Starr touches](/what-starr-touches/) says what Starr reads, writes and never deletes. [Services and versions](/services/) lists what it works with.
 - **Run it.** [Install with Docker](/install/), put a [reverse proxy](/reverse-proxy/) in front, make [backups](/backups/) and [update](/updates/). [Configuration](/configuration/) lists every environment variable with its default. If something is wrong, [Troubleshooting](/troubleshooting/) is sorted by what you see.
-- **Add music.** [Music](/music/) goes from the first service to a member's first album.
-- **Look after it.** [Categories](/categories/) says what you offer, [Members and requests](/members/) who may request it, and [Accounts on your servers](/accounts/) how Starr manages their accounts.
+- **Coming from Seerr?** [A comparison and the way over](/coming-from-seerr/).
+- **Connect your stack.** [Movies and series](/movies-and-series/), [Jellyfin and Emby](/jellyfin-and-emby/), [music](/music/) and [podcasts](/podcasts/) each go from the first service to a member's first request.
+- **Look after it.** [Categories](/categories/) says what you offer, [Members and requests](/members/) who may request it, and [Accounts on your servers](/accounts/) how Starr manages their accounts. [Notifications and announcements](/notifications/) says how you and your members hear of things.
 - **Use it.** Somebody sent you an invitation link? [Using Starr](/using-starr/) is written for you, from joining to your own app. There is nothing to install.
 - **Ask or help.** Questions go to [Discussions](https://github.com/bitoxo/starr/discussions/categories/q-a), and [Contributing](https://github.com/bitoxo/starr/blob/main/CONTRIBUTING.md) says where help is wanted.
 
