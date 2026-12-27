@@ -18,13 +18,14 @@ Only the latest release gets security fixes.
 
 ## Scope
 
-In scope: the Starr server and worker, the web UI, the container image, and the documented deployment examples. Examples of what matters most:
+In scope: the Starr server, worker and [sorter](https://bitoxo.github.io/starr/sorter/), the web UI, the container image, and the documented deployment examples. Examples of what matters most:
 
 - reading or using a service API key, a member's password or a TOTP secret without authorisation
 - bypassing login, two-factor, re-authentication, CSRF checks or the plan-only mode for media server accounts
 - reading a member's music plays, or adding to them without that member's token
 - titles, names or images from the private category reaching a notification channel or a log, or its existence reaching a member who isn't allowed to see it
 - getting Starr to send requests to hosts it shouldn't (SSRF), or to write to a service in a way the admin didn't confirm
+- a delivered file that makes the sorter run code, write or delete outside its folders, or damage music that is already there
 
 Out of scope: vulnerabilities in Radarr, Sonarr, Jellyfin and the other services themselves (report them upstream), attacks that need an admin's session or shell access to the host, and missing hardening of your own reverse proxy.
 

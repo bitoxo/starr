@@ -135,6 +135,24 @@ fn today() -> NaiveDate {
     "2026-12-27".parse().unwrap()
 }
 
+#[test]
+fn folders_that_were_never_set_up_are_named_before_any_work() {
+    let bench = six();
+    let folders = bench.folders();
+    assert_eq!(check(&folders), Ok(()));
+    fs::remove_dir_all(folders.bin.join(BIN)).unwrap();
+    assert_eq!(check(&folders), Err(Problem::NotSetUp));
+    set_up(&folders).unwrap();
+    // Not mounted: the folder below is there and empty.
+    fs::remove_dir_all(folders.music.join(WORKSHOP)).unwrap();
+    assert_eq!(check(&folders), Err(Problem::NotSetUp));
+    let inside = Folders {
+        bin: folders.music.join("bin"),
+        ..folders
+    };
+    assert_eq!(check(&inside), Err(Problem::FoldersOverlap));
+}
+
 const PLACE: &str = "The Band/The Album (1999)";
 
 fn six() -> Bench {

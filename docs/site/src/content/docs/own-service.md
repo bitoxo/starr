@@ -204,7 +204,7 @@ Content-Type: application/json
 | `searching` | You are looking for it. | Searching |
 | `downloading` | It is on its way; with `progress` from 0 to 1 if you know it. | Downloading 60% |
 | `importing` | You are tagging or moving the files. | Importing |
-| `delivered` | The files are complete and in place. You are done. | Arriving in Navidrome (the name of your music server), until the server has it |
+| `delivered` | The files are complete and [where they belong](#where-the-files-go). You are done. | Arriving in Navidrome (the name of your music server), until the server has it |
 | `not_found` | You found nothing now, maybe later. The next service gets the album. | Searching |
 | `unavailable` | You can't get this album at all. The next service gets it. | Searching |
 | `failed` | Something went wrong, and you will try again. The album stays yours. | On the list; admins see "Needs attention" |
@@ -223,22 +223,25 @@ Repeating a report does no harm. After `not_found` or `unavailable` the album is
 
 **Report at least once a day during long work.** After 24 hours without news the next service gets the album.
 
-After `delivered` the album leaves your list and stays with you until your music server has it, however long that takes. Starr reads your libraries early then, at most every 5 minutes and for an hour, instead of once an hour. Let your music server scan the files: Starr doesn't start its scan. If you bring new files later, report `downloading` or `importing` first, then `delivered` again.
+After `delivered` the album leaves your list and stays with you until your music server has it, however long that takes. Starr reads your libraries early then, at most every 5 minutes and for an hour, instead of once an hour. With a sorter, that begins once it has sorted them. Let your music server scan the files: Starr doesn't start its scan. If you bring new files later, report `downloading` or `importing` first, then `delivered` again.
 
-An admin can say that you delivered the wrong album. Then it comes back to you with `again`. An admin can also start an album over with the first service, whoever has it.
+An admin or the sorter can say that you delivered the wrong album. Then it comes back to you with `again`. An admin can also start an album over with the first service, whoever has it.
 
 ## Where the files go
 
-Put them where your music server finds them, [with their tags](/music-without-lidarr/#tag-your-files), and report `delivered`.
+It depends on whether you run [Starr's sorter](/sorter/).
 
-:::note[Planned: a sorter]
-Starr is to get a sorter of its own that tags the files and puts them in place. It isn't there yet, and nothing below is needed or read today. If you want to be ready for it:
+**Without a sorter,** put them where your music server finds them, [with their tags](/music-without-lidarr/#tag-your-files), and report `delivered`.
 
-- Put all files of an album into the folder `incoming/<id>/`, with the `id` of the order.
-- When all of them are there and complete, add an empty file named `.done`, and only then report `delivered`.
+**With a sorter,** you need neither tags nor the right place:
 
-How a service learns where `incoming` is will be described here with the sorter. The interface knows its role already: a sorter gets only what was delivered. It reports `sorting` and `sorted`, or `unclear`, `rejected` and `returned` with a `code` that says why. It will also take files that you put into the folder of an album yourself, as long as no service has begun to load that album. The page doesn't offer a sorter so far.
-:::
+1. Put all files of the album into the folder `<id>` in the incoming folder, with the `id` of the order. That it is there, and where, your service learns from its own settings: Starr doesn't know the folder.
+2. When all of them are there and complete, add an empty file named `.done`.
+3. Report `delivered` right after that, within a minute: a finished folder nobody reports counts as put there by the admin. From then on the folder belongs to the sorter: don't change it, and don't wait for it to go away.
+
+Run your service as the same user as the sorter, which has to move your files. Use FLAC, MP3, M4A, Ogg Vorbis or Opus. Tags help, above all MusicBrainz IDs; otherwise name the files with number and title, such as `01 - Airbag.flac`.
+
+If the files aren't right, the album comes back to you with [`again`](#get-your-albums). The sorter has then moved the old ones away. If a folder for the order is there all the same when you begin, empty it first, and take away `.done` before anything else.
 
 ## What Starr tells you
 
@@ -276,3 +279,25 @@ Asking once a minute is plenty: albums usually wait for a person's approval anyw
 ## An example
 
 [own-service-example.py](https://github.com/bitoxo/starr/blob/main/docs/own-service-example.py) needs only Python. It says hello, prints each album it gets and reports `accepted` for it. It gets no music: that part is yours. The first lines of the file say how to start it with your address and key.
+
+## The role of the sorter
+
+[Starr's sorter](/sorter/) uses the same calls with a key of its own. You need this only if you write one yourself. There can be one, and its list has only what was delivered. It reports `sorting` and then
+
+- `sorted`: the album is in the music folder,
+- `unclear` or `rejected`: it can't go on without the admin; the album stays in its list,
+- `returned`: the adapter shall bring something else.
+
+The last three need a `code`, a short word in small letters. With `returned` it is `wrong_album` or `incomplete`. An adapter can't report any of these.
+
+One more call is for the sorter only:
+
+```http
+GET /api/v1/acquisition/open
+```
+
+```json
+{ "version": 2, "ids": [42, 57] }
+```
+
+These are the orders it may take although nobody delivered them, because the admin put the files there: those it has, and those no adapter has begun to load. It takes one by reporting `sorting`.

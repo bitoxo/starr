@@ -492,6 +492,32 @@ impl ServiceClient {
         )
     }
 
+    /// A client for something that is no adapter's service and takes a
+    /// bearer token: Starr itself, called by a role in another container.
+    pub fn with_bearer(
+        service: &'static str,
+        rate_limit: RateLimit,
+        base_url: Url,
+        token: SecretString,
+    ) -> Result<Self, AdapterError> {
+        let mut header = HeaderValue::from_str(&format!("Bearer {}", token.expose_secret()))
+            .map_err(|_| AdapterError::Rejected("credential contains invalid characters".into()))?;
+        header.set_sensitive(true);
+        Self::build(
+            service,
+            ClientOptions {
+                rate_limit,
+                unavailable_is_throttle: false,
+                max_wait: None,
+                private_content: false,
+            },
+            base_url,
+            Some((AUTHORIZATION, header)),
+            Redactor::new(vec![token]),
+            false,
+        )
+    }
+
     /// A client for a URL that is itself the credential: a webhook (a
     /// Discord webhook URL carries its token). The URL is redacted from
     /// every log line, error detail and `Debug` output; call

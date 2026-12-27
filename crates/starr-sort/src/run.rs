@@ -45,6 +45,8 @@ const MAX_COVER: usize = 10 * 1024 * 1024;
 const KEEP_FREE: u64 = 1024 * 1024 * 1024;
 /// Starr's own folder in the bin: all in it may be deleted.
 const BIN: &str = "starr-bin";
+/// Marks a delivery as finished; no part of it.
+const MARK: &str = ".done";
 /// How long replaced files stay in the bin.
 const BIN_DAYS: u64 = 30;
 /// An empty file that is moved to see whether the real ones can be; in the
@@ -92,6 +94,14 @@ pub fn set_up(folders: &Folders) -> Result<(), Problem> {
         }
     }
     Ok(())
+}
+
+/// Whether [`set_up`] was called for these folders and all are mounted: what
+/// [`sort`] would refuse to work with, asked before there is anything to sort.
+pub fn check(folders: &Folders) -> Result<(), Problem> {
+    check_apart(folders)?;
+    check_set_up(&folders.music.join(WORKSHOP))?;
+    check_set_up(&folders.bin.join(BIN))
 }
 
 fn check_set_up(folder: &Path) -> Result<(), Problem> {
@@ -370,12 +380,7 @@ fn read_all(root: &Path, audio: &[&Entry], tagger: &Tagger) -> Result<Vec<AudioF
             Err(ChildError::Refused(_)) => refuse(BadReason::Damaged),
             Err(ChildError::Crashed) => refuse(BadReason::Crashed),
             Err(ChildError::TooSlow) => refuse(BadReason::TooSlow),
-            Err(ChildError::Failed(detail)) => {
-                return Err(Problem::Tagging {
-                    path: entry.path.clone(),
-                    detail,
-                });
-            }
+            Err(ChildError::Failed(detail)) => return Err(Problem::Tagger { detail }),
         }
     }
     if bad.is_empty() {
@@ -536,6 +541,10 @@ impl Run<'_> {
                 path: source.path.clone(),
                 detail,
             };
+            let failed = |err| match err {
+                ChildError::Failed(detail) => Problem::Tagger { detail },
+                err => tagging(err.to_string()),
+            };
             let file = OpenOptions::new().read(true).write(true).open(&path)?;
             self.tagger
                 .write(
@@ -544,13 +553,10 @@ impl Run<'_> {
                     picture.as_deref(),
                     &self.folder.join("order.json"),
                 )
-                .map_err(|err| self.full_or(tagging(err.to_string())))?;
+                .map_err(|err| self.full_or(failed(err)))?;
             let file = File::open(&path)?;
             file.sync_all()?;
-            let now = self
-                .tagger
-                .read(file)
-                .map_err(|err| tagging(err.to_string()))?;
+            let now = self.tagger.read(file).map_err(failed)?;
             if now.tags != planned.tags
                 || now.sound != source.facts.sound
                 || cover.is_some_and(|bytes| now.cover != Some(bytes.len()))
@@ -1017,6 +1023,8 @@ fn clear_delivery(disk: &Disk, incoming: &Path, journal: &Journal) -> Option<Vec
         .files
         .into_iter()
         .map(|file| file.path)
+        // Whoever made the mark takes it away, and the folder with it.
+        .filter(|path| path != MARK)
         .partition(|path| is_rubbish(path));
     left.extend(listing.odd);
     if left.is_empty() {

@@ -54,6 +54,30 @@ fn a_whole_album_fits() {
     assert!(fit.missing.is_empty() && fit.spare.is_empty());
 }
 
+/// Another edition may fit better: only IDs or the admin's word count.
+#[test]
+fn nothing_is_guessed_from_a_part_of_the_editions() {
+    let mut album = album(vec![edition(1, &[SIX])]);
+    album.complete = false;
+    let mut files = named(SIX);
+    let choice = choose(&files, &album, None, None);
+    let reason = Unclear::EditionsMissing;
+    assert!(
+        matches!(choice, Choice::Unclear { reason: found, .. } if found == reason),
+        "{choice:?}"
+    );
+    let sure = |files: &[AudioFile], chosen| match choose(files, &album, None, chosen) {
+        Choice::Fits(fit) => fit.sure,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(sure(&files, Some(id(1))), Sure::Chosen);
+    let tracks = album.editions[0].discs[0].iter();
+    for (file, track) in files.iter_mut().zip(tracks) {
+        file.facts.tags.recording = Some(track.recording.to_string());
+    }
+    assert_eq!(sure(&files, None), Sure::Ids);
+}
+
 #[test]
 fn one_track_less_is_incomplete() {
     let mut files = named(SIX);

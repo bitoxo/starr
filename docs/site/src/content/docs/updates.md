@@ -17,7 +17,7 @@ See [Make a backup](/backups/#make-a-backup). Starr copies its database before i
 
 ### 3. Get the new version
 
-If `compose.yaml` names a full number, such as `0.15.0`, change it to the new one. With [two containers](/two-containers/), change it for both. Then, in the same folder:
+If `compose.yaml` names a full number, such as `0.15.0`, change it to the new one. With [two containers](/two-containers/), change it for both, and for the [sorter](/sorter/) if you run it. Then, in the same folder:
 
 ```sh
 docker compose pull

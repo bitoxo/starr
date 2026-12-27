@@ -63,6 +63,10 @@ async fn serve() -> anyhow::Result<()> {
     }
 
     let config = Config::parse();
+    // Neither a port nor a database, and nothing in the data directory.
+    if let Some(Command::Sort(settings)) = &config.command {
+        return sort(settings, &config.log).await;
+    }
     // `config.log` was validated while parsing.
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::new(&config.log))
@@ -154,6 +158,41 @@ async fn serve() -> anyhow::Result<()> {
     }
     tracing::info!("Starr stopped");
     Ok(())
+}
+
+/// `starr sort`, until a signal ends it.
+#[cfg(unix)]
+async fn sort(settings: &config::SortSettings, log: &str) -> anyhow::Result<()> {
+    use starr_server::sorter;
+
+    if settings.healthcheck {
+        let running = sorter::is_running();
+        println!("{}", if running { "running" } else { "not running" });
+        std::process::exit(i32::from(!running));
+    }
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::new(sorter::log_filter(log)))
+        .init();
+    let shutdown = CancellationToken::new();
+    let (result, ()) = tokio::join!(
+        async {
+            let result = sorter::run(settings, &shutdown).await;
+            shutdown.cancel();
+            result
+        },
+        cancel_on_signal(&shutdown)
+    );
+    if let Err(stop) = result {
+        // Not through the log, whose filter could hide it.
+        eprintln!("Error: {stop}");
+        std::process::exit(stop.code());
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+async fn sort(_: &config::SortSettings, _: &str) -> anyhow::Result<()> {
+    anyhow::bail!("the sorter runs on Linux and macOS only")
 }
 
 /// The job handlers of a process with a worker: notification links and

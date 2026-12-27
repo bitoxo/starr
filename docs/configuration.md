@@ -23,6 +23,20 @@ error message.
 | `STARR_SECRET_KEY_FILE` | – | File holding the key that opens stored service credentials (age X25519). Created on first start with mode 0600. Any file not writable by group or others works (e.g. a read-only Docker secret, 0444). Starr refuses to start if the file is writable by group or others, unreadable or malformed. If it is missing or holds another key, Starr starts with that key and asks for the API key of every service sealed with the old one. Back it up together with `starr.db`. Defaults to `secret.key` inside `STARR_DATA_DIR` |
 | `STARR_WEB_KEY_FILE` | – | File holding the web process's key for admins' TOTP secrets and catalog read tokens such as TMDB's (age X25519), created on first start like `STARR_SECRET_KEY_FILE` and with the same permission rules. The web side (`all` or `web` mode) creates and reads it; a `worker` process reads it if present (mount it read-only) to check catalog services and run catalog jobs, and never creates it. Back it up too. Defaults to `web.key` inside `STARR_DATA_DIR` |
 
+## The sorter
+
+**From 0.17.0, experimental.** `starr sort`, the container that [sorts delivered music](https://bitoxo.github.io/starr/sorter/),
+reads only these variables and `STARR_LOG`.
+
+| Variable | Default | Description |
+|---|---|---|
+| `STARR_SORT_URL` | – | Address under which the sorter reaches Starr, e.g. `http://starr:7979`. Required |
+| `STARR_SORT_KEY` | – | The sorter's key, which Starr shows once when the sorter is added. Required, unless `STARR_SORT_KEY_FILE` is set |
+| `STARR_SORT_KEY_FILE` | – | File that holds the sorter's key, e.g. a Docker secret. Takes the place of `STARR_SORT_KEY` |
+| `STARR_SORT_INCOMING` | `/incoming` | Folder into which files are delivered, each album in a folder named after its order |
+| `STARR_SORT_MUSIC` | `/music` | The music folder, which the music server reads |
+| `STARR_SORT_BIN` | `/music-bin` | Folder for files that were replaced, kept for 30 days. Must not lie where the music server reads |
+
 ## Time zone
 
 Starr doesn't read `TZ`. It stores and logs times in UTC (log timestamps end in `Z`), and the web UI

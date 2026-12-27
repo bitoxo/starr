@@ -19,6 +19,8 @@ mod matching;
 mod moves;
 #[path = "wishlist/rotation.rs"]
 mod rotation;
+#[path = "wishlist/sorting.rs"]
+mod sorting;
 
 use axum::http::StatusCode;
 use common::lidarr::{MOON_SHAPED_POOL, OK_COMPUTER, RADIOHEAD, fake_lidarr};

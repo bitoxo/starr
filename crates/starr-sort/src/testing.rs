@@ -151,6 +151,7 @@ pub fn album(editions: Vec<Edition>) -> Album {
         types: vec!["Album".to_owned()],
         first_release: Some("1999".parse().unwrap()),
         editions,
+        complete: true,
     }
 }
 

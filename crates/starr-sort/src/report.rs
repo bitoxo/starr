@@ -113,6 +113,10 @@ pub enum Problem {
     /// The tags could not be written, or did not read back as written.
     #[error("tagging failed: {detail}")]
     Tagging { path: String, detail: String },
+    /// The program that reads and writes tags could not work. No file is at
+    /// fault.
+    #[error("the program for tags failed: {detail}")]
+    Tagger { detail: String },
     /// [`crate::set_up`] was never called for these folders, or one of them
     /// is not mounted.
     #[error("the folders are not set up")]
