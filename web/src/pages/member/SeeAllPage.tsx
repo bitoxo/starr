@@ -194,7 +194,7 @@ function SeeAllGrid({ category, list }: { category: DiscoverCategory; list: Page
         <Link
           to={`/discover/${category.category}`}
           aria-label={t('category.grid.backLabel', { category: name })}
-          className="-ml-1 inline-flex h-8 items-center gap-1 self-start rounded-full pr-2 pl-1 text-sm text-text-2 hover:text-text max-lg:h-11"
+          className="-ml-1 inline-flex h-8 items-center gap-1 self-start rounded-full pr-2 pl-1 text-sm text-text-2 transition-colors hover:text-text max-lg:h-11"
         >
           <ChevronLeftIcon aria-hidden className="size-4" />
           {t('category.grid.back', { category: name })}

@@ -132,9 +132,14 @@ export function useReturnFocus() {
     restore,
     /** Radix: runs before focus moves into the layer, so the opener still has it. */
     onOpenAutoFocus: capture,
-    /** Radix: replaces its default (the trigger, or `<body>` without one). */
+    /**
+     * Radix: replaces its default (the trigger, or `<body>` without one). Runs after the closing
+     * animation: focus the user has moved on to something else by then stays there.
+     */
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault()
+      const active = document.activeElement
+      if (active && active !== document.body) return
       restore()
     },
   }

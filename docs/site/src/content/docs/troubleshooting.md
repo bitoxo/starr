@@ -79,7 +79,7 @@ If this hits people who typed nothing wrong, look at your reverse proxy. Without
 - **The log says "STARR_BEHIND_PROXY is set but a request had no usable X-Forwarded-For"**: the proxy doesn't pass on the visitor's address. Let it send `X-Forwarded-For` and `X-Forwarded-Proto`. The line also appears if somebody signs in directly, past the proxy.
 - **The log says "X-Forwarded-* came from a peer that is not a loopback or private address"**: the proxy reaches Starr from a public address, and Starr ignores what it says about visitors. Connect the two over a private network or a shared Docker network.
 
-The README has [a working setup](https://github.com/bitoxo/starr#reverse-proxy).
+[Reverse proxy and HTTPS](/reverse-proxy/) has complete setups for nginx, Caddy and Traefik.
 
 ### Locked out as admin
 

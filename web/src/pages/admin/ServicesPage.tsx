@@ -212,7 +212,7 @@ export default function ServicesPage() {
       {Object.entries(checking).map(([serviceId, jobId]) => (
         <JobWatcher key={jobId} jobId={jobId} onDone={() => finishCheck(Number(serviceId))} />
       ))}
-      {adding && <AddServiceWizard onClose={() => setAdding(false)} />}
+      {adding && <AddServiceWizard onClosed={() => setAdding(false)} />}
       <ServiceFormDialog
         service={dialog.service}
         open={dialog.open}

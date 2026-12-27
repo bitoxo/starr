@@ -1,5 +1,6 @@
 import {
   infiniteQueryOptions,
+  keepPreviousData,
   type QueryClient,
   queryOptions,
   useInfiniteQuery,
@@ -390,6 +391,8 @@ export function useMyRequests(showHidden = false) {
     queryKey: [...MINE, { hidden: showHidden }],
     queryFn: () =>
       unwrap(api.GET('/api/v1/requests', { params: { query: { hidden: showHidden } } })),
+    // "Show hidden" keeps the list (and the switch in it) until the other one is there.
+    placeholderData: keepPreviousData,
     // Progress moves while downloads run; polling stops in background tabs.
     refetchInterval: 30_000,
   })

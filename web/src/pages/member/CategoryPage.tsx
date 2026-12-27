@@ -771,7 +771,7 @@ function Credits({ category }: { category: DiscoverCategory }) {
           href={a.url}
           target="_blank"
           rel="noreferrer"
-          className="rounded-control underline-offset-2 hover:text-text-2 hover:underline"
+          className="rounded-control underline-offset-2 transition-colors hover:text-text-2 hover:underline"
         >
           {a.data === 'genres'
             ? t('category.credit.genres', { source: a.source })

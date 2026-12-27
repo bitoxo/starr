@@ -78,7 +78,7 @@ export function WritesControl({
               to={waitingLink(service.id, writes)}
               aria-label={`${t('writes.waiting', { count: waiting.count })}: ${reason}`}
               title={reason}
-              className="rounded-full hover:brightness-125"
+              className="rounded-full transition-[filter] hover:brightness-125"
             >
               {waitingChip}
             </Link>
@@ -89,7 +89,7 @@ export function WritesControl({
           <Link
             to={`/admin/media/accounts?service=${service.id}`}
             aria-label={t('writes.openPlanFor', { name: service.name })}
-            className="rounded-control text-sm text-text-2 underline decoration-line underline-offset-2 hover:text-text"
+            className="rounded-control text-sm text-text-2 underline decoration-line underline-offset-2 transition-colors hover:text-text"
           >
             {t('writes.openPlan')}
           </Link>

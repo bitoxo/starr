@@ -126,7 +126,7 @@ function PasswordStep({
           </Button>
           <Link
             to="/forgot-password"
-            className="inline-flex min-h-6 items-center rounded-control text-sm font-medium text-text-2 underline-offset-4 hover:text-text hover:underline max-md:min-h-11"
+            className="inline-flex min-h-6 items-center rounded-control text-sm font-medium text-text-2 underline-offset-4 transition-colors hover:text-text hover:underline max-md:min-h-11"
           >
             {t('login.forgot')}
           </Link>

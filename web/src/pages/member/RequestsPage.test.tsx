@@ -752,7 +752,11 @@ describe('Requests page', () => {
       params: { query: { hidden: false } },
     })
     serve([request(9, 'Cats', { state: 'revoked', canHide: true, hidden: true })])
-    fireEvent.click(screen.getByRole('switch', { name: 'Show hidden' }))
+    const toggle = screen.getByRole('switch', { name: 'Show hidden' })
+    fireEvent.click(toggle)
+    // The list stays until the new one is there, and with it the switch and its focus.
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
+    expect(toggle.isConnected).toBe(true)
     await waitFor(() =>
       expect(api.GET).toHaveBeenCalledWith('/api/v1/requests', {
         params: { query: { hidden: true } },

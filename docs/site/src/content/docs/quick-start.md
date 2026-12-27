@@ -183,7 +183,8 @@ Go back to the window where you are the admin, open the **Inbox**, and select **
 - **Protect your admin account:** turn on two-step verification under **System → Security**. It is the last open point of the checklist in the Inbox.
 - **Use Starr as admin and member:** link your member profile, also under **System → Security**. You can then switch to the member view without a second sign-in.
 - **Show what is there:** add Jellyfin or Emby under **Media stack → Services**. Starr asks which categories the server is for.
-- **Let people in from outside:** put a [reverse proxy with HTTPS](https://github.com/bitoxo/starr#reverse-proxy) in front first.
-- **Keep it safe:** [back up](https://github.com/bitoxo/starr#backups) the whole folder `config`.
+- **Let people in from outside:** put a [reverse proxy with HTTPS](/reverse-proxy/) in front first.
+- **Keep it safe:** [back up](/backups/) the whole folder `config`.
+- **Stay up to date:** [update](/updates/) when you choose to, and go back if you have to.
 - **Something else is wrong?** [Troubleshooting](/troubleshooting/) is sorted by what you see.
 - **Change a setting:** [Configuration](/configuration/) lists every environment variable.

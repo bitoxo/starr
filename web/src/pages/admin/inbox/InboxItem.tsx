@@ -1170,6 +1170,9 @@ function AccountsResume({
   const { t } = useTranslation('admin')
   const [open, setOpen] = useState(false)
   const plan = useAccountPlan(open ? writes.serviceId : null)
+  // The dialog outlives the query by its closing animation.
+  const [shown, setShown] = useState(plan.data)
+  if (plan.data && plan.data !== shown) setShown(plan.data)
   const confirm = useConfirmAccountPlan(writes.serviceId)
   const elevation = useElevation()
   const errorMessage = useApiErrorMessage()
@@ -1203,11 +1206,11 @@ function AccountsResume({
         </p>
       )}
       <RowError error={error ?? (plan.isError ? errorMessage(plan.error) : null)} />
-      {plan.data && (
+      {shown && (
         <ConfirmPlanDialog
-          plan={plan.data}
+          plan={shown}
           serviceName={writes.serviceName}
-          confirming={open ? 'resume' : null}
+          confirming={open && plan.data ? 'resume' : null}
           pending={confirm.isPending}
           onConfirm={() => void run()}
           onCancel={() => setOpen(false)}

@@ -5,7 +5,10 @@ import { useTranslation } from 'react-i18next'
 import type { Effect } from '@/api/errors'
 import { Button } from '@/components/ui/button'
 import { DialogBody } from '@/components/ui/dialog'
+import { HeldContent } from '@/components/ui/held-content'
 import { Input } from '@/components/ui/input'
+import { NO_ANSWER_WHILE_CLOSING, useOpening } from '@/lib/closing'
+import { DIALOG_MOTION, VEIL_MOTION } from '@/lib/motion'
 import { useReturnFocus } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
@@ -80,73 +83,80 @@ export function ConfirmDialog({
   const phraseId = useId()
   const [typed, setTyped] = useState('')
   const confirmed = !confirmPhrase || typed.trim() === confirmPhrase
-  // A new opening starts empty again, however it was closed.
-  const [wasOpen, setWasOpen] = useState(open)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (!open) setTyped('')
+  // A new opening starts empty again, however it was closed. While it closes the name stays.
+  const opening = useOpening(open)
+  const [typedIn, setTypedIn] = useState(opening)
+  if (opening !== typedIn) {
+    setTypedIn(opening)
+    setTyped('')
   }
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-50 bg-night-0/80 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+      <AlertDialog.Portal key={opening}>
+        <AlertDialog.Overlay
+          data-slot="confirm-veil"
+          className={cn('fixed inset-0 z-50 bg-night-0/80', VEIL_MOTION)}
+        />
         <AlertDialog.Content
+          {...NO_ANSWER_WHILE_CLOSING}
           onOpenAutoFocus={focus.onOpenAutoFocus}
           onCloseAutoFocus={focus.onCloseAutoFocus}
           className={cn(
             // Bounded like `DialogContent`: title and buttons stay, the middle scrolls.
             'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-48px)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto rounded-panel border border-line bg-night-2 p-6',
-            'data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95',
+            DIALOG_MOTION,
           )}
         >
-          <div className="flex shrink-0 flex-col gap-1.5">
-            <AlertDialog.Title className="type-display text-xl font-bold text-text">
-              {title}
-            </AlertDialog.Title>
-            {description ? (
-              <AlertDialog.Description className="text-base text-text-2">
-                {description}
-              </AlertDialog.Description>
-            ) : null}
-          </div>
-          {(children || confirmPhrase) && (
-            // Gone while the children render nothing (a quota note without a quota).
-            <DialogBody className="empty:hidden">
-              {children}
-              {confirmPhrase && (
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor={phraseId} className="text-sm font-medium text-text-2">
-                    {t('confirm.typeToConfirm', { phrase: confirmPhrase })}
-                  </label>
-                  <Input
-                    id={phraseId}
-                    value={typed}
-                    autoComplete="off"
-                    spellCheck={false}
-                    onChange={(e) => setTyped(e.target.value)}
-                  />
-                </div>
-              )}
-            </DialogBody>
-          )}
-          <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <AlertDialog.Cancel asChild>
-              <Button variant="ghost" className="max-sm:h-11">
-                {t('actions.cancel')}
+          <HeldContent open={open}>
+            <div className="flex shrink-0 flex-col gap-1.5">
+              <AlertDialog.Title className="type-display text-xl font-bold text-text">
+                {title}
+              </AlertDialog.Title>
+              {description ? (
+                <AlertDialog.Description className="text-base text-text-2">
+                  {description}
+                </AlertDialog.Description>
+              ) : null}
+            </div>
+            {(children || confirmPhrase) && (
+              // Gone while the children render nothing (a quota note without a quota).
+              <DialogBody className="empty:hidden">
+                {children}
+                {confirmPhrase && (
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor={phraseId} className="text-sm font-medium text-text-2">
+                      {t('confirm.typeToConfirm', { phrase: confirmPhrase })}
+                    </label>
+                    <Input
+                      id={phraseId}
+                      value={typed}
+                      autoComplete="off"
+                      spellCheck={false}
+                      onChange={(e) => setTyped(e.target.value)}
+                    />
+                  </div>
+                )}
+              </DialogBody>
+            )}
+            <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <AlertDialog.Cancel asChild>
+                <Button variant="ghost" className="max-sm:h-11">
+                  {t('actions.cancel')}
+                </Button>
+              </AlertDialog.Cancel>
+              <Button
+                variant={tone === 'primary' ? 'primary' : 'secondary'}
+                className={cn(
+                  'max-sm:h-11',
+                  tone === 'bad' && 'border-bad/60 text-bad hover:border-bad',
+                )}
+                disabled={pending || !confirmed}
+                onClick={onConfirm}
+              >
+                {confirmLabel}
               </Button>
-            </AlertDialog.Cancel>
-            <Button
-              variant={tone === 'primary' ? 'primary' : 'secondary'}
-              className={cn(
-                'max-sm:h-11',
-                tone === 'bad' && 'border-bad/60 text-bad hover:border-bad',
-              )}
-              disabled={pending || !confirmed}
-              onClick={onConfirm}
-            >
-              {confirmLabel}
-            </Button>
-          </div>
+            </div>
+          </HeldContent>
         </AlertDialog.Content>
       </AlertDialog.Portal>
     </AlertDialog.Root>

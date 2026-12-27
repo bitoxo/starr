@@ -226,7 +226,7 @@ export function useLibrariesStep({
     const link = (to: string) => (
       <Link
         to={to}
-        className="rounded-control text-text underline underline-offset-4 hover:text-text-2"
+        className="rounded-control text-text underline underline-offset-4 transition-colors hover:text-text-2"
       />
     )
     return {

@@ -68,11 +68,12 @@ function defaults(type: ServiceType | undefined): ConnectionValues {
 }
 
 /**
- * Adding a service: choose the type, connect, see the check, sort its libraries. Rendered while it
- * is open. The server stores a service before it checks it, so an attempt whose check fails is
- * removed again here: either the service is connected, or nothing is saved and the input is kept.
+ * Adding a service: choose the type, connect, see the check, sort its libraries. Rendered from its
+ * opening until it has closed (`onClosed`). The server stores a service before it checks it, so an
+ * attempt whose check fails is removed again here: either the service is connected, or nothing is
+ * saved and the input is kept.
  */
-export function AddServiceWizard({ onClose }: { onClose: () => void }) {
+export function AddServiceWizard({ onClosed }: { onClosed: () => void }) {
   const { t } = useTranslation(['admin', 'common'])
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -139,6 +140,11 @@ export function AddServiceWizard({ onClose }: { onClose: () => void }) {
 
   // Left while the service is being created: what comes back then is not wanted any more.
   const left = useRef(false)
+  const [open, setOpen] = useState(true)
+  const onClose = () => {
+    left.current = true
+    setOpen(false)
+  }
   useEffect(() => {
     left.current = false
     return () => {
@@ -246,7 +252,7 @@ export function AddServiceWizard({ onClose }: { onClose: () => void }) {
                   href={TMDB_API_PAGE}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-control text-text underline underline-offset-4 hover:text-text-2"
+                  className="inline-flex items-center gap-1 rounded-control text-text underline underline-offset-4 transition-colors hover:text-text-2"
                 >
                   {t('services.wizard.connect.tmdbLink')}
                   <ExternalLinkIcon aria-hidden className="size-3.5" />
@@ -404,13 +410,14 @@ export function AddServiceWizard({ onClose }: { onClose: () => void }) {
 
   return (
     <Wizard
-      open
+      open={open}
       title={t('services.add')}
       steps={steps}
       current={step}
       onNext={next}
       onBack={step === 'connect' ? () => setStep('choose') : undefined}
       onClose={onClose}
+      onClosed={onClosed}
       dirty={step === 'libraries' ? libraries.dirty : isDirty && (saved === null || failed)}
       pending={isSubmitting || check.isPending || (failed && cleanup === null) || libraries.pending}
     />

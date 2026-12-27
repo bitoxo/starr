@@ -293,7 +293,7 @@ function FilterChip({
         type="button"
         onClick={onRemove}
         aria-label={t('private.removeFilter', { name })}
-        className="grid size-7 cursor-pointer place-items-center rounded-full text-text-2 hover:bg-night-1 hover:text-text"
+        className="grid size-7 cursor-pointer place-items-center rounded-full text-text-2 transition-colors hover:bg-night-1 hover:text-text"
       >
         <XIcon aria-hidden className="size-4" />
       </button>
@@ -493,7 +493,7 @@ function Back() {
         event.preventDefault()
         back()
       }}
-      className="mb-6 inline-flex min-h-6 items-center gap-2 rounded-control text-sm text-text-2 hover:text-text max-lg:min-h-11"
+      className="mb-6 inline-flex min-h-6 items-center gap-2 rounded-control text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11"
     >
       <ArrowLeftIcon aria-hidden className="size-4" />
       {t('private.back')}

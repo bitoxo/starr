@@ -209,7 +209,7 @@ export function CheckResult({ outcome }: { outcome: CheckOutcome }) {
       {outcome.runId !== null && (
         <Link
           to={`/admin/system/runs?run=${outcome.runId}`}
-          className="pl-6.5 text-sm underline underline-offset-2 opacity-90 hover:opacity-100"
+          className="pl-6.5 text-sm underline underline-offset-2 opacity-90 transition-opacity hover:opacity-100"
         >
           {t('services.check.viewRun')}
         </Link>

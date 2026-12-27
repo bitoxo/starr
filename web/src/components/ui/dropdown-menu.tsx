@@ -2,6 +2,7 @@ import { CheckIcon } from 'lucide-react'
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
 import type { ComponentProps } from 'react'
 
+import { LAYER_MOTION } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 export function DropdownMenu(props: ComponentProps<typeof DropdownMenuPrimitive.Root>) {
@@ -24,7 +25,8 @@ export function DropdownMenuContent({
         sideOffset={sideOffset}
         className={cn(
           'z-50 min-w-48 overflow-hidden rounded-card border border-line bg-night-2 p-1 text-text',
-          'data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95',
+          LAYER_MOTION,
+          'origin-(--radix-dropdown-menu-content-transform-origin)',
           className,
         )}
         {...props}

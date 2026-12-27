@@ -190,7 +190,11 @@ export default function AdminsPage() {
         }
       />
       <AddAdminDialog open={adding} onOpenChange={setAdding} />
-      {removing && <RemoveAdminDialog admin={removing} onClose={() => setRemoving(null)} />}
+      <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
+        <DialogContent>
+          {removing && <RemoveAdminForm admin={removing} onClose={() => setRemoving(null)} />}
+        </DialogContent>
+      </Dialog>
       {elevated.dialog}
     </>
   )
@@ -310,7 +314,8 @@ export function AddAdminDialog({
   )
 }
 
-function RemoveAdminDialog({ admin, onClose }: { admin: Admin; onClose: () => void }) {
+/** Inside its dialog, so every opening starts with an empty field. */
+function RemoveAdminForm({ admin, onClose }: { admin: Admin; onClose: () => void }) {
   const { t } = useTranslation(['admin', 'common'])
   const remove = useRemoveAdmin()
   const errorMessage = useApiErrorMessage()
@@ -318,59 +323,55 @@ function RemoveAdminDialog({ admin, onClose }: { admin: Admin; onClose: () => vo
   const matches = confirm.trim().toLowerCase() === admin.username
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <form
-          className="flex flex-col gap-5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!matches) return
-            remove.mutate(
-              { id: admin.id, username: admin.username },
-              {
-                onSuccess: () => {
-                  toast(t('admins.removed'))
-                  onClose()
-                },
-              },
-            )
-          }}
+    <form
+      className="flex flex-col gap-5"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!matches) return
+        remove.mutate(
+          { id: admin.id, username: admin.username },
+          {
+            onSuccess: () => {
+              toast(t('admins.removed'))
+              onClose()
+            },
+          },
+        )
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>{t('admins.removeTitle', { name: admin.displayName })}</DialogTitle>
+        <DialogDescription>{t('admins.removeDescription')}</DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        {remove.isError && <ErrorNotice>{errorMessage(remove.error)}</ErrorNotice>}
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="remove-admin-confirm">
+            {t('admins.removeConfirm', { name: admin.username })}
+          </Label>
+          <Input
+            id="remove-admin-confirm"
+            value={confirm}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            onChange={(e) => setConfirm(e.target.value)}
+          />
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onClose}>
+          {t('common:actions.cancel')}
+        </Button>
+        <Button
+          type="submit"
+          className="border-bad text-bad"
+          disabled={!matches || remove.isPending}
         >
-          <DialogHeader>
-            <DialogTitle>{t('admins.removeTitle', { name: admin.displayName })}</DialogTitle>
-            <DialogDescription>{t('admins.removeDescription')}</DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            {remove.isError && <ErrorNotice>{errorMessage(remove.error)}</ErrorNotice>}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="remove-admin-confirm">
-                {t('admins.removeConfirm', { name: admin.username })}
-              </Label>
-              <Input
-                id="remove-admin-confirm"
-                value={confirm}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                onChange={(e) => setConfirm(e.target.value)}
-              />
-            </div>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>
-              {t('common:actions.cancel')}
-            </Button>
-            <Button
-              type="submit"
-              className="border-bad text-bad"
-              disabled={!matches || remove.isPending}
-            >
-              <Trash2Icon aria-hidden />
-              {t('admins.remove')}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          <Trash2Icon aria-hidden />
+          {t('admins.remove')}
+        </Button>
+      </DialogFooter>
+    </form>
   )
 }

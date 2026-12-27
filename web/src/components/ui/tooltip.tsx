@@ -1,6 +1,7 @@
 import { Tooltip as TooltipPrimitive } from 'radix-ui'
 import type { ComponentProps } from 'react'
 
+import { LAYER_MOTION } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 export function TooltipProvider({
@@ -30,7 +31,8 @@ export function TooltipContent({
         sideOffset={sideOffset}
         className={cn(
           'z-50 rounded-control border border-line bg-night-2 px-2.5 py-1.5 text-sm text-text',
-          'animate-in fade-in-0 motion-safe:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95',
+          LAYER_MOTION,
+          'origin-(--radix-tooltip-content-transform-origin)',
           className,
         )}
         {...props}

@@ -43,6 +43,9 @@ const BLEED = '-mx-4 -mt-8 sm:-mx-10 lg:-mt-[140px]'
 /** Below 1024 px the copy keeps one height on every slide, so nothing below jumps. */
 const COPY_MIN = 'max-lg:min-h-[18.5rem]'
 
+/** The backdrop's slow settle while its slide shows: a little longer than the dwell, no token. */
+const SLOW_SETTLE = 'lg:transition-transform lg:duration-[8s] lg:ease-linear'
+
 /** Details are only for the facts row; the hero revisits its titles every round. */
 const FACTS_STALE = 10 * 60_000
 
@@ -403,8 +406,7 @@ function Slide({
               decoding="async"
               className={cn(
                 'size-full object-cover object-[center_25%]',
-                // A slow settle while it shows; none under reduced motion.
-                !reduced && 'lg:transition-transform lg:duration-[8s] lg:ease-linear',
+                !reduced && SLOW_SETTLE,
                 !reduced && (active ? 'lg:scale-100' : 'lg:scale-[1.04]'),
               )}
             />

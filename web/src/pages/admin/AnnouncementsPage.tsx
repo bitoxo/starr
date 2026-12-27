@@ -187,13 +187,7 @@ export default function AnnouncementsPage() {
           onRetry={() => void announcements.refetch()}
         />
       )}
-      {reading && (
-        <AnnouncementDialog
-          announcement={reading}
-          open
-          onOpenChange={(open) => !open && setReading(null)}
-        />
-      )}
+      <AnnouncementDialog announcement={reading} onClose={() => setReading(null)} />
       <ConfirmDialog
         open={taking !== null}
         onOpenChange={(open) => !open && setTaking(null)}

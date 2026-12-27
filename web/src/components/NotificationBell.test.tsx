@@ -1,8 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { MyRequest } from '@/api/discover'
 import type { Notification, NotificationPage } from '@/api/notifications'
+import { mockReducedMotion } from '@/test/motion'
 import { fail, NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
 
 import { NotificationBell, NotificationHistory } from './NotificationBell'
@@ -83,6 +84,74 @@ function serveMember(page: NotificationPage, requests: MyRequest[] = [INCEPTION]
     Promise.resolve(ok(path === '/api/v1/requests' ? requests : page)),
   )
 }
+
+/** The bell is swinging. */
+const swings = (bell: HTMLElement) => bell.querySelector('[data-ringing]') !== null
+
+describe('NotificationBell when something arrives', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const NEW: NotificationPage = { ...PAGE, unread: 3, items: [notification(3, {}), ...PAGE.items] }
+
+  /** Renders the bell with two unread, then lets `next` be what the server says. */
+  async function after(next: NotificationPage) {
+    serveMember(PAGE)
+    const { client } = renderWithProviders(<NotificationBell scope="member" />)
+    const bell = await screen.findByRole('button', { name: 'Notifications, 2 unread' })
+    expect(swings(bell)).toBe(false)
+    serveMember(next)
+    await act(() => client.invalidateQueries({ queryKey: ['notifications'] }))
+    return bell
+  }
+
+  it('swings once, not on the first load', async () => {
+    const bell = await after(NEW)
+    await waitFor(() => expect(swings(bell)).toBe(true))
+    expect(bell.textContent).toContain('3')
+    await waitFor(() => expect(swings(bell)).toBe(false), { timeout: 3000 })
+  })
+
+  it('stays still for older private ones that show up when the area is unlocked', async () => {
+    const dayAgo = new Date(Date.now() - 86_400_000).toISOString()
+    const bell = await after({
+      ...NEW,
+      items: [notification(3, { category: 'adult', createdAt: dayAgo }), ...PAGE.items],
+    })
+    await screen.findByRole('button', { name: 'Notifications, 3 unread' })
+    expect(swings(bell)).toBe(false)
+  })
+
+  it('swings for a new private one', async () => {
+    const bell = await after({
+      ...NEW,
+      items: [notification(3, { category: 'adult' }), ...PAGE.items],
+    })
+    await waitFor(() => expect(swings(bell)).toBe(true))
+  })
+
+  it('stays still when the count only falls', async () => {
+    const bell = await after({ ...PAGE, unread: 1, items: PAGE.items.slice(1) })
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' })
+    expect(swings(bell)).toBe(false)
+  })
+
+  it('stays still under reduced motion', async () => {
+    mockReducedMotion(true)
+    const bell = await after(NEW)
+    await screen.findByRole('button', { name: 'Notifications, 3 unread' })
+    expect(swings(bell)).toBe(false)
+  })
+
+  it('swings for admins when more needs them', async () => {
+    serveAdmin(PAGE, ['a'])
+    const { client } = renderWithProviders(<NotificationBell scope="admin" />)
+    const bell = await screen.findByRole('button', { name: /^Notifications, 1/ })
+    expect(swings(bell)).toBe(false)
+    serveAdmin(PAGE, ['a', 'b'])
+    await act(() => client.invalidateQueries())
+    await waitFor(() => expect(swings(bell)).toBe(true))
+  })
+})
 
 describe('NotificationBell', () => {
   beforeEach(() => {

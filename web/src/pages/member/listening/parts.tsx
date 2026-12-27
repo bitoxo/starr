@@ -129,7 +129,7 @@ export function ArtistName({
       onClick={link.onClick}
       // Underlined for touch too; the hit area reaches past the line, as for inline title links.
       className={cn(
-        'relative rounded-control underline decoration-text-3 underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:decoration-text',
+        'relative rounded-control underline decoration-text-3 underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 transition-colors hover:decoration-text',
         className,
       )}
     >

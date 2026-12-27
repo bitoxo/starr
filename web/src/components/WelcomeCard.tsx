@@ -141,7 +141,7 @@ function Line({
             to={to}
             // As the search button does: straight into the field.
             state={to.startsWith('/search') ? FOCUS_SEARCH : undefined}
-            className="inline-flex min-h-6 items-center gap-1 justify-self-start rounded-control text-sm text-text-2 underline-offset-4 hover:text-text hover:underline max-lg:min-h-11 max-sm:col-start-2"
+            className="inline-flex min-h-6 items-center gap-1 justify-self-start rounded-control text-sm text-text-2 underline-offset-4 transition-colors hover:text-text hover:underline max-lg:min-h-11 max-sm:col-start-2"
           >
             {link}
             <ChevronRightIcon aria-hidden className="size-3.5" />
