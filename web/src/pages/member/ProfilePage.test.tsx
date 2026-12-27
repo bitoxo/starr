@@ -136,7 +136,7 @@ describe('Profile', () => {
   })
 
   it('says which services sign devices out on a new password and which keep them', async () => {
-    const svc = (name: string, passwordChangeSignsOut: boolean) => ({
+    const svc = (name: string, passwordChangeSignsOut: boolean, acceptsPassword = true) => ({
       serviceId: name.length,
       name,
       state: 'ready',
@@ -144,12 +144,17 @@ describe('Profile', () => {
       serverAddress: null,
       usesStarrPassword: true,
       passwordChangeSignsOut,
-      acceptsPassword: true,
+      acceptsPassword,
       lockedByStarr: false,
     })
     vi.mocked(api.GET).mockImplementation(((path: string) =>
       path === '/api/v1/me/services'
-        ? Promise.resolve(ok({ services: [svc('Kino', true), svc('Shelf', false)] }))
+        ? Promise.resolve(
+            ok({
+              // Nothing is written to Attic now: no promise about it.
+              services: [svc('Kino', true), svc('Shelf', false), svc('Attic', true, false)],
+            }),
+          )
         : path === '/api/v1/me'
           ? Promise.resolve(
               ok({ username: 'anna', displayName: 'Anna', email: null, entitlements: [] }),

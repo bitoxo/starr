@@ -53,6 +53,13 @@ impl ServiceInstance {
     pub fn accepted(&self) -> bool {
         !self.capabilities.is_empty()
     }
+
+    /// Whether the last check found the service older than the adapter's
+    /// minimum version: Starr then writes nothing there.
+    #[must_use]
+    pub fn too_old(&self) -> bool {
+        self.last_error.as_deref() == Some("version_unsupported")
+    }
 }
 
 /// What admins see of a candidate: never its credential.

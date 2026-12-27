@@ -7097,8 +7097,9 @@ export interface components {
     /** @description One consume service of the member. */
     MyService: {
       /**
-       * @description Starr writes to this service now (account writes live): "activate"
-       *     and "use my Starr password here" take effect right away.
+       * @description Starr writes to this service now (account writes live, the server
+       *     not older than Starr supports): "activate" and "use my Starr
+       *     password here" take effect right away.
        */
       acceptsPassword: boolean
       /**
@@ -18115,7 +18116,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `services.already_starr_password`, `services.nothing_to_activate` (account writes are off there) */
+      /** @description `services.already_starr_password`, `services.nothing_to_activate` (Starr writes no accounts there now) */
       409: {
         headers: {
           [name: string]: unknown

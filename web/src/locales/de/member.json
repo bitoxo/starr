@@ -213,7 +213,7 @@
       "ready": "Melde dich mit deinem Starr-Benutzernamen und -Passwort an.",
       "activate": "Starr braucht einmal dein Passwort, um dieses Konto einzurichten.",
       "oldPassword": "Dieses Konto hat noch das Passwort, das du vorher genutzt hast. Wechsle zu deinem Starr-Passwort, wann es dir passt.",
-      "oldPasswordLater": "Dieses Konto hat noch das Passwort, das du vorher genutzt hast. Wechseln kannst du, sobald dein Admin die Schreibzugriffe auf Konten einschaltet.",
+      "oldPasswordLater": "Dieses Konto hat noch das Passwort, das du vorher genutzt hast. Wechseln kannst du, sobald dein Admin auf diesem Server noch etwas erledigt hat.",
       "settingUp": "Starr richtet dieses Konto gerade ein. Das dauert einen Moment.",
       "suspended": "Dein Zugang ist pausiert. Frag deinen Admin.",
       "activateLocked": "Starr hat dieses Konto mit einem Zufallspasswort gesperrt, weil dieser Server keinen Ausschalter hat. Gib einmal dein Passwort ein, um es zu entsperren.",

@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dialog'
 import { executableSteps } from '@/lib/accounts'
 import { formatDateTime, formatRelative } from '@/lib/format'
+import { serviceErrorKey } from '@/lib/services'
 
 import { StepList } from './AccountPlan'
 import { WritesControl, usePausePlaylists, usePausePodcasts } from './WritesControl'
@@ -80,8 +81,11 @@ export function AccountWritesPanel({ plan, service }: { plan: AccountPlan; servi
     }
   }
 
-  const action: Confirming | null =
-    writes.mode === 'planOnly'
+  const tooOld = service.lastError === 'version_unsupported'
+  // Nothing to confirm while the server is too old: Starr would refuse it and write nothing.
+  const action: Confirming | null = tooOld
+    ? null
+    : writes.mode === 'planOnly'
       ? 'goLive'
       : writes.mode === 'paused'
         ? 'resume'
@@ -197,6 +201,9 @@ function NextLine({ plan, service }: { plan: AccountPlan; service: Service }) {
   const { writes } = plan
   const { name } = service
   const { playlists, podcasts } = service.writes
+  // Too old for writes: whatever is planned waits for the update, not for the admin's word.
+  if (service.lastError === 'version_unsupported')
+    return <>{t(serviceErrorKey(service.lastError))}</>
   switch (writes.next) {
     case 'planOnly':
       if (podcasts?.paused) return <>{t('accounts.writes.next.planOnlyPodcastsPaused', { name })}</>

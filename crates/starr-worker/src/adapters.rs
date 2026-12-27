@@ -505,15 +505,19 @@ impl AnyAccounts {
     }
 
     /// Whether Starr may write here at all, checked right before a run's
-    /// writes. Audiobookshelf: the key's user must be an admin (or root)
-    /// with access to every library, every tag and explicit content, else
-    /// listings are silently short; the failure names what is missing.
-    /// The others: nothing to check beyond the writes' own read-back.
+    /// writes: the service answers, accepts the credential and is not older
+    /// than the adapter's minimum version. Audiobookshelf also: the key's
+    /// user must be an admin (or root) with access to every library, every
+    /// tag and explicit content, else listings are silently short; the
+    /// failure names what is missing.
     pub(crate) async fn ready(&self) -> Result<(), Failure> {
         match self {
-            Self::Audiobookshelf(a) => a.check().await.map(|_| ()).map_err(Failure::from),
-            Self::Jellyfin(_) | Self::Emby(_) | Self::Navidrome(_) => Ok(()),
-        }
+            Self::Jellyfin(a) => a.probe().await?,
+            Self::Emby(a) => a.probe().await?,
+            Self::Navidrome(a) => a.probe().await?,
+            Self::Audiobookshelf(a) => a.check().await?,
+        };
+        Ok(())
     }
 
     /// The adapter's static account rules.

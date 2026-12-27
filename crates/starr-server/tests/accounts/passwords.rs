@@ -349,6 +349,93 @@ async fn nothing_switches_where_starr_does_not_write() {
     assert_eq!(fake.writes().await, vec![]);
 }
 
+/// A live server that fell below the minimum version: nothing is promised
+/// or asked for there until it is updated, and the password that waited for
+/// it is written then.
+#[tokio::test]
+async fn a_server_too_old_for_writes_waits_for_the_admin() {
+    let mut env = wall_clock_env().await;
+    let fake = fake().await;
+    let alex = member(&env, "alex", movies()).await;
+    let mia = member(&env, "mia", movies()).await;
+    env.enable_totp().await;
+    let id = instance(&env, &fake.server.uri()).await;
+    env.elevate().await;
+    for (who, decision) in [
+        (alex.id, json!({ "decision": "linked", "remoteId": ALEX })),
+        (mia.id, json!({ "decision": "create" })),
+    ] {
+        let res = env.send(decide(who, id, decision)).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    }
+    go_live(&mut env, id).await;
+    let before = fake.writes().await.len();
+    let state = async |env: &Env, cookie: &str| {
+        let kino = my_services(env, cookie).await["services"][0].clone();
+        (
+            kino["state"].as_str().unwrap().to_owned(),
+            kino["acceptsPassword"].as_bool().unwrap(),
+        )
+    };
+    assert_eq!(
+        state(&env, &mia.cookie).await,
+        ("activate".to_owned(), true)
+    );
+
+    let check = format!("/api/v1/services/{id}/check");
+    fake.serve_version("10.10.7");
+    env.send(post(&check, json!({}))).await;
+    env.drain().await;
+    let kino = &my_services(&env, &mia.cookie).await["services"][0];
+    assert_eq!(kino["state"], "waiting");
+    assert_eq!(kino["waitingFor"], "admin");
+    // Also with a password on its way.
+    let password = json!({ "password": "a long enough password" });
+    let res = post("/api/v1/me/services/activate", password.clone())
+        .cookie(&mia.cookie)
+        .send(&env.app)
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    assert_eq!(res.body["services"][0]["state"], "waiting");
+    env.drain().await;
+    assert_eq!(handoffs(&env).await, 1);
+    // No switch that could not happen.
+    let switch = format!("/api/v1/me/services/{id}/use-starr-password");
+    let res = post(&switch, password)
+        .cookie(&alex.cookie)
+        .send(&env.app)
+        .await;
+    assert_eq!(res.code(), "services.nothing_to_activate");
+    assert_eq!(
+        state(&env, &alex.cookie).await,
+        ("oldPassword".to_owned(), false)
+    );
+    assert_eq!(fake.writes().await.len(), before);
+    // Over an hour without a run: an approval would not help yet.
+    sqlx::query("UPDATE service_instance SET accounts_last_live_run_at = NULL")
+        .execute(env.app.state.db.pool())
+        .await
+        .unwrap();
+    env.app.state.db.suspend_member(alex.id).await.unwrap();
+    env.send(post("/api/v1/jobs/accounts.scan/trigger", json!({})))
+        .await;
+    env.drain().await;
+    let shown = plan(&env, id).await;
+    assert_eq!(shown["writes"]["next"], "held", "{shown}");
+    let attention = env.send(get("/api/v1/accounts/attention")).await;
+    assert_eq!(attention.body["held"], json!([]), "{}", attention.raw);
+    env.app.state.db.reactivate_member(alex.id).await.unwrap();
+
+    fake.serve_version("10.11.0");
+    env.send(post(&check, json!({}))).await;
+    env.drain().await;
+    env.send(post("/api/v1/jobs/accounts.scan/trigger", json!({})))
+        .await;
+    env.drain().await;
+    assert_eq!(state(&env, &mia.cookie).await, ("ready".to_owned(), true));
+    assert_eq!(handoffs(&env).await, 0);
+}
+
 /// My services says what it waits for: a service nobody decided on yet is
 /// listed (when the member has a category there), a taken name and
 /// switched-off writes wait for the admin.

@@ -213,7 +213,7 @@
       "ready": "Sign in with your Starr username and password.",
       "activate": "Starr needs your password once to set up this account.",
       "oldPassword": "This account still has the password you used before. Switch to your Starr password when it suits you.",
-      "oldPasswordLater": "This account still has the password you used before. Switching becomes possible once your admin turns on account writes.",
+      "oldPasswordLater": "This account still has the password you used before. Switching becomes possible once your admin has finished something on this server.",
       "settingUp": "Starr is setting up this account right now. This takes a moment.",
       "suspended": "Your access is paused. Ask your admin.",
       "activateLocked": "Starr locked this account with a random password, because this server has no off switch. Enter your password once to unlock it.",
