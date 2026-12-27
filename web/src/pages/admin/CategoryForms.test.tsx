@@ -713,22 +713,19 @@ describe('podcast source settings (Audiobookshelf)', () => {
     api.PUT.mockReset()
   })
 
-  it('picks a podcast library and one of its folders, and says requests follow later', async () => {
+  it('picks a podcast library and one of its folders, and says what requests wait for', async () => {
     api.PUT.mockResolvedValueOnce(ok({}))
     renderWithProviders(
-      <SourceSettingsForm
-        category="podcasts"
-        source={ABS}
-        requestFlow={false}
-        requestsReady={false}
-      />,
+      <SourceSettingsForm category="podcasts" source={ABS} requestsReady={false} />,
     )
     const library = await screen.findByLabelText('Podcast library')
     await within(library).findByRole('option', { name: 'Podcasts' })
     // No quality profiles or root folders: Audiobookshelf has neither.
     expect(screen.queryByLabelText('Quality profile')).toBeNull()
     expect(screen.queryByLabelText('Root folder')).toBeNull()
-    expect((await screen.findByRole('note')).textContent).toContain('Podcast requests follow')
+    expect((await screen.findByRole('note')).textContent).toBe(
+      'Requests stay closed until a library and a folder are saved.',
+    )
     const folder = screen.getByLabelText('Folder') as HTMLSelectElement
     // No library, no folder to pick.
     expect(folder.disabled).toBe(true)

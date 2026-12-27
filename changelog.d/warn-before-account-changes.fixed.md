@@ -1,0 +1,1 @@
+- **Accounts on media servers**: before you switch off a category, remove a server or libraries, link an account or change entitlements, Starr says what happens to accounts there.

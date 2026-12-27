@@ -1,4 +1,4 @@
-import { InfoIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react'
+import { RefreshCwIcon, TriangleAlertIcon } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -811,21 +811,16 @@ export function SourceSettingsForm({
           {t('categories.source.reread')}
         </ActionButton>
       </div>
-      {/* Podcasts say below that requests follow; no other roadmap text. */}
       {requestFlow && !requestsReady && (
         <p role="note" className="flex items-start gap-2 text-sm text-warn">
           <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
           {t(
-            hasMetadata
-              ? 'categories.source.requestsClosedMetadata'
-              : 'categories.source.requestsClosed',
+            isPodcasts
+              ? 'categories.source.requestsClosedPodcasts'
+              : hasMetadata
+                ? 'categories.source.requestsClosedMetadata'
+                : 'categories.source.requestsClosed',
           )}
-        </p>
-      )}
-      {isPodcasts && (
-        <p role="note" className="flex items-start gap-2 text-sm text-text-2">
-          <InfoIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-text-3" />
-          {t('categories.source.podcastRequestsLater')}
         </p>
       )}
       {isPodcasts ? (
