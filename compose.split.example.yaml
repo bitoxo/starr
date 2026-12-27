@@ -1,5 +1,7 @@
 # Hardened setup: web and worker as separate containers.
 # Same image, same /config volume (a local disk, not a network share).
+# Docker Desktop for Mac: ./config must be a Docker volume, or the database
+# breaks: https://bitoxo.github.io/starr/two-containers/#docker-desktop-for-mac
 # Only the worker can read secret.key (opens service API keys). The web
 # container owns web.key (TOTP secrets, TMDB read token); the worker reads it
 # read-only to check TMDB. Why, and how to switch from one container:

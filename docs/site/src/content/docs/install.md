@@ -11,7 +11,7 @@ The [quick start](/quick-start/) takes you from an empty folder to a running Sta
 - **A folder on a local disk** for `/config`. Not a network share (NFS, SMB): the database needs working file locks and can break without them.
 - **A name or address of its own.** Starr can't run under a path such as `example.com/starr`.
 
-One folder belongs to one Starr. Don't start a second one on the same folder, except as [web and worker](/two-containers/).
+One folder belongs to one Starr. Don't start a second one on the same folder, except as [web and worker](/two-containers/). On a Mac, those two need [a Docker volume](/two-containers/#docker-desktop-for-mac) instead of a folder.
 
 ## Which image tag
 
