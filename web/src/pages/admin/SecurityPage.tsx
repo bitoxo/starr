@@ -8,7 +8,7 @@ import {
   ShieldCheckIcon,
   ShieldOffIcon,
 } from 'lucide-react'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -53,6 +53,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Separator } from '@/components/ui/separator'
+import { selectText, useCopy } from '@/lib/copy'
 import { deviceLabel, formatRelative } from '@/lib/format'
 import {
   changePasswordSchema,
@@ -401,17 +402,9 @@ export function ConfirmTotpForm({ onConfirmed }: { onConfirmed: (codes: string[]
 /** Recovery codes, shown once: copy or download as text. */
 export function RecoveryCodesPanel({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const { t } = useTranslation(['admin', 'common'])
-  const [copied, setCopied] = useState(false)
+  const list = useRef<HTMLOListElement>(null)
+  const { copy, copied, failed, message } = useCopy()
   const text = `${codes.join('\n')}\n`
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // Clipboard blocked (http, permissions): the list stays selectable.
-    }
-  }
   const download = () => {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
     const link = document.createElement('a')
@@ -427,6 +420,7 @@ export function RecoveryCodesPanel({ codes, onDone }: { codes: string[]; onDone:
         <p className="text-text-2">{t('security.codesText')}</p>
       </div>
       <ol
+        ref={list}
         aria-label={t('security.codesTitle')}
         className="type-code grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-card border border-line bg-night-0 px-4 py-3 text-sm text-text select-all"
       >
@@ -435,7 +429,10 @@ export function RecoveryCodesPanel({ codes, onDone }: { codes: string[]; onDone:
         ))}
       </ol>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={() => void copy()}>
+        <Button
+          type="button"
+          onClick={() => void copy(text, () => list.current && selectText(list.current))}
+        >
           {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
           {copied ? t('common:actions.copied') : t('common:actions.copy')}
         </Button>
@@ -447,6 +444,9 @@ export function RecoveryCodesPanel({ codes, onDone }: { codes: string[]; onDone:
           {t('security.codesSaved')}
         </Button>
       </div>
+      <p role="status" className={failed ? 'text-sm text-text-2' : 'sr-only'}>
+        {message}
+      </p>
     </div>
   )
 }

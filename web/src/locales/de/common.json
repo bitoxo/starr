@@ -18,6 +18,12 @@
     "download": "Herunterladen",
     "undo": "Rückgängig"
   },
+  "copy": {
+    "done": "Kopiert.",
+    "mac": "Kopieren hat nicht geklappt. Der Text ist markiert: Drück Cmd+C.",
+    "other": "Kopieren hat nicht geklappt. Der Text ist markiert: Drück Strg+C.",
+    "touch": "Kopieren hat nicht geklappt. Der Text ist markiert: Halte ihn gedrückt und wähle „Kopieren“."
+  },
   "status": {
     "working": "Moment\u00a0…",
     "saving": "Speichert\u00a0…",

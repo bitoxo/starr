@@ -1,0 +1,1 @@
+- **Copy buttons**: work over plain HTTP too, for example for invitation links. If the browser refuses, Starr says what to do instead. (#80)

@@ -15,6 +15,7 @@ import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { planStateTone } from '@/lib/accounts'
+import { copyText } from '@/lib/copy'
 import { formatDateTime, formatRelative } from '@/lib/format'
 
 import { AccountWritesPanel } from './AccountWrites'
@@ -26,12 +27,8 @@ import { AccountWritesPanel } from './AccountWrites'
 export function CopyId({ id, name }: { id: string; name: string }) {
   const { t } = useTranslation('admin')
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(id)
-      toast(t('accounts.copyId.done'))
-    } catch {
-      toast.error(t('accounts.copyId.failed', { id }))
-    }
+    if (await copyText(id)) toast(t('accounts.copyId.done'))
+    else toast.error(t('accounts.copyId.failed', { id }))
   }
   return (
     <TooltipProvider>

@@ -146,7 +146,7 @@ Admins can't request anything in Starr. That takes a member, so you now invite o
 1. In the menu, under **People**, open **Invitations** and select **Create invitation**.
 2. Under **Can request**, turn on **Movies** with the switch beside it. Leave **Approval** selected.
 3. Select **Create link**.
-4. Click into the field with the link and copy it with the keyboard (Ctrl+C). The **Copy** button works only over HTTPS, which this setup doesn't have.
+4. Select **Copy**. Up to 0.16.0 the button works only over HTTPS, which this setup doesn't have: click into the field with the link and press Ctrl+C instead.
 
 **You see** "Invitation ready" and the link.
 

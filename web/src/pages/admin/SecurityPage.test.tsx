@@ -47,6 +47,13 @@ describe('TOTP enrollment', () => {
     expect(onConfirmed).not.toHaveBeenCalled()
   })
 
+  it('selects the recovery codes and says so when the browser copies nothing', async () => {
+    renderWithProviders(<RecoveryCodesPanel codes={CODES} onDone={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/text is selected/))
+    expect(getSelection()?.toString()).toBe(CODES.join(''))
+  })
+
   it('lists every recovery code once, with copy and download', () => {
     const onDone = vi.fn()
     renderWithProviders(<RecoveryCodesPanel codes={CODES} onDone={onDone} />)

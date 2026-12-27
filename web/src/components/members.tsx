@@ -16,6 +16,7 @@ import { Marker } from '@/components/Marker'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { useCopy } from '@/lib/copy'
 import { useScrollIntoDialogView } from '@/lib/dialogView'
 import { cn } from '@/lib/utils'
 
@@ -80,6 +81,7 @@ export function EntitlementsEditor({
 }) {
   const { t } = useTranslation(['admin', 'common'])
   const requestable = useRequestableCategories()
+  const id = useId()
   const [pendingAdult, setPendingAdult] = useState<Entitlement[] | null>(null)
   const byCategory = new Map(value.map((e) => [e.category, e]))
   const update = (next: Entitlement) => {
@@ -113,16 +115,24 @@ export function EntitlementsEditor({
           return (
             <li key={category} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
               <Switch
+                id={`${id}-${category}`}
                 checked={entitlement.enabled}
                 disabled={disabled}
                 onCheckedChange={(enabled) => update({ ...entitlement, enabled })}
                 aria-label={t('admin:memberDetail.enabledLabel', { category: label })}
               />
               <div className="flex min-w-0 flex-1 flex-col">
-                <span className="flex items-center gap-2 text-base text-text">
+                <label
+                  htmlFor={`${id}-${category}`}
+                  className={cn(
+                    // Only the name, not the free space beside it, where the modes are close.
+                    'relative flex items-center gap-2 self-start text-base text-text max-lg:after:absolute max-lg:after:inset-x-0 max-lg:after:-inset-y-3',
+                    disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+                  )}
+                >
                   <CategoryDot category={category} />
                   {label}
-                </span>
+                </label>
                 {category === 'adult' && adultHint && (
                   <span className="text-sm text-text-3">{adultHint}</span>
                 )}
@@ -217,17 +227,12 @@ export function NoCategoriesWarning({ entitlements }: { entitlements: Entitlemen
 export function CopyLink({ url, label }: { url: string; label: string }) {
   const { t } = useTranslation()
   const id = useId()
-  const [copied, setCopied] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
+  const { copy, copied, failed, message } = useCopy()
   const link = absoluteUrl(url)
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // Clipboard blocked (http, permissions): the field stays selectable.
-      document.getElementById(id)?.focus()
-    }
+  const select = () => {
+    field.current?.focus()
+    field.current?.select()
   }
   return (
     <div className="flex flex-col gap-1.5">
@@ -236,17 +241,21 @@ export function CopyLink({ url, label }: { url: string; label: string }) {
       </label>
       <div className="flex gap-2">
         <input
+          ref={field}
           id={id}
           readOnly
           value={link}
           onFocus={(e) => e.currentTarget.select()}
           className="h-10 min-w-0 flex-1 rounded-control border border-line bg-night-0 px-3 text-sm text-text"
         />
-        <Button type="button" variant="primary" onClick={() => void copy()}>
+        <Button type="button" variant="primary" onClick={() => void copy(link, select)}>
           {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
           {copied ? t('actions.copied') : t('actions.copy')}
         </Button>
       </div>
+      <p role="status" className={failed ? 'text-sm text-text-2' : 'sr-only'}>
+        {message}
+      </p>
     </div>
   )
 }
