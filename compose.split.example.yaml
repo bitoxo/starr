@@ -33,8 +33,8 @@ services:
     container_name: starr-worker
     command: ["worker"]
     user: "1000:1000"
-    # The web container makes web.key at its first start; the worker looks for
-    # it only once, when it starts.
+    # The web container makes web.key at its first start. Up to 0.16.0 the
+    # worker looks for it only once, when it starts; later versions look again.
     depends_on:
       starr-web:
         condition: service_healthy

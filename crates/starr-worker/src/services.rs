@@ -591,7 +591,7 @@ fn client_in(
             Some(catalog) => catalog.client_in(scratch, conn),
             None => Err(Failure::starr(
                 CODE_CATALOG_KEY_UNAVAILABLE,
-                "this worker has no web key to open catalog tokens; mount web.key into it (read-only)".to_owned(),
+                "this worker has no usable web key yet to open catalog tokens; it looks again before every job. If this stays, mount web.key into it (read-only)".to_owned(),
             )),
         },
     }

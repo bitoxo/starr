@@ -1,6 +1,7 @@
 //! The production job handlers: one function per [`JobKind`].
 
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use chrono::{TimeDelta, Utc};
@@ -9,6 +10,7 @@ use starr_adapter_musicbrainz::covers::CoverArchive;
 use starr_core::jobs::{Expectation, JobKind, Report};
 use starr_db::audit::{ActorKind, AuditEntry};
 use starr_db::{Database, DbError};
+use starr_secrets::CatalogTokenKey;
 use url::Url;
 
 #[cfg(unix)]
@@ -45,9 +47,12 @@ pub struct SystemJobs {
     pub(crate) credentials: CredentialKey,
     pub(crate) clients: ClientPool,
     /// Opens catalog tokens with the web key; shared with the HTTP
-    /// side in single-process mode. `None` in a split-mode worker
-    /// without `web.key`.
-    pub(crate) catalog: Option<Arc<CatalogAccess>>,
+    /// side in single-process mode. Empty in a split-mode worker until it
+    /// finds `web.key`.
+    pub(crate) catalog: OnceLock<Arc<CatalogAccess>>,
+    /// Where a split-mode worker looks for the web key before each job
+    /// while it has none.
+    web_key: Option<WebKeyFile>,
     /// The image proxy's disk cache and its size limit, kept by
     /// housekeeping; `catalog.refresh-lists` warms lane covers into it.
     pub(crate) image_cache: Option<(ImageCache, u64)>,
@@ -79,7 +84,8 @@ impl SystemJobs {
         Self {
             credentials,
             clients: ClientPool::new(),
-            catalog: None,
+            catalog: OnceLock::new(),
+            web_key: None,
             image_cache: None,
             covers: None,
             adult_image_bytes: ADULT_IMAGE_CACHE_DEFAULT_BYTES,
@@ -141,8 +147,63 @@ impl SystemJobs {
     /// Open catalog tokens through `access` (the web key).
     #[must_use]
     pub fn with_catalog(mut self, access: Arc<CatalogAccess>) -> Self {
-        self.catalog = Some(access);
+        self.catalog = OnceLock::from(access);
         self
+    }
+
+    /// Open catalog tokens with the web key in `path` (split mode), through
+    /// the access `build` makes of it. The web side creates that file,
+    /// maybe after this worker started: while it is missing or unusable,
+    /// every job looks again. Never creates it.
+    #[must_use]
+    pub fn with_web_key_file(
+        mut self,
+        path: PathBuf,
+        build: impl Fn(CatalogTokenKey) -> CatalogAccess + Send + Sync + 'static,
+    ) -> Self {
+        self.web_key = Some(WebKeyFile {
+            path,
+            build: Box::new(build),
+            last_problem: Mutex::new(None),
+        });
+        self.find_web_key();
+        self
+    }
+
+    /// Look for the web key if this worker still lacks it; `true` if this
+    /// call found it. Logs a problem once, not at every look.
+    fn find_web_key(&self) -> bool {
+        let Some(file) = &self.web_key else {
+            return false;
+        };
+        if self.catalog.get().is_some() {
+            return false;
+        }
+        // Held while looking: jobs of both lanes run at once.
+        let mut last_problem = file
+            .last_problem
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let problem = match CatalogTokenKey::load_existing(&file.path) {
+            Ok(Some(key)) => {
+                let found = self.catalog.set(Arc::new((file.build)(key))).is_ok();
+                if found {
+                    tracing::info!(path = %file.path.display(), "found the web key; this worker can open catalog tokens");
+                }
+                return found;
+            }
+            Ok(None) => "the file does not exist".to_owned(),
+            Err(err) => err.to_string(),
+        };
+        if last_problem.as_ref() != Some(&problem) {
+            tracing::warn!(
+                path = %file.path.display(),
+                %problem,
+                "cannot use the web key yet: until then, this worker cannot check catalog services (TMDB) or run catalog jobs. The web process creates the file; mount it into the worker read-only. The worker looks again before every job"
+            );
+            *last_problem = Some(problem);
+        }
+        false
     }
 
     /// Let `follows.check` and `follows.record` go on in another run after
@@ -157,8 +218,25 @@ impl SystemJobs {
         Openers {
             credentials: &self.credentials,
             clients: &self.clients,
-            catalog: self.catalog.as_deref(),
+            catalog: self.catalog.get().map(Arc::as_ref),
         }
+    }
+}
+
+/// The web key's file of a split-mode worker that may start before the web
+/// side created it.
+struct WebKeyFile {
+    path: PathBuf,
+    build: Box<dyn Fn(CatalogTokenKey) -> CatalogAccess + Send + Sync>,
+    /// Why the last look found no key; logged when it changes.
+    last_problem: Mutex<Option<String>>,
+}
+
+impl std::fmt::Debug for WebKeyFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WebKeyFile")
+            .field("path", &self.path)
+            .finish_non_exhaustive()
     }
 }
 
@@ -167,6 +245,13 @@ pub const DEFAULT_IMAGE_CACHE_BYTES: u64 = IMAGE_CACHE_DEFAULT_BYTES;
 
 impl JobHandler for SystemJobs {
     async fn run(&self, kind: JobKind, ctx: JobContext) -> Result<Report, JobError> {
+        // Housekeeping (hourly) tries again if this fails, or if the web side
+        // made the key but has not published its recipient yet.
+        if self.find_web_key()
+            && let Err(err) = self.credentials.reseal_catalog_tokens(&ctx.db).await
+        {
+            tracing::error!(error = %err, "re-sealing catalog tokens failed");
+        }
         match kind {
             JobKind::Housekeeping => {
                 let report =

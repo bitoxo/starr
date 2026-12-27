@@ -44,7 +44,7 @@ use crate::{JobContext, JobError, SystemJobs};
 pub const CATALOG_CACHE_MAX_ROWS: u32 = 20_000;
 
 /// Error code of a catalog instance the process cannot open because it has
-/// no web key (a split-mode worker without `web.key` mounted).
+/// no web key (a split-mode worker that has not found `web.key` yet).
 pub const CODE_CATALOG_KEY_UNAVAILABLE: &str = "catalog_key_unavailable";
 
 /// `app_meta` key holding the recipient (public key) catalog tokens are
@@ -976,14 +976,15 @@ pub(crate) fn open_error_code(err: &CatalogOpenError) -> &'static str {
 
 impl SystemJobs {
     /// The catalog adapter of service instance `instance_id` for jobs.
-    /// Needs the web key ([`SystemJobs::with_catalog`]); a split-mode
-    /// worker without it gets [`CODE_CATALOG_KEY_UNAVAILABLE`].
+    /// Needs the web key ([`SystemJobs::with_catalog`] or
+    /// [`SystemJobs::with_web_key_file`]); a split-mode worker without it
+    /// gets [`CODE_CATALOG_KEY_UNAVAILABLE`].
     pub async fn catalog(
         &self,
         db: &Database,
         instance_id: i64,
     ) -> Result<AnyCatalog, CatalogOpenError> {
-        match &self.catalog {
+        match self.catalog.get() {
             Some(access) => access.catalog(db, instance_id).await,
             None => Err(CatalogOpenError::Unavailable {
                 code: CODE_CATALOG_KEY_UNAVAILABLE,

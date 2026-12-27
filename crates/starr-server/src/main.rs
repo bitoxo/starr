@@ -124,23 +124,15 @@ async fn serve() -> anyhow::Result<()> {
             served?;
         }
         // No listener. Nothing wakes it in memory, so it checks the queue
-        // for jobs the web process enqueued. Reads the web key only if it
-        // is mounted (catalog tokens).
+        // for jobs the web process enqueued. Reads the web key once it is
+        // there (catalog tokens), never creates it.
         Mode::Worker => {
             let credentials = load_credentials(&config)?;
-            let mut jobs = worker_jobs(&config, credentials).with_covers(
-                cover_archive(WORKER_SHARE).context("building the Cover Art Archive client")?,
-            );
-            if let Some(key) = CatalogTokenKey::load_existing(&config.web_key_file())
-                .context("loading the web key")?
-            {
-                jobs = jobs.with_catalog(Arc::new(catalog_access(key, WORKER_SHARE)?));
-            } else {
-                tracing::warn!(
-                    path = %config.web_key_file().display(),
-                    "no web key: this worker cannot check catalog services (TMDB) or run catalog jobs; mount web.key into it read-only"
-                );
-            }
+            let jobs = worker_jobs(&config, credentials)
+                .with_covers(
+                    cover_archive(WORKER_SHARE).context("building the Cover Art Archive client")?,
+                )
+                .with_web_key_file(config.web_key_file(), catalog_access(WORKER_SHARE)?);
             let worker = Worker::new(
                 open_database(&config).await?,
                 jobs,
@@ -194,17 +186,21 @@ fn load_credentials(config: &Config) -> anyhow::Result<CredentialKey> {
     CredentialKey::load(&config.secret_key_file()).context("loading the secret key")
 }
 
-/// Catalog access for a process holding `percent` of per-host budgets
-/// (100 alone, web 70 and worker 30 when split).
-fn catalog_access(key: CatalogTokenKey, percent: u32) -> anyhow::Result<CatalogAccess> {
-    let access = CatalogAccess::new(key).with_budget_share(percent);
-    let access = match dev_url("STARR_DEV_LISTENBRAINZ_URL")? {
-        Some(url) => access.with_listenbrainz_base(&url),
-        None => access,
-    };
-    Ok(match dev_url("STARR_DEV_ITUNES_CHARTS_URL")? {
-        Some(url) => access.with_itunes_charts_base(&url),
-        None => access,
+/// Makes the catalog access of a process holding `percent` of per-host
+/// budgets (100 alone, web 70 and worker 30 when split) from the web key,
+/// which a worker may get only later.
+fn catalog_access(percent: u32) -> anyhow::Result<impl Fn(CatalogTokenKey) -> CatalogAccess> {
+    let listenbrainz = dev_url("STARR_DEV_LISTENBRAINZ_URL")?;
+    let itunes_charts = dev_url("STARR_DEV_ITUNES_CHARTS_URL")?;
+    Ok(move |key| {
+        let mut access = CatalogAccess::new(key).with_budget_share(percent);
+        if let Some(url) = &listenbrainz {
+            access = access.with_listenbrainz_base(url);
+        }
+        if let Some(url) = &itunes_charts {
+            access = access.with_itunes_charts_base(url);
+        }
+        access
     })
 }
 
@@ -250,10 +246,9 @@ async fn start_web(
     let totp_key =
         TotpKey::load_or_create(&config.web_key_file()).context("loading the web key")?;
     AppState::check_totp_key(&db, &totp_key).await?;
-    let catalog = catalog_access(
+    let catalog = catalog_access(catalog_percent)?(
         CatalogTokenKey::load_or_create(&config.web_key_file()).context("loading the web key")?,
-        catalog_percent,
-    )?;
+    );
     catalog
         .publish(&db)
         .await

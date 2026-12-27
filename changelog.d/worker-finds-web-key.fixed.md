@@ -1,0 +1,1 @@
+- **Two containers**: a worker that starts before the web container finds `web.key` by itself and can then check TMDB, without a restart. (#80)
