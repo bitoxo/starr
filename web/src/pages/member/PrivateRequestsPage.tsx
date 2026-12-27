@@ -14,6 +14,7 @@ import { useApiErrorMessage } from '@/api/errors'
 import { usePrivateRequests } from '@/api/private'
 import { CategoryDot } from '@/components/CategoryDot'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { Marker } from '@/components/Marker'
 import { Cover } from '@/components/Poster'
 import { PrivateFollowsSection } from '@/components/PrivateFollows'
 import { QueryError } from '@/components/QueryError'
@@ -287,7 +288,8 @@ export function PrivateRequestsPage() {
         <div
           role="group"
           aria-label={t('privateRequests.filterLabel')}
-          className="-mx-1 flex gap-1 overflow-x-auto px-1 py-1"
+          data-marker-row
+          className="isolate -mx-1 flex gap-1 overflow-x-auto px-1 py-1"
         >
           {FILTERS.map((value) => {
             const count =
@@ -299,10 +301,11 @@ export function PrivateRequestsPage() {
                 aria-pressed={filter === value}
                 onClick={() => setFilter(value)}
                 className={cn(
-                  'flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3.5 text-sm max-lg:h-11 font-medium whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text',
-                  filter === value ? 'bg-night-2 text-text' : 'hover:bg-night-1',
+                  'relative flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3.5 text-sm max-lg:h-11 font-medium whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text',
+                  filter === value ? 'text-text' : 'hover:bg-night-1',
                 )}
               >
+                {filter === value && <Marker />}
                 {t(`requests.filters.states.${value}`)}
                 {requests.data && (
                   <span className="type-data text-xs text-text-3">{formatNumber(count)}</span>

@@ -24,6 +24,7 @@ import { AllowanceList } from '@/components/Allowance'
 import { PageHeader } from '@/components/AppShell'
 import { FormField } from '@/components/FormField'
 import { canChooseLanguage, LanguageSetting } from '@/components/LanguageSetting'
+import { Marker } from '@/components/Marker'
 import { CategoryList, ErrorNotice } from '@/components/members'
 import { NotificationHistory } from '@/components/NotificationBell'
 import {
@@ -72,8 +73,8 @@ const TABS = [
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   cn(
-    'inline-flex min-h-8 items-center gap-2 rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
-    isActive && 'bg-night-2 text-text',
+    'relative inline-flex min-h-8 items-center gap-2 rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
+    isActive && 'text-text',
   )
 
 /**
@@ -91,11 +92,17 @@ export default function ProfilePage() {
       />
       <nav
         aria-label={t('profile.tabs.label')}
-        className="mb-10 flex flex-wrap gap-1 rounded-card lg:inline-flex lg:rounded-full lg:border lg:border-line lg:bg-night-1 lg:p-0.5"
+        data-marker-row
+        className="isolate mb-10 flex flex-wrap gap-1 rounded-card lg:inline-flex lg:rounded-full lg:border lg:border-line lg:bg-night-1 lg:p-0.5"
       >
         {TABS.map((tab) => (
           <NavLink key={tab.key} to={tab.to} end={tab.end} className={tabClass}>
-            {t(`profile.tabs.${tab.key}`)}
+            {({ isActive }) => (
+              <>
+                {isActive && <Marker />}
+                {t(`profile.tabs.${tab.key}`)}
+              </>
+            )}
           </NavLink>
         ))}
         <NavLink to="/services" className={(state) => cn(tabClass(state), 'lg:hidden')}>

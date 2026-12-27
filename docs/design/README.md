@@ -96,7 +96,9 @@ Motion explains where something came from and where it goes. Text, form and colo
 | `--ease-playful` | `cubic-bezier(0.34, 1.4, 0.64, 1)` | at most one element per view: the detail cover or scene image "settling", a success tick |
 
 - **Only tokens.** The defaults of Tailwind (`transition-*`) and tw-animate-css (`animate-in`, `animate-out`) are bound to them, so a class without a duration is on a token too. No literal durations or curves in components.
-- **`transform` and `opacity` only.** Exceptions: colours; the preview card's area, which grows out of the cover through `clip-path` (A3); and the height of a place the user opens or closes (a disclosure, a selection bar), never of anything that changes by itself. Text blocks of an entrance stagger 40 ms per block, at most 8.
+- **`transform` and `opacity` only.** Exceptions: colours; a progress ring's stroke; the corners of a moving marker, which make up for its scaling so that round ends stay round; the preview card's area, which grows out of the cover through `clip-path` (A3); and the height of a place the user opens or closes (a disclosure, a selection bar), never of anything that changes by itself. Text blocks of an entrance stagger 40 ms per block, at most 8.
+- **Progress glides forwards only** (`ProgressFill`, `useFell`): to a higher value with `--dur-4`. On first paint, at a lower value (the next season, a second try) and with reduced motion it is there at once. Never an invented percentage; the text beside the bar carries the figure.
+- **Moving marker** (`Marker`): the surface or line of the chosen tab, segment, pill or navigation entry glides there from the one before (`--dur-3`), also into another line of a wrapped row, and only when the choice changes: never on first paint, on resizing or with another language. Content switches at once. Filters with several choices keep plain toggles.
 - **Press feedback:** a pressed button gives way at once (scale 0.97, `--dur-1`), and a control changes its own state in place: the switch's thumb slides, the checkbox's tick appears with `--dur-2`.
 - **Overlays open and close with motion.** Menus and popovers grow from their trigger, not from their own centre; dialogs fade and scale slightly; all of them leave the same way in 0.7× the time. The bell swings once when something new arrives.
 - Page and overlay transitions use the View Transitions API through React Router's `viewTransition` where supported, else a plain fade. No animation library: CSS and small hooks.
@@ -152,8 +154,8 @@ Covers keep their category formats. These shapes never take a category color.
 
 ### Member requests
 
-- `/requests` is grouped by phase (On its way · Waiting for approval · Ready to watch · Closed, the last collapsed) with jump links and counts on top; a journey bar while on its way, else the state chip with a sentence in member words; actions always in one fixed right column; rows are of equal rank, so no gold ("Open in" is neutral there). Filters: type and "Show hidden" only.
-- Uniform rows: one 48 × 72 px thumb slot in every row and section (music 48 × 48 centred in it), the state always as chip over one detail line (the journey bar on its way), the actions in one fixed column in the same quiet style with icon and label, and Hide as an icon button with tooltip in a rightmost slot reserved in every row. "Following" uses the same grid.
+- `/requests` is grouped by phase (On its way · Waiting for approval · Ready to watch · Closed, the last collapsed) with jump links and counts on top; a small string of beads with step and percentage while on its way, else the state chip with a sentence in member words; actions always in one fixed right column; rows are of equal rank, so no gold ("Open in" is neutral there). Filters: type and "Show hidden" only.
+- Uniform rows: one 48 × 72 px thumb slot in every row and section (music 48 × 48 centred in it), the state always as chip over one detail line (the small string of beads on its way), the actions in one fixed column in the same quiet style with icon and label, and Hide as an icon button with tooltip in a rightmost slot reserved in every row. "Following" uses the same grid.
 
 ### String of beads (a request's journey)
 
@@ -171,7 +173,7 @@ Covers keep their category formats. These shapes never take a category color.
 - Behind the live dot the line is `ok`; ahead it is a paler solid line (about 3:1 on every night surface, never dashed) and its dots are hollow.
 - **Never an invented percentage.** The figures arrive every 15 s or so; the fill glides to them (`--dur-4`).
 - Flow and pulse (`--dur-flow`) run as long as the work does, and stop when nobody is looking for the title any more.
-- **One string moves per view:** the open popover, else the detail card, and in it the first unit that downloads or imports, else the first that is searched for or arriving. List rows stay still.
+- **One string moves per view:** the open popover, else the detail card, and in it the first unit that downloads or imports, else the first that is searched for or arriving. List rows show the string small (`SmallBeads`: 8 px dots, no labels, step and percentage beside it) and always still.
 - A change of state is shown only while it happens on screen, never replayed on opening.
 - Reduced motion: the same line and fill, no transition, no loop.
 

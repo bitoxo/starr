@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 
 import { useDiscoverCategories } from '@/api/discover'
 import type { PlayImport } from '@/api/plays'
+import { ProgressFill } from '@/components/ProgressFill'
 import { formatNumber, formatPercent } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useTitleLink } from '@/lib/useTitleSheet'
@@ -55,17 +56,12 @@ export function Progress({ value, label }: { value: number; label: string }) {
         aria-valuenow={Math.round(fraction * 100)}
         className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-line"
       >
-        <span
-          className="block h-full rounded-full bg-info"
-          style={{ width: formatWidth(fraction) }}
-        />
+        <ProgressFill value={fraction} />
       </span>
       <span className="type-data w-11 text-right text-sm text-text">{formatPercent(fraction)}</span>
     </div>
   )
 }
-
-const formatWidth = (fraction: number) => `${Math.round(fraction * 100)}%`
 
 /** The progress of an import under way; nothing until its size is known. */
 export function ImportProgress({ playImport }: { playImport: PlayImport }) {

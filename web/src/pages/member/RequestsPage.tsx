@@ -38,6 +38,7 @@ import { followCutoff, useFollows, useUnfollow, type Follow } from '@/api/follow
 import { unitsLabel } from '@/api/requests'
 import { useApiErrorMessage } from '@/api/errors'
 import { PageHeader } from '@/components/AppShell'
+import { Marker } from '@/components/Marker'
 import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
 import { MissingAlbums } from '@/components/albumNotes/MissingAlbums'
 import { CategoryDot } from '@/components/CategoryDot'
@@ -50,7 +51,7 @@ import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
 import { ProgressBar, RequestStateChip } from '@/components/RequestStatus'
 import { StateCell, ThumbSlot } from '@/components/RowCells'
-import { JourneyChip } from '@/components/StatusJourney'
+import { JourneyChip, SmallBeads } from '@/components/StatusJourney'
 import { StateChip } from '@/components/StateChip'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
@@ -64,6 +65,7 @@ import {
 } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import type { BeadStep } from '@/lib/beads'
 import { waitingForApproval } from '@/lib/detail'
 import { formatDate, formatDay, formatDayMonth, formatPercent } from '@/lib/format'
 import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
@@ -407,7 +409,7 @@ function readyView(request: MyRequest): StateView {
   }
 }
 
-/** States on the way that the journey bar shows, by their step of four. */
+/** States on the way that the journey bar shows, by their step of `barSteps`. */
 const BAR_STEP: Partial<Record<StateKey, number>> = {
   approved: 1,
   queued: 1,
@@ -416,42 +418,37 @@ const BAR_STEP: Partial<Record<StateKey, number>> = {
   importing: 2,
   arriving: 2,
 }
-const BAR_STEPS = 4
+
+/** Requested, approved, getting it, ready: how far a row's request is, for its string of beads. */
+function barSteps({ key, percent }: StateView, current: number): BeadStep[] {
+  // The state at the live dot decides how far the line ahead of it is filled.
+  const live =
+    key === 'downloading' || key === 'importing' || key === 'arriving' ? key : 'searching'
+  return (['requested', 'approved', live, 'ready'] as const).map((step, i) => ({
+    step: i === current ? live : step,
+    status: i < current ? 'done' : i === current ? 'current' : 'upcoming',
+    progress: i === current ? percent : null,
+  }))
+}
 
 /**
- * On its way, under the state chip: four segments (requested, approved, getting it, ready), the
- * passed ones filled, the current one tinted (and filled by the downloaded share), then the step
- * and the share: one line like the other sections' detail, wrapping only in a narrow column.
+ * On its way, under the state chip: a small, still string of beads (requested, approved, getting
+ * it, ready), filled by the downloaded share, then the step and the share: one line like the other
+ * sections' detail, wrapping only in a narrow column.
  * The chip above names the state, so the bar's name is the step and the share.
  */
 function JourneyBar({ view, step }: { view: StateView; step: number }) {
   const { t } = useTranslation('member')
   const share = view.key === 'downloading' && view.percent != null ? view.percent : null
-  const position = t('requests.journeyStep', { step: step + 1, total: BAR_STEPS })
+  const steps = barSteps(view, step)
+  const position = t('requests.journeyStep', { step: step + 1, total: steps.length })
   return (
     <div
       role="img"
       aria-label={share != null ? `${position}, ${formatPercent(share)}` : position}
       className="flex min-h-5 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-text-3"
     >
-      <span aria-hidden className="grid w-28 min-w-12 shrink grid-cols-4 gap-1">
-        {Array.from({ length: BAR_STEPS }, (_, i) => (
-          <span
-            key={i}
-            className={cn(
-              'relative h-1 overflow-hidden rounded-full',
-              i < step ? 'bg-text-3' : i === step ? 'bg-info/25' : 'bg-line',
-            )}
-          >
-            {i === step && share != null && (
-              <span
-                className="absolute inset-y-0 left-0 rounded-full bg-info"
-                style={{ width: `${Math.round(share * 100)}%` }}
-              />
-            )}
-          </span>
-        ))}
-      </span>
+      <SmallBeads steps={steps} className="w-28 min-w-12 shrink" />
       <span aria-hidden className="whitespace-nowrap">
         {position}
       </span>
@@ -722,7 +719,11 @@ function RequestRow({
       ref={rowRef}
       motion={motion}
       data-highlighted={highlighted || undefined}
-      className={cn(ROW, highlighted && '-mx-3 rounded-card bg-night-1 px-3 ring-1 ring-line')}
+      className={cn(
+        ROW,
+        highlighted &&
+          '-mx-3 rounded-card bg-night-1 px-3 ring-1 ring-line [--beads-ground:var(--color-night-1)]',
+      )}
     >
       <Thumb
         onClick={() => link.current?.click()}
@@ -1060,7 +1061,12 @@ function ChipGroup<V extends string>({
   onChange: (next: V) => void
 }) {
   return (
-    <div role="group" aria-label={label} className="-mx-1 flex flex-wrap gap-1 px-1 py-0.5">
+    <div
+      role="group"
+      aria-label={label}
+      data-marker-row
+      className="isolate -mx-1 flex flex-wrap gap-1 px-1 py-0.5"
+    >
       {options.map((option) => (
         <button
           key={option.value}
@@ -1068,10 +1074,11 @@ function ChipGroup<V extends string>({
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            'flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3.5 text-sm font-medium whitespace-nowrap text-text-2 transition-colors hover:text-text max-lg:h-11',
-            value === option.value ? 'bg-night-2 text-text' : 'hover:bg-night-1',
+            'relative flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3.5 text-sm font-medium whitespace-nowrap text-text-2 transition-colors hover:text-text max-lg:h-11',
+            value === option.value ? 'text-text' : 'hover:bg-night-1',
           )}
         >
+          {value === option.value && <Marker />}
           {option.dot && <CategoryDot category={option.dot} />}
           {option.label}
           <span className="type-data text-xs text-text-3">{option.count}</span>

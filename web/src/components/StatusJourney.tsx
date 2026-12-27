@@ -7,8 +7,16 @@ import { useTranslation } from 'react-i18next'
 import type { components } from '@/api/schema'
 import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
 import { StateChip } from '@/components/StateChip'
-import { beadWork, lineFill, useBeadsTurn, useOutOfSight, workingJourney } from '@/lib/beads'
+import {
+  type BeadStep,
+  beadWork,
+  lineFill,
+  useBeadsTurn,
+  useOutOfSight,
+  workingJourney,
+} from '@/lib/beads'
 import { formatDateTime, formatDayMonth, formatTime } from '@/lib/format'
+import { useFell } from '@/lib/progress'
 import {
   focusStep,
   type Journey,
@@ -384,7 +392,7 @@ function useStepLabel(journey: Journey, admin: boolean) {
 }
 
 /** The way between two dots (drawn from centre to centre against the `<li>`) and the dot. */
-function Bead({ steps, index }: { steps: JourneyStep[]; index: number }) {
+function Bead({ steps, index }: { steps: BeadStep[]; index: number }) {
   const last = index + 1 === steps.length
   return (
     <>
@@ -417,6 +425,36 @@ function beadProps(steps: JourneyStep[], index: number, runs: boolean) {
  */
 function beadKey(step: JourneyStep, index: number) {
   return step.step === 'ready' ? 'ready' : index
+}
+
+/**
+ * The string of beads for a list row: small and always still, without labels. What it shows stands
+ * in the text beside it, so it is hidden from assistive technology.
+ */
+export function SmallBeads({ steps, className }: { steps: BeadStep[]; className?: string }) {
+  const live = steps.findIndex((s) => s.status !== 'done')
+  // Another season taking over with less done: the line is there at once, it never runs back.
+  const fell = useFell(live < 0 ? steps.length : live + lineFill(steps, live))
+  return (
+    <ol
+      aria-hidden
+      data-layout="row"
+      data-small
+      data-fell={fell || undefined}
+      className={cn('beads flex', className)}
+    >
+      {steps.map((s, i) => (
+        <li
+          key={i}
+          data-status={s.status}
+          style={{ '--fill': lineFill(steps, i) } as CSSProperties}
+          className="flex-1 last:flex-none"
+        >
+          <Bead steps={steps} index={i} />
+        </li>
+      ))}
+    </ol>
+  )
 }
 
 type TrackProps = {

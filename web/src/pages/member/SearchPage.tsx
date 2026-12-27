@@ -18,6 +18,7 @@ import {
   useSongs,
 } from '@/api/discover'
 import { MissingAlbumButton } from '@/components/albumNotes/MissingAlbums'
+import { Marker } from '@/components/Marker'
 import { Button } from '@/components/ui/button'
 import { useApiErrorMessage } from '@/api/errors'
 import { PageHeader } from '@/components/AppShell'
@@ -169,7 +170,8 @@ export default function SearchPage() {
         <div
           role="group"
           aria-label={t('search.filterLabel')}
-          className="-mx-1 -mt-4 mb-8 flex gap-1 overflow-x-auto px-1 py-1 [scrollbar-width:none]"
+          data-marker-row
+          className="isolate -mx-1 -mt-4 mb-8 flex gap-1 overflow-x-auto px-1 py-1 [scrollbar-width:none]"
         >
           {(['all', ...browsable] as Filter[]).map((f) => (
             <button
@@ -179,12 +181,11 @@ export default function SearchPage() {
               aria-pressed={f === filter}
               onClick={() => setFilter(f)}
               className={cn(
-                'flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3.5 text-sm font-medium whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text max-lg:h-11 max-lg:px-4',
-                f === filter
-                  ? 'bg-night-2 text-text ring-1 ring-line ring-inset'
-                  : 'hover:bg-night-1',
+                'relative flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3.5 text-sm font-medium whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text max-lg:h-11 max-lg:px-4',
+                f === filter ? 'text-text' : 'hover:bg-night-1',
               )}
             >
+              {f === filter && <Marker className="ring-1 ring-line ring-inset" />}
               {f !== 'all' && <CategoryDot category={f} className="size-1.5" />}
               {f === 'all' ? t('search.filterAll') : categoryName(f)}
             </button>

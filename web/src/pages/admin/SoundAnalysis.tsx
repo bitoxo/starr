@@ -9,6 +9,7 @@ import { type AudioAnalysis, useAudioAnalysis, useSetAudioAnalysis } from '@/api
 import { useApiErrorMessage } from '@/api/errors'
 import { timeZone } from '@/api/plays'
 import { Disclosure } from '@/components/Disclosure'
+import { ProgressFill } from '@/components/ProgressFill'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
 import { StatusChip, type StatusTone } from '@/components/StatusChip'
@@ -241,10 +242,7 @@ function Progress({ analysis, missing }: { analysis: AudioAnalysis; missing: boo
             aria-valuetext={formatPercent(share)}
             className="h-1.5 max-w-prose overflow-hidden rounded-full bg-line"
           >
-            <span
-              className="block h-full rounded-full bg-info"
-              style={{ width: `${share * 100}%` }}
-            />
+            <ProgressFill value={share} />
           </span>
           <p className="type-data text-base text-text">
             {remaining ? `${count} · ${remaining}` : count}

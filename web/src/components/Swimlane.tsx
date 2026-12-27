@@ -19,6 +19,7 @@ import { isSquare } from '@/api/categories'
 import { CategoryDot } from '@/components/CategoryDot'
 import { DatedCard } from '@/components/DatedCard'
 import { InfoStrip } from '@/components/InfoStrip'
+import { Marker } from '@/components/Marker'
 import { Poster } from '@/components/Poster'
 import { PreviewCard } from '@/components/PreviewCard'
 import { Skeleton } from '@/components/Skeleton'
@@ -508,7 +509,8 @@ function ListTabs({
         onKeyDown={onKeyDown}
         onScroll={update}
         onPointerEnter={update}
-        className="-mx-1 flex min-w-0 scroll-px-12 gap-1 overflow-x-auto px-1 py-1 [scrollbar-width:none]"
+        data-marker-row
+        className="isolate -mx-1 flex min-w-0 scroll-px-12 gap-1 overflow-x-auto px-1 py-1 [scrollbar-width:none]"
       >
         {lists.map((l, i) => (
           <button
@@ -527,12 +529,11 @@ function ListTabs({
               onChoose(l)
             }}
             className={cn(
-              'h-8 shrink-0 cursor-pointer rounded-full px-3.5 text-sm font-medium whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text max-lg:h-11 max-lg:px-4',
-              l === chosen
-                ? 'bg-night-2 text-text ring-1 ring-line ring-inset'
-                : 'hover:bg-night-1',
+              'relative h-8 shrink-0 cursor-pointer rounded-full px-3.5 text-sm font-medium whitespace-nowrap text-text-2 transition-colors duration-(--dur-1) hover:text-text max-lg:h-11 max-lg:px-4',
+              l === chosen ? 'text-text' : 'hover:bg-night-1',
             )}
           >
+            {l === chosen && <Marker className="ring-1 ring-line ring-inset" />}
             {name(l)}
           </button>
         ))}

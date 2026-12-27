@@ -16,6 +16,7 @@ import { useCategories } from '@/api/categories'
 import { type Service, useServiceTypes, useServices } from '@/api/services'
 import { PageHeader } from '@/components/AppShell'
 import { EmptyState } from '@/components/EmptyState'
+import { Marker } from '@/components/Marker'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { accountChips } from '@/lib/accounts'
@@ -166,7 +167,8 @@ function ServerTabs({
     <div
       role="tablist"
       aria-label={t('accounts.views')}
-      className="mb-4 inline-flex max-w-full flex-wrap rounded-full border border-line bg-night-1 p-0.5"
+      data-marker-row
+      className="isolate mb-4 inline-flex max-w-full flex-wrap rounded-full border border-line bg-night-1 p-0.5"
     >
       <button
         type="button"
@@ -174,10 +176,11 @@ function ServerTabs({
         aria-selected={selected === null}
         onClick={() => onSelect(null)}
         className={cn(
-          'cursor-pointer rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
-          selected === null && 'bg-night-2 text-text',
+          'relative cursor-pointer rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
+          selected === null && 'text-text',
         )}
       >
+        {selected === null && <Marker />}
         {t('accounts.membersTab')}
       </button>
       {services.map((s) => (
@@ -188,10 +191,11 @@ function ServerTabs({
           aria-selected={s.id === selected}
           onClick={() => onSelect(s.id)}
           className={cn(
-            'cursor-pointer rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
-            s.id === selected && 'bg-night-2 text-text',
+            'relative cursor-pointer rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
+            s.id === selected && 'text-text',
           )}
         >
+          {s.id === selected && <Marker />}
           {s.name}
         </button>
       ))}

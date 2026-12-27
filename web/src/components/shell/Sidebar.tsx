@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router'
 
 import { CategoryDot } from '@/components/CategoryDot'
 import { LogoMark } from '@/components/Logo'
+import { Marker } from '@/components/Marker'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
@@ -89,9 +90,10 @@ function NavItem({
           'h-10 text-base',
           rail ? 'justify-center px-0' : entry.sub ? 'pr-3 pl-10 text-sm' : 'px-3',
           entry.sub && !rail && 'h-9',
-          active && 'bg-night-2 font-medium text-text hover:bg-night-2',
+          active && 'font-medium text-text hover:bg-transparent',
         )}
       >
+        {active && <Marker className="rounded-card" />}
         <span className="relative grid size-4 shrink-0 place-items-center">
           {entry.dot && !rail ? (
             <CategoryDot category={entry.dot} />
@@ -145,7 +147,14 @@ export function SidebarNav({
 }) {
   const { t } = useTranslation()
   return (
-    <nav aria-label={label} onKeyDown={onNavKeyDown} className="flex flex-col">
+    <nav
+      // The rail builds its items anew: the marker starts there at once instead of gliding.
+      key={rail ? 'rail' : 'full'}
+      aria-label={label}
+      onKeyDown={onNavKeyDown}
+      data-marker-row
+      className="isolate flex flex-col"
+    >
       {groups.map((group, index) => {
         const headingId = `nav-group-${group.id}`
         const items = group.items.map((entry) => (

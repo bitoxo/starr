@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Marker } from '@/components/Marker'
 import { formatNumber } from '@/lib/format'
 import type { Kind, Ranked } from '@/lib/listening'
 import { cn } from '@/lib/utils'
@@ -47,7 +48,8 @@ export function MostPlayed({
         <div
           role="group"
           aria-label={t('listening.figures.top.kind')}
-          className="-mx-2 flex flex-wrap gap-1"
+          data-marker-row
+          className="isolate -mx-2 flex flex-wrap gap-1"
         >
           {rankings.map(({ kind }) => (
             <button
@@ -56,10 +58,11 @@ export function MostPlayed({
               aria-pressed={kind === shown.kind}
               onClick={() => setWanted(kind)}
               className={cn(
-                'flex h-8 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium transition-colors hover:text-text max-lg:h-11',
-                kind === shown.kind ? 'bg-night-2 text-text' : 'text-text-2',
+                'relative flex h-8 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium transition-colors hover:text-text max-lg:h-11',
+                kind === shown.kind ? 'text-text' : 'text-text-2',
               )}
             >
+              {kind === shown.kind && <Marker />}
               {t(`listening.figures.top.${kind}`)}
             </button>
           ))}

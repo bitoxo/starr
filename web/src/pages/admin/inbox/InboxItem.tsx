@@ -29,6 +29,7 @@ import { useServices, useSetWritesPaused } from '@/api/services'
 import { Details } from '@/components/Disclosure'
 import { RequiredMark } from '@/components/FormField'
 import { PosterThumb } from '@/components/PosterThumb'
+import { ProgressFill } from '@/components/ProgressFill'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { ElevationCancelled, useElevation } from '@/lib/elevation'
@@ -315,10 +316,7 @@ export function ItemBody({ item }: { item: AttentionItem }) {
         <div className="text-sm text-text-2">
           <p>{t('inbox.setup.done', { done, total: steps.length })}</p>
           <div aria-hidden className="mt-2 h-1 max-w-72 overflow-hidden rounded-full bg-line">
-            <i
-              className="block h-full bg-ok"
-              style={{ width: `${steps.length ? (done / steps.length) * 100 : 0}%` }}
-            />
+            <ProgressFill value={steps.length ? done / steps.length : 0} className="bg-ok" />
           </div>
           <ul className="mt-3 grid gap-1.5">
             {steps.map((s, i) => (

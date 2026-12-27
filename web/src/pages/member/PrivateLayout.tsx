@@ -4,6 +4,7 @@ import { NavLink, Outlet } from 'react-router'
 
 import { usePrivateArea } from '@/api/private'
 import { useSession } from '@/auth/session'
+import { Marker } from '@/components/Marker'
 import { PrivateArea } from '@/components/PrivateArea'
 import { SceneSkeletons, SCENE_GRID } from '@/components/private/SceneGrid'
 import { Skeleton } from '@/components/Skeleton'
@@ -55,7 +56,8 @@ function PrivateSubnav() {
   return (
     <nav
       aria-label={t('nav.private')}
-      className="-mx-4 -mt-4 mb-6 flex gap-1 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] lg:hidden"
+      data-marker-row
+      className="isolate -mx-4 -mt-4 mb-6 flex gap-1 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] lg:hidden"
     >
       {items.map((item) => (
         <NavLink
@@ -65,13 +67,16 @@ function PrivateSubnav() {
           className={({ isActive }) =>
             cn(
               'relative flex h-11 shrink-0 items-center px-3 text-sm whitespace-nowrap',
-              isActive
-                ? 'text-text after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-text'
-                : 'text-text-2 hover:text-text',
+              isActive ? 'text-text' : 'text-text-2 hover:text-text',
             )
           }
         >
-          {item.label}
+          {({ isActive }) => (
+            <>
+              {isActive && <Marker line className="inset-x-2 -bottom-px" />}
+              {item.label}
+            </>
+          )}
         </NavLink>
       ))}
     </nav>
