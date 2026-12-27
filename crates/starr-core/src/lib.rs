@@ -6,6 +6,7 @@
 
 pub mod accounts;
 pub mod adapters;
+pub mod album_match;
 pub mod album_notes;
 pub mod announcements;
 pub mod audio;

@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { AlbumMatch } from '@/api/albumMatches'
 import type { AdminAttention, AttentionItem } from '@/api/attention'
 import type { AdminRequest } from '@/api/requests'
 import {
@@ -422,6 +423,103 @@ describe('Inbox', () => {
         body: { album: 'rg-1' },
       }),
     )
+  })
+
+  describe('albums without a MusicBrainz ID', () => {
+    const match = (id: number, over: Partial<AlbumMatch> = {}): AlbumMatch => ({
+      id,
+      state: 'suggested',
+      orderId: id,
+      ordered: {
+        artist: 'The Placeholders',
+        title: `Night Harbour ${id}`,
+        secondaryTypes: [],
+        year: 1997,
+        tracks: 12,
+        musicbrainzUrl: `https://musicbrainz.org/release-group/${id}`,
+      },
+      listed: {
+        service: 'Navidrome',
+        artist: 'The Placeholders',
+        title: `Night Harbour ${id} (Deluxe)`,
+        year: 2017,
+        tracks: null,
+      },
+      differences: ['version', 'year', 'tracks'],
+      since: '2026-12-01T10:00:00Z',
+      ...over,
+    })
+    const item = (matches: AlbumMatch[]): AttentionItem => ({
+      id: 'albums-matched',
+      kind: 'albums_matched',
+      section: 'decide',
+      since: '2026-12-01T10:00:00Z',
+      redacted: false,
+      count: matches.length,
+      albumMatches: matches,
+    })
+    const show = async (matches: AlbumMatch[], path = '/admin/inbox') => {
+      serve([item(matches)])
+      renderWithProviders(<InboxPage />, { path })
+      await screen.findAllByText(/may be on your music server/)
+    }
+
+    it('shows both sides and what differs, and takes a yes', async () => {
+      api.POST.mockResolvedValue(ok(undefined, 204))
+      await show([match(1), match(2)])
+      const first = within(screen.getByText('Night Harbour 1 (Deluxe)').closest('li')!)
+      expect(first.getByText('Requested')).toBeTruthy()
+      expect(first.getByText('On Navidrome')).toBeTruthy()
+      expect(first.getByText('1997')).toBeTruthy()
+      expect(first.getByText('2017')).toBeTruthy()
+      expect(first.getByText('Tracks unknown')).toBeTruthy()
+      expect(first.getByText('Different or unknown: version, year, number of tracks.')).toBeTruthy()
+      fireEvent.click(
+        first.getByRole('button', { name: 'Night Harbour 1 (Deluxe) is the requested album' }),
+      )
+      await waitFor(() =>
+        expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/album-matches/{id}/confirm', {
+          params: { path: { id: 1 } },
+        }),
+      )
+    })
+
+    it('takes a no, and that back', async () => {
+      api.POST.mockResolvedValue(ok(undefined, 204))
+      api.DELETE.mockResolvedValue(ok(undefined, 204))
+      await show([match(1)])
+      fireEvent.click(screen.getByRole('button', { name: /is another album/ }))
+      await waitFor(() => expect(undo.showUndoToast).toHaveBeenCalled())
+      const [shown] = undo.showUndoToast.mock.calls[0] as [{ onUndo: () => void }]
+      shown.onUndo()
+      await waitFor(() =>
+        expect(api.DELETE).toHaveBeenCalledWith('/api/v1/admin/album-matches/{id}/refuse', {
+          params: { path: { id: 1 } },
+        }),
+      )
+    })
+
+    it('asks about an album that is gone in other words', async () => {
+      await show([match(1, { state: 'vanished', differences: [] })])
+      expect(screen.getByText('Was on Navidrome')).toBeTruthy()
+      expect(screen.getByText(/no longer finds this album/)).toBeTruthy()
+      expect(screen.getByRole('button', { name: /is still there/ })).toBeTruthy()
+      expect(screen.getByRole('button', { name: /is gone/ })).toBeTruthy()
+    })
+
+    it('says why it asks although everything agrees', async () => {
+      await show([match(1, { differences: [] })])
+      expect(screen.getByText(/Everything agrees, but/)).toBeTruthy()
+    })
+
+    it('shows a few in the row and all in the panel', async () => {
+      const many = [1, 2, 3, 4, 5].map((id) => match(id))
+      await show(many)
+      expect(screen.queryByText('Night Harbour 4 (Deluxe)')).toBeNull()
+      expect(screen.getByText('2 more. Open the entry to see all.')).toBeTruthy()
+      fireEvent.click(screen.getByRole('link', { name: /^Open/ }))
+      expect(await screen.findByText('Night Harbour 5 (Deluxe)')).toBeTruthy()
+    })
   })
 
   it('says when a request waits because of the member’s quota', async () => {

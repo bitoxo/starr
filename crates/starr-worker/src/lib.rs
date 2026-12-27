@@ -19,6 +19,7 @@
 mod account_writes;
 mod accounts;
 pub mod adapters;
+mod album_matches;
 pub mod album_notes;
 pub mod apps;
 #[cfg(unix)]

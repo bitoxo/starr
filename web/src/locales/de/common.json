@@ -439,6 +439,10 @@
       "not_listed": "Dieses Album steht nicht mehr auf der Wunschliste.",
       "not_marked": "Dieses Album ist nicht mehr als angekommen markiert.",
       "recognised": "Dein Musikserver hat das Album inzwischen, es gibt also nichts zurückzusetzen."
+    },
+    "album_matches": {
+      "not_open": "Das ist schon entschieden, oder niemand wartet mehr auf das Album.",
+      "not_refused": "Dieser Vorschlag ist nicht mehr abgelehnt."
     }
   },
   "backToAdmin": {

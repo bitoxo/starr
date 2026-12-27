@@ -5,7 +5,8 @@
 //! plan present/absent per natural key with `starr_core::inventory::plan`,
 //! and store the result. Albums are keyed by their release-group MBID
 //! only, podcasts by iTunes ID or feed URL, audiobooks by ASIN or ISBN; an
-//! item without one counts as unmatched (never matched by title).
+//! item without one counts as unmatched (never matched by title). Only
+//! ordered albums are looked for among those (`album_matches`).
 //!
 //! Which instances: those at least one category watches in (`consume`
 //! role). Without any, the scheduler does not even enqueue the job
@@ -29,7 +30,7 @@ use starr_db::jobs::NewJob;
 use starr_db::{Database, DbError};
 
 use crate::services::{Failure, Openers, instance_client};
-use crate::{JobContext, JobError, adapters};
+use crate::{JobContext, JobError, adapters, album_matches};
 
 /// What one instance listed in this run.
 struct Snapshot {
@@ -39,9 +40,9 @@ struct Snapshot {
 
 /// One item and the library it was listed in (inventory by library, so
 /// availability follows the category's libraries).
-struct Listed {
-    library_id: String,
-    item: MediaItem,
+pub(crate) struct Listed {
+    pub(crate) library_id: String,
+    pub(crate) item: MediaItem,
 }
 
 /// The categories that watch in one instance and decide which of its
@@ -153,7 +154,7 @@ pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Repor
             return Err(JobError::Cancelled);
         }
         let outcome = tokio::select! {
-            outcome = sync_one(&ctx.db, openers, id, Utc::now()) => outcome?,
+            outcome = sync_one(ctx, openers, id, Utc::now()) => outcome?,
             () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
         };
         match &outcome {
@@ -282,11 +283,12 @@ impl Synced {
 }
 
 async fn sync_one(
-    db: &Database,
+    ctx: &JobContext,
     openers: Openers<'_>,
     id: i64,
     now: DateTime<Utc>,
 ) -> Result<Synced, JobError> {
+    let db = &ctx.db;
     let Some(conn) = db.service_connection(id).await? else {
         return Ok(Synced::Skipped {
             target: format!("service {id}"),
@@ -341,13 +343,17 @@ async fn sync_one(
     };
 
     let previous = db.inventory(id).await?;
-    let (rows, counts) = apply(&previous, snapshot, now, AbsencePolicy::DEFAULT);
+    let albums = album_matches::albums(&snapshot.items.items);
+    let (rows, mut counts) = apply(&previous, snapshot, now, AbsencePolicy::DEFAULT);
     let complete = counts.complete;
     if !db.store_inventory(id, &rows).await? {
         return Ok(Synced::Skipped {
             target,
             reason: "removed while the sync ran",
         });
+    }
+    if watched.music {
+        counts.matched = album_matches::recognise(ctx, openers, id, albums, complete, now).await?;
     }
     db.record_library_read(id, now).await?;
     tracing::info!(
@@ -369,6 +375,8 @@ struct Counts {
     complete: bool,
     listed: u64,
     unmatched: u64,
+    /// Orders that arrived with an album without an ID.
+    matched: u64,
     appeared: u64,
     returned: u64,
     unconfirmed: u64,
@@ -390,6 +398,7 @@ impl Counts {
         vec![
             ("listed", self.listed),
             ("unmatched", self.unmatched),
+            ("matched", self.matched),
             ("appeared", self.appeared),
             ("returned", self.returned),
             ("unconfirmed", self.unconfirmed),
@@ -581,6 +590,7 @@ mod tests {
                 ..ProviderIds::default()
             },
             title: "Show".to_owned(),
+            artist: None,
             year: Some(2020),
             units: UnitCounts::Seasons(
                 seasons
@@ -711,6 +721,7 @@ mod tests {
                 ..ProviderIds::default()
             },
             title: "OK Computer".to_owned(),
+            artist: None,
             year: Some(1997),
             units: UnitCounts::Tracks(tracks),
         };

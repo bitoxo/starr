@@ -30,16 +30,18 @@ import { WishlistExport } from './WishlistExport'
 /*
  * The wishlist: approved albums the music server does not have yet. Starr searches for nothing
  * here; the admin adds the files, and an album leaves the list once the server has it, or once
- * the admin says so. Those marked by hand have a view of their own, to take that back.
+ * the admin says so. Those marked by hand have a view of their own, to take that back, and so
+ * have those Starr matched on its own with an album that has no MusicBrainz ID.
  */
 
-const SHOW = ['all', 'released', 'upcoming', 'not_found', 'attention', 'marked'] as const
+const SHOW = ['all', 'released', 'upcoming', 'not_found', 'attention', 'matched', 'marked'] as const
 type Show = (typeof SHOW)[number]
 /** Views that are offered only while there is something in them (or a link asks for them). */
-const ON_DEMAND: readonly Show[] = ['not_found', 'attention', 'marked']
+const ON_DEMAND: readonly Show[] = ['not_found', 'attention', 'matched', 'marked']
 
 function shownIn(show: Show, album: WishlistAlbum): boolean {
-  if (show === 'marked' || album.marked) return show === 'marked' && album.marked != null
+  // Starr matched it on its own, or an admin said that it is there.
+  if (album.marked) return show === (album.matched?.automatic ? 'matched' : 'marked')
   switch (show) {
     case 'all':
       return true
@@ -48,6 +50,9 @@ function shownIn(show: Show, album: WishlistAlbum): boolean {
       return album.report?.status === 'not_found' && !album.notRecognised
     case 'attention':
       return album.notRecognised || album.report?.status === 'failed' || album.state === 'failed'
+    case 'matched':
+    case 'marked':
+      return false
     default:
       return album.released === (show === 'released')
   }
@@ -211,7 +216,22 @@ export default function WishlistPage() {
               {t('wishlist.notRecognised', { when: formatRelative(a.deliveredAt) })}
             </span>
           )}
-          {a.marked && (
+          {a.matched && (
+            <span className="text-sm break-words text-text-2">
+              {t('wishlist.matched.as', {
+                title: a.matched.title,
+                service: a.matched.service ?? t('wishlist.matched.removedServer'),
+                details: [
+                  a.matched.year,
+                  a.matched.tracks != null && t('member:music.tracks', { count: a.matched.tracks }),
+                ]
+                  .filter(Boolean)
+                  .join(', '),
+                context: a.matched.year || a.matched.tracks != null ? undefined : 'bare',
+              })}
+            </span>
+          )}
+          {a.marked && !a.matched?.automatic && (
             <span className="text-sm text-text-2">
               {t('wishlist.markedBy', {
                 name: a.marked.by,
@@ -256,10 +276,13 @@ export default function WishlistPage() {
               size="sm"
               busy={unmark.isPending && unmark.variables === a.id}
               blocked={unmark.isPending}
-              aria-label={t('wishlist.putBackLabel', { title: a.title })}
+              aria-label={t(
+                a.matched?.automatic ? 'wishlist.matched.undoLabel' : 'wishlist.putBackLabel',
+                { title: a.title },
+              )}
               onClick={() => void putBack(a)}
             >
-              {t('wishlist.putBack')}
+              {t(a.matched?.automatic ? 'wishlist.matched.undo' : 'wishlist.putBack')}
             </ActionButton>
           ) : (
             <>
@@ -340,8 +363,8 @@ export default function WishlistPage() {
         }
         tools={(shown) => <WishlistExport albums={shown} types={types} />}
         empty={
-          show === 'marked' && !query
-            ? t('wishlist.emptyMarked')
+          (show === 'marked' || show === 'matched') && !query
+            ? t(show === 'marked' ? 'wishlist.emptyMarked' : 'wishlist.matched.empty')
             : show !== 'all' || query
               ? t('requests.noMatchesDescription')
               : t('wishlist.empty')

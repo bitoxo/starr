@@ -54,6 +54,7 @@ fn series(id: &str, title: &str, year: u32, ids: ProviderIds, seasons: &[(u32, u
         kind: ItemKind::Series,
         provider_ids: ids,
         title: title.to_owned(),
+        artist: None,
         year: Some(year),
         units: UnitCounts::Seasons(
             seasons
@@ -129,6 +130,7 @@ async fn emby_passes_the_library_contract() {
                     ..ProviderIds::default()
                 },
                 title: "The Matrix".into(),
+                artist: None,
                 year: Some(1999),
                 units: UnitCounts::Whole,
             },
@@ -149,6 +151,7 @@ async fn emby_passes_the_library_contract() {
                 kind: ItemKind::Movie,
                 provider_ids: ProviderIds::default(),
                 title: "Unmatched Film".into(),
+                artist: None,
                 year: Some(2020),
                 units: UnitCounts::Whole,
             },

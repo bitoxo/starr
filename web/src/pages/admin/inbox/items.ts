@@ -9,6 +9,7 @@ import {
   HourglassIcon,
   KeyRoundIcon,
   LibraryIcon,
+  LinkIcon,
   ListChecksIcon,
   type LucideIcon,
   OctagonXIcon,
@@ -32,6 +33,7 @@ import { failureOf } from '@/lib/services'
 export const KIND: Record<AttentionKind, { icon: LucideIcon; tone: StatusTone }> = {
   approval: { icon: HourglassIcon, tone: 'info' },
   album_suggested: { icon: DiscAlbumIcon, tone: 'info' },
+  albums_matched: { icon: LinkIcon, tone: 'info' },
   failed: { icon: OctagonXIcon, tone: 'bad' },
   stuck: { icon: AlertTriangleIcon, tone: 'warn' },
   category_closed: { icon: CircleSlashIcon, tone: 'warn' },
@@ -119,6 +121,8 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
       return item.albumNote?.title
         ? t('inbox.missing.title', { artist: item.albumNote.artist, album: item.albumNote.title })
         : t('inbox.missing.untitled', { artist: item.albumNote?.artist })
+    case 'albums_matched':
+      return t('inbox.matches.title', { count: item.count ?? 0 })
     case 'albums_not_found':
       return t('inbox.notFound.title', { count: item.count ?? 0 })
     case 'own_service_failed':
@@ -171,6 +175,7 @@ export function itemTopic(item: AttentionItem): AdminDocsTopic | null {
     case 'own_service_failed':
     case 'own_service_silent':
       return 'ownService'
+    case 'albums_matched':
     case 'albums_not_recognised':
       return 'tagFiles'
     case 'account_plan_held':

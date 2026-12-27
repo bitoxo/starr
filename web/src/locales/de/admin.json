@@ -1834,6 +1834,7 @@
     "kind": {
       "approval": "Freigabe",
       "album_suggested": "Fehlendes Album",
+      "albums_matched": "Ist es das?",
       "failed": "Fehlgeschlagen",
       "stuck": "Hängt fest",
       "category_closed": "Kategorie geschlossen",
@@ -2023,6 +2024,43 @@
       "text_other": "{{count}} Mitglieder vermissen dieses Album. Bei MusicBrainz gibt es eines, das es sein könnte. Bestätigst du es, fragt Starr es für sie an.",
       "open": "Notiz öffnen"
     },
+    "matches": {
+      "title_one": "{{count}} angefragtes Album liegt vielleicht auf deinem Musikserver",
+      "title_other": "{{count}} angefragte Alben liegen vielleicht auf deinem Musikserver",
+      "text": "Die Dateien haben keine MusicBrainz-ID. Starr vergleicht deshalb Künstler, Titel, Jahr und Anzahl der Tracks und fragt nach, wenn das nicht eindeutig ist.",
+      "ordered": "Angefragt",
+      "noYear": "Kein Jahr",
+      "noTracks": "Tracks unbekannt",
+      "differs": "Verschieden oder unbekannt: {{what}}.",
+      "difference": {
+        "version": "Fassung",
+        "year": "Jahr",
+        "tracks": "Anzahl der Tracks"
+      },
+      "same": "Alles stimmt überein, aber Starr ist nicht sicher genug, um allein zu entscheiden, zum Beispiel weil ein weiteres Album passt oder schon eine Zuordnung abgelehnt wurde.",
+      "more_one": "{{count}} weiteres. Öffne den Eintrag, um alle zu sehen.",
+      "more_other": "{{count}} weitere. Öffne den Eintrag, um alle zu sehen.",
+      "suggested": {
+        "listed": "Auf {{service}}",
+        "confirm": "Das ist es",
+        "confirmLabel": "{{title}} ist das angefragte Album",
+        "refuse": "Ist es nicht",
+        "refuseLabel": "{{title}} ist ein anderes Album",
+        "confirmDone": "„{{title}}“ ist da.",
+        "refuseDone": "Dieses Album wird für „{{title}}“ nicht mehr vorgeschlagen."
+      },
+      "vanished": {
+        "listed": "War auf {{service}}",
+        "why": "Starr findet dieses Album nicht mehr auf deinem Musikserver. Das passiert oft, wenn Dateien neu getaggt werden.",
+        "whyRemoved": "Du hast diesen Musikserver aus Starr entfernt, und Starr findet das Album sonst nirgends.",
+        "confirm": "Ist noch da",
+        "confirmLabel": "{{title}} ist noch da",
+        "refuse": "Ist weg",
+        "refuseLabel": "{{title}} ist weg",
+        "confirmDone": "„{{title}}“ bleibt verfügbar.",
+        "refuseDone": "„{{title}}“ wartet wieder auf seine Dateien."
+      }
+    },
     "writes": {
       "sourceTitle": "Schreibzugriffe bei {{service}} pausiert",
       "accountsTitle": "Schreibzugriffe auf Konten bei {{service}} pausiert",
@@ -2160,6 +2198,7 @@
       "upcoming": "Noch nicht erschienen",
       "not_found": "Nichts gefunden",
       "attention": "Braucht Aufmerksamkeit",
+      "matched": "Zugeordnet",
       "marked": "Von Hand"
     },
     "openRequest": "Anfrage von {{name}} öffnen",
@@ -2174,6 +2213,14 @@
     "withdrawOthers_one": "Diese Anfrage umfasst noch andere Alben, die mit ihr enden.",
     "withdrawOthers_other": "Diese Anfragen umfassen noch andere Alben, die mit ihnen enden.",
     "markedBy": "Markiert von {{name}}, {{when}}",
+    "matched": {
+      "as": "Erkannt als „{{title}}“ auf {{service}} ({{details}})",
+      "as_bare": "Erkannt als „{{title}}“ auf {{service}}",
+      "removedServer": "einem entfernten Musikserver",
+      "undo": "Rückgängig",
+      "undoLabel": "Zuordnung für {{title}} rückgängig machen",
+      "empty": "Starr hat kein Album von sich aus zugeordnet."
+    },
     "report": {
       "at": "Gemeldet {{when}}",
       "accepted": "Dein Dienst hat es übernommen",

@@ -4231,6 +4231,7 @@ impl Database {
     }
 }
 
+pub mod album_matches;
 pub mod by_hand;
 pub mod moves;
 

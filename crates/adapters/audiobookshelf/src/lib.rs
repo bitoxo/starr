@@ -360,6 +360,7 @@ fn media_item(item: WireItem) -> Option<MediaItem> {
         kind,
         provider_ids,
         title: metadata.title.unwrap_or_default(),
+        artist: None,
         year,
         units: UnitCounts::Whole,
     })

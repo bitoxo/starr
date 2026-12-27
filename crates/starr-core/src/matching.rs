@@ -422,6 +422,11 @@ pub(crate) fn leading_artist(credit: &str) -> Option<String> {
     Credit::of(credit, &[]).names.into_iter().next()
 }
 
+/// Whether a credit names nobody ("Various Artists").
+pub(crate) fn names_nobody(credit: &str) -> bool {
+    NOBODY.contains(&spelling(credit).as_str())
+}
+
 /// The single artists of a credit such as "A, B & C feat. D".
 fn artists(credit: &str) -> Vec<String> {
     credit_sides(credit).into_iter().flatten().collect()

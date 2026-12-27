@@ -1834,6 +1834,7 @@
     "kind": {
       "approval": "Approval",
       "album_suggested": "Missing album",
+      "albums_matched": "Is this it?",
       "failed": "Failed",
       "stuck": "Stuck",
       "category_closed": "Category closed",
@@ -2023,6 +2024,43 @@
       "text_other": "{{count}} members miss this album. MusicBrainz has one that may be it. If you confirm it, Starr requests it for them.",
       "open": "Open note"
     },
+    "matches": {
+      "title_one": "{{count}} requested album may be on your music server",
+      "title_other": "{{count}} requested albums may be on your music server",
+      "text": "The files have no MusicBrainz ID, so Starr goes by artist, title, year and number of tracks, and asks when that isn't clear.",
+      "ordered": "Requested",
+      "noYear": "No year",
+      "noTracks": "Tracks unknown",
+      "differs": "Different or unknown: {{what}}.",
+      "difference": {
+        "version": "version",
+        "year": "year",
+        "tracks": "number of tracks"
+      },
+      "same": "Everything agrees, but Starr isn't certain enough to decide alone, for example because another album fits too or a match was turned down before.",
+      "more_one": "{{count}} more. Open the entry to see all.",
+      "more_other": "{{count}} more. Open the entry to see all.",
+      "suggested": {
+        "listed": "On {{service}}",
+        "confirm": "That's it",
+        "confirmLabel": "{{title}} is the requested album",
+        "refuse": "Not it",
+        "refuseLabel": "{{title}} is another album",
+        "confirmDone": "“{{title}}” has arrived.",
+        "refuseDone": "This album won't be suggested for “{{title}}” again."
+      },
+      "vanished": {
+        "listed": "Was on {{service}}",
+        "why": "Starr no longer finds this album on your music server. That often happens when files are tagged again.",
+        "whyRemoved": "You removed this music server from Starr, and Starr doesn't find the album anywhere else.",
+        "confirm": "Still there",
+        "confirmLabel": "{{title}} is still there",
+        "refuse": "It's gone",
+        "refuseLabel": "{{title}} is gone",
+        "confirmDone": "“{{title}}” stays available.",
+        "refuseDone": "“{{title}}” is waiting for its files again."
+      }
+    },
     "writes": {
       "sourceTitle": "{{service}} writes paused",
       "accountsTitle": "{{service}} account writes paused",
@@ -2160,6 +2198,7 @@
       "upcoming": "Not out yet",
       "not_found": "Nothing found",
       "attention": "Needs attention",
+      "matched": "Matched",
       "marked": "By hand"
     },
     "openRequest": "Open {{name}}'s request",
@@ -2174,6 +2213,14 @@
     "withdrawOthers_one": "This request also covers other albums, which end with it.",
     "withdrawOthers_other": "These requests also cover other albums, which end with them.",
     "markedBy": "Marked by {{name}}, {{when}}",
+    "matched": {
+      "as": "Recognised as “{{title}}” on {{service}} ({{details}})",
+      "as_bare": "Recognised as “{{title}}” on {{service}}",
+      "removedServer": "a removed music server",
+      "undo": "Undo",
+      "undoLabel": "Undo the match for {{title}}",
+      "empty": "Starr has matched no album on its own."
+    },
     "report": {
       "at": "Reported {{when}}",
       "accepted": "Your service has taken it on",
