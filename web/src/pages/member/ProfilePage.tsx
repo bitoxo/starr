@@ -39,6 +39,7 @@ import { Switch } from '@/components/ui/switch'
 import { YouTubeTerms } from '@/components/YouTubeTerms'
 import { deviceLabel, formatRelative } from '@/lib/format'
 import { type AppId, appOf, APPS, type AppUse, sortedApps } from '@/lib/openIn'
+import { KEEP_PLACE } from '@/lib/scrollPlaces'
 import { cn } from '@/lib/utils'
 import { changePasswordSchema, PASSWORD_MIN, profileSchema } from '@/lib/validation'
 
@@ -96,7 +97,7 @@ export default function ProfilePage() {
         className="isolate mb-10 flex flex-wrap gap-1 rounded-card lg:inline-flex lg:rounded-full lg:border lg:border-line lg:bg-night-1 lg:p-0.5"
       >
         {TABS.map((tab) => (
-          <NavLink key={tab.key} to={tab.to} end={tab.end} className={tabClass}>
+          <NavLink key={tab.key} to={tab.to} end={tab.end} state={KEEP_PLACE} className={tabClass}>
             {({ isActive }) => (
               <>
                 {isActive && <Marker />}

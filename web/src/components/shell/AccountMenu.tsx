@@ -9,7 +9,7 @@ import {
   ShieldIcon,
   UserIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 
@@ -26,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { formatTime } from '@/lib/format'
+import { focusTrigger } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
 import { setShortcutsEnabled, useShortcutsEnabled } from './prefs'
@@ -52,6 +53,7 @@ export function AccountMenu({
   const linked = variant === 'admin' ? session.me?.linkedMember : null
   const switchedFrom = variant === 'member' ? session.me?.switchedFrom : null
   const [backToAdmin, setBackToAdmin] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   // Only accounts that may unlock the private category get it.
   const privateCategory = session.me?.privateCategory
   const setPrivate = useSetPrivateUnlock()
@@ -72,6 +74,7 @@ export function AccountMenu({
       <DropdownMenu>
         <RailTip rail={layout === 'rail'} label={name}>
           <DropdownMenuTrigger
+            ref={trigger}
             className={cn(
               'flex shrink-0 cursor-pointer items-center gap-3 text-left text-text-2 transition-colors hover:bg-night-2/60 hover:text-text data-[state=open]:bg-night-2 [&_svg]:size-4',
               layout === 'row' && 'h-12 w-full rounded-card px-3',
@@ -98,6 +101,7 @@ export function AccountMenu({
         <DropdownMenuContent
           side={layout === 'icon' ? 'bottom' : 'top'}
           align={layout === 'icon' ? 'end' : 'start'}
+          onCloseAutoFocus={(event) => focusTrigger(event, trigger.current)}
           className={layout === 'row' ? 'w-(--radix-dropdown-menu-trigger-width)' : 'w-64'}
         >
           <DropdownMenuLabel>

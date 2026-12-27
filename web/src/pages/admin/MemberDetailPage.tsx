@@ -47,6 +47,7 @@ import { Label } from '@/components/ui/label'
 import { useElevation } from '@/lib/elevation'
 import { deviceLabel, formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/format'
 import { type QuotaDraft, draftSetting, quotaDraft, sameSetting } from '@/lib/quota'
+import { OWN_PLACE } from '@/lib/scrollPlaces'
 
 import { AccountNameNotes, PlanStateChip, StepList } from './AccountPlan'
 
@@ -60,6 +61,7 @@ export default function MemberDetailPage() {
     <>
       <Link
         to="/admin/people/members"
+        state={OWN_PLACE}
         className="mb-4 inline-flex items-center gap-1.5 rounded-control text-sm text-text-2 transition-colors hover:text-text"
       >
         <ArrowLeftIcon aria-hidden className="size-4" />
@@ -485,7 +487,7 @@ function DeleteDialog({
       onOpenChange(false)
       if (result.outcome === 'deleted') {
         toast(t('memberDetail.deleted'))
-        navigate('/admin/people/members', { replace: true })
+        navigate('/admin/people/members', { replace: true, state: OWN_PLACE })
       } else if (result.graceUntil) {
         toast(t('memberDetail.deletionScheduled', { date: formatDateTime(result.graceUntil) }))
       }

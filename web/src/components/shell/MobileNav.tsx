@@ -9,7 +9,7 @@ import {
   ClapperboardIcon,
   type LucideIcon,
 } from 'lucide-react'
-import { useId, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
 
@@ -24,6 +24,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { focusTrigger } from '@/lib/returnFocus'
+import { useNavTap } from '@/lib/scrollPlaces'
 import { cn } from '@/lib/utils'
 
 import { AccountMenu, type ShellVariant } from './AccountMenu'
@@ -46,9 +48,16 @@ export function MobileTopBar({
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const homeTap = useNavTap(home)
   return (
-    <header className="flex h-14 items-center gap-1 border-b border-line bg-night-0 pr-2 pl-4 lg:hidden">
-      <Link to={home} aria-label={homeLabel} className="flex h-11 items-center rounded-control">
+    <header className="nav-hold flex h-14 items-center gap-1 border-b border-line bg-night-0 pr-2 pl-4 lg:hidden">
+      <Link
+        to={home}
+        {...homeTap}
+        draggable={false}
+        aria-label={homeLabel}
+        className="flex h-11 items-center rounded-control"
+      >
         <Logo markClassName="size-6" className="[&>span:last-child]:text-xl" />
       </Link>
       {tag}
@@ -83,9 +92,12 @@ interface Tab {
 function TabLink({ tab }: { tab: Tab }) {
   const Icon = tab.icon
   const descriptionId = useId()
+  const tap = useNavTap(tab.to)
   return (
     <Link
       to={tab.to}
+      {...tap}
+      draggable={false}
       aria-current={tab.active ? 'page' : undefined}
       aria-describedby={tab.badge ? descriptionId : undefined}
       className={cn(
@@ -115,12 +127,13 @@ function TabLink({ tab }: { tab: Tab }) {
   )
 }
 
+/** Its height is `--bar-room` in `index.css`: what sticks to the lower edge stands above it. */
 function TabBar({ label, children }: { label: string; children: ReactNode }) {
   return (
     <nav
       aria-label={label}
       data-marker-row
-      className="sticky bottom-0 z-40 flex gap-1 border-t border-line bg-night-1 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
+      className="nav-hold sticky bottom-0 z-40 flex gap-1 border-t border-line bg-night-1 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
     >
       {children}
     </nav>
@@ -187,6 +200,39 @@ export function MemberTabBar({ forYou, privateOpen }: { forYou: boolean; private
 const TABBED = ['/admin/inbox', '/admin/requests', '/admin/people/members']
 const inMore = (entry: NavEntry) => !TABBED.includes(entry.to)
 
+function MoreItem({
+  entry,
+  active,
+  onTap,
+}: {
+  entry: NavEntry
+  active: boolean
+  onTap: () => void
+}) {
+  const { t } = useTranslation()
+  const Icon = entry.icon
+  const tap = useNavTap(entry.to)
+  return (
+    <DropdownMenuItem asChild>
+      <Link
+        to={entry.to}
+        state={tap.state}
+        onClick={(event) => {
+          // The menu closes by itself only when the tap leads to another page.
+          onTap()
+          tap.onClick(event)
+        }}
+        draggable={false}
+        aria-current={active ? 'page' : undefined}
+        className="min-h-11"
+      >
+        <Icon aria-hidden />
+        {t(entry.label as 'nav.about')}
+      </Link>
+    </DropdownMenuItem>
+  )
+}
+
 /**
  * The admin tab bar below 1024 px: Inbox with its count, Requests, People, and More, a menu
  * with every other admin page.
@@ -216,6 +262,8 @@ export function AdminTabBar({ inbox, extras }: { inbox: number; extras: AdminExt
       active: pathname.startsWith('/admin/people/members'),
     },
   ]
+  const [moreOpen, setMoreOpen] = useState(false)
+  const more = useRef<HTMLButtonElement>(null)
   const groups = adminNav(extras)
     .map((group) => ({ ...group, items: group.items.filter(inMore) }))
     .filter((group) => group.items.length > 0)
@@ -225,8 +273,9 @@ export function AdminTabBar({ inbox, extras }: { inbox: number; extras: AdminExt
       {tabs.map((tab) => (
         <TabLink key={tab.to} tab={tab} />
       ))}
-      <DropdownMenu>
+      <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
         <DropdownMenuTrigger
+          ref={more}
           aria-label={t('nav.moreLabel')}
           className={cn(
             'flex min-h-12 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-card text-xs transition-colors data-[state=open]:text-text',
@@ -239,28 +288,26 @@ export function AdminTabBar({ inbox, extras }: { inbox: number; extras: AdminExt
           </span>
           <span aria-hidden>{t('nav.more')}</span>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="end" className="w-60">
+        <DropdownMenuContent
+          side="top"
+          align="end"
+          onCloseAutoFocus={(event) => focusTrigger(event, more.current)}
+          className="nav-hold w-60"
+        >
           {groups.map((group, index) => (
             <div key={group.id}>
               {index > 0 && <DropdownMenuSeparator />}
               {group.heading && (
                 <DropdownMenuLabel>{t(group.heading as 'nav.about')}</DropdownMenuLabel>
               )}
-              {group.items.map((entry) => {
-                const Icon = entry.icon
-                return (
-                  <DropdownMenuItem key={entry.to} asChild>
-                    <Link
-                      to={entry.to}
-                      aria-current={isActive(entry, pathname) ? 'page' : undefined}
-                      className="min-h-11"
-                    >
-                      <Icon aria-hidden />
-                      {t(entry.label as 'nav.about')}
-                    </Link>
-                  </DropdownMenuItem>
-                )
-              })}
+              {group.items.map((entry) => (
+                <MoreItem
+                  key={entry.to}
+                  entry={entry}
+                  active={isActive(entry, pathname)}
+                  onTap={() => setMoreOpen(false)}
+                />
+              ))}
             </div>
           ))}
         </DropdownMenuContent>

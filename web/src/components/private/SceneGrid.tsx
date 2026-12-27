@@ -22,6 +22,7 @@ import { scenePath, useRequestToast } from '@/lib/privateNav'
 import { useRovingFocus } from '@/lib/roving'
 import type { SceneSelection } from '@/lib/sceneSelection'
 import { availabilityState, stateLabel } from '@/lib/states'
+import { toastsAbove } from '@/lib/toastsAbove'
 import { cn } from '@/lib/utils'
 
 /*
@@ -248,7 +249,8 @@ export function SelectionBar({
     <div
       role="region"
       aria-label={t('private.selection', { count })}
-      className="sticky bottom-20 z-20 mt-8 flex flex-wrap items-center gap-3 rounded-card border border-line bg-night-2 py-2.5 pr-2.5 pl-5 lg:bottom-4"
+      ref={toastsAbove}
+      className="sticky bottom-[calc(var(--bar-room)+var(--spacing)*4)] z-20 mt-8 flex flex-wrap items-center gap-3 rounded-card border border-line bg-night-2 py-2.5 pr-2.5 pl-5"
     >
       <p className="type-data text-sm text-text">
         {formatNumber(count)}

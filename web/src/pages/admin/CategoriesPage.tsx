@@ -50,6 +50,7 @@ import {
 } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { formatDateTime, formatOrList } from '@/lib/format'
+import { KEEP_PLACE } from '@/lib/scrollPlaces'
 import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
@@ -118,7 +119,12 @@ export default function CategoriesPage() {
               type="button"
               role="tab"
               aria-selected={c.category === selected?.category}
-              onClick={() => navigate(`/admin/media/categories/${c.category}`, { replace: true })}
+              onClick={() =>
+                navigate(`/admin/media/categories/${c.category}`, {
+                  replace: true,
+                  state: KEEP_PLACE,
+                })
+              }
               className={cn(
                 'relative inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-1 text-sm text-text-2 transition-colors hover:text-text max-lg:min-h-11',
                 c.category === selected?.category && 'text-text',

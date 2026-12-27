@@ -46,6 +46,7 @@ import { formatDay, formatNumber } from '@/lib/format'
 import { followBrings } from '@/lib/follows'
 import { serviceName } from '@/lib/services'
 import type { StateView } from '@/lib/states'
+import { toastsAbove } from '@/lib/toastsAbove'
 import { cn } from '@/lib/utils'
 
 /*
@@ -765,6 +766,7 @@ export function SelectionBar({
       focusElement(bar.current, { quiet: true })
     }
   }, [up])
+  useLayoutEffect(() => (raised ? toastsAbove(bar.current) : undefined), [raised])
   // Focus parked here after a request: no longer stuck to the bottom, the bar is back behind the
   // list. Who works with the keyboard is taken there, so the focus ring is never out of sight.
   useLayoutEffect(() => {

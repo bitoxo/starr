@@ -7,6 +7,7 @@ import { hasMixes, useMyMixes } from '@/api/mixes'
 import { useHasListening } from '@/api/plays'
 import { PageHeader } from '@/components/AppShell'
 import { Marker } from '@/components/Marker'
+import { KEEP_PLACE } from '@/lib/scrollPlaces'
 import { cn } from '@/lib/utils'
 import { NotFound } from '@/pages/ErrorPage'
 
@@ -46,10 +47,10 @@ export default function ForYouLayout() {
             data-marker-row
             className="isolate flex gap-7 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none]"
           >
-            <NavLink to="/for-you" end className={tabClass}>
+            <NavLink to="/for-you" end state={KEEP_PLACE} className={tabClass}>
               {({ isActive }) => <TabText marked={isActive}>{t('forYou.tabs.mixes')}</TabText>}
             </NavLink>
-            <NavLink to="/for-you/listening" className={tabClass}>
+            <NavLink to="/for-you/listening" state={KEEP_PLACE} className={tabClass}>
               {({ isActive }) => <TabText marked={isActive}>{t('forYou.tabs.listening')}</TabText>}
             </NavLink>
           </nav>

@@ -9,6 +9,7 @@ import { PrivateArea } from '@/components/PrivateArea'
 import { SceneSkeletons, SCENE_GRID } from '@/components/private/SceneGrid'
 import { Skeleton } from '@/components/Skeleton'
 import { PRIVATE_REQUESTS } from '@/lib/privateNav'
+import { KEEP_PLACE } from '@/lib/scrollPlaces'
 import { cn } from '@/lib/utils'
 import { NotFound } from '@/pages/ErrorPage'
 
@@ -64,6 +65,7 @@ function PrivateSubnav() {
           key={item.to}
           to={item.to}
           end={item.end}
+          state={KEEP_PLACE}
           className={({ isActive }) =>
             cn(
               'relative flex h-11 shrink-0 items-center px-3 text-sm whitespace-nowrap',

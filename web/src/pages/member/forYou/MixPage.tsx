@@ -27,6 +27,7 @@ import { formatMinutes, formatNumber } from '@/lib/format'
 import { mixPath } from '@/lib/mixes'
 import { firstHeading, focusElement } from '@/lib/returnFocus'
 import { type RowMotion, useRows } from '@/lib/rows'
+import { OWN_PLACE } from '@/lib/scrollPlaces'
 import { cn } from '@/lib/utils'
 import { NotFound } from '@/pages/ErrorPage'
 
@@ -72,11 +73,10 @@ function Mix({ mix, mixes }: { mix: MyMix; mixes: MyMixes }) {
   const words = useMixWords()
   const query = useMixTracks(mix)
   const heading = useRef<HTMLHeadingElement>(null)
-  // Opened from the overview: from the top, with the focus on what was opened.
+  // Opened from the overview: the focus goes to what was opened.
   const opened = useNavigationType() === 'PUSH'
   useEffect(() => {
     if (!opened || !heading.current) return
-    window.scrollTo(0, 0)
     focusElement(heading.current, { quiet: true })
   }, [opened])
 
@@ -112,7 +112,7 @@ function Mix({ mix, mixes }: { mix: MyMix; mixes: MyMixes }) {
       <div className="flex flex-col gap-4">
         <Link
           to="/for-you"
-          state={{ mix: mixPath(mix) }}
+          state={{ mix: mixPath(mix), ...OWN_PLACE }}
           className="-ml-1 inline-flex h-11 items-center gap-1 self-start rounded-full pr-2 pl-1 text-base text-text-2 transition-colors hover:text-text"
         >
           <ChevronLeftIcon aria-hidden className="size-4" />

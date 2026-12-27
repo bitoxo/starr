@@ -66,7 +66,7 @@ export function SheetContent({
         }}
       >
         <HeldContent open={open}>{children}</HeldContent>
-        <SheetPrimitive.Close className="absolute top-4 right-3 cursor-pointer rounded-full p-2 text-text-3 transition-colors hover:bg-night-2 hover:text-text [&_svg]:size-4">
+        <SheetPrimitive.Close className="absolute top-4 right-3 cursor-pointer rounded-full p-2 text-text-3 transition-colors after:absolute after:-inset-1.5 hover:bg-night-2 hover:text-text [&_svg]:size-4">
           <XIcon aria-hidden />
           <span className="sr-only">{t('actions.close')}</span>
         </SheetPrimitive.Close>

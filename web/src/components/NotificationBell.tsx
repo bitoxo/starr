@@ -35,7 +35,7 @@ import {
   subjectLabel,
 } from '@/lib/notifications'
 import { prefersReducedMotion } from '@/lib/motion'
-import { focusElement } from '@/lib/returnFocus'
+import { focusElement, focusTrigger } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
 const TONE_DOT = {
@@ -91,6 +91,7 @@ export function NotificationBell({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const bell = useRef<HTMLButtonElement>(null)
   const stream = useNotifications(scope)
   const attention = useAttention({ enabled: scope === 'admin' })
   const count = scope === 'admin' ? (attention.data?.total ?? 0) : (stream.data?.unread ?? 0)
@@ -112,6 +113,7 @@ export function NotificationBell({
 
   const trigger = (
     <PopoverTrigger
+      ref={bell}
       className={cn(
         'relative shrink-0 cursor-pointer text-text-2 transition-colors hover:bg-night-2 hover:text-text data-[state=open]:bg-night-2 data-[state=open]:text-text',
         layout === 'icon' && 'grid size-11 place-items-center rounded-full',
@@ -186,6 +188,7 @@ export function NotificationBell({
         onCloseAutoFocus={(event) => {
           const active = document.activeElement
           if (active && active !== document.body && active.isConnected) event.preventDefault()
+          else focusTrigger(event, bell.current)
         }}
         side={layout === 'icon' ? 'bottom' : 'right'}
         className="flex max-h-[min(32rem,80dvh)] w-[min(24rem,calc(100vw-2rem))] flex-col p-0"
