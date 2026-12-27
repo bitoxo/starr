@@ -307,7 +307,7 @@ async fn orders(
                     json_extract(c.metadata, '$.releaseDate') AS release_date,
                     json_extract(c.metadata, '$.datePrecision') AS date_precision,
                     json_extract(c.metadata, '$.trackCount') AS tracks, ",
-        tracks_there!(),
+        tracks_there!("c.id"),
         " AS tracks_on_server, o.status, n.reason AS again, n.message AS again_text
              FROM acquisition_offer o
              JOIN acquisition a ON a.id = o.acquisition_id

@@ -10,7 +10,7 @@ use std::time::Duration;
 use secrecy::SecretString;
 use starr_adapter_kit::mediabrowser::writes::{self, Flavor};
 use starr_adapter_kit::mediabrowser::{
-    self, GrantKey, LibraryContents, LibraryUser, Lockout, SystemInfo, VirtualFolder,
+    self, AlbumTracks, GrantKey, LibraryContents, LibraryUser, Lockout, SystemInfo, VirtualFolder,
 };
 use starr_adapter_kit::{AuthScheme, ServiceClient};
 use starr_core::accounts::{
@@ -121,7 +121,15 @@ impl Library for Emby {
     async fn items(&self, library_id: &str) -> Result<Listing<MediaItem>, AdapterError> {
         let user = self.user.get(&self.client).await?;
         let path = format!("Users/{}/Items", encode_component(&user));
-        mediabrowser::library_items(&self.client, &path, library_id, &[], &self.contents).await
+        mediabrowser::library_items(
+            &self.client,
+            &path,
+            library_id,
+            &[],
+            &self.contents,
+            AlbumTracks::Children,
+        )
+        .await
     }
 
     /// `…/web/index.html#!/item?id=<id>&serverId=<serverId>`, the item page

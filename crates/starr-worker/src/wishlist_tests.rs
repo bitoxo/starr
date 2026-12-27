@@ -93,6 +93,35 @@ impl Wishlist {
         self.env.album(rg).await
     }
 
+    /// `MusicBrainz` answers: "OK Computer" has 12 tracks.
+    async fn musicbrainz(mut self) -> (Self, MockServer) {
+        let mb = MockServer::start().await;
+        let release = "0bad0000-0000-4000-8000-0000000000f1";
+        Mock::given(wiremock::matchers::path(format!(
+            "/ws/2/release-group/{OK_COMPUTER}"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": OK_COMPUTER, "title": "OK Computer", "primary-type": "Album",
+            "artist-credit": [], "releases": [{ "id": release, "title": "OK Computer",
+                "status": "Official", "date": "1997-05-21" }],
+        })))
+        .mount(&mb)
+        .await;
+        Mock::given(wiremock::matchers::path(format!("/ws/2/release/{release}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": release, "title": "OK Computer", "media": [{ "track-count": 12 }],
+            })))
+            .mount(&mb)
+            .await;
+        let access = Arc::new(crate::catalog::CatalogAccess::new(
+            starr_secrets::CatalogTokenKey::generate(),
+        ));
+        let credential = crate::catalog_tests::seal_catalog(&access, "");
+        crate::catalog_tests::insert(&self.env.db, "musicbrainz", &mb.uri(), &credential).await;
+        self.env.jobs = self.env.jobs.with_catalog(access);
+        (self, mb)
+    }
+
     async fn sent_nothing(&self) {
         assert!(self.server.received_requests().await.unwrap().is_empty());
     }
@@ -243,9 +272,7 @@ async fn it_is_no_service_to_check() {
 /// its tracks are read once when it turns up.
 #[tokio::test]
 async fn half_an_album_nobody_counted_is_not_the_album() {
-    use starr_secrets::CatalogTokenKey;
-
-    let mut w = wishlist().await;
+    let w = wishlist().await;
     let request = w.env.request_albums(w.id, &[OK_COMPUTER]).await;
     w.tracks(1).await;
     sqlx::query("UPDATE catalog_item SET metadata = '{}' WHERE kind = 'album'")
@@ -261,30 +288,7 @@ async fn half_an_album_nobody_counted_is_not_the_album() {
         AcquisitionState::PartiallyAvailable
     );
 
-    let mb = MockServer::start().await;
-    let release = "0bad0000-0000-4000-8000-0000000000f1";
-    Mock::given(wiremock::matchers::path(format!(
-        "/ws/2/release-group/{OK_COMPUTER}"
-    )))
-    .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-        "id": OK_COMPUTER, "title": "OK Computer", "primary-type": "Album",
-        "artist-credit": [], "releases": [{ "id": release, "title": "OK Computer",
-            "status": "Official", "date": "1997-05-21" }],
-    })))
-    .mount(&mb)
-    .await;
-    Mock::given(wiremock::matchers::path(format!("/ws/2/release/{release}")))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "id": release, "title": "OK Computer", "media": [{ "track-count": 12 }],
-        })))
-        .mount(&mb)
-        .await;
-    let access = Arc::new(crate::catalog::CatalogAccess::new(
-        CatalogTokenKey::generate(),
-    ));
-    let credential = crate::catalog_tests::seal_catalog(&access, "");
-    crate::catalog_tests::insert(&w.env.db, "musicbrainz", &mb.uri(), &credential).await;
-    w.env.jobs = w.env.jobs.with_catalog(access);
+    let (w, mb) = w.musicbrainz().await;
     w.sync().await;
     assert_eq!(
         w.album(OK_COMPUTER).await.state,
@@ -292,9 +296,33 @@ async fn half_an_album_nobody_counted_is_not_the_album() {
     );
     let asked = mb.received_requests().await.unwrap().len();
     assert_eq!(asked, 2, "the album and its counted release");
+    w.sync().await;
+    assert_eq!(mb.received_requests().await.unwrap().len(), asked, "cached");
     w.arrives(OK_COMPUTER, 12).await;
     w.sync().await;
     assert_eq!(w.env.state(request).await, RequestState::Available);
     assert_eq!(mb.received_requests().await.unwrap().len(), asked, "kept");
+    w.sent_nothing().await;
+}
+
+/// A count stored by an odd edition does not hold the album back: it is read
+/// again when the server has fewer tracks, and kept while that fails.
+#[tokio::test]
+async fn an_album_stuck_at_an_odd_count_is_counted_again() {
+    let w = wishlist().await;
+    let request = w.env.request_albums(w.id, &[OK_COMPUTER]).await;
+    w.tracks(17).await;
+    w.env.run_submit().await;
+    w.arrives(OK_COMPUTER, 12).await;
+    w.sync().await;
+    assert_eq!(
+        w.album(OK_COMPUTER).await.state,
+        AcquisitionState::PartiallyAvailable
+    );
+    let there = w.album(OK_COMPUTER).await.tracks.unwrap();
+    assert_eq!((there.have, there.total), (12, 17));
+    let (w, _mb) = w.musicbrainz().await;
+    w.sync().await;
+    assert_eq!(w.env.state(request).await, RequestState::Available);
     w.sent_nothing().await;
 }

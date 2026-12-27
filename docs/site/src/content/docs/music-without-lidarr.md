@@ -28,7 +28,7 @@ You need a music server that Starr supports: Navidrome, Jellyfin or Emby. Starr 
 2. Let the music server scan.
 3. Select **Check now**, or wait: Starr reads your libraries every hour. Beside the button you see when it last did.
 
-**You see** the album leave the list; whoever asked for the album is told. If only some of the tracks are there, the album stays on the list as partly available.
+**You see** the album leave the list; whoever asked for the album is told. If only some of the tracks are there, the album stays on the list and shows how many, for example "11 of 12 tracks". Starr expects as many tracks as most releases of the album have at MusicBrainz.
 
 **Export** saves the albums the page shows as a CSV or text file, or copies them. It doesn't include the names of members.
 
@@ -42,7 +42,7 @@ If an album is on your music server and still on the list, it is usually one of 
 
 - **The files have no MusicBrainz tags.** Tag them and scan again.
 - **The music server hasn't scanned the files yet.** Start a scan there, then select **Check now**.
-- **It is another edition, with fewer tracks** than MusicBrainz counts. Select **Mark arrived** on the wishlist.
+- **It is an edition with fewer tracks** than most releases of the album have. Select **Mark arrived** on the wishlist.
 
 After **Mark arrived** the album counts as available until you take that back, and whoever asked for it is told. The filter **By hand** shows these albums. **Put back on the list** takes it back, as long as Starr doesn't recognize the album.
 

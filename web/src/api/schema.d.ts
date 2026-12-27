@@ -6350,6 +6350,7 @@ export interface components {
       reported?: components['schemas']['Reported'] | null
       status: components['schemas']['JourneyStepStatus']
       step: components['schemas']['JourneyStepKind']
+      tracks?: components['schemas']['TracksThere'] | null
       /**
        * Format: int32
        * @description With note `awaiting_metadata`: the day of the wait, from 1.
@@ -9711,6 +9712,16 @@ export interface components {
        */
       releaseCount: number
     }
+    /** @description How many of an album's tracks a music server has. */
+    TracksThere: {
+      /** Format: int32 */
+      have: number
+      /**
+       * Format: int32
+       * @description As many as most releases of the album have at `MusicBrainz`.
+       */
+      total: number
+    }
     /** @description A title's trailer on `YouTube`. */
     TrailerDto: {
       /** @description The video's key: letters, digits, `-` and `_` only. */
@@ -10017,6 +10028,7 @@ export interface components {
        */
       state: components['schemas']['AcquisitionState']
       title: string
+      tracks?: components['schemas']['TracksThere'] | null
       whereabouts?: components['schemas']['AlbumWhereabouts'] | null
     }
     /** @description Who marked an album as arrived, and when. */

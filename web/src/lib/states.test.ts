@@ -109,6 +109,22 @@ describe('several units aggregate to one state', () => {
     expect(stateLabel(albums!)).toBe('2 of 3 albums')
   })
 
+  it('a single album partly there counts its tracks, on its own card too', () => {
+    const partly = (tracks?: { have: number; total: number }) => ({
+      album: 'a',
+      journey: journey([{ step: 'ready', status: 'current', note: 'partly_ready', tracks }]),
+    })
+    const counted = partly({ have: 11, total: 12 })
+    expect(stateLabel(unitsState([counted])!)).toBe('11 of 12 tracks')
+    expect(stateLabel(unitsState([partly()])!)).toBe('Partly available')
+    expect(stateLabel(unitsState([counted, { album: 'b', journey: ready }])!)).toBe('1 of 2 albums')
+    const card = { status: 'partially_available', journeys: [counted] } as const
+    const label = (kind: string) => stateLabel(cardState({ ...card, kind, journeys: [counted] })!)
+    expect(label('album')).toBe('11 of 12 tracks')
+    // The artist of that album is not the album.
+    expect(label('artist')).toBe('Partly available')
+  })
+
   it('withdrawn wins over declined, revoked over both', () => {
     const withdrawn = journey([{ step: 'cancelled', status: 'ended' }])
     const revoked = journey([{ step: 'revoked', status: 'failed' }])

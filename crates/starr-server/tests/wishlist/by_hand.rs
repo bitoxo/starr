@@ -82,6 +82,22 @@ async fn a_smaller_edition_marked_by_hand_is_there_for_good() {
     assert_eq!(entry["state"], "partially_available");
     assert_eq!(entry["marked"], Value::Null);
     assert_eq!(entry["releaseGroup"], OK_COMPUTER);
+    // How much of it is there: on the list, for members and in the
+    // request's details.
+    let tracks = json!({ "have": 5, "total": 14 });
+    assert_eq!(entry["tracks"], tracks);
+    let mine = &s.my_requests(&s.noah).await[0];
+    let ready = |item: &Value| item["journey"]["steps"].as_array().unwrap().last().cloned();
+    assert_eq!(ready(&mine["items"][0]).unwrap()["tracks"], tracks);
+    let detail = s
+        .admin(get(&format!("/api/v1/admin/requests/{}", mine["id"])))
+        .await;
+    assert_eq!(
+        ready(&detail.body["request"]["items"][0]).unwrap()["tracks"],
+        tracks,
+        "{}",
+        detail.raw
+    );
 
     let res = s.mark("OK Computer").await;
     assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
@@ -96,6 +112,7 @@ async fn a_smaller_edition_marked_by_hand_is_there_for_good() {
     assert_eq!(entry["state"], "available");
     assert_eq!(entry["marked"]["by"], ADMIN);
     assert!(entry["marked"]["at"].is_string(), "{entry}");
+    assert_eq!(entry["tracks"], Value::Null, "there, says the admin");
     assert_eq!(entry["requests"].as_array().unwrap().len(), 2);
     assert_eq!(
         s.count(

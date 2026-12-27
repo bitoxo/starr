@@ -416,40 +416,49 @@ const CODE_FEED_FAILING: &str = "feed_failing";
 /// a feed from.
 const CODE_NO_DIRECTORY: &str = "no_directory";
 
-/// Fill in the track counts of albums on the wishlist that turned up in the
-/// music server without one, so that a server that has scanned half an album
-/// does not make it complete. Read from `MusicBrainz` once per album and
-/// kept. An album it cannot be asked about now stays partly there until the
-/// next sync; one it has no tracks for is there with whatever is there.
+/// Read the track counts of albums on the wishlist that turned up in the
+/// music server, where none is stored (lists of an artist's albums, which
+/// follows and the artist page go by, never have one), so that a server that
+/// has scanned half an album does not make it complete; and where the server
+/// has fewer tracks than the stored count, which may be that of an odd
+/// edition or older than the usual one, so that no album waits for tracks
+/// nobody has. Asked of `MusicBrainz`, whose answers are cached for days. An
+/// album it cannot be asked about now keeps its count; without one it stays
+/// partly there until the next sync. One it has no tracks for is there with
+/// whatever is there.
 async fn count_arrivals(
     ctx: &JobContext,
     openers: Openers<'_>,
     acquisition_id: i64,
     albums: &mut BTreeMap<Uuid, Option<u32>>,
 ) -> Result<(), JobError> {
-    let uncounted = ctx.db.uncounted_albums(acquisition_id).await?;
-    let presence = ctx.db.album_presence(Category::Music, &uncounted).await?;
-    for album in uncounted {
-        if !matches!(
-            presence.unit(None, Some(album)),
-            ConsumePresence::Present { episodes: 1.. }
-        ) {
+    let waiting = ctx.db.waiting_albums(acquisition_id).await?;
+    let presence = ctx.db.album_presence(Category::Music, &waiting).await?;
+    for album in waiting {
+        let ConsumePresence::Present { episodes: there } = presence.unit(None, Some(album)) else {
+            continue;
+        };
+        let stored = albums.get(&album).copied().flatten();
+        if there == 0 || stored.is_some_and(|tracks| there >= tracks) {
             continue;
         }
-        let count = tokio::select! {
+        let read = tokio::select! {
             count = read_track_count(ctx, openers, album) => count,
             () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
         };
-        let count = match count {
-            Ok(count) => count,
+        let count = match read {
+            Ok(Some(tracks)) => {
+                if stored != Some(tracks) {
+                    ctx.db.record_track_count(album, tracks).await?;
+                }
+                Some(tracks)
+            }
+            Ok(None) => stored,
             Err(reason) => {
                 tracing::warn!(reason, "an album's track count could not be read");
-                Some(u32::MAX)
+                stored.or(Some(u32::MAX))
             }
         };
-        if let Some(tracks) = count.filter(|n| *n != u32::MAX) {
-            ctx.db.record_track_count(album, tracks).await?;
-        }
         albums.insert(album, count);
     }
     Ok(())

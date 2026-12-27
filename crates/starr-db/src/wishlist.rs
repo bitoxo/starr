@@ -14,7 +14,7 @@ use starr_core::adapters::SecretClass;
 use starr_core::catalog::{DatePrecision, ReleaseType, SecondaryType};
 use starr_core::categories::WISHLIST;
 use starr_core::members::Category;
-use starr_core::requests::AcquisitionState;
+use starr_core::requests::{AcquisitionState, TracksThere};
 use starr_core::service_report::{ServiceReport, not_recognised};
 use starr_core::station::Whereabouts;
 use uuid::Uuid;
@@ -57,6 +57,8 @@ pub struct WishlistEntry {
     pub requests: Vec<WishlistRequest>,
     /// The last report on it, whether or not it still counts.
     pub report: Option<ServiceReport>,
+    /// Partly available: how much of it is there, if known.
+    pub tracks: Option<TracksThere>,
     /// The service the admin runs that has it.
     pub service: Option<ServiceName>,
     /// No service has it: when the first one gets it again.
@@ -156,6 +158,8 @@ struct EntryRow {
     next_try_at: Option<DateTime<Utc>>,
     #[sqlx(flatten)]
     report: ReportRow,
+    tracks_have: Option<i64>,
+    tracks_total: Option<i64>,
 }
 
 /// SQL: album `c` was marked as arrived by hand at its place `a` on the
@@ -302,6 +306,8 @@ impl Database {
             " AS delivered_at, holder.id AS service_id, holder.name AS service_name,
                     holder.role = 'sorter' AS service_sorts, offer.rest_until AS next_try_at, ",
             report_columns!(),
+            ", ",
+            tracks_columns!("c", "c.id"),
             "
              FROM service_instance s
              JOIN acquisition a ON a.service_instance_id = s.id
@@ -374,10 +380,8 @@ impl Database {
 
 impl Database {
     /// The albums that wait at the same source under the same artist as
-    /// album acquisition `id`, and whose tracks no catalog has told: lists
-    /// of an artist's albums, which follows and the artist page go by,
-    /// never do.
-    pub async fn uncounted_albums(&self, id: i64) -> Result<Vec<Uuid>, DbError> {
+    /// album acquisition `id`.
+    pub async fn waiting_albums(&self, id: i64) -> Result<Vec<Uuid>, DbError> {
         let rows: Vec<(Option<String>,)> = sqlx::query_as(concat!(
             "SELECT DISTINCT ",
             mb_release_group_key!("c.id"),
@@ -386,8 +390,7 @@ impl Database {
              JOIN acquisition w ON w.catalog_item_id = c.id
                   AND w.service_instance_id = a.service_instance_id
                   AND w.state NOT IN ('available', 'cancelled')
-             WHERE a.id = ? AND c.kind = 'album'
-               AND json_extract(c.metadata, '$.trackCount') IS NULL"
+             WHERE a.id = ? AND c.kind = 'album'"
         ))
         .bind(id)
         .fetch_all(self.pool())
@@ -447,6 +450,7 @@ fn entry(row: EntryRow) -> Result<WishlistEntry, DbError> {
         since: row.since,
         requests: serde_json::from_str(&row.requests)?,
         report: row.report.read(),
+        tracks: TracksThere::partly(row.tracks_have, row.tracks_total),
         delivered_at: row.delivered_at,
         service: row
             .service_id

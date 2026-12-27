@@ -742,6 +742,25 @@ names!(Availability {
     Available => "available",
 });
 
+/// How many of an album's tracks a music server has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TracksThere {
+    pub have: u32,
+    pub total: u32,
+}
+
+impl TracksThere {
+    /// `have` of `total` tracks, if that says why an album is only partly
+    /// there: `None` while one of the two is unknown, or when they
+    /// contradict it (another source counts another edition).
+    #[must_use]
+    pub fn partly(have: Option<i64>, total: Option<i64>) -> Option<Self> {
+        let count = |n: Option<i64>| n.and_then(|n| u32::try_from(n).ok());
+        let (have, total) = (count(have)?, count(total)?);
+        (0 < have && have < total).then_some(Self { have, total })
+    }
+}
+
 /// The availability of one unit. `expected_episodes` is the season's
 /// episode count from the catalog, or an album's track count (`None` for
 /// movies): without the source's aired count at hand, the web side calls a
@@ -1102,6 +1121,23 @@ mod tests {
             search.last_repeat_at = Some(next + late);
         }
         days
+    }
+
+    #[test]
+    fn tracks_there_are_told_only_while_they_explain_a_partial_album() {
+        let partly = |have, total| TracksThere::partly(have, total).map(|t| (t.have, t.total));
+        assert_eq!(partly(Some(11), Some(12)), Some((11, 12)));
+        for (have, total) in [
+            (None, Some(12)),
+            (Some(11), None),
+            (Some(0), Some(12)),
+            // The source waits for more than MusicBrainz counts.
+            (Some(12), Some(12)),
+            (Some(13), Some(12)),
+            (Some(-1), Some(12)),
+        ] {
+            assert_eq!(partly(have, total), None, "{have:?} of {total:?}");
+        }
     }
 
     #[test]

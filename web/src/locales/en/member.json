@@ -630,9 +630,9 @@
         "jump": "waiting for approval"
       },
       "ready": {
-        "title": "Ready to watch",
-        "lead": "In your library. Enjoy.",
-        "jump": "ready to watch"
+        "title": "Ready",
+        "lead": "In your library, all of it or a part. Enjoy.",
+        "jump": "ready"
       },
       "closed": {
         "title": "Closed",

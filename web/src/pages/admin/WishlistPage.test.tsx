@@ -75,6 +75,7 @@ describe('WishlistPage', () => {
         releaseDatePrecision: 'year',
         released: false,
         state: 'partially_available',
+        tracks: { have: 11, total: 12 },
         requests: [
           { id: 12, member: mia, otherAlbums: 0 },
           { id: 13, member: noah, otherAlbums: 0 },
@@ -94,7 +95,7 @@ describe('WishlistPage', () => {
     expect(second.getByText('EP · Live')).toBeTruthy()
     // Only the year is known: no made-up day.
     expect(second.getByText('2099')).toBeTruthy()
-    expect(second.getByText('Partly available')).toBeTruthy()
+    expect(second.getByText('11 of 12 tracks')).toBeTruthy()
     expect(second.getByText('Mia')).toBeTruthy()
     expect(second.getByText('Noah')).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/Searching|Downloading/)

@@ -125,20 +125,37 @@ macro_rules! in_role_libraries {
     };
 }
 
-/// SQL: the most tracks a music server has of album `c`; 0 when none lists
-/// it by its release group. Gone rows do not count.
+/// SQL: the most tracks a music server has of album `$album` (its id); 0
+/// when none lists it by its release group. Gone rows do not count.
 macro_rules! tracks_there {
-    () => {
+    ($album:literal) => {
         concat!(
             "coalesce((SELECT max(coalesce(ti.tracks, 0)) FROM inventory ti
                  JOIN service_role tr ON tr.service_instance_id = ti.service_instance_id
                       AND tr.kind = 'consume' AND tr.category = 'music'
                  WHERE ti.kind = 'album' AND ti.present_since IS NOT NULL
                    AND ti.natural_key = 'album:mbrg:' || ",
-            mb_release_group_key!("c.id"),
+            mb_release_group_key!($album),
             " AND ",
             in_role_libraries!("tr", "ti"),
             "), 0)"
+        )
+    };
+}
+
+/// SQL: the columns `tracks_have` and `tracks_total` of
+/// [`starr_core::requests::TracksThere`] for acquisition `a` of catalog item
+/// `$item`, while it is partly available.
+macro_rules! tracks_columns {
+    ($item:literal, $id:literal) => {
+        concat!(
+            "iif(a.state = 'partially_available' AND ",
+            $item,
+            ".kind = 'album', ",
+            tracks_there!($id),
+            ", NULL) AS tracks_have, json_extract(",
+            $item,
+            ".metadata, '$.trackCount') AS tracks_total"
         )
     };
 }
@@ -149,7 +166,7 @@ macro_rules! recognised {
     () => {
         concat!(
             "(",
-            tracks_there!(),
+            tracks_there!("c.id"),
             " >= max(1, coalesce(json_extract(c.metadata, '$.trackCount'), 1)))"
         )
     };

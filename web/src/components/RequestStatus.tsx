@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { Availability } from '@/api/discover'
 import type { AcquisitionState, DownloadStage, RequestState } from '@/api/requests'
+import type { components } from '@/api/schema'
 import { ProgressFill } from '@/components/ProgressFill'
 import { StateChip } from '@/components/StateChip'
 import { formatPercent } from '@/lib/format'
@@ -71,6 +72,7 @@ export function AcquisitionStateChip({
   stage,
   source,
   arrivingIn,
+  tracks,
   units = [],
 }: {
   state: AcquisitionState
@@ -80,11 +82,13 @@ export function AcquisitionStateChip({
   stage?: DownloadStage | null
   source?: string | null
   arrivingIn?: string | null
+  /** Partly available: how many of the album's tracks are there. */
+  tracks?: components['schemas']['TracksThere'] | null
   units?: JourneyUnit[]
 }) {
   const view =
     (held ? null : unitsState(units, { admin: true })) ??
-    acquisitionState(state, { held, wishlist, stage, source, arrivingIn })
+    acquisitionState(state, { held, wishlist, stage, source, arrivingIn, tracks })
   return <StateChip state={view} />
 }
 

@@ -146,7 +146,7 @@ describe('Requests page', () => {
     // Partly there: a pill per season, the ready ones marked.
     const got = row('Game of Thrones')
     expect(within(got).getByText('Following new seasons')).toBeTruthy()
-    // Ready to watch names what is there, not the season still on its way.
+    // Ready names what is there, not the season still on its way.
     expect(within(got).getByText('1 of 2 seasons')).toBeTruthy()
     const seasons = within(got).getByRole('list', { name: 'Seasons of Game of Thrones' })
     expect(within(seasons).getByText('S1')).toBeTruthy()
@@ -259,6 +259,30 @@ describe('Requests page', () => {
         .getByRole('button', { name: 'Stop following Breaking Bad' })
         .closest('[data-actions]'),
     ).not.toBeNull()
+  })
+
+  it('says how many tracks of an album are there, under a heading that fits music', async () => {
+    const ready = { step: 'ready', status: 'current', note: 'partly_ready' } as const
+    const partly = (id: number, title: string, tracks?: { have: number; total: number }) =>
+      request(id, 'The Placeholders', {
+        kind: 'artist',
+        category: 'music',
+        state: 'partially_available',
+        items: [
+          {
+            album: { id: title, title },
+            state: 'partially_available',
+            journey: { steps: [{ ...ready, tracks }] },
+          },
+        ],
+      })
+    serve([partly(9, 'First Light', { have: 11, total: 12 }), partly(10, 'Still Water')])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /First Light/ })
+    expect(sections()).toEqual(['Ready, 2'])
+    expect(within(row('First Light')).getByText('11 of 12 tracks')).toBeTruthy()
+    // Not known: without a number.
+    expect(within(row('Still Water')).getByText('Partly available')).toBeTruthy()
   })
 
   it('lists a music request by album, with a square cover', async () => {
@@ -477,7 +501,7 @@ describe('Requests page', () => {
     expect(sections()).toEqual([
       'On its way, 2',
       'Waiting for approval, 1',
-      'Ready to watch, 1',
+      'Ready, 1',
       'Closed, 1',
     ])
     // Failed counts as on its way (requestFilters.ts); closed rows wait behind their toggle.
@@ -492,7 +516,7 @@ describe('Requests page', () => {
       within(jump)
         .getAllByRole('link')
         .map((l) => l.textContent),
-    ).toEqual(['2 on its way', '1 waiting for approval', '1 ready to watch', '1 closed'])
+    ).toEqual(['2 on its way', '1 waiting for approval', '1 ready', '1 closed'])
     // Jumping to "Closed" opens it and moves focus to its toggle.
     fireEvent.click(within(jump).getByRole('link', { name: '1 closed' }))
     const toggle = screen.getByRole('button', { name: /^Closed/ })

@@ -108,6 +108,13 @@ export type StateView = {
   unit?: 'seasons' | 'tracks' | 'albums'
 }
 
+/** Partly available, for an album with how many of its tracks are there, as far as it is known. */
+export function partlyThere(tracks?: components['schemas']['TracksThere'] | null): StateView {
+  return tracks
+    ? { key: 'partlyAvailable', have: tracks.have, total: tracks.total, unit: 'tracks' }
+    : { key: 'partlyAvailable' }
+}
+
 /** The label of a state, e.g. "Downloading 35%", "Arriving in Jellyfin", "1 of 2 seasons". */
 export function stateLabel(view: StateView): string {
   const t = i18n.t
@@ -185,7 +192,7 @@ export function stepState(step: JourneyStep, journey: Journey, admin = false): S
     case 'arriving':
       return { key: 'arriving', library: journey.library }
     case 'ready':
-      return { key: step.status === 'current' ? 'partlyAvailable' : 'available' }
+      return step.status === 'current' ? partlyThere(step.tracks) : { key: 'available' }
     case 'declined':
       return { key: 'declined' }
     case 'withdrawn':
@@ -225,13 +232,22 @@ function first(views: StateView[], order: StateKey[]): StateView | undefined {
 }
 
 /** One state for several units (seasons of a series, albums of a request). */
-export function unitsState(units: JourneyUnit[], { admin = false } = {}): StateView | null {
+export function unitsState(
+  units: JourneyUnit[],
+  {
+    admin = false,
+    /** Whether the units stand for themselves: an artist is not "11 of 12 tracks". */
+    tracks = true,
+  } = {},
+): StateView | null {
   const views = units.flatMap((u) => journeyState(u.journey, { admin }) ?? [])
   if (views.length === 0) return null
   const live = views.filter((v) => PROGRESS.includes(v.key))
   if (live.length > 0) return first(live, PROGRESS) ?? null
   if (views.every((v) => v.key === 'available')) return { key: 'available' }
   if (views.some((v) => READY.includes(v.key))) {
+    // A single album: how many of its tracks.
+    if (tracks && units.length === 1) return views[0] ?? null
     // "1 of 2 seasons", "3 of 5 albums": one aggregate over the units.
     const unit = units.some((u) => u.album != null)
       ? 'albums'
@@ -248,13 +264,15 @@ export function unitsState(units: JourneyUnit[], { admin = false } = {}): StateV
 
 /** What a cover or title shows: the member's current step, else what the library has. */
 export function cardState(
-  card: { status: Availability; requestedByMe?: boolean; journeys: JourneyUnit[] },
+  card: { kind?: string; status: Availability; requestedByMe?: boolean; journeys: JourneyUnit[] },
   { admin = false } = {},
 ): StateView | null {
-  const fromJourneys = unitsState(card.journeys, { admin })
+  const fromJourneys = unitsState(card.journeys, { admin, tracks: card.kind !== 'artist' })
   const fromStatus = availabilityState(card.status, card.requestedByMe ?? false)
   // A finished or ended journey says less than what the library holds now.
   if (fromJourneys && PROGRESS.includes(fromJourneys.key)) return fromJourneys
+  // The same, but with the number of tracks.
+  if (fromStatus?.key === 'partlyAvailable' && fromJourneys?.unit === 'tracks') return fromJourneys
   return fromStatus ?? fromJourneys
 }
 
@@ -339,6 +357,7 @@ export function acquisitionState(
     stage,
     source,
     arrivingIn,
+    tracks,
   }: {
     held?: boolean
     /** It stands on the wishlist: nothing searches for it. */
@@ -346,6 +365,8 @@ export function acquisitionState(
     stage?: DownloadStage | null
     source?: string | null
     arrivingIn?: string | null
+    /** Partly available: how many of the album's tracks are there. */
+    tracks?: components['schemas']['TracksThere'] | null
   } = {},
 ): StateView {
   if (held) return { key: 'held', source }
@@ -354,6 +375,7 @@ export function acquisitionState(
   if (state === 'downloading' && stage === 'arriving') {
     return { key: 'arriving', library: arrivingIn }
   }
+  if (state === 'partially_available') return partlyThere(tracks)
   return { key: ACQUISITION[state] }
 }
 

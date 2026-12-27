@@ -17,6 +17,7 @@ use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, file_name};
 use super::common::audit;
 use super::discover::DatePrecisionDto;
 use super::error::{ApiError, ErrorBody};
+use super::journey::TracksThereDto;
 use super::requests::{AcquisitionStateDto, RequestOwner, admin_actor};
 use super::stations::{AlbumWhereabouts, StationFacts};
 use crate::AppState;
@@ -53,6 +54,9 @@ pub struct WishlistAlbum {
     /// The open requests for it, oldest first; what `POST
     /// /api/v1/admin/requests/revoke` takes to withdraw it.
     requests: Vec<WishlistRequestDto>,
+    /// `partially_available`: how many of its tracks are there; absent while
+    /// that is not known.
+    tracks: Option<TracksThereDto>,
     /// Where it is, who has it and what comes next.
     whereabouts: Option<AlbumWhereabouts>,
     /// What was reported on it last; work on it (`accepted`, `searching`,
@@ -151,6 +155,7 @@ impl WishlistAlbum {
                 })
                 .collect(),
             whereabouts,
+            tracks: e.tracks.map(Into::into),
             report: e.report.filter(|r| r.counts(now)).map(|r| WishlistReport {
                 status: r.status.into(),
                 progress: r.progress,

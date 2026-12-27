@@ -3,6 +3,9 @@
 //! declared; required ones are not optional, so a changed shape fails loudly
 //! as `Unknown`. Unknown fields are ignored.
 
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use starr_core::catalog::{
@@ -388,7 +391,7 @@ pub struct RecordingReleaseWire {
     pub release_group: ReleaseGroupWire,
 }
 
-/// A release of a release group, as listed with `inc=releases`.
+/// A release of a release group, as listed with `inc=releases+media`.
 #[derive(Debug, Deserialize)]
 pub struct ReleaseRefWire {
     pub id: String,
@@ -396,6 +399,9 @@ pub struct ReleaseRefWire {
     pub status: Option<String>,
     #[serde(default)]
     pub date: Option<String>,
+    /// Track counts only.
+    #[serde(default)]
+    pub media: Vec<MediumWire>,
 }
 
 /// `GET /ws/2/release/<mbid>?inc=media+recordings+artist-credits+labels`.
@@ -650,20 +656,56 @@ impl ReleaseGroupWire {
     }
 }
 
-/// The release a release group's track count is read from: the earliest
-/// official release, else the earliest of any status, else the first.
+/// The release that stands for a release group, for its track count and
+/// tracklist: of the official ones (of all, if none is) the earliest with
+/// the most common number of tracks. Of numbers equally common the smallest
+/// counts: the larger one is usually the edition with bonus tracks, and an
+/// album that waits for tracks nobody has is never complete.
 pub fn counted_release(releases: &[ReleaseRefWire]) -> Option<&ReleaseRefWire> {
-    let date = |r: &ReleaseRefWire| partial_date(r.date.as_deref()).unwrap_or(NaiveDate::MAX);
-    let official = |r: &&ReleaseRefWire| {
-        r.status
-            .as_deref()
-            .is_some_and(|s| s.eq_ignore_ascii_case("official"))
-    };
-    releases
+    let mut pool: Vec<&ReleaseRefWire> = releases
         .iter()
-        .filter(official)
-        .min_by_key(|r| date(r))
-        .or_else(|| releases.iter().min_by_key(|r| date(r)))
+        .filter(|r| {
+            r.status
+                .as_deref()
+                .is_some_and(|s| s.eq_ignore_ascii_case("official"))
+        })
+        .collect();
+    if pool.is_empty() {
+        pool = releases.iter().collect();
+    }
+    // Number of tracks → releases. One without known tracks says nothing.
+    let mut editions: BTreeMap<u32, usize> = BTreeMap::new();
+    for tracks in pool.iter().map(|r| r.tracks()).filter(|n| *n > 0) {
+        *editions.entry(tracks).or_default() += 1;
+    }
+    let usual = editions
+        .into_iter()
+        .min_by_key(|(_, releases)| Reverse(*releases))
+        .map(|(tracks, _)| tracks);
+    pool.into_iter()
+        .filter(|r| usual.is_none_or(|n| r.tracks() == n))
+        .min_by_key(|r| r.latest_date())
+}
+
+impl ReleaseRefWire {
+    /// Its tracks on all media; 0 when unknown.
+    fn tracks(&self) -> u32 {
+        self.media.iter().map(|m| m.track_count).sum()
+    }
+
+    /// Its date for comparing, a vague one as its end: "1993" may well be
+    /// later than 5 July 1993. Without a date it comes last.
+    fn latest_date(&self) -> String {
+        let mut date = self
+            .date
+            .clone()
+            .filter(|d| !d.is_empty())
+            .unwrap_or_else(|| "9999".to_owned());
+        while date.len() < "1993-07-05".len() {
+            date.push_str("-99");
+        }
+        date
+    }
 }
 
 /// `GET /1/stats/sitewide/release-groups` (`ListenBrainz`). A 204 (not
@@ -879,20 +921,70 @@ mod tests {
     }
 
     #[test]
-    fn the_earliest_official_release_is_counted() {
-        let r = |id: &str, status: Option<&str>, date: Option<&str>| ReleaseRefWire {
-            id: id.into(),
-            status: status.map(Into::into),
-            date: date.map(Into::into),
+    fn the_most_common_edition_stands_for_an_album() {
+        let official = Some("Official");
+        let counted = |releases: &[(&str, Option<&str>, &str, &[u32])]| {
+            let releases: Vec<ReleaseRefWire> = releases
+                .iter()
+                .map(|(id, status, date, media)| {
+                    serde_json::from_value(serde_json::json!({
+                        "id": id, "status": status, "date": date,
+                        "media": media.iter().map(|n| serde_json::json!({ "track-count": n }))
+                            .collect::<Vec<_>>(),
+                    }))
+                    .unwrap()
+                })
+                .collect();
+            counted_release(&releases).map(|r| r.id.clone())
         };
-        let releases = [
-            r("bootleg", Some("Bootleg"), Some("1990")),
-            r("late", Some("Official"), Some("2001-05-01")),
-            r("early", Some("Official"), Some("2000")),
-        ];
-        assert_eq!(counted_release(&releases).unwrap().id, "early");
-        let unofficial = [r("b", None, Some("1999")), r("a", None, None)];
-        assert_eq!(counted_release(&unofficial).unwrap().id, "b");
-        assert!(counted_release(&[]).is_none());
+        // An odd edition known by its year alone does not decide, and of
+        // the usual ones a full date goes before the bare year.
+        assert_eq!(
+            counted(&[
+                ("odd", official, "1993", &[12]),
+                ("year", official, "1993", &[11]),
+                ("first", official, "1993-07-05", &[11]),
+                ("later", official, "2006-01-01", &[11]),
+                ("undated", official, "", &[11]),
+                ("bootleg", Some("Bootleg"), "1990", &[11]),
+            ])
+            .as_deref(),
+            Some("first")
+        );
+        // Discs count together: editions with a bonus disc are another size.
+        assert_eq!(
+            counted(&[
+                ("deluxe", official, "1997-01-01", &[10, 8]),
+                ("usual", official, "1997-09-22", &[10]),
+                ("vinyl", official, "1997-09-23", &[5, 5]),
+            ])
+            .as_deref(),
+            Some("usual")
+        );
+        // Equally common: the smaller one.
+        assert_eq!(
+            counted(&[
+                ("bonus", official, "2011-08-08", &[16]),
+                ("plain", official, "2011-08-12", &[12]),
+            ])
+            .as_deref(),
+            Some("plain")
+        );
+        // Unknown tracks have no say, however many releases lack them.
+        assert_eq!(
+            counted(&[
+                ("a", official, "1999", &[]),
+                ("b", official, "1999", &[0]),
+                ("c", official, "2001", &[9]),
+            ])
+            .as_deref(),
+            Some("c")
+        );
+        // Nothing official, and no tracks at all: the earliest.
+        assert_eq!(
+            counted(&[("b", None, "1999", &[]), ("a", None, "", &[])]).as_deref(),
+            Some("b")
+        );
+        assert_eq!(counted(&[]), None);
     }
 }

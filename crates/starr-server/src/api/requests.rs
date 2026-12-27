@@ -2637,6 +2637,7 @@ mod tests {
                 next_attempt_at: None,
                 search: None,
                 report: None,
+                tracks: None,
             }),
             over_quota: None,
         }

@@ -14,7 +14,7 @@ use starr_core::journey::{
     RequestFacts, Step, StepStatus,
 };
 use starr_core::members::Category;
-use starr_core::requests::{Decision, NotFound, SearchStop};
+use starr_core::requests::{Decision, NotFound, SearchStop, TracksThere};
 use starr_db::requests::{
     AcquisitionRecord, EventTrigger, FOUND_BY_ARTIST_FOLLOW, FOUND_BY_FOLLOW,
     FOUND_BY_LABEL_FOLLOW, FOUND_BY_PRIVATE_FOLLOW, RequestEvent, RequestFilter, RequestItemRecord,
@@ -140,6 +140,28 @@ pub struct JourneyStepDto {
     /// Admins only, on the wishlist: the service the admin runs that said so
     /// last; `detail` is its text.
     reported: Option<ReportedDto>,
+    /// With note `partly_ready`: how many of the album's tracks are there;
+    /// absent while that is not known.
+    tracks: Option<TracksThereDto>,
+}
+
+/// How many of an album's tracks a music server has.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TracksThere)]
+pub struct TracksThereDto {
+    have: u32,
+    /// As many as most releases of the album have at `MusicBrainz`.
+    total: u32,
+}
+
+impl From<TracksThere> for TracksThereDto {
+    fn from(t: TracksThere) -> Self {
+        Self {
+            have: t.have,
+            total: t.total,
+        }
+    }
 }
 
 /// What a service the admin runs reported about an album, and when.
@@ -198,6 +220,7 @@ impl From<JourneyStep> for JourneyStepDto {
                 status: status.into(),
                 at,
             }),
+            tracks: s.tracks.map(Into::into),
         }
     }
 }
@@ -302,6 +325,7 @@ pub(crate) fn item_journey(
             next_attempt_at: a.next_attempt_at,
             not_found: a.search.and_then(|s| s.not_found(Utc::now())),
             report: a.report.as_ref().filter(|r| r.counts(Utc::now())),
+            tracks: a.tracks,
         }),
         source: acquisition.and_then(|a| a.service_name.as_deref()),
         library: acquisition.and_then(|a| a.library_name.as_deref()),
@@ -333,6 +357,7 @@ pub(crate) fn acquisition_journey(a: &AcquisitionRecord) -> JourneyDto {
             not_found: a.search.and_then(|s| s.not_found(Utc::now())),
             // The list of acquisitions leaves the wishlist out.
             report: None,
+            tracks: a.tracks,
         }),
         source: a.service_name.as_deref(),
         library: a.library_name.as_deref(),

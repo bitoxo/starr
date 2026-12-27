@@ -397,11 +397,14 @@ function nextSectionControl(row: HTMLElement): HTMLElement | null {
   return null
 }
 
-/** A ready request's state: available, or how much of it is there ("1 of 2 seasons"). */
+/** A ready request's state: available, or how much of it is there ("1 of 2 seasons", "11 of 12 tracks"). */
 function readyView(request: MyRequest): StateView {
   if (request.state === 'available') return { key: 'available' }
   const units = request.items.length
-  if (units < 2) return { key: 'partlyAvailable' }
+  if (units < 2) {
+    const view = unitsState(request.items)
+    return view?.key === 'partlyAvailable' ? view : { key: 'partlyAvailable' }
+  }
   return {
     key: 'partlyAvailable',
     have: request.items.filter((i) => i.state === 'available').length,
@@ -683,7 +686,7 @@ function RequestRow({
     onFocused?.()
   }, [focusNow, onFocused])
 
-  // Ready to watch says what is there, even while a further season is still on its way.
+  // Ready says what is there, even while a further season is still on its way.
   const view = group === 'ready' ? readyView(request) : viewOf(request)
   const barStep = group === 'active' ? BAR_STEP[view.key] : undefined
   const note = rowNote(request, view, group)
@@ -1225,7 +1228,7 @@ function PhaseSection({
 }
 
 /**
- * Movies, series and music, grouped by phase: on its way, waiting for approval, ready to watch,
+ * Movies, series and music, grouped by phase: on its way, waiting for approval, ready,
  * then the closed ones collapsed; jump links with counts on top. The category lives in the URL
  * (`?category=`); `?request=` marks the row a notification points to and opens "Closed" for it.
  */
