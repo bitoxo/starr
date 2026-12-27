@@ -44,7 +44,7 @@
 
 ![Detail overlay of a movie with its poster, tagline and the request button](docs/images/detail.webp)
 
-**Albums.** From MusicBrainz, with the tracklist, sent to Lidarr or [kept on a wishlist](#wishlist) (from 0.17.0).
+**Albums.** From MusicBrainz, with the tracklist, sent to Lidarr or [kept on a wishlist](https://bitoxo.github.io/starr/music-without-lidarr/) (from 0.17.0).
 
 ![Album overlay with tracklist and a request button](docs/images/album.webp)
 
@@ -64,7 +64,7 @@
 
 **For your members**
 
-- Request movies and series (TMDB, to Radarr and Sonarr) and albums (MusicBrainz, to Lidarr or, [without Lidarr](#wishlist), on a wishlist (from 0.17.0)).
+- Request movies and series (TMDB, to Radarr and Sonarr) and albums (MusicBrainz, to Lidarr or, [without Lidarr](https://bitoxo.github.io/starr/music-without-lidarr/), on a wishlist (from 0.17.0)).
 - Follow a series or an artist; new seasons and releases get requested in their name.
 - Watch each request go from approval to "ready to watch", then open it in Jellyfin, Emby or Navidrome, or in [your own app](#own-apps) (from 0.17.0).
 
@@ -113,8 +113,12 @@ The **[quick start in the docs](https://bitoxo.github.io/starr/quick-start/)** g
 | <a id="hardened-setup"></a>[Web and worker as two containers](https://bitoxo.github.io/starr/two-containers/) | Keep your services' API keys away from the part that is open to the internet |
 | <a id="backups"></a>[Backups and restore](https://bitoxo.github.io/starr/backups/) | What to back up, how to restore it, moving to another machine |
 | <a id="updates"></a>[Updates and rollback](https://bitoxo.github.io/starr/updates/) | Updating, and going back one release or further |
+| [Music](https://bitoxo.github.io/starr/music/) | MusicBrainz, Lidarr, your music server and Deezer, up to a member's first album |
+| <a id="wishlist"></a><a id="missing-albums"></a>[Music without Lidarr](https://bitoxo.github.io/starr/music-without-lidarr/) | The wishlist for files you add yourself, and albums MusicBrainz doesn't have yet (from 0.17.0) |
+| [Your own MusicBrainz mirror](https://bitoxo.github.io/starr/musicbrainz-mirror/) | When it is worth it, what it costs, how to connect it |
 | <a id="supported-services"></a>[Services and versions](https://bitoxo.github.io/starr/services/) | What Starr works with, from which version, and which key it needs |
 | [What Starr touches](https://bitoxo.github.io/starr/what-starr-touches/) | What it reads and writes, what it never deletes, what leaves your house |
+| [Connect a service you run](https://bitoxo.github.io/starr/own-service/) | A program of yours reads the wishlist and reports progress (experimental, from 0.17.0) |
 | [Troubleshooting](https://bitoxo.github.io/starr/troubleshooting/) | Sorted by what you see, from the first start to being locked out |
 | [Configuration](https://bitoxo.github.io/starr/configuration/) | Every environment variable |
 
@@ -176,40 +180,6 @@ Under People → Announcements an admin tells everybody, the members of some cat
 - **Email** is a choice per announcement and needs an email server under System → Notifications. Unlike every other kind, members get these emails unless they switch them off in their profile under Notifications; each email says so.
 - **Taking back** removes an announcement from every page and bell and stops emails that still wait. Emails already sent stay sent, and an announcement cannot be changed: take it back and send it again as new.
 - The private category cannot be chosen: an announcement to it would tell who uses it. Emails leave Starr, so write nothing private in them.
-
-</details>
-
-<a id="wishlist"></a>
-
-<details>
-<summary><b>Music without Lidarr</b> (from 0.17.0)</summary>
-
-If you buy or rip your music yourself, use Starr's wishlist instead of Lidarr. Members request, and requests are approved, as with Lidarr; an approved album then stands on a list until your music server has it. Starr searches for nothing and downloads nothing: you add your own files.
-
-1. Under Media stack → Services, add MusicBrainz and your music server (Navidrome, Jellyfin or Emby).
-2. Under Media stack → Categories → Music, set MusicBrainz as the catalog and the music server under "Open in", and choose its music libraries if it asks for them.
-3. There, under "Source", choose "Use the wishlist". No quality profile or folder is needed.
-
-The admin page "Wishlist" then shows each album with its release date, who asked for it and a link to MusicBrainz. **Your files need MusicBrainz tags**, above all the release group ID: Starr recognises an album by it, not by its name. A tagger that uses MusicBrainz writes them. Once your music server has scanned the files, Starr's next library sync takes the album off the list and tells whoever asked for it. If only some tracks are there, it stays on the list as partly available.
-
-**When Starr doesn't recognise an album** that is on your music server, its files usually have no MusicBrainz tags, or it is an edition with fewer tracks than MusicBrainz counts. Tag the files, or choose "Mark arrived" on the wishlist: the album then counts as available for good, and whoever asked for it is told. Under "By hand" you can put it back on the list as long as Starr doesn't recognise it.
-
-"Export" saves the albums the page shows as a CSV or text file, or copies them. The names of members are not included.
-
-You can switch between Lidarr and the wishlist at any time. Open requests stay with the source they started with; only new ones go to the other. To take the open ones along, choose "Move" under "Source" after switching. Starr first stops Lidarr from looking for them; albums that are loading there, already have files or are monitored there without Starr having switched it on stay with Lidarr. While the wishlist is in use, the last music server of the category can't be removed.
-
-**A service you run** (experimental) can read the wishlist and report how far it is with each album, with a key from Media stack → Categories → Music: [how to connect one](docs/own-service.md). An album still arrives only when your music server has it.
-
-</details>
-
-<a id="missing-albums"></a>
-
-<details>
-<summary><b>Albums MusicBrainz doesn't have yet</b> (from 0.17.0)</summary>
-
-Music requests go by MusicBrainz IDs, so an album MusicBrainz doesn't have can't be requested. Members can note it instead: on the Deezer page of the album, on the artist's page ("An album is missing") or in a music search. Starr first shows similar albums that can be requested already, also of types your music settings hide.
-
-A note orders nothing. Starr looks for the album at MusicBrainz daily for 30 days, then weekly, and requests it for everyone who misses it once it is there, by their usual mode and quota. It does so by itself only when the Deezer link or the barcode leads to exactly one album by the same artist. An album found by its title alone is a suggestion in the Inbox for you to confirm or refuse. The admin page "Missing albums" lists the notes: correct one, join two, close one, or paste the MusicBrainz link yourself. A note from a Deezer page holds only the album's Deezer ID; everything else is read live. Whoever noted an album also gets a link to add it to MusicBrainz, where only published music belongs.
 
 </details>
 
@@ -319,7 +289,7 @@ Switching: connect the Radarr and Sonarr you already use (Starr recognises what'
 
 **AI?** No generative AI, and nothing goes to AI services. The optional [sound analysis](#sound-analysis) uses a small neural network that runs on your server. Any AI beyond that will be opt-in, off by default, and work with a model you host yourself.
 
-**API?** The OpenAPI description is at `/api/openapi.json`. To connect a program to the wishlist (from 0.17.0), see [a service you run](docs/own-service.md).
+**API?** The OpenAPI description is at `/api/openapi.json`. To connect a program to the wishlist (from 0.17.0), see [a service you run](https://bitoxo.github.io/starr/own-service/).
 
 In the docs: [locked out](https://bitoxo.github.io/starr/troubleshooting/#locked-out-as-admin) · [music pages are slow](https://bitoxo.github.io/starr/troubleshooting/#music-pages-are-slow) · [an album I have can still be requested](https://bitoxo.github.io/starr/troubleshooting/#an-album-i-have-can-still-be-requested)
 

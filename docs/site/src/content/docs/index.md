@@ -28,6 +28,7 @@ An optional category for adult content is off until you turn it on, and only mem
 - **Try it.** The [quick start](/quick-start/) goes from an empty folder to the first approved request. You need Docker, Radarr and a free TMDB account.
 - **Decide.** [What Starr touches](/what-starr-touches/) says what Starr reads, writes and never deletes. [Services and versions](/services/) lists what it works with.
 - **Run it.** [Install with Docker](/install/), put a [reverse proxy](/reverse-proxy/) in front, make [backups](/backups/) and [update](/updates/). [Configuration](/configuration/) lists every environment variable with its default. If something is wrong, [Troubleshooting](/troubleshooting/) is sorted by what you see.
+- **Add music.** [Music](/music/) goes from the first service to a member's first album.
 - **Use it.** Somebody sent you an invitation link? Open it and choose a password, and a username if none is set yet. There is nothing to install.
 - **Ask or help.** Questions go to [Discussions](https://github.com/bitoxo/starr/discussions/categories/q-a), and [Contributing](https://github.com/bitoxo/starr/blob/main/CONTRIBUTING.md) says where help is wanted.
 

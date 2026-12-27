@@ -166,14 +166,14 @@ Look at the request under **Requests → Requests** in the admin menu:
 
 The public MusicBrainz server allows about one request per second, and Starr keeps to that. An artist page or a search that nobody opened before takes a second or two; after that it comes from Starr's cache, as Discover does. Two things make it faster:
 
-- Add [Deezer as a second music catalog](/services/#deezer-as-a-second-music-catalog) and give it priority 1.
-- Run [your own MusicBrainz mirror](https://github.com/bitoxo/starr/blob/main/docs/musicbrainz-mirror.md). Starr then lifts the limit.
+- Add [Deezer as a second music catalog](/music/#deezer-as-a-second-music-catalog) and give it priority 1.
+- Run [your own MusicBrainz mirror](/musicbrainz-mirror/). Starr then lifts the limit.
 
 ### An album I have can still be requested
 
 Starr recognises an album by the MusicBrainz ID in its files, not by its name. If the files have no MusicBrainz tags, Starr doesn't know that the album is there. Tag them with a program that uses MusicBrainz, or let Lidarr do it with its setting **Tag Audio Files with Metadata**, which is off by default. Then let your music server scan the files again.
 
-**From 0.17.0**, if you use the wishlist instead of Lidarr, you can also [mark an album as arrived](https://github.com/bitoxo/starr#wishlist).
+**From 0.17.0**, if you use the wishlist instead of Lidarr, you can also [mark an album as arrived](/music-without-lidarr/#tag-your-files).
 
 ## Still stuck?
 

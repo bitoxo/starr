@@ -59,8 +59,9 @@ Starr checks address, key and version when you add or change a service, and when
 | Podcasts | Apple Podcasts directory | Audiobookshelf |
 
 - Members can request once the category is on and allowed for them, has a catalog and a source, and you chose the source's profile and folder (for Lidarr also a metadata profile, for podcasts a library and a folder). A media server is optional: with one, Starr also shows what is already there.
+- [Music](/music/) has a guide of its own, from the first service to the first album.
 - **Music always needs MusicBrainz**, the public server or your own mirror, even if members search in Deezer. Requests and followed artists go by MusicBrainz IDs. Without it, the page of the category says "Music isn't ready".
-- **From 0.17.0** music works without Lidarr: approved albums then stand on a [wishlist](https://github.com/bitoxo/starr#wishlist) until your music server has them. For this, a music server is required.
+- **From 0.17.0** music works without Lidarr: approved albums then stand on a [wishlist](/music-without-lidarr/) until your music server has them. For this, a music server is required.
 - Audiobooks can't be requested. Starr shows what is there and manages who sees which of these libraries.
 - You can connect several servers of the same kind. Only MusicBrainz, Deezer, the Apple Podcasts directory and StashDB exist once.
 
@@ -68,22 +69,7 @@ The adult category is off by default. It uses Whisparr 3 (version 2 is not suppo
 
 ## Deezer as a second music catalog
 
-MusicBrainz alone is enough. Its public server answers only about one request per second, so an artist page or a search that nobody opened before takes a second or two. Deezer's public API is faster, and adds a lane with its album charts to Discover.
-
-Add Deezer under **Services**, then as a catalog under **Media stack → Categories → Music**. There you also choose which of the two has priority 1:
-
-- **Deezer first:** search and the pages of albums and artists ask Deezer, and MusicBrainz if Deezer fails.
-- **MusicBrainz first:** Deezer steps in while MusicBrainz is overloaded or can't be reached: in search, and on the pages of albums and artists Starr has matched to Deezer before.
-- **Deezer as the only catalog:** MusicBrainz stays connected under Services, and Starr asks it only for requests and followed artists. There are no labels, no genre lanes and no "Show all", and Discover shows only Deezer's charts for music.
-
-In every case:
-
-- Starr searches songs on Deezer. It finds a song by its title alone; MusicBrainz needs title and artist together.
-- Labels and genre lanes come only from MusicBrainz, so they need it as a catalog.
-- An album or artist from Deezer opens as the MusicBrainz one if MusicBrainz knows it, by its Deezer link or the album's barcode, never by name. It can then be requested. If MusicBrainz doesn't know it, the page says that it can't be requested yet. Admins in the member view also get links to add it to MusicBrainz. **From 0.17.0** members can [note a missing album](https://github.com/bitoxo/starr#missing-albums).
-- Starr shows Deezer's data live and stores none of it, except which MusicBrainz ID belongs to an album or artist.
-
-Using Deezer is allowed for private, non-commercial purposes only, under [Deezer's terms](https://developers.deezer.com/termsofuse).
+Optional: Deezer makes search and artist pages faster and adds album charts to Discover. [The music guide](/music/#deezer-as-a-second-music-catalog) says how to add it, which of the two catalogs answers when, and under which terms you may use it.
 
 ## Address and key
 
@@ -120,7 +106,7 @@ The **API Read Access Token** from the API page of a free account. It is the lon
 
 ### MusicBrainz, Deezer, Apple Podcasts directory
 
-No key and no account; the address is filled in. For Deezer you accept its terms: private, non-commercial use only. For a MusicBrainz mirror of your own, see [the mirror guide](https://github.com/bitoxo/starr/blob/main/docs/musicbrainz-mirror.md).
+No key and no account; the address is filled in. For Deezer you accept its terms: private, non-commercial use only. For a MusicBrainz mirror of your own, see [the mirror guide](/musicbrainz-mirror/).
 
 ### StashDB
 

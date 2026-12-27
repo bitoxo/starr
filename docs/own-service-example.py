@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reads Starr's wishlist and reports a state for each album. EXPERIMENTAL.
 
-An example for docs/own-service.md: it gets no music. Python only, no packages.
+An example for https://bitoxo.github.io/starr/own-service/: it gets no music. Python only, no packages.
 
     STARR_URL=https://starr.example.org STARR_KEY=... python3 own-service-example.py
 

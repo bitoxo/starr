@@ -59,7 +59,7 @@ The sound analysis is off until you turn it on. It reads your audio files throug
 
 ## The wishlist
 
-**From 0.17.0** you can use a wishlist instead of Lidarr. It stands in Starr and writes to no service. A program of your own can read it with a key you create; this part is experimental. The key opens only the list and the reports about it, and the list doesn't say who asked for an album.
+**From 0.17.0** you can use a [wishlist instead of Lidarr](/music-without-lidarr/). It stands in Starr and writes to no service. [A program of your own](/own-service/) can read it with a key you create; this part is experimental. The key opens only the list and the reports about it, and the list doesn't say who asked for an album.
 
 ## What leaves your house
 
