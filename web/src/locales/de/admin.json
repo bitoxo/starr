@@ -87,7 +87,7 @@
       "artists": "Künstler, denen das Mitglied gleich folgt",
       "artistsHint": "Optional, für alle, die ihre Künstler aus einer anderen Musik-App mitbringen. Mit dem Annehmen der Einladung folgt das Mitglied ihnen; ihre Veröffentlichungen der letzten 30 Tage und alles Neue werden wie jede andere Anfrage angefragt. Das Mitglied kann das für jeden Künstler einzeln beenden.",
       "artistSearch": "Künstler suchen",
-      "artistSearching": "Suche läuft …",
+      "artistSearching": "Suche läuft\u00a0…",
       "artistNoHits": "Keine Künstler gefunden.",
       "artistAdd": "{{name}} hinzufügen",
       "artistAdded": "{{name}} ist schon hinzugefügt",
@@ -140,9 +140,9 @@
     "form": {
       "type": "Dienst",
       "name": "Name",
-      "nameHint": "Nur in Starr sichtbar, z. B. „Filme“ oder „Radarr 4K“.",
+      "nameHint": "Nur in Starr sichtbar, z.\u00a0B. „Filme“ oder „Radarr 4K“.",
       "baseUrl": "URL",
-      "baseUrlHint": "Adresse, unter der Starr den Dienst erreicht, samt einer etwaigen URL-Basis, z. B. {{example}}.",
+      "baseUrlHint": "Adresse, unter der Starr den Dienst erreicht, samt einer etwaigen URL-Basis, z.\u00a0B. {{example}}.",
       "apiKey": "API-Schlüssel",
       "apiKeyHint": "Wird verschlüsselt gespeichert und nie wieder angezeigt.",
       "apiKeyKeep": "Leer lassen, um den gespeicherten Schlüssel zu behalten.",
@@ -164,7 +164,7 @@
       "password": "Passwort",
       "passwordHint": "Wird genau so übernommen, wie du es tippst; nie wieder angezeigt.",
       "publicUrl": "Öffentliche URL (optional)",
-      "publicUrlHint": "Adresse, unter der Mitglieder Titel öffnen, z. B. https://watch.example.com. Die URL oben bleibt intern.",
+      "publicUrlHint": "Adresse, unter der Mitglieder Titel öffnen, z.\u00a0B. https://watch.example.com. Die URL oben bleibt intern.",
       "publicUrlMissing": "Ohne öffentliche URL bekommen Mitglieder für diesen Dienst keinen Link „Öffnen in“.",
       "baseUrlHintStashDb": "Die Adresse der stash-box, meist https://stashdb.org. Starr fragt dort höchstens zwei Dinge pro Sekunde an und schickt nichts über dich.",
       "baseUrlHintDeezer": "Deezers öffentliche API; behalte den Standard. Sie braucht keinen Schlüssel, und Starr schickt weder Login noch Cookies noch etwas über dich.",
@@ -175,8 +175,8 @@
       "termsRequired": "Akzeptiere Deezers Bedingungen, um es hinzuzufügen."
     },
     "check": {
-      "queued": "Wartet auf den Worker …",
-      "running": "Prüft Verbindung, Zugangsdaten und Version …",
+      "queued": "Wartet auf den Worker\u00a0…",
+      "running": "Prüft Verbindung, Zugangsdaten und Version\u00a0…",
       "ok": "Verbunden mit {{type}} {{version}}.",
       "jobFailed": "Die Prüfung konnte nicht laufen: {{error}}",
       "viewRun": "Lauf ansehen",
@@ -261,7 +261,7 @@
     },
     "candidate": {
       "notApplied": "Änderung nicht übernommen",
-      "checking": "Prüft eine Änderung …",
+      "checking": "Prüft eine Änderung\u00a0…",
       "newUrl": "Neue URL: {{url}}",
       "newCredential": "Neuer API-Schlüssel oder neue Anmeldung",
       "discard": "Verwerfen",
@@ -330,7 +330,7 @@
         "warningText": "{{name}} ist gespeichert. Wenn du das behoben hast, prüfe den Dienst unter Dienste noch einmal.",
         "failed": "{{name}} ließ sich nicht verbinden",
         "login": "Der Dienst hat Benutzername oder Passwort abgelehnt.",
-        "cleaning": "Starr entfernt den Versuch …",
+        "cleaning": "Starr entfernt den Versuch\u00a0…",
         "nothingSaved": "Es wurde nichts gespeichert. Deine Eingaben sind noch da, du kannst sie korrigieren.",
         "leftover": "Starr konnte den fehlgeschlagenen Versuch nicht entfernen: {{name}} steht noch unter Dienste. Wenn du die Angaben korrigierst, wird er ersetzt.",
         "correct": "Angaben korrigieren",
@@ -386,7 +386,7 @@
       "noTracks": "Starr liest zuerst die Liste der Tracks. Bleibt das stundenlang so, prüf den Musikserver unter Dienste.",
       "running": "Läuft bis {{until}}.",
       "soon": "Startet in ein paar Minuten.",
-      "retry": "Starr versucht es bis {{until}} alle 15 Minuten erneut.",
+      "retry": "Starr versucht es bis {{until}} alle 15\u00a0Minuten erneut.",
       "next": "Nächster Versuch: {{from}}.",
       "done": "Neue und geänderte Tracks werden von selbst gemessen."
     },
@@ -410,10 +410,10 @@
     },
     "measured_one": "{{measured}} von {{total}} Track",
     "measured_other": "{{measured}} von {{total}} Tracks",
-    "nights_one": "noch etwa {{count}} Nacht",
-    "nights_other": "noch etwa {{count}} Nächte",
-    "days_one": "noch etwa {{count}} Tag",
-    "days_other": "noch etwa {{count}} Tage",
+    "nights_one": "noch etwa {{count}}\u00a0Nacht",
+    "nights_other": "noch etwa {{count}}\u00a0Nächte",
+    "days_one": "noch etwa {{count}}\u00a0Tag",
+    "days_other": "noch etwa {{count}}\u00a0Tage",
     "nightsLater": "wie lange es dauert, zeigt sich nach der ersten Nacht",
     "daysLater": "wie lange es dauert, zeigt sich nach dem ersten Tag",
     "unknown": "wie lange es noch dauert, ist noch nicht bekannt",
@@ -530,7 +530,7 @@
       "noReport": "Kein Bericht: Läufe ohne Bericht gelten als fehlgeschlagen.",
       "counts": "Von {{total}}: {{succeeded}} erfolgreich · {{failed}} fehlgeschlagen · {{skipped}} übersprungen",
       "loadFailed": "Dieser Lauf konnte nicht geladen werden.",
-      "loading": "Lauf lädt …",
+      "loading": "Lauf lädt\u00a0…",
       "job": "Job {{id}}",
       "trigger": "Auslöser",
       "started": "Gestartet",
@@ -674,7 +674,7 @@
     "totpTitle": "Zwei-Faktor-Authentifizierung",
     "totpOn": "An",
     "totpOff": "Aus",
-    "totpOffText": "Bei der Anmeldung wird nach deinem Passwort ein Code aus einer Authenticator-App abgefragt (1Password, Aegis, Google Authenticator …).",
+    "totpOffText": "Bei der Anmeldung wird nach deinem Passwort ein Code aus einer Authenticator-App abgefragt (1Password, Aegis, Google Authenticator\u00a0…).",
     "totpOnText": "Bei der Anmeldung wird ein Code aus deiner Authenticator-App abgefragt.",
     "recoveryLeft_one": "Noch {{count}} Wiederherstellungscode.",
     "recoveryLeft_other": "Noch {{count}} Wiederherstellungscodes.",
@@ -908,7 +908,7 @@
       "titleCharts": "Vorschau: Charts",
       "hintCharts": "Die Album-Charts von Deezer, die Reihe „Top-Alben“ in Entdecken, gefiltert nach diesen Einstellungen. Die Arten erkennt Starr an Deezers Genres: Kinder zählt als Hörspiel, Filme/Games als Soundtrack, Comedy als Wortbeitrag, Hörbücher als Hörbuch; Kompilationen kennzeichnet Deezer selbst. Alben, die Deezer keinem Genre zuordnet, wie viele Hörspiele und Hörbücher, fallen weg. Bis Starr das Genre eines neuen Albums gelesen hat (Sekunden, nach einem Neustart bis zu zwei Minuten), erscheint es nur, solange weniger als 50 geprüfte Alben zu diesen Einstellungen passen.",
       "emptyCharts": "Gerade passt kein Chart-Album zu diesen Einstellungen, oder Deezer hat keine Charts geliefert.",
-      "updating": "Wird aktualisiert …",
+      "updating": "Wird aktualisiert\u00a0…",
       "count_one": "{{count}} Titel",
       "count_other": "{{count}} Titel",
       "empty": "Diese Woche passt kein Titel im Trend zu diesen Einstellungen."
@@ -917,13 +917,13 @@
       "settingsTitle": "Quelleneinstellungen",
       "settingsDescription": "Gilt für alles, was Starr für diese Kategorie zur Quelle hinzufügt.",
       "needsSource": "Lege zuerst unter Dienste eine Quelle fest.",
-      "reading": "Listen werden gelesen …",
+      "reading": "Listen werden gelesen\u00a0…",
       "readOk": "Listen aktuell",
       "readFailed": "Listen konnten nicht gelesen werden",
       "reread": "Neu einlesen",
       "qualityProfile": "Qualitätsprofil",
       "rootFolder": "Stammordner",
-      "choose": "Wählen …",
+      "choose": "Wählen\u00a0…",
       "free": "{{size}} frei",
       "unreachable": "nicht erreichbar",
       "minimumAvailability": "Mindestverfügbarkeit",
@@ -962,7 +962,7 @@
     },
     "multi": {
       "choose": "Wählen",
-      "filter": "Filtern …",
+      "filter": "Filtern\u00a0…",
       "filterLabel": "{{label}} filtern",
       "none": "Nichts passt.",
       "remove": "{{name}} entfernen"
@@ -1178,7 +1178,7 @@
       "titleMany": "{{count}} Anfragen ablehnen?",
       "description": "Das Mitglied sieht deine Begründung. Eine abgelehnte Anfrage bleibt abgelehnt, auch wenn der Titel auf anderem Weg ankommt; rückgängig machen geht nicht.",
       "reason": "Begründung",
-      "placeholder": "z. B. Den haben wir nur auf Disc",
+      "placeholder": "z.\u00a0B. Den haben wir nur auf Disc",
       "submit_one": "Anfrage ablehnen",
       "submit_other": "{{count}} Anfragen ablehnen"
     },
@@ -1187,7 +1187,7 @@
       "titleMany": "{{count}} Anfragen widerrufen?",
       "description": "Das Mitglied sieht deine Begründung und wird benachrichtigt; seine nächste Anfrage dafür braucht deine Freigabe. Gelöscht wird nichts: Will es sonst niemand, schaltet Starr nur die Überwachung aus, die es eingeschaltet hat. Ein laufender Download bleibt unangetastet.",
       "reason": "Begründung",
-      "placeholder": "z. B. So etwas behalten wir auf diesem Server nicht",
+      "placeholder": "z.\u00a0B. So etwas behalten wir auf diesem Server nicht",
       "submit_one": "Anfrage widerrufen",
       "submit_other": "{{count}} Anfragen widerrufen"
     },
@@ -1526,7 +1526,7 @@
     "description": "Wer welches Konto auf deinen Medienservern bekommt und was Starr dort tut. Jeder Server startet im Modus „Nur Plan“: Starr ändert kein Konto, bis du mit dem Plan vor Augen live gehst.",
     "servers": "Medienserver",
     "scan": "Jetzt neu einlesen",
-    "scanQueued": "Deine Medienserver werden eingelesen …",
+    "scanQueued": "Deine Medienserver werden eingelesen\u00a0…",
     "emptyTitle": "Kein Medienserver mit Konten",
     "emptyDescription": "Verbinde Jellyfin, Emby, Navidrome oder Audiobookshelf unter Dienste und füge den Server bei einer Kategorie unter „Öffnen in“ hinzu; dann führt Starr hier seine Konten auf.",
     "toServices": "Zu den Diensten",
@@ -1640,7 +1640,7 @@
       "add": "+ {{names}}",
       "remove": "− {{names}}",
       "destructive": "nimmt Zugriff weg",
-      "unknownLibrary": "eine nicht mehr aufgeführte Bibliothek ({{id}} …)"
+      "unknownLibrary": "eine nicht mehr aufgeführte Bibliothek ({{id}}\u00a0…)"
     },
     "reason": {
       "entitled": "Mitglied ist aktiv und berechtigt",
@@ -1692,7 +1692,7 @@
       "steps_other": "{{count}} geplante Schritte",
       "decideFor": "Für {{member}} in {{server}} entscheiden",
       "linkSuggestion": "„{{name}}“ verknüpfen",
-      "linkOther": "Anderes Konto verknüpfen …",
+      "linkOther": "Anderes Konto verknüpfen\u00a0…",
       "create": "Neues Konto anlegen",
       "none": "Hier kein Konto",
       "undecided": "Später entscheiden",
@@ -1739,9 +1739,9 @@
       "lastRun": "Letzter Live-Lauf {{when}}",
       "pause": "Schreibzugriffe pausieren",
       "action": {
-        "goLive": "Live gehen …",
-        "resume": "Fortsetzen …",
-        "approve": "Freigeben …"
+        "goLive": "Live gehen\u00a0…",
+        "resume": "Fortsetzen\u00a0…",
+        "approve": "Freigeben\u00a0…"
       },
       "done": {
         "goLive": "{{name}} ist live: Starr wendet den Plan jetzt an.",
@@ -1996,7 +1996,7 @@
       "resumed": "Schreibzugriffe bei {{service}} fortgesetzt. Angehaltene Anfragen gehen jetzt raus.",
       "resumedAccounts": "Schreibzugriffe auf Konten bei {{service}} fortgesetzt.",
       "openAdmins": "Admins öffnen",
-      "loadingPlan": "Lädt, was rausgeht …"
+      "loadingPlan": "Lädt, was rausgeht\u00a0…"
     },
     "plan": {
       "title": "Kontenplan für {{service}} wartet auf dich",
